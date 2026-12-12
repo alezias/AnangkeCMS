@@ -1,6 +1,5 @@
 // Scoped Vitest config for Stryker triage runs on cms-server files:
-//   npx stryker run --mutate "<files>" --vitest.configFile vitest.mutation.cms-server.config.ts \
-//     --incrementalFile reports/stryker-triage.json
+//   node scripts/stryker-run.mjs tooling/stryker/stryker.cms-server.config.mjs --mutate "<files>"
 // The dry run executes every test of this config, so it lists only cms-server. Tests that need sample-site
 // (which the Stryker sandbox ignores) are seeded from fixtures under cms-server/test/fixtures instead.
 // `*.real.test.ts` (real builds, about a minute each) are left out: Stryker cannot use them per mutant, and the unit

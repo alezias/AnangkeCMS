@@ -78,10 +78,10 @@ export function countsByFile(report: unknown): Map<string, MutantCounts> {
   return counts;
 }
 
-// Parses .mutation-waivers.json: an array of { file, floor, reason, task }. Throws on any other shape.
+// Parses tooling/mutation-waivers.json: an array of { file, floor, reason, task }. Throws on any other shape.
 export function parseWaivers(value: unknown): Waiver[] {
   if (!Array.isArray(value))
-    throw new Error('.mutation-waivers.json must be an array');
+    throw new Error('tooling/mutation-waivers.json must be an array');
   return value.map((item, index) => {
     if (
       !isRecord(item) ||

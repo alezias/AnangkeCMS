@@ -1,6 +1,6 @@
 // Triage config: the base config with the scoped Vitest config in vitest.mutation.preview.config.ts and
 // its own incremental file, so a focused run does not run cms-server's tests or overwrite the baseline report.
-// Use: npx stryker run stryker.preview.config.mjs --mutate "<files>"
+// Use: node scripts/stryker-run.mjs tooling/stryker/stryker.preview.config.mjs --mutate "<files>"
 import { readFileSync } from 'node:fs';
 
 const base = JSON.parse(readFileSync(new URL('./stryker.config.json', import.meta.url), 'utf8'));

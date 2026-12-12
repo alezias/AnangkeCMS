@@ -1,4 +1,4 @@
-# gitleaks config: scanned by .githooks/pre-commit (staged changes) and by hand (`gitleaks git .`).
+# gitleaks config: scanned by .githooks/pre-commit (staged changes) and by hand (`gitleaks git . --config tooling/security/gitleaks.toml`).
 # Default rules plus the allowlist below; see docs/development/quality-tooling.md.
 title = "AnangkeCMS"
 

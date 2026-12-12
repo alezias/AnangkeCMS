@@ -160,7 +160,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
 | dependency-cruiser | `npm run depcruise` (rules: [Annex](#annex-dependency-cruiser-rules)) | ~3 s |
 | Module graph | `npm run graph` (see [Module graph](#module-graph)) | ~20 s |
 | Edges of one file | `npm run -s deps -- --focus "<regex>"` or `--reaches "<regex>"` | ~3 s |
-| Stryker | `npx stryker run` | see Stryker |
+| Stryker | `node scripts/stryker-run.mjs tooling/stryker/<config> --mutate <files>` (CI runs it; see Stryker) | see Stryker |
 | Everything | `npm run check [-- flags]` | ~38 s fast, ~115 s with `--e2e`, ~710 s with `--all` (measured 2026-11-02, step sums, see [Running everything](#running-everything); the Stryker step is 594 s of the `--all` total) |
 
 The e2e run builds the sample site and spawns the server, so it needs a free
