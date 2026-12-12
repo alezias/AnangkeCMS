@@ -206,7 +206,7 @@ git access are in [RUN-CMS-SERVER.md](Guidelines/RUN-CMS-SERVER.md)). The editor
 opens at the `origins.cms` of that config, for example `http://cms.localhost:4400/`.
 `npm run dev:remote -w cms-server` makes a local bare remote for a first try.
 
-From the repo root, `npm run check` runs every quality gate (`-- --e2e` adds
+From the repo root, `npm run check` runs the fast gates (`-- --e2e` adds
 the end-to-end and browser suites, `-- --all` adds Stryker; timings in
 [QUALITY-TOOLING.md](Guidelines/QUALITY-TOOLING.md)). `npm run graph` draws the module
 graph, `npm run measure:memory` and `npm run measure:listing -- --posts=N`
