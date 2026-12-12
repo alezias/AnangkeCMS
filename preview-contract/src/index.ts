@@ -1,7 +1,7 @@
 // The contract between the renderer (preview-render-server) and cms-server:
 // the build manifests, schema.json, the render request body and the preview token.
 // Depends only on Zod, node:crypto (the token) and preview-protocol (see the
-// contract-is-a-leaf rule in tooling/dependency-cruiser/dependency-cruiser.cjs). Parsed at the trust boundary, not cast.
+// contract-is-a-leaf rule in .dependency-cruiser.cjs). Parsed at the trust boundary, not cast.
 
 export type { BundleJson } from './bundle.ts';
 export { bundleIdPattern, bundleJsonSchema } from './bundle.ts';
