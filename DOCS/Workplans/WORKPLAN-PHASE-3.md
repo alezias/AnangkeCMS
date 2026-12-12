@@ -389,6 +389,12 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - **Risks:** the folder rename breaks the T3 worktrees and the Claude memory path (step 8, last on purpose); the old repo name must not be reused by a new repo, or the redirect breaks; Codex, T3 and any other app installed on the old repo need re-granting to the org; a rename PR touches many test files, so run only the targeted tests (config, git ops, publish routes) and let CI run the rest.
 - **Done when:** the repo lives at `<Org>/<NEW>`, the folder is `<NEW>`, the old name is gone from the code, CI is green on `main`, the clean-clone check passes, and 3.9a's notes use the new URL.
 
+#### 3.9s Editor layout and controls — impromptu, before 3.9a (user, 2026-12-12) · `[build]`
+
+- **Why:** the user found the stacked layout hard to test in the walkthrough: the form sat under a narrow preview. Asked for the editing pane on the left, a preview on the right wide enough for a narrow desktop view, and early usability criteria for buttons and controls.
+- **Result (2026-12-12): PR #148 merged as `2b3a8ff` (head `257c2e3`).** Editing pane left (scrolls alone), preview right at a fixed 1024 px (sideways scroll in a narrower window; one column under 60rem with the preview scrolling inside its own pane). Save and Publish side by side in a sticky bar, Save the one filled button (`#1d5c63`); Reload preview and its messages above the site. Buttons and inputs: 36 px target, `:focus-visible` ring (light teal on dark, 10.87:1), dimmed disabled state. CSS and markup only, no new strings. Reviewer: two medium findings (stacked layout panned the whole page; ring contrast on dark), both fixed, then CLEAR. Checks: unit 25/25, browser 5/5 plus `shell` 2/2 (its hamburger click removed: the frame is now above the sample header's md breakpoint), tsc and Biome clean, mutation 88.37%, all CI green.
+- **Not done:** a width switch for the preview (mobile, tablet, desktop); the fixed 8rem scroll padding can still let a very tall conflict list cover a focused field on a short window (optional, Reviewer); no human check of dark mode or of the stacked layout on a phone.
+
 ### Wave 18: MVP
 
 #### 3.6a Content view — after 3.4d, D29 · `[build]`
