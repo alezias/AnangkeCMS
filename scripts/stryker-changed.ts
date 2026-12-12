@@ -176,7 +176,12 @@ function runGroups(
     const started = Date.now();
     const result = spawnSync(
       process.execPath,
-      [STRYKER_RUN, `tooling/stryker/stryker.${group}.config.mjs`, '--mutate', files.join(',')],
+      [
+        STRYKER_RUN,
+        `tooling/stryker/stryker.${group}.config.mjs`,
+        '--mutate',
+        files.join(','),
+      ],
       {
         cwd: REPO_ROOT,
         stdio: 'inherit',

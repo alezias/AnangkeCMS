@@ -15,6 +15,7 @@
       "cms-editor/**",
       "scripts/**",
       "vitest.*.ts",
+      "tooling/vitest/*.ts",
       "!**/dist",
       "!**/node_modules",
       "!**/test/fixtures"

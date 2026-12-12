@@ -217,7 +217,9 @@ async function main() {
     );
   }
   if (full && config !== 'tooling/stryker/stryker.config.json') {
-    throw new Error('--full runs with tooling/stryker/stryker.config.json only');
+    throw new Error(
+      '--full runs with tooling/stryker/stryker.config.json only',
+    );
   }
   if (
     !full &&
