@@ -10,7 +10,7 @@ in section 9.
 
 | Workflow | Trigger | Job | What it runs | Limit |
 | --- | --- | --- | --- | --- |
-| `ci.yml` | push to `main` (not a push that only changes `docs/`), pull request, by hand | `fast` | `npm run check -- --fast`: tsc (5 packages, the sample site included), Biome, unit tests with coverage floors, Knip, dependency-cruiser, osv-scanner | 25 min |
+| `ci.yml` | push to `main`, pull request, by hand | `fast` | `npm run check -- --fast`: tsc (5 packages, the sample site included), Biome, unit tests with coverage floors, Knip, dependency-cruiser, osv-scanner | 25 min |
 | | | `e2e` | cms-server end-to-end, preview end-to-end and budgets, browser suite (Chromium) | 40 min |
 | | | `mutation-diff` | Stryker on the source files the branch changed, then the judgement (section 3) | 240 min |
 | `mutation-full.yml` | nightly 03:17 UTC, by hand | `gate` | nightly only: skips the run when nothing outside `docs/` changed since the last green run (section 4) | 10 min |
@@ -22,7 +22,7 @@ in section 9.
 | `astro-canary.yml` | weekly, Thursday 04:53 UTC, by hand | `canary` (matrix: `latest`, `7.4.4-beta.0`) | cms-server and preview e2e and the browser suite on each Astro version; each leg installs that version in every workspace that declares `astro` (not a gate) | 40 min per leg |
 | | | `report` (only when a leg fails) | comments on the open `astro-canary` issue, or opens it; never one issue per run | 10 min |
 | `nightly.yml` | nightly 02:37 UTC, by hand | `measure` | memory of one preview process and the listing-route tripwire, printed to artifacts (not a gate, `continue-on-error`) | 45 min |
-| `security.yml` | push to `main` (not a push that only changes `docs/`), weekly, by hand | `codeql`, `osv-sarif` | CodeQL for JavaScript and TypeScript; osv-scanner results as SARIF in the Security tab (reports). The weekly run also runs `npm run audit` as a gate | 30 min, 10 min |
+| `security.yml` | push to `main`, weekly, by hand | `codeql`, `osv-sarif` | CodeQL for JavaScript and TypeScript; osv-scanner results as SARIF in the Security tab (reports). The weekly run also runs `npm run audit` as a gate | 30 min, 10 min |
 
 - **The three jobs of `ci.yml` run side by side**: `e2e` and
   `mutation-diff` do not wait for `fast`, so a push is green after the slowest of the three,
@@ -52,7 +52,7 @@ in section 9.
 
 The repository ruleset "main protection" requires a pull request
 for `main`, merge commits only, no force push and no deletion, and the two
-required checks above (`fast`, `e2e`). Repository admins can bypass it, so an admin's direct push still lands; the `pre-push` hook in `.githooks/` refuses a push to `main` and sends it through a pull request. A push to `main` that only changes `docs/` starts no workflow run, so CI shows nothing for it; a pull request always runs the required checks.
+required checks above (`fast`, `e2e`). Repository admins can bypass it, so an admin's direct push still lands; the `pre-push` hook in `.githooks/` refuses a push to `main` and sends it through a pull request. A pull request always runs the required checks.
 
 ### Mutation check rules
 
