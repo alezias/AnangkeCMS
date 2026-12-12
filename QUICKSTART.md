@@ -70,7 +70,7 @@ Your own site works only if the workspace has its packages. This is the first st
 - **Safari:** the preview does not show. Use Chrome, Edge or Brave.
 - **Firefox:** untested.
 - **First load:** a 401 on the first editor load after a start. Reload the page. Not reproduced yet.
-- **Reload, not live patching:** the preview changes after **Reload preview**. The automatic reload mode is not in this alpha.
+- **Widgets that keep state** may reset when the preview updates: the page is patched in after you stop typing, and **Reload preview** forces a full reload.
 - **Typing on long pages:** on the development machine, typing latency was 301 to 563 ms at the 95th percentile, against a 250 ms budget.
 - **Date-times** are shown in your local time zone.
 

@@ -25,7 +25,7 @@ Open an issue first for anything beyond a typo or a small fix, so we can agree o
 
 CI runs lint, type checks, unit and end-to-end tests, a browser suite, mutation testing on the files you changed, CodeQL and a dependency audit. `fast gates` and `e2e and browser` must pass before a merge. [`DOCS/Guidelines/CI-PIPELINE.md`](DOCS/Guidelines/CI-PIPELINE.md) says what each job checks and how to read a failure.
 
-`npm run check` runs every local quality gate and takes a while; use it before a large change, not after every edit.
+`npm run check` runs the fast local gates; `npm run check -- --e2e` adds the end-to-end and browser suites, and `npm run check -- --all` adds everything, mutation testing included. The full set takes a while: use it before a large change, not after every edit.
 
 ## Code of conduct
 

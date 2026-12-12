@@ -4,7 +4,7 @@ A visual editor for Astro sites that keep their content in files. Edit a documen
 
 > **Alpha.** It runs, and it is missing things. Read [Known limits](#known-limits) before you judge it.
 
-![The AnangkeCMS editor: the document list and form on the left, the site preview on the right](.github/assets/editor.png)
+![The AnangkeCMS editor: the list of documents on the left, the site preview on the right](.github/assets/editor.png)
 
 ## Why
 
@@ -37,7 +37,7 @@ Copy `cms.config.example.ts` to `cms.config.ts`, point `remote` at your site's r
 ## Known limits
 
 - Chrome, Edge and Brave only. Safari shows no preview; Firefox is untested.
-- The preview reloads after a short wait. Live patching is planned.
+- The preview updates about a moment after you stop typing; **Reload preview** forces it. Widgets that keep state may reset.
 - No content view yet (browse collections, create and delete documents). English only.
 - Sites that keep content in module state, such as AstroWind's blog, list no documents.
 - Developed on Windows 11. Linux is covered by CI; macOS has a weekly smoke run.
