@@ -6,9 +6,9 @@
 // behind. Also rss from /__dev/memory, as in the figures of SYSTEM-DESIGN.md.
 //   node scripts/measure-memory.mjs [--site sample|astrowind] [--mode fresh,shared,auto] [--spares 0|1|2] [--renders 50]
 // `sample` (the default) is sites/sample-site.config.ts and renders landing/home-v2 with an edit each time, as the budget
-// test does. `astrowind` is a built copy of the user's test repo in .cms/astrowind (DOCS/Guidelines/QUALITY-TOOLING.md) and
+// test does. `astrowind` is a built copy of the user's test repo in .cms/astrowind (docs/development/quality-tooling.md) and
 // renders its home page. Commit charge is PrivateMemorySize64 on Windows (the memory the process has committed), the private
-// working set (Private_Clean + Private_Dirty in /proc/<pid>/smaps_rollup) on Linux. DOCS/Guidelines/QUALITY-TOOLING.md says how to run it.
+// working set (Private_Clean + Private_Dirty in /proc/<pid>/smaps_rollup) on Linux. docs/development/quality-tooling.md says how to run it.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';

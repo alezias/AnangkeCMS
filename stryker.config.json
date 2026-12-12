@@ -52,7 +52,7 @@
     "**/coverage",
     "**/.stryker-tmp",
     "sample-site",
-    "DOCS",
+    "docs",
     "reports"
   ],
   "tempDirName": ".stryker-tmp",

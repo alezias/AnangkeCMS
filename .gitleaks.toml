@@ -1,5 +1,5 @@
 # gitleaks config: scanned by .githooks/pre-commit (staged changes) and by hand (`gitleaks git .`).
-# Default rules plus the allowlist below; see DOCS/Guidelines/QUALITY-TOOLING.md.
+# Default rules plus the allowlist below; see docs/development/quality-tooling.md.
 title = "AnangkeCMS"
 
 [extend]

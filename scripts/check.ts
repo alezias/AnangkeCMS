@@ -1,7 +1,7 @@
 // One command for every quality check: `npm run check [-- --fast|--e2e|--mutation|--all]`.
 // Tools run one after another (memory is low), output streams live, a failure
-// does not stop the run, and a summary table closes it. DOCS/Guidelines/QUALITY-TOOLING.md
-// describes each tool; DOCS/Historic/QUALITY-TOOLING-PLAN.md step 8b has the reasoning.
+// does not stop the run, and a summary table closes it. docs/development/quality-tooling.md
+// describes each tool.
 import { spawnSync } from 'node:child_process';
 
 type Kind = 'gate' | 'report';
@@ -101,7 +101,7 @@ const E2E: Step[] = [
 ];
 
 // The changed files of the branch (against origin/main), each scored by its Stryker group (WORKPLAN 2.1l). Commit
-// first. The whole repo runs as `mutation-full` in CI, not here; see DOCS/Guidelines/CI-PIPELINE.md.
+// first. The whole repo runs as `mutation-full` in CI, not here; see docs/development/ci-pipeline.md.
 const MUTATION: Step[] = [
   {
     name: 'mutation (changed files)',

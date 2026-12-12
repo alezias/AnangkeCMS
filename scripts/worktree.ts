@@ -4,14 +4,16 @@
 //                                                          (--replace: first remove the folder's own node_modules)
 //   npm run worktree -- remove <dir> [--force]             unlink, then git worktree remove (keeps the branch)
 //   npm run worktree -- guard                              exits 1 in a linked worktree (root preinstall)
-// The folders live in <CMSProject>\avc-wt\<id>, next to the repo. See DOCS/README.md, "Worktrees".
+// The folders live in <CMSProject>\avc-wt\<id>, next to the repo. See docs/development.md, "Worktrees".
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  linkInternal,
   linkModules,
   MARKER,
+  removeInternalLink,
   removeLinkedModules,
 } from './lib/link-modules.ts';
 
@@ -85,6 +87,7 @@ export function lockfileMismatch(
 }
 
 function setUp(mainRoot: string, dir: string, ownInstall: boolean): void {
+  if (linkInternal(mainRoot, dir)) console.log(`linked internal/ into ${dir}`);
   if (ownInstall) {
     const install = spawnSync('npm ci', {
       cwd: dir,
@@ -160,6 +163,7 @@ export function removeWorktree(
       `${abs} has changes; commit or stash them, or pass --force`,
     );
   }
+  removeInternalLink(abs);
   const removed = removeLinkedModules(abs);
   console.log(`unlinked ${removed} entries from ${join(abs, 'node_modules')}`);
   gitText(mainRoot, ['worktree', 'remove', ...(force ? ['--force'] : []), abs]);

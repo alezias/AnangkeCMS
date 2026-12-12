@@ -160,3 +160,30 @@ export function removeLinkedModules(worktreeRoot: string): number {
   rmdirSync(dst);
   return removed + 1;
 }
+
+// The private internal record is cloned to <main>/internal (git-ignored). A worktree gets a junction
+// to it, so a builder can read an `internal/...` path from a brief. Returns true when a link was made.
+// Nothing happens when main has no internal folder (an outside contributor's checkout).
+export function linkInternal(mainRoot: string, worktreeRoot: string): boolean {
+  const src = join(mainRoot, 'internal');
+  const dst = join(worktreeRoot, 'internal');
+  if (!existsSync(src)) return false;
+  if (existsSync(dst) || isLink(dst)) {
+    if (!isLink(dst))
+      throw new Error(
+        `${dst} is a real folder, not a link; refusing to replace it`,
+      );
+    if (realpathSync(dst) === realpathSync(src)) return false;
+    unlinkLink(dst);
+  }
+  symlinkSync(realpathSync(src), dst, LINK_TYPE);
+  return true;
+}
+
+// Removes the worktree's internal link, never the folder it points at. A real folder is left alone.
+export function removeInternalLink(worktreeRoot: string): boolean {
+  const dst = join(worktreeRoot, 'internal');
+  if (!isLink(dst)) return false;
+  unlinkLink(dst);
+  return true;
+}

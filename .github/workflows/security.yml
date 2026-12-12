@@ -1,14 +1,14 @@
 # Security scans (WORKPLAN 2.1o): CodeQL for JavaScript and TypeScript, and the osv-scanner results as
 # SARIF in the Security tab (reports). The weekly run also runs `npm run audit` as a gate (WORKPLAN 2.14m), so a new
 # advisory fails it; the push gate is `npm run audit` in ci.yml `fast`.
-# Runs on push to main (not for a push that only changes DOCS/), weekly and by hand. Each job asks for security-events:
+# Runs on push to main (not for a push that only changes docs/), weekly and by hand. Each job asks for security-events:
 # write, and nothing else.
 name: security
 
 on:
   push:
     branches: [main]
-    paths-ignore: ['DOCS/**']
+    paths-ignore: ['docs/**']
   pull_request:
     branches: [main]
   schedule:

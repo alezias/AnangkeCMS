@@ -9,7 +9,7 @@ type MediaMap = OverlayBody['media'];
 type MediaInfo = MediaMap[string];
 
 /** The overlay for the bridge. The result is built from Maps, so a document key such as `__proto__` stays an
- *  own key (DOCS/Guidelines/IMPLEMENTATION-RECOMMENDATIONS.md, 1). Only dirty drafts count: a clean draft
+ *  own key (docs/development/implementation.md, 1). Only dirty drafts count: a clean draft
  *  equals the server's value, so it adds nothing. */
 export function mergeOverlay(
   overlay: OverlayBody,

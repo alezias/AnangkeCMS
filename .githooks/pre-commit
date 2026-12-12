@@ -1,8 +1,12 @@
 #!/bin/sh
 # Fast gates before every commit; the rest runs in `npm run check`.
 # Enable per clone: git config core.hooksPath .githooks
-# DOCS/Historic/QUALITY-TOOLING-PLAN.md step 10b has the reasoning.
 set -e
+# The private internal record is cloned to internal/ and must never be tracked by this repo.
+if [ -n "$(git ls-files internal)" ]; then
+  echo "pre-commit: refused, internal/ must not be tracked. Run: git rm -r --cached internal" >&2
+  exit 1
+fi
 # Secrets first: fastest gate, and a pushed secret cannot be undone.
 # Install: winget install Gitleaks.Gitleaks (config: .gitleaks.toml).
 if ! command -v gitleaks >/dev/null 2>&1; then

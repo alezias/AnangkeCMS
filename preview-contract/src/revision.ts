@@ -52,7 +52,7 @@ function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
   if (typeof value === 'object' && value !== null) {
     // Object.fromEntries defines each key as an own property, so a key named
-    // __proto__ stays a key (see DOCS/Guidelines/IMPLEMENTATION-RECOMMENDATIONS.md, 1).
+    // __proto__ stays a key (see docs/development/implementation.md, 1).
     // Keys are unique, so two keys are never equal and the comparator needs no 0.
     return Object.fromEntries(
       Object.entries(value)

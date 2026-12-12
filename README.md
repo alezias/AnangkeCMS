@@ -28,11 +28,11 @@ npm run demo
 
 `npm run demo` checks your machine, makes a local git remote from the bundled sample site, builds the editor and prints its address. Open it exactly as printed (`http://cms.localhost:4400/`). The first start builds the sample site's preview, which can take a few minutes.
 
-Then pick a page, edit a field, press **Save**, press **Publish**. The full tour, browser notes and troubleshooting are in the [quick start](QUICKSTART.md).
+Then pick a page, edit a field, press **Save**, press **Publish**. The full tour, browser notes and troubleshooting are in the [quick start](docs/getting-started.md).
 
 ## Use it on your own site (experimental)
 
-Copy `cms.config.example.ts` to `cms.config.ts`, point `remote` at your site's repository, and run `npm run site:deps -- <site folder>` to install the packages your site needs. The steps, the config reference and what a site must satisfy are in the [run guide](DOCS/Guidelines/RUN-CMS-SERVER.md).
+Copy `cms.config.example.ts` to `cms.config.ts`, point `remote` at your site's repository, and run `npm run site:deps -- <site folder>` to install the packages your site needs. The steps, the config reference and what a site must satisfy are in the [run guide](docs/configuration.md).
 
 ## Known limits
 
@@ -55,7 +55,7 @@ An npm workspace of small packages. The editor is Preact; the servers are Node a
 | [`preview-contract`](preview-contract), [`preview-protocol`](preview-protocol) | The wire formats between editor, server and renderer |
 | [`sample-site`](sample-site) | The Astro site the demo edits |
 
-Reference: [CMS server](DOCS/CMS-SERVER.md), [preview render server](DOCS/PREVIEW-RENDER-SERVER.md).
+How it works and why: [how it works](docs/how-it-works.md) and [decisions](docs/decisions.md). Reference: [CMS server](docs/cms-server.md), [preview render server](docs/preview-render-server.md). Working on the code: [development](docs/development.md). All pages: [docs](docs/README.md).
 
 ## Contributing
 

@@ -18,12 +18,12 @@ Open an issue and choose **Feature request**. Describe the problem you want solv
 Open an issue first for anything beyond a typo or a small fix, so we can agree on it before you write code. Then:
 
 1. Fork the repository and create a branch from `main`.
-2. Set up: Node 26 and git, then `npm ci` at the repository root.
-3. Make the change, small and focused. Follow the rules in [`DOCS/Guidelines/IMPLEMENTATION-RECOMMENDATIONS.md`](DOCS/Guidelines/IMPLEMENTATION-RECOMMENDATIONS.md) (strict TypeScript, no build step, LF line endings) and add tests as described in [`DOCS/Guidelines/TESTING-RECOMMENDATIONS.md`](DOCS/Guidelines/TESTING-RECOMMENDATIONS.md).
+2. Set up: Node 26 and git, then `npm ci` at the repository root. [docs/development.md](docs/development.md) has the commands, the rules and the gotchas.
+3. Make the change, small and focused. Follow the rules in [`docs/development/implementation.md`](docs/development/implementation.md) (strict TypeScript, no build step, LF line endings) and add tests as described in [`docs/development/testing.md`](docs/development/testing.md).
 4. Run the tests for the code you changed, for example `npx vitest run <file>`, and the type check of its package, for example `npx tsc -p cms-editor`. Then lint: `npm run lint`.
 5. Open a pull request against `main` and fill in the template.
 
-CI runs lint, type checks, unit and end-to-end tests, a browser suite, mutation testing on the files you changed, CodeQL and a dependency audit. `fast gates` and `e2e and browser` must pass before a merge. [`DOCS/Guidelines/CI-PIPELINE.md`](DOCS/Guidelines/CI-PIPELINE.md) says what each job checks and how to read a failure.
+CI runs lint, type checks, unit and end-to-end tests, a browser suite, mutation testing on the files you changed, CodeQL and a dependency audit. `fast gates` and `e2e and browser` must pass before a merge. [`docs/development/ci-pipeline.md`](docs/development/ci-pipeline.md) says what each job checks and how to read a failure.
 
 `npm run check` runs the fast local gates; `npm run check -- --e2e` adds the end-to-end and browser suites, and `npm run check -- --all` adds everything, mutation testing included. The full set takes a while: use it before a large change, not after every edit.
 
