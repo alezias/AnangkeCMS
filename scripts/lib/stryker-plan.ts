@@ -1,5 +1,5 @@
 // Maps changed source files to Stryker triage groups (WORKPLAN 2.1l). Each group has its own Stryker
-// config (stryker.<group>.config.mjs), which runs only the Vitest tests that cover the group. Pure: the
+// config (tooling/stryker/stryker.<group>.config.mjs), which runs only the Vitest tests that cover the group. Pure: the
 // caller reads git and the file system, so these rules are tested without either.
 import { existsSync } from 'node:fs';
 import path from 'node:path';

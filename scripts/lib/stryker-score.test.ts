@@ -116,7 +116,7 @@ describe('parseWaivers', () => {
   });
 
   it.each([
-    [{}, '.mutation-waivers.json must be an array'],
+    [{}, 'tooling/mutation-waivers.json must be an array'],
     [
       [{ file: 'a.ts', floor: '60', reason: 'r', task: 't' }],
       'waiver 0 needs file (string), floor (number), reason and task (strings)',

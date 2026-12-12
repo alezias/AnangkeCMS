@@ -26,7 +26,7 @@ import {
 export const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 // Each group's run writes here: <REPORT_ROOT>/<group>/mutation/triage-<group>.json. plan.json sits beside them.
 export const REPORT_ROOT = join(REPO_ROOT, 'reports', 'mutation-diff');
-export const WAIVERS_FILE = join(REPO_ROOT, '.mutation-waivers.json');
+export const WAIVERS_FILE = join(REPO_ROOT, 'tooling', 'mutation-waivers.json');
 const REPORT = /(?:^|\/)mutation\/triage-([a-z-]+)\.json$/;
 
 // Every group report under root, found by its path (`<anything>/mutation/triage-<group>.json`).

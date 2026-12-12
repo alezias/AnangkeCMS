@@ -92,7 +92,7 @@ the whole repo use `mutation-full` (section 4), which runs on `main`.
 
 1. **Changed set.** The `src` files changed from the merge base with
    `origin/main` to `HEAD`. A changed `foo.test.ts` counts as a change to
-   `foo.ts`. Files outside the `mutate` list of `stryker.config.json` (tests,
+   `foo.ts`. Files outside the `mutate` list of `tooling/stryker/stryker.config.json` (tests,
    `.d.ts`, glue such as `build.ts`) are dropped.
 2. **Groups.** Each file belongs to one group, which has its own Stryker config
    and Vitest config, so only the tests that cover it run
@@ -100,24 +100,24 @@ the whole repo use `mutation-full` (section 4), which runs on `main`.
 
    | Group | Files | Config |
    | --- | --- | --- |
-   | `serve` | `preview-render-server/src/serve/`, `preview-config.ts` | `stryker.serve.config.mjs` |
-   | `preview` | `preview-render-server/src/manifest/` | `stryker.preview.config.mjs` |
-   | `renderer` | the rest of `preview-render-server/src/` | `stryker.renderer.config.mjs` |
-   | `protocol` | `preview-protocol/src/` | `stryker.protocol.config.mjs` |
-   | `contract` | `preview-contract/src/` | `stryker.contract.config.mjs` |
-   | `cms-preview` | `cms-server/src/preview/` | `stryker.cms-preview.config.mjs` |
-   | `cms-save` | `cms-server/src/save/` | `stryker.cms-save.config.mjs` |
-   | `cms-documents` | `cms-server/src/documents/` | `stryker.cms-documents.config.mjs` |
-   | `cms-git-ops` | `cms-server/src/git/ops.ts` alone (about half of the git mutants) | `stryker.cms-git-ops.config.mjs` |
-   | `cms-git` | the rest of `cms-server/src/git/` | `stryker.cms-git.config.mjs` |
-   | `cms-codecs` | `cms-server/src/codecs/`, `cms-server/src/schema/` | `stryker.cms-codecs.config.mjs` |
-   | `cms-server` | the rest of `cms-server/src/` (`http/`, `config/`, `bundle/`, the top-level files, and any new folder) | `stryker.cms-server.config.mjs` |
-   | `cms-editor` | `cms-editor/src/api/` (the browser editor's logic) | `stryker.cms-editor.config.mjs` |
+   | `serve` | `preview-render-server/src/serve/`, `preview-config.ts` | `tooling/stryker/stryker.serve.config.mjs` |
+   | `preview` | `preview-render-server/src/manifest/` | `tooling/stryker/stryker.preview.config.mjs` |
+   | `renderer` | the rest of `preview-render-server/src/` | `tooling/stryker/stryker.renderer.config.mjs` |
+   | `protocol` | `preview-protocol/src/` | `tooling/stryker/stryker.protocol.config.mjs` |
+   | `contract` | `preview-contract/src/` | `tooling/stryker/stryker.contract.config.mjs` |
+   | `cms-preview` | `cms-server/src/preview/` | `tooling/stryker/stryker.cms-preview.config.mjs` |
+   | `cms-save` | `cms-server/src/save/` | `tooling/stryker/stryker.cms-save.config.mjs` |
+   | `cms-documents` | `cms-server/src/documents/` | `tooling/stryker/stryker.cms-documents.config.mjs` |
+   | `cms-git-ops` | `cms-server/src/git/ops.ts` alone (about half of the git mutants) | `tooling/stryker/stryker.cms-git-ops.config.mjs` |
+   | `cms-git` | the rest of `cms-server/src/git/` | `tooling/stryker/stryker.cms-git.config.mjs` |
+   | `cms-codecs` | `cms-server/src/codecs/`, `cms-server/src/schema/` | `tooling/stryker/stryker.cms-codecs.config.mjs` |
+   | `cms-server` | the rest of `cms-server/src/` (`http/`, `config/`, `bundle/`, the top-level files, and any new folder) | `tooling/stryker/stryker.cms-server.config.mjs` |
+   | `cms-editor` | `cms-editor/src/api/` (the browser editor's logic) | `tooling/stryker/stryker.cms-editor.config.mjs` |
 
    The `cms-server/src/` code is split into seven groups: six by folder or file, plus the rest. It was split by
    folder because the single `cms-server` group had grown to 60 minutes and
    set the length of the whole nightly run, and `git/ops.ts` was split off by file because it holds
-   about half of the git mutants. The seven `cms-server/src/` groups share the Vitest config `vitest.mutation.cms-server.config.ts`; `cms-editor` has its own, `vitest.mutation.cms-editor.config.ts`, which runs the editor's happy-dom tests. A file counts for
+   about half of the git mutants. The seven `cms-server/src/` groups share the Vitest config `tooling/vitest/vitest.mutation.cms-server.config.ts`; `cms-editor` has its own, `tooling/vitest/vitest.mutation.cms-editor.config.ts`, which runs the editor's happy-dom tests. A file counts for
    the first group whose prefix matches, so a new folder under `cms-server/src/` falls into
    `cms-server` until a rule moves it. The time of each group is in the job summary (section 5).
 
@@ -128,7 +128,7 @@ the whole repo use `mutation-full` (section 4), which runs on `main`.
    killed + timeout over killed + timeout + survived + no coverage. The job
    fails when:
    - the changed set scores **under 75** overall; or
-   - a changed file scores **under 80**, unless `.mutation-waivers.json` lowers
+   - a changed file scores **under 80**, unless `tooling/mutation-waivers.json` lowers
      that file's floor; or
    - a group has no report, or its report mutated nothing (the run broke).
 
@@ -137,7 +137,7 @@ the whole repo use `mutation-full` (section 4), which runs on `main`.
    `main` the changed set is always empty. There is no per-package Stryker gate:
 one pooled threshold.
 
-**Waivers.** `.mutation-waivers.json` is an array of
+**Waivers.** `tooling/mutation-waivers.json` is an array of
 `{ "file", "floor", "reason", "task" }`. `floor` is under 80 (it lowers one
 file's floor, never the overall 75). `reason` and `task` must name the
 change that classified the survivors, for example equivalent mutants.
@@ -227,9 +227,9 @@ on a clean tree.
    table in section 2.
 
 A new Stryker group needs a rule in `scripts/lib/stryker-plan.ts` (before the
-rule whose prefix contains its folder), a `stryker.<group>.config.mjs`, a Vitest
+rule whose prefix contains its folder), a `tooling/stryker/stryker.<group>.config.mjs`, a Vitest
 config (a new `vitest.mutation.<group>.config.ts`, or the one of the package, as the
-`cms-server/src/` groups share `vitest.mutation.cms-server.config.ts`) and a line in the
+`cms-server/src/` groups share `tooling/vitest/vitest.mutation.cms-server.config.ts`) and a line in the
 `matrix` of `mutation-full.yml`. `stryker-plan.test.ts` fails when a group has no
 config file.
 
@@ -256,7 +256,7 @@ config file.
 
 - **Repository.** Done in the repo: every action pinned to a full commit SHA
   with its version in a comment; `actionlint` and a `gitleaks dir .` secret scan
-  (config `.gitleaks.toml`, version and sha256 pinned in the workflow) as steps of `fast`; CodeQL and the
+  (config `tooling/security/gitleaks.toml`, version and sha256 pinned in the workflow) as steps of `fast`; CodeQL and the
   osv-scanner SARIF in `security.yml`; Dependabot for npm and github-actions
   (`.github/dependabot.yml`, weekly, minor and patch grouped). The ruleset
   `main protection` is active, with admin bypass (section 2), and a red pull request

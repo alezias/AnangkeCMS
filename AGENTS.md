@@ -25,6 +25,6 @@ Our own code, in rough priority order.
 | `*/test/e2e/`, `cms-server/test/browser/` | End-to-end and browser tests. Look for flaky or weakened assertions |
 | `scripts/check.ts`, `.githooks/` | The quality-check runner and the git hooks |
 
-Config that sets the quality bar (review when it changes, since a loosened rule silently weakens every other review): `biome.json`, `knip.json`, `.dependency-cruiser.cjs`, `stryker.config.json`, `vitest.config.ts` (coverage floors), `osv-scanner.toml`, `.mutation-waivers.json`, `package.json` files.
+Config that sets the quality bar (review when it changes, since a loosened rule silently weakens every other review): `biome.json`, `knip.json`, `tooling/dependency-cruiser/dependency-cruiser.cjs`, `tooling/stryker/stryker.config.json`, `vitest.config.ts` (coverage floors), `tooling/security/osv-scanner.toml`, `tooling/mutation-waivers.json`, `package.json` files.
 
 Docs worth a read when behavior changes: `docs/`. Check the doc and the code still agree.

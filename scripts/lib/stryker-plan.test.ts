@@ -8,7 +8,7 @@ import {
   sourceOf,
 } from './stryker-plan.ts';
 
-// The base config's `mutate` list, as stryker.config.json has it.
+// The base config's `mutate` list, as tooling/stryker/stryker.config.json has it.
 const MUTATE = [
   'preview-contract/src/**/*.ts',
   '!preview-contract/src/**/*.test.ts',
@@ -88,7 +88,10 @@ describe('the cms-server groups', () => {
     for (const group of GROUP_NAMES) {
       expect(
         existsSync(
-          new URL(`../../stryker.${group}.config.mjs`, import.meta.url),
+          new URL(
+            `../../tooling/stryker/stryker.${group}.config.mjs`,
+            import.meta.url,
+          ),
         ),
       ).toBe(true);
     }

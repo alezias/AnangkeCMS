@@ -38,7 +38,7 @@
   "testRunner": "vitest",
   "testRunner_comment": "Take a look at https://stryker-mutator.io/docs/stryker-js/vitest-runner for information about the vitest plugin.",
   "vitest": {
-    "configFile": "vitest.mutation.config.ts",
+    "configFile": "tooling/vitest/vitest.mutation.config.ts",
     "dir": ".",
     "related": true
   },

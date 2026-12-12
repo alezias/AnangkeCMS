@@ -1,13 +1,13 @@
 // Triage config: the base config with the cms-contract Vitest project (vitest.mutation.cms-contract.config.ts) and
 // its own incremental file. Group `cms-contract` of scripts/lib/stryker-plan.ts: cms-contract/src.
-// Use: node scripts/stryker-run.mjs stryker.cms-contract.config.mjs --mutate "<files>"
+// Use: node scripts/stryker-run.mjs tooling/stryker/stryker.cms-contract.config.mjs --mutate "<files>"
 import { readFileSync } from 'node:fs';
 
 const base = JSON.parse(readFileSync(new URL('./stryker.config.json', import.meta.url), 'utf8'));
 
 export default {
   ...base,
-  vitest: { ...base.vitest, configFile: 'vitest.mutation.cms-contract.config.ts' },
+  vitest: { ...base.vitest, configFile: 'tooling/vitest/vitest.mutation.cms-contract.config.ts' },
   incrementalFile: 'reports/stryker-triage-cms-contract.json',
   reporters: ['clear-text', 'progress', 'json'],
   // The JSON report is judged by scripts/lib/stryker-reports.ts (WORKPLAN 2.1l), so Stryker never fails on the score.

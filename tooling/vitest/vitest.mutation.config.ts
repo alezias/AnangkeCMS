@@ -2,7 +2,7 @@
 // Stryker takes one config per run, so it lists every package's unit tests as
 // projects. The list is shared with the unified coverage run (vitest.config.ts).
 import { defineConfig } from 'vitest/config';
-import { UNIT_PROJECTS } from './vitest.projects.ts';
+import { UNIT_PROJECTS } from '../../vitest.projects.ts';
 
 // Stryker copies the repo into .stryker-tmp/sandbox-*, inside the real checkout. A mutant that
 // changes the cwd of a git call would then find the real repo and could run `checkout --force`
