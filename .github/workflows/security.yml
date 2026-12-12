@@ -54,7 +54,7 @@ jobs:
       - name: Scan the lockfile, same ignores as the audit gate
         # A finding makes osv-scanner exit non-zero; the SARIF is still written and uploaded below.
         run: |
-          "$RUNNER_TEMP/osv-scanner" scan source -L package-lock.json --config osv-scanner.toml --format sarif --output osv.sarif || test -s osv.sarif
+          "$RUNNER_TEMP/osv-scanner" scan source -L package-lock.json --config tooling/security/osv-scanner.toml --format sarif --output osv.sarif || test -s osv.sarif
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: osv.sarif

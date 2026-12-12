@@ -1,7 +1,7 @@
 // Module-graph views: `npm run graph`. Writes two files to reports/graph/:
 //   modules.html  for people: Mermaid diagrams, folder level then file level.
 //   deps.txt      for agents: one `from → to` line per edge, packages collapsed.
-// Scope and resolve options come from .dependency-cruiser-graph.cjs. For a
+// Scope and resolve options come from tooling/dependency-cruiser/dependency-cruiser-graph.cjs. For a
 // narrower question use `npm run deps -- --focus <regex>` or `--reaches <regex>`.
 // docs/development/quality-tooling.md "Module graph" explains how to read both files.
 import { spawnSync } from 'node:child_process';
@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 
 const OUT = 'reports/graph';
 const BASE =
-  'npx depcruise preview-render-server/src preview-protocol/src preview-contract/src cms-contract/src cms-server/src --config .dependency-cruiser-graph.cjs';
+  'npx depcruise preview-render-server/src preview-protocol/src preview-contract/src cms-contract/src cms-server/src --config tooling/dependency-cruiser/dependency-cruiser-graph.cjs';
 const INTERNAL = `-I "^(preview-render-server|preview-protocol|preview-contract|cms-contract|cms-server)/src"`;
 const FOLDERS = `-S "^(preview-render-server|preview-protocol|preview-contract|cms-contract|cms-server)/src/[^/]+"`;
 const PACKAGES = `-S "^node_modules/(@[^/]+/[^/]+|[^/]+)"`;

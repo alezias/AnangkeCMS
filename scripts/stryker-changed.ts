@@ -85,7 +85,10 @@ function gitLines(args: string[]): string[] {
 
 function mutateList(): string[] {
   const config: unknown = JSON.parse(
-    readFileSync(join(REPO_ROOT, 'stryker.config.json'), 'utf8'),
+    readFileSync(
+      join(REPO_ROOT, 'tooling', 'stryker', 'stryker.config.json'),
+      'utf8',
+    ),
   );
   if (
     typeof config !== 'object' ||
@@ -93,7 +96,7 @@ function mutateList(): string[] {
     !('mutate' in config) ||
     !Array.isArray(config.mutate)
   ) {
-    throw new Error('stryker.config.json has no mutate list');
+    throw new Error('tooling/stryker/stryker.config.json has no mutate list');
   }
   return config.mutate.map(String);
 }
@@ -173,7 +176,7 @@ function runGroups(
     const started = Date.now();
     const result = spawnSync(
       process.execPath,
-      [STRYKER_RUN, `stryker.${group}.config.mjs`, '--mutate', files.join(',')],
+      [STRYKER_RUN, `tooling/stryker/stryker.${group}.config.mjs`, '--mutate', files.join(',')],
       {
         cwd: REPO_ROOT,
         stdio: 'inherit',

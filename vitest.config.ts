@@ -1,6 +1,6 @@
 // The unified unit-test run: every package's unit tests in one Vitest run, with
 // one coverage report and a floor per package (`npm run coverage`, a step of
-// `npm run check`). The projects are shared with vitest.mutation.config.ts. The
+// `npm run check`). The projects are shared with tooling/vitest/vitest.mutation.config.ts. The
 // e2e and browser configs stay separate and are not listed here.
 // Vitest reads coverage options only from the root config, so the renderer's
 // include, exclusions and floors (formerly in its own vitest.config.ts) live here.
@@ -76,7 +76,7 @@ export default defineConfig({
         'preview-render-server/src/build.ts',
         'preview-render-server/src/start.ts',
         // Startup and route glue with no unit-level execution (loaded by the process or by URL).
-        // Mutation excludes the same files (stryker.config.json).
+        // Mutation excludes the same files (tooling/stryker/stryker.config.json).
         'cms-server/src/main.ts',
         'preview-render-server/src/dev/memory-route.ts',
         // Import virtual modules only a real build can load (or are bound

@@ -6,13 +6,14 @@
     ".": {
       "entry": [
         "vitest.config.ts",
-        "vitest.mutation*.config.ts",
-        "stryker.*.config.mjs",
+        "tooling/vitest/vitest.mutation*.config.ts",
+        "tooling/stryker/stryker.*.config.mjs",
         "scripts/stryker-run.mjs",
         "cms.config.example.ts",
         "scripts/**/*.test.ts"
       ],
-      "ignoreDependencies": ["@swc/core"]
+      "ignoreDependencies": ["@swc/core"],
+      "stryker": { "config": ["tooling/stryker/stryker.*.{json,mjs}"] }
     },
     "preview-render-server": {
       "entry": [

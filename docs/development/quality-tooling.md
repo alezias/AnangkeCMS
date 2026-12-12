@@ -39,20 +39,20 @@ tests for it; the full unit suite is for a person running the checks.
 | Tool | What it guards | Config | Gate? | Where it runs |
 | --- | --- | --- | --- | --- |
 | Strict `tsc` flags | type holes | `preview-render-server/tsconfig.json` | gate | local, CI `fast` |
-| gitleaks | no secret in a staged change; the exact fake values in three test fixtures are allowlisted in `.gitleaks.toml` | `.gitleaks.toml` | gate | local, pre-commit |
+| gitleaks | no secret in a staged change; the exact fake values in three test fixtures are allowlisted in `tooling/security/gitleaks.toml` | `tooling/security/gitleaks.toml` | gate | local, pre-commit |
 | Biome | code style and common mistakes | `biome.json` | gate | local, pre-commit, CI `fast` |
 | Unit tests and coverage floors | every package's unit tests pass, and each package stays above its line, function, branch and statement floor | `vitest.config.ts` (root), `vitest.projects.ts` | gate | local, CI `fast` |
 | Zod at the boundaries | untrusted input | code pattern | gate (tested at runtime) | in the unit tests |
-| osv-scanner | known vulnerabilities in dependencies | `osv-scanner.toml` | gate | local (if installed), CI `fast` |
+| osv-scanner | known vulnerabilities in dependencies | `tooling/security/osv-scanner.toml` | gate | local (if installed), CI `fast` |
 | Knip | dead code, unused exports and dependencies | `knip.json` | gate (should print nothing) | local, CI `fast` |
-| dependency-cruiser | import rules: client stays browser-safe, protocol is a leaf, read-only request path, cycles, tests | `.dependency-cruiser.cjs` | gate | local, pre-commit, CI `fast` |
-| Module graph (dependency-cruiser) | nothing: diagrams for people, an edge list for agents | `.dependency-cruiser-graph.cjs`, `scripts/graph.ts` | neither (a view) | local |
+| dependency-cruiser | import rules: client stays browser-safe, protocol is a leaf, read-only request path, cycles, tests | `tooling/dependency-cruiser/dependency-cruiser.cjs` | gate | local, pre-commit, CI `fast` |
+| Module graph (dependency-cruiser) | nothing: diagrams for people, an edge list for agents | `tooling/dependency-cruiser/dependency-cruiser-graph.cjs`, `scripts/graph.ts` | neither (a view) | local |
 | Budget tests | bridge size, render latency, memory growth | tests | gate | local `--e2e`, CI `e2e` |
 | Browser tests | the preview in a real Chromium: hydration, morphing, styles, editor origins | `preview-render-server/vitest.browser.config.ts` | gate | local `--e2e`, CI `e2e` |
 | Memory metric | rss and private memory of one preview process, idle, after warm-up, after renders | `scripts/measure-memory.mjs` | neither (a number to record) | local |
 | Memory of cms-server | commit charge (Windows, `PrivateMemorySize64`), rss and private memory of the cms-server process, at rest, after 10 saves (warm-up) and after 50 saves | `scripts/measure-cms-memory.mjs` | budget (R8, metric changed 2026-11-25): fails when commit charge grows more than 30 MB from save 10 to save 50, or is over 450 MB at save 50; rss is for information only. Not measured off Windows, and then not checked | local; CI `windows` weekly job |
 | Publish timing of cms-server | publish latency per `buildCheck` mode, rebuild and swap times, highest rss and commit charge after publishes (a local remote) | `scripts/measure-cms-publish.mjs` | neither (a number to record) | local, by hand after a change to publish, build or swap; not in CI (shared runners are too noisy to compare timings) |
-| Stryker | whether the tests catch changes to the code | `stryker.config.json`, `stryker.<group>.config.mjs`, `.mutation-waivers.json` | gate (75 changed set, 80 per changed file) | CI `mutation-diff` (in parallel with `fast` and `e2e`), CI `mutation-full` (13 shards, skipped on a quiet night), CI `mutation-branch` (by hand); local only as an exception |
+| Stryker | whether the tests catch changes to the code | `tooling/stryker/stryker.config.json`, `tooling/stryker/stryker.<group>.config.mjs`, `tooling/mutation-waivers.json` | gate (75 changed set, 80 per changed file) | CI `mutation-diff` (in parallel with `fast` and `e2e`), CI `mutation-full` (13 shards, skipped on a quiet night), CI `mutation-branch` (by hand); local only as an exception |
 
 "Gate" means a failure should stop a change from landing (and fails the
 build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output needs a human reading it.
@@ -99,7 +99,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
 - **osv-scanner** (Google's open-source scanner) checks every package in
   `package-lock.json` against the OSV vulnerability database. Advisories we
   have judged harmless (dev-only tools such as Stryker's dependencies) are
-  listed in `osv-scanner.toml`, each with a reason and an expiry date.
+  listed in `tooling/security/osv-scanner.toml`, each with a reason and an expiry date.
 - **Knip** finds files, exports, types and dependencies nothing uses. Several
   files are loaded by name rather than imported (Astro routes, the bridge, the
   image service, site configs); `knip.json` lists them as entry points so they
@@ -245,7 +245,7 @@ The `depcruise` step enforces the import rules listed in the [annex](#annex-depe
 
 ### Pre-commit hook
 
-`.githooks/pre-commit` (plain `sh`) first scans the staged changes for secrets with gitleaks (`.gitleaks.toml`;
+`.githooks/pre-commit` (plain `sh`) first scans the staged changes for secrets with gitleaks (`tooling/security/gitleaks.toml`;
 `winget install Gitleaks.Gitleaks`; the hook fails if it is missing), then runs both
 typechecks, `biome lint`, `biome format` and `depcruise`, stopping at the first failure (under ~10 s). Unit
 tests, Knip and the audit stay in `npm run check`. Enable it once per clone:
@@ -308,8 +308,8 @@ mutant is *killed* (good); if none fails it *survived* (the tests do not pin
 that behaviour down).
 
 - **Packages covered:** `preview-render-server`, `preview-contract`,
-  `preview-protocol` and `cms-server` (`mutate` in `stryker.config.json`). Their tests run through
-  `vitest.mutation.config.ts`, which lists each package as a Vitest project;
+  `preview-protocol` and `cms-server` (`mutate` in `tooling/stryker/stryker.config.json`). Their tests run through
+  `tooling/vitest/vitest.mutation.config.ts`, which lists each package as a Vitest project;
   a new package needs a project entry there as well as `mutate` globs.
   `vitest.related: true` is set so a single-file run (`--mutate <file>`) runs only
   the tests that import that file.
@@ -319,10 +319,10 @@ that behaviour down).
   through Vitest with `coverageAnalysis: perTest`, so each mutant runs only the
   tests that cover its line.
 - **Score:** (killed + timeout) / (killed + timeout + survived + no coverage).
-  Errored mutants are not counted. Thresholds in `stryker.config.json`: `high`
+  Errored mutants are not counted. Thresholds in `tooling/stryker/stryker.config.json`: `high`
   90, `low` 80. Above 90 is healthy; below 80 needs attention.
 - **Floor:** `break` is 75 . A score below 75
-  fails the run. The thresholds live only in `stryker.config.json`; the docs quote them
+  fails the run. The thresholds live only in `tooling/stryker/stryker.config.json`; the docs quote them
   from there.
   It is a ratchet: raise it when the score rises; lower it only
   with a reason in the commit.
@@ -339,7 +339,7 @@ that behaviour down).
   3. *Equivalent mutants* (the change cannot alter behaviour, such as a
      `?? ''` fallback that is never reached) and *bare constants* (regexes,
      word lists, message strings) last. They are usually not worth a test.
-- **One file (local, the exception):** `node scripts/stryker-run.mjs stryker.renderer.config.mjs --mutate "preview-render-server/src/overlay/dates.ts"`
+- **One file (local, the exception):** `node scripts/stryker-run.mjs tooling/stryker/stryker.renderer.config.mjs --mutate "preview-render-server/src/overlay/dates.ts"`
   takes seconds to a few minutes depending on the file.
 - **Where it runs:** in CI (`mutation-diff` on every pull request push, advisory: read before review, not a required check; `mutation-full`
   nightly and by hand before a release); see [ci-pipeline.md](ci-pipeline.md). Locally only through
@@ -366,7 +366,7 @@ rules that came from it:
 4. **Agents.** Instructions for an automated agent that may run Stryker carry the same rule. An agent that
    edits code can work in its own worktree, but a Stryker run still goes through the script.
 
-Configs: one per group (`stryker.<group>.config.mjs`, groups in [ci-pipeline.md](ci-pipeline.md) section 3; `cms-server/src/` is seven groups (six by folder or file, plus the rest); `cms-editor` is `cms-editor/src/api/`). Output: `reports/stryker-runs/<stamp>/`
+Configs: one per group (`tooling/stryker/stryker.<group>.config.mjs`, groups in [ci-pipeline.md](ci-pipeline.md) section 3; `cms-server/src/` is seven groups (six by folder or file, plus the rest); `cms-editor` is `cms-editor/src/api/`). Output: `reports/stryker-runs/<stamp>/`
 (`run.json` has the config, arguments and `HEAD`), plus the console output. Each run starts
 from an empty incremental file, so the accumulated `reports/stryker-triage-*.json` files are
 not updated. `--mutate` is required; the whole repo runs in CI as `mutation-full`.
@@ -417,7 +417,7 @@ computed styles, and the editor-origin check.
 - **Out of the coverage floors and Stryker on purpose.** The root
   `vitest.config.ts` includes only each package's `src/`, so the coverage run
   never reaches `test/browser/`. Stryker mutates only `src/` and runs through
-  `vitest.mutation.config.ts`, and a browser test cannot map a mutant to its
+  `tooling/vitest/vitest.mutation.config.ts`, and a browser test cannot map a mutant to its
   line. Its floors are unchanged by the browser suite.
 - **Not in dependency-cruiser's scope.** It scans `src/` only, so the suite is
   not checked by it. Production code still may not import `test/`
@@ -464,7 +464,7 @@ unchecked. Go through this list when the package is created:
 4. **`biome.json`:** add `<package>/**` to `files.includes`.
 5. **`knip.json`:** add a `workspaces` entry with its entry points (files
    loaded by name rather than imported).
-6. **`stryker.config.json`:** add its `src` globs to `mutate`, with the same
+6. **`tooling/stryker/stryker.config.json`:** add its `src` globs to `mutate`, with the same
    exclusions as for the render server (glue scripts with top-level effects).
 7. **`package.json` `depcruise` script:** add `<package>/src` to the paths, and
    add rules for what the package may and may not import (see the
@@ -484,7 +484,7 @@ is the reason for the list.
 ## Annex: dependency-cruiser rules
 
 `npm run depcruise` checks every import under `preview-render-server/src`,
-`preview-protocol/src`, `preview-contract/src` and `cms-server/src` against `.dependency-cruiser.cjs`. A rule is an
+`preview-protocol/src`, `preview-contract/src` and `cms-server/src` against `tooling/dependency-cruiser/dependency-cruiser.cjs`. A rule is an
 "allowed to import" question; a violation prints the rule name below.
 "Request path" means the files that serve a preview request: `render/`,
 `overlay/`, `client/`, `serve/` (the front server and the gate), `*-route.ts` and
@@ -517,5 +517,5 @@ Out of scope on purpose: build-time code (`manifest/`, `schema/`, `build.ts`,
 
 **When a rule fails:** fix the import, not the rule. The one routine config
 edit is a new `fs` allowlist entry, with a comment saying why the file only
-reads. To change or add a rule, edit `.dependency-cruiser.cjs` and update this
+reads. To change or add a rule, edit `tooling/dependency-cruiser/dependency-cruiser.cjs` and update this
 table.

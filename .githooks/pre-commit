@@ -8,12 +8,12 @@ if [ -n "$(git ls-files -- ':(icase)internal')" ]; then
   exit 1
 fi
 # Secrets first: fastest gate, and a pushed secret cannot be undone.
-# Install: winget install Gitleaks.Gitleaks (config: .gitleaks.toml).
+# Install: winget install Gitleaks.Gitleaks (config: tooling/security/gitleaks.toml).
 if ! command -v gitleaks >/dev/null 2>&1; then
   echo "gitleaks not found. Install it: winget install Gitleaks.Gitleaks (then restart the shell)" >&2
   exit 1
 fi
-gitleaks git --staged --redact --no-banner
+gitleaks git --staged --config tooling/security/gitleaks.toml --redact --no-banner
 npm run typecheck -w preview-render-server
 npm run typecheck -w preview-protocol
 npm run lint

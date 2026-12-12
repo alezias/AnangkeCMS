@@ -7,7 +7,7 @@ const base = JSON.parse(readFileSync(new URL('./stryker.config.json', import.met
 
 export default {
   ...base,
-  vitest: { ...base.vitest, configFile: 'vitest.mutation.preview.config.ts' },
+  vitest: { ...base.vitest, configFile: 'tooling/vitest/vitest.mutation.preview.config.ts' },
   incrementalFile: 'reports/stryker-triage-preview.json',
   reporters: ['clear-text', 'progress', 'json'],
   // The JSON report is judged by scripts/lib/stryker-reports.ts (WORKPLAN 2.1l), so Stryker never fails on the score.

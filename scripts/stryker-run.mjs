@@ -1,9 +1,9 @@
 // Runs Stryker on an export of HEAD, in a folder with no git repository above it, so no git call
 // made by a test or a mutant can reach the main checkout (WORKPLAN-PHASE-2 2.1h, action plan 3 and 4).
 // Usage, from the repo root:
-//   node scripts/stryker-run.mjs <config> --mutate <files> [other Stryker options]
-//   node scripts/stryker-run.mjs stryker.config.json --full [other Stryker options]
-// --full is the whole-repo run (WORKPLAN-PHASE-2 2.1h, the lead's full run); it needs stryker.config.json and no --mutate.
+//   node scripts/stryker-run.mjs tooling/stryker/<config> --mutate <files> [other Stryker options]
+//   node scripts/stryker-run.mjs tooling/stryker/stryker.config.json --full [other Stryker options]
+// --full is the whole-repo run (WORKPLAN-PHASE-2 2.1h, the lead's full run); it needs tooling/stryker/stryker.config.json and no --mutate.
 // Refuses a dirty tree and a run without --mutate or --full. Runs are always --force. Before and after the run
 // it compares the main checkout's branch, HEAD, refs, local config and root node_modules; if any
 // changed, nothing is copied back. Results go to reports/stryker-runs/<stamp>/, or to AVC_STRYKER_OUT
@@ -209,15 +209,15 @@ async function main() {
   const rest = given.filter((arg) => arg !== '--full');
   if (
     !config ||
-    !/^stryker[\w.-]*\.(mjs|json)$/.test(config) ||
+    !/^tooling\/stryker\/stryker[\w.-]*\.(mjs|json)$/.test(config) ||
     !existsSync(join(MAIN, config))
   ) {
     throw new Error(
-      'the first argument must be a Stryker config in the repo root, such as stryker.cms-server.config.mjs or stryker.config.json',
+      'the first argument must be a Stryker config under tooling/stryker, such as tooling/stryker/stryker.cms-server.config.mjs or tooling/stryker/stryker.config.json',
     );
   }
-  if (full && config !== 'stryker.config.json') {
-    throw new Error('--full runs with stryker.config.json only');
+  if (full && config !== 'tooling/stryker/stryker.config.json') {
+    throw new Error('--full runs with tooling/stryker/stryker.config.json only');
   }
   if (
     !full &&

@@ -60,7 +60,7 @@ jobs:
           echo "$SHA  gitleaks_${VER}_linux_x64.tar.gz" | sha256sum -c -
           tar -xzf "gitleaks_${VER}_linux_x64.tar.gz" gitleaks
           cd "$GITHUB_WORKSPACE"
-          "$RUNNER_TEMP/gitleaks" dir . --no-banner --redact
+          "$RUNNER_TEMP/gitleaks" dir . --config tooling/security/gitleaks.toml --no-banner --redact
       - name: CI git identity (the git tests commit)
         run: |
           git config --global user.name "AnangkeCMS CI"
@@ -127,7 +127,7 @@ jobs:
   mutation-diff:
     # No `needs: fast` (WORKPLAN 2.1s): the three gates run side by side, so a push waits for the slowest one.
     # Stryker on the source files this branch changed (against origin/main). Blocks when the changed set scores
-    # under 75 overall, or a file under 80 unless .mutation-waivers.json lowers its floor (WORKPLAN 2.1l).
+    # under 75 overall, or a file under 80 unless tooling/mutation-waivers.json lowers its floor (WORKPLAN 2.1l).
     # On main the changed set is empty, so the job passes at once.
     name: mutation on changed files
     # Advisory, not a required check (CI-PIPELINE.md section 2): the Lead and the Reviewer read it before a task is

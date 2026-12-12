@@ -1,5 +1,5 @@
 // The unit-test projects, one per workspace package. Shared by vitest.config.ts
-// (the unified coverage run) and vitest.mutation.config.ts (Stryker takes one
+// (the unified coverage run) and tooling/vitest/vitest.mutation.config.ts (Stryker takes one
 // config per run), so a package is listed in one place. The renderer keeps its
 // own config (Astro's Vite setup); the other packages get an inline one.
 import { configDefaults, type TestProjectConfiguration } from 'vitest/config';

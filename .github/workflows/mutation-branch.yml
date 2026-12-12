@@ -1,6 +1,6 @@
 # Mutation run of one pushed branch, on demand and without a PR (WORKPLAN 2.1l). It does what the mutation-diff job of
 # ci.yml does: Stryker on the source files the branch changed against the base, judged by the floors (75 overall, 80
-# per file, unless .mutation-waivers.json lowers one). Start it from the Actions tab or with
+# per file, unless tooling/mutation-waivers.json lowers one). Start it from the Actions tab or with
 #   gh workflow run mutation-branch.yml -f ref=<branch> [-f base=main]
 # The workflow file must be on main for the dispatch to find it. The branch to check is the `ref` input.
 name: mutation-branch
