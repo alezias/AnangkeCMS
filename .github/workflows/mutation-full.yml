@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  # The nightly run is skipped when nothing outside DOCS/ changed on main since the last green run of this
+  # The nightly run is skipped when nothing outside docs/ changed on main since the last green run of this
   # workflow (WORKPLAN 2.1s). A run by hand always runs.
   gate:
     name: is there anything new to mutate
@@ -36,9 +36,9 @@ jobs:
           run=true
           if [ "$EVENT" = schedule ]; then
             last=$(gh run list --workflow mutation-full.yml --status success --limit 1 --json headSha -q '.[0].headSha // ""')
-            if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null && git diff --quiet "$last" HEAD -- . ':!DOCS'; then
+            if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null && git diff --quiet "$last" HEAD -- . ':!docs'; then
               run=false
-              echo "Nothing outside DOCS/ changed since the last green run ($last): skipped." >> "$GITHUB_STEP_SUMMARY"
+              echo "Nothing outside docs/ changed since the last green run ($last): skipped." >> "$GITHUB_STEP_SUMMARY"
             fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"

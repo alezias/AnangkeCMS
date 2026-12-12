@@ -1,0 +1,15 @@
+# AnangkeCMS documentation
+
+| If you want to | Read |
+| --- | --- |
+| Try the editor on the sample site | [Getting started](getting-started.md) |
+| Run it on your own site | [Configuration](configuration.md) |
+| Understand the design | [How it works](how-it-works.md), then [Decisions](decisions.md) |
+| Look up the CMS server: processes, saves, git model, publish, API | [CMS server](cms-server.md) |
+| Look up the preview renderer: the bridge, the front server, the bundle | [Preview render server](preview-render-server.md) |
+| Work on the code | [Development](development.md) |
+| See what changed in a release | [Releases](releases/) |
+
+Development has four deeper pages: [implementation rules](development/implementation.md), [testing rules](development/testing.md), [quality tooling](development/quality-tooling.md) and the [CI pipeline](development/ci-pipeline.md).
+
+To report a problem or suggest a change, see [CONTRIBUTING.md](../CONTRIBUTING.md). Changes to these pages go through a pull request.

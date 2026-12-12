@@ -24,3 +24,9 @@ cms-publish-measure.config.ts
 
 # cms-editor: the bundle (npm run build -w cms-editor)
 cms-editor/dist/
+
+# the private internal record (a separate repo cloned here; a worktree gets a link to it). No trailing slash: it matches the link too.
+/internal
+# local agent settings
+/.claude/
+/CLAUDE.local.md

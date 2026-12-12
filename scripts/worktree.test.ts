@@ -106,6 +106,28 @@ describe('newWorktree and removeWorktree', () => {
     );
   });
 
+  it('refuses to remove a worktree that has its own real internal folder', () => {
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    mkdirSync(join(dir, 'internal'), { recursive: true });
+    writeFileSync(join(dir, 'internal', 'own.md'), 'own');
+    expect(() => removeWorktree(main, dir, false)).toThrow(/real folder/);
+    expect(readFileSync(join(dir, 'internal', 'own.md'), 'utf8')).toBe('own');
+  });
+
+  it('links internal into a new worktree and unlinks it on remove, keeping main', () => {
+    // Like the real .gitignore: the internal folder is ignored, so a link to it is not a change.
+    writeFileSync(join(main, '.git', 'info', 'exclude'), 'internal\n');
+    mkdirSync(join(main, 'internal'), { recursive: true });
+    writeFileSync(join(main, 'internal', 'plan.md'), 'plan');
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    expect(readFileSync(join(dir, 'internal', 'plan.md'), 'utf8')).toBe('plan');
+    removeWorktree(main, dir, false);
+    expect(existsSync(dir)).toBe(false);
+    expect(readFileSync(join(main, 'internal', 'plan.md'), 'utf8')).toBe(
+      'plan',
+    );
+  });
+
   it('refuses to remove a worktree with changes unless forced', () => {
     const dir = newWorktree(main, '2.9z', 'demo', false);
     writeFileSync(join(dir, 'note.txt'), 'uncommitted');

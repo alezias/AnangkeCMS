@@ -4,7 +4,7 @@
 //   node scripts/measure-render-pool.mjs churn <site> [cycles]              worker cycles: a render per cycle, each in a fresh worker
 // A child process that ends on its own is counted (`childCrashes`) and the pool recovers; the process itself must not die.
 // <site> is `sample-site` (built into preview-render-server/.build/sample-site) or `astrowind` (a built copy of the user's
-// test repo in .cms/astrowind, see DOCS/Guidelines/QUALITY-TOOLING.md). The exit code is not 0 when a render failed or the
+// test repo in .cms/astrowind, see docs/development/quality-tooling.md). The exit code is not 0 when a render failed or the
 // process died (a native crash ends it with a signal or a code that is not 0): loop it to count crashes. Not a gate by itself.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';

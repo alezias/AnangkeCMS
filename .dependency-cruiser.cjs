@@ -1,5 +1,4 @@
-// Module-graph rules. DOCS/Historic/QUALITY-TOOLING-PLAN.md step 9 has the reasoning;
-// DOCS/MODULE-GRAPH.md lists the hand checks these rules replaced.
+// Module-graph rules (docs/development/quality-tooling.md, "Module graph"). They replaced hand checks of the imports;
 const SRC = '^preview-render-server/src/';
 const TESTS = '(\\.test\\.tsx?$|/test/)';
 // Files that serve preview requests. build-time code (manifest, schema, build.ts,

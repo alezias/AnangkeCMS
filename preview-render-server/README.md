@@ -5,9 +5,9 @@ documents laid over the saved content: no Vite, no compiler, no `astro dev`. A
 bridge script in the previewed page sends the drafts and patches the new HTML
 in as the editor types. The pattern is Tina's route and bridge, without Tina.
 Full write-up, with diagrams and measurements:
-[DOCS/PREVIEW-RENDER-SERVER.md](../DOCS/PREVIEW-RENDER-SERVER.md). The process that
+[docs/preview-render-server.md](../docs/preview-render-server.md). The process that
 builds it, runs it as a child and saves and publishes the content is
-[DOCS/CMS-SERVER.md](../DOCS/CMS-SERVER.md).
+[docs/cms-server.md](../docs/cms-server.md).
 
 ```text
 editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__preview/render?path=──▶ node process
@@ -78,9 +78,9 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
   suite (`test/e2e/`). Unit tests sit next to each source file.
 
 The full annotated tree is in
-[the docs](../DOCS/PREVIEW-RENDER-SERVER.md#the-pieces), and the module graph
-(`npm run graph` at the repo root) is summarized in
-[MODULE-GRAPH.md](../DOCS/MODULE-GRAPH.md).
+[the docs](../docs/preview-render-server.md#the-pieces), and the module graph
+(`npm run graph` at the repo root) is
+drawn by that command.
 
 Rebuild when code changes (markup, CSS, schemas, new components) or when build
 code reads a changed data file (`buildTimeFields`). Other content changes never
@@ -114,7 +114,7 @@ TypeScript runs without a build step: Node 26 runs the `.ts` scripts directly
 that end up in the build.
 
 From an AI agent, run the build with the Astro agent-detection variables
-unset (see the environment notes in ../DOCS/README.md).
+unset (see [development](../docs/development.md)).
 
 ## Known limits
 

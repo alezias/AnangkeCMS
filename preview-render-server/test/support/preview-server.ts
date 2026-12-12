@@ -11,7 +11,7 @@ import path from 'node:path';
 /** The preview-render-server folder: the working folder of every child process. */
 export const SERVER_DIR = path.resolve(import.meta.dirname, '../..');
 // Astro 7 sends `astro` commands to the background when it detects an AI
-// agent (see HANDOFF environment notes); clear those markers for children.
+// agent (see the environment notes in docs/development.md); clear those markers for children.
 const AGENT_VARS = [
   'AI_AGENT',
   'CLAUDECODE',

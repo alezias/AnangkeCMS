@@ -1,71 +1,30 @@
 # AGENTS.md
 
-Guidance for AI agents and human reviewers working in this repo. `CLAUDE.md` has the working rules (token saving, strict types, targeted tests, LF endings). This file says **what to review** and **what to skip**.
+Guidance for coding agents and human reviewers. It is read by any agent that follows the `AGENTS.md` convention; `CLAUDE.md` imports it for Claude Code. The full set of rules is in [docs/development.md](docs/development.md).
 
-Builders started by the Lead: read `DOCS/Guidelines/BUILDER-SETUP.md` first (worktree, build, Chrome, what to do when blocked).
+## Rules
 
-## What this repo is
+- **Keep changes focused.** The smallest complete change that follows the existing patterns. No unrelated refactoring, no new dependency without a clear benefit.
+- **Strict TypeScript.** Explicit types. No `any`, except in tests when needed. Infer or import types instead of writing them again.
+- **Edit, do not rewrite.** Change the lines that need it; do not rewrite whole files. In an `.astro` or UI component, change only the script frontmatter or only the template when only one needs to change.
+- **Run targeted checks.** Run the unit and end-to-end tests of the code you changed (`npx vitest run <file>`), not the whole suite. When a test fails, read the failing assertion, not the whole stack trace.
+- **LF line endings** in every file, never CRLF. `.gitattributes` and `.editorconfig` enforce it; if a diff shows a whole file changed, check for CRLF first (`git diff --ignore-cr-at-eol --stat`).
 
-A Tina-style in-memory preview renderer for Astro sites. Two first-party packages (`preview-render-server`, `preview-protocol`), plus two sample Astro sites used only as test inputs. See `DOCS/Designs/SYSTEM-DESIGN.md` and `DOCS/PREVIEW-RENDER-SERVER.md`.
+Before implementing code, read [docs/development/implementation.md](docs/development/implementation.md). Before writing or changing tests, read [docs/development/testing.md](docs/development/testing.md).
 
-## Code Review Rules
+## What to review
 
 Our own code, in rough priority order.
 
-| Path                                      | Why it is worth reviewing                                                                                    |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `preview-render-server/src/`              | The product. Integration, render/overlay/schema/manifest logic, routes, request guard, media route.          |
-| `preview-render-server/src/client/`       | Browser-side bridge and patching code that runs inside the preview iframe. Bugs here are visible to editors. |
-| `preview-protocol/src/`                   | The wire contract between editor and renderer. Changes ripple to both sides.                                 |
-| `preview-render-server/test/e2e/`         | End-to-end and budget tests. Review for flaky or weakened assertions.                                        |
-| `preview-render-server/sites/*.config.ts` | Per-site configuration for the sample sites. Small, but it defines what the e2e suite exercises.             |
-| `scripts/check.ts`                        | The single quality-check runner (`npm run check`).                                                           |
-| `.githooks/`                              | Pre-commit hook.                                                                                             |
+| Path | Why it is worth reviewing |
+| --- | --- |
+| `cms-server/src/` | Saves, git sync, publish, build check, the HTTP API and its request guard |
+| `cms-editor/src/` | The browser editor: forms, drafts, the preview frame |
+| `cms-contract/src/`, `preview-contract/src/`, `preview-protocol/src/` | The wire contracts. A change ripples to both sides |
+| `preview-render-server/src/` | The preview renderer, the overlay and the bridge that runs inside the previewed page |
+| `*/test/e2e/`, `cms-server/test/browser/` | End-to-end and browser tests. Look for flaky or weakened assertions |
+| `scripts/check.ts`, `.githooks/` | The quality-check runner and the git hooks |
 
-Config that sets the quality bar (review when it changes, since a loosened rule silently weakens every other review):
-`biome.json`, `knip.json`, `.dependency-cruiser.cjs`, `stryker.config.json`, `preview-render-server/vitest.config.ts` (coverage floors), `osv-scanner.toml`, `tsconfig*.json`, `package.json` files.
+Config that sets the quality bar (review when it changes, since a loosened rule silently weakens every other review): `biome.json`, `knip.json`, `.dependency-cruiser.cjs`, `stryker.config.json`, `vitest.config.ts` (coverage floors), `osv-scanner.toml`, `.mutation-waivers.json`, `package.json` files.
 
-Docs worth a read when behaviour changes: `DOCS/*.md` (map in `DOCS/README.md`; `SYSTEM-DESIGN.md`, `PREVIEW-RENDER-SERVER.md`, `QUALITY-TOOLING.md`). Check the doc and the code still agree.
-
-### Test files
-
-Unit tests sit beside their source as `*.test.ts`. Review them with the code they cover, not as a separate pass. Look for tests that cannot fail (no assertion, mock that returns the expected value). The mutation score floor (`stryker.config.json`) and coverage floors guard this, so a drop there is a review finding.
-
-## Ignore these
-
-### Third-party and vendored
-
-- `node_modules/` (root and every workspace)
-- `sample-site/`: an upstream Astro theme (has its own LICENSE and README). Only its use as a test input matters, not its code.
-
-### Generated or build output
-
-- `**/dist/`, `**/.build/`, `**/.vitest/`
-- `preview-render-server/coverage/`
-- `reports/` (Stryker HTML report and `stryker-incremental.json`)
-- `.stryker-tmp/`
-- `package-lock.json`: review only for unexpected dependency additions, never line by line.
-
-### Fixtures and test data
-
-- `preview-render-server/test/fixtures/`: deliberately odd inputs (broken, minimal, or unusual Astro components). Style and lint rules do not apply; Biome and knip already exclude them.
-- Snapshot or recorded outputs, if any appear.
-
-### Notes, not code
-
-- `HANDOFF.md`, `DOCS/Handoffs/`: session handoff notes.
-- `DOCS/Historic/MUTATION-WEAK-SPOTS.md`, `DOCS/MODULE-GRAPH.md`, `DOCS/Guidelines/VISUAL-CHECKS-ON-SAMPLE-SITE.md`, `DOCS/Historic/QUALITY-TOOLING-PLAN.md`: working notes and generated analysis. Skim only if the review touches their subject.
-
-### Excluded from coverage and mutation on purpose
-
-Glue files with top-level side effects, covered by the e2e suite rather than unit tests. Missing unit coverage here is expected, not a finding:
-`src/build.ts`, `src/start.ts`, `src/types.ts`, `src/render-route.ts`, `src/validate-route.ts`, `src/warmup-route.ts`, `src/render/runtime.ts`, `src/overlay/content-shim.ts`, `src/overlay/markdown-instance.ts`, `src/schema/stubs-flavor1.ts`. They still deserve a normal read for correctness when changed; the exclusion list lives in `preview-render-server/vitest.config.ts` and `stryker.config.json` and must stay in sync.
-
-## Review conventions
-
-- Strict TypeScript. Flag `any` outside tests.
-- Every file is LF. A diff that rewrites a whole file usually means CRLF crept in.
-- Do not flag style that Biome already enforces; run `npm run check` instead.
-- Run targeted tests only. Never run the full Vitest suite.
-- Never commit without being asked.
-- `npm run check` (fast), `-- --e2e`, `-- --mutation`, `-- --all`: see `DOCS/Guidelines/QUALITY-TOOLING.md`.
+Docs worth a read when behavior changes: `docs/`. Check the doc and the code still agree.
