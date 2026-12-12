@@ -67,8 +67,8 @@ When you change code, run the tests for that code, not the whole suite: `npx vit
 One task, one branch `task/<id>-<slug>`, one worktree next to the repo (`..\avc-wt\<id>`), sharing the main checkout's packages through junctions. The main checkout stays on `main`.
 
 ```sh
-npm run worktree -- new 2.6b delete-guard          # branch from main, worktree, shared node_modules
-npm run worktree -- new 2.6b delete-guard --own-install   # for a task that changes package.json or the lockfile
+npm run worktree -- new 1.2a my-change          # branch from main, worktree, shared node_modules
+npm run worktree -- new 1.2a my-change --own-install   # for a task that changes package.json or the lockfile
 npm run worktree -- link [<dir>] [--replace]        # refresh the links; --replace rebuilds the folder's own node_modules
 npm run worktree -- remove <dir> [--force]          # unlink, then git worktree remove; keeps the branch
 ```

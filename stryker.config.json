@@ -53,6 +53,7 @@
     "**/.stryker-tmp",
     "sample-site",
     "docs",
+    "internal",
     "reports"
   ],
   "tempDirName": ".stryker-tmp",

@@ -261,7 +261,7 @@ When a candidate passes, its bundle becomes the preview bundle, so a checked pub
 
 ## The API
 
-Every request must carry a `Host` that names this CMS (`localhost`, `127.0.0.1`, `[::1]`, or the host of `origins.cms`, with the CMS port); anything else answers `421 misdirected`. A page that a DNS-rebinding attack serves under its own name is same-origin in the browser's eyes, so this check covers the read routes too. A write (any method but GET and HEAD) whose `Origin` header is present and is not exactly `origins.cms` answers `403 cross-origin`; a request with no `Origin` (curl) passes. `PUT /api/changes` and `POST /api/publish` need `Content-Type: application/json`, `POST /api/media` needs `image/*`; another type answers a plain `404`, and a request the browser marks `Sec-Fetch-Site: cross-site` a plain `403`. There is no login until phase 4: the `127.0.0.1` bind and these checks are the only protection.
+Every request must carry a `Host` that names this CMS (`localhost`, `127.0.0.1`, `[::1]`, or the host of `origins.cms`, with the CMS port); anything else answers `421 misdirected`. A page that a DNS-rebinding attack serves under its own name is same-origin in the browser's eyes, so this check covers the read routes too. A write (any method but GET and HEAD) whose `Origin` header is present and is not exactly `origins.cms` answers `403 cross-origin`; a request with no `Origin` (curl) passes. `PUT /api/changes` and `POST /api/publish` need `Content-Type: application/json`, `POST /api/media` needs `image/*`; another type answers a plain `404`, and a request the browser marks `Sec-Fetch-Site: cross-site` a plain `403`. There is no login: the `127.0.0.1` bind and these checks are the only protection.
 
 ### Routes
 

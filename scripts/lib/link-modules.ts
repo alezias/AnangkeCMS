@@ -173,7 +173,14 @@ export function linkInternal(mainRoot: string, worktreeRoot: string): boolean {
       throw new Error(
         `${dst} is a real folder, not a link; refusing to replace it`,
       );
-    if (realpathSync(dst) === realpathSync(src)) return false;
+    // A dangling link (its target is gone) cannot be resolved: replace it.
+    let current: string | undefined;
+    try {
+      current = realpathSync(dst);
+    } catch {
+      current = undefined;
+    }
+    if (current === realpathSync(src)) return false;
     unlinkLink(dst);
   }
   symlinkSync(realpathSync(src), dst, LINK_TYPE);
@@ -186,4 +193,10 @@ export function removeInternalLink(worktreeRoot: string): boolean {
   if (!isLink(dst)) return false;
   unlinkLink(dst);
   return true;
+}
+
+// True when the worktree has its own real internal folder (not a link). Removing the worktree would delete it.
+export function hasRealInternal(worktreeRoot: string): boolean {
+  const dst = join(worktreeRoot, 'internal');
+  return existsSync(dst) && !isLink(dst);
 }

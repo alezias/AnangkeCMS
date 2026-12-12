@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  hasRealInternal,
   linkInternal,
   linkModules,
   MARKER,
@@ -158,6 +159,11 @@ export function removeWorktree(
   force: boolean,
 ): void {
   const abs = resolve(dir);
+  if (!force && hasRealInternal(abs)) {
+    throw new Error(
+      `${join(abs, 'internal')} is a real folder, not a link, and removing the worktree would delete it; move its files out, or pass --force`,
+    );
+  }
   if (!force && gitText(abs, ['status', '--porcelain']) !== '') {
     throw new Error(
       `${abs} has changes; commit or stash them, or pass --force`,

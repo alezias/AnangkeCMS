@@ -78,7 +78,7 @@ The unit of rendering is the **page**. The preview renders the whole page again 
 | **Saved** | files in the CMS's clone | the editor, through the preview |
 | **Published** | a commit on your remote's branch | the public, after your host rebuilds |
 
-- **Drafts are keyed by document**, with the revision (a hash of the file as loaded) the draft started from.
+- **Drafts are keyed by document**, with the revision the draft started from: a hash of the document as loaded. For a standalone file that is a hash of the file's bytes; for an entry of a `file()` collection it is a hash of that entry, not of the shared file.
 - **Save sends a changeset, all or nothing.** If any file changed on disk since the draft began, the save answers `409` with the conflicting documents and writes nothing. A document that fails schema validation is not saved, and the editor shows the field errors.
 - **Writes are atomic per file**, and each format has a codec that keeps what the original file had: key order and indentation for JSON, comments and order for YAML, the frontmatter and the body of Markdown and MDX. A save never converts a document's format.
 - **Validation has two levels.** The preview build exports each collection's schema as JSON Schema; the editor uses it for forms and quick checks. Before a save, the CMS asks the preview node to run the real schema, refinements included.
@@ -102,4 +102,4 @@ The full contract is in [cms-server.md](cms-server.md).
 
 ## Footprint
 
-At rest the CMS is two Node processes: `cms-server` (about 130 MB resident) and one preview node (about 100 MB). While someone edits, the preview node grows to roughly 200 to 280 MB. Building a preview takes about 25 seconds and several hundred MB while it runs; the old preview keeps serving until the new bundle is ready. Measured on the development machine; the numbers move with the site.
+`cms-server` supervises the preview node: it starts it when an editor needs it and stops it after a period with no editor. Idle, that is two Node processes: `cms-server` (about 130 MB resident) and a dormant preview node (about 100 MB). While someone edits, the node renders in separate worker processes (in `shared` mode one long-lived worker, in `fresh` mode a new one per render, plus optional warm spares), and each adds memory. The figures measured with a single render process were roughly 200 to 280 MB for the node. Building a preview takes about 25 seconds and several hundred MB while it runs; the old preview keeps serving until the new bundle is ready. Measured on the development machine; the numbers move with the site.

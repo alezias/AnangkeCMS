@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  hasRealInternal,
   linkInternal,
   linkModules,
   MARKER,
@@ -189,6 +190,19 @@ describe('linkInternal', () => {
     expect(linkInternal(main, worktree)).toBe(false);
   });
 
+  it('replaces a dangling link', () => {
+    write(join(main, 'internal', 'a.md'), 'a');
+    write(join(root, 'gone', 'x.md'), 'x');
+    symlinkSync(
+      join(root, 'gone'),
+      join(worktree, 'internal'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+    rmSync(join(root, 'gone'), { recursive: true });
+    expect(linkInternal(main, worktree)).toBe(true);
+    expect(readFileSync(join(worktree, 'internal', 'a.md'), 'utf8')).toBe('a');
+  });
+
   it('refuses to replace a real folder', () => {
     write(join(main, 'internal', 'a.md'), 'a');
     write(join(worktree, 'internal', 'own.md'), 'own');
@@ -216,5 +230,17 @@ describe('removeInternalLink', () => {
 
   it('returns false when there is no link', () => {
     expect(removeInternalLink(worktree)).toBe(false);
+  });
+});
+
+describe('hasRealInternal', () => {
+  it('is true for a real folder, false for a link or nothing', () => {
+    expect(hasRealInternal(worktree)).toBe(false);
+    write(join(main, 'internal', 'a.md'), 'a');
+    linkInternal(main, worktree);
+    expect(hasRealInternal(worktree)).toBe(false);
+    removeInternalLink(worktree);
+    write(join(worktree, 'internal', 'own.md'), 'own');
+    expect(hasRealInternal(worktree)).toBe(true);
   });
 });

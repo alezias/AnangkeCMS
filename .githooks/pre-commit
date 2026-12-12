@@ -3,7 +3,7 @@
 # Enable per clone: git config core.hooksPath .githooks
 set -e
 # The private internal record is cloned to internal/ and must never be tracked by this repo.
-if [ -n "$(git ls-files internal)" ]; then
+if [ -n "$(git ls-files -- ':(icase)internal')" ]; then
   echo "pre-commit: refused, internal/ must not be tracked. Run: git rm -r --cached internal" >&2
   exit 1
 fi
