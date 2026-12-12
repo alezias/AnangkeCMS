@@ -1,8 +1,26 @@
 {
   "name": "anangkecms",
   "version": "0.1.0-alpha.0",
+  "description": "A visual editor for Astro sites that keep their content in files: edit in a form, preview the real page, publish one git commit.",
   "private": true,
   "license": "Apache-2.0",
+  "author": "Alezias LLC",
+  "homepage": "https://github.com/alezias/AnangkeCMS#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alezias/AnangkeCMS.git"
+  },
+  "bugs": {
+    "url": "https://github.com/alezias/AnangkeCMS/issues"
+  },
+  "keywords": [
+    "cms",
+    "astro",
+    "git-based-cms",
+    "visual-editor",
+    "headless-cms",
+    "static-site"
+  ],
   "type": "module",
   "engines": {
     "node": ">=26"

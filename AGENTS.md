@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI agents and human reviewers working in this repo. `claude.md` has the working rules (token saving, strict types, targeted tests, LF endings). This file says **what to review** and **what to skip**.
+Guidance for AI agents and human reviewers working in this repo. `CLAUDE.md` has the working rules (token saving, strict types, targeted tests, LF endings). This file says **what to review** and **what to skip**.
 
 Builders started by the Lead: read `DOCS/Guidelines/BUILDER-SETUP.md` first (worktree, build, Chrome, what to do when blocked).
 

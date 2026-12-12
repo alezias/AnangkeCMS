@@ -103,7 +103,7 @@ npm run test:browser   # Chromium browser tests: the iframe, the bridge, hydrati
 ```
 
 `npm run build` and `npm start` build and serve `sample-site` (since task 1.10
-of the work plan). `npm run check` at the repo root runs every quality gate.
+of the work plan). `npm run check` at the repo root runs the fast gates; `npm run check -- --all` runs the full local set.
 
 Each source file has a `*.test.ts` next to it. The tests render real `.astro`
 fixtures (`test/fixtures/`) through Astro's own Vite config. Browser code
