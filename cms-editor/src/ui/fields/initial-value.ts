@@ -1,5 +1,6 @@
 // The value a new row or a new block starts from, by the kind of its node (WORKPLAN 3.4b, 3.4c, 3.4e). Pure.
 import type { FieldNode, JsonType } from 'cms-contract';
+import { isRefusedKey } from '../../model/paths.ts';
 
 /** The value a new row of this node starts from: empty for text and dates, zero, false, the first option of an enum, and
  *  for a json field the empty value of its JSON type (3.4e). */
@@ -29,7 +30,9 @@ export function initialValue(node: FieldNode): unknown {
 function startOfInferred(fields: readonly FieldNode[]): unknown {
   return Object.fromEntries(
     fields.flatMap((field) =>
-      field.key === undefined || field.kind === 'json'
+      field.key === undefined ||
+      field.kind === 'json' ||
+      isRefusedKey(field.key)
         ? []
         : [[field.key, initialValue(field)]],
     ),

@@ -331,3 +331,41 @@ describe('fieldTree: the documents of the sample bundle that come from one file 
     },
   );
 });
+
+describe('fieldTree: a shown value of another kind than the saved one (3.10b review)', () => {
+  const treeOf = (value: unknown, shown: unknown) =>
+    fieldTree({
+      document: { format: 'json' },
+      entry: undefined,
+      value,
+      shown,
+    });
+
+  it('turns a field, a group and a list that the shown value changed to json, with their keys', () => {
+    const tree = treeOf(
+      { a: 'x', b: { c: 1 }, d: [1], e: true },
+      { a: 5, b: 'no', d: {}, e: true },
+    );
+    expect(tree.fields.map((n) => [n.key, n.kind, n.note])).toStrictEqual([
+      ['a', 'json', 'value-mismatch'],
+      ['b', 'json', 'value-mismatch'],
+      ['d', 'json', 'value-mismatch'],
+      ['e', 'boolean', undefined],
+    ]);
+  });
+
+  it('keeps the typed tree for a shown value of the same kinds, or one that lacks a key', () => {
+    const tree = treeOf({ a: 'x', b: { c: 1 } }, { a: 'y', b: { c: 2 } });
+    expect(tree.fields.map((n) => n.kind)).toStrictEqual(['string', 'group']);
+    expect(treeOf({ a: 'x' }, {}).fields.map((n) => n.kind)).toStrictEqual([
+      'string',
+    ]);
+  });
+
+  it('turns a null into json, and keeps one json node when the whole shown value is not an object', () => {
+    expect(treeOf({ a: 'x' }, { a: null }).fields[0]?.kind).toBe('json');
+    expect(treeOf({ a: 'x' }, 'text').fields.map((n) => n.kind)).toStrictEqual([
+      'json',
+    ]);
+  });
+});

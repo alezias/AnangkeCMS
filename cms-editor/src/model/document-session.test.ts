@@ -215,7 +215,7 @@ describe('createDocumentSession.open', () => {
     expect(session.value.value).toStrictEqual({ site: 'x' });
   });
 
-  it('infers the tree of a data document from its saved value, not from a draft that changed a type', async () => {
+  it('types a data document by its saved value, and shows a draft of another kind as json', async () => {
     const store = createDraftStore();
     const session = createDocumentSession({
       fetchImpl: fakeFetch(),
@@ -225,7 +225,8 @@ describe('createDocumentSession.open', () => {
     });
     await session.open('data:src/config.json');
     expect(session.value.value).toStrictEqual({ site: 5 });
-    expect(session.current.value?.tree.fields[0]?.kind).toBe('string');
+    // The saved value says string, the draft says number: the form shows the draft as json, as a save would send it.
+    expect(session.current.value?.tree.fields[0]?.kind).toBe('json');
   });
 
   it('gives a document of a read-only collection the reason "collection", and no value', async () => {

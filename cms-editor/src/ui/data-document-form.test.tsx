@@ -32,6 +32,16 @@ async function formOf(name: string, schemaless: unknown[] = []) {
   const value: unknown = JSON.parse(
     await readFile(path.join(CONFIG, name), 'utf8'),
   );
+  return formFor(name, value, schemaless);
+}
+
+/** The form of a data document that holds this value, with a restored draft when one is given. */
+async function formFor(
+  name: string,
+  value: unknown,
+  schemaless: unknown[] = [],
+  draft?: unknown,
+) {
   const key = `data:src/config/${name}`;
   const fetchImpl: FetchLike = async (url) =>
     url === '/api/schema'
@@ -48,6 +58,9 @@ async function formOf(name: string, schemaless: unknown[] = []) {
     fetchImpl,
     store: createDraftStore(),
     changed: () => undefined,
+    ...(draft === undefined
+      ? {}
+      : { storedDraft: () => ({ baseRevision: 'r1', value: draft }) }),
   });
   await session.open(key);
   const root = document.createElement('div');
@@ -193,5 +206,87 @@ describe('DocumentForm: a data document with no schema entry (3.10b)', () => {
     expect(value.settings.pagination).toBe(6);
     expect(value.site.trailing_slash).toBe(true);
     expect(original).not.toStrictEqual(value);
+  });
+});
+
+describe('DocumentForm: data documents, review of 3.10b', () => {
+  it('keeps the number when its input is cleared, in a field and in a list row', async () => {
+    const { root, session } = await formFor('x.json', {
+      pagination: 4,
+      sizes: [1, 2],
+    });
+    const inputs = [
+      ...root.querySelectorAll<HTMLInputElement>('input[type="number"]'),
+    ];
+    expect(inputs).toHaveLength(3);
+    for (const input of inputs) {
+      input.value = '';
+      input.dispatchEvent(new Event('change'));
+    }
+    await settled();
+    expect(session.value.value).toStrictEqual({
+      pagination: 4,
+      sizes: [1, 2],
+    });
+    const first = inputs[0];
+    if (first === undefined) throw new Error('input missing');
+    first.value = '7';
+    first.dispatchEvent(new Event('change'));
+    await settled();
+    expect((session.value.value as { pagination: unknown }).pagination).toBe(7);
+  });
+
+  it('shows a restored draft value of another kind as json, and keeps it through an unrelated edit', async () => {
+    const { root, session } = await formFor(
+      'x.json',
+      { site: 'x', title: 'a', box: { a: 'b' } },
+      [],
+      { site: 5, title: 'a', box: 'gone' },
+    );
+    const areas = [...root.querySelectorAll('textarea')].map((a) => a.value);
+    expect(areas).toStrictEqual(['5', '"gone"']);
+    const title = [...root.querySelectorAll('input')].find(
+      (input) => input.value === 'a',
+    );
+    if (title === undefined) throw new Error('title missing');
+    typeInto(title, 'b');
+    await settled();
+    expect(session.value.value).toStrictEqual({
+      site: 5,
+      title: 'b',
+      box: 'gone',
+    });
+  });
+
+  it('adds a row without the keys the form refuses', async () => {
+    const value = JSON.parse(
+      '{"rows":[{"name":"a","constructor":"c"},{"name":"b"}]}',
+    );
+    const { root, session } = await formFor('x.json', value);
+    buttonsOf(listOf(root, 'Rows'), 'Add item')[0]?.click();
+    await settled();
+    const rows = (session.value.value as { rows: object[] }).rows;
+    expect(rows).toHaveLength(3);
+    expect(Object.keys(rows[2] ?? {})).toStrictEqual(['name']);
+    expect(Object.keys(rows[0] ?? {})).toStrictEqual(['name', 'constructor']);
+  });
+
+  it('gives a top-level key with a hyphen and a nested key its own control', async () => {
+    const { root } = await formFor('x.json', {
+      'seo-title': 'top',
+      seo: { title: 'nested' },
+    });
+    const ids = [...root.querySelectorAll('input')].map((input) => input.id);
+    expect(new Set(ids).size).toBe(2);
+    for (const label of root.querySelectorAll('label')) {
+      const target = root.querySelector(`[id="${label.htmlFor}"]`);
+      expect(target).not.toBeNull();
+    }
+    const nested = [...root.querySelectorAll('label')].find(
+      (label) =>
+        (root.querySelector(`[id="${label.htmlFor}"]`) as HTMLInputElement)
+          .value === 'nested',
+    );
+    expect(nested?.textContent).toContain('Title');
   });
 });

@@ -63,9 +63,14 @@ const NO_OPTIONS: readonly string[] = [];
 /** The key of the body in the ids of the form (a field named body has its own id). */
 const BODY = '#body';
 
+/** A key or path for an id: URI-encoded, with the hyphen too, since the hyphen joins the parts of an id (3.10b review). */
+function encodeKey(text: string): string {
+  return encodeURIComponent(text).replaceAll('-', '%2D');
+}
+
 /** The id of a field's control, from its path: unique in the form, and a valid id for any key. */
 function idOf(path: string): string {
-  return `field-${encodeURIComponent(path)}`;
+  return `field-${encodeKey(path)}`;
 }
 
 /** The id of a list row: its list's id and the row's position. Every row id, and every lookup of one, uses this. */
@@ -73,10 +78,10 @@ function idOfRow(list: string, index: number): string {
   return `${list}-${index}`;
 }
 
-/** The id of a child field: the parent's id, and the child's key encoded (the parent's id is encoded already). Every child
+/** The id of a child field: the parent's id, and the child's key encoded (the parent's id is encoded already; a hyphen in a key is encoded too, so a key like `a-b` cannot take the id of `a` and `b`). Every child
  *  id, and every lookup of one (the focus of a new block), uses this, so a key that needs encoding is found (3.4f). */
 function idOfChild(parent: string, key: string): string {
-  return `${parent}-${encodeURIComponent(key)}`;
+  return `${parent}-${encodeKey(key)}`;
 }
 
 export function DocumentForm({
@@ -576,7 +581,14 @@ function FieldView({
     thumbnail: thumbnailAddressOf(node, value, previewOrigin),
     services,
     strings,
-    onChange: refused ? () => undefined : onChange,
+    onChange: refused
+      ? () => undefined
+      : // A blank number of a document with no schema keeps its number: nothing says the field may be empty (3.10b).
+        node.kind === 'number' && node.inferred === true
+        ? (next) => {
+            if (next !== '') onChange(next);
+          }
+        : onChange,
   };
   return <Widget {...props} />;
 }

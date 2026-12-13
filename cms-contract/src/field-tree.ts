@@ -102,6 +102,10 @@ interface FieldTreeInput {
   /** The document's data, when the caller has it. The line-break rule of string fields reads it, and so does the inference of a
    *  document with no schema entry (3.10b). */
   readonly value?: unknown;
+  /** The value the form shows, when it is not the one the tree is inferred from: a document with no schema entry is typed by
+   *  its saved `value`, and a field whose shown value is of another kind is edited as json, so the form shows what a save sends
+   *  (3.10b). */
+  readonly shown?: unknown;
 }
 
 type Obj = Readonly<Record<string, unknown>>;
@@ -130,7 +134,7 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
   };
   const root =
     schema === undefined
-      ? inferredRoot(value, ctx)
+      ? shownRoot(inferredRoot(value, ctx), input.shown)
       : buildNode(
           schema,
           { path: '', label: 'Document', at: value, required: false },
@@ -157,6 +161,38 @@ function inferredRoot(value: unknown, ctx: Context): FieldNode | undefined {
     ctx,
   );
   return node.kind === 'group' ? node : undefined;
+}
+
+/** The inferred root, with every field whose shown value is of another kind turned to json (3.10b). A root that does not fit
+ *  gives no tree: the whole file is then one json node. */
+function shownRoot(
+  root: FieldNode | undefined,
+  shown: unknown,
+): FieldNode | undefined {
+  if (root === undefined || shown === undefined) return root;
+  const fitted = reconcile(root, shown);
+  return fitted.kind === 'json' ? undefined : fitted;
+}
+
+/** The node, or its json fallback when the shown value does not fit its kind. A group is checked field by field. */
+function reconcile(node: FieldNode, shown: unknown): FieldNode {
+  if (!fits(node, shown))
+    return {
+      ...valueMismatch(node),
+      ...(node.key === undefined ? {} : { key: node.key }),
+    };
+  if (node.kind !== 'group' || !isObject(shown)) return node;
+  return {
+    ...node,
+    fields: node.fields.map((field) =>
+      reconcile(
+        field,
+        field.key !== undefined && Object.hasOwn(shown, field.key)
+          ? shown[field.key]
+          : undefined,
+      ),
+    ),
+  };
 }
 
 /** Where an inferred node sits: its path, its label and, for a field of an object, its key. */
