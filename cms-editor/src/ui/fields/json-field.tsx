@@ -14,6 +14,7 @@ export function JsonField(props: FieldProps) {
     <FieldFrame {...props} error={error}>
       <textarea
         id={props.id}
+        data-json-path={props.pathKey}
         class="json"
         rows={6}
         spellcheck={false}

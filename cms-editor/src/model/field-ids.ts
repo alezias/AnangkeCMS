@@ -40,8 +40,7 @@ export function idOfPath(path: readonly FieldSegment[]): string {
   );
 }
 
-/** The id of the Markdown body's control. The `#` cannot start the id of a path (`encodeURIComponent` encodes it), so no key's
- *  id is this one. */
+/** The id of the Markdown body's control. Every id of a path starts with `field-`, so no key has this one. */
 export function idOfBody(): string {
-  return 'field-%23body';
+  return 'body-field';
 }

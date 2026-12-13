@@ -645,13 +645,13 @@ describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
     ).toContain('Other fields');
     expect(controlOf(root, 'extra').tagName).toBe('TEXTAREA');
     expect(root.textContent).not.toContain('Hidden');
-    expect(root.querySelector('[id="field-%23body"]')).toBeNull();
+    expect(root.querySelector('[id="body-field"]')).toBeNull();
   });
 
   it('gives the body of a Markdown document its own text area, in the monospace class', async () => {
     const { root, session } = await formOf('blog/md');
     const body = root.querySelector<HTMLTextAreaElement>(
-      'textarea[id="field-%23body"]',
+      'textarea[id="body-field"]',
     );
     expect(body?.value).toBe('Text');
     typeInto(body as HTMLElement, 'Changed');
@@ -1239,7 +1239,7 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
     const mdx = await formOf('blog/mdx');
     expect(
       mdx.root
-        .querySelector('[id="field-%23body"]')
+        .querySelector('[id="body-field"]')
         ?.closest('.field')
         ?.querySelector('.note')?.textContent,
     ).toBe(en.bodyPreviewAfterSave);
@@ -1667,7 +1667,7 @@ describe('DocumentForm: the remaining 3.4b survivors (3.4b review 2)', () => {
     const { root, session } = await formOf('blog/md');
     typeInto(controlOf(root, 'Title'), 'New');
     typeInto(
-      root.querySelector('textarea[id="field-%23body"]') as HTMLElement,
+      root.querySelector('textarea[id="body-field"]') as HTMLElement,
       'Changed',
     );
     expect(session.value.value).toStrictEqual({

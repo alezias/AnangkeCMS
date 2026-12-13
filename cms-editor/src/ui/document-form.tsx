@@ -82,10 +82,10 @@ export function DocumentForm({
   const requested = expand.request.value;
   useEffect(() => {
     if (requested === undefined || expand.request.peek() !== requested) return;
-    const control =
+    const target =
       formEl.current === null ? undefined : targetOf(formEl.current, requested);
-    control?.scrollIntoView?.({ block: 'nearest' });
-    control?.focus({ preventScroll: true });
+    target?.scrollTo.scrollIntoView?.({ block: 'nearest' });
+    target?.focusOn?.focus({ preventScroll: true });
     expand.answered(requested);
   }, [requested, expand]);
   if (open === undefined)
@@ -598,6 +598,7 @@ function FieldView({
   const Widget = WIDGETS[widget];
   const props: FieldProps = {
     id,
+    pathKey: pathKeyOf(path),
     label: node.label,
     value,
     required: node.required === true,

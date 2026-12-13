@@ -49,6 +49,8 @@ const SCHEMA = {
       properties: { label: { type: 'string' } },
     },
     body: { type: 'string' },
+    '#body': { type: 'string' },
+    '': { type: 'string' },
     hero: {
       oneOf: [
         {
@@ -83,6 +85,7 @@ const SCHEMA = {
 };
 
 const REST = {
+  '': 'empty key',
   'a.b': { 'c-d': 'x' },
   a: { b: 'y' },
   constructor: { label: 'l' },
@@ -98,7 +101,10 @@ const VALUES: Record<string, unknown> = {
   'pages/two': { blocks: [{ type: 'text', meta: { title: 'U' } }], ...REST },
   // A restored draft whose hero no longer names a branch: it is shown as json.
   'pages/odd': { blocks: [], ...REST, hero: { type: 'nope' } },
-  'pages/md': { data: { body: 'front' }, body: 'Text' },
+  'pages/md': {
+    data: { body: 'front', '#body': 'hash', '': 'e' },
+    body: 'Text',
+  },
 };
 
 function pagesFetch(): FetchLike {
@@ -324,10 +330,16 @@ describe('where reveal puts the focus (3.11a review)', () => {
     const { session } = await formOf('pages/md');
     session.expand.revealBody();
     await settled();
-    expect(document.activeElement?.id).toBe('field-%23body');
+    expect(document.activeElement?.id).toBe('body-field');
     session.expand.reveal(['body']);
     await settled();
     expect(document.activeElement?.id).toBe('field-body');
+    session.expand.reveal(['#body']);
+    await settled();
+    expect(document.activeElement?.id).toBe('field-%23body');
+    session.expand.revealBody();
+    await settled();
+    expect(document.activeElement?.id).toBe('body-field');
   });
 
   it('skips a control inside a group that is closed, and takes the next one', async () => {
@@ -341,6 +353,31 @@ describe('where reveal puts the focus (3.11a review)', () => {
     expect(document.activeElement).toBe(
       containerAt(root, ['outer', 'inner']).querySelector('summary'),
     );
+  });
+
+  it('does not fall back to the field with the empty key for a path that is not on the page', async () => {
+    const { session } = await formOf('pages/one');
+    const before = document.activeElement;
+    session.expand.reveal(['missing', 'child']);
+    await settled();
+    expect(document.activeElement).toBe(before);
+    session.expand.reveal([]);
+    await settled();
+    expect(document.activeElement).toBe(before);
+    session.expand.reveal(['']);
+    await settled();
+    expect(document.activeElement?.id).toBe('field-');
+  });
+
+  it('scrolls to a disabled field and focuses the first control of its group that can take it', async () => {
+    const { root, session } = await formOf('pages/one');
+    const disabled = root.querySelector<HTMLElement>('#field-mixed-toString');
+    const scroll = vi.fn();
+    if (disabled !== null) disabled.scrollIntoView = scroll;
+    session.expand.reveal(['mixed', 'toString']);
+    await settled();
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(document.activeElement?.id).toBe('field-mixed-ok');
   });
 
   it('skips a disabled control and takes the first one that can be used', async () => {
