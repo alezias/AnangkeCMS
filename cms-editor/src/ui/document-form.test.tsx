@@ -361,7 +361,7 @@ function fakeFetch(): FetchLike {
         editable: true,
         revision: 'r4',
         buildTime: false,
-        value: { site: 'x' },
+        value: ['x'],
       },
       'blog/empty': {
         key: 'blog/empty',
@@ -678,7 +678,7 @@ describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
       'Document',
     );
     expect((root.querySelector('textarea') as HTMLTextAreaElement).value).toBe(
-      '{\n  "site": "x"\n}',
+      '[\n  "x"\n]',
     );
   });
 

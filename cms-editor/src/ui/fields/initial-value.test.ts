@@ -54,3 +54,67 @@ describe('initialValue: the value a new row starts from, by kind (WORKPLAN 3.4b,
     expect(initialValue(node)).toStrictEqual(expected);
   });
 });
+
+describe('initialValue: an item of an inferred group (3.10b)', () => {
+  const inferred = { hidden: false, inferred: true } as const;
+
+  it('starts each field at the empty value of its kind, nested groups and lists included', () => {
+    const node: FieldNode = {
+      ...base,
+      ...inferred,
+      kind: 'group',
+      fields: [
+        { ...inferred, path: 'a', label: 'A', key: 'a', kind: 'string' },
+        { ...inferred, path: 'b', label: 'B', key: 'b', kind: 'text' },
+        { ...inferred, path: 'c', label: 'C', key: 'c', kind: 'number' },
+        { ...inferred, path: 'd', label: 'D', key: 'd', kind: 'boolean' },
+        {
+          ...inferred,
+          path: 'e',
+          label: 'E',
+          key: 'e',
+          kind: 'list',
+          item: { ...inferred, path: 'e[]', label: 'E', kind: 'string' },
+        },
+        {
+          ...inferred,
+          path: 'f',
+          label: 'F',
+          key: 'f',
+          kind: 'group',
+          fields: [
+            { ...inferred, path: 'f.g', label: 'G', key: 'g', kind: 'number' },
+          ],
+        },
+      ],
+    };
+    expect(initialValue(node)).toStrictEqual({
+      a: '',
+      b: '',
+      c: 0,
+      d: false,
+      e: [],
+      f: { g: 0 },
+    });
+  });
+
+  it('leaves out a field that stayed json, and still starts a schema group at {}', () => {
+    const node: FieldNode = {
+      ...base,
+      ...inferred,
+      kind: 'group',
+      fields: [
+        { ...inferred, path: 'a', label: 'A', key: 'a', kind: 'json' },
+        { ...inferred, path: 'b', label: 'B', key: 'b', kind: 'string' },
+      ],
+    };
+    expect(initialValue(node)).toStrictEqual({ b: '' });
+    expect(
+      initialValue({
+        ...base,
+        kind: 'group',
+        fields: [{ ...base, key: 'a', kind: 'string' }],
+      }),
+    ).toStrictEqual({});
+  });
+});

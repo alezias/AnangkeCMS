@@ -217,7 +217,11 @@ function treeFrom(
   return fieldTree({
     document: recordOf(doc),
     entry: entries.get(doc.key.split('/')[0] ?? ''),
-    value: dataOf(isMarkdown(doc.format), shown),
+    // A document with no schema entry gets its tree from its saved value, not the draft: an edit must not change a type (3.10b).
+    value: dataOf(
+      isMarkdown(doc.format),
+      entries.has(doc.key.split('/')[0] ?? '') ? shown : doc.value,
+    ),
   });
 }
 

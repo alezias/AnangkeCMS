@@ -6,7 +6,7 @@ import type { FieldNode, JsonType } from 'cms-contract';
 export function initialValue(node: FieldNode): unknown {
   switch (node.kind) {
     case 'group':
-      return {};
+      return node.inferred === true ? startOfInferred(node.fields) : {};
     case 'list':
       return [];
     case 'boolean':
@@ -22,6 +22,18 @@ export function initialValue(node: FieldNode): unknown {
     default:
       return '';
   }
+}
+
+/** The value a new item of an inferred group starts from: each field at the empty value of its kind (3.10b). A field that
+ *  stayed json (its values had no one kind) is left out. */
+function startOfInferred(fields: readonly FieldNode[]): unknown {
+  return Object.fromEntries(
+    fields.flatMap((field) =>
+      field.key === undefined || field.kind === 'json'
+        ? []
+        : [[field.key, initialValue(field)]],
+    ),
+  );
 }
 
 /** The value a json field of this JSON type starts from. A field whose schema names no single type starts at null. */

@@ -56,6 +56,8 @@ interface FieldBase {
   readonly nullable?: true;
   /** The schema requires the field: the form marks it when it is empty. */
   readonly required?: true;
+  /** The node was inferred from the document's value, since the document has no schema entry (3.10b). */
+  readonly inferred?: true;
 }
 
 /** A node of the field tree, by its `kind` (PHASE-3-DESIGN 5.2). */
@@ -97,7 +99,8 @@ interface FieldTreeInput {
   >;
   /** The document's collection in schema.json, as /api/schema answers it; undefined when the collection has none. */
   readonly entry: unknown;
-  /** The document's data, when the caller has it. Only the line-break rule of string fields reads it. */
+  /** The document's data, when the caller has it. The line-break rule of string fields reads it, and so does the inference of a
+   *  document with no schema entry (3.10b). */
   readonly value?: unknown;
 }
 
@@ -127,7 +130,7 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
   };
   const root =
     schema === undefined
-      ? undefined
+      ? inferredRoot(value, ctx)
       : buildNode(
           schema,
           { path: '', label: 'Document', at: value, required: false },
@@ -143,6 +146,94 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
     ...(readOnly === undefined ? {} : { readOnly }),
   };
 }
+
+/** The group of a document with no schema entry, inferred from its value (3.10b). Only an object with keys gives one: any
+ *  other value keeps the one json node of the whole file. */
+function inferredRoot(value: unknown, ctx: Context): FieldNode | undefined {
+  if (!isObject(value)) return undefined;
+  const node = inferNode(
+    [value],
+    { path: '', label: 'Document', key: undefined },
+    ctx,
+  );
+  return node.kind === 'group' ? node : undefined;
+}
+
+/** Where an inferred node sits: its path, its label and, for a field of an object, its key. */
+interface InferSlot {
+  readonly path: string;
+  readonly label: string;
+  readonly key: string | undefined;
+}
+
+/** The node of the values found at one place of a document that has no schema (3.10b): the kind the values share, else json.
+ *  `samples` is every value there: one for a field, one per item for the field of a list's items. A string is a string (a
+ *  text when one holds a line break), a number a number, a boolean a boolean, an object a group of the union of its keys, a
+ *  list of one scalar kind or of objects a list. Null, an empty list or object, and mixed kinds stay json. No node is
+ *  required, nullable, an enum, an image or a reference: nothing in a value says so. */
+function inferNode(
+  samples: readonly unknown[],
+  slot: InferSlot,
+  ctx: Context,
+): FieldNode {
+  const base: FieldBase = {
+    path: slot.path,
+    label: slot.label,
+    hidden: false,
+    ...noteField(noteOf(slot.path, ctx)),
+    ...(slot.key === undefined ? {} : { key: slot.key }),
+    inferred: true,
+  };
+  if (samples.every(isString))
+    return {
+      ...base,
+      kind: samples.some((text) => LINE_BREAK.test(text)) ? 'text' : 'string',
+    };
+  if (samples.every(isNumber)) return { ...base, kind: 'number' };
+  if (samples.every(isBoolean)) return { ...base, kind: 'boolean' };
+  if (samples.every(isObject)) {
+    const keys = new Set(samples.flatMap((sample) => Object.keys(sample)));
+    if (keys.size === 0) return { ...base, kind: 'json' };
+    return {
+      ...base,
+      kind: 'group',
+      fields: [...keys].map((key) =>
+        inferNode(
+          samples.flatMap((sample) =>
+            isObject(sample) && Object.hasOwn(sample, key) ? [sample[key]] : [],
+          ),
+          {
+            path: joinPath(slot.path, key),
+            label: readableLabel(key),
+            key,
+          },
+          ctx,
+        ),
+      ),
+    };
+  }
+  if (samples.every(Array.isArray)) {
+    const items = samples.flat();
+    const item = inferNode(
+      items,
+      { path: `${slot.path}[]`, label: slot.label, key: undefined },
+      ctx,
+    );
+    return items.length > 0 && LIST_ITEMS.includes(item.kind)
+      ? { ...base, kind: 'list', item }
+      : { ...base, kind: 'json' };
+  }
+  return { ...base, kind: 'json' };
+}
+
+/** The kinds a list's item may have when inferred: a scalar or an object. A list of lists, of nulls or of mixed kinds is json. */
+const LIST_ITEMS: readonly FieldNode['kind'][] = [
+  'string',
+  'text',
+  'number',
+  'boolean',
+  'group',
+];
 
 /** The schema of an entry, when the entry is an object and its `schema` is an object. */
 function schemaOf(entry: unknown): Obj | undefined {
@@ -637,4 +728,12 @@ function isObject(value: unknown): value is Obj {
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number';
+}
+
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === 'boolean';
 }
