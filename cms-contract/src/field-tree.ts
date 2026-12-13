@@ -164,27 +164,16 @@ function inferredRoot(value: unknown, ctx: Context): FieldNode | undefined {
 }
 
 /** The inferred root, with every field whose shown value is of another kind turned to json (3.10b). A root that does not fit
- *  gives no tree: the whole file is then one json node. */
+ *  gives no tree: the whole file is then one json node. Keys the root lacks are shown under "Other fields". */
 function shownRoot(
   root: FieldNode | undefined,
   shown: unknown,
 ): FieldNode | undefined {
   if (root === undefined || shown === undefined) return root;
-  const fitted = reconcile(root, shown);
-  return fitted.kind === 'json' ? undefined : fitted;
-}
-
-/** The node, or its json fallback when the shown value does not fit its kind. A group is checked field by field. */
-function reconcile(node: FieldNode, shown: unknown): FieldNode {
-  if (!fits(node, shown))
-    return {
-      ...valueMismatch(node),
-      ...(node.key === undefined ? {} : { key: node.key }),
-    };
-  if (node.kind !== 'group' || !isObject(shown)) return node;
+  if (root.kind !== 'group' || !isObject(shown)) return undefined;
   return {
-    ...node,
-    fields: node.fields.map((field) =>
+    ...root,
+    fields: root.fields.map((field) =>
       reconcile(
         field,
         field.key !== undefined && Object.hasOwn(shown, field.key)
@@ -193,6 +182,37 @@ function reconcile(node: FieldNode, shown: unknown): FieldNode {
       ),
     ),
   };
+}
+
+/** The node, or its json fallback when the shown value does not match it, all the way down (a list's every row, a group's every
+ *  field): what the form cannot show, it edits as json, so a save sends nothing the user cannot see. */
+function reconcile(node: FieldNode, shown: unknown): FieldNode {
+  if (matches(node, shown)) return node;
+  return {
+    ...valueMismatch(node),
+    ...(node.key === undefined ? {} : { key: node.key }),
+  };
+}
+
+/** Whether the shown value is of the node's kind, and so are its fields and its rows. A group of a list's row or of a field
+ *  holds no key its node lacks: such a key would be sent and never shown. */
+function matches(node: FieldNode, shown: unknown): boolean {
+  if (!fits(node, shown)) return false;
+  if (node.kind === 'list' && Array.isArray(shown))
+    return shown.every((row) => matches(node.item, row));
+  if (node.kind === 'group' && isObject(shown)) {
+    const known = new Set(node.fields.map((field) => field.key));
+    return (
+      Object.keys(shown).every((key) => known.has(key)) &&
+      node.fields.every(
+        (field) =>
+          field.key === undefined ||
+          !Object.hasOwn(shown, field.key) ||
+          matches(field, shown[field.key]),
+      )
+    );
+  }
+  return true;
 }
 
 /** Where an inferred node sits: its path, its label and, for a field of an object, its key. */

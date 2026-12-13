@@ -368,4 +368,40 @@ describe('fieldTree: a shown value of another kind than the saved one (3.10b rev
       'json',
     ]);
   });
+
+  it('turns a list to json when a restored row is of another kind, a scalar row or an object row', () => {
+    const saved = { sizes: [16, 18], links: [{ title: 'Docs' }] };
+    expect(
+      treeOf(saved, {
+        sizes: [16, 'large'],
+        links: [{ title: 'Docs' }],
+      }).fields.map((n) => n.kind),
+    ).toStrictEqual(['json', 'list']);
+    expect(
+      treeOf(saved, { sizes: [16], links: ['legacy link'] }).fields.map(
+        (n) => n.kind,
+      ),
+    ).toStrictEqual(['list', 'json']);
+    expect(
+      treeOf(saved, { sizes: [16], links: [{ title: 42 }] }).fields.map(
+        (n) => n.kind,
+      ),
+    ).toStrictEqual(['list', 'json']);
+  });
+
+  it('turns a nested group to json when the restored draft adds a key the group lacks', () => {
+    const saved = { seo: { title: 'x' }, rows: [{ a: 'b' }] };
+    expect(
+      treeOf(saved, {
+        seo: { title: 'x', description: 'd' },
+        rows: [{ a: 'b' }],
+      }).fields.map((n) => n.kind),
+    ).toStrictEqual(['json', 'list']);
+    expect(
+      treeOf(saved, {
+        seo: { title: 'y' },
+        rows: [{ a: 'b', c: 'd' }],
+      }).fields.map((n) => n.kind),
+    ).toStrictEqual(['group', 'json']);
+  });
 });
