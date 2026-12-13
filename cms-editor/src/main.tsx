@@ -60,10 +60,10 @@ if (root) {
     store: drafts,
     restored: restoration.ready,
     renderFailed: shell.renderFailed,
-    requiredEmpty: async (key) => {
-      const checked = await session.treeOf(key);
-      if (checked === undefined || checked.unreadable) return false;
-      const value = drafts.entry(key)?.peek().value;
+    requiredEmpty: async (key, value) => {
+      const checked = await session.treeOf(key, value);
+      if (checked === undefined) return undefined;
+      if (checked.unreadable) return false;
       return hasEmptyRequired(
         checked.tree,
         dataOf(isMarkdown(checked.format), value),

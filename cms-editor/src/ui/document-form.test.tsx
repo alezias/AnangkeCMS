@@ -55,7 +55,7 @@ const SCHEMA = {
 /** A schema with a required group and list, a hidden and an encoded child, a group under a refused key, and one list per item kind. */
 const SHAPES = {
   type: 'object',
-  required: ['settings', 'entries'],
+  required: ['settings', 'entries', 'maybe', 'constructor'],
   properties: {
     settings: {
       type: 'object',
@@ -80,7 +80,11 @@ const SHAPES = {
       type: 'array',
       items: { anyOf: [{ type: 'string' }, { type: 'number' }] },
     },
-    constructor: { type: 'object', properties: { label: { type: 'string' } } },
+    constructor: {
+      type: 'object',
+      required: ['label'],
+      properties: { label: { type: 'string' } },
+    },
     toString: { type: 'array', items: { type: 'string' } },
     grids: {
       type: 'array',
@@ -127,6 +131,16 @@ const SHAPES = {
       oneOf: [{ type: 'object', properties: { type: { const: 'plain' } } }],
       cmsDiscriminator: 'type',
     },
+    maybe: {
+      anyOf: [
+        {
+          type: 'object',
+          required: ['t'],
+          properties: { t: { type: 'string' } },
+        },
+        { type: 'null' },
+      ],
+    },
     box: {
       type: 'object',
       required: ['label'],
@@ -167,6 +181,7 @@ const SHAPE_DOCS: Record<string, unknown> = {
       unions: ['u'],
       box: { label: 'L', tags: ['t1'], inner: { a: 'x', b: 'y' } },
       people: [{ first: 'F', last: 'L' }],
+      maybe: null,
     },
   },
   'shapes/empty': {
@@ -2183,5 +2198,23 @@ describe('DocumentForm: required fields of an optional group (3.10a)', () => {
           ?.querySelector('p.error')?.textContent,
       ).toBe(en.requiredField),
     );
+  });
+});
+
+describe('DocumentForm: a nullable group set to null and a refused-key group (3.10a)', () => {
+  const errorOf = (root: HTMLElement, id: string) =>
+    root
+      .querySelector(`[id="${id}"]`)
+      ?.closest('.field')
+      ?.querySelector('p.error');
+  it('marks nothing inside a required nullable group that holds null', async () => {
+    const { root } = await formOf('shapes/a');
+    expect(root.querySelector('[id="field-maybe-t"]')).not.toBeNull();
+    expect(errorOf(root, 'field-maybe-t')).toBeNull();
+  });
+  it('marks nothing inside a required group under a refused key', async () => {
+    const { root } = await formOf('shapes/refused');
+    expect(root.querySelector('[id="field-constructor-label"]')).not.toBeNull();
+    expect(errorOf(root, 'field-constructor-label')).toBeNull();
   });
 });

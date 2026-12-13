@@ -661,3 +661,52 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
     });
   });
 });
+
+describe('firstEmptyRequiredOf: refused keys and nullable groups (3.10a)', () => {
+  const group = (key: string, nullable: boolean): FieldNode => ({
+    kind: 'group',
+    path: `blocks[].${key}`,
+    key,
+    label: key,
+    hidden: false,
+    ...(nullable ? { nullable: true as const } : {}),
+    fields: [
+      {
+        kind: 'string',
+        path: `blocks[].${key}.t`,
+        key: 't',
+        label: 'T',
+        hidden: false,
+        required: true,
+      },
+    ],
+  });
+  it('does not focus a field under a refused key', () => {
+    const node = blocksUnion();
+    for (const key of ['constructor', 'toString', '__proto__']) {
+      const branch: UnionBranch = {
+        type: 'text',
+        fields: [
+          discriminatorOf(),
+          {
+            kind: 'string',
+            path: `blocks[].${key}`,
+            key,
+            label: key,
+            hidden: false,
+            required: true,
+          },
+        ],
+      };
+      expect(firstEmptyRequiredOf(node, branch)).toBeUndefined();
+    }
+  });
+  it('does not search a nullable group that a new block leaves absent', () => {
+    const node = blocksUnion();
+    const branch: UnionBranch = {
+      type: 'text',
+      fields: [discriminatorOf(), group('seo', true)],
+    };
+    expect(firstEmptyRequiredOf(node, branch)).toBeUndefined();
+  });
+});

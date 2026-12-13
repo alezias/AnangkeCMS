@@ -3,6 +3,7 @@
 // and add instead). Pure: the form shows the branch a block names; a value that names none is edited as json (5.3).
 import type { FieldNode } from 'cms-contract';
 import { isEmptyValue, isMissingRequired } from '../../model/field-values.ts';
+import { isRefusedKey } from '../../model/paths.ts';
 import { initialValue } from './initial-value.ts';
 
 /** A union node of the field tree. */
@@ -79,11 +80,17 @@ function emptyKeysIn(
   for (const child of fields) {
     if (child.hidden) continue;
     const key = keyOf(child);
+    // A refused key is read-only and not marked, so it is not a field the new block can focus (3.10a).
+    if (isRefusedKey(key)) continue;
     const at =
       isRecord(value) && Object.hasOwn(value, key) ? value[key] : undefined;
     if (child.kind === 'group') {
       // An optional group that holds no value is absent: the form marks none of its fields (3.10a).
-      if (child.required !== true && isEmptyValue(at)) continue;
+      if (
+        (child.required !== true && isEmptyValue(at)) ||
+        (child.nullable === true && at === null)
+      )
+        continue;
       const inner = emptyKeysIn(child.fields, at);
       if (inner !== undefined) return [key, ...inner];
     } else if (child.required === true && isMissingRequired(child, at)) {

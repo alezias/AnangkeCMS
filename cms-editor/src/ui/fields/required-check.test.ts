@@ -186,3 +186,29 @@ describe('hasEmptyRequired: refused keys and nullable fields (3.10a)', () => {
     expect(hasEmptyRequired(t, { nick: 'x' }, undefined)).toBe(false);
   });
 });
+
+describe('hasEmptyRequired: a nullable group (3.10a)', () => {
+  const seo = (required: boolean): FieldNode => ({
+    kind: 'group',
+    path: 'seo',
+    key: 'seo',
+    label: 'seo',
+    hidden: false,
+    nullable: true,
+    ...(required ? { required: true as const } : {}),
+    fields: [{ ...text('seo.title'), key: 'title' }],
+  });
+  it('is satisfied by null as a whole, and still checks a present value', () => {
+    for (const required of [true, false]) {
+      const t = tree([seo(required)]);
+      expect(hasEmptyRequired(t, { seo: null }, undefined)).toBe(false);
+      expect(hasEmptyRequired(t, { seo: { title: '' } }, undefined)).toBe(true);
+      expect(hasEmptyRequired(t, { seo: { title: 'T' } }, undefined)).toBe(
+        false,
+      );
+    }
+  });
+  it('still refuses a required nullable group that is missing', () => {
+    expect(hasEmptyRequired(tree([seo(true)]), {}, undefined)).toBe(true);
+  });
+});

@@ -40,6 +40,8 @@ function emptyInside(node: FieldNode, value: unknown): boolean {
   if (node.kind === 'group')
     return (
       (node.required === true || !isEmptyValue(value)) &&
+      // null satisfies a nullable group as a whole, so nothing inside it is missing.
+      !(node.nullable === true && value === null) &&
       emptyIn(node.fields, value)
     );
   if (node.kind === 'list')

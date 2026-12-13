@@ -286,6 +286,14 @@ function FieldView({
   });
   // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent (3.4a review).
   const refused = node.key !== undefined && isRefusedKey(node.key);
+  // The fields inside this one are not marked when it is read-only, or when it is an optional or nullable group that holds
+  // no value: Save checks none of them either (3.10a).
+  const quiet =
+    inAbsentGroup ||
+    refused ||
+    (node.kind === 'group' &&
+      ((node.required !== true && isEmptyValue(value)) ||
+        (node.nullable === true && value === null)));
   // A union value that names no branch is not a block: it is edited as json, with the note that says so (5.3).
   const block = node.kind === 'union' ? branchOf(node, value) : undefined;
   const unfit =
@@ -350,10 +358,7 @@ function FieldView({
                 id={idOfChild(id, key)}
                 node={child}
                 imageMarks={imageMarks}
-                inAbsentGroup={
-                  inAbsentGroup ||
-                  (node.required !== true && isEmptyValue(value))
-                }
+                inAbsentGroup={quiet}
                 value={getPath(value, [key])}
                 messages={messages?.within.get(key)}
                 disabled={disabled || refused}
@@ -438,6 +443,7 @@ function FieldView({
                 id={idOfRow(id, index)}
                 node={node.item}
                 imageMarks={imageMarks}
+                inAbsentGroup={quiet}
                 value={item}
                 messages={messages?.within.get(index)}
                 disabled={blocked}
@@ -535,6 +541,7 @@ function FieldView({
                 id={idOfChild(id, key)}
                 node={child}
                 imageMarks={imageMarks}
+                inAbsentGroup={quiet}
                 value={getPath(value, [key])}
                 messages={messages?.within.get(key)}
                 disabled={disabled || refused}

@@ -38,9 +38,10 @@ export interface DocumentSession {
   readonly value: ReadonlySignal<unknown>;
   /** The message of the last failed open, or undefined. The open document stays as it was. */
   readonly failure: ReadonlySignal<string | undefined>;
-  /** The field tree of a document, built from its draft as it is now (a restored draft included), with its format. Reads the
-   *  document once if it was not opened. Undefined when the schema or the document cannot be read (3.10a). */
-  treeOf(key: string): Promise<CheckedTree | undefined>;
+  /** The field tree Save checks a draft value against. The open document keeps the tree its form shows, so Save refuses what the
+   *  form marks. Any other document gets a tree built from the draft (a restored one included); its record is read once.
+   *  Undefined when the schema or the document cannot be read (3.10a). */
+  treeOf(key: string, draft: unknown): Promise<CheckedTree | undefined>;
   /** Opens a document, and reads the schema the first time. */
   open(key: string): Promise<void>;
   /** Writes a value at a path of the open document's draft (a path of the stored value), then calls `changed`. With
@@ -109,7 +110,14 @@ export function createDocumentSession(
     current,
     value,
     failure,
-    async treeOf(key) {
+    async treeOf(key, draft) {
+      const open = current.peek();
+      if (open?.key === key)
+        return {
+          tree: open.tree,
+          format: open.format,
+          unreadable: open.unreadable !== undefined,
+        };
       const schema = await entriesOf();
       if (!schema.ok) return undefined;
       let doc = records.get(key);
@@ -119,9 +127,8 @@ export function createDocumentSession(
         doc = answer.body;
         records.set(key, doc);
       }
-      const shown = store.entry(key)?.peek().value ?? doc.value;
       return {
-        tree: treeFrom(doc, schema.entries, shown),
+        tree: treeFrom(doc, schema.entries, draft),
         format: doc.format,
         unreadable: doc.error !== undefined,
       };

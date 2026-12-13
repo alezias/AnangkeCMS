@@ -88,6 +88,15 @@ export function requiredEmptyMessage(key: string): Message {
   );
 }
 
+/** The refusal of a dirty document whose required fields could not be checked (3.10a): the draft stays, and Save can be tried again. */
+export function requiredUncheckedMessage(key: string): Message {
+  return at(
+    'error',
+    'the required fields could not be checked; try Save again',
+    key,
+  );
+}
+
 /** The messages of a failed request. A 409 `conflict` names each document, which the page answers with its reload and keep buttons. */
 export function failureMessages(failure: ApiFailure): Message[] {
   if (failure.code === undefined) return [at('error', plainText(failure))];
