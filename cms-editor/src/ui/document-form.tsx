@@ -241,6 +241,8 @@ interface FieldViewProps {
   readonly readStored: () => unknown;
   /** The image marks of the document the render read (3.5d); undefined: none. */
   readonly imageMarks?: ImageMarks | undefined;
+  /** The field sits in an optional group that holds no value: its required fields are not missing, so none is marked (3.10a). */
+  readonly inAbsentGroup?: boolean;
   readonly services: FieldServices;
 }
 
@@ -261,6 +263,7 @@ function FieldView({
   onChange,
   readStored,
   imageMarks,
+  inAbsentGroup = false,
   services,
 }: FieldViewProps) {
   // The keys of a list's rows, each kept by the array value it belongs to (WORKPLAN 3.4e). Made when the list is first shown.
@@ -309,7 +312,7 @@ function FieldView({
   const error = refused
     ? undefined
     : (messageOf(messages, shown) ??
-      (node.required === true && isEmptyValue(value)
+      (node.required === true && !inAbsentGroup && isEmptyValue(value)
         ? strings.requiredField
         : undefined));
   // A group the user closed stays closed on re-render, so a 422 that names a field inside it opens it again (5.5, 3.4e).
@@ -344,6 +347,10 @@ function FieldView({
                 id={idOfChild(id, key)}
                 node={child}
                 imageMarks={imageMarks}
+                inAbsentGroup={
+                  inAbsentGroup ||
+                  (node.required !== true && isEmptyValue(value))
+                }
                 value={getPath(value, [key])}
                 messages={messages?.within.get(key)}
                 disabled={disabled || refused}

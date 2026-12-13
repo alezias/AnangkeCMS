@@ -235,7 +235,7 @@ describe('the shell and the node', () => {
     const h = harness({ status: { bundle: null, changesetSize: 3 } });
     h.shell.start();
     await vi.waitFor(() =>
-      expect(h.shell.view.value.status?.saved).toBe('3 saved changes'),
+      expect(h.shell.view.value.status?.saved).toBe('3 documents changed'),
     );
     expect(h.shell.view.value.frameText).toBe(en.frameWaiting);
   });
@@ -250,7 +250,7 @@ describe('the shell and the node', () => {
     h.shell.start();
     await settle();
     expect(h.shell.view.value.status).toStrictEqual({
-      saved: '1 saved change',
+      saved: '1 document changed',
       build: undefined,
       sync: undefined,
       isolation: 'Preview mode: fresh',

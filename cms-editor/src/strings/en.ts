@@ -44,9 +44,9 @@ export const en: Strings = {
   renderWorkerFailed: (line) => `The site's code did not load: ${line}`,
   requestFailed: (text) => `Could not reach the server: ${text}`,
   savedChanges: (count) => {
-    if (count === 0) return 'No saved changes';
+    if (count === 0) return 'No documents changed';
     const one = new Intl.PluralRules('en').select(count) === 'one';
-    return `${numberOf(count)} saved ${one ? 'change' : 'changes'}`;
+    return `${numberOf(count)} ${one ? 'document' : 'documents'} changed`;
   },
   buildStates: {
     off: 'Builds are off',

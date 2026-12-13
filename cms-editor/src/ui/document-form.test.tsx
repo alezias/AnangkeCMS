@@ -129,6 +129,7 @@ const SHAPES = {
     },
     box: {
       type: 'object',
+      required: ['label'],
       properties: {
         label: { type: 'string' },
         tags: { type: 'array', items: { type: 'string' } },
@@ -2159,5 +2160,28 @@ describe('DocumentForm: image marks of a render (3.5d)', () => {
       srcs: ['/images/missing.png'],
     });
     expect(noteOf(root, 'Image')).toBeUndefined();
+  });
+});
+
+describe('DocumentForm: required fields of an optional group (3.10a)', () => {
+  it('marks no required field of an optional group that holds no value, and marks an empty one of a group that has a value', async () => {
+    const absent = await formOf('shapes/empty');
+    expect(groupOf(absent.root, 'Box').querySelector('p.error')).toBeNull();
+    expect(
+      absent.root
+        .querySelector('[id="field-box-label"]')
+        ?.closest('.field')
+        ?.querySelector('p.error'),
+    ).toBeNull();
+    const present = await formOf('shapes/a');
+    present.session.write(['box', 'label'], '');
+    await vi.waitFor(() =>
+      expect(
+        present.root
+          .querySelector('[id="field-box-label"]')
+          ?.closest('.field')
+          ?.querySelector('p.error')?.textContent,
+      ).toBe(en.requiredField),
+    );
   });
 });

@@ -496,7 +496,7 @@ describe('App', () => {
       frameSrc: 'http://preview.localhost/?preview_token=t',
       documents: ['blog/a'],
       status: {
-        saved: '1 saved change',
+        saved: '1 document changed',
         build: undefined,
         sync: undefined,
         isolation: undefined,
@@ -513,7 +513,7 @@ describe('App', () => {
       'http://preview.localhost/?preview_token=t',
     );
     expect(root.querySelector('footer')?.textContent).toContain(
-      '1 saved change',
+      '1 document changed',
     );
   });
 
