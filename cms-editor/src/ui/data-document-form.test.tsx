@@ -10,11 +10,12 @@ import { en } from '../strings/en.ts';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 
-// The data documents of the sample site (no schema entry) open as typed forms (3.10b). Read by a relative path: the
+// The data documents of the sample site (no schema entry; copied to cms-server/test/fixtures/data-config, as Stryker's sandbox
+// leaves the sample out) open as typed forms (3.10b). Read by a relative path: the editor never imports another package's files.
 // editor never imports another package's files.
 const CONFIG = path.resolve(
   import.meta.dirname,
-  '../../../sample-site/src/config',
+  '../../../cms-server/test/fixtures/data-config',
 );
 
 const failure = {
