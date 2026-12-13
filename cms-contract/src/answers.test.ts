@@ -64,6 +64,8 @@ describe('answer schemas accept the bodies the routes send', () => {
             schema: {},
           },
         ],
+        // 3.11c: the collections with no schema entry, which an older answer leaves out.
+        dataCollections: ['data:src/config'],
       },
     ],
     [
@@ -228,6 +230,26 @@ describe('answer schemas accept the bodies the routes send', () => {
     ],
   ])('%s', (_route, schema, body) => {
     expect(schema.safeParse(body).success).toBe(true);
+  });
+});
+
+describe('the schema-less data collections (3.11c)', () => {
+  it('takes a schema answer with no dataCollections, as a server before 3.11c sends', () => {
+    const body = { collections: [{ name: 'posts', schema: {} }] };
+    expect(schemaAnswerSchema.parse(body)).toEqual(body);
+  });
+
+  it('takes the data collections beside the schema collections', () => {
+    const body = {
+      collections: [{ name: 'posts', schema: {} }],
+      dataCollections: ['data:src/config', 'data:src/zz'],
+    };
+    expect(schemaAnswerSchema.parse(body)).toEqual(body);
+  });
+
+  it('refuses a data collection that is not a string', () => {
+    const body = { collections: [], dataCollections: [3] };
+    expect(schemaAnswerSchema.safeParse(body).success).toBe(false);
   });
 });
 

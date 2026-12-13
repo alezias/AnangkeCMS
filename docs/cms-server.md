@@ -268,8 +268,8 @@ Every request must carry a `Host` that names this CMS (`localhost`, `127.0.0.1`,
 | Route | Does | Answers |
 | --- | --- | --- |
 | `GET /`, `/editor.css`, `/editor.js` | The test editor, with a CSP that frames only `origins.preview` and lets nothing frame it | 200 |
-| `GET /api/schema` | The collections of the bundle, each with its loader, JSON Schema, `error` and `readOnly` | 200, 503 `no-bundle`, 500 `bundle-invalid` |
-| `GET /api/documents?collection=` | The list: key, file, revision, format, `editable`, `buildTime` and `title`, the display name (the `title`, else the `name`, else the first string field, else the id; always set) | 200, 400 `missing-query`, 404 `unknown-collection`, plus the bundle errors |
+| `GET /api/schema` | The collections of the bundle, each with its loader, JSON Schema, `error` and `readOnly`, and `dataCollections`: the folders of the `data:` documents (`data:src/config`), which have no entry in `schema.json` | 200, 503 `no-bundle`, 500 `bundle-invalid` |
+| `GET /api/documents?collection=` | The list: key, file, revision, format, `editable`, `buildTime` and `title`, the display name (the `title`, else the `name`, else the first string field, else the id; always set). A `data:` collection (`data:src/config`, as `GET /api/schema` lists it) holds the `data:` documents of that folder, and their `title` is the file name (`menu.json`) | 200, 400 `missing-query`, 404 `unknown-collection` (also for a `data:` folder with no documents), plus the bundle errors |
 | `GET /api/documents?key=` | One document with its value (`{ data, body }` for Markdown and MDX) | 200 (a file that does not parse carries `error` and no value), 404 `unknown-document` or `document-missing`, 500 `changes-unavailable` |
 | `GET /api/changes` | The saved changeset: the documents that differ, the documents `cms/work` created, and the broken shared files | 200, 500 `changes-unavailable`, plus the bundle errors |
 | `PUT /api/changes` | A save (see the pipeline above) | 200, 400, 409, 413, 422, 500, 503 |
@@ -298,7 +298,7 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 | `cross-origin` | 403 | `message` | A write whose `Origin` is not `origins.cms`; `GET /api/preview-url` from another host |
 | `not_found` | 404 | | No such route |
 | `missing-query` | 400 | `message` | `GET /api/documents` with neither `collection` nor `key` |
-| `unknown-collection` | 404 | `message` | The bundle has no such collection |
+| `unknown-collection` | 404 | `message` | The bundle has no such collection, or no documents under that `data:` folder |
 | `unknown-document` | 404 | `message` | The bundle (and the created records) have no such key |
 | `document-missing` | 404 | `message` | The document is in the bundle but its file or entry is gone from the working copy |
 | `invalid-path` | 400 | `message` | `GET /api/preview-url` with a path that is not a single-slash site path |

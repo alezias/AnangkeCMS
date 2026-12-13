@@ -11,7 +11,8 @@ import {
   renamedDocumentSchema,
 } from './shapes.ts';
 
-// GET /api/schema: the collections of the bundle, each with its name beside its schema.json entry.
+// GET /api/schema: the collections of the bundle, each with its name beside its schema.json entry, and the
+// schema-less `data:` collections beside them.
 const loaderInfoSchema = z.object({
   kind: z.enum(['glob', 'file']),
   pattern: z.string(),
@@ -31,6 +32,10 @@ export const schemaAnswerSchema = z.object({
       }),
     )
     .readonly(),
+  // The schema-less collections, additive in 3.11c: the folders of the bundle's `data:` documents (`data:src/config`).
+  // They have no entry in schema.json, so they are listed here and their documents with
+  // GET /api/documents?collection=<name>. Optional, so an answer of a server before 3.11c still parses.
+  dataCollections: z.array(z.string()).readonly().optional(),
 });
 
 export type SchemaBody = z.infer<typeof schemaAnswerSchema>;

@@ -3,6 +3,7 @@ import { FIXTURE_BUNDLE } from '../../test/helpers/bundle.ts';
 import { readBundle } from '../bundle/read.ts';
 import {
   collectionOf,
+  dataCollectionOf,
   documentKey,
   formatOfExtension,
   formatOfPath,
@@ -112,6 +113,21 @@ describe('collectionOf', () => {
     ['nodash', undefined],
   ])('reads the collection of %s', (key, collection) => {
     expect(collectionOf(key)).toBe(collection);
+  });
+});
+
+describe('dataCollectionOf', () => {
+  it.each([
+    ['data:src/config/menu.json', 'data:src/config'],
+    ['data:src/config/nested/menu.json', 'data:src/config/nested'],
+    // A file of the site folder itself: its collection is the site folder, `data:`.
+    ['data:config.json', 'data:'],
+    // Not a data document (the colon is missing), or no key at all.
+    ['src/config/menu.json', undefined],
+    ['data', undefined],
+    ['blog/a', undefined],
+  ])('reads the data collection of %s', (key, collection) => {
+    expect(dataCollectionOf(key)).toBe(collection);
   });
 });
 

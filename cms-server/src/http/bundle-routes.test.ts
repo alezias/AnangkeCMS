@@ -1,6 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { documentListAnswerSchema, statusAnswerSchema } from 'cms-contract';
+import {
+  documentListAnswerSchema,
+  schemaAnswerSchema,
+  statusAnswerSchema,
+} from 'cms-contract';
 import { revisionOf, revisionOfEntry } from 'preview-contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp, fakeAppDeps } from '../../test/helpers/app-deps.ts';
@@ -171,7 +175,53 @@ describe('GET /api/schema', () => {
     const response = await appOver(dir).request('/api/schema');
     expect(await response.json()).toEqual({
       collections: [{ name: 'notes', error: 'Zod cannot export this schema' }],
+      // The fixture's documents still hold the four data documents, whatever schema.json says.
+      dataCollections: ['data:src/config'],
     });
+  });
+
+  it('lists the data collections beside the schema collections (3.11c)', async () => {
+    const response = await appOver(FIXTURE_BUNDLE).request('/api/schema');
+    expect(response.status).toBe(200);
+    const body: unknown = await response.json();
+    expect(schemaAnswerSchema.safeParse(body).success).toBe(true);
+    // The four data documents of the fixture share one folder, which has no entry in schema.json.
+    expect((body as { dataCollections: string[] }).dataCollections).toEqual([
+      'data:src/config',
+    ]);
+  });
+
+  it('lists each data folder once, in order, and leaves out documents that are not data (3.11c)', async () => {
+    const dir = await bundleWith([
+      record({
+        key: 'data:src/zz/b.json',
+        file: 'src/zz/b.json',
+        format: 'json',
+      }),
+      record({
+        key: 'data:src/config/a.json',
+        file: 'src/config/a.json',
+        format: 'json',
+      }),
+      record({
+        key: 'data:src/config/c.json',
+        file: 'src/config/c.json',
+        format: 'json',
+      }),
+      record({
+        key: 'data:src/zz/a.json',
+        file: 'src/zz/a.json',
+        format: 'json',
+      }),
+      record({
+        key: 'blog/a',
+        file: 'src/content/blog/blog-1.md',
+        format: 'md',
+      }),
+    ]);
+    const response = await appOver(dir).request('/api/schema');
+    const body = (await response.json()) as { dataCollections: string[] };
+    expect(body.dataCollections).toEqual(['data:src/config', 'data:src/zz']);
   });
 });
 
@@ -404,6 +454,147 @@ describe('GET /api/documents?collection=', () => {
       });
     },
   );
+});
+
+describe('GET /api/documents?collection= of a data folder (3.11c)', () => {
+  it('lists the data documents of a folder, each named by its file', async () => {
+    const response = await appOver(FIXTURE_BUNDLE).request(
+      '/api/documents?collection=data:src/config',
+    );
+    expect(response.status).toBe(200);
+    const body: unknown = await response.json();
+    expect(documentListAnswerSchema.safeParse(body).success).toBe(true);
+    expect(body).toEqual({
+      documents: [
+        {
+          key: 'data:src/config/config.json',
+          file: 'src/config/config.json',
+          revision: '7c45dcb03b8738b2',
+          format: 'json',
+          editable: true,
+          buildTime: true,
+          buildTimeFields: [
+            'site.base_url',
+            'site.base_path',
+            'site.trailing_slash',
+          ],
+          title: 'config.json',
+        },
+        {
+          key: 'data:src/config/menu.json',
+          file: 'src/config/menu.json',
+          revision: '79bcea37dbe0c11f',
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'menu.json',
+        },
+        {
+          key: 'data:src/config/social.json',
+          file: 'src/config/social.json',
+          revision: 'e9efc478e2cfc213',
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'social.json',
+        },
+        {
+          key: 'data:src/config/theme.json',
+          file: 'src/config/theme.json',
+          revision: '70df3841b1c2ea25',
+          format: 'json',
+          editable: true,
+          buildTime: true,
+          buildTimeFields: ['*'],
+          title: 'theme.json',
+        },
+      ],
+    });
+  });
+
+  it.each(['data:src', 'data:src/config/nested', 'data:nope'])(
+    'answers 404 unknown-collection for "%s", a data folder with no documents',
+    async (collection) => {
+      const response = await appOver(FIXTURE_BUNDLE).request(
+        `/api/documents?collection=${collection}`,
+      );
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({
+        error: 'unknown-collection',
+        message: `The bundle has no collection "${collection}".`,
+      });
+    },
+  );
+
+  it('lists a folder without its subfolders, and leaves a schema collection as it is', async () => {
+    const dir = await bundleWith([
+      record({
+        key: 'data:src/config/menu.json',
+        file: 'src/config/menu.json',
+        format: 'json',
+      }),
+      record({
+        key: 'data:src/config/deep/other.json',
+        file: 'src/config/deep/other.json',
+        format: 'json',
+      }),
+      record({
+        key: 'data:src/root.json',
+        file: 'src/root.json',
+        format: 'json',
+      }),
+      record({
+        key: 'blog/a',
+        file: 'src/content/blog/blog-1.md',
+        format: 'md',
+      }),
+    ]);
+    const app = appOver(dir, await tempWorkingCopy({}));
+    const listOf = async (collection: string): Promise<unknown> =>
+      (await app.request(`/api/documents?collection=${collection}`)).json();
+    expect(await listOf('data:src/config')).toEqual({
+      documents: [
+        {
+          key: 'data:src/config/menu.json',
+          file: 'src/config/menu.json',
+          revision: null,
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'menu.json',
+          error: true,
+        },
+      ],
+    });
+    expect(await listOf('data:src')).toEqual({
+      documents: [
+        {
+          key: 'data:src/root.json',
+          file: 'src/root.json',
+          revision: null,
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'root.json',
+          error: true,
+        },
+      ],
+    });
+    expect(await listOf('blog')).toEqual({
+      documents: [
+        {
+          key: 'blog/a',
+          file: 'src/content/blog/blog-1.md',
+          revision: null,
+          format: 'md',
+          editable: true,
+          buildTime: false,
+          title: 'a',
+          error: true,
+        },
+      ],
+    });
+  });
 });
 
 describe('GET /api/documents query rules', () => {
