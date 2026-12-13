@@ -25,7 +25,7 @@ export interface OpenDocument {
 }
 
 /** What Save checks a draft against: the field tree of the document, and its format. */
-export interface CheckedTree {
+interface CheckedTree {
   readonly tree: FieldTree;
   readonly format: DocumentBody['format'];
   readonly unreadable: boolean;
