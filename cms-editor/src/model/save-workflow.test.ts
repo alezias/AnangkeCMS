@@ -1,7 +1,11 @@
 import { signal } from '@preact/signals';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
-import { renderFailedMessage } from '../api/messages.ts';
+import {
+  renderFailedMessage,
+  requiredEmptyMessage,
+  requiredUncheckedMessage,
+} from '../api/messages.ts';
 import { createDraftStore } from './draft-store.ts';
 import { createSaveWorkflow } from './save-workflow.ts';
 
@@ -829,5 +833,161 @@ describe('save workflow', () => {
     workflow.addConflict({ key: 'a', revision: 'r2', value: 3 });
     await workflow.resolve('a', 'discard');
     expect(discarded).toHaveBeenCalledExactlyOnceWith('a');
+  });
+});
+
+describe('save workflow: required fields (3.10a)', () => {
+  it('refuses a document that leaves a required field empty, and saves the other dirty documents', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: 1 });
+    store.set('blog/a', [], 2);
+    store.open('blog/b', { revision: 'r2', value: 1 });
+    store.set('blog/b', [], 2);
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : Response.json({
+            revisions: { 'blog/b': 'r3' },
+            warnings: [],
+            rebuild: false,
+          }),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      requiredEmpty: async (document) => document === 'blog/a',
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(fetchImpl.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({
+        changes: [{ document: 'blog/b', baseRevision: 'r2', data: 2 }],
+      }),
+    );
+    expect(workflow.messages.value).toEqual([
+      requiredEmptyMessage('blog/a'),
+      { level: 'ok', text: 'Saved.' },
+    ]);
+    expect(store.dirtyKeys()).toEqual(['blog/a']);
+  });
+  it('sends nothing and says why when the only dirty document leaves a required field empty', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: 1 });
+    store.set('blog/a', [], 2);
+    const fetchImpl = vi.fn<FetchLike>();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      requiredEmpty: async () => true,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(workflow.messages.value).toEqual([requiredEmptyMessage('blog/a')]);
+    expect(workflow.busy.value).toBe(false);
+  });
+  it('names a document once when its page also failed to render', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: 1 });
+    store.set('blog/a', [], 2);
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(),
+      renderFailed: signal(['blog/a']),
+      requiredEmpty: async () => true,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(workflow.messages.value).toEqual([renderFailedMessage('blog/a')]);
+  });
+});
+
+describe('save workflow: the check and the request see one value (3.10a)', () => {
+  function checkedWorkflow(
+    requiredEmpty: (
+      document: string,
+      value: unknown,
+    ) => Promise<boolean | undefined>,
+  ) {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { title: 'x' } });
+    store.set('blog/a', ['title'], '');
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : Response.json({
+            revisions: { 'blog/a': 'r2' },
+            warnings: [],
+            rebuild: false,
+          }),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      requiredEmpty,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    return { store, fetchImpl, workflow };
+  }
+  it('gives the check the value Save would send, and sends nothing when that value is refused, even if it is fixed while the check runs', async () => {
+    let resume: (verdict: boolean) => void = () => undefined;
+    const seen: unknown[] = [];
+    const { store, fetchImpl, workflow } = checkedWorkflow(
+      (_document, value) => {
+        seen.push(value);
+        return new Promise((resolve) => {
+          resume = resolve;
+        });
+      },
+    );
+    const saving = workflow.save();
+    store.set('blog/a', ['title'], 'fixed');
+    resume(true);
+    await saving;
+    expect(seen).toEqual([{ title: '' }]);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(store.dirtyKeys()).toEqual(['blog/a']);
+    expect(workflow.messages.value).toEqual([requiredEmptyMessage('blog/a')]);
+  });
+  it('sends the value the check passed, not an edit made while it ran', async () => {
+    let resume: (verdict: boolean) => void = () => undefined;
+    const { store, fetchImpl, workflow } = checkedWorkflow(
+      () =>
+        new Promise((resolve) => {
+          resume = resolve;
+        }),
+    );
+    const saving = workflow.save();
+    store.set('blog/a', ['title'], '');
+    store.set('blog/a', ['title'], 'late');
+    resume(false);
+    await saving;
+    expect(fetchImpl.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({
+        changes: [
+          { document: 'blog/a', baseRevision: 'r1', data: { title: '' } },
+        ],
+      }),
+    );
+    expect(store.dirtyKeys()).toEqual(['blog/a']);
+  });
+  it('keeps a document whose check could not be made, and says so', async () => {
+    const { store, fetchImpl, workflow } = checkedWorkflow(
+      async () => undefined,
+    );
+    await workflow.save();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(store.dirtyKeys()).toEqual(['blog/a']);
+    expect(workflow.messages.value).toEqual([
+      requiredUncheckedMessage('blog/a'),
+    ]);
   });
 });

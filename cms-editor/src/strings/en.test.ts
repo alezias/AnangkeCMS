@@ -119,9 +119,9 @@ describe('en', () => {
   });
 
   it('says the number of saved changes, with the singular for one', () => {
-    expect(en.savedChanges(0)).toBe('No saved changes');
-    expect(en.savedChanges(1)).toBe('1 saved change');
-    expect(en.savedChanges(2)).toBe('2 saved changes');
-    expect(en.savedChanges(1000)).toBe('1,000 saved changes');
+    expect(en.savedChanges(0)).toBe('No documents changed');
+    expect(en.savedChanges(1)).toBe('1 document changed');
+    expect(en.savedChanges(2)).toBe('2 documents changed');
+    expect(en.savedChanges(1000)).toBe('1,000 documents changed');
   });
 });

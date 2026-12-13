@@ -401,3 +401,59 @@ describe('createDocumentSession.write', () => {
     expect(changed.mock.calls.length).toBe(changes);
   });
 });
+
+describe('createDocumentSession.treeOf (3.10a)', () => {
+  it('builds the tree of a document that was never opened, from its restored draft, and reads it once', async () => {
+    const fetchImpl = fakeFetch();
+    const { session, store } = sessionWith(fetchImpl);
+    store.open(
+      'blog/a',
+      { revision: 'r-a', value: DOCUMENTS['blog/a'] },
+      undefined,
+    );
+    const first = await session.treeOf('blog/a', undefined);
+    const second = await session.treeOf('blog/a', undefined);
+    expect(first?.tree.fields[0]?.key).toBe('title');
+    expect(first?.format).toBe('md');
+    expect(first?.unreadable).toBe(false);
+    expect(second?.format).toBe('md');
+    expect(
+      fetchImpl.mock.calls.filter(([url]) => url.includes('key=blog%2Fa')),
+    ).toHaveLength(1);
+    expect(session.current.value).toBeUndefined();
+  });
+  it('marks a document whose file does not parse, and answers undefined for a document it cannot read', async () => {
+    const { session } = sessionWith(fakeFetch());
+    expect((await session.treeOf('blog/broken', undefined))?.unreadable).toBe(
+      true,
+    );
+    expect(await session.treeOf('blog/zzz', undefined)).toBeUndefined();
+  });
+  it('answers undefined when the schema cannot be read', async () => {
+    const { session } = sessionWith(
+      vi.fn<FetchLike>(async () => Response.json({}, { status: 500 })),
+    );
+    expect(await session.treeOf('blog/a', undefined)).toBeUndefined();
+  });
+  it('reuses the document an open read', async () => {
+    const fetchImpl = fakeFetch();
+    const { session } = sessionWith(fetchImpl);
+    await session.open('blog/a');
+    const calls = fetchImpl.mock.calls.length;
+    expect((await session.treeOf('blog/a', undefined))?.format).toBe('md');
+    expect(fetchImpl.mock.calls.length).toBe(calls);
+  });
+});
+
+describe('createDocumentSession.treeOf: the open document and the draft (3.10a)', () => {
+  it('gives the open document the tree its form shows, and builds the tree of another from the draft it is given', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a');
+    const shown = session.current.value?.tree;
+    const open = await session.treeOf('blog/a', { data: {}, body: '' });
+    expect(open?.tree).toBe(shown);
+    const other = await session.treeOf('data:src/config.json', { site: 1 });
+    expect(other?.tree).not.toBe(shown);
+    expect(other?.format).toBe('json');
+  });
+});

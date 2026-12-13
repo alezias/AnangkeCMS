@@ -17,6 +17,7 @@ import {
   fieldPathOf,
   isEmptyValue,
   isMarkdown,
+  isMissingRequired,
   otherKeysOf,
 } from '../model/field-values.ts';
 import {
@@ -241,6 +242,8 @@ interface FieldViewProps {
   readonly readStored: () => unknown;
   /** The image marks of the document the render read (3.5d); undefined: none. */
   readonly imageMarks?: ImageMarks | undefined;
+  /** The field sits in an optional group that holds no value: its required fields are not missing, so none is marked (3.10a). */
+  readonly inAbsentGroup?: boolean;
   readonly services: FieldServices;
 }
 
@@ -261,6 +264,7 @@ function FieldView({
   onChange,
   readStored,
   imageMarks,
+  inAbsentGroup = false,
   services,
 }: FieldViewProps) {
   // The keys of a list's rows, each kept by the array value it belongs to (WORKPLAN 3.4e). Made when the list is first shown.
@@ -282,6 +286,14 @@ function FieldView({
   });
   // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent (3.4a review).
   const refused = node.key !== undefined && isRefusedKey(node.key);
+  // The fields inside this one are not marked when it is read-only, or when it is an optional or nullable group that holds
+  // no value: Save checks none of them either (3.10a).
+  const quiet =
+    inAbsentGroup ||
+    refused ||
+    (node.kind === 'group' &&
+      ((node.required !== true && isEmptyValue(value)) ||
+        (node.nullable === true && value === null)));
   // A union value that names no branch is not a block: it is edited as json, with the note that says so (5.3).
   const block = node.kind === 'union' ? branchOf(node, value) : undefined;
   const unfit =
@@ -309,7 +321,9 @@ function FieldView({
   const error = refused
     ? undefined
     : (messageOf(messages, shown) ??
-      (node.required === true && isEmptyValue(value)
+      (node.required === true &&
+      !inAbsentGroup &&
+      isMissingRequired(node, value)
         ? strings.requiredField
         : undefined));
   // A group the user closed stays closed on re-render, so a 422 that names a field inside it opens it again (5.5, 3.4e).
@@ -344,6 +358,7 @@ function FieldView({
                 id={idOfChild(id, key)}
                 node={child}
                 imageMarks={imageMarks}
+                inAbsentGroup={quiet}
                 value={getPath(value, [key])}
                 messages={messages?.within.get(key)}
                 disabled={disabled || refused}
@@ -428,6 +443,7 @@ function FieldView({
                 id={idOfRow(id, index)}
                 node={node.item}
                 imageMarks={imageMarks}
+                inAbsentGroup={quiet}
                 value={item}
                 messages={messages?.within.get(index)}
                 disabled={blocked}
@@ -525,6 +541,7 @@ function FieldView({
                 id={idOfChild(id, key)}
                 node={child}
                 imageMarks={imageMarks}
+                inAbsentGroup={quiet}
                 value={getPath(value, [key])}
                 messages={messages?.within.get(key)}
                 disabled={disabled || refused}

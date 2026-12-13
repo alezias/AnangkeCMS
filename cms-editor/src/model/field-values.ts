@@ -39,6 +39,15 @@ export function isEmptyValue(value: unknown): boolean {
   return value === undefined || value === null || value === '';
 }
 
+/** Whether a required field is missing: empty by `isEmptyValue`, except null in a nullable field, which its schema accepts and
+ *  which clearing the field writes (3.10a). */
+export function isMissingRequired(
+  node: { readonly nullable?: true },
+  value: unknown,
+): boolean {
+  return value === null && node.nullable === true ? false : isEmptyValue(value);
+}
+
 /** The text of a json field: the value, pretty-printed. An absent value is the empty text. */
 export function jsonTextOf(value: unknown): string {
   return value === undefined ? '' : (JSON.stringify(value, null, 2) ?? '');

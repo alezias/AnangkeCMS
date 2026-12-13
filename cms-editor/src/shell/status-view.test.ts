@@ -66,7 +66,7 @@ describe('statusViewOf', () => {
       renderMode: 'shared',
     };
     expect(statusViewOf(body, en, UTC)).toStrictEqual({
-      saved: '2 saved changes',
+      saved: '2 documents changed',
       build: 'No build running',
       sync: 'Synced at 10:05:09',
       isolation: 'Preview mode: shared',
@@ -105,7 +105,7 @@ describe('statusViewOf', () => {
       isolation: undefined,
     });
     expect(statusViewOf({ changesetSize: 0 }, en, UTC).saved).toBe(
-      'No saved changes',
+      'No documents changed',
     );
   });
 

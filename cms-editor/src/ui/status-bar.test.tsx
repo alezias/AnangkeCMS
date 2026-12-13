@@ -54,7 +54,7 @@ describe('StatusBar', () => {
         view={{
           ...EMPTY,
           status: {
-            saved: '2 saved changes',
+            saved: '2 documents changed',
             build: undefined,
             sync: 'Synced at 10:05:09',
             isolation: 'Preview mode: shared',
@@ -67,7 +67,7 @@ describe('StatusBar', () => {
     expect(
       [...root.querySelectorAll('li')].map((item) => item.textContent),
     ).toStrictEqual([
-      '2 saved changes',
+      '2 documents changed',
       'Synced at 10:05:09',
       'Preview mode: shared',
     ]);
