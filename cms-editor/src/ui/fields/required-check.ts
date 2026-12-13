@@ -34,7 +34,12 @@ function emptyIn(fields: readonly FieldNode[], value: unknown): boolean {
 
 /** The fields inside one field: a group's own, each row of a list, the fields of a block's branch. */
 function emptyInside(node: FieldNode, value: unknown): boolean {
-  if (node.kind === 'group') return emptyIn(node.fields, value);
+  // An optional group with no value is absent, so its required fields are not missing; a present one is checked.
+  if (node.kind === 'group')
+    return (
+      (node.required === true || !isEmptyValue(value)) &&
+      emptyIn(node.fields, value)
+    );
   if (node.kind === 'list')
     return (
       Array.isArray(value) &&

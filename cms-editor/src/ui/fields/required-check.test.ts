@@ -55,19 +55,33 @@ describe('hasEmptyRequired (3.10a)', () => {
     };
     expect(hasEmptyRequired(tree([whole]), null, undefined)).toBe(false);
   });
-  it('looks inside a group, whether or not the group has a value', () => {
+  it('looks inside a required group whether or not it has a value, and inside an optional group only when it has one', () => {
     const group: FieldNode = {
       kind: 'group',
       path: 'seo',
       key: 'seo',
       label: 'seo',
       hidden: false,
+      required: true,
       fields: [text('seo.title')].map((f) => ({ ...f, key: 'title' })),
     };
     const t = tree([group]);
     expect(hasEmptyRequired(t, {}, undefined)).toBe(true);
     expect(hasEmptyRequired(t, { seo: { title: '' } }, undefined)).toBe(true);
-    expect(hasEmptyRequired(t, { seo: { title: 'T' } }, undefined)).toBe(false);
+    const o = tree([
+      {
+        kind: 'group',
+        path: 'seo',
+        key: 'seo',
+        label: 'seo',
+        hidden: false,
+        fields: [{ ...text('seo.title'), key: 'title' }],
+      },
+    ]);
+    expect(hasEmptyRequired(o, {}, undefined)).toBe(false);
+    expect(hasEmptyRequired(o, { seo: null }, undefined)).toBe(false);
+    expect(hasEmptyRequired(o, { seo: { title: '' } }, undefined)).toBe(true);
+    expect(hasEmptyRequired(o, { seo: {} }, undefined)).toBe(true);
   });
   it('looks inside each row of a list, and a required item that is empty', () => {
     const row: FieldNode = {
