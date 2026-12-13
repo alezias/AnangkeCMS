@@ -199,13 +199,34 @@ describe('createDocumentSession.open', () => {
     ]);
   });
 
-  it('gives a data document, whose key names no collection, the whole-document json field', async () => {
+  it('gives a data document, whose key names no collection, the fields inferred from its value', async () => {
     const { session } = sessionWith(fakeFetch());
     await session.open('data:src/config.json');
     expect(session.current.value?.tree.fields).toStrictEqual([
-      { kind: 'json', path: '', label: 'Document', hidden: false },
+      {
+        kind: 'string',
+        path: 'site',
+        label: 'Site',
+        hidden: false,
+        key: 'site',
+        inferred: true,
+      },
     ]);
     expect(session.value.value).toStrictEqual({ site: 'x' });
+  });
+
+  it('types a data document by its saved value, and shows a draft of another kind as json', async () => {
+    const store = createDraftStore();
+    const session = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store,
+      changed: vi.fn(),
+      storedDraft: () => ({ baseRevision: 'r-c', value: { site: 5 } }),
+    });
+    await session.open('data:src/config.json');
+    expect(session.value.value).toStrictEqual({ site: 5 });
+    // The saved value says string, the draft says number: the form shows the draft as json, as a save would send it.
+    expect(session.current.value?.tree.fields[0]?.kind).toBe('json');
   });
 
   it('gives a document of a read-only collection the reason "collection", and no value', async () => {

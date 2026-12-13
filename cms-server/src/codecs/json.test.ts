@@ -417,3 +417,41 @@ describe('jsonCodec.write', () => {
     });
   });
 });
+
+// The data documents of the sample site (copied to test/fixtures/data-config, as Stryker's sandbox leaves the sample out) open as typed forms (3.10b). A form that changes nothing writes the same value, and
+// the codec then keeps every byte of the file; an edit of one value changes that value's line only.
+describe('jsonCodec.write: the sample site data documents (3.10b)', () => {
+  const CONFIG = fileURLToPath(
+    new URL('../../test/fixtures/data-config/', import.meta.url),
+  );
+  const read = (name) => readFile(join(CONFIG, name), 'utf8');
+
+  it.each(['config.json', 'menu.json', 'social.json', 'theme.json'])(
+    'writes %s byte for byte when its value is unchanged',
+    async (name) => {
+      const text = await read(name);
+      expect(jsonCodec.write(text, jsonCodec.parse(text))).toBe(text);
+    },
+  );
+
+  it('changes one line when one nested menu item changes', async () => {
+    const text = await read('menu.json');
+    const value = jsonCodec.parse(text);
+    value.footer[0].menu[1].text = 'Start here';
+    const written = jsonCodec.write(text, value);
+    expect(written).toBe(text.replace('"Quick Start"', '"Start here"'));
+  });
+
+  it('adds an item to a menu, and removes it again, with no other change', async () => {
+    const text = await read('menu.json');
+    const value = jsonCodec.parse(text);
+    value.main.push({ name: '', url: '' });
+    const added = jsonCodec.write(text, value);
+    expect(jsonCodec.parse(added).main).toHaveLength(7);
+    expect(
+      added.replace(/,\n {4}\{\n {6}"name": "",\n {6}"url": ""\n {4}\}/, ''),
+    ).toBe(text);
+    value.main.pop();
+    expect(jsonCodec.write(added, value)).toBe(text);
+  });
+});

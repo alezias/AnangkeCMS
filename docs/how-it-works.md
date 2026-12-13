@@ -6,7 +6,7 @@ A short tour of the design. The two reference pages go deeper: [CMS server](cms-
 
 | Term | Meaning | Example |
 | --- | --- | --- |
-| **Document** | One content entry, identified by `collection/id`, usually stored in one file. Entries of a `file()` loader share one file, so a save rewrites only that entry. JSON data files that components import directly are documents too, keyed `data:<path>`. | `pages/home` is `src/content/pages/home.json` |
+| **Document** | One content entry, identified by `collection/id`, usually stored in one file. Entries of a `file()` loader share one file, so a save rewrites only that entry. JSON data files that components import directly are documents too, keyed `data:<path>`. They have no schema, so the editor builds their form from the value: strings, numbers and booleans get their own fields, objects become groups and lists of one kind become lists. A value with no single kind (null, an empty list, mixed kinds) is edited as JSON. | `pages/home` is `src/content/pages/home.json` |
 | **Draft** | Unsaved edited data of a document, held by the editor. | the text in a form field |
 | **Changeset** | The documents (and uploaded images) changed since the last publish. | home page, navbar, one new image |
 | **Page** | One route of the site, rendered as a whole. | `/`, `/blog/hola` |
