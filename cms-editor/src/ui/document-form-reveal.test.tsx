@@ -48,22 +48,57 @@ const SCHEMA = {
       type: 'object',
       properties: { label: { type: 'string' } },
     },
+    body: { type: 'string' },
+    hero: {
+      oneOf: [
+        {
+          type: 'object',
+          properties: { type: { const: 'plain' }, title: { type: 'string' } },
+        },
+      ],
+      cmsDiscriminator: 'type',
+    },
+    outer: {
+      type: 'object',
+      properties: {
+        inner: { type: 'object', properties: { x: { type: 'string' } } },
+        later: { type: 'string' },
+      },
+    },
+    mixed: {
+      type: 'object',
+      properties: { toString: { type: 'string' }, ok: { type: 'string' } },
+    },
+    empty: { type: 'array', items: { type: 'string' } },
+    things: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          g: { type: 'object', properties: { v: { type: 'string' } } },
+        },
+      },
+    },
   },
 };
 
+const REST = {
+  'a.b': { 'c-d': 'x' },
+  a: { b: 'y' },
+  constructor: { label: 'l' },
+  hero: { type: 'plain', title: 'h' },
+  outer: { inner: { x: 'i' }, later: 'l' },
+  mixed: { toString: 't', ok: 'o' },
+  empty: [],
+  things: [{ g: { v: '0' } }, { g: { v: '1' } }, { g: { v: '2' } }],
+};
+
 const VALUES: Record<string, unknown> = {
-  'pages/one': {
-    blocks: [{ type: 'text', meta: { title: 'T' } }],
-    'a.b': { 'c-d': 'x' },
-    a: { b: 'y' },
-    constructor: { label: 'l' },
-  },
-  'pages/two': {
-    blocks: [{ type: 'text', meta: { title: 'U' } }],
-    'a.b': { 'c-d': 'x' },
-    a: { b: 'y' },
-    constructor: { label: 'l' },
-  },
+  'pages/one': { blocks: [{ type: 'text', meta: { title: 'T' } }], ...REST },
+  'pages/two': { blocks: [{ type: 'text', meta: { title: 'U' } }], ...REST },
+  // A restored draft whose hero no longer names a branch: it is shown as json.
+  'pages/odd': { blocks: [], ...REST, hero: { type: 'nope' } },
+  'pages/md': { data: { body: 'front' }, body: 'Text' },
 };
 
 function pagesFetch(): FetchLike {
@@ -76,7 +111,7 @@ function pagesFetch(): FetchLike {
     return Response.json({
       key,
       file: `src/content/${key}.json`,
-      format: 'json',
+      format: key === 'pages/md' ? 'md' : 'json',
       editable: true,
       buildTime: false,
       revision: `r-${key}`,
@@ -130,6 +165,19 @@ function groupOf(root: HTMLElement, label: string): HTMLDetailsElement {
   );
   if (group === undefined) throw new Error(`no group ${label}`);
   return group;
+}
+
+/** The container (group or fieldset) at a segment path. */
+function containerAt(
+  root: HTMLElement,
+  path: readonly (string | number)[],
+): HTMLElement {
+  const found = [...root.querySelectorAll<HTMLElement>('[data-path]')].find(
+    (item) => item.getAttribute('data-path') === JSON.stringify(path),
+  );
+  if (found === null || found === undefined)
+    throw new Error(`no container at ${JSON.stringify(path)}`);
+  return found;
 }
 
 /** Closes a group as the user does: the browser changes `open` and sends `toggle`. */
@@ -193,13 +241,12 @@ describe('reveal (3.11a)', () => {
   });
 
   it('asks for nothing when the field is not on the page', async () => {
-    const { root, session } = await formOf('pages/one');
+    const { session } = await formOf('pages/one');
     const before = document.activeElement;
     session.expand.reveal(['blocks', 7, 'meta', 'title']);
     await settled();
     expect(document.activeElement).toBe(before);
     expect(session.expand.request.value).toBeUndefined();
-    expect(root.querySelectorAll('details')).toHaveLength(4);
   });
 });
 
@@ -259,5 +306,145 @@ describe('the open state of the form (3.11a)', () => {
     await session.open('pages/one');
     await settled();
     expect(groupOf(root, 'Meta').open).toBe(false);
+  });
+});
+
+describe('where reveal puts the focus (3.11a review)', () => {
+  it('focuses the json that stands in for a group, a block or a document', async () => {
+    const { root, session } = await formOf('pages/odd');
+    session.expand.reveal(['hero', 'title']);
+    await settled();
+    expect(document.activeElement?.id).toBe('field-hero');
+    expect(document.activeElement).toBe(
+      root.querySelector('textarea#field-hero'),
+    );
+  });
+
+  it('gives the Markdown body a request of its own, apart from a key named body', async () => {
+    const { session } = await formOf('pages/md');
+    session.expand.revealBody();
+    await settled();
+    expect(document.activeElement?.id).toBe('field-%23body');
+    session.expand.reveal(['body']);
+    await settled();
+    expect(document.activeElement?.id).toBe('field-body');
+  });
+
+  it('skips a control inside a group that is closed, and takes the next one', async () => {
+    const { root, session } = await formOf('pages/one');
+    collapse(containerAt(root, ['outer', 'inner']) as HTMLDetailsElement);
+    session.expand.reveal(['outer']);
+    await settled();
+    expect(containerAt(root, ['outer', 'inner']).hasAttribute('open')).toBe(
+      false,
+    );
+    expect(document.activeElement).toBe(
+      containerAt(root, ['outer', 'inner']).querySelector('summary'),
+    );
+  });
+
+  it('skips a disabled control and takes the first one that can be used', async () => {
+    const { session } = await formOf('pages/one');
+    session.expand.reveal(['mixed']);
+    await settled();
+    expect(document.activeElement?.id).toBe('field-mixed-ok');
+  });
+
+  it('takes the summary of a group that has no control to use', async () => {
+    const { root, session } = await formOf('pages/one');
+    session.expand.reveal(['constructor']);
+    await settled();
+    expect(document.activeElement).toBe(
+      containerAt(root, ['constructor']).querySelector('summary'),
+    );
+  });
+
+  it('takes the Add button of a list that has no row', async () => {
+    const { root, session } = await formOf('pages/one');
+    session.expand.reveal(['empty']);
+    await settled();
+    expect(document.activeElement).toBe(
+      containerAt(root, ['empty']).querySelector('button'),
+    );
+    expect(document.activeElement?.textContent).toBe('Add item');
+  });
+});
+
+describe('the request of a reveal (3.11a review)', () => {
+  it('acts on the newest of two requests made together', async () => {
+    const { session } = await formOf('pages/one');
+    session.expand.reveal(['a', 'b']);
+    session.expand.reveal(['a.b', 'c-d']);
+    await settled();
+    expect(document.activeElement?.id).toBe('field-a.b-c%2Dd');
+  });
+
+  it('does nothing for a request that another document has reset', async () => {
+    const { session } = await formOf('pages/one');
+    const before = document.activeElement;
+    session.expand.reveal(['a', 'b']);
+    await session.open('pages/two');
+    await settled();
+    expect(document.activeElement).toBe(before);
+    expect(session.expand.request.value).toBeUndefined();
+  });
+
+  it('looks in its own form when two are on the page', async () => {
+    const first = await formOf('pages/one');
+    const second = await formOf('pages/one');
+    second.session.expand.reveal(['a', 'b']);
+    await settled();
+    expect(second.root.contains(document.activeElement)).toBe(true);
+    first.session.expand.reveal(['a', 'b']);
+    await settled();
+    expect(first.root.contains(document.activeElement)).toBe(true);
+  });
+
+  it('moves the focus without a second scroll', async () => {
+    const { session } = await formOf('pages/one');
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    session.expand.reveal(['a', 'b']);
+    await settled();
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    focus.mockRestore();
+  });
+});
+
+describe('the state of list rows (3.11a review)', () => {
+  /** The three rows' groups, by the row's index now. */
+  const groupOfRow = (root: HTMLElement, row: number) =>
+    containerAt(root, ['things', row, 'g']) as HTMLDetailsElement;
+  const buttonOf = (root: HTMLElement, label: string) => {
+    const button = containerAt(root, [
+      'things',
+    ]).querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    if (button === null) throw new Error(`no button ${label}`);
+    return button;
+  };
+
+  it('keeps a collapse with its row when the row moves', async () => {
+    const { root } = await formOf('pages/one');
+    collapse(groupOfRow(root, 1));
+    buttonOf(root, 'Move item 2 up').click();
+    await settled();
+    expect(groupOfRow(root, 0).open).toBe(false);
+    expect(groupOfRow(root, 1).open).toBe(true);
+    expect(groupOfRow(root, 2).open).toBe(true);
+  });
+
+  it("does not give a removed row's collapse to the row after it, or to a row added later", async () => {
+    const { root } = await formOf('pages/one');
+    collapse(groupOfRow(root, 0));
+    buttonOf(root, 'Remove item 1').click();
+    await settled();
+    expect(groupOfRow(root, 0).open).toBe(true);
+    expect(groupOfRow(root, 1).open).toBe(true);
+    const add = [
+      ...containerAt(root, ['things']).querySelectorAll('button'),
+    ].filter((item) => item.textContent === 'Add item');
+    add[add.length - 1]?.click();
+    await settled();
+    expect(groupOfRow(root, 2).open).toBe(true);
+    expect(groupOfRow(root, 0).open).toBe(true);
   });
 });

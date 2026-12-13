@@ -6,14 +6,14 @@ import type { FieldNode, FieldSegment } from 'cms-contract';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import type { DocumentSession } from '../model/document-session.ts';
-import type { ExpandState } from '../model/expand-state.ts';
+import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
 import {
   type ErrorTree,
   errorTreeOf,
   messageOf,
   signatureOf,
 } from '../model/field-errors.ts';
-import { idOf, idOfChild, idOfPath, idOfRow } from '../model/field-ids.ts';
+import { idOf, idOfBody, idOfChild, idOfRow } from '../model/field-ids.ts';
 import {
   dataOf,
   fieldPathOf,
@@ -47,6 +47,7 @@ import {
   keyOf,
   newBlockOf,
 } from './fields/union.ts';
+import { targetOf } from './reveal-target.ts';
 
 export interface DocumentFormProps {
   readonly session: DocumentSession;
@@ -62,8 +63,6 @@ export interface DocumentFormProps {
 }
 
 const NO_OPTIONS: readonly string[] = [];
-/** The key of the body in the ids of the form (a field named body has its own id). */
-const BODY = '#body';
 
 export function DocumentForm({
   session,
@@ -77,13 +76,16 @@ export function DocumentForm({
   const failure = session.failure.value;
   // The state of the containers is the session's: it starts again when another document opens (3.11a).
   const { expand } = session;
-  // `reveal` has opened the containers above a field: once they are rendered open, the field is scrolled to and focused.
+  // `reveal` has opened the containers above a field: once they are rendered open, the field is scrolled to and focused. The
+  // form looks in its own tree, and acts only on the request that is still the newest when the effect runs.
+  const formEl = useRef<HTMLElement>(null);
   const requested = expand.request.value;
   useEffect(() => {
-    if (requested === undefined) return;
-    const control = controlOf(idOfPath(requested));
+    if (requested === undefined || expand.request.peek() !== requested) return;
+    const control =
+      formEl.current === null ? undefined : targetOf(formEl.current, requested);
     control?.scrollIntoView?.({ block: 'nearest' });
-    control?.focus();
+    control?.focus({ preventScroll: true });
     expand.answered(requested);
   }, [requested, expand]);
   if (open === undefined)
@@ -133,7 +135,7 @@ export function DocumentForm({
     : messageOf(errorTree, [...keysShownOf(tree.fields), ...others]);
 
   return (
-    <section class="form">
+    <section class="form" ref={formEl}>
       {failure !== undefined && (
         <p role="alert">{strings.documentFailed(failure)}</p>
       )}
@@ -178,7 +180,7 @@ export function DocumentForm({
         {tree.body !== undefined && !whole && (
           <FieldView
             key="body"
-            id={idOf(BODY)}
+            id={idOfBody()}
             path={[]}
             expand={expand}
             node={tree.body}
@@ -354,6 +356,7 @@ function FieldView({
   if (node.kind === 'group') {
     return (
       <details
+        data-path={pathKeyOf(path)}
         open={expansion.open}
         ref={groupEl}
         onToggle={(event) => expand.set(path, event.currentTarget.open)}
@@ -412,6 +415,12 @@ function FieldView({
       nextKeys: readonly number[],
     ) => {
       if (refused) return;
+      // The state of each row follows the row to its new place, and a removed row's is dropped (3.11a).
+      const before = registry.keysOf(arrayOf(readStored()));
+      expand.moveRows(
+        path,
+        nextKeys.map((rowKey) => before.indexOf(rowKey)),
+      );
       registry.record(next, nextKeys);
       onChange(next);
     };
@@ -445,7 +454,7 @@ function FieldView({
     // The rows of a union are added by block type: one button for each branch (WORKPLAN 3.4c).
     const unionItem = node.item.kind === 'union' ? node.item : undefined;
     return (
-      <fieldset disabled={blocked}>
+      <fieldset disabled={blocked} data-path={pathKeyOf(path)}>
         <legend>
           {node.label}
           {node.required && ` ${strings.requiredMark}`}
@@ -547,7 +556,7 @@ function FieldView({
   // A block: the fields of its branch, without the discriminator, which is set when the block is added.
   if (node.kind === 'union' && block !== undefined) {
     return (
-      <fieldset>
+      <fieldset data-path={pathKeyOf(path)}>
         <legend>{strings.blockType(block.type)}</legend>
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
@@ -617,18 +626,6 @@ function FieldView({
 /** The path of a top-level field: its key, or nothing for a document edited as one field. */
 function pathOfKey(key: string | undefined): readonly FieldSegment[] {
   return key === undefined ? [] : [key];
-}
-
-/** The control `reveal` focuses: the field's own, or for a container the first control inside it (3.11a). */
-function controlOf(id: string): HTMLElement | undefined {
-  const own = document.getElementById(id);
-  if (own !== null) return own;
-  const inside = [...document.querySelectorAll<HTMLElement>('[id]')].find(
-    (item) =>
-      item.id.startsWith(`${id}-`) &&
-      item.matches('input, select, textarea, button'),
-  );
-  return inside;
 }
 
 /** The keys of the visible fields of a container: the segments its 422 messages are shown under (3.4e). */

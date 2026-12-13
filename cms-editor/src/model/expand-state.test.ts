@@ -87,19 +87,60 @@ describe('the expand state of a document (3.11a)', () => {
     state.reveal(path);
     expect(state.entryOf(['a']).value.open).toBe(true);
     expect(state.entryOf(['a', 0]).value.open).toBe(true);
-    expect(state.request.value).toBe(path);
+    expect(state.request.value).toEqual({ kind: 'field', path });
   });
 
   it('clears a request when it is answered, and only that one', () => {
     const state = createExpandState();
-    const first = ['a'] as const;
-    const second = ['b'] as const;
-    state.reveal(first);
-    state.reveal(second);
+    state.reveal(['a']);
+    const first = state.request.value;
+    state.reveal(['b']);
+    const second = state.request.value;
+    if (first === undefined || second === undefined)
+      throw new Error('no request');
     state.answered(first);
     expect(state.request.value).toBe(second);
     state.answered(second);
     expect(state.request.value).toBeUndefined();
+  });
+
+  it('asks for the body with a request no path can equal', () => {
+    const state = createExpandState();
+    state.revealBody();
+    expect(state.request.value).toEqual({ kind: 'body' });
+    state.reveal(['body']);
+    expect(state.request.value).toEqual({ kind: 'field', path: ['body'] });
+  });
+
+  it('moves the state of a row with the row, and drops that of a removed row', () => {
+    const state = createExpandState();
+    state.set(['rows', 1, 'g'], false);
+    state.set(['rows', 1, 'g', 'deep'], false);
+    state.set(['rows', 2, 'g'], false);
+    state.set(['other', 1, 'g'], false);
+    // Row 1 moves to the front; row 2 is removed; a new row comes last.
+    state.moveRows(['rows'], [1, 0, -1]);
+    expect(state.entryOf(['rows', 0, 'g']).value.open).toBe(false);
+    expect(state.entryOf(['rows', 0, 'g', 'deep']).value.open).toBe(false);
+    expect(state.entryOf(['rows', 1, 'g']).value.open).toBe(true);
+    expect(state.entryOf(['rows', 2, 'g']).value.open).toBe(true);
+    expect(state.entryOf(['other', 1, 'g']).value.open).toBe(false);
+  });
+
+  it('leaves the entries alone when the rows kept their places', () => {
+    const state = createExpandState();
+    state.set(['rows', 0, 'g'], false);
+    const entry = state.entryOf(['rows', 0, 'g']);
+    state.moveRows(['rows'], [0, 1]);
+    expect(state.entryOf(['rows', 0, 'g'])).toBe(entry);
+  });
+
+  it('does not let a re-added row take the state of a removed one', () => {
+    const state = createExpandState();
+    state.set(['rows', 0, 'g'], false);
+    state.moveRows(['rows'], []);
+    state.moveRows(['rows'], [-1]);
+    expect(state.entryOf(['rows', 0, 'g']).value.open).toBe(true);
   });
 
   it('forgets the states and the request on reset', () => {
