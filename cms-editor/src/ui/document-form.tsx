@@ -16,8 +16,8 @@ import {
   dataOf,
   fieldPathOf,
   isEmptyValue,
-  isMissingRequired,
   isMarkdown,
+  isMissingRequired,
   otherKeysOf,
 } from '../model/field-values.ts';
 import {

@@ -238,7 +238,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
   }, 240_000);
 
   it('refuses a restored draft with an empty required title when Save is pressed before the document is opened (3.10a)', async () => {
-    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
         const page = await context.newPage();
