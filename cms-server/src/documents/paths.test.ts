@@ -120,6 +120,8 @@ describe('dataCollectionOf', () => {
   it.each([
     ['data:src/config/menu.json', 'data:src/config'],
     ['data:src/config/nested/menu.json', 'data:src/config/nested'],
+    // A Windows key (the manifest copies explicit build-time keys as written) reads the same folder.
+    ['data:src\\windows\\file.json', 'data:src/windows'],
     // A file of the site folder itself: its collection is the site folder, `data:`.
     ['data:config.json', 'data:'],
     // Not a data document (the colon is missing), or no key at all.

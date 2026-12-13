@@ -282,7 +282,8 @@ function idOf(key: string): string {
 
 /** The last segment of a document file path: `src/config/menu.json` is `menu.json`. */
 function fileNameOf(file: string): string {
-  return file.slice(file.lastIndexOf('/') + 1);
+  const path = file.replaceAll('\\', '/');
+  return path.slice(path.lastIndexOf('/') + 1);
 }
 
 /** True for a plain object: not null and not an array. */

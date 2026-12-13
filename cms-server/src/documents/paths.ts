@@ -41,7 +41,8 @@ export function collectionOf(key: string): string | undefined {
  */
 export function dataCollectionOf(key: string): string | undefined {
   if (!key.startsWith('data:')) return undefined;
-  const file = key.slice('data:'.length);
+  // A bundle may hold a Windows key (the manifest copies explicit build-time keys as written): the folder reads the same.
+  const file = key.slice('data:'.length).replaceAll('\\', '/');
   const slash = file.lastIndexOf('/');
   return slash === -1 ? 'data:' : `data:${file.slice(0, slash)}`;
 }

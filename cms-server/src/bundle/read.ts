@@ -90,6 +90,13 @@ export async function readBundle(
     'schema.json',
     schemaJsonSchema,
   );
+  // The `data:` prefix names the documents that have no collection (3.11c): a schema collection may not use it.
+  for (const name of Object.keys(collections))
+    if (name.startsWith('data:'))
+      throw new BundleError(
+        'schema.json',
+        `names the collection "${name}", and the prefix "data:" is reserved for data documents`,
+      );
   const routes = await readRequiredFile(
     dir,
     'routes.json',

@@ -457,6 +457,27 @@ describe('GET /api/documents?collection=', () => {
 });
 
 describe('GET /api/documents?collection= of a data folder (3.11c)', () => {
+  it('lists a Windows-style data key under its folder and names it by its file', async () => {
+    const dir = await bundleWith([
+      record({
+        key: 'data:src\\windows\\file.json',
+        file: 'src\\windows\\file.json',
+        format: 'json',
+      }),
+    ]);
+    const app = appOver(dir);
+    const body = (await (
+      await app.request('/api/documents?collection=data:src/windows')
+    ).json()) as { documents: { key: string; title: string }[] };
+    expect(body.documents.map((d) => [d.key, d.title])).toEqual([
+      ['data:src\\windows\\file.json', 'file.json'],
+    ]);
+    const schema = (await (await app.request('/api/schema')).json()) as {
+      dataCollections: string[];
+    };
+    expect(schema.dataCollections).toEqual(['data:src/windows']);
+  });
+
   it('lists the data documents of a folder, each named by its file', async () => {
     const response = await appOver(FIXTURE_BUNDLE).request(
       '/api/documents?collection=data:src/config',
