@@ -318,3 +318,47 @@ describe('TreeView: row labels', () => {
     );
   });
 });
+
+describe('TreeView: events without a listener, and the toggle classes', () => {
+  it('cancels a handled key and stops it before a parent listener, and works with no onSelect', async () => {
+    const seen = vi.fn();
+    host.addEventListener('keydown', seen);
+    render(<TreeView aria-label="Content" items={sampleTree()} />, host);
+    itemById('b').focus();
+    await tick();
+    const notCancelled = await press(itemById('b'), 'Enter');
+    expect(notCancelled).toBe(false);
+    expect(seen).not.toHaveBeenCalled();
+    // A typeahead key is cancelled when it finds a row, and stopped either way.
+    expect(await press(itemById('b'), 'c')).toBe(false);
+    expect(seen).not.toHaveBeenCalled();
+    expect(await press(itemById('c'), 'z')).toBe(true);
+    expect(seen).not.toHaveBeenCalled();
+  });
+
+  it('stops a click before a parent listener and selects with no onSelect', async () => {
+    const seen = vi.fn();
+    host.addEventListener('click', seen);
+    render(<TreeView aria-label="Content" items={sampleTree()} />, host);
+    itemById('b').querySelector<HTMLElement>('.tree-row')?.click();
+    await tick();
+    expect(seen).not.toHaveBeenCalled();
+    expect(focusedId()).toBe('b');
+  });
+
+  it('marks a leaf, a closed parent and an open parent by their toggle class', () => {
+    render(
+      <TreeView
+        aria-label="Content"
+        items={sampleTree()}
+        defaultExpanded={new Set(['a'])}
+      />,
+      host,
+    );
+    const toggle = (id: string) =>
+      itemById(id).querySelector('.tree-toggle')?.className;
+    expect(toggle('b')).toBe('tree-toggle is-leaf');
+    expect(toggle('c')).toBe('tree-toggle');
+    expect(toggle('a')).toBe('tree-toggle is-open');
+  });
+});
