@@ -20,6 +20,23 @@ export interface TreeNode {
   readonly setSize: number;
 }
 
+/** The ids of the ancestors of `id`, nearest first. Empty for a root, and for an id the items do not hold. */
+export function ancestorIds<T extends TreeItem<T>>(
+  items: readonly T[],
+  id: string,
+): string[] {
+  // The ancestors from the roots down, or undefined when `id` is not below `list`.
+  const walk = (list: readonly T[]): string[] | undefined => {
+    for (const item of list) {
+      if (item.id === id) return [];
+      const below = walk(item.children ?? []);
+      if (below !== undefined) return [item.id, ...below];
+    }
+    return undefined;
+  };
+  return (walk(items) ?? []).reverse();
+}
+
 /** The visible rows in document order. A parent's children follow it only when the parent is in `expanded`. */
 export function visibleNodes<T extends TreeItem<T>>(
   items: readonly T[],

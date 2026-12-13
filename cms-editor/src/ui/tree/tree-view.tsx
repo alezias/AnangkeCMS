@@ -2,7 +2,7 @@
 // go through the reducer in tree-keys.ts, and the roving tabindex follows its focus. Expansion is the caller's when it passes
 // `expanded`, and the tree's own otherwise. Selection is always the caller's (`selectedId`, `onSelect`).
 import type { ComponentChildren, JSX } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   activeNode,
   focusNode,
@@ -12,7 +12,7 @@ import {
   type TreeKeyState,
   typeahead,
 } from './tree-keys.ts';
-import { type TreeItem, visibleNodes } from './tree-nodes.ts';
+import { ancestorIds, type TreeItem, visibleNodes } from './tree-nodes.ts';
 
 /** How long a typed text waits for its next character before it starts over (the 500 ms of most listboxes). */
 const TYPEAHEAD_MS = 500;
@@ -49,14 +49,23 @@ export function TreeView<T extends TreeItem<T>>({
     defaultExpanded ?? new Set<string>(),
   );
   const [focusedId, setFocusedId] = useState<string | undefined>(undefined);
+  // Whether focus is on a row of this tree (set by the rows' focus and blur).
+  const [inside, setInside] = useState(false);
   const typed = useRef({ text: '', at: 0 });
   const treeEl = useRef<HTMLDivElement>(null);
+  // Read before this render changes the DOM: a row removed while it had focus takes the focus with it.
+  const focusWasInside =
+    treeEl.current?.contains(document.activeElement) ?? false;
 
   const expanded = controlledExpanded ?? ownExpanded;
   const nodes = visibleNodes(items, expanded);
   const state: TreeKeyState = { focusedId, expanded, selectedId };
-  // The one row that takes Tab (roving tabindex).
-  const tabStop = activeNode(state, nodes)?.id;
+  // The one row that takes Tab (roving tabindex). Focus in the tree: the focused row. Otherwise the selected row, as the
+  // APG has focus enter a single-select tree on the selected item; a hidden selection enters at the first row.
+  const entryId = nodes.some((node) => node.id === selectedId)
+    ? selectedId
+    : nodes[0]?.id;
+  const tabStop = inside ? activeNode(state, nodes)?.id : entryId;
 
   function rowElement(id: string): HTMLElement | undefined {
     const rows =
@@ -65,6 +74,25 @@ export function TreeView<T extends TreeItem<T>>({
       ? undefined
       : Array.from(rows).find((row) => row.dataset.treeId === id);
   }
+
+  /** True when focus moving to `next` leaves the tree (nothing, or an element outside it). */
+  function leavesTree(next: EventTarget | null): boolean {
+    return !(next instanceof Node) || treeEl.current?.contains(next) !== true;
+  }
+
+  // Focus in the tree, whose row has gone with a collapse: the nearest row still shown takes it (or the first row, when the
+  // data no longer has the row at all). Focus that was outside the tree stays where it is.
+  useLayoutEffect(() => {
+    if (!focusWasInside || focusedId === undefined) return;
+    if (rowElement(focusedId) !== undefined) return;
+    const target =
+      ancestorIds(items, focusedId).find((id) =>
+        nodes.some((node) => node.id === id),
+      ) ?? nodes[0]?.id;
+    if (target === undefined) return;
+    setFocusedId(target);
+    rowElement(target)?.focus();
+  });
 
   /** Applies a new state from the keys or a click: the focus moves, and the expansion is kept or reported. */
   function commit(next: TreeKeyState): void {
@@ -82,6 +110,8 @@ export function TreeView<T extends TreeItem<T>>({
    */
   function onKeyDown(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    // Keys of an IME composition (keyCode 229 in older browsers) are not navigation: an Enter that confirms a word is not a select.
+    if (event.isComposing || event.keyCode === 229) return;
     const { key } = event;
     if (isTypeaheadKey(key)) {
       event.stopPropagation();
@@ -138,6 +168,13 @@ export function TreeView<T extends TreeItem<T>>({
           tabIndex={item.id === tabStop ? 0 : -1}
           onKeyDown={onKeyDown}
           onClick={(event) => onRowClick(event, item.id)}
+          onFocus={() => {
+            setInside(true);
+            setFocusedId(item.id);
+          }}
+          onBlur={(event) => {
+            if (leavesTree(event.relatedTarget)) setInside(false);
+          }}
         >
           <div
             class={selected ? 'tree-row is-selected' : 'tree-row'}

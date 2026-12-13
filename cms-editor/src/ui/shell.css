@@ -300,8 +300,10 @@ footer p[data-level="ok"] {
 /* The tree (ui/tree, W3C tree view): rows at least 2rem tall, indented 1rem a level. The disclosure turns 90 degrees in
    120 ms, and not at all under reduced motion. A selected row has a 2px bar at its start and a tint; the focus ring sits
    inside the row. */
-/* A group is a fieldset (its role is group), with the border and margins of a fieldset taken off. */
-.tree-group {
+/* A group is a fieldset (its role is group), with the fieldset's border, padding, margin and grid taken off. The selector is
+   `.tree .tree-group` (0,2,0): it beats `.form fieldset` (0,1,1), so a tree inside a form keeps its rows flush. */
+.tree .tree-group {
+  display: block;
   min-width: 0;
   margin: 0;
   padding: 0;

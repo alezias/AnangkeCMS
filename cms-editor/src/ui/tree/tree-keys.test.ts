@@ -340,6 +340,35 @@ describe('typeahead', () => {
     expect(typeahead(rows, undefined, 'ñ')).toBe('n');
   });
 
+  it('a repeated letter matches that letter, so "aa" after "a" reaches the next a-row', () => {
+    // a1 Apple, a2 Apricot, a2x Almond: "aa" is one letter repeated, so it is not the text "aa" but the letter a.
+    expect(typeahead(rowsOf(['a']), 'a1', 'aa')).toBe('a2');
+    expect(typeahead(rowsOf(['a', 'a2']), 'a2', 'aa')).toBe('a2x');
+    expect(typeahead(rowsOf(['a']), 'a1', 'aaa')).toBe('a2');
+  });
+
+  it('a repeated letter wraps round to the first row with that letter', () => {
+    expect(typeahead(rowsOf(['a', 'a2']), 'a2x', 'aa')).toBe('a');
+    expect(typeahead(rowsOf(['a', 'a2']), 'a2x', 'aaa')).toBe('a');
+  });
+
+  it('a repeated accented letter cycles by its plain letter', () => {
+    const rows = visibleNodes(
+      [
+        { id: 'ambar', label: 'Ámbar' },
+        { id: 'bruma', label: 'Bruma' },
+        { id: 'abaco', label: 'Ábaco' },
+      ],
+      new Set(),
+    );
+    expect(typeahead(rows, 'ambar', 'áá')).toBe('abaco');
+    expect(typeahead(rows, 'abaco', 'aa')).toBe('ambar');
+  });
+
+  it('a text of different letters still matches the focused row, as a prefix', () => {
+    expect(typeahead(rowsOf(['a']), 'a1', 'ap')).toBe('a1');
+  });
+
   it('gives back undefined when nothing matches, or the text is empty', () => {
     expect(typeahead(rowsOf(['a', 'c']), 'a', 'z')).toBeUndefined();
     expect(typeahead(rowsOf(['a']), 'a', '')).toBeUndefined();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type TreeItem, visibleNodes } from './tree-nodes.ts';
+import { ancestorIds, type TreeItem, visibleNodes } from './tree-nodes.ts';
 
 type Item = TreeItem<Item>;
 
@@ -22,6 +22,24 @@ function sampleTree(): Item[] {
     { id: 'c', label: 'Charlie', children: [{ id: 'c1', label: 'Cherry' }] },
   ];
 }
+
+describe('ancestorIds', () => {
+  it('lists the ancestors nearest first, and none for a root', () => {
+    expect(ancestorIds(sampleTree(), 'a2x')).toStrictEqual(['a2', 'a']);
+    expect(ancestorIds(sampleTree(), 'a1')).toStrictEqual(['a']);
+    expect(ancestorIds(sampleTree(), 'c1')).toStrictEqual(['c']);
+    expect(ancestorIds(sampleTree(), 'b')).toStrictEqual([]);
+  });
+
+  it('gives no ancestors for an id the items do not hold', () => {
+    expect(ancestorIds(sampleTree(), 'missing')).toStrictEqual([]);
+    expect(ancestorIds([], 'a')).toStrictEqual([]);
+  });
+
+  it('finds a row under a later root, after an earlier root has no match', () => {
+    expect(ancestorIds(sampleTree(), 'c1')).toStrictEqual(['c']);
+  });
+});
 
 describe('visibleNodes', () => {
   it('gives no rows for no items', () => {

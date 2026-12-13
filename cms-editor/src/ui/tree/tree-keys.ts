@@ -140,8 +140,8 @@ function foldText(text: string): string {
 
 /**
  * The id of the row that typed text moves focus to, or undefined. The text must match the start of a label. A text of one
- * character repeated moves on from the focused row to the next match, and wraps round; any other text may match the
- * focused row itself.
+ * character repeated ("a", "aa", "aaa") moves on from the focused row to the next row that starts with that character, and
+ * wraps round; any other text may match the focused row itself.
  */
 export function typeahead(
   nodes: readonly TreeNode[],
@@ -150,13 +150,16 @@ export function typeahead(
 ): string | undefined {
   const wanted = foldText(buffer);
   if (wanted === '') return undefined;
+  const letters = [...wanted];
+  const first = letters[0] ?? '';
+  const repeated = letters.every((letter) => letter === first);
+  const probe = repeated ? first : wanted;
   const found = nodes.findIndex((node) => node.id === focusedId);
-  const repeated = new Set(wanted).size === 1;
   const base = Math.max(found, 0);
   const start = repeated && found >= 0 ? base + 1 : base;
   for (let step = 0; step < nodes.length; step += 1) {
     const node = nodes[(start + step) % nodes.length];
-    if (node !== undefined && foldText(node.label).startsWith(wanted)) {
+    if (node !== undefined && foldText(node.label).startsWith(probe)) {
       return node.id;
     }
   }

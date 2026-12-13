@@ -319,6 +319,318 @@ describe('TreeView: row labels', () => {
   });
 });
 
+/** The tab stops of the tree: the treeitems with tabindex 0. */
+function tabStops(): string[] {
+  return treeItems()
+    .filter((el) => el.getAttribute('tabindex') === '0')
+    .map((el) => el.dataset.treeId ?? '');
+}
+
+/** A blur on a row, as the browser sends it when focus moves to `next` (null: to nothing in particular). */
+function blurRow(id: string, next: Element | null): void {
+  itemById(id).dispatchEvent(new FocusEvent('blur', { relatedTarget: next }));
+}
+
+describe('TreeView: the tab stop on entry', () => {
+  it('enters a tree opened with a selected second row on that row, not on the first', () => {
+    render(
+      <TreeView aria-label="Content" items={sampleTree()} selectedId="b" />,
+      host,
+    );
+    expect(tabStops()).toStrictEqual(['b']);
+  });
+
+  it('enters at the first row when the selected row is hidden under a closed parent', () => {
+    render(
+      <TreeView aria-label="Content" items={sampleTree()} selectedId="a1" />,
+      host,
+    );
+    expect(tabStops()).toStrictEqual(['a']);
+  });
+
+  it('has no tab stop for a tree with no rows', () => {
+    render(<TreeView aria-label="Content" items={[]} selectedId="a" />, host);
+    expect(tabStops()).toStrictEqual([]);
+  });
+
+  it('re-enters on the selected row after focus left, not on the row it left on', async () => {
+    render(
+      <TreeView aria-label="Content" items={sampleTree()} selectedId="c" />,
+      host,
+    );
+    itemById('c').focus();
+    await tick();
+    await press(itemById('c'), 'ArrowUp');
+    expect(focusedId()).toBe('b');
+    expect(tabStops()).toStrictEqual(['b']);
+    // Focus leaves the tree: nothing receives it.
+    blurRow('b', null);
+    await tick();
+    expect(tabStops()).toStrictEqual(['c']);
+  });
+
+  it('keeps the tab stop on the row with focus while focus moves between rows', async () => {
+    render(
+      <TreeView aria-label="Content" items={sampleTree()} selectedId="a" />,
+      host,
+    );
+    itemById('a').focus();
+    await tick();
+    await press(itemById('a'), 'ArrowDown');
+    expect(tabStops()).toStrictEqual(['b']);
+    // A blur whose focus goes to another row of the tree is not a leave.
+    blurRow('b', itemById('c'));
+    await tick();
+    expect(tabStops()).toStrictEqual(['b']);
+  });
+
+  it('a blur to an element outside the tree hands the tab stop back to the selected row', async () => {
+    render(
+      <TreeView aria-label="Content" items={sampleTree()} selectedId="a" />,
+      host,
+    );
+    const outside = document.createElement('button');
+    host.append(outside);
+    itemById('a').focus();
+    await tick();
+    await press(itemById('a'), 'End');
+    expect(tabStops()).toStrictEqual(['c']);
+    blurRow('c', outside);
+    await tick();
+    expect(tabStops()).toStrictEqual(['a']);
+  });
+
+  it('a selection changed from outside moves the tab stop while focus is outside', async () => {
+    render(
+      <TreeView aria-label="Content" items={sampleTree()} selectedId="a" />,
+      host,
+    );
+    expect(tabStops()).toStrictEqual(['a']);
+    render(
+      <TreeView aria-label="Content" items={sampleTree()} selectedId="c" />,
+      host,
+    );
+    await tick();
+    expect(tabStops()).toStrictEqual(['c']);
+    expect(host.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+  });
+
+  it('a selection changed from outside leaves the tab stop on the row that has focus', async () => {
+    render(
+      <TreeView aria-label="Content" items={sampleTree()} selectedId="a" />,
+      host,
+    );
+    itemById('b').focus();
+    await tick();
+    render(
+      <TreeView aria-label="Content" items={sampleTree()} selectedId="c" />,
+      host,
+    );
+    await tick();
+    expect(tabStops()).toStrictEqual(['b']);
+    expect(itemById('c').getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+describe('TreeView: focus across a collapse', () => {
+  it('moves focus to the parent when its child row is removed by a controlled collapse', async () => {
+    const props = { 'aria-label': 'Content', items: sampleTree() };
+    render(
+      <TreeView
+        {...props}
+        expanded={new Set(['a'])}
+        onExpandedChange={vi.fn()}
+      />,
+      host,
+    );
+    itemById('a1').focus();
+    await tick();
+    expect(focusedId()).toBe('a1');
+    render(
+      <TreeView
+        {...props}
+        expanded={new Set<string>()}
+        onExpandedChange={vi.fn()}
+      />,
+      host,
+    );
+    await tick();
+    expect(focusedId()).toBe('a');
+    expect(tabStops()).toStrictEqual(['a']);
+  });
+
+  it('moves focus to the nearest row still shown, not to the top of the tree', async () => {
+    const props = { 'aria-label': 'Content', items: sampleTree() };
+    render(
+      <TreeView
+        {...props}
+        expanded={new Set(['a', 'a2'])}
+        onExpandedChange={vi.fn()}
+      />,
+      host,
+    );
+    itemById('a2x').focus();
+    await tick();
+    render(
+      <TreeView
+        {...props}
+        expanded={new Set(['a'])}
+        onExpandedChange={vi.fn()}
+      />,
+      host,
+    );
+    await tick();
+    expect(focusedId()).toBe('a2');
+  });
+
+  it('keeps focus outside the tree where it is when a collapse removes rows', async () => {
+    const props = { 'aria-label': 'Content', items: sampleTree() };
+    const outside = document.createElement('button');
+    host.append(outside);
+    render(
+      <TreeView
+        {...props}
+        expanded={new Set(['a'])}
+        onExpandedChange={vi.fn()}
+      />,
+      host,
+    );
+    outside.focus();
+    render(
+      <TreeView
+        {...props}
+        expanded={new Set<string>()}
+        onExpandedChange={vi.fn()}
+      />,
+      host,
+    );
+    await tick();
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('leaves focus alone when the focused row is still shown after a render', async () => {
+    render(
+      <TreeView
+        aria-label="Content"
+        items={sampleTree()}
+        defaultExpanded={new Set(['a'])}
+      />,
+      host,
+    );
+    itemById('a1').focus();
+    await tick();
+    render(
+      <TreeView
+        aria-label="Content"
+        items={sampleTree()}
+        defaultExpanded={new Set(['a'])}
+      />,
+      host,
+    );
+    await tick();
+    expect(focusedId()).toBe('a1');
+  });
+
+  it('moves focus to the first row when the data no longer has the focused row', async () => {
+    const props = { 'aria-label': 'Content' };
+    render(
+      <TreeView
+        {...props}
+        items={sampleTree()}
+        defaultExpanded={new Set(['a'])}
+      />,
+      host,
+    );
+    itemById('a1').focus();
+    await tick();
+    render(
+      <TreeView
+        {...props}
+        items={sampleTree().filter((item) => item.id !== 'a')}
+      />,
+      host,
+    );
+    await tick();
+    expect(focusedId()).toBe('b');
+  });
+
+  it('takes no focus when the data is emptied while a row had it', async () => {
+    render(
+      <TreeView
+        aria-label="Content"
+        items={sampleTree()}
+        defaultExpanded={new Set(['a'])}
+      />,
+      host,
+    );
+    itemById('a1').focus();
+    await tick();
+    render(<TreeView aria-label="Content" items={[]} />, host);
+    await tick();
+    expect(tabStops()).toStrictEqual([]);
+    expect(focusedId()).toBeUndefined();
+  });
+});
+
+describe('TreeView: an IME composition', () => {
+  it('ignores an Enter that confirms composed text, and a letter typed while composing', async () => {
+    const onSelect = vi.fn();
+    render(
+      <TreeView
+        aria-label="Content"
+        items={sampleTree()}
+        onSelect={onSelect}
+      />,
+      host,
+    );
+    const composing = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    });
+    expect(itemById('a').dispatchEvent(composing)).toBe(true);
+    expect(
+      itemById('a').dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'b',
+          bubbles: true,
+          cancelable: true,
+          isComposing: true,
+        }),
+      ),
+    ).toBe(true);
+    await tick();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(focusedId()).toBeUndefined();
+    expect(itemById('a').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('ignores a key with the composition key code of older browsers (229)', async () => {
+    const onSelect = vi.fn();
+    render(
+      <TreeView
+        aria-label="Content"
+        items={sampleTree()}
+        onSelect={onSelect}
+      />,
+      host,
+    );
+    const legacy = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(legacy, 'keyCode', { value: 229 });
+    expect(itemById('a').dispatchEvent(legacy)).toBe(true);
+    await tick();
+    expect(onSelect).not.toHaveBeenCalled();
+    // The same key outside a composition selects.
+    await press(itemById('a'), 'Enter');
+    expect(onSelect.mock.calls).toStrictEqual([['a']]);
+  });
+});
+
 describe('TreeView: events without a listener, and the toggle classes', () => {
   it('cancels a handled key and stops it before a parent listener, and works with no onSelect', async () => {
     const seen = vi.fn();
