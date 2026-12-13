@@ -31,6 +31,8 @@ export interface DocumentSession {
   readonly value: ReadonlySignal<unknown>;
   /** The message of the last failed open, or undefined. The open document stays as it was. */
   readonly failure: ReadonlySignal<string | undefined>;
+  /** The document as it was last opened, with its field tree: undefined before it was opened this session. */
+  known(key: string): OpenDocument | undefined;
   /** Opens a document, and reads the schema the first time. */
   open(key: string): Promise<void>;
   /** Writes a value at a path of the open document's draft (a path of the stored value), then calls `changed`. With
@@ -73,6 +75,8 @@ export function createDocumentSession(
   /** The number of documents opened so far: the generation of the next one. */
   let openCount = 0;
   const changedDrafts = new Set<string>();
+  /** The documents opened so far, by key: the trees Save checks the drafts against (3.10a). */
+  const opened = new Map<string, OpenDocument>();
 
   const value = computed(() => {
     const open = current.value;
@@ -97,6 +101,7 @@ export function createDocumentSession(
     current,
     value,
     failure,
+    known: (key) => opened.get(key),
 
     async open(key) {
       const seq = ++openSeq;
@@ -135,7 +140,7 @@ export function createDocumentSession(
         value: dataOf(isMarkdown(doc.format), shown),
       });
       failure.value = undefined;
-      current.value = {
+      const next: OpenDocument = {
         key: doc.key,
         generation: ++openCount,
         format: doc.format,
@@ -143,6 +148,8 @@ export function createDocumentSession(
         ...(changedDrafts.has(doc.key) ? { restoredChanged: true } : {}),
         ...(doc.error === undefined ? {} : { unreadable: doc.error.message }),
       };
+      opened.set(doc.key, next);
+      current.value = next;
     },
 
     write(path, next, generation) {

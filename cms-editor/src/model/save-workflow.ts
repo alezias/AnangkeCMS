@@ -14,6 +14,7 @@ import {
   publishFailureMessages,
   publishMessages,
   renderFailedMessage,
+  requiredEmptyMessage,
   saveMessages,
 } from '../api/messages.ts';
 import type { DraftEntry, DraftStore } from './draft-store.ts';
@@ -52,6 +53,8 @@ export function createSaveWorkflow(deps: {
   readonly restored?: ReadonlySignal<boolean>;
   /** The documents of a page whose newest render failed: not saved, since the preview has no render of their value (3.5d). */
   readonly renderFailed?: ReadonlySignal<readonly string[]>;
+  /** Whether a document leaves a required field empty: Save refuses it, and the form marks the field (3.10a). */
+  readonly requiredEmpty?: (document: string) => boolean;
   /** Marks the fields a save refused with a 422 (5.5). */
   readonly onInvalid?: (errors: readonly FieldError[]) => void;
   /** The documents a save was accepted for: their marks from a refused save are gone (3.5d). */
@@ -151,7 +154,19 @@ export function createSaveWorkflow(deps: {
         const refusals = dirty
           .filter(([document]) => failed.has(document))
           .map(([document]) => renderFailedMessage(document));
-        const sent = dirty.filter(([document]) => !failed.has(document));
+        // A document that leaves a required field empty is not saved: the site's check accepts an empty text (3.10a).
+        const empty = dirty
+          .filter(
+            ([document]) =>
+              !failed.has(document) && deps.requiredEmpty?.(document) === true,
+          )
+          .map(([document]) => document);
+        refusals.push(
+          ...empty.map((document) => requiredEmptyMessage(document)),
+        );
+        const sent = dirty.filter(
+          ([document]) => !failed.has(document) && !empty.includes(document),
+        );
         const changes = sent.map(([document, entry]) => ({
           document,
           baseRevision: entry.baseRevision,

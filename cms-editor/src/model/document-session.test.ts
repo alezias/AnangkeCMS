@@ -401,3 +401,16 @@ describe('createDocumentSession.write', () => {
     expect(changed.mock.calls.length).toBe(changes);
   });
 });
+
+describe('createDocumentSession.known (3.10a)', () => {
+  it('knows a document by key once it was opened, and keeps it after another is opened', async () => {
+    const { session } = sessionWith(fakeFetch());
+    expect(session.known('blog/a')).toBeUndefined();
+    await session.open('blog/a');
+    await session.open('data:src/config.json');
+    expect(session.known('blog/a')?.key).toBe('blog/a');
+    expect(session.known('blog/a')?.tree.fields[0]?.key).toBe('title');
+    expect(session.known('data:src/config.json')?.format).toBe('json');
+    expect(session.known('blog/zzz')).toBeUndefined();
+  });
+});

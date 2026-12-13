@@ -79,6 +79,15 @@ export function renderFailedMessage(key: string): Message {
   );
 }
 
+/** The refusal of a dirty document that leaves a required field empty (3.10a): the form marks the field. */
+export function requiredEmptyMessage(key: string): Message {
+  return at(
+    'error',
+    'a required field is empty; fill it in before you save',
+    key,
+  );
+}
+
 /** The messages of a failed request. A 409 `conflict` names each document, which the page answers with its reload and keep buttons. */
 export function failureMessages(failure: ApiFailure): Message[] {
   if (failure.code === undefined) return [at('error', plainText(failure))];

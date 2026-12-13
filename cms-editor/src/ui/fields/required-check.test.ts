@@ -1,0 +1,150 @@
+import type { FieldNode, FieldTree } from 'cms-contract';
+import { describe, expect, it } from 'vitest';
+import { hasEmptyRequired } from './required-check.ts';
+
+function text(key: string, required = true, hidden = false): FieldNode {
+  return {
+    kind: 'string',
+    path: key,
+    key,
+    label: key,
+    hidden,
+    ...(required ? { required: true as const } : {}),
+  };
+}
+
+function tree(fields: FieldNode[], body?: FieldNode): FieldTree {
+  return body === undefined ? { fields } : { fields, body };
+}
+
+describe('hasEmptyRequired (3.10a)', () => {
+  it('is true for a required field that is missing, null or empty text, and false for any other value', () => {
+    const t = tree([text('title')]);
+    expect(hasEmptyRequired(t, {}, undefined)).toBe(true);
+    expect(hasEmptyRequired(t, { title: null }, undefined)).toBe(true);
+    expect(hasEmptyRequired(t, { title: '' }, undefined)).toBe(true);
+    expect(hasEmptyRequired(t, { title: 'A' }, undefined)).toBe(false);
+    expect(hasEmptyRequired(t, { title: 0 }, undefined)).toBe(false);
+    expect(hasEmptyRequired(t, { title: false }, undefined)).toBe(false);
+  });
+  it('ignores an optional field, a hidden field and a value that is not an object', () => {
+    expect(hasEmptyRequired(tree([text('a', false)]), {}, undefined)).toBe(
+      false,
+    );
+    expect(hasEmptyRequired(tree([text('a', true, true)]), {}, undefined)).toBe(
+      false,
+    );
+    expect(hasEmptyRequired(tree([text('a')]), 'x', undefined)).toBe(true);
+    expect(hasEmptyRequired(tree([text('a')]), [], undefined)).toBe(true);
+  });
+  it('reads a key by its own property only', () => {
+    expect(hasEmptyRequired(tree([text('toString')]), {}, undefined)).toBe(
+      true,
+    );
+    expect(hasEmptyRequired(tree([text('__proto__')]), {}, undefined)).toBe(
+      true,
+    );
+  });
+  it('is false for a whole-file json document', () => {
+    const whole: FieldNode = {
+      kind: 'json',
+      path: '',
+      label: 'x',
+      hidden: false,
+      required: true,
+    };
+    expect(hasEmptyRequired(tree([whole]), null, undefined)).toBe(false);
+  });
+  it('looks inside a group, whether or not the group has a value', () => {
+    const group: FieldNode = {
+      kind: 'group',
+      path: 'seo',
+      key: 'seo',
+      label: 'seo',
+      hidden: false,
+      fields: [text('seo.title')].map((f) => ({ ...f, key: 'title' })),
+    };
+    const t = tree([group]);
+    expect(hasEmptyRequired(t, {}, undefined)).toBe(true);
+    expect(hasEmptyRequired(t, { seo: { title: '' } }, undefined)).toBe(true);
+    expect(hasEmptyRequired(t, { seo: { title: 'T' } }, undefined)).toBe(false);
+  });
+  it('looks inside each row of a list, and a required item that is empty', () => {
+    const row: FieldNode = {
+      kind: 'group',
+      path: 'items[]',
+      label: 'item',
+      hidden: false,
+      fields: [{ ...text('items[].name'), key: 'name' }],
+    };
+    const list: FieldNode = {
+      kind: 'list',
+      path: 'items',
+      key: 'items',
+      label: 'items',
+      hidden: false,
+      item: row,
+    };
+    const t = tree([list]);
+    expect(hasEmptyRequired(t, {}, undefined)).toBe(false);
+    expect(hasEmptyRequired(t, { items: 'x' }, undefined)).toBe(false);
+    expect(
+      hasEmptyRequired(t, { items: [{ name: 'a' }, { name: '' }] }, undefined),
+    ).toBe(true);
+    expect(
+      hasEmptyRequired(t, { items: [{ name: 'a' }, { name: 'b' }] }, undefined),
+    ).toBe(false);
+    const strings: FieldNode = {
+      ...list,
+      item: {
+        kind: 'string',
+        path: 'items[]',
+        label: 'i',
+        hidden: false,
+        required: true,
+      },
+    };
+    expect(
+      hasEmptyRequired(tree([strings]), { items: ['a', ''] }, undefined),
+    ).toBe(true);
+  });
+  it('looks inside the branch a block names, and skips a block that names none', () => {
+    const union: FieldNode = {
+      kind: 'union',
+      path: 'blocks',
+      key: 'blocks',
+      label: 'blocks',
+      hidden: false,
+      discriminator: 'type',
+      branches: [
+        { type: 'hero', fields: [{ ...text('blocks.title'), key: 'title' }] },
+      ],
+    };
+    const t = tree([union]);
+    expect(
+      hasEmptyRequired(t, { blocks: { type: 'hero', title: '' } }, undefined),
+    ).toBe(true);
+    expect(
+      hasEmptyRequired(t, { blocks: { type: 'hero', title: 'T' } }, undefined),
+    ).toBe(false);
+    expect(
+      hasEmptyRequired(t, { blocks: { type: 'other', title: '' } }, undefined),
+    ).toBe(false);
+    expect(hasEmptyRequired(t, { blocks: { title: '' } }, undefined)).toBe(
+      false,
+    );
+  });
+  it('checks a required body', () => {
+    const body: FieldNode = {
+      kind: 'markdown',
+      path: 'body',
+      label: 'Body',
+      hidden: false,
+      required: true,
+    };
+    const t = tree([text('a', false)], body);
+    expect(hasEmptyRequired(t, { a: 'x' }, '')).toBe(true);
+    expect(hasEmptyRequired(t, { a: 'x' }, 'Text')).toBe(false);
+    expect(hasEmptyRequired(tree([text('a', false)]), {}, '')).toBe(false);
+  });
+});

@@ -5,6 +5,8 @@ import { render } from 'preact';
 import { getCollection } from './api/api.ts';
 import { createDocumentSession } from './model/document-session.ts';
 import { createDraftStore } from './model/draft-store.ts';
+import { dataOf, isMarkdown } from './model/field-values.ts';
+import { getPath } from './model/paths.ts';
 import {
   browserStorage,
   createDraftPersister,
@@ -15,6 +17,7 @@ import { createSaveWorkflow } from './model/save-workflow.ts';
 import { createShell, scheduleTimeout } from './shell/shell.ts';
 import { en } from './strings/en.ts';
 import { App } from './ui/app.tsx';
+import { hasEmptyRequired } from './ui/fields/required-check.ts';
 
 const root = document.getElementById('app');
 if (root) {
@@ -57,6 +60,16 @@ if (root) {
     store: drafts,
     restored: restoration.ready,
     renderFailed: shell.renderFailed,
+    requiredEmpty: (key) => {
+      const open = session.known(key);
+      if (open === undefined || open.unreadable !== undefined) return false;
+      const value = drafts.entry(key)?.peek().value;
+      return hasEmptyRequired(
+        open.tree,
+        dataOf(isMarkdown(open.format), value),
+        getPath(value, ['body']),
+      );
+    },
     onInvalid: (errors) => shell.saveRefused(errors),
     onAccepted: (documents) => shell.saveAccepted(documents),
     ready: computed(

@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
-import { renderFailedMessage } from '../api/messages.ts';
+import { renderFailedMessage, requiredEmptyMessage } from '../api/messages.ts';
 import { createDraftStore } from './draft-store.ts';
 import { createSaveWorkflow } from './save-workflow.ts';
 
@@ -829,5 +829,77 @@ describe('save workflow', () => {
     workflow.addConflict({ key: 'a', revision: 'r2', value: 3 });
     await workflow.resolve('a', 'discard');
     expect(discarded).toHaveBeenCalledExactlyOnceWith('a');
+  });
+});
+
+describe('save workflow: required fields (3.10a)', () => {
+  it('refuses a document that leaves a required field empty, and saves the other dirty documents', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: 1 });
+    store.set('blog/a', [], 2);
+    store.open('blog/b', { revision: 'r2', value: 1 });
+    store.set('blog/b', [], 2);
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : Response.json({
+            revisions: { 'blog/b': 'r3' },
+            warnings: [],
+            rebuild: false,
+          }),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      requiredEmpty: (document) => document === 'blog/a',
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(fetchImpl.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({
+        changes: [{ document: 'blog/b', baseRevision: 'r2', data: 2 }],
+      }),
+    );
+    expect(workflow.messages.value).toEqual([
+      requiredEmptyMessage('blog/a'),
+      { level: 'ok', text: 'Saved.' },
+    ]);
+    expect(store.dirtyKeys()).toEqual(['blog/a']);
+  });
+  it('sends nothing and says why when the only dirty document leaves a required field empty', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: 1 });
+    store.set('blog/a', [], 2);
+    const fetchImpl = vi.fn<FetchLike>();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      requiredEmpty: () => true,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(workflow.messages.value).toEqual([requiredEmptyMessage('blog/a')]);
+    expect(workflow.busy.value).toBe(false);
+  });
+  it('names a document once when its page also failed to render', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: 1 });
+    store.set('blog/a', [], 2);
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(),
+      renderFailed: signal(['blog/a']),
+      requiredEmpty: () => true,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(workflow.messages.value).toEqual([renderFailedMessage('blog/a')]);
   });
 });
