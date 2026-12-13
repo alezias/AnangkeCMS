@@ -3,7 +3,10 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type FieldNode, fieldTree } from './field-tree.ts';
 
-const SAMPLE = path.resolve(import.meta.dirname, '../../sample-site/src');
+const SAMPLE = path.resolve(
+  import.meta.dirname,
+  '../../cms-server/test/fixtures/data-config',
+);
 const FIXTURE = path.resolve(
   import.meta.dirname,
   '../../cms-server/test/fixtures/bundle',
@@ -235,9 +238,7 @@ describe('fieldTree: a document with no schema entry is inferred from its value 
 
 describe('fieldTree: the sample site (3.10b)', () => {
   async function sample(name: string): Promise<unknown> {
-    return JSON.parse(
-      await readFile(path.join(SAMPLE, 'config', name), 'utf8'),
-    );
+    return JSON.parse(await readFile(path.join(SAMPLE, name), 'utf8'));
   }
 
   it('types the four data documents without a json node at the top', async () => {
