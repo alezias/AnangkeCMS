@@ -297,6 +297,93 @@ footer p[data-level="ok"] {
   object-fit: cover;
 }
 
+/* The tree (ui/tree, W3C tree view): rows at least 2rem tall, indented 1rem a level. The disclosure turns 90 degrees in
+   120 ms, and not at all under reduced motion. A selected row has a 2px bar at its start and a tint; the focus ring sits
+   inside the row. */
+/* A group is a fieldset (its role is group), with the border and margins of a fieldset taken off. */
+.tree-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tree-item:focus {
+  outline: none;
+}
+
+.tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  box-sizing: border-box;
+  min-height: 2rem;
+  padding-inline-end: 0.5rem;
+  cursor: pointer;
+}
+
+.tree-row:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.tree-row.is-selected {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.tree-row.is-selected::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 2px;
+  background: var(--focus);
+}
+
+.tree-item:focus-visible > .tree-row {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.tree-toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.tree-toggle::before {
+  content: "";
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0.3rem 0 0.3rem 0.45rem;
+  border-color: transparent transparent transparent currentColor;
+  transition: transform 120ms ease-out;
+}
+
+.tree-toggle.is-open::before {
+  transform: rotate(90deg);
+}
+
+.tree-toggle.is-leaf::before {
+  content: none;
+}
+
+.tree-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tree-toggle::before {
+    transition: none;
+  }
+}
+
 /* A narrow window: one column, the editing pane then the preview, and the page scrolls down. The preview keeps its own
    height and scrolls sideways inside its pane, so panning the 1024 px site never moves the editor or the status bar. */
 @media (max-width: 60rem) {

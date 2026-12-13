@@ -1,0 +1,166 @@
+// The tree view (W3C APG tree view pattern): a role=tree list of treeitems, and each open parent owns a role=group. The keys
+// go through the reducer in tree-keys.ts, and the roving tabindex follows its focus. Expansion is the caller's when it passes
+// `expanded`, and the tree's own otherwise. Selection is always the caller's (`selectedId`, `onSelect`).
+import type { ComponentChildren, JSX } from 'preact';
+import { useRef, useState } from 'preact/hooks';
+import {
+  activeNode,
+  focusNode,
+  isTreeKey,
+  isTypeaheadKey,
+  reduceTreeKey,
+  type TreeKeyState,
+  typeahead,
+} from './tree-keys.ts';
+import { type TreeItem, visibleNodes } from './tree-nodes.ts';
+
+/** How long a typed text waits for its next character before it starts over (the 500 ms of most listboxes). */
+const TYPEAHEAD_MS = 500;
+
+interface TreeViewProps<T extends TreeItem<T>> {
+  /** The tree's accessible name. */
+  readonly 'aria-label': string;
+  readonly items: readonly T[];
+  /** What a row shows: the label, or the label with a badge. The row's `title` is always the label. */
+  readonly renderLabel?: (item: T) => ComponentChildren;
+  /** The open parents, when the caller keeps the expansion. */
+  readonly expanded?: ReadonlySet<string>;
+  /** The open parents at first, when the tree keeps its own expansion. */
+  readonly defaultExpanded?: ReadonlySet<string>;
+  readonly onExpandedChange?: (expanded: ReadonlySet<string>) => void;
+  readonly selectedId?: string | undefined;
+  /** Enter, Space and a click select a row. */
+  readonly onSelect?: (id: string) => void;
+}
+
+const labelText = (item: { readonly label: string }): string => item.label;
+
+export function TreeView<T extends TreeItem<T>>({
+  'aria-label': ariaLabel,
+  items,
+  renderLabel = labelText,
+  expanded: controlledExpanded,
+  defaultExpanded,
+  onExpandedChange,
+  selectedId,
+  onSelect,
+}: TreeViewProps<T>) {
+  const [ownExpanded, setOwnExpanded] = useState<ReadonlySet<string>>(
+    defaultExpanded ?? new Set<string>(),
+  );
+  const [focusedId, setFocusedId] = useState<string | undefined>(undefined);
+  const typed = useRef({ text: '', at: 0 });
+  const treeEl = useRef<HTMLDivElement>(null);
+
+  const expanded = controlledExpanded ?? ownExpanded;
+  const nodes = visibleNodes(items, expanded);
+  const state: TreeKeyState = { focusedId, expanded, selectedId };
+  // The one row that takes Tab (roving tabindex).
+  const tabStop = activeNode(state, nodes)?.id;
+
+  function rowElement(id: string): HTMLElement | undefined {
+    const rows =
+      treeEl.current?.querySelectorAll<HTMLElement>('[data-tree-id]');
+    return rows === undefined
+      ? undefined
+      : Array.from(rows).find((row) => row.dataset.treeId === id);
+  }
+
+  /** Applies a new state from the keys or a click: the focus moves, and the expansion is kept or reported. */
+  function commit(next: TreeKeyState): void {
+    setFocusedId(next.focusedId);
+    if (next.expanded !== expanded) {
+      if (controlledExpanded === undefined) setOwnExpanded(next.expanded);
+      onExpandedChange?.(next.expanded);
+    }
+    if (next.focusedId !== undefined) rowElement(next.focusedId)?.focus();
+  }
+
+  /**
+   * A key on a treeitem. A tree key or a typed letter stops here, whether or not it found a row: the parent treeitem it
+   * bubbles to must not act on it again (nor add it to the typeahead buffer a second time).
+   */
+  function onKeyDown(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const { key } = event;
+    if (isTypeaheadKey(key)) {
+      event.stopPropagation();
+      const now = Date.now();
+      const text =
+        (now - typed.current.at <= TYPEAHEAD_MS ? typed.current.text : '') +
+        key;
+      typed.current = { text, at: now };
+      const id = typeahead(nodes, focusedId, text);
+      if (id === undefined) return;
+      event.preventDefault();
+      commit(focusNode(state, id));
+      return;
+    }
+    if (!isTreeKey(key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const next = reduceTreeKey(state, key, nodes);
+    commit(next);
+    if ((key === 'Enter' || key === ' ') && next.selectedId !== undefined) {
+      onSelect?.(next.selectedId);
+    }
+  }
+
+  /** A click on a row: a child's row is handled by the child, and stops here. */
+  function onRowClick(event: MouseEvent, id: string): void {
+    event.stopPropagation();
+    commit(reduceTreeKey(focusNode(state, id), 'Enter', nodes));
+    onSelect?.(id);
+  }
+
+  function renderItems(list: readonly T[], level: number): JSX.Element[] {
+    return list.map((item, index) => {
+      const children = item.children ?? [];
+      const hasChildren = children.length > 0;
+      const open = hasChildren && expanded.has(item.id);
+      const selected = item.id === selectedId;
+      const toggle = hasChildren
+        ? open
+          ? 'tree-toggle is-open'
+          : 'tree-toggle'
+        : 'tree-toggle is-leaf';
+      return (
+        <div
+          key={item.id}
+          role="treeitem"
+          class="tree-item"
+          data-tree-id={item.id}
+          aria-level={level}
+          aria-setsize={list.length}
+          aria-posinset={index + 1}
+          aria-expanded={hasChildren ? open : undefined}
+          aria-selected={selected ? 'true' : 'false'}
+          tabIndex={item.id === tabStop ? 0 : -1}
+          onKeyDown={onKeyDown}
+          onClick={(event) => onRowClick(event, item.id)}
+        >
+          <div
+            class={selected ? 'tree-row is-selected' : 'tree-row'}
+            style={{ paddingInlineStart: `${level - 1 + 0.25}rem` }}
+          >
+            <span class={toggle} aria-hidden="true" />
+            <span class="tree-label" title={item.label}>
+              {renderLabel(item)}
+            </span>
+          </div>
+          {open && (
+            <fieldset class="tree-group">
+              {renderItems(children, level + 1)}
+            </fieldset>
+          )}
+        </div>
+      );
+    });
+  }
+
+  return (
+    <div ref={treeEl} class="tree" role="tree" aria-label={ariaLabel}>
+      {renderItems(items, 1)}
+    </div>
+  );
+}
