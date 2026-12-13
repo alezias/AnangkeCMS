@@ -3,6 +3,7 @@ import {
   dataOf,
   fieldPathOf,
   isEmptyValue,
+  isMissingRequired,
   isMarkdown,
   jsonTextOf,
   otherKeysOf,
@@ -116,5 +117,23 @@ describe('jsonTextOf and parseJsonText: a json field', () => {
 
   it('reports an empty text as not json', () => {
     expect(parseJsonText('').ok).toBe(false);
+  });
+});
+
+describe('isMissingRequired: null is a value in a nullable field (3.10a)', () => {
+  it.each([
+    [undefined, false, true],
+    [undefined, true, true],
+    ['', false, true],
+    ['', true, true],
+    [null, false, true],
+    [null, true, false],
+    [0, true, false],
+    [false, false, false],
+    ['x', true, false],
+  ])('value %j, nullable %j: missing is %j', (value, nullable, missing) => {
+    expect(isMissingRequired(nullable ? { nullable: true } : {}, value)).toBe(
+      missing,
+    );
   });
 });

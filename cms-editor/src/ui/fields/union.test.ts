@@ -172,7 +172,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
     ).toStrictEqual(['data']);
   });
 
-  it('searches a group, required or not, down to its empty required field', () => {
+  it('searches a required group down to its empty required field', () => {
     const node = blocksUnion();
     const branch = branchWith([
       {
@@ -181,6 +181,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
         label: 'Seo',
         hidden: false,
         kind: 'group',
+        required: true,
         fields: [
           {
             path: 'blocks[].seo.title',
@@ -258,6 +259,63 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
       },
     ]);
     expect(firstEmptyRequiredOf(node, branch)).toBeUndefined();
+  });
+});
+
+describe('firstEmptyRequiredOf: optional groups and nullable fields (3.10a)', () => {
+  const inner = (required: boolean): FieldNode => ({
+    kind: 'group',
+    path: 'blocks[].button',
+    key: 'button',
+    label: 'Button',
+    hidden: false,
+    ...(required ? { required: true as const } : {}),
+    fields: [
+      {
+        kind: 'string',
+        path: 'blocks[].button.label',
+        key: 'label',
+        label: 'Label',
+        hidden: false,
+        required: true,
+      },
+    ],
+  });
+  it('skips the required fields of an optional group that holds no value, and finds those of a required one', () => {
+    const node = blocksUnion();
+    const optional: UnionBranch = {
+      type: 'text',
+      fields: [discriminatorOf(), inner(false)],
+    };
+    const required: UnionBranch = {
+      type: 'text',
+      fields: [discriminatorOf(), inner(true)],
+    };
+    expect(firstEmptyRequiredOf(node, optional)).toBeUndefined();
+    expect(firstEmptyRequiredOf(node, required)).toStrictEqual([
+      'button',
+      'label',
+    ]);
+  });
+  it('does not call null empty for a required nullable field', () => {
+    const node = blocksUnion();
+    const branch: UnionBranch = {
+      type: 'text',
+      fields: [
+        discriminatorOf(),
+        {
+          kind: 'string',
+          path: 'blocks[].nick',
+          key: 'nick',
+          label: 'Nick',
+          hidden: false,
+          required: true,
+          nullable: true,
+        },
+      ],
+    };
+    // A new block starts the field at its initial value: the empty text, which is missing.
+    expect(firstEmptyRequiredOf(node, branch)).toStrictEqual(['nick']);
   });
 });
 

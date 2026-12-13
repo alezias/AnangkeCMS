@@ -402,15 +402,43 @@ describe('createDocumentSession.write', () => {
   });
 });
 
-describe('createDocumentSession.known (3.10a)', () => {
-  it('knows a document by key once it was opened, and keeps it after another is opened', async () => {
+describe('createDocumentSession.treeOf (3.10a)', () => {
+  it('builds the tree of a document that was never opened, from its restored draft, and reads it once', async () => {
+    const fetchImpl = fakeFetch();
+    const { session, store } = sessionWith(fetchImpl);
+    store.open(
+      'blog/a',
+      { revision: 'r-a', value: DOCUMENTS['blog/a'] },
+      undefined,
+    );
+    const first = await session.treeOf('blog/a');
+    const second = await session.treeOf('blog/a');
+    expect(first?.tree.fields[0]?.key).toBe('title');
+    expect(first?.format).toBe('md');
+    expect(first?.unreadable).toBe(false);
+    expect(second?.format).toBe('md');
+    expect(
+      fetchImpl.mock.calls.filter(([url]) => url.includes('key=blog%2Fa')),
+    ).toHaveLength(1);
+    expect(session.current.value).toBeUndefined();
+  });
+  it('marks a document whose file does not parse, and answers undefined for a document it cannot read', async () => {
     const { session } = sessionWith(fakeFetch());
-    expect(session.known('blog/a')).toBeUndefined();
+    expect((await session.treeOf('blog/broken'))?.unreadable).toBe(true);
+    expect(await session.treeOf('blog/zzz')).toBeUndefined();
+  });
+  it('answers undefined when the schema cannot be read', async () => {
+    const { session } = sessionWith(
+      vi.fn<FetchLike>(async () => Response.json({}, { status: 500 })),
+    );
+    expect(await session.treeOf('blog/a')).toBeUndefined();
+  });
+  it('reuses the document an open read', async () => {
+    const fetchImpl = fakeFetch();
+    const { session } = sessionWith(fetchImpl);
     await session.open('blog/a');
-    await session.open('data:src/config.json');
-    expect(session.known('blog/a')?.key).toBe('blog/a');
-    expect(session.known('blog/a')?.tree.fields[0]?.key).toBe('title');
-    expect(session.known('data:src/config.json')?.format).toBe('json');
-    expect(session.known('blog/zzz')).toBeUndefined();
+    const calls = fetchImpl.mock.calls.length;
+    expect((await session.treeOf('blog/a'))?.format).toBe('md');
+    expect(fetchImpl.mock.calls.length).toBe(calls);
   });
 });

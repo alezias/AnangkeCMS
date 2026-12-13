@@ -24,6 +24,13 @@ export interface OpenDocument {
   readonly restoredChanged?: boolean;
 }
 
+/** What Save checks a draft against: the field tree of the document, and its format. */
+export interface CheckedTree {
+  readonly tree: FieldTree;
+  readonly format: DocumentBody['format'];
+  readonly unreadable: boolean;
+}
+
 export interface DocumentSession {
   /** The open document, or undefined before one is opened. */
   readonly current: ReadonlySignal<OpenDocument | undefined>;
@@ -31,8 +38,9 @@ export interface DocumentSession {
   readonly value: ReadonlySignal<unknown>;
   /** The message of the last failed open, or undefined. The open document stays as it was. */
   readonly failure: ReadonlySignal<string | undefined>;
-  /** The document as it was last opened, with its field tree: undefined before it was opened this session. */
-  known(key: string): OpenDocument | undefined;
+  /** The field tree of a document, built from its draft as it is now (a restored draft included), with its format. Reads the
+   *  document once if it was not opened. Undefined when the schema or the document cannot be read (3.10a). */
+  treeOf(key: string): Promise<CheckedTree | undefined>;
   /** Opens a document, and reads the schema the first time. */
   open(key: string): Promise<void>;
   /** Writes a value at a path of the open document's draft (a path of the stored value), then calls `changed`. With
@@ -75,8 +83,8 @@ export function createDocumentSession(
   /** The number of documents opened so far: the generation of the next one. */
   let openCount = 0;
   const changedDrafts = new Set<string>();
-  /** The documents opened so far, by key: the trees Save checks the drafts against (3.10a). */
-  const opened = new Map<string, OpenDocument>();
+  /** The document answers read so far, by key: Save builds a fresh tree from one and the draft (3.10a). */
+  const records = new Map<string, DocumentBody>();
 
   const value = computed(() => {
     const open = current.value;
@@ -101,7 +109,23 @@ export function createDocumentSession(
     current,
     value,
     failure,
-    known: (key) => opened.get(key),
+    async treeOf(key) {
+      const schema = await entriesOf();
+      if (!schema.ok) return undefined;
+      let doc = records.get(key);
+      if (doc === undefined) {
+        const answer = await getDocument(fetchImpl, key);
+        if (!answer.ok) return undefined;
+        doc = answer.body;
+        records.set(key, doc);
+      }
+      const shown = store.entry(key)?.peek().value ?? doc.value;
+      return {
+        tree: treeFrom(doc, schema.entries, shown),
+        format: doc.format,
+        unreadable: doc.error !== undefined,
+      };
+    },
 
     async open(key) {
       const seq = ++openSeq;
@@ -132,13 +156,8 @@ export function createDocumentSession(
       }
       // The tree is built from the draft, the value the form shows: a reopened document keeps what the user wrote (5.4).
       const shown = store.entry(doc.key)?.peek().value;
-      // The collection is the key's first segment; a data document's key names no collection, so it has no schema.
-      const collection = doc.key.split('/')[0] ?? '';
-      const tree = fieldTree({
-        document: recordOf(doc),
-        entry: schema.entries.get(collection),
-        value: dataOf(isMarkdown(doc.format), shown),
-      });
+      records.set(doc.key, doc);
+      const tree = treeFrom(doc, schema.entries, shown);
       failure.value = undefined;
       const next: OpenDocument = {
         key: doc.key,
@@ -148,7 +167,6 @@ export function createDocumentSession(
         ...(changedDrafts.has(doc.key) ? { restoredChanged: true } : {}),
         ...(doc.error === undefined ? {} : { unreadable: doc.error.message }),
       };
-      opened.set(doc.key, next);
       current.value = next;
     },
 
@@ -180,6 +198,20 @@ export function createDocumentSession(
       changedDrafts.add(key);
     },
   };
+}
+
+/** The tree of a document for a value. The collection is the key's first segment; a data document's key names no collection, so
+ *  it has no schema. */
+function treeFrom(
+  doc: DocumentBody,
+  entries: ReadonlyMap<string, unknown>,
+  shown: unknown,
+): FieldTree {
+  return fieldTree({
+    document: recordOf(doc),
+    entry: entries.get(doc.key.split('/')[0] ?? ''),
+    value: dataOf(isMarkdown(doc.format), shown),
+  });
 }
 
 /** The part of a document record the field tree reads, from the document's answer. An absent flag is left out. */

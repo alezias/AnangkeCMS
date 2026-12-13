@@ -38,12 +38,10 @@ describe('hasEmptyRequired (3.10a)', () => {
     expect(hasEmptyRequired(tree([text('a')]), [], undefined)).toBe(true);
   });
   it('reads a key by its own property only', () => {
-    expect(hasEmptyRequired(tree([text('toString')]), {}, undefined)).toBe(
-      true,
-    );
-    expect(hasEmptyRequired(tree([text('__proto__')]), {}, undefined)).toBe(
-      true,
-    );
+    expect(
+      hasEmptyRequired(tree([text('hasOwnProperty')]), {}, undefined),
+    ).toBe(true);
+    expect(hasEmptyRequired(tree([text('valueOf')]), {}, undefined)).toBe(true);
   });
   it('is false for a whole-file json document', () => {
     const whole: FieldNode = {
@@ -160,5 +158,31 @@ describe('hasEmptyRequired (3.10a)', () => {
     expect(hasEmptyRequired(t, { a: 'x' }, '')).toBe(true);
     expect(hasEmptyRequired(t, { a: 'x' }, 'Text')).toBe(false);
     expect(hasEmptyRequired(tree([text('a', false)]), {}, '')).toBe(false);
+  });
+});
+
+describe('hasEmptyRequired: refused keys and nullable fields (3.10a)', () => {
+  it('skips a field with a refused key, and every field under it', () => {
+    for (const key of ['constructor', 'toString', '__proto__']) {
+      const group: FieldNode = {
+        kind: 'group',
+        path: key,
+        key,
+        label: key,
+        hidden: false,
+        required: true,
+        fields: [{ ...text(`${key}.a`), key: 'a' }],
+      };
+      expect(hasEmptyRequired(tree([text(key)]), {}, undefined)).toBe(false);
+      expect(hasEmptyRequired(tree([group]), {}, undefined)).toBe(false);
+    }
+  });
+  it('accepts null for a required nullable field, and refuses missing and empty text there', () => {
+    const nullable: FieldNode = { ...text('nick'), nullable: true };
+    const t = tree([nullable]);
+    expect(hasEmptyRequired(t, { nick: null }, undefined)).toBe(false);
+    expect(hasEmptyRequired(t, { nick: '' }, undefined)).toBe(true);
+    expect(hasEmptyRequired(t, {}, undefined)).toBe(true);
+    expect(hasEmptyRequired(t, { nick: 'x' }, undefined)).toBe(false);
   });
 });

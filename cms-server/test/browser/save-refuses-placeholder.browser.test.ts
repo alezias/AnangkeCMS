@@ -111,13 +111,13 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         const page = await context.newPage();
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
-        const answers: number[] = [];
-        page.on('response', (response) => {
+        const saves: string[] = [];
+        page.on('request', (request) => {
           if (
-            response.request().method() === 'PUT' &&
-            response.url().endsWith('/api/changes')
+            request.method() === 'PUT' &&
+            request.url().endsWith('/api/changes')
           )
-            answers.push(response.status());
+            saves.push(request.url());
         });
         await page.goto(`${cmsOrigin}/editor/`);
         await openPage(page, previewOrigin);
@@ -142,14 +142,14 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         ).toBeVisible();
         await browserExpect(
           page.getByRole('alert').filter({
-            hasText: 'a required field is empty; fill it in before you save',
+            hasText:
+              /^landing\/product: a required field is empty; fill it in before you save$/,
           }),
         ).toBeVisible();
         await browserExpect(
           page.getByText('Saved.', { exact: true }),
         ).toHaveCount(0);
-        expect(answers).toEqual([]);
-        expect(pageErrors).toEqual([]);
+        expect(saves).toEqual([]);
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();
@@ -196,21 +196,93 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         await page.goto(`${cmsOrigin}/editor/`);
         await openPage(page, previewOrigin);
 
+        const saves: string[] = [];
+        page.on('request', (request) => {
+          if (
+            request.method() === 'PUT' &&
+            request.url().endsWith('/api/changes')
+          )
+            saves.push(request.url());
+        });
         const workflow = await addBlock(page, 'workflow');
         await browserExpect(placeholderLine(page)).toBeVisible();
         await fieldIn(workflow, 'image').fill(WORKFLOW_IMAGE);
         await browserExpect(placeholderLine(page)).toHaveCount(0);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
-        await page
-          .getByText('a required field is empty; fill it in before you save')
-          .waitFor();
+        await browserExpect(
+          page.getByRole('alert').filter({
+            hasText:
+              /^landing\/product: a required field is empty; fill it in before you save$/,
+          }),
+        ).toBeVisible();
+        await browserExpect(
+          workflow
+            .locator('.field')
+            .filter({ has: page.locator('[id$="-title"]') })
+            .locator('p.error', { hasText: /^This field is required\.$/ }),
+        ).toBeVisible();
         await browserExpect(
           page.getByText('Saved.', { exact: true }),
         ).toHaveCount(0);
+        expect(saves).toEqual([]);
         await fieldIn(workflow, 'title').fill('A title');
 
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await page.getByText('Saved.', { exact: true }).waitFor();
+        expect(saves).toHaveLength(1);
+        expect(pageErrors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it('refuses a restored draft with an empty required title when Save is pressed before the document is opened (3.10a)', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const pageErrors: string[] = [];
+        page.on('pageerror', (error) => pageErrors.push(error.message));
+        const saves: string[] = [];
+        page.on('request', (request) => {
+          if (
+            request.method() === 'PUT' &&
+            request.url().endsWith('/api/changes')
+          )
+            saves.push(request.url());
+        });
+        await page.goto(`${cmsOrigin}/editor/`);
+        await statusLine(page, /^Rendered \/ in /).waitFor();
+        // A draft of the product page with an empty required title, kept in the browser as an earlier session would have.
+        await page.evaluate(async (key) => {
+          const response = await fetch(
+            `/api/documents?key=${encodeURIComponent(key)}`,
+          );
+          const doc: { revision: string; value: Record<string, unknown> } =
+            await response.json();
+          const site = document.getElementById('app')?.dataset.site ?? '';
+          localStorage.setItem(
+            `avc:v1:${site}:${key}`,
+            JSON.stringify({
+              baseRevision: doc.revision,
+              value: { ...doc.value, title: '' },
+            }),
+          );
+        }, PRODUCT.page);
+        await page.reload();
+        await statusLine(page, /^Rendered \/ in /).waitFor();
+
+        const save = page.getByRole('button', { name: 'Save', exact: true });
+        await browserExpect(save).toBeEnabled();
+        await save.click();
+        await browserExpect(
+          page.getByRole('alert').filter({
+            hasText:
+              /^landing\/product: a required field is empty; fill it in before you save$/,
+          }),
+        ).toBeVisible();
+        expect(saves).toEqual([]);
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();

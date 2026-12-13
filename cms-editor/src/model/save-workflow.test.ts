@@ -852,7 +852,7 @@ describe('save workflow: required fields (3.10a)', () => {
       store,
       ready: signal(true),
       fetchImpl,
-      requiredEmpty: (document) => document === 'blog/a',
+      requiredEmpty: async (document) => document === 'blog/a',
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
@@ -877,7 +877,7 @@ describe('save workflow: required fields (3.10a)', () => {
       store,
       ready: signal(true),
       fetchImpl,
-      requiredEmpty: () => true,
+      requiredEmpty: async () => true,
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
@@ -895,7 +895,7 @@ describe('save workflow: required fields (3.10a)', () => {
       ready: signal(true),
       fetchImpl: vi.fn<FetchLike>(),
       renderFailed: signal(['blog/a']),
-      requiredEmpty: () => true,
+      requiredEmpty: async () => true,
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });

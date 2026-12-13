@@ -16,6 +16,7 @@ import {
   dataOf,
   fieldPathOf,
   isEmptyValue,
+  isMissingRequired,
   isMarkdown,
   otherKeysOf,
 } from '../model/field-values.ts';
@@ -312,7 +313,9 @@ function FieldView({
   const error = refused
     ? undefined
     : (messageOf(messages, shown) ??
-      (node.required === true && !inAbsentGroup && isEmptyValue(value)
+      (node.required === true &&
+      !inAbsentGroup &&
+      isMissingRequired(node, value)
         ? strings.requiredField
         : undefined));
   // A group the user closed stays closed on re-render, so a 422 that names a field inside it opens it again (5.5, 3.4e).

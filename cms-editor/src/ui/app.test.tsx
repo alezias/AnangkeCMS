@@ -70,7 +70,7 @@ function sessionStub() {
     failure: signal<string | undefined>(undefined),
     open: vi.fn(async () => undefined),
     write: vi.fn(),
-    known: () => undefined,
+    treeOf: async () => undefined,
   };
   return session;
 }

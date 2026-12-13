@@ -54,7 +54,7 @@ export function createSaveWorkflow(deps: {
   /** The documents of a page whose newest render failed: not saved, since the preview has no render of their value (3.5d). */
   readonly renderFailed?: ReadonlySignal<readonly string[]>;
   /** Whether a document leaves a required field empty: Save refuses it, and the form marks the field (3.10a). */
-  readonly requiredEmpty?: (document: string) => boolean;
+  readonly requiredEmpty?: (document: string) => Promise<boolean>;
   /** Marks the fields a save refused with a 422 (5.5). */
   readonly onInvalid?: (errors: readonly FieldError[]) => void;
   /** The documents a save was accepted for: their marks from a refused save are gone (3.5d). */
@@ -155,12 +155,15 @@ export function createSaveWorkflow(deps: {
           .filter(([document]) => failed.has(document))
           .map(([document]) => renderFailedMessage(document));
         // A document that leaves a required field empty is not saved: the site's check accepts an empty text (3.10a).
-        const empty = dirty
-          .filter(
-            ([document]) =>
-              !failed.has(document) && deps.requiredEmpty?.(document) === true,
-          )
-          .map(([document]) => document);
+        const candidates = dirty
+          .map(([document]) => document)
+          .filter((document) => !failed.has(document));
+        // Without a check there is nothing to wait for, so the request starts at once.
+        const verdicts =
+          deps.requiredEmpty === undefined
+            ? []
+            : await Promise.all(candidates.map(deps.requiredEmpty));
+        const empty = candidates.filter((_, index) => verdicts[index] === true);
         refusals.push(
           ...empty.map((document) => requiredEmptyMessage(document)),
         );
