@@ -6,12 +6,14 @@ import type { FieldNode, FieldSegment } from 'cms-contract';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import type { DocumentSession } from '../model/document-session.ts';
+import type { ExpandState } from '../model/expand-state.ts';
 import {
   type ErrorTree,
   errorTreeOf,
   messageOf,
   signatureOf,
 } from '../model/field-errors.ts';
+import { idOf, idOfChild, idOfPath, idOfRow } from '../model/field-ids.ts';
 import {
   dataOf,
   fieldPathOf,
@@ -63,27 +65,6 @@ const NO_OPTIONS: readonly string[] = [];
 /** The key of the body in the ids of the form (a field named body has its own id). */
 const BODY = '#body';
 
-/** A key or path for an id: URI-encoded, with the hyphen too, since the hyphen joins the parts of an id (3.10b review). */
-function encodeKey(text: string): string {
-  return encodeURIComponent(text).replaceAll('-', '%2D');
-}
-
-/** The id of a field's control, from its path: unique in the form, and a valid id for any key. */
-function idOf(path: string): string {
-  return `field-${encodeKey(path)}`;
-}
-
-/** The id of a list row: its list's id and the row's position. Every row id, and every lookup of one, uses this. */
-function idOfRow(list: string, index: number): string {
-  return `${list}-${index}`;
-}
-
-/** The id of a child field: the parent's id, and the child's key encoded (the parent's id is encoded already; a hyphen in a key is encoded too, so a key like `a-b` cannot take the id of `a` and `b`). Every child
- *  id, and every lookup of one (the focus of a new block), uses this, so a key that needs encoding is found (3.4f). */
-function idOfChild(parent: string, key: string): string {
-  return `${parent}-${encodeKey(key)}`;
-}
-
 export function DocumentForm({
   session,
   errors,
@@ -94,6 +75,17 @@ export function DocumentForm({
 }: DocumentFormProps) {
   const open = session.current.value;
   const failure = session.failure.value;
+  // The state of the containers is the session's: it starts again when another document opens (3.11a).
+  const { expand } = session;
+  // `reveal` has opened the containers above a field: once they are rendered open, the field is scrolled to and focused.
+  const requested = expand.request.value;
+  useEffect(() => {
+    if (requested === undefined) return;
+    const control = controlOf(idOfPath(requested));
+    control?.scrollIntoView?.({ block: 'nearest' });
+    control?.focus();
+    expand.answered(requested);
+  }, [requested, expand]);
   if (open === undefined)
     return (
       <section class="form">
@@ -159,6 +151,8 @@ export function DocumentForm({
             <FieldView
               key={node.path}
               id={idOf(node.path)}
+              path={pathOfKey(node.key)}
+              expand={expand}
               node={node}
               imageMarks={marks}
               value={valueAt(node.key)}
@@ -185,6 +179,8 @@ export function DocumentForm({
           <FieldView
             key="body"
             id={idOf(BODY)}
+            path={[]}
+            expand={expand}
             node={tree.body}
             value={getPath(value, ['body'])}
             messages={undefined}
@@ -203,6 +199,8 @@ export function DocumentForm({
               <FieldView
                 key={key}
                 id={idOf(key)}
+                path={[key]}
+                expand={expand}
                 node={{
                   kind: 'json',
                   path: key,
@@ -235,6 +233,10 @@ export function DocumentForm({
 
 interface FieldViewProps {
   readonly id: string;
+  /** Where the field sits in the document: the segments its 422 paths use, and the key of its open state (3.11a). */
+  readonly path: readonly FieldSegment[];
+  /** The open state of the containers of this document. */
+  readonly expand: ExpandState;
   readonly node: FieldNode;
   readonly value: unknown;
   /** The 422 messages inside this field, from the last refused draft: its own, and those of its children (3.4e). */
@@ -260,6 +262,8 @@ function arrayOf(value: unknown): readonly unknown[] {
 /** One field: its widget, with the props its node and value give it. */
 function FieldView({
   id,
+  path,
+  expand,
   node,
   value,
   messages,
@@ -331,18 +335,29 @@ function FieldView({
       isMissingRequired(node, value)
         ? strings.requiredField
         : undefined));
-  // A group the user closed stays closed on re-render, so a 422 that names a field inside it opens it again (5.5, 3.4e).
+  // A group the user closed stays closed on re-render, so a 422 that names a field inside it opens it again (5.5, 3.4e). Its
+  // state is the document's shared one, by path (3.11a): a request to open writes a new entry, which the group applies.
   const groupEl = useRef<HTMLDetailsElement>(null);
+  const expansion = expand.entryOf(path).value;
+  useLayoutEffect(() => {
+    if (groupEl.current !== null) groupEl.current.open = expansion.open;
+  }, [expansion]);
   // The group reopens when the 422 under it changes (a new path or message), not on every render: the signature of its
   // messages is the same across unrelated renders, so a collapse the user made is kept.
   const nestedResult = node.kind === 'group' ? signatureOf(messages) : '';
   useLayoutEffect(() => {
-    if (nestedResult !== '' && groupEl.current !== null)
-      groupEl.current.open = true;
+    if (nestedResult === '') return;
+    expand.open(path);
+    // The group shows it in this commit; the entry written above is applied by the next render.
+    if (groupEl.current !== null) groupEl.current.open = true;
   }, [nestedResult]);
   if (node.kind === 'group') {
     return (
-      <details open ref={groupEl}>
+      <details
+        open={expansion.open}
+        ref={groupEl}
+        onToggle={(event) => expand.set(path, event.currentTarget.open)}
+      >
         <summary>
           {node.label}
           {node.required && ` ${strings.requiredMark}`}
@@ -361,6 +376,8 @@ function FieldView({
               <FieldView
                 key={key}
                 id={idOfChild(id, key)}
+                path={[...path, key]}
+                expand={expand}
                 node={child}
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
@@ -446,6 +463,8 @@ function FieldView({
             <div key={rowKey}>
               <FieldView
                 id={idOfRow(id, index)}
+                path={[...path, index]}
+                expand={expand}
                 node={node.item}
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
@@ -544,6 +563,8 @@ function FieldView({
               <FieldView
                 key={key}
                 id={idOfChild(id, key)}
+                path={[...path, key]}
+                expand={expand}
                 node={child}
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
@@ -591,6 +612,23 @@ function FieldView({
         : onChange,
   };
   return <Widget {...props} />;
+}
+
+/** The path of a top-level field: its key, or nothing for a document edited as one field. */
+function pathOfKey(key: string | undefined): readonly FieldSegment[] {
+  return key === undefined ? [] : [key];
+}
+
+/** The control `reveal` focuses: the field's own, or for a container the first control inside it (3.11a). */
+function controlOf(id: string): HTMLElement | undefined {
+  const own = document.getElementById(id);
+  if (own !== null) return own;
+  const inside = [...document.querySelectorAll<HTMLElement>('[id]')].find(
+    (item) =>
+      item.id.startsWith(`${id}-`) &&
+      item.matches('input, select, textarea, button'),
+  );
+  return inside;
 }
 
 /** The keys of the visible fields of a container: the segments its 422 messages are shown under (3.4e). */
