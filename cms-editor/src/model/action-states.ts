@@ -6,7 +6,7 @@
 export type ActionPhase = 'idle' | 'running' | 'done' | 'error';
 
 /** A button's label: its verb (`idle`), the verb in progress (`running`), or its past tense (`done`). */
-export type ButtonLabel = 'idle' | 'running' | 'done';
+type ButtonLabel = 'idle' | 'running' | 'done';
 
 /** The line of the one live region under both buttons. `none` shows nothing. */
 export type LiveLine =

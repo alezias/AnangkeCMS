@@ -43,7 +43,7 @@ export const en: Strings = {
   notCmsOrigin:
     'Open the editor on origins.cms. This address is another origin, where the preview and saving do not work.',
   previewMismatch:
-    'The preview bundle speaks another protocol version: rebuild the site, or update the editor.',
+    'The preview bundle speaks another protocol version: update the preview, or update the editor.',
   pageReady: (path) => `Page ready: ${path}`,
   rendered: (path, ms) => `Rendered ${path} in ${numberOf(ms)} ms`,
   imagePlaceholder: 'image missing, placeholder shown',
@@ -80,7 +80,7 @@ export const en: Strings = {
     'This collection is read-only: its documents are shown, and cannot be changed here.',
   readOnlyFormat:
     'The editor does not write this file format, so the document cannot be changed here.',
-  appliesAfterRebuild: 'Applies after the site is rebuilt.',
+  appliesAfterRebuild: 'Applies after the preview updates.',
   bodyPreviewAfterSave: 'The body is previewed after a save.',
   valueMismatch:
     'This value does not fit the field its schema describes, so it is edited as JSON.',

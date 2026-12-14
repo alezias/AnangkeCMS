@@ -284,7 +284,7 @@ function codedPublishMessages(failure: CodedFailure): Message[] {
       return [
         at(
           'error',
-          'The preview is still being rebuilt, so nothing was published. Try again once the build is done.',
+          'The preview is still updating, so nothing was published. Try again once the update is done.',
         ),
       ];
     case 'upstream-changed':

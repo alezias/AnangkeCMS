@@ -26,7 +26,7 @@ describe('en', () => {
     expect(en.readOnlyFormat).toBe(
       'The editor does not write this file format, so the document cannot be changed here.',
     );
-    expect(en.appliesAfterRebuild).toBe('Applies after the site is rebuilt.');
+    expect(en.appliesAfterRebuild).toBe('Applies after the preview updates.');
     expect(en.bodyPreviewAfterSave).toBe('The body is previewed after a save.');
     expect(en.valueMismatch).toBe(
       'This value does not fit the field its schema describes, so it is edited as JSON.',
@@ -91,7 +91,7 @@ describe('en', () => {
       'Open the editor on origins.cms. This address is another origin, where the preview and saving do not work.',
     );
     expect(en.previewMismatch).toBe(
-      'The preview bundle speaks another protocol version: rebuild the site, or update the editor.',
+      'The preview bundle speaks another protocol version: update the preview, or update the editor.',
     );
     expect(en.renderTimeout).toBe(
       'The render ran too long and was stopped. Reload the preview to try again.',
