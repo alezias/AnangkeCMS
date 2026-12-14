@@ -23,10 +23,14 @@ export function BodyGate({
   children,
 }: BodyGateProps) {
   const [added, setAdded] = useState(false);
-  // A collapsed body stays while the author empties it, so the field does not vanish under the cursor.
-  const collapsed = useRef(false);
-  if (drafted === 'collapsed') collapsed.current = true;
-  const view = drafted === 'none' && collapsed.current ? 'collapsed' : drafted;
+  // A field the form showed stays while the author empties it: a text area that was there, or opened with text, does not give way
+  // to the button or vanish under the cursor. The button is for a document that opened with an empty body only.
+  const kept = useRef<'field' | 'collapsed' | undefined>(undefined);
+  if (drafted === 'field' || drafted === 'collapsed') kept.current = drafted;
+  const view =
+    (drafted === 'add' || drafted === 'none') && kept.current !== undefined
+      ? kept.current
+      : drafted;
   // The click shows the field; the focus goes to it once it is rendered.
   useEffect(() => {
     if (added) document.getElementById(idOfBody())?.focus();

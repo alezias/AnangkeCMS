@@ -10,12 +10,12 @@ export function isMarkdown(format: string): boolean {
 }
 
 /** The path of a field's value in the draft, from the field's own key (3.5d). A field with no key is the whole file: the
- *  value itself, at the empty path. A key of '' is a field like any other. */
+ *  value itself, at the empty path; for a Markdown document it is the whole frontmatter, `data`, since the body has its own field (3.10g). A key of '' is a field like any other. */
 export function fieldPathOf(
   markdown: boolean,
   key: string | undefined,
 ): FieldPath {
-  if (key === undefined) return [];
+  if (key === undefined) return markdown ? ['data'] : [];
   return markdown ? ['data', key] : [key];
 }
 

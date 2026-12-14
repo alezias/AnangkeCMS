@@ -76,8 +76,16 @@ function writeMarkdown(original: string, value: unknown): string {
     parts.open +
     frontmatterText(parts, current, next.data, eol) +
     parts.close +
+    closingSeparator(parts, next.body) +
     next.body
   );
+}
+
+// A closing fence at the very end of the file has no line ending. A body written after it needs one, or it would join the
+// fence line (`---Text`) and the fence would no longer close. The line ending is the file's own, as its opening fence has it.
+function closingSeparator(parts: Fenced, body: string): string {
+  if (body === '' || parts.close.endsWith('\n')) return '';
+  return parts.open.endsWith('\r\n') ? '\r\n' : '\n';
 }
 
 // The frontmatter text that goes between the fences for the new data.

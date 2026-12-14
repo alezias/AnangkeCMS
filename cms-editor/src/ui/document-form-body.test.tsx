@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // The body of a Markdown or MDX document in the form (3.10g): the five states the site's body hint and the text give, and the
 // body kept as it is whatever the form shows.
-import { render } from 'preact';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { options, render } from 'preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
@@ -27,6 +27,14 @@ function docOf(key: string, format: 'md' | 'mdx', body: string | undefined) {
   };
 }
 
+/** A Markdown document with empty frontmatter, in a collection with no schema: its form infers the one json field of the file. */
+function bareOf(key: string, body: string) {
+  return {
+    ...docOf(key, 'md', body),
+    value: { data: {}, body },
+  };
+}
+
 function fakeFetch(): FetchLike {
   const docs: Record<string, unknown> = {
     'plain/full': docOf('plain/full', 'md', 'Some text'),
@@ -41,6 +49,11 @@ function fakeFetch(): FetchLike {
     'hidden/mdx-full': docOf('hidden/mdx-full', 'mdx', 'Some text'),
     'hidden/awkward': docOf('hidden/awkward', 'md', AWKWARD),
     'plain/awkward': docOf('plain/awkward', 'md', AWKWARD),
+    'bare/empty': bareOf('bare/empty', ''),
+    'bare/full': bareOf('bare/full', 'Some text'),
+    'bareshown/empty': bareOf('bareshown/empty', ''),
+    'barehidden/empty': bareOf('barehidden/empty', ''),
+    'barehidden/full': bareOf('barehidden/full', 'Some text'),
   };
   return async (url) => {
     if (url === '/api/schema')
@@ -49,6 +62,8 @@ function fakeFetch(): FetchLike {
           { name: 'plain', schema: SCHEMA },
           { name: 'shown', schema: SCHEMA, body: 'shown' },
           { name: 'hidden', schema: SCHEMA, body: 'hidden' },
+          { name: 'bareshown', body: 'shown' },
+          { name: 'barehidden', body: 'hidden' },
         ],
       });
     const doc = docs[decodeURIComponent(url.split('key=')[1] ?? '')];
@@ -99,7 +114,11 @@ const buttonOf = (root: HTMLElement) =>
   );
 const collapsedOf = (root: HTMLElement) =>
   root.querySelector<HTMLDetailsElement>('details.body-collapsed');
-const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
+/** Lets Preact render what the last change put on the page: with its renders on the microtask queue (see beforeEach), a few
+ *  turns of it are enough, and no clock is read. */
+const rendered = async () => {
+  for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+};
 
 function typeInto(control: HTMLElement, text: string) {
   (control as HTMLTextAreaElement).value = text;
@@ -108,7 +127,14 @@ function typeInto(control: HTMLElement, text: string) {
 
 describe('DocumentForm: the body of a Markdown document (3.10g)', () => {
   // The focus test looks the field up by its id on the document, so no form of an earlier test may stay on it.
+  const debounced = options.debounceRendering;
+  beforeEach(() => {
+    options.debounceRendering = queueMicrotask;
+  });
   afterEach(() => {
+    if (debounced === undefined)
+      Reflect.deleteProperty(options, 'debounceRendering');
+    else options.debounceRendering = debounced;
     document.body.replaceChildren();
   });
 
@@ -136,10 +162,9 @@ describe('DocumentForm: the body of a Markdown document (3.10g)', () => {
     const { root, session } = await formOf('plain/empty');
     const before = session.value.value;
     buttonOf(root)?.click();
-    await settled();
-    const body = bodyOf(root);
-    expect(body).not.toBeNull();
-    expect(document.activeElement).toBe(body);
+    await vi.waitFor(() => expect(bodyOf(root)).not.toBeNull());
+    // The focus is set by an effect, which runs after the paint.
+    await vi.waitFor(() => expect(document.activeElement).toBe(bodyOf(root)));
     expect(buttonOf(root)).toBeUndefined();
     expect(session.value.value).toStrictEqual(before);
   });
@@ -147,12 +172,12 @@ describe('DocumentForm: the body of a Markdown document (3.10g)', () => {
   it('keeps the text area while the author types the first text and deletes it again', async () => {
     const { root, session } = await formOf('plain/empty');
     buttonOf(root)?.click();
-    await settled();
+    await vi.waitFor(() => expect(bodyOf(root)).not.toBeNull());
     typeInto(bodyOf(root) as HTMLElement, 'x');
-    await settled();
+    await rendered();
     expect(bodyOf(root)?.value).toBe('x');
     typeInto(bodyOf(root) as HTMLElement, '');
-    await settled();
+    await rendered();
     expect(bodyOf(root)).not.toBeNull();
     expect(buttonOf(root)).toBeUndefined();
     expect(session.value.value).toStrictEqual({
@@ -194,13 +219,64 @@ describe('DocumentForm: the body of a Markdown document (3.10g)', () => {
   it('keeps a collapsed body while the author empties it', async () => {
     const { root, session } = await formOf('hidden/full');
     typeInto(bodyOf(root) as HTMLElement, '');
-    await settled();
+    await rendered();
     expect(bodyOf(root)).not.toBeNull();
     expect(session.value.value).toStrictEqual({
       data: { title: 'T' },
       body: '',
     });
   });
+
+  it('keeps the focused text area of a body that opened with text while the author clears it, and takes the retyped text', async () => {
+    const { root, session } = await formOf('plain/full');
+    const body = bodyOf(root) as HTMLTextAreaElement;
+    body.focus();
+    typeInto(body, '');
+    await rendered();
+    expect(bodyOf(root)).toBe(body);
+    expect(document.activeElement).toBe(body);
+    expect(buttonOf(root)).toBeUndefined();
+    typeInto(body, 'again');
+    await rendered();
+    expect(bodyOf(root)).toBe(body);
+    expect(session.value.value).toStrictEqual({
+      data: { title: 'T' },
+      body: 'again',
+    });
+  });
+
+  it.each([
+    ['bare/empty', 'add'],
+    ['bare/full', 'field'],
+    ['bareshown/empty', 'field'],
+    ['barehidden/empty', 'none'],
+    ['barehidden/full', 'collapsed'],
+  ])(
+    'applies the body states to a Markdown document with no schema and no frontmatter, %s: %s',
+    async (key, view) => {
+      const { root, session } = await formOf(key);
+      const expected = {
+        add: [false, true, false],
+        field: [true, false, false],
+        none: [false, false, false],
+        collapsed: [true, false, true],
+      }[view];
+      expect([
+        bodyOf(root) !== null,
+        buttonOf(root) !== undefined,
+        collapsedOf(root) !== null,
+      ]).toStrictEqual(expected);
+      // The frontmatter is the one json field: it edits `data`, and leaves the body as it is.
+      const json = root.querySelector<HTMLTextAreaElement>(
+        'textarea:not([id="body-field"])',
+      );
+      expect(json?.value).toBe('{}');
+      typeInto(json as HTMLElement, '{"a":1}');
+      const value = session.value.value as { data: unknown; body?: string };
+      expect(value.data).toStrictEqual({ a: 1 });
+      expect(value.body).toBe(key.endsWith('/full') ? 'Some text' : '');
+    },
+  );
 
   it.each(['hidden/awkward', 'plain/awkward'])(
     'keeps the body byte for byte when the title is edited, in %s',

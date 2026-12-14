@@ -28,8 +28,8 @@ describe('isMarkdown and fieldPathOf: where a field sits in the draft', () => {
     expect(fieldPathOf(false, 'title')).toStrictEqual(['title']);
   });
 
-  it('gives the whole file (no key) the empty path, which is the whole value', () => {
-    expect(fieldPathOf(true, undefined)).toStrictEqual([]);
+  it('gives the whole file (no key) the empty path, which is the whole value, and a Markdown one its frontmatter', () => {
+    expect(fieldPathOf(true, undefined)).toStrictEqual(['data']);
     expect(fieldPathOf(false, undefined)).toStrictEqual([]);
   });
 

@@ -179,6 +179,35 @@ describe('markdownCodec.parse', () => {
 });
 
 describe('markdownCodec.write', () => {
+  it.each([
+    ['LF', '\n'],
+    ['CRLF', '\r\n'],
+  ])(
+    'puts a body added after an unterminated closing fence on its own line, in a %s file',
+    (_name, eol) => {
+      const text = `---${eol}title: Hi${eol}---`;
+      const written = markdownCodec.write(text, {
+        data: { title: 'Hi' },
+        body: 'First paragraph',
+      });
+      expect(written).toBe(`---${eol}title: Hi${eol}---${eol}First paragraph`);
+      expect(markdownCodec.parse(written)).toEqual({
+        data: { title: 'Hi' },
+        body: 'First paragraph',
+      });
+    },
+  );
+
+  it('adds no line ending to an unterminated closing fence while the body is empty, and none to a terminated one', () => {
+    const open = '---\ntitle: Hi\n---';
+    expect(markdownCodec.write(open, { data: { title: 'Yo' }, body: '' })).toBe(
+      '---\ntitle: Yo\n---',
+    );
+    expect(
+      markdownCodec.write(`${open}\n`, { data: { title: 'Hi' }, body: 'Text' }),
+    ).toBe('---\ntitle: Hi\n---\nText');
+  });
+
   it('returns the original text when nothing changed', async () => {
     for (const name of [
       'homepage/-index.md',

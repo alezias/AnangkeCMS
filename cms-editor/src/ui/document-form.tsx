@@ -103,7 +103,7 @@ export function DocumentForm({
   const value = session.value.value;
   const markdown = isMarkdown(open.format);
   const { tree } = open;
-  // A document with one field of the whole file (path '') is edited as one json field: no body, no other fields.
+  // A document with one field of the whole file (path '') is edited as one json field (a Markdown document's frontmatter), with no other fields; its body keeps its own field.
   const whole = tree.fields.length === 1 && tree.fields[0]?.key === undefined;
   const disabled = tree.readOnly !== undefined || open.unreadable !== undefined;
   const readOnly =
@@ -118,7 +118,9 @@ export function DocumentForm({
   const buildNote = buildNoteText(tree.note, strings);
   /** The value at a top-level field's key (the whole value for the whole file). Keys are looked up, never walked into (3.5d). */
   const valueAt = (key: string | undefined): unknown =>
-    key === undefined ? value : getPath(dataOf(markdown, value), [key]);
+    key === undefined
+      ? dataOf(markdown, value)
+      : getPath(dataOf(markdown, value), [key]);
   /** The value at a path of the draft now: a write reads it, so writes made before a render build on each other. */
   const storedAt = (path: FieldPath) => (): unknown =>
     getPath(session.value.peek(), path);
@@ -182,7 +184,7 @@ export function DocumentForm({
               readStored={storedAt(fieldPathOf(markdown, node.key))}
             />
           ))}
-        {tree.body !== undefined && !whole && (
+        {tree.body !== undefined && (
           <BodyGate
             view={bodyViewOf(tree.bodyHint, getPath(value, ['body']))}
             disabled={disabled}

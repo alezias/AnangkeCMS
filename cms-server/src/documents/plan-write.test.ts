@@ -507,6 +507,40 @@ describe('planWrite: glob collections', () => {
     },
   );
 
+  it.each([
+    ['md', '\n'],
+    ['md', '\r\n'],
+    ['mdx', '\n'],
+    ['mdx', '\r\n'],
+  ] as const)(
+    'adds a body to a .%s file that ends at its closing fence, on its own line (%j)',
+    async (ext, eol) => {
+      const path = `src/content/home/-index.${ext}`;
+      const ctx = ctxOf(
+        { [path]: `---${eol}title: Hi${eol}---` },
+        [docOf({ key: 'home/-index', file: path, format: ext })],
+        { home: globLoader('**/-*.{md,mdx}', 'src/content/home') },
+      );
+      const ops = await planWrite(
+        [
+          {
+            op: 'update',
+            key: 'home/-index',
+            value: { data: { title: 'Hi' }, body: 'First paragraph' },
+          },
+        ],
+        ctx,
+      );
+      expect(ops).toEqual([
+        {
+          op: 'write',
+          path,
+          text: `---${eol}title: Hi${eol}---${eol}First paragraph`,
+        },
+      ]);
+    },
+  );
+
   it('refuses a delete of a document whose file is missing (file-missing)', async () => {
     const ctx = ctxOf(
       {},
