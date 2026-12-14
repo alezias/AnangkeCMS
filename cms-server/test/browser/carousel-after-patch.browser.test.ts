@@ -69,6 +69,13 @@ it('carousels stay initialised after edits', async () => {
       await input.focus();
       await input.press('End');
       let expected = await input.inputValue();
+      // The first patch of a load builds each carousel again; the later ones must keep the elements it built.
+      const kept = async (): Promise<boolean[]> =>
+        frame.evaluate(() =>
+          Array.from(document.querySelectorAll('astro-swiper'), (swiper) =>
+            swiper.hasAttribute('data-kept'),
+          ),
+        );
       for (const character of 'abc') {
         expected += character;
         await input.press(character);
@@ -80,6 +87,14 @@ it('carousels stay initialised after edits', async () => {
         // Let a following body morph and the carousel scripts settle.
         await frame.waitForTimeout(500);
         expect(await carousels()).toEqual(before);
+        if (character === 'a') {
+          await frame.evaluate(() => {
+            for (const swiper of document.querySelectorAll('astro-swiper'))
+              swiper.setAttribute('data-kept', '1');
+          });
+        } else {
+          expect(await kept()).toEqual(before.map(() => true));
+        }
       }
     } finally {
       await browser.close();

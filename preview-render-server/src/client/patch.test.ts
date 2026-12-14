@@ -859,6 +859,21 @@ describe('carousels', () => {
     expect(built.classList.contains('swiper-initialized')).toBe(true);
   });
 
+  it('keeps the carousel when the body is morphed for a change elsewhere and its render is the same', () => {
+    const withHeader = (id: string, header: string) =>
+      page(
+        '<title>t</title>',
+        `<header>${header}</header>${carousel(id, 'one')}${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(withHeader('bbbbbbbb2', 'one'));
+    const built = liveCarousel();
+    expect(patcher.patch(withHeader('cccccccc3', 'two')).changed).toEqual([
+      'body',
+    ]);
+    expect(document.querySelector('header')!.textContent).toBe('two');
+    expect(liveCarousel()).toBe(built);
+  });
+
   it('replaces the carousel when its slides changed', () => {
     patcher.patch(render('bbbbbbbb2', 'one'));
     const built = liveCarousel();
