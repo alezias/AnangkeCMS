@@ -669,3 +669,13 @@ dialog.picker p {
   overflow-wrap: anywhere;
   font-size: 0.85em;
 }
+
+/* The documents heading takes focus when the form closes under it (3.10h). */
+aside h2:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.off-page h3 {
+  font-size: 1rem;
+}

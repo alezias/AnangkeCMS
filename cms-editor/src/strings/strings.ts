@@ -69,6 +69,9 @@ export interface Strings {
   readonly isolationModes: Readonly<Record<IsolationLabel, string>>;
   /** The heading of the open document's form. */
   readonly editingDocument: (key: string) => string;
+  readonly notOnThisPage: string;
+  readonly notOnThisPageHint: string;
+  readonly closeDocument: string;
   readonly noDocumentOpen: string;
   readonly documentFailed: (text: string) => string;
   readonly draftChanged: string;

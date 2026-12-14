@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { STATUS_POLL_MS } from '../api/status.ts';
+import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { en } from '../strings/en.ts';
 import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
@@ -89,6 +90,7 @@ function harness(
     replies?: (url: string) => Reply;
     frameMissing?: boolean;
     drafts?: DraftStore;
+    pageRendered?: (documents: readonly string[], changed: boolean) => void;
   } = {},
 ): Harness {
   let status: unknown = options.status ?? statusBody('starting');
@@ -123,6 +125,9 @@ function harness(
     },
     schedule,
     ...(options.drafts === undefined ? {} : { drafts: options.drafts }),
+    ...(options.pageRendered === undefined
+      ? {}
+      : { pageRendered: options.pageRendered }),
   };
   const shell = createShell(deps);
   return {
@@ -1477,5 +1482,140 @@ describe('the shell and a save build (3.10e)', () => {
     expect(shell.view.value.updating).toBe(true);
     reads[1]?.(statusBody('starting', idle));
     await vi.waitFor(() => expect(shell.view.value.updating).toBe(false));
+  });
+});
+
+describe('the shell and a page change (3.10h)', () => {
+  const rendered = (path: string, documents: string[]) => ({
+    type: 'preview:rendered',
+    path,
+    documents,
+    limits: [],
+    renderMs: 1,
+  });
+
+  async function started(
+    options: { drafts?: DraftStore; replies?: (url: string) => Reply } = {},
+  ) {
+    const pageRendered = vi.fn();
+    const h = harness({
+      status: statusBody('ready'),
+      pageRendered,
+      ...options,
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const send = (data: unknown) =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    return { h, pageRendered, send };
+  }
+
+  it('reports each successful render with its documents, and whether its page is another one', async () => {
+    const { pageRendered, send } = await started();
+    send(rendered('/', ['blog/a']));
+    expect(pageRendered).toHaveBeenLastCalledWith(['blog/a'], false);
+    send(rendered('/', ['blog/a', 'blog/b']));
+    expect(pageRendered).toHaveBeenLastCalledWith(['blog/a', 'blog/b'], false);
+    send(rendered('/about', ['pages/about']));
+    expect(pageRendered).toHaveBeenLastCalledWith(['pages/about'], true);
+    expect(pageRendered).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports a page with no documents read', async () => {
+    const { pageRendered, send } = await started();
+    send(rendered('/', ['blog/a']));
+    send(rendered('/empty', []));
+    expect(pageRendered).toHaveBeenLastCalledWith([], true);
+  });
+
+  it('reports nothing for a failed render, and keeps the page of the last successful one', async () => {
+    const { pageRendered, send } = await started();
+    send(rendered('/', ['blog/a']));
+    send({ type: 'preview:error', path: '/about', status: 500, message: 'x' });
+    expect(pageRendered).toHaveBeenCalledTimes(1);
+    send(rendered('/', ['blog/a']));
+    expect(pageRendered).toHaveBeenLastCalledWith(['blog/a'], false);
+  });
+
+  it('reports nothing for an answer to an older draft', async () => {
+    const { h, pageRendered, send } = await started();
+    send({ type: 'preview:ready', path: '/', protocol: 2 });
+    h.fireTimers();
+    h.shell.draftsChanged();
+    h.fireTimers();
+    send({ ...rendered('/', ['blog/a']), draftId: 2 });
+    send({ ...rendered('/about', ['pages/about']), draftId: 1 });
+    expect(pageRendered).toHaveBeenCalledTimes(1);
+  });
+
+  describe('with a real session', () => {
+    /** A session over a fetch that answers the schema and any document, with a draft of `blog/a` already in the store. */
+    function sessionOf(store: DraftStore) {
+      const fetchImpl = vi.fn(async (url: string) => {
+        const body = url.startsWith('/api/schema')
+          ? { collections: [{ name: 'blog', schema: { type: 'object' } }] }
+          : {
+              key: decodeURIComponent(url.split('key=')[1] ?? ''),
+              format: 'json',
+              editable: true,
+              revision: 'r1',
+              buildTime: false,
+              value: {},
+            };
+        return Response.json(body);
+      });
+      return createDocumentSession({
+        fetchImpl,
+        store,
+        changed: vi.fn(),
+      });
+    }
+
+    it('marks a restored draft opened after the first render of a page that does not read it', async () => {
+      const store = createDraftStore();
+      const session = sessionOf(store);
+      store.open('blog/a', { revision: 'r1', value: { title: 'Saved' } });
+      store.set('blog/a', ['title'], 'Draft');
+      const h = harness({
+        status: statusBody('ready'),
+        drafts: store,
+        pageRendered: (documents, changed) =>
+          session.pageMoved(documents, changed),
+      });
+      h.shell.start();
+      await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: rendered('/faq', []),
+      });
+      await session.open('blog/a');
+      expect(session.current.value?.key).toBe('blog/a');
+      expect(session.offPage.value).toBe(true);
+    });
+
+    it('clears the mark when a render of the same page reads the document', async () => {
+      const store = createDraftStore();
+      const session = sessionOf(store);
+      store.open('blog/a', { revision: 'r1', value: { title: 'Saved' } });
+      store.set('blog/a', ['title'], 'Draft');
+      const h = harness({
+        status: statusBody('ready'),
+        drafts: store,
+        pageRendered: (documents, changed) =>
+          session.pageMoved(documents, changed),
+      });
+      h.shell.start();
+      await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+      const send = (data: unknown) =>
+        h.deliver({ source: h.frame, origin: ORIGIN, data });
+      send(rendered('/', []));
+      await session.open('blog/a');
+      send(rendered('/about', []));
+      expect(session.offPage.value).toBe(true);
+      send(rendered('/about', ['blog/a']));
+      expect(session.offPage.value).toBe(false);
+      expect(session.current.value?.key).toBe('blog/a');
+    });
   });
 });

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import type { FieldError } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
@@ -492,7 +493,7 @@ async function formOf(
     />,
     root,
   );
-  return { root, session, changed };
+  return { root, session, changed, store };
 }
 
 /** The input, text area or select of the field with this label text. */
@@ -2266,5 +2267,50 @@ describe('DocumentForm: a nullable group set to null and a refused-key group (3.
     const { root } = await formOf('shapes/refused');
     expect(root.querySelector('[id="field-constructor-label"]')).not.toBeNull();
     expect(errorOf(root, 'field-constructor-label')).toBeNull();
+  });
+});
+
+describe('DocumentForm when the page moved away from the document (3.10h)', () => {
+  it('shows no off-page notice or Close button for a document on the page', async () => {
+    const { root } = await formOf('blog/a');
+    expect(root.textContent).not.toContain(en.notOnThisPage);
+    expect(root.textContent).not.toContain(en.closeDocument);
+  });
+
+  it('labels a dirty document that is not on the new page, and Close keeps its draft', async () => {
+    const { root, session, store } = await formOf('blog/a');
+    await act(() => {
+      session.write(['data', 'title'], 'Edited');
+    });
+    await act(() => {
+      session.pageMoved([]);
+    });
+    expect(root.querySelector('.off-page h3')?.textContent).toBe(
+      en.notOnThisPage,
+    );
+    const close = root.querySelector('.off-page button') as HTMLButtonElement;
+    expect(close.textContent).toBe(en.closeDocument);
+    await act(() => close.click());
+    expect(root.textContent).toContain(en.noDocumentOpen);
+    expect(store.dirtyKeys()).toEqual(['blog/a']);
+  });
+
+  it('says the changes are unsaved only while the draft exists', async () => {
+    const { root, session, store } = await formOf('blog/a');
+    await act(() => {
+      session.write(['data', 'title'], 'Edited');
+      session.pageMoved([]);
+    });
+    expect(root.querySelector('.off-page p')?.textContent).toBe(
+      en.notOnThisPageHint,
+    );
+    await act(() => {
+      session.discarded?.('blog/a');
+      store.discard('blog/a');
+    });
+    expect(root.querySelector('.off-page h3')?.textContent).toBe(
+      en.notOnThisPage,
+    );
+    expect(root.querySelector('.off-page p')).toBeNull();
   });
 });
