@@ -337,7 +337,7 @@ describe('createDocumentSession.open', () => {
   it('gives a document with a build-time field the note of the whole document', async () => {
     const { session } = sessionWith(fakeFetch());
     await session.open('blog/built');
-    expect(session.current.value?.tree.note).toBe('applies-after-rebuild');
+    expect(session.current.value?.tree.note).toBe('some');
     expect(session.current.value?.tree.fields[0]?.note).toBeUndefined();
   });
 

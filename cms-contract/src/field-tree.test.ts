@@ -748,19 +748,19 @@ describe('fieldTree: the body of a Markdown or MDX document', () => {
       document: { format: 'mdx', buildTimeFields: ['title'] },
       entry: undefined,
     });
-    expect(mdx.note).toBe('applies-after-rebuild');
+    expect(mdx.note).toBe('some');
     expect(mdx.body?.note).toBe('body-preview-after-save');
     const md = fieldTree({
       document: { format: 'md', buildTimeFields: ['title'] },
       entry: undefined,
     });
-    expect(md.note).toBe('applies-after-rebuild');
+    expect(md.note).toBe('some');
     expect(md.body?.note).toBeUndefined();
   });
 });
 
 describe('fieldTree: build-time fields (D1)', () => {
-  it('gives a document listed as the whole file ("*") its note once, and none to its fields', () => {
+  it('gives a document listed as the whole file ("*") the whole-file note once, and none to its fields', () => {
     const schema = {
       type: 'object',
       properties: {
@@ -772,7 +772,7 @@ describe('fieldTree: build-time fields (D1)', () => {
       document: { format: 'json', buildTimeFields: ['*'] },
       entry: { schema },
     });
-    expect(tree.note).toBe('applies-after-rebuild');
+    expect(tree.note).toBe('whole');
     expect(allNodes(tree.fields).map((node) => node.note)).toStrictEqual([
       undefined,
       undefined,
@@ -780,7 +780,7 @@ describe('fieldTree: build-time fields (D1)', () => {
     ]);
   });
 
-  it('gives a document with one listed field the same one note above the form', () => {
+  it('gives a document with one dotted field the note for some fields only', () => {
     const schema = {
       type: 'object',
       properties: {
@@ -799,7 +799,7 @@ describe('fieldTree: build-time fields (D1)', () => {
       document: { format: 'json', buildTimeFields: ['site.base_url'] },
       entry: { schema },
     });
-    expect(tree.note).toBe('applies-after-rebuild');
+    expect(tree.note).toBe('some');
     expect(
       allNodes(tree.fields).map((node) => [node.path, node.note]),
     ).toStrictEqual([
@@ -811,7 +811,7 @@ describe('fieldTree: build-time fields (D1)', () => {
     ]);
   });
 
-  it('gives the note once for a listed group, not to the fields under it', () => {
+  it('gives the note for some fields for a listed group, not to the fields under it', () => {
     const schema = {
       type: 'object',
       properties: {
@@ -826,7 +826,7 @@ describe('fieldTree: build-time fields (D1)', () => {
       document: { format: 'json', buildTimeFields: ['settings'] },
       entry: { schema },
     });
-    expect(tree.note).toBe('applies-after-rebuild');
+    expect(tree.note).toBe('some');
     expect(
       allNodes(tree.fields).map((node) => [node.path, node.note]),
     ).toStrictEqual([
@@ -836,7 +836,7 @@ describe('fieldTree: build-time fields (D1)', () => {
     ]);
   });
 
-  it('gives the note once for a listed list or an item field, not to its items', () => {
+  it('gives the note for some fields for a whole listed list, and none to its items', () => {
     const schema = {
       type: 'object',
       properties: {
@@ -850,13 +850,13 @@ describe('fieldTree: build-time fields (D1)', () => {
         other: { type: 'string' },
       },
     };
-    const list = fieldTree({
+    const tree = fieldTree({
       document: { format: 'json', buildTimeFields: ['blocks'] },
       entry: { schema },
     });
-    expect(list.note).toBe('applies-after-rebuild');
+    expect(tree.note).toBe('some');
     expect(
-      allNodes(list.fields).map((node) => [node.path, node.note]),
+      allNodes(tree.fields).map((node) => [node.path, node.note]),
     ).toStrictEqual([
       ['blocks', undefined],
       ['blocks[]', undefined],
@@ -864,18 +864,54 @@ describe('fieldTree: build-time fields (D1)', () => {
       ['blocks[].text', undefined],
       ['other', undefined],
     ]);
-    const itemField = fieldTree({
-      document: { format: 'json', buildTimeFields: ['blocks[].title'] },
-      entry: { schema },
+  });
+
+  it('gives no note for an item path, which Save cannot detect', () => {
+    // Save reads a dotted path of plain objects only (save/rebuild.ts `touches`): `blocks[].title` and `blocks.0.title`
+    // find no value there, so a change to the item never starts the update the note would promise.
+    const schema = {
+      type: 'object',
+      properties: {
+        blocks: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { title: { type: 'string' }, text: { type: 'string' } },
+          },
+        },
+      },
+    };
+    for (const buildTimeFields of [
+      ['blocks[].title'],
+      ['blocks.0.title'],
+      ['blocks[].title', 'blocks.0.text'],
+    ]) {
+      const tree = fieldTree({
+        document: { format: 'json', buildTimeFields },
+        entry: { schema },
+      });
+      expect(tree.note).toBeUndefined();
+    }
+  });
+
+  it('gives the note for some fields when only part of a mixed listing is detectable', () => {
+    const mixed = fieldTree({
+      document: {
+        format: 'json',
+        buildTimeFields: ['site.base_url', 'blocks[].title'],
+      },
+      entry: undefined,
     });
-    expect(itemField.note).toBe('applies-after-rebuild');
-    expect(allNodes(itemField.fields).map((node) => node.note)).toStrictEqual([
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ]);
+    expect(mixed.note).toBe('some');
+    // A whole-file listing covers the file whatever else it names, so it keeps the whole-file wording.
+    const whole = fieldTree({
+      document: {
+        format: 'json',
+        buildTimeFields: ['*', 'blocks[].title'],
+      },
+      entry: undefined,
+    });
+    expect(whole.note).toBe('whole');
   });
 
   it('gives the note of a data document above the form, not to its one json field', () => {
@@ -883,7 +919,7 @@ describe('fieldTree: build-time fields (D1)', () => {
       document: { format: 'json', buildTimeFields: ['site.base_url'] },
       entry: undefined,
     });
-    expect(listed.note).toBe('applies-after-rebuild');
+    expect(listed.note).toBe('some');
     expect(listed.fields).toStrictEqual([
       { kind: 'json', path: '', label: 'Document', hidden: false },
     ]);

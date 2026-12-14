@@ -2,7 +2,7 @@
 // "Other fields" as json. The form holds no value: it reads the draft through the session and writes back through it. A 422
 // marks the fields it names; an empty required field is marked before any round trip.
 
-import type { FieldNode, FieldSegment } from 'cms-contract';
+import type { FieldNode, FieldSegment, FieldTree } from 'cms-contract';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import type { DocumentSession } from '../model/document-session.ts';
@@ -113,7 +113,7 @@ export function DocumentForm({
   const errorTree = errorTreeOf(errors, open.key);
   const marks = imageMarksOf(images, open.key);
   // A document with a field read at build time says so once, above its fields (3.10d).
-  const buildNote = noteText(tree.note, strings);
+  const buildNote = buildNoteText(tree.note, strings);
   /** The value at a top-level field's key (the whole value for the whole file). Keys are looked up, never walked into (3.5d). */
   const valueAt = (key: string | undefined): unknown =>
     key === undefined ? value : getPath(dataOf(markdown, value), [key]);
@@ -651,12 +651,25 @@ function noteText(
   strings: Strings,
 ): string | undefined {
   switch (note) {
-    case 'applies-after-rebuild':
-      return strings.appliesAfterRebuild;
     case 'body-preview-after-save':
       return strings.bodyPreviewAfterSave;
     case 'value-mismatch':
       return strings.valueMismatch;
+    case undefined:
+      return undefined;
+  }
+}
+
+/** The text of the document's build-time note: the whole file, or some of its fields only (3.10d). */
+function buildNoteText(
+  note: FieldTree['note'],
+  strings: Strings,
+): string | undefined {
+  switch (note) {
+    case 'whole':
+      return strings.appliesAfterRebuild;
+    case 'some':
+      return strings.appliesAfterRebuildSome;
     case undefined:
       return undefined;
   }

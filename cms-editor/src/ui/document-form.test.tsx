@@ -405,6 +405,15 @@ function fakeFetch(): FetchLike {
         buildTimeFields: ['*'],
         value: { title: 'W', description: 'a' },
       },
+      'blog/mdx-built': {
+        key: 'blog/mdx-built',
+        format: 'mdx',
+        editable: true,
+        revision: 'r15',
+        buildTime: false,
+        buildTimeFields: ['title'],
+        value: { data: { title: 'T' }, body: 'Text' },
+      },
       'blog/unwritable': {
         key: 'blog/unwritable',
         format: 'json',
@@ -1242,7 +1251,7 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
   it('gives the note of a build-time field above the form, and of an MDX body on the body', async () => {
     const built = await formOf('blog/built');
     expect(built.root.querySelector('p[role="note"]')?.textContent).toBe(
-      en.appliesAfterRebuild,
+      en.appliesAfterRebuildSome,
     );
     expect(
       controlOf(built.root, 'Title').closest('.field')?.querySelector('.note'),
@@ -1257,6 +1266,21 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
     expect(
       controlOf(mdx.root, 'Title').closest('.field')?.querySelector('.note'),
     ).toBeNull();
+  });
+
+  it('gives an MDX document with a build-time field both the document note and the body note', async () => {
+    const { root } = await formOf('blog/mdx-built');
+    expect(
+      [...root.querySelectorAll('p[role="note"]')].map(
+        (note) => note.textContent,
+      ),
+    ).toStrictEqual([en.appliesAfterRebuildSome]);
+    expect(
+      root
+        .querySelector('[id="body-field"]')
+        ?.closest('.field')
+        ?.querySelector('.note')?.textContent,
+    ).toBe(en.bodyPreviewAfterSave);
   });
 
   it('shows the note of a file read as a whole once, above the form, and none on its fields', async () => {
@@ -1394,7 +1418,7 @@ describe('DocumentForm: groups and lists, their notes, ids and rows (3.4b review
       groupOf(root, 'Settings').querySelector('summary')?.textContent,
     ).toBe(`Settings ${en.requiredMark}`);
     expect(root.querySelector('p[role="note"]')?.textContent).toBe(
-      en.appliesAfterRebuild,
+      en.appliesAfterRebuildSome,
     );
     expect(groupOf(root, 'Settings').querySelector('p.note')).toBeNull();
     expect(groupOf(root, 'Settings').querySelector('p.error')).toBeNull();
@@ -1447,7 +1471,7 @@ describe('DocumentForm: groups and lists, their notes, ids and rows (3.4b review
       `Entries ${en.requiredMark}`,
     );
     expect(root.querySelector('p[role="note"]')?.textContent).toBe(
-      en.appliesAfterRebuild,
+      en.appliesAfterRebuildSome,
     );
     expect(listOf(root, 'Entries').querySelector('p.note')).toBeNull();
     const refused = await formOf('shapes/a', [
@@ -2108,7 +2132,7 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
   it('shows the note of a list read at build time once, above the form, and not inside its blocks', async () => {
     const { root } = await formOf('shapes/built');
     expect(root.querySelector('p[role="note"]')?.textContent).toBe(
-      en.appliesAfterRebuild,
+      en.appliesAfterRebuildSome,
     );
     expect(listOf(root, 'Variants').querySelector('p.note')).toBeNull();
     const block = blockOf(root, 'text');

@@ -63,8 +63,10 @@ export interface Strings {
   readonly draftChanged: string;
   readonly readOnlyCollection: string;
   readonly readOnlyFormat: string;
-  /** The note of a field read at build time, if it is one: it is the document's note, above the form (3.10d). */
+  /** The note above the form of a file read at build time as a whole (`*`), 3.10d. */
   readonly appliesAfterRebuild: string;
+  /** The note above the form of a document with some build-time fields only, 3.10d. */
+  readonly appliesAfterRebuildSome: string;
   /** The note of the MDX body, which the preview shows only after a save. */
   readonly bodyPreviewAfterSave: string;
   /** The note of a field whose value does not fit its kind (PHASE-3-DESIGN 5.3). */

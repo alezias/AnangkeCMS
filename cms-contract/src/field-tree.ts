@@ -10,12 +10,12 @@ interface TreeRecord {
   readonly buildTimeFields?: readonly string[];
 }
 
-/** A note the form shows: the document's own, above its fields, for data read at build time (D1); the body of an MDX
- *  document; or a value that does not match its node, which is then edited as json (5.3). */
-type FieldNote =
-  | 'applies-after-rebuild'
-  | 'body-preview-after-save'
-  | 'value-mismatch';
+/** A note the form shows beside a field: the body of an MDX document, or a value that does not match its node, which is
+ *  then edited as json (5.3). */
+type FieldNote = 'body-preview-after-save' | 'value-mismatch';
+
+/** The note of a document read at build time: the whole file, or some fields only, as Save detects a change (3.10d). */
+type BuildNote = 'whole' | 'some';
 
 /** Why a whole document is read-only: its collection is listed as read-only, or its format is not written (D13). */
 type ReadOnlyReason = 'collection' | 'format';
@@ -87,7 +87,7 @@ export interface FieldTree {
   /** The body of a Markdown or MDX document: one more `markdown` node, outside its data. */
   readonly body?: FieldNode;
   /** The note of a document with a field read at build time: the form shows it once, above its fields (3.10d). */
-  readonly note?: FieldNote;
+  readonly note?: BuildNote;
   /** Set when the whole document is read-only: every widget is disabled and the reason is shown. */
   readonly readOnly?: ReadOnlyReason;
 }
@@ -114,6 +114,8 @@ type Obj = Readonly<Record<string, unknown>>;
 
 /** The only `$ref` form that is followed: a name in the root's `$defs`. */
 const DEFS = '#/$defs/';
+/** A build-time path segment that names a position in a list, which Save cannot read (`blocks.0.title`). */
+const INDEX = /^\d+$/;
 const LINE_BREAK = /[\r\n]/;
 
 /** What the walk shares: the schema root for `$ref`, the build-time fields and the paths whose value holds a line break. */
@@ -733,9 +735,21 @@ function jsonNode(path: string, label: string): FieldNode {
   return { kind: 'json', path, label, hidden: false };
 }
 
-/** The note of a document with a field read at build time: the form shows it once, above its fields (3.10d). */
-function documentNote(buildTime: readonly string[]): FieldNote | undefined {
-  return buildTime.length > 0 ? 'applies-after-rebuild' : undefined;
+/** The note of a document with a field Save detects: the whole file, or some fields only (3.10d). */
+function documentNote(buildTime: readonly string[]): BuildNote | undefined {
+  const found = buildTime.filter(isSaveField);
+  if (found.length === 0) return undefined;
+  return found.includes('*') ? 'whole' : 'some';
+}
+
+/** Whether Save detects a change at a build-time field. It reads the value at a dotted path of plain objects (`touches`
+ *  and `valueAt` in cms-server/src/save/rebuild.ts, mirrored here rather than imported: this leaf holds no server code).
+ *  An item path (`blocks[].title`) or an index (`blocks.0.title`) finds no value there, so no save starts the update, and
+ *  the field gets no note (3.10d). */
+function isSaveField(path: string): boolean {
+  return path
+    .split('.')
+    .every((segment) => !segment.includes('[') && !INDEX.test(segment));
 }
 
 /** The note as an optional property, so that a field with no note has no `note` key at all. */

@@ -219,7 +219,7 @@ describe('fieldTree: a document with no schema entry is inferred from its value 
       entry: undefined,
       value: { site: { title: 'a' }, other: 'b' },
     });
-    expect(tree.note).toBe('applies-after-rebuild');
+    expect(tree.note).toBe('some');
     expect(tree.fields.map((node) => [node.path, node.note])).toStrictEqual([
       ['site', undefined],
       ['other', undefined],
