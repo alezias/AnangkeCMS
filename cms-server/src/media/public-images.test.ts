@@ -269,9 +269,7 @@ describe('listPublicImages', () => {
     expect(await listPublicImages(site, 'escape')).toBeUndefined();
     // The default walk skips the alias, so the alias must not list its target either.
     expect(await listPublicImages(site, 'alias')).toBeUndefined();
-    expect(
-      await listPublicImages(site, 'real/..'.replace('/..', '')),
-    ).toStrictEqual({
+    expect(await listPublicImages(site, 'real')).toStrictEqual({
       files: [{ path: '/real/a.png', size: 3 }],
       truncated: false,
     });
