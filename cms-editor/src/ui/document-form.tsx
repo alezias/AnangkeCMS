@@ -146,6 +146,15 @@ export function DocumentForm({
         <p role="alert">{strings.documentFailed(failure)}</p>
       )}
       <h2>{strings.editingDocument(open.key)}</h2>
+      {session.offPage.value && (
+        <div class="off-page">
+          <h3>{strings.notOnThisPage}</h3>
+          {session.dirty.value && <p>{strings.notOnThisPageHint}</p>}
+          <button type="button" onClick={() => session.close()}>
+            {strings.closeDocument}
+          </button>
+        </div>
+      )}
       {open.restoredChanged && <p role="alert">{strings.draftChanged}</p>}
       {open.unreadable !== undefined && (
         <p role="alert">{strings.documentUnreadable(open.unreadable)}</p>
@@ -484,7 +493,8 @@ function FieldView({
           // The row's key as it is now. A row keeps its key when it moves, so a write made later finds the row by it.
           const rowKey = keys[index] ?? -1;
           return (
-            <div key={rowKey}>
+            // The row carries the marker, so focus on its Move and Remove buttons still reports `Item n` (3.10i).
+            <div key={rowKey} data-field-path={pathKeyOf([...path, index])}>
               <FieldView
                 id={idOfRow(id, index)}
                 path={[...path, index]}

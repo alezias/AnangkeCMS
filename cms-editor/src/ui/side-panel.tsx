@@ -7,6 +7,8 @@ export interface SidePanelProps {
   readonly documents: readonly string[];
   /** The documents with a dirty draft: listed after `documents`, and each has a discard button. */
   readonly dirtyDocuments?: readonly string[];
+  /** The collections the page reads whole: each has a one-line note under the heading (3.10i). */
+  readonly wholeCollections?: readonly string[];
   readonly strings: Strings;
   /** Opens a document in the form. */
   readonly onOpen: (key: string) => void;
@@ -32,6 +34,7 @@ export function sidePanelDocuments(
 export function SidePanel({
   documents,
   dirtyDocuments = [],
+  wholeCollections = [],
   strings,
   onOpen,
   onDiscardDraft,
@@ -40,7 +43,14 @@ export function SidePanel({
   const listed = sidePanelDocuments(documents, dirtyDocuments);
   return (
     <aside aria-labelledby="documents-heading">
-      <h2 id="documents-heading">{strings.documentsHeading}</h2>
+      <h2 id="documents-heading" tabIndex={-1}>
+        {strings.documentsHeading}
+      </h2>
+      {wholeCollections.map((collection) => (
+        <p class="note" key={collection}>
+          {strings.readsWholeCollection(collection)}
+        </p>
+      ))}
       {listed.length === 0 ? (
         <p>{strings.noDocuments}</p>
       ) : (

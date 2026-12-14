@@ -123,6 +123,11 @@ describe('en', () => {
     expect(en.previewTitle).toBe('Site preview');
     expect(en.documentsHeading).toBe('Documents on this page');
     expect(en.noDocuments).toBe('This page reads no documents.');
+    expect(en.readsWholeCollection('post')).toBe('This page reads every post.');
+    expect(en.breadcrumbLabel).toBe('Breadcrumb');
+    expect(en.breadcrumbPage).toBe('Page');
+    expect(en.breadcrumbItem(3)).toBe('Item 3');
+    expect(en.breadcrumbEmptyName).toBe('(empty name)');
     expect(en.frameWaiting).toBe(
       'The preview opens when the preview node is ready.',
     );

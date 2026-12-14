@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { signal } from '@preact/signals';
+import type { DocumentListBody } from 'cms-contract';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { describe, expect, it, vi } from 'vitest';
-import type { FetchLike } from '../api/api.ts';
+import type { ApiResult, FetchLike } from '../api/api.ts';
 import type { ActionPhase } from '../model/action-states.ts';
 import type {
   DocumentSession,
@@ -126,6 +127,30 @@ function servicesStub(): FieldServices {
   };
 }
 
+/** The answer of a collection list with these document keys. */
+function listOf(...keys: string[]): ApiResult<DocumentListBody> {
+  return {
+    ok: true,
+    body: {
+      documents: keys.map((key) => ({
+        key,
+        revision: 'r',
+        format: 'json' as const,
+        editable: true,
+        buildTime: false,
+        title: key,
+      })),
+    },
+  };
+}
+
+/** The notes under the documents heading. */
+function notesOf(root: HTMLElement): (string | null)[] {
+  return [...root.querySelectorAll('aside p.note')].map(
+    (note) => note.textContent,
+  );
+}
+
 /** A session that opens nothing: the form is empty, and the open is a spy. */
 function sessionStub() {
   const session: DocumentSession = {
@@ -133,7 +158,11 @@ function sessionStub() {
     value: signal<unknown>(undefined),
     failure: signal<string | undefined>(undefined),
     expand: createExpandState(),
+    offPage: signal(false),
+    dirty: signal(false),
     open: vi.fn(async () => undefined),
+    close: vi.fn(),
+    pageMoved: vi.fn(),
     write: vi.fn(),
     treeOf: async () => undefined,
   };
@@ -916,5 +945,165 @@ describe('App', () => {
     expect(notUrl.root.querySelector('img.thumbnail')).toBeNull();
     const unframed = await mounted({ ...EMPTY }, 'Acme', session);
     expect(unframed.root.querySelector('img.thumbnail')).toBeNull();
+  });
+
+  it('notes under the documents heading that the page reads every document of a collection (3.10i)', async () => {
+    const { shell } = shellWith({
+      ...EMPTY,
+      path: '/blog',
+      documents: ['post/a', 'post/b', 'author/ana'],
+    });
+    const listCollection = vi.fn((collection: string) =>
+      Promise.resolve(
+        collection === 'post'
+          ? listOf('post/a', 'post/b')
+          : listOf('author/ana', 'author/bo'),
+      ),
+    );
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        services={{ ...servicesStub(), listCollection }}
+        strings={en}
+        siteName={signal('Acme')}
+      />,
+      root,
+    );
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    expect(notesOf(root)).toStrictEqual(['This page reads every post.']);
+  });
+
+  it('shows no note of the old page while the lists of the new page load, and drops an answer for reads that are gone', async () => {
+    const { shell, state } = shellWith({
+      ...EMPTY,
+      path: '/blog',
+      documents: ['post/a', 'post/b'],
+    });
+    const held: ((answer: ApiResult<DocumentListBody>) => void)[] = [];
+    let holding = false;
+    const listCollection = vi.fn((collection: string) =>
+      holding
+        ? new Promise<ApiResult<DocumentListBody>>((resolve) => {
+            held.push(resolve);
+          })
+        : Promise.resolve(
+            collection === 'post'
+              ? listOf('post/a', 'post/b')
+              : listOf('author/ana', 'author/bo'),
+          ),
+    );
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        services={{ ...servicesStub(), listCollection }}
+        strings={en}
+        siteName={signal('Acme')}
+      />,
+      root,
+    );
+    // One round runs the effect, the next lets the list answers land.
+    const settle = async () => {
+      for (let round = 0; round < 2; round += 1)
+        await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    };
+    await settle();
+    expect(notesOf(root)).toStrictEqual(['This page reads every post.']);
+    // The page changes and its list is held: the old note is gone at once.
+    holding = true;
+    state.value = {
+      ...state.value,
+      path: '/people',
+      documents: ['author/ana', 'author/bo'],
+    };
+    await settle();
+    expect(notesOf(root)).toStrictEqual([]);
+    // The page changes again before the first answer arrives: that answer is for reads that are gone, and is dropped.
+    state.value = { ...state.value, path: '/solo', documents: ['author/ana'] };
+    await settle();
+    held[0]?.(listOf('author/ana', 'author/bo'));
+    await settle();
+    expect(notesOf(root)).toStrictEqual([]);
+    // The page of the held reads answers for the reads it shows: its note appears.
+    state.value = {
+      ...state.value,
+      path: '/people',
+      documents: ['author/ana', 'author/bo'],
+    };
+    await settle();
+    held.at(-1)?.(listOf('author/ana', 'author/bo'));
+    await settle();
+    expect(notesOf(root)).toStrictEqual(['This page reads every author.']);
+  });
+
+  describe('when the form closes (3.10h)', () => {
+    const OPEN: OpenDocument = {
+      key: 'blog/a',
+      generation: 1,
+      format: 'json',
+      tree: { fields: [] },
+    };
+
+    /** An App on the page, with a session whose close empties the form, as the real one does. */
+    function attached(offPage: boolean) {
+      const current = signal<OpenDocument | undefined>(OPEN);
+      const session: DocumentSession = {
+        ...sessionStub(),
+        current,
+        offPage: signal(offPage),
+        close: vi.fn(() => {
+          current.value = undefined;
+        }),
+      };
+      const { shell } = shellWith(EMPTY);
+      const root = document.createElement('div');
+      render(
+        <App
+          shell={shell}
+          session={session}
+          services={servicesStub()}
+          strings={en}
+          siteName={signal('site')}
+        />,
+        root,
+      );
+      // Connected for focus, but without the frame: happy-dom cannot load an iframe.
+      root.querySelector('iframe')?.remove();
+      document.body.append(root);
+      return { root, session, current };
+    }
+
+    it('moves focus to the documents heading when focus was inside the form', async () => {
+      const { root, session } = attached(true);
+      const close = [...root.querySelectorAll('section.form button')].find(
+        (button) => button.textContent === en.closeDocument,
+      ) as HTMLButtonElement;
+      close.focus();
+      await act(() => close.click());
+      expect(session.close).toHaveBeenCalledOnce();
+      expect(root.querySelector('section.form h2')).toBeNull();
+      expect(document.activeElement).toBe(
+        root.querySelector('#documents-heading'),
+      );
+      root.remove();
+    });
+
+    it('leaves focus where it is when it was outside the form', async () => {
+      const { root, current } = attached(false);
+      const outside = root.querySelector('aside h2') as HTMLElement;
+      const button = document.createElement('button');
+      document.body.append(button);
+      button.focus();
+      await act(() => {
+        current.value = undefined;
+      });
+      expect(document.activeElement).toBe(button);
+      expect(document.activeElement).not.toBe(outside);
+      button.remove();
+      root.remove();
+    });
   });
 });
