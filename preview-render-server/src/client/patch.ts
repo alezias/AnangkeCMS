@@ -8,6 +8,7 @@ import { Idiomorph } from 'idiomorph';
 
 const REGION_ATTR = 'data-preview-region';
 const ISLAND = 'ASTRO-ISLAND';
+const CAROUSEL = 'ASTRO-SWIPER';
 // Elements the render does not contain but the live page needs: the build's
 // bundled scripts, styles and stylesheets.
 const KEEP = new Set(['SCRIPT', 'STYLE', 'LINK']);
@@ -35,6 +36,12 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
   // carousel adds wrappers and classes), so it never equals a fresh render, and morphing it back would undo the
   // script's work and make it start again on every keystroke.
   let lastOutside: string | undefined;
+  // For each live carousel the patcher built, the markup of the render it came from. A carousel is a custom element
+  // that sets itself up once, when it is connected, and rewrites its own children. A morph would put the server's
+  // markup back without setting it up again, so a carousel is never morphed: it stays when its render is the same,
+  // and is replaced by a fresh element (which sets itself up) when it is not, or when it was not built here.
+  const carouselMarkup = new WeakMap<Element, string>();
+  let staleCarousels: Array<[live: Element, next: Element]> = [];
 
   const liveScripts = () =>
     new Set(
@@ -65,6 +72,17 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
         syncIslandAttributes(oldNode as Element, newNode as Element);
         return false;
       }
+      if (
+        (oldNode as Element).tagName === CAROUSEL &&
+        (newNode as Element).tagName === CAROUSEL
+      ) {
+        if (
+          carouselMarkup.get(oldNode as Element) !==
+          withoutRandomClasses((newNode as Element).outerHTML)
+        )
+          staleCarousels.push([oldNode as Element, newNode as Element]);
+        return false;
+      }
       return true;
     },
     beforeNodeRemoved: (node: Node) => !KEEP.has((node as Element).tagName),
@@ -82,6 +100,22 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
     }
   };
 
+  /** Replaces each carousel a morph left alone and that is out of date with a fresh element. */
+  const renewCarousels = () => {
+    const stale = staleCarousels;
+    staleCarousels = [];
+    for (const [live, next] of stale) {
+      if (!live.isConnected) continue;
+      // Built from markup, not cloned: a custom element reads its attributes and children in its constructor,
+      // which runs for a clone before they are copied but, for markup from a template, when it is connected.
+      const holder = doc.createElement('template');
+      holder.innerHTML = next.outerHTML;
+      const copy = holder.content.firstElementChild as Element;
+      carouselMarkup.set(copy, withoutRandomClasses(next.outerHTML));
+      live.replaceWith(copy);
+    }
+  };
+
   return {
     reset: () => {
       ran.clear();
@@ -89,104 +123,112 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
     },
 
     patch(html) {
-      const next = new win.DOMParser().parseFromString(html, 'text/html');
-      const changed: string[] = [];
+      staleCarousels = [];
+      try {
+        const next = new win.DOMParser().parseFromString(html, 'text/html');
+        const changed: string[] = [];
 
-      // Scripts: the render holds the island bootstrap scripts, once per page
-      // before the first hydrated block. Those the live page lacks run once.
-      const known = new Set([...liveScripts(), ...ran]);
-      const fresh: HTMLScriptElement[] = [];
-      const dynamic = new Map<string, HTMLScriptElement[]>();
-      for (const script of Array.from(doc.querySelectorAll('script'))) {
-        const key = dynamicKey(script);
-        if (key === undefined) continue;
-        const scopedKey = `${doc.head.contains(script) ? 'head' : 'body'}:${key}`;
-        const scripts = dynamic.get(scopedKey) ?? [];
-        scripts.push(script);
-        dynamic.set(scopedKey, scripts);
-      }
-      const replacements: Array<
-        [HTMLScriptElement | undefined, HTMLScriptElement, boolean]
-      > = [];
-      for (const script of Array.from(next.querySelectorAll('script'))) {
-        const text = script.textContent ?? '';
-        const key = dynamicKey(script);
-        if (key !== undefined) {
-          const inHead = next.head.contains(script);
-          const target = dynamic
-            .get(`${inHead ? 'head' : 'body'}:${key}`)
-            ?.shift();
-          if (!target || target.outerHTML !== script.outerHTML)
-            replacements.push([target, script, inHead]);
-        } else if (!script.hasAttribute('src') && !known.has(text)) {
-          known.add(text);
-          fresh.push(script);
+        // Scripts: the render holds the island bootstrap scripts, once per page
+        // before the first hydrated block. Those the live page lacks run once.
+        const known = new Set([...liveScripts(), ...ran]);
+        const fresh: HTMLScriptElement[] = [];
+        const dynamic = new Map<string, HTMLScriptElement[]>();
+        for (const script of Array.from(doc.querySelectorAll('script'))) {
+          const key = dynamicKey(script);
+          if (key === undefined) continue;
+          const scopedKey = `${doc.head.contains(script) ? 'head' : 'body'}:${key}`;
+          const scripts = dynamic.get(scopedKey) ?? [];
+          scripts.push(script);
+          dynamic.set(scopedKey, scripts);
         }
-        script.remove(); // never morphed in: the browser would not run it
-      }
+        const replacements: Array<
+          [HTMLScriptElement | undefined, HTMLScriptElement, boolean]
+        > = [];
+        for (const script of Array.from(next.querySelectorAll('script'))) {
+          const text = script.textContent ?? '';
+          const key = dynamicKey(script);
+          if (key !== undefined) {
+            const inHead = next.head.contains(script);
+            const target = dynamic
+              .get(`${inHead ? 'head' : 'body'}:${key}`)
+              ?.shift();
+            if (!target || target.outerHTML !== script.outerHTML)
+              replacements.push([target, script, inHead]);
+          } else if (!script.hasAttribute('src') && !known.has(text)) {
+            known.add(text);
+            fresh.push(script);
+          }
+          script.remove(); // never morphed in: the browser would not run it
+        }
 
-      // Regions that changed.
-      const live = new Map<string, Element>();
-      for (const element of Array.from(
-        doc.querySelectorAll(`[${REGION_ATTR}]`),
-      )) {
-        // biome-ignore lint/style/noNonNullAssertion: the selector matched on this attribute
-        const name = element.getAttribute(REGION_ATTR)!;
-        if (!live.has(name)) live.set(name, element);
-      }
-      for (const region of Array.from(
-        next.querySelectorAll(`[${REGION_ATTR}]`),
-      )) {
-        // biome-ignore lint/style/noNonNullAssertion: the selector matched on this attribute
-        const name = region.getAttribute(REGION_ATTR)!;
-        const target = live.get(name);
-        if (!target || target.innerHTML === region.innerHTML) continue;
-        void morph(target, region.innerHTML);
-        finishAnimations(target);
-        changed.push(`region:${name}`);
-      }
+        // Regions that changed.
+        const live = new Map<string, Element>();
+        for (const element of Array.from(
+          doc.querySelectorAll(`[${REGION_ATTR}]`),
+        )) {
+          // biome-ignore lint/style/noNonNullAssertion: the selector matched on this attribute
+          const name = element.getAttribute(REGION_ATTR)!;
+          if (!live.has(name)) live.set(name, element);
+        }
+        for (const region of Array.from(
+          next.querySelectorAll(`[${REGION_ATTR}]`),
+        )) {
+          // biome-ignore lint/style/noNonNullAssertion: the selector matched on this attribute
+          const name = region.getAttribute(REGION_ATTR)!;
+          const target = live.get(name);
+          if (!target || target.innerHTML === region.innerHTML) continue;
+          void morph(target, region.innerHTML);
+          finishAnimations(target);
+          changed.push(`region:${name}`);
+        }
 
-      if (patchHead(doc, next)) changed.push('head');
+        if (patchHead(doc, next)) changed.push('head');
 
-      // Anything outside the regions: morph the whole body.
-      const outside = bodyOutsideRegions(next.body);
-      if (outside !== (lastOutside ?? bodyOutsideRegions(doc.body))) {
-        void morph(doc.body, next.body.innerHTML);
-        finishAnimations(doc.body);
-        changed.push('body');
-      }
+        // Anything outside the regions: morph the whole body.
+        const outside = bodyOutsideRegions(next.body);
+        if (outside !== (lastOutside ?? bodyOutsideRegions(doc.body))) {
+          void morph(doc.body, next.body.innerHTML);
+          finishAnimations(doc.body);
+          changed.push('body');
+        }
 
-      lastOutside = outside;
+        renewCarousels();
+        lastOutside = outside;
 
-      // Every script left in the queues is absent from the new render.
-      for (const scripts of dynamic.values()) {
-        for (const script of scripts) {
-          if (!script.isConnected) continue;
-          script.remove();
+        // Every script left in the queues is absent from the new render.
+        for (const scripts of dynamic.values()) {
+          for (const script of scripts) {
+            if (!script.isConnected) continue;
+            script.remove();
+            changed.push('script');
+          }
+        }
+
+        for (const [target, script, inHead] of replacements) {
+          const copy = doc.createElement('script');
+          for (const { name, value } of Array.from(script.attributes))
+            copy.setAttribute(name, value);
+          copy.textContent = script.textContent;
+          if (target?.isConnected) target.replaceWith(copy);
+          else (inHead ? doc.head : doc.body).append(copy);
           changed.push('script');
         }
-      }
 
-      for (const [target, script, inHead] of replacements) {
-        const copy = doc.createElement('script');
-        for (const { name, value } of Array.from(script.attributes))
-          copy.setAttribute(name, value);
-        copy.textContent = script.textContent;
-        if (target?.isConnected) target.replaceWith(copy);
-        else (inHead ? doc.head : doc.body).append(copy);
-        changed.push('script');
+        for (const script of fresh) {
+          const copy = doc.createElement('script');
+          for (const { name, value } of Array.from(script.attributes))
+            copy.setAttribute(name, value);
+          copy.textContent = script.textContent;
+          doc.body.append(copy);
+          ran.add(script.textContent ?? '');
+          changed.push('script');
+        }
+        return { changed };
+      } catch (error) {
+        // The page may be half morphed: the next render must not be compared with this one.
+        lastOutside = undefined;
+        throw error;
       }
-
-      for (const script of fresh) {
-        const copy = doc.createElement('script');
-        for (const { name, value } of Array.from(script.attributes))
-          copy.setAttribute(name, value);
-        copy.textContent = script.textContent;
-        doc.body.append(copy);
-        ran.add(script.textContent ?? '');
-        changed.push('script');
-      }
-      return { changed };
     },
   };
 }
@@ -223,10 +265,14 @@ function bodyOutsideRegions(body: HTMLElement): string {
   return withoutRandomClasses(outsideRegionsMarkup(body));
 }
 
-/** The `astro-swiper` component names its carousel with a new random class on every render. Two renders of the
- *  same page would never be equal with it, so the name is cut to its prefix. */
+/** The `astro-swiper` component names its carousel with a new class on every render, `astro-swiper-` and nine
+ *  characters of `[0-9a-z]`. Two renders of the same page would never be equal with it, so the name is cut to its
+ *  prefix. A class a site chose itself (`uniqueClass`) is not in that form and still counts as a change. */
 function withoutRandomClasses(markup: string): string {
-  return markup.replace(/astro-swiper-[0-9a-z]+/g, 'astro-swiper');
+  return markup.replace(
+    /astro-swiper-[0-9a-z]{9}(?![0-9a-z])/g,
+    'astro-swiper',
+  );
 }
 
 function outsideRegionsMarkup(body: HTMLElement): string {
