@@ -42,9 +42,9 @@ export interface DocumentSession {
   readonly expand: ExpandState;
   /** The message of the last failed open, or undefined. The open document stays as it was. */
   readonly failure: ReadonlySignal<string | undefined>;
-  /** The field tree Save checks a draft value against. The open document keeps the tree its form shows, so Save refuses what the
-   *  form marks. Any other document gets a tree built from the draft (a restored one included); its record is read once.
-   *  Undefined when the schema or the document cannot be read. */
+  /** The field tree Save checks a draft value against, built from the document's record and the draft it is given, whether
+   *  the document is open or not: the form rebuilds its own tree after a JSON-box commit, and Save checks the same tree
+   *  either way. A document's record is read once. Undefined when the schema or the document cannot be read. */
   treeOf(key: string, draft: unknown): Promise<CheckedTree | undefined>;
   /** True while the open document is not among the documents the frame's page read. It follows the page and the open
    *  document, not an earlier decision, so a reopened draft is still marked. */
@@ -60,6 +60,9 @@ export interface DocumentSession {
    *  content tree must stay open: that opener will have to skip this call for the documents it pins. The read set is
    *  taken from every successful render; only a render of another page (`moved`, the default) closes or drops anything. */
   pageMoved(documents: readonly string[], moved?: boolean): void;
+  /** Rebuilds the open document's field tree from its draft, after a JSON-box commit changed a field's kind. With
+   *  `generation`, the tree is rebuilt only while that open is still the open document. Returns whether it was rebuilt. */
+  rebuildTree?(generation?: number): boolean;
   /** Writes a value at a path of the open document's draft (a path of the stored value), then calls `changed`. With
    *  `generation`, the write is made only while that open is still the open document: a write started for an earlier open
    *  is dropped. Returns whether the write was made. */
@@ -168,13 +171,6 @@ export function createDocumentSession(
       if (!hasDraft(open.key)) current.value = undefined;
     },
     async treeOf(key, draft) {
-      const open = current.peek();
-      if (open?.key === key)
-        return {
-          tree: open.tree,
-          format: open.format,
-          unreadable: open.unreadable !== undefined,
-        };
       const schema = await entriesOf();
       if (!schema.ok) return undefined;
       let doc = records.get(key);
@@ -236,6 +232,21 @@ export function createDocumentSession(
       };
       if (current.peek()?.key !== next.key) expand.reset();
       current.value = next;
+    },
+
+    rebuildTree(generation) {
+      const open = current.peek();
+      if (open === undefined) return false;
+      if (generation !== undefined && generation !== open.generation)
+        return false;
+      const doc = records.get(open.key);
+      if (doc === undefined || collections === undefined) return false;
+      const shown = store.entry(open.key)?.peek().value;
+      current.value = {
+        ...open,
+        tree: treeFrom(doc, collections, shown),
+      };
+      return true;
     },
 
     write(path, next, generation) {
