@@ -1,6 +1,6 @@
 # How cms-server works (system view)
 
-Covers `cms-server/` and `cms-contract/`. It is the companion of [preview-render-server.md](preview-render-server.md): that file explains the renderer, this one explains the process that owns the git repo, the saves, the publish and the preview node's life. The reasons behind it are in [how it works](how-it-works.md) and [decisions](decisions.md). To start it on a site, read [configuration](configuration.md).
+Covers `cms-server/` and `cms-contract/`. It is the companion of [preview-render-server.md](preview-render-server.md): that file explains the renderer, this one explains the process that owns the git repo, the saves, the publish and the preview node's life. The reasons behind it are in [how it works](how-it-works.md) and [decisions](decisions.md). To start it on a site, read [run the CMS on your own site](own-site.md).
 
 Each statement here was checked against the code on 2026-12-04. Where this file and the code disagree, the code is right: fix this file.
 

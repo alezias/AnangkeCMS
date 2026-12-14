@@ -32,14 +32,13 @@ Then pick a page, edit a field, press **Save**, press **Publish**. The full tour
 
 ## Use it on your own site (experimental)
 
-Copy `cms.config.example.ts` to `cms.config.ts`, point `remote` at your site's repository, and run `npm run site:deps -- <site folder>` to install the packages your site needs. The steps, the config reference and what a site must satisfy are in the [run guide](docs/configuration.md).
+Run the CMS against a site you already build with Astro. The walk-through, from `npm ci` to the first page, is in [run the CMS on your own site](docs/own-site.md). The config fields and what a site must satisfy are in the [configuration reference](docs/configuration.md).
 
 ## Known limits
 
 - Chrome, Edge and Brave only. Safari shows no preview; Firefox is untested.
 - The preview updates about a moment after you stop typing; **Reload preview** forces it. Widgets that keep state may reset.
 - No content view yet (browse collections, create and delete documents). English only.
-- Sites that keep content in module state, such as AstroWind's blog, list no documents.
 - Developed on Windows 11. Linux is covered by CI; macOS has a weekly smoke run.
 
 ## How it is built
