@@ -13,6 +13,7 @@ import type { ImageState } from '../model/image-marks.ts';
 import { en } from '../strings/en.ts';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
+import { hasEmptyRequired } from './fields/required-check.ts';
 
 /** The requests of the form's widgets, each answered with a network failure: no test here makes one. */
 function servicesStub(): FieldServices {
@@ -261,6 +262,20 @@ const SHAPE_DOCS: Record<string, unknown> = {
     buildTime: false,
     buildTimeFields: ['variants'],
     value: { variants: [{ type: 'text', text: 'hi' }] },
+  },
+  'shapes/repaired': {
+    key: 'shapes/repaired',
+    format: 'json',
+    editable: true,
+    revision: 's10',
+    buildTime: false,
+    value: {
+      settings: { name: 'Bob' },
+      entries: [],
+      maybe: { t: 'x' },
+      constructor: { label: 'L' },
+      box: 'not an object',
+    },
   },
 };
 
@@ -2149,6 +2164,36 @@ describe('DocumentForm: blocks of a union', () => {
     );
     expect(hero?.querySelector('textarea')?.value).toBe('');
     expect(hero?.querySelector('p.note')).toBeNull();
+  });
+
+  it('rebuilds the form tree after a json box repairs a container, and Save checks the repaired field', async () => {
+    const { root, session } = await formOf('shapes/repaired');
+    const box = controlOf(root, 'Box') as HTMLTextAreaElement;
+    expect(box.value).toBe('"not an object"');
+    expect(box.closest('.field')?.querySelector('.note')?.textContent).toBe(
+      en.valueMismatch,
+    );
+    const before = await session.treeOf(
+      'shapes/repaired',
+      session.value.peek(),
+    );
+    if (before === undefined) throw new Error('no tree before');
+    expect(hasEmptyRequired(before.tree, session.value.peek(), undefined)).toBe(
+      false,
+    );
+    typeInto(box, '{"label":""}');
+    await settled();
+    const boxGroup = groupOf(root, 'Box');
+    const label = controlOf(boxGroup, 'Label');
+    expect(label.tagName).toBe('INPUT');
+    expect(label.closest('.field')?.querySelector('.error')?.textContent).toBe(
+      en.requiredField,
+    );
+    const after = await session.treeOf('shapes/repaired', session.value.peek());
+    if (after === undefined) throw new Error('no tree after');
+    expect(hasEmptyRequired(after.tree, session.value.peek(), undefined)).toBe(
+      true,
+    );
   });
 });
 

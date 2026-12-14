@@ -466,15 +466,44 @@ describe('createDocumentSession.treeOf', () => {
 });
 
 describe('createDocumentSession.treeOf: the open document and the draft', () => {
-  it('gives the open document the tree its form shows, and builds the tree of another from the draft it is given', async () => {
+  it('builds the tree of the open document from the draft it is given, as it does for another document', async () => {
     const { session } = sessionWith(fakeFetch());
     await session.open('blog/a');
     const shown = session.current.value?.tree;
-    const open = await session.treeOf('blog/a', { data: {}, body: '' });
-    expect(open?.tree).toBe(shown);
+    expect(shown?.fields[0]?.kind).toBe('string');
+    const open = await session.treeOf('blog/a', {
+      data: { title: 3 },
+      body: '',
+    });
+    expect(open?.tree).not.toBe(shown);
+    expect(open?.tree.fields[0]).toMatchObject({
+      kind: 'json',
+      note: 'value-mismatch',
+    });
     const other = await session.treeOf('data:src/config.json', { site: 1 });
-    expect(other?.tree).not.toBe(shown);
+    expect(other?.tree).not.toBe(open?.tree);
     expect(other?.format).toBe('json');
+  });
+});
+
+describe('createDocumentSession.rebuildTree', () => {
+  it('rebuilds the open tree from the draft after a write, when the open generation is current', async () => {
+    const { session } = sessionWith(fakeFetch());
+    expect(session.rebuildTree?.()).toBe(false);
+    await session.open('blog/a');
+    const generation = session.current.peek()?.generation;
+    session.write(['data', 'title'], 3);
+    expect(session.current.value?.tree.fields[0]?.kind).toBe('string');
+    expect(session.rebuildTree?.()).toBe(true);
+    expect(session.current.value?.tree.fields[0]).toMatchObject({
+      kind: 'json',
+      note: 'value-mismatch',
+    });
+    expect(session.rebuildTree?.(generation)).toBe(true);
+    expect(session.rebuildTree?.((generation ?? 0) + 1)).toBe(false);
+    expect(session.current.value?.tree.fields[0]?.kind).toBe('json');
+    session.close();
+    expect(session.rebuildTree?.(generation)).toBe(false);
   });
 });
 

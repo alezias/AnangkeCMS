@@ -114,6 +114,10 @@ export function DocumentForm({
         : undefined;
   const errorTree = errorTreeOf(errors, open.key);
   const marks = imageMarksOf(images, open.key);
+  /** A JSON box commit can repair a value that did not fit its field: the form shows the tree of the repaired value. */
+  const rebuildTree = (): void => {
+    session.rebuildTree?.(open.generation);
+  };
   // A document with a field read at build time says so once, above its fields.
   const buildNote = buildNoteText(tree.note, strings);
   /** The value at a top-level field's key (the whole value for the whole file). Keys are looked up, never walked into. */
@@ -190,6 +194,7 @@ export function DocumentForm({
                   open.generation,
                 )
               }
+              onJsonCommit={rebuildTree}
               readStored={storedAt(fieldPathOf(markdown, node.key))}
             />
           ))}
@@ -214,6 +219,7 @@ export function DocumentForm({
               onChange={(next) =>
                 session.write(['body'], next, open.generation)
               }
+              onJsonCommit={rebuildTree}
               readStored={storedAt(['body'])}
             />
           </BodyGate>
@@ -247,6 +253,7 @@ export function DocumentForm({
                     open.generation,
                   )
                 }
+                onJsonCommit={rebuildTree}
                 readStored={storedAt(fieldPathOf(markdown, key))}
               />
             ))}
@@ -271,6 +278,8 @@ interface FieldViewProps {
   readonly previewOrigin: string | undefined;
   readonly strings: Strings;
   readonly onChange: (value: unknown) => void;
+  /** Called after a JSON box commits a parsed value: the field's kind may now fit its schema. */
+  readonly onJsonCommit: () => void;
   /** The value this field holds in the draft right now, read at the time of a write. */
   readonly readStored: () => unknown;
   /** The image marks of the document the render read; undefined: none. */
@@ -297,6 +306,7 @@ function FieldView({
   previewOrigin,
   strings,
   onChange,
+  onJsonCommit,
   readStored,
   imageMarks,
   inAbsentGroup = false,
@@ -418,6 +428,7 @@ function FieldView({
                   // A refused key writes nothing: setPath would throw for it, and so for any key under it.
                   if (!refused) onChange(setPath(readStored(), [key], next));
                 }}
+                onJsonCommit={onJsonCommit}
                 readStored={() => getPath(readStored(), [key])}
               />
             );
@@ -516,6 +527,7 @@ function FieldView({
                       rowKeysNow,
                     );
                 }}
+                onJsonCommit={onJsonCommit}
                 readStored={() => {
                   const { rows, at } = storedRows(rowKey);
                   return at === -1 ? undefined : rows[at];
@@ -612,6 +624,7 @@ function FieldView({
                   // A refused key writes nothing: setPath would throw for it, and so for any key under it.
                   if (!refused) onChange(setPath(readStored(), [key], next));
                 }}
+                onJsonCommit={onJsonCommit}
                 readStored={() => getPath(readStored(), [key])}
               />
             );
@@ -621,6 +634,18 @@ function FieldView({
   }
   const widget = widgetOf(node);
   const Widget = WIDGETS[widget];
+  const change: (value: unknown) => void =
+    node.kind === 'number' && node.inferred === true
+      ? // A blank number of a document with no schema keeps its number: nothing says the field may be empty.
+        (next) => {
+          if (next !== '') onChange(next);
+        }
+      : widget === 'json'
+        ? (next) => {
+            onChange(next);
+            onJsonCommit();
+          }
+        : onChange;
   const props: FieldProps = {
     id,
     pathKey: pathKeyOf(path),
@@ -638,14 +663,7 @@ function FieldView({
     previewOrigin,
     services,
     strings,
-    onChange: refused
-      ? () => undefined
-      : // A blank number of a document with no schema keeps its number: nothing says the field may be empty.
-        node.kind === 'number' && node.inferred === true
-        ? (next) => {
-            if (next !== '') onChange(next);
-          }
-        : onChange,
+    onChange: refused ? () => undefined : change,
   };
   return <Widget {...props} />;
 }
