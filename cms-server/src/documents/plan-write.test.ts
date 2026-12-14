@@ -466,6 +466,47 @@ describe('planWrite: glob collections', () => {
     ]);
   });
 
+  it.each([
+    [
+      'a body with CRLF and a trailing newline',
+      'Line one\r\nLine two\n\nEnd\r\n',
+    ],
+    ['an empty body, as a page that never shows its body leaves it', ''],
+    ['a body of one line break', '\n'],
+  ])(
+    'writes %s back byte for byte when only a frontmatter field changes',
+    async (_name, body) => {
+      const ctx = ctxOf(
+        { 'src/content/home/-index.md': `---\ntitle: Hi\n---\n${body}` },
+        [
+          docOf({
+            key: 'home/-index',
+            file: 'src/content/home/-index.md',
+            format: 'md',
+          }),
+        ],
+        { home: globLoader('**/-*.md', 'src/content/home') },
+      );
+      const ops = await planWrite(
+        [
+          {
+            op: 'update',
+            key: 'home/-index',
+            value: { data: { title: 'Yo' }, body },
+          },
+        ],
+        ctx,
+      );
+      expect(ops).toEqual([
+        {
+          op: 'write',
+          path: 'src/content/home/-index.md',
+          text: `---\ntitle: Yo\n---\n${body}`,
+        },
+      ]);
+    },
+  );
+
   it('refuses a delete of a document whose file is missing (file-missing)', async () => {
     const ctx = ctxOf(
       {},

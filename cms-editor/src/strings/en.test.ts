@@ -72,6 +72,8 @@ describe('en', () => {
       'Changes to some fields of this document show in the preview after an update that starts when you save.',
     );
     expect(en.bodyPreviewAfterSave).toBe('The body is previewed after a save.');
+    expect(en.addBodyText).toBe('Add body text');
+    expect(en.bodyNotShown).toBe('This page does not show this text');
     expect(en.valueMismatch).toBe(
       'This value does not fit the field its schema describes, so it is edited as JSON.',
     );

@@ -1299,6 +1299,36 @@ function titleSchema(): unknown {
   return { type: 'object', properties: { title: { type: 'string' } } };
 }
 
+describe('fieldTree: the body hint', () => {
+  it.each(['shown', 'hidden'] as const)(
+    'carries the %s hint of a Markdown collection',
+    (hint) => {
+      const tree = fieldTree({
+        document: { format: 'md' },
+        entry: { schema: titleSchema(), body: hint },
+      });
+      expect(tree.bodyHint).toBe(hint);
+    },
+  );
+
+  it.each([
+    ['an entry without a hint', { schema: titleSchema() }],
+    ['a hint of another value', { schema: titleSchema(), body: 'maybe' }],
+    ['no entry', undefined],
+  ])('has no hint for %s', (_name, entry) => {
+    const tree = fieldTree({ document: { format: 'mdx' }, entry });
+    expect(tree).not.toHaveProperty('bodyHint');
+  });
+
+  it('has no hint for a document with no body, whatever the entry says', () => {
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: { schema: titleSchema(), body: 'hidden' },
+    });
+    expect(tree).not.toHaveProperty('bodyHint');
+  });
+});
+
 describe('fieldTree: read-only documents', () => {
   it('gives a document of a read-only collection the reason "collection"', () => {
     const tree = fieldTree({

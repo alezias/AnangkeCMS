@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { UiHint } from '../types.ts';
 import type { CollectionSchema } from './json-schema.ts';
-import { applyUiHints } from './ui-hints.ts';
+import { applyBodyHints, applyUiHints } from './ui-hints.ts';
 
 /** The messages of the warnings a call gives: one per hint that names no field, which is then not applied (3.5d). */
 const warned = (
@@ -510,4 +510,43 @@ describe('applyUiHints', () => {
       },
     });
   });
+});
+
+describe('applyBodyHints', () => {
+  it('copies each hint onto its collection entry and leaves the others and the input as they are', () => {
+    const collections = {
+      ...blogOf(),
+      pages: { loader: { kind: 'glob' as const, pattern: '*.md' } },
+    };
+    const warn = vi.fn();
+    const result = applyBodyHints(collections, { pages: 'hidden' }, warn);
+    expect(result).toStrictEqual({
+      blog: blogOf().blog,
+      pages: { loader: { kind: 'glob', pattern: '*.md' }, body: 'hidden' },
+    });
+    expect(collections.pages).not.toHaveProperty('body');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('keeps a hint of "shown" as it is', () => {
+    expect(applyBodyHints(blogOf(), { blog: 'shown' }).blog?.body).toBe(
+      'shown',
+    );
+  });
+
+  it.each(['nope', '__proto__', 'constructor', 'toString'])(
+    'warns with the name, and builds on, for "%s", which is no collection',
+    (name) => {
+      const warn = vi.fn();
+      const hints = JSON.parse(JSON.stringify({ [name]: 'hidden' })) as Record<
+        string,
+        'hidden'
+      >;
+      const result = applyBodyHints(blogOf(), hints, warn);
+      expect(warn.mock.calls).toStrictEqual([
+        [`body hint "${name}" matches no collection, so it is not applied`],
+      ]);
+      expect(result).toStrictEqual(blogOf());
+    },
+  );
 });

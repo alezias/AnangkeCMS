@@ -36,5 +36,9 @@ export default {
     'landing.blocks[].title': { label: 'Heading' },
   },
 
+  // The homepage collection's page never shows the Markdown body of its document (3.10g): the form folds an existing body away
+  // and offers none to add.
+  body: { homepage: 'hidden' },
+
   port: 4401,
 } satisfies SiteConfig;

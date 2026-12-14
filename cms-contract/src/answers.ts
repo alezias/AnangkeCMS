@@ -29,6 +29,8 @@ export const schemaAnswerSchema = z.object({
         schema: z.record(z.string(), z.unknown()).optional(),
         error: z.string().optional(),
         readOnly: z.boolean().optional(),
+        // Whether the page shows the Markdown body (3.10g); additive, so an answer of an older server still parses.
+        body: z.enum(['shown', 'hidden']).optional(),
       }),
     )
     .readonly(),

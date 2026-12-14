@@ -80,6 +80,10 @@ export interface Strings {
   readonly appliesAfterRebuildSome: string;
   /** The note of the MDX body, which the preview shows only after a save. */
   readonly bodyPreviewAfterSave: string;
+  /** The button that adds the text of an empty body (3.10g). */
+  readonly addBodyText: string;
+  /** The note over a body the site's page never shows (3.10g). */
+  readonly bodyNotShown: string;
   /** The note of a field whose value does not fit its kind (PHASE-3-DESIGN 5.3). */
   readonly valueMismatch: string;
   readonly requiredField: string;

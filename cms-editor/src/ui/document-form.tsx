@@ -10,6 +10,7 @@ import {
 } from 'cms-contract';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
+import { bodyViewOf } from '../model/body-view.ts';
 import type { DocumentSession } from '../model/document-session.ts';
 import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
 import {
@@ -37,6 +38,7 @@ import {
 import { type FieldPath, getPath, setPath } from '../model/paths.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import type { Strings } from '../strings/strings.ts';
+import { BodyGate } from './body-gate.tsx';
 import type { FieldProps, FieldServices } from './fields/field-props.ts';
 import { initialValue } from './fields/initial-value.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
@@ -181,21 +183,29 @@ export function DocumentForm({
             />
           ))}
         {tree.body !== undefined && !whole && (
-          <FieldView
-            key="body"
-            id={idOfBody()}
-            path={[]}
-            expand={expand}
-            node={tree.body}
-            value={getPath(value, ['body'])}
-            messages={undefined}
+          <BodyGate
+            view={bodyViewOf(tree.bodyHint, getPath(value, ['body']))}
             disabled={disabled}
-            previewOrigin={previewOrigin}
-            services={services}
             strings={strings}
-            onChange={(next) => session.write(['body'], next, open.generation)}
-            readStored={storedAt(['body'])}
-          />
+          >
+            <FieldView
+              key="body"
+              id={idOfBody()}
+              path={[]}
+              expand={expand}
+              node={tree.body}
+              value={getPath(value, ['body'])}
+              messages={undefined}
+              disabled={disabled}
+              previewOrigin={previewOrigin}
+              services={services}
+              strings={strings}
+              onChange={(next) =>
+                session.write(['body'], next, open.generation)
+              }
+              readStored={storedAt(['body'])}
+            />
+          </BodyGate>
         )}
         {others.length > 0 && (
           <fieldset>
