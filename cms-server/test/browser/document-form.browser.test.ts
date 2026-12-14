@@ -1,4 +1,4 @@
-// Browser (WORKPLAN 3.4a, PHASE-3-DESIGN 5.2 to 5.4). Chromium opens the shell at /editor/ on cms.localhost, opens a document of
+// Browser. Chromium opens the shell at /editor/ on cms.localhost, opens a document of
 // the page in the form and edits it: a text field (a scalar widget) and a list. Each edit reaches
 // the preview on preview.localhost, and the draft stays when the frame goes on to another page. The texts are the English
 // ones of cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).

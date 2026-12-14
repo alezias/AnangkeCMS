@@ -1,4 +1,4 @@
-// One build of one commit (WORKPLAN 2.9a, PHASE-2-DESIGN 4.4 and 5.6). It adds a detached worktree at the commit,
+// One build of one commit. It adds a detached worktree at the commit,
 // runs preview-render-server's build.ts on the site folder of that worktree as a child process, writes the log to
 // `.cms/<site>/logs/`, and removes the worktree again. A failed build leaves no bundle folder, and the old bundles
 // are collected. The repo lock is held only while the worktree is added and removed, never during the build, so a
@@ -76,7 +76,7 @@ export interface BuildCommitOptions {
   /** Sends SIGKILL to a process group, by the group id (POSIX). Default: `signalProcessGroup`. */
   readonly signalGroup?: (pgid: number) => void;
   /**
-   * The bundle ids that collection must keep: the one the node serves and the last good one (WORKPLAN 2.9c). Read
+   * The bundle ids that collection must keep: the one the node serves and the last good one. Read
    * after each build. Default: none.
    */
   readonly keptBundles?: () => ReadonlySet<string>;
@@ -101,7 +101,7 @@ interface Outcome {
   readonly firstError: BuildError | null;
 }
 
-/** The function that runs one build, plus `stop`, which kills the build in flight (2.9c-B). */
+/** The function that runs one build, plus `stop`, which kills the build in flight. */
 export type Builder = BuildFn & { stop(): Promise<void> };
 
 /** Makes the function that runs one build. The builds it runs are not concurrent: the build runner queues them. */

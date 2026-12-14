@@ -204,7 +204,7 @@ function anaUpdate(before: string, name: string): string {
   });
 }
 
-// The delete guard on PUT (PHASE-2-DESIGN 4.3): the sample's posts blog-1 and blog-3 name the author Ana.
+// The delete guard on PUT: the sample's posts blog-1 and blog-3 name the author Ana.
 describe('PUT /api/changes: the delete guard', () => {
   const ANA_KEY = 'authors/ana-torres';
   const BLOG_3 = 'src/content/blog/blog-3.md';
@@ -317,7 +317,7 @@ describe('PUT /api/changes', () => {
     );
   });
 
-  it('commits the save as the actor of the request, and the clone identity stays the committer (3.3b)', async () => {
+  it('commits the save as the actor of the request, and the clone identity stays the committer', async () => {
     const root = await makeTestRoot();
     folders.push(root);
     const { repo: saves, state, config } = await saveRepoIn(root);
@@ -347,7 +347,7 @@ describe('PUT /api/changes', () => {
     ).toBe('Ada Lovelace <ada@example.test>|AnangkeCMS <cms@localhost>');
   });
 
-  it('calls onCommit once for a committed save, and not for a refused one (2.12d-3)', async () => {
+  it('calls onCommit once for a committed save, and not for a refused one', async () => {
     const onCommit = vi.fn();
     const { app, siteFolder } = await saveApp(
       previewSays(),
@@ -583,7 +583,7 @@ describe('PUT /api/changes', () => {
     expect((await res.json()).rebuild).toBe(true);
   });
 
-  it('calls onRebuild once after a 200 save that asks for a rebuild (2.9c)', async () => {
+  it('calls onRebuild once after a 200 save that asks for a rebuild', async () => {
     const asked: string[] = [];
     const { app, siteFolder } = await saveApp(
       previewSays(),
@@ -687,7 +687,7 @@ describe('PUT /api/changes', () => {
     expect(res.status).toBe(500);
   });
 
-  it('answers 503 busy when the repo lock stays busy, and writes nothing (2.10d)', async () => {
+  it('answers 503 busy when the repo lock stays busy, and writes nothing', async () => {
     const siteFolder = await workingCopy();
     const busy: Repo = {
       ...repo,
@@ -788,7 +788,7 @@ describe('PUT /api/changes', () => {
   });
 });
 
-describe('PUT /api/changes: the publish gate (2.10l)', () => {
+describe('PUT /api/changes: the publish gate', () => {
   it('answers 409 publish-in-progress and writes nothing while a publish holds the gate, and saves again once it answers', async () => {
     const status = createStatus({
       builder: 'off',

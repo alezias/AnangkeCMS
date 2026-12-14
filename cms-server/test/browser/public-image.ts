@@ -1,4 +1,4 @@
-// A helper of the browser specs (WORKPLAN 3.10f): the public image widget takes no typed path, so a spec sets the image of a
+// A helper of the browser specs: the public image widget takes no typed path, so a spec sets the image of a
 // field by choosing it in the picker. The text is the English one of cms-editor/src/strings/en.ts; the file is not a spec.
 import type { Locator } from 'playwright';
 

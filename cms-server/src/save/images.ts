@@ -1,5 +1,5 @@
-// The rewrite of staged images (WORKPLAN 2.7b step 1, PHASE-2-DESIGN 5.3 and 5.5). Before planning, each `image` field
-// whose value is a staging URL gets the path of its future file, relative to the file that holds the document (D5), and
+// The rewrite of staged images. Before planning, each `image` field
+// whose value is a staging URL gets the path of its future file, relative to the file that holds the document, and
 // the copy from the staging folder is listed in `ctx.copies`. The stage only reads: the copy is made by the write stage,
 // after validation. `ctx.changes` is reassigned to a new list, so the delete guard's view stays what the client sent.
 // Keys and values come from content, so the stage uses Maps, never a plain object lookup.
@@ -23,7 +23,7 @@ const STAGED_IMAGE_MISSING = 'staged-image-missing';
 /** The code of an image whose name in the media folder holds other bytes. */
 const MEDIA_COLLISION = 'media-collision';
 
-/** The length of the image name: `revisionOf`, the first 16 hex characters of the sha256 (WORKPLAN 2.7b). */
+/** The length of the image name: `revisionOf`, the first 16 hex characters of the sha256. */
 const NAME_LENGTH = 16;
 
 type PathSegment = string | number;

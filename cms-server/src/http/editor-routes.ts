@@ -3,7 +3,7 @@ import { isPlainOrigin } from '../config/schema.ts';
 import type { EditorDist } from '../editor/dist.ts';
 
 export interface EditorRouteDeps {
-  /** The built editor, served at / (3.5b) and at /editor/ (3.0b). */
+  /** The built editor, served at / and at /editor/. */
   readonly dist: EditorDist;
   /** The site's name (config.site), shown by the editor. */
   readonly siteName: string;
@@ -11,7 +11,7 @@ export interface EditorRouteDeps {
   readonly previewOrigin: string;
 }
 
-// The built editor at `/` (3.5b) and under `/editor/` (3.0b). The page may frame the preview origin and nothing else, and
+// The built editor at `/` and under `/editor/`. The page may frame the preview origin and nothing else, and
 // nothing may frame it.
 export function editorRoutes(deps: EditorRouteDeps): Hono {
   // The origin is written into the CSP, so a value that is not a plain origin (a wildcard host) is refused before it is.
@@ -28,7 +28,7 @@ export function editorRoutes(deps: EditorRouteDeps): Hono {
         c.res.headers.set(name, value);
       }
     });
-  // The built editor (3.0b): the HTML is never cached, the hashed files for a year. The manifest is not served.
+  // The built editor: the HTML is never cached, the hashed files for a year. The manifest is not served.
   const serveEditor = async (c: Context) =>
     c.body(await deps.dist.html(deps.siteName), 200, {
       'Content-Type': 'text/html; charset=utf-8',

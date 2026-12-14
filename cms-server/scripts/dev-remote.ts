@@ -1,4 +1,4 @@
-// A local stand-in for the site's GitHub remote (WORKPLAN 2.1i, manual run). It seeds a bare repo at
+// A local stand-in for the site's GitHub remote (manual run). It seeds a bare repo at
 // <repo>/.dev/remote.git from sample-site (once: an existing remote is left alone, because the CMS's clone
 // may already hold saves), and writes <repo>/cms.config.ts from cms.config.example.ts with that remote.
 // Both are gitignored. Run `npm run dev:remote -w cms-server`, then

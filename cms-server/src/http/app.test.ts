@@ -40,7 +40,7 @@ describe('createApp', () => {
     expect((await app.request('/editor/main-abc123.js')).status).toBe(200);
   });
 
-  it('registers GET /api/media/public only when a working copy is given (3.10f)', async () => {
+  it('registers GET /api/media/public only when a working copy is given', async () => {
     const bare = createTestApp(fakeAppDeps());
     expect((await bare.request('/api/media/public')).status).toBe(404);
     const given = createTestApp({
@@ -55,7 +55,7 @@ describe('createApp', () => {
     });
   });
 
-  it('registers the site and the diagnostics routes only when they are given (3.3b)', async () => {
+  it('registers the site and the diagnostics routes only when they are given', async () => {
     const bare = createTestApp(fakeAppDeps());
     expect((await bare.request('/api/site')).status).toBe(404);
     expect((await bare.request('/api/diagnostics')).status).toBe(404);
@@ -205,7 +205,7 @@ describe('createApp', () => {
     expect(await response.json()).toEqual({ error: 'not_found' });
   });
 
-  it('records each /api call as activity, and no other request (2.10g)', async () => {
+  it('records each /api call as activity, and no other request', async () => {
     const touch = vi.fn();
     const app = createTestApp({ ...fakeAppDeps(), activity: { touch } });
     await app.request('/');
@@ -214,7 +214,7 @@ describe('createApp', () => {
     expect(touch).toHaveBeenCalledTimes(1);
   });
 
-  it('records no activity for a request the Host check refuses (2.10g)', async () => {
+  it('records no activity for a request the Host check refuses', async () => {
     const touch = vi.fn();
     const app = createTestApp({ ...fakeAppDeps(), activity: { touch } });
     const response = await app.request('/api/nope', {
@@ -239,7 +239,7 @@ describe('createApp', () => {
   );
 });
 
-// The Host check (2.9f): a rebinding page's Host gets 421 on every route, and its save changes no file.
+// The Host check: a rebinding page's Host gets 421 on every route, and its save changes no file.
 const MISDIRECTED = {
   error: 'misdirected',
   message: 'The Host header is not an address of this CMS.',
@@ -290,7 +290,7 @@ describe('createApp: the Host check', () => {
   });
 });
 
-// The Origin check (2.14e): a write from another origin gets 403 before its route runs, so it changes nothing; a read passes.
+// The Origin check: a write from another origin gets 403 before its route runs, so it changes nothing; a read passes.
 const CROSS_ORIGIN = {
   error: 'cross-origin',
   message: 'The Origin header is not the origin of this CMS.',
@@ -408,7 +408,7 @@ describe('PUT /api/changes from a rebinding Host', () => {
     );
   });
 
-  // The Origin check (2.14e): a save from another origin is refused with 403 and changes no file; the CMS's own origin saves.
+  // The Origin check: a save from another origin is refused with 403 and changes no file; the CMS's own origin saves.
   it('refuses the save from another origin with 403 and changes no file', async () => {
     const { app, siteFolder, repoDir } = await saveApp();
     const before = await readFile(join(siteFolder, ANA), 'utf8');

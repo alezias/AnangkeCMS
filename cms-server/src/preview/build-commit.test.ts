@@ -197,7 +197,7 @@ const logPath = (id: string) => path.join(cmsDir, SITE, 'logs', `${id}.log`);
 const worktreeSite = () =>
   path.join(cmsDir, SITE, 'worktrees', 'build-b1', SITE_DIR);
 
-describe('the stop of a builder (2.9c-B)', () => {
+describe('the stop of a builder', () => {
   // Waits until the build has spawned its child, so stop() has a build in flight to kill.
   async function untilSpawned(): Promise<void> {
     while (spawned.length === 0) await sleep(5);

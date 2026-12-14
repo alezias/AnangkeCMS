@@ -1,9 +1,9 @@
-// The publish gate (WORKPLAN 2.10l, 2.10e-STATE-TABLE section 4 invariant 6, PHASE-2-DESIGN 4.2). It is the only place that
+// The publish gate. It is the only place that
 // decides whether a save or a poll tick may run while a publish is in progress, and the only place that handles the saves
 // made since the snapshot `S`, the `cms/work` HEAD that a publish squashed. The publish click closes the gate at once,
 // before it waits for the repo lock. A save or a poll tick checks the gate before it takes the lock and again after it, so
-// one that queued on the lock while the click arrived sees the closed gate. Phase 2 refuses those saves and asserts that
-// `cms/work` is still at `S` around the push. Design 1 (phase 4 or 5) would accept them and re-apply them onto `C`.
+// one that queued on the lock while the click arrived sees the closed gate. The publish refuses those saves and asserts that
+// `cms/work` is still at `S` around the push. A later design could accept them and re-apply them onto `C`.
 import { type ApiError, apiError } from 'cms-contract';
 import type { RepoTx } from '../git/ops.ts';
 import { WORK_REF } from '../git/repo.ts';
@@ -32,7 +32,7 @@ export interface PublishGate {
   saveStop(): ApiError<'publish-in-progress'> | undefined;
   /**
    * Called under the lock by a save that may run: clears a sticky `failed` publish status, so the next save or publish
-   * starts from `idle` (2.10l).
+   * starts from `idle`.
    */
   clearFailed(): void;
   /** Whether a poll tick may sync. Called before the tick takes the lock and again under it. */

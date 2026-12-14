@@ -1,7 +1,7 @@
-// The sample site's content and UI hints (3.5d). Stryker's sandbox ignores sample-site/, so these checks live in the end-to-end
+// The sample site's content and UI hints. Stryker's sandbox ignores sample-site/, so these checks live in the end-to-end
 // suite, which builds the sample and which Stryker does not mutate: each public-image hint names a field of its collection, the
 // blog image is on its schema field, and every services image of the sample is a file under public/. The last one is a check of
-// sample data, not a runtime rule: the save does not check files (3.5d).
+// sample data, not a runtime rule: the save does not check files.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -91,7 +91,7 @@ function isPublicFile(image: string): boolean {
   );
 }
 
-describe('the public-image hints of the sample site (3.5d)', () => {
+describe('the public-image hints of the sample site', () => {
   it('every public-image hint names a field of its collection, so the build applies it', async () => {
     const { warnings } = await buildSample();
     const hinted = Object.entries(sample.uiHints)

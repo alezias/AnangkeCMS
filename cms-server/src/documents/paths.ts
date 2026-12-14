@@ -1,4 +1,4 @@
-// The rules that give a file its document: its format by extension, and the id a glob loader gives it (WORKPLAN 2.5b).
+// The rules that give a file its document: its format by extension, and the id a glob loader gives it.
 // The id follows Astro 7 (`generateIdDefault` in astro/dist/content/loaders/glob.js, and `getContentEntryIdAndSlug`
 // in astro/dist/content/utils.js), so a document created by a save has the key a build gives it. `planWrite` and the
 // changeset both use these functions, so the round trip is checked with one rule.
@@ -28,7 +28,7 @@ export function formatOfPath(path: string): DocumentRecord['format'] {
   return formatOfExtension(posix.extname(path).slice(1)) ?? 'other';
 }
 
-/** The collection a document key belongs to: the part before the first slash (D10). Undefined for a key with no slash. */
+/** The collection a document key belongs to: the part before the first slash. Undefined for a key with no slash. */
 export function collectionOf(key: string): string | undefined {
   const slash = key.indexOf('/');
   return slash === -1 ? undefined : key.slice(0, slash);
@@ -36,7 +36,7 @@ export function collectionOf(key: string): string | undefined {
 
 /**
  * The collection a `data:` document belongs to: `data:` and the folder of its file, since a data document has no entry
- * in schema.json (`data:src/config/menu.json` is listed under `data:src/config`, WORKPLAN 3.11c). A file of the site
+ * in schema.json (`data:src/config/menu.json` is listed under `data:src/config`). A file of the site
  * folder is `data:`. Undefined for any other key.
  */
 export function dataCollectionOf(key: string): string | undefined {
@@ -48,7 +48,7 @@ export function dataCollectionOf(key: string): string | undefined {
 }
 
 /**
- * The key of a collection entry, `collection/id`: the same format preview-render-server writes (D10). The id is not
+ * The key of a collection entry, `collection/id`: the same format preview-render-server writes. The id is not
  * checked and may contain slashes; the collection must not, so that `collectionOf` reads it back.
  */
 export function documentKey(collection: string, id: string): string {

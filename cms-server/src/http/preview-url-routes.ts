@@ -1,4 +1,4 @@
-// GET /api/preview-url?path= (WORKPLAN 2.9e, PHASE-2-DESIGN 5.9): the URL of a site path on the preview origin, with a
+// GET /api/preview-url?path=: the URL of a site path on the preview origin, with a
 // fresh token in its query. The first call of a session warms the node first (preview/preview-url.ts). It needs no
 // bundle. A path that is not a site path answers 400 invalid-path. Hono only here; the logic is in preview/preview-url.ts.
 import {

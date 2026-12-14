@@ -1,4 +1,4 @@
-// Shared checks for the CMS routes (2.7a gaps, 2.9f; design 5.9). Same rules as
+// Shared checks for the CMS routes. Same rules as
 // preview-render-server/src/request-guard.ts, which stays as it is until the stopgap goes.
 import { apiError } from 'cms-contract';
 import { errorResponse } from './errors.ts';
@@ -15,7 +15,7 @@ export function rejectCrossSite(request: Request): Response | null {
 /** 421 Misdirected Request unless the Host header names this CMS: `localhost`, `127.0.0.1` or `[::1]`, or the host of
  *  `cmsOrigin` (origins.cms), each bare or with the CMS port. A DNS-rebinding page reaches the CMS under its own name,
  *  so the browser's `Sec-Fetch-Site` says same-origin and that check passes it. A missing Host is refused too.
- *  Null when the Host is allowed (2.9f). */
+ *  Null when the Host is allowed. */
 export function rejectUnlessHostAllowed(
   request: Request,
   cmsOrigin: string,
@@ -35,7 +35,7 @@ export function rejectUnlessHostAllowed(
 
 /** 403 for a write (any method but GET and HEAD) whose `Origin` header is present and is not `cmsOrigin`
  *  (origins.cms, already normalised by the config), else null. A request with no Origin passes: curl and same-origin
- *  GET navigations send none. A page of another origin sends its own Origin, so its write is refused here (2.14e). */
+ *  GET navigations send none. A page of another origin sends its own Origin, so its write is refused here. */
 export function rejectForeignOrigin(
   request: Request,
   cmsOrigin: string,

@@ -1,8 +1,8 @@
-// The warnings stage of a save (WORKPLAN 2.7c, PHASE-2-DESIGN 5.5): a new or changed string of a created or updated
+// The warnings stage of a save: a new or changed string of a created or updated
 // document that looks like an image path under `<siteFolder>/public/`, and whose file is not there, adds a
 // `public-image-missing` warning. A warning never blocks a save, so the stage always passes. Only the strings that
 // differ from the stored value are checked. A Markdown document is checked by its `data`, never its body. The image()
-// fields are skipped (2.7b copies their staged images). A `data:` document has no schema, so all its strings are
+// fields are skipped because the stage copies their staged images. A `data:` document has no schema, so all its strings are
 // checked. Keys and values come from content, so the stage uses Maps and Sets for them, never a plain object lookup.
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -12,17 +12,17 @@ import type { SaveChange } from './body.ts';
 import type { SaveContext, SaveStage } from './context.ts';
 import { dataOf, isMarkdownDocument } from './markdown.ts';
 
-/** The code of the warning of a missing image (WORKPLAN 2.7c). */
+/** The code of the warning of a missing image. */
 const PUBLIC_IMAGE_MISSING = 'public-image-missing';
 
-/** An image extension at the end of a path, in any case. The dot is required (WORKPLAN 2.7c, rule 3). */
+/** An image extension at the end of a path, in any case. The dot is required. */
 const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|avif|svg|ico)$/i;
 
 /** One step of a field path: an object key or an array index, as walkMarkers gives it. */
 type PathSegment = string | number;
 
 /**
- * The warnings stage (WORKPLAN 2.7c). Appends one warning for each missing `public/` image among the new or changed
+ * The warnings stage. Appends one warning for each missing `public/` image among the new or changed
  * strings of the created and updated documents, and passes, so that no warning blocks the save.
  */
 export const collectWarnings: SaveStage = async (ctx) => {
@@ -45,8 +45,8 @@ export const collectWarnings: SaveStage = async (ctx) => {
  * broken schema never fails the save.
  *
  * A string counts as unchanged only when the stored value has the same text at the same path. So an array item that
- * moves, or a new item inserted before it, counts as new and can warn again on the same save. WORKPLAN 2.7c, rule 2,
- * accepts that. The image() marks are read from each side: a path that is an image() in the stored value and a plain
+ * moves, or a new item inserted before it, counts as new and can warn again on the same save. That is accepted.
+ * The image() marks are read from each side: a path that is an image() in the stored value and a plain
  * string in the new one is checked.
  */
 async function missingImagesOf(
@@ -159,7 +159,7 @@ function stringsByPath(
 }
 
 /**
- * Whether a string looks like the path of an image (WORKPLAN 2.7c, rule 3): one leading `/` (not `//`), no `\`, and an
+ * Whether a string looks like the path of an image: one leading `/` (not `//`), no `\`, and an
  * image extension once `?query` and `#hash` are cut off.
  */
 function looksLikeImagePath(text: string): boolean {

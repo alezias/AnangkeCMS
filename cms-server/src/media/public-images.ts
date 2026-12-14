@@ -1,4 +1,4 @@
-// The listing of the image files under the site's `public/` folder (WORKPLAN 3.10f, GET /api/media/public). A live walk of
+// The listing of the image files under the site's `public/` folder (GET /api/media/public). A live walk of
 // the working copy, never a bundle field, so a pull is seen at once. The walk never follows a symlink or a junction: not
 // in the tree, not as `public/` itself, and not as a component of the requested sub-folder, each of which is checked with
 // `lstat`. A sub-folder with a `..` segment or a backslash is refused as it is written, not normalized. The output is

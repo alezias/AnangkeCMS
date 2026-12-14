@@ -663,7 +663,7 @@ describe('collectWarnings', () => {
     expect(ctx.warnings).toEqual([]);
   });
 
-  it('warns for the new image and for each stored one that shifted, as 2.7c accepts', async () => {
+  it('warns for the new image and for each stored one that shifted, as the rule accepts', async () => {
     const folder = await siteWith({});
     const ctx = ctxOf(
       folder,
@@ -694,7 +694,7 @@ describe('collectWarnings', () => {
     ]);
   });
 
-  it('warns for stored images that moved within their array, as 2.7c accepts', async () => {
+  it('warns for stored images that moved within their array, as the rule accepts', async () => {
     const folder = await siteWith({});
     const ctx = ctxOf(
       folder,

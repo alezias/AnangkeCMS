@@ -1,4 +1,4 @@
-// The log of cms-server (WORKPLAN 2.3b). One JSON line per event: stdout for info, stderr for warn and error.
+// The log of cms-server. One JSON line per event: stdout for info, stderr for warn and error.
 // Every string field goes through the credential redaction of git/exec.ts, so a remote URL with a password
 // cannot reach a line. Code that logs takes a `Logger` as a parameter, with `logger` as the real default.
 import { redact } from './git/exec.ts';

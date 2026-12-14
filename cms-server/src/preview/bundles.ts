@@ -1,7 +1,7 @@
-// Garbage collection of the bundle folders (WORKPLAN 2.9a, PHASE-2-DESIGN 4.4). A build writes
+// Garbage collection of the bundle folders. A build writes
 // `<bundles>/<bundleId>/`, and its region wrappers go to the sibling `<bundles>/<bundleId>-regions/`
 // (site-config.ts). The collection keeps the two newest complete bundles and the ids the caller keeps (the
-// served and the last good bundle, WORKPLAN 2.9c), and removes the rest: older bundles, the folders of builds
+// served and the last good bundle), and removes the rest: older bundles, the folders of builds
 // that did not finish, and their region folders. The newest complete bundle is the last good build, so it is one
 // of the two. It runs inside the build runner, where no other build writes a folder. The start-up sweep
 // (sweep.ts) uses removeIncompleteBundles.

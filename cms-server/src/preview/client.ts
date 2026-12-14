@@ -1,4 +1,4 @@
-// cms-server's client of the preview node (WORKPLAN 2.9d, PHASE-2-DESIGN 5.3): the check of a save's values
+// cms-server's client of the preview node: the check of a save's values
 // (POST /__preview/validate) and the warm-up (POST /__preview/warm), over 127.0.0.1 with the internal bearer.
 // The node state and the status snapshot are injected readers, and fetch is injected too; the defaults are the real ones.
 import { z } from 'zod';
@@ -6,7 +6,7 @@ import type { PreviewClient } from '../save/context.ts';
 import type { StatusSource } from './status.ts';
 import type { Supervisor } from './supervisor.ts';
 
-/** The most a validate may take. Below the 30 s repo lock, so a hung node cannot hold the lock for long (2.5c item 3). */
+/** The most a validate may take. Below the 30 s repo lock, so a hung node cannot hold the lock for long. */
 const VALIDATE_TIMEOUT_MS = 10_000;
 /** The most a warm-up may take. */
 const WARM_TIMEOUT_MS = 10_000;
@@ -29,7 +29,7 @@ export class PreviewUnavailableError extends Error {
   }
 }
 
-/** The client of the node: `validate` for a save, and `warm` for the warm-up that 2.9e calls. */
+/** The client of the node: `validate` for a save, and `warm` for the warm-up that calls. */
 interface PreviewNodeClient extends PreviewClient {
   /** Resolves when the node answers 204. */
   warm(): Promise<void>;
@@ -37,7 +37,7 @@ interface PreviewNodeClient extends PreviewClient {
 
 /** The options of the client. Every outside call is a field, and the real one is the default. */
 interface PreviewClientOptions {
-  /** The node's port on 127.0.0.1. The URL never uses `localhost` (design 5.6). */
+  /** The node's port on 127.0.0.1. The URL never uses `localhost`. */
   readonly port: number;
   /** The internal bearer: the node's previewInternalSecret. */
   readonly secret: string;

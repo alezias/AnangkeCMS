@@ -1,4 +1,4 @@
-// Browser (WORKPLAN 3.3a, PHASE-3-DESIGN 4 and 9.4). Chromium opens the new shell at /editor/ on cms.localhost; the shell's
+// Browser. Chromium opens the new shell at /editor/ on cms.localhost; the shell's
 // frame is the preview on preview.localhost. The shell reads the status, loads the frame once the node is ready, and lists the
 // documents each page of the frame reads. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not
 // import cms-editor (a cms-server test never does).

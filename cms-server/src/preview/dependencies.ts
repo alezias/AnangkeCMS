@@ -1,7 +1,7 @@
-// The start-up check of the site's packages (WORKPLAN 2.9c, PHASE-2-DESIGN section 3). A clone's build resolves astro
+// The start-up check of the site's packages. A clone's build resolves astro
 // from the clone's site folder, upward through the node_modules folders. The workspace has the packages, so a clone
 // inside the workspace builds. A clone outside it finds none, and the build would fail later and less clearly. So
-// the check fails at start-up, and its message names the folder and the rule. The run calls it (2.9c-B).
+// the check fails at start-up, and its message names the folder and the rule. The run calls it.
 import { createRequire } from 'node:module';
 import path from 'node:path';
 

@@ -18,7 +18,7 @@ const identity = (): BundleJson => ({
   builtAt: '2026-11-01T10:00:00.000Z',
 });
 
-/** The collection schemas of the fixture bundle (the sample's schema.json), read through the 2.4a reader. */
+/** The collection schemas of the fixture bundle (the sample's schema.json), read through the reader. */
 async function sampleSchemaOf(): Promise<CollectionSchemaOf> {
   const bundle = await readBundle(FIXTURE_BUNDLE, identity());
   return (name) => bundle.collections.get(name)?.schema;
@@ -155,7 +155,7 @@ describe('the reference index on synthetic schemas', () => {
     ]);
   });
 
-  it('reads a reference whose id contains slashes (D10)', () => {
+  it('reads a reference whose id contains slashes', () => {
     const schema = {
       type: 'object',
       properties: {

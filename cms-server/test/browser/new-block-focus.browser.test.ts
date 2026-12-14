@@ -1,4 +1,4 @@
-// Browser (WORKPLAN 3.4f). Chromium opens the shell at /editor/ on cms.localhost and adds a cta block to landing/product. The new
+// Browser. Chromium opens the shell at /editor/ on cms.localhost and adds a cta block to landing/product. The new
 // block's first empty required field (its title) takes the focus, so that the editor's user can type at once. The texts are the
 // English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).
 import {

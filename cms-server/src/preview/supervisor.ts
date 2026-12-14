@@ -1,8 +1,8 @@
-// Keeps the preview node running for cms-server (WORKPLAN 2.9b, PHASE-2-DESIGN 5.6).
+// Keeps the preview node running for cms-server.
 // It starts start.ts as a child process on one port, counts the node as ready only
 // when GET /__preview/config answers the bundleId it started, restarts a crashed node
 // with backoff, and swaps to another bundle on the same port. Spawn, fetch and the
-// clock are injected; the defaults are the real ones. No HTTP routes here: 2.9c wires
+// clock are injected; the defaults are the real ones. No HTTP routes here: run.ts wires
 // /api/status to status().
 import { spawn } from 'node:child_process';
 import net from 'node:net';
@@ -10,7 +10,7 @@ import path from 'node:path';
 import { previewConfigSchema } from 'preview-contract';
 import type { Secrets } from '../config/secrets.ts';
 import { type Logger, logger } from '../log.ts';
-// The shared allowlist of child environments (WORKPLAN 2.9c): the node's set is the one without the build's extras.
+// The shared allowlist of child environments: the node's set is the one without the build's extras.
 import { childEnvironment as inheritedEnvironment } from './child-env.ts';
 
 /** A built bundle folder the node can serve: `.cms/<site>/bundles/<bundleId>/`. */
@@ -167,7 +167,7 @@ export function childEnvironment(
 
 export function createSupervisor(options: SupervisorOptions): Supervisor {
   const { port, site, editorOrigin, secrets, siteConfig } = options;
-  // One leaked value would open both the cookie and the internal bearer (2.8e).
+  // One leaked value would open both the cookie and the internal bearer.
   if (secrets.previewTokenSecret === secrets.previewInternalSecret) {
     throw new Error(
       'The preview token secret and the internal secret must differ',
@@ -518,7 +518,7 @@ function createStderrForwarder(
 
 /** The real child process. Its stdout is drained, its stderr kept at the end and handed to `onStderr` as
  *  it arrives. Its stdin is a pipe that stays open while this process lives: the child exits when it
- *  closes (stdin-exit.ts, WORKPLAN 2.1i). */
+ *  closes (stdin-exit.ts). */
 function defaultSpawn(
   command: string,
   args: readonly string[],

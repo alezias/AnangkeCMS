@@ -337,7 +337,7 @@ describe('writeChanges', () => {
   });
 });
 
-// A staged image (2.7d seam): its absolute staging path, and the site-relative target it is copied to.
+// A staged image: its absolute staging path, and the site-relative target it is copied to.
 const STAGED = '/staging/ana.png';
 const PHOTO = 'public/images/ana.png';
 

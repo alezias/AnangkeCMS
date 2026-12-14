@@ -1,5 +1,5 @@
-// Which bundle is current (WORKPLAN 2.4a). A source names the bundle's folder and its bundle.json; the
-// store reads the other files. 2.9c replaces the directory source with the real one.
+// Which bundle is current. A source names the bundle's folder and its bundle.json; the
+// store reads the other files. The real source replaces the directory source.
 import path from 'node:path';
 import { type BundleJson, bundleJsonSchema } from 'preview-contract';
 import { readOptionalFile } from './read.ts';
@@ -38,7 +38,7 @@ export function bundleManifestDir(
 }
 
 /**
- * The real source (2.9c): the bundle the state names, `servedId` (the state's current bundle id, or null when there is
+ * The real source: the bundle the state names, `servedId` (the state's current bundle id, or null when there is
  * none). Read on every call, so a swap is seen at once. A bundle folder without bundle.json has no bundle.
  */
 export function stateBundleSource(

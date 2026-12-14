@@ -1,4 +1,4 @@
-// End-to-end (WORKPLAN 2.12b): the whole save and publish path with siteDir set, a monorepo whose site sits in a
+// End-to-end: the whole save and publish path with siteDir set, a monorepo whose site sits in a
 // subfolder. seedRemote copies sample-site into `site/` of the first commit (no second copy is committed), the CMS saves
 // and publishes there, and the publish's commit holds only the saved file, under `site/`. Runs with --bundle: nothing is built.
 import fs from 'node:fs';
@@ -33,7 +33,7 @@ function freePort(): Promise<number> {
   });
 }
 
-describe('save and publish with siteDir set (monorepo, 2.12b)', () => {
+describe('save and publish with siteDir set (monorepo)', () => {
   it('saves a document under site/ and publishes one commit on the remote that holds only that file', async () => {
     const root = await makeTestRoot();
     const configPath = path.join(root, 'cms.config.ts');

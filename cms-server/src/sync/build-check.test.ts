@@ -110,8 +110,8 @@ function everyTrigger(): Partial<BuildCheckInput> {
   };
 }
 
-// U1 (2.10f): while the upstream code does not build, the check is skipped under `auto` and `always`, whatever the changeset holds.
-describe('decideBuild, while the upstream code does not build (2.10f)', () => {
+// When the upstream code does not build, the check is skipped under `auto` and `always`, whatever the changeset holds.
+describe('decideBuild, while the upstream code does not build', () => {
   it.each(['auto', 'always'] as const)(
     'skips the check under %s, and says so, for a changeset with every trigger',
     (mode) => {

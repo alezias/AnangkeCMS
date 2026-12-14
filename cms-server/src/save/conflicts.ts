@@ -1,4 +1,4 @@
-// The revision check of a save (WORKPLAN 2.5c items 2 and 3, PHASE-2-DESIGN 5.3): the documents the save can see, and
+// The revision check of a save: the documents the save can see, and
 // the check of each change's base revision against the working copy. A change of a document that is not there yet
 // (`baseRevision` null) is a create, and planning decides it.
 import { apiError, type ConflictingDocument } from 'cms-contract';

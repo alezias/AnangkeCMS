@@ -1,4 +1,4 @@
-// The build queue of cms-server (WORKPLAN 2.9a, PHASE-2-DESIGN 4.4). One build runs at a time. A trigger
+// The build queue of cms-server. One build runs at a time. A trigger
 // during a build queues one more build, and each trigger during that queued build merges into it. The queued
 // build takes the newest commit asked for. Every caller gets the result of the build that covers its request.
 import { randomUUID } from 'node:crypto';
@@ -32,7 +32,7 @@ export interface BuildRunner {
   /** Asks for a build of `commit`. Resolves with the result of the build that runs it. */
   request(commit: string): Promise<BuildResult>;
   /**
-   * Builds `commit` as a candidate (2.10m): it takes the build slot after the builds already queued, and runs
+   * Builds `commit` as a candidate: it takes the build slot after the builds already queued, and runs
    * `buildCandidate`. A request made after it queues behind it and is not merged into it.
    */
   candidate(commit: string): Promise<BuildResult>;

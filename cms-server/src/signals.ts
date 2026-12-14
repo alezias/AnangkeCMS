@@ -1,4 +1,4 @@
-// Stops cms-server on SIGINT and SIGTERM (WORKPLAN 2.1i). The first signal starts the stop; later signals
+// Stops cms-server on SIGINT and SIGTERM. The first signal starts the stop; later signals
 // are ignored. The process exits with 0 when the stop finishes, or with 1 after it reports a failure.
 // The signal source is injected, so that a test can fire the signals itself.
 

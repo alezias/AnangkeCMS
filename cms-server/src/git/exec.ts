@@ -1,4 +1,4 @@
-// The git command line (PHASE-2-DESIGN 4.2). `runGit` runs `git` with `execFile` and fixed argument
+// The git command line. `runGit` runs `git` with `execFile` and fixed argument
 // arrays, never a shell. The `exec` function is injected so that tests can fake it; the real one is
 // the default. Refs, branch names, paths and remote URLs from outside are checked by the `assert*`
 // validators before anything is spawned.

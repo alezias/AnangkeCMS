@@ -1,4 +1,4 @@
-// The cms.config.ts schema (PHASE-2-DESIGN 5.10). Strict everywhere: an unknown
+// The cms.config.ts schema. Strict everywhere: an unknown
 // key is an error, so a typo such as `brnach` fails at start instead of being ignored.
 import { z } from 'zod';
 
@@ -64,7 +64,7 @@ const origin = z.string().transform((value, ctx) => {
   return normalised;
 });
 
-// Formats a collection can create (design 5.4: JSON, YAML, Markdown, MDX). Hand-kept:
+// Formats a collection can create (JSON, YAML, Markdown, MDX). Hand-kept:
 // it is the create-able part of the format union in preview-contract/src/manifest.ts,
 // without the read-only `toml` and `other`.
 const newEntryFormat = z.enum(['json', 'md', 'mdx', 'yaml']);
@@ -74,7 +74,7 @@ const CollectionEntry = z.strictObject({
 
 // Collection names come from the user. `z.record` writes each key with `obj[key] = value`,
 // which drops a `__proto__` name, so the entries are checked one by one and the map is
-// built with `Object.fromEntries` (IMPLEMENTATION-RECOMMENDATIONS 1).
+// built with `Object.fromEntries`.
 const collections = z
   .custom<Record<string, unknown>>(
     (value) =>
@@ -127,7 +127,7 @@ const CmsConfigSchema = z
         ).default('src/assets/uploads'),
       })
       .prefault({}),
-    // At most 299: the poll loop (sync/poll.ts) syncs only while a session, five minutes long, is open (2.10g).
+    // At most 299: the poll loop (sync/poll.ts) syncs only while a session, five minutes long, is open.
     syncIntervalSeconds: z
       .number()
       .int()
@@ -162,7 +162,7 @@ export function parseConfig(raw: unknown): CmsConfig {
 }
 
 /** True when origins.cms and origins.preview name the same host, whatever their ports. Cookies ignore the port
- *  (PHASE-2-DESIGN 5.7), so such a pair shares its cookies. Start-up logs a warning for it; it is not an error. */
+ *  so such a pair shares its cookies. Start-up logs a warning for it; it is not an error. */
 export function originsShareHost(origins: CmsConfig['origins']): boolean {
   return new URL(origins.cms).hostname === new URL(origins.preview).hostname;
 }

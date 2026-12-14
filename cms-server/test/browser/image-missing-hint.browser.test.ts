@@ -1,4 +1,4 @@
-// Browser (WORKPLAN 3.5i). Chromium opens the editor at /editor/ on cms.localhost. A post's image is a public-image
+// Browser. Chromium opens the editor at /editor/ on cms.localhost. A post's image is a public-image
 // string, chosen in the picker: a file that fails to load makes its thumbnail fail, and the editor shows "file not found"
 // under the field; a valid file shows no hint and loads. An author's avatar is an image field: its thumbnail fails too, and Save still sends the
 // change. The text is the English one of cms-editor/src/strings/en.ts; this test does not import cms-editor.

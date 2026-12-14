@@ -1,4 +1,4 @@
-// The real build of cms-server (WORKPLAN 2.9a): a worktree of a seeded remote, preview-render-server's build.ts,
+// The real build of cms-server: a worktree of a seeded remote, preview-render-server's build.ts,
 // and the bundle. Each case runs a real sample-site build, so this file runs alone ([build]).
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';

@@ -1,5 +1,5 @@
-// The one allowlist of the environment that cms-server gives its child processes (WORKPLAN 2.9a and 2.9c,
-// PHASE-2-DESIGN 4.4 and 5.6). The supervisor starts the preview node with it and the build runner starts each
+// The one allowlist of the environment that cms-server gives its child processes.
+// The supervisor starts the preview node with it and the build runner starts each
 // build with it. Nothing else of cms-server reaches a child: no tokens, no SSH_AUTH_SOCK, no GIT_* settings.
 
 /** Which child the environment is for. A build adds `NODE_OPTIONS` and the astro telemetry switch; the node gets neither. */

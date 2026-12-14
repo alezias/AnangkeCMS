@@ -14,7 +14,7 @@ const identity = (): BundleJson => ({
   builtAt: '2026-11-01T10:00:00.000Z',
 });
 
-/** The JSON Schema of one collection of the fixture bundle, read through the 2.4a reader. */
+/** The JSON Schema of one collection of the fixture bundle, read through the reader. */
 async function collectionSchema(name: string): Promise<SchemaNode> {
   const bundle = await readBundle(FIXTURE_BUNDLE, identity());
   const schema = bundle.collections.get(name)?.schema;

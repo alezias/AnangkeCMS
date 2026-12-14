@@ -1,4 +1,4 @@
-// Browser (WORKPLAN 3.4c, PHASE-3-DESIGN 5.2). Chromium opens the shell at /editor/ on cms.localhost and adds a block of each
+// Browser. Chromium opens the shell at /editor/ on cms.localhost and adds a block of each
 // sample type to landing/product through the "Add <type> block" buttons. Each new block gets its fields filled, and the preview
 // on preview.localhost shows the edits. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not
 // import cms-editor (a cms-server test never does).
@@ -53,8 +53,8 @@ const EDITS: Readonly<
   testimonials: [['title', 'Edited testimonials']],
 };
 
-/** The image of workflow and cta. It is left empty at first: the preview shows the placeholder for it (3.4f, the status bar says
- *  so), and the image is set once the editor has been checked to go on without it. */
+/** The image of workflow and cta. It is left empty at first: the preview shows the placeholder for it (the status bar
+ *  says so), and the image is set once the editor has been checked to go on without it. */
 const IMAGES: Readonly<Record<string, string>> = {
   workflow: '/images/banner.png',
   cta: '/images/cta.png',

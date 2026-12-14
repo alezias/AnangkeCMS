@@ -8,7 +8,7 @@ import { Readable } from 'node:stream';
 import { apiError } from 'cms-contract';
 import { type AppDeps, createApp } from './http/app.ts';
 
-// Phase 2 has no auth (PHASE-2-DESIGN 5.1), so the server listens on loopback only.
+// The server has no auth, so it listens on loopback only.
 // There is deliberately no host setting.
 const HOST = '127.0.0.1';
 
@@ -20,7 +20,7 @@ export function startServer(deps: AppDeps, port: number): Promise<Server> {
   const app: FetchApp = createApp(deps);
   // RFC 9112 section 3.2 says a server answers 400 to an HTTP/1.1 request with no Host, and Node does so before the app
   // sees it. requireHostHeader is off on purpose: the app's Host check answers such a request 421, as it does any other
-  // Host the spec refuses (2.9f). This departs from RFC 9112 for this case.
+  // Host the spec refuses. This departs from RFC 9112 for this case.
   const server = createServer({ requireHostHeader: false }, (req, res) => {
     void handle(app, req, res);
   });
@@ -53,7 +53,7 @@ async function handle(
 // Builds a web Request from a Node request. The URL base is the fixed loopback
 // address, never the Host header, so a client cannot change the origin the app sees.
 // The body is streamed, not buffered: a route reads it through readBody (http/body.ts),
-// which enforces its cap while the bytes arrive (2.7a gaps).
+// which enforces its cap while the bytes arrive.
 function toRequest(req: IncomingMessage): Request {
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) {

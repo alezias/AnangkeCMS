@@ -1,6 +1,6 @@
-// The browser rig (WORKPLAN 2.12b, 3.3a): the CMS on cms.localhost and its gated preview node on preview.localhost, started
+// The browser rig: the CMS on cms.localhost and its gated preview node on preview.localhost, started
 // from the built sample-site bundle (no build). Shared by the browser specs. Two host names, so the preview cookie is the
-// preview's own (PHASE-2-DESIGN 5.7).
+// preview's own.
 import net from 'node:net';
 import path from 'node:path';
 import { vi } from 'vitest';

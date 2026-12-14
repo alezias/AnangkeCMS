@@ -1,4 +1,4 @@
-// The parsed bundle, cached by bundleId (WORKPLAN 2.4a). A new bundle replaces the cached one only after
+// The parsed bundle, cached by bundleId. A new bundle replaces the cached one only after
 // all five of its files parse, so a half-read bundle is never served.
 import { type Bundle, readBundle } from './read.ts';
 import type { BundleSource } from './source.ts';

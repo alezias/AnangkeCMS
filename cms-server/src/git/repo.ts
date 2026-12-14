@@ -1,4 +1,4 @@
-// The CMS's own clone of the site's repository (PHASE-2-DESIGN 4.2, WORKPLAN 2.3b). `ensureRepo` runs on every
+// The CMS's own clone of the site's repository. `ensureRepo` runs on every
 // start, before the server listens. It clones the repo when it is missing, checks `origin` against the config,
 // sets the commit identity, fetches, and creates `cms/work` when it is missing. Then it discards whatever an
 // unfinished save left in the working copy. It never resets `cms/work` to the remote, because that branch
@@ -21,9 +21,9 @@ import {
 export const WORK = 'cms/work';
 /** The full ref of `WORK`. */
 export const WORK_REF = `refs/heads/${WORK}`;
-/** The re-applied `cms/work`, made before the move (2.10b). It exists only while a re-apply is unfinished. */
+/** The re-applied `cms/work`, made before the move. It exists only while a re-apply is unfinished. */
 export const WORK_NEXT = 'refs/heads/cms/work-next';
-/** The old tip of `cms/work`, kept until the move is done (2.10b). It exists only while a re-apply is unfinished. */
+/** The old tip of `cms/work`, kept until the move is done. It exists only while a re-apply is unfinished. */
 const WORK_PREV = 'refs/heads/cms/work-prev';
 // A clone of a large site can take minutes. The other git calls keep the 60 s default of `runGit`.
 const CLONE_TIMEOUT_MS = 5 * 60_000;
@@ -70,7 +70,7 @@ export interface RepoState {
   recovered: boolean;
 }
 
-/** A git identity: the name and the email of `git.author`. The actor of a request is one (3.3b, the actor seam). */
+/** A git identity: the name and the email of `git.author`. The actor of a request is one (the actor seam). */
 export interface Identity {
   readonly name: string;
   readonly email: string;
@@ -80,7 +80,7 @@ export interface Identity {
 type Git = (args: readonly string[]) => Promise<string>;
 
 /**
- * The variables that name the clone at `repoDir` (2.1j). Every call in the clone passes them, so git reads this clone
+ * The variables that name the clone at `repoDir`. Every call in the clone passes them, so git reads this clone
  * whatever `cwd` says. The clone itself and the own-repo check do not, because they must find their repo from the folder.
  */
 export function cloneEnv(repoDir: string): {
@@ -124,7 +124,7 @@ async function syncRepo(
   await mkdir(hooksDir, { recursive: true });
   const git: Git = (args) =>
     runGit(args, { cwd: repoDir, exec, env: cloneEnv(repoDir) });
-  // Unscoped, for the own-repo check only: `--show-toplevel` must find the repo from the folder (2.1j).
+  // Unscoped, for the own-repo check only: `--show-toplevel` must find the repo from the folder.
   const discover: Git = (args) => runGit(args, { cwd: repoDir, exec });
 
   // An existing folder must be its own repo before any git call runs in it. A fresh clone is one already.
@@ -158,14 +158,14 @@ async function syncRepo(
       '--no-renames',
     ]),
   );
-  // An unfinished re-apply (2.10b) is finished before cms/work is looked at. It moves refs only; the checkout below
+  // An unfinished re-apply is finished before cms/work is looked at. It moves refs only; the checkout below
   // makes the working copy match.
   await finishReapply(git, log);
   if (!(await refExists(git, WORK_REF)))
     await git(['branch', WORK, `origin/${branch}`]);
   await git(['checkout', '--force', WORK]);
   await git(['clean', '-fd']);
-  // A crash can leave a worktree whose folder is gone, and its record stays in the repo. Prune it here (2.3c).
+  // A crash can leave a worktree whose folder is gone, and its record stays in the repo. Prune it here.
   await git(['worktree', 'prune']);
   if (dirty.length > 0)
     log.warn('Discarded the uncommitted changes of an unfinished save', {
@@ -271,7 +271,7 @@ async function setConfig(
 }
 
 // Checked before any git call. A missing `<email>` part is a config error, so it is reported as `failed`.
-// Exported for run.ts, which makes the actor from `git.author` (3.3b).
+// Exported for run.ts, which makes the actor from `git.author`.
 export function identityOf(author: string): Identity {
   const [, name, email] = AUTHOR.exec(author.trim()) ?? [];
   if (name === undefined || email === undefined)
@@ -290,7 +290,7 @@ async function refExists(git: Git, ref: string): Promise<boolean> {
 }
 
 /**
- * Moves `cms/work` to `next` (a full ref), the way a re-apply does it (2.10b): keeps the old tip `oldTip` on
+ * Moves `cms/work` to `next` (a full ref), the way a re-apply does it: keeps the old tip `oldTip` on
  * `WORK_PREV`, resets the branch and the working copy to `next`, then deletes both leftover refs. The caller has
  * `cms/work` checked out. Each step can be repeated, so a crash in between is finished by `finishReapply`.
  */
@@ -306,7 +306,7 @@ export async function moveWork(
 }
 
 /**
- * Finishes a re-apply that a crash left unfinished (2.10b). It needs no network and never discards a save: when
+ * Finishes a re-apply that a crash left unfinished. It needs no network and never discards a save: when
  * `WORK_NEXT` exists and `cms/work` is its old tip (`WORK_PREV`) or `WORK_NEXT` itself, `cms/work` moves to it. When
  * `cms/work` is neither, it is kept and the log says so; the re-applied commit stays in the object store. Only
  * `WORK_PREV` left means the move finished, so it is deleted. The move here is ref-only: the checkout that follows in

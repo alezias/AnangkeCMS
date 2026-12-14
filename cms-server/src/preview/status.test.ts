@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createStatus, type StatusOptions } from './status.ts';
 import type { Supervisor } from './supervisor.ts';
 
-/** An upstream build failure: the origin commit that does not build, and its first error (2.10f). */
+/** An upstream build failure: the origin commit that does not build, and its first error. */
 const UPSTREAM = { sha: 'a'.repeat(40), firstError: 'src/a.astro: boom' };
 
 /** A node that is ready on `b-1`, with no error. */
@@ -77,7 +77,7 @@ describe('the status snapshot', () => {
     expect((await status.snapshot()).changesetSize).toBeNull();
   });
 
-  it('reads the node on each snapshot, and the changeset only after an event (2.12d-3)', async () => {
+  it('reads the node on each snapshot, and the changeset only after an event', async () => {
     let node: ReturnType<Supervisor['status']> = READY;
     let paths: { path: string }[] = [];
     const status = createStatus(
@@ -98,7 +98,7 @@ describe('the status snapshot', () => {
   });
 });
 
-describe('the changeset size, counted once until an event (2.12d-3)', () => {
+describe('the changeset size, counted once until an event', () => {
   it('repeated reads with no event in between run changedPaths once', async () => {
     const changedPaths = vi.fn(() =>
       Promise.resolve([{ path: 'a.md' }, { path: 'b.md' }]),
@@ -272,7 +272,7 @@ describe('the setters', () => {
     expect(status.getRenamed()).toStrictEqual(renamed);
   });
 
-  it('the upstream build failure is the commit and its first error, and getUpstreamBuildFailed answers it (2.10f)', async () => {
+  it('the upstream build failure is the commit and its first error, and getUpstreamBuildFailed answers it', async () => {
     const status = createStatus(optionsOf());
     expect(status.getUpstreamBuildFailed()).toBe(null);
     status.setUpstreamBuildFailed(UPSTREAM);

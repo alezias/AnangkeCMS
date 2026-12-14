@@ -1,4 +1,4 @@
-// Changes one entry of a `file()` collection (PHASE-2-DESIGN 5.2). Astro's file loader reads two shapes
+// Changes one entry of a `file()` collection. Astro's file loader reads two shapes
 // (`astro/dist/content/loaders/file.js`): an array of objects, each with an `id` (or `slug`), or an object
 // keyed by id. This layer parses the whole file, changes the one entry and hands the whole value to the
 // file's own codec, which keeps the text of every other entry. It edits no text itself.

@@ -1,5 +1,5 @@
-// The one place where a repo lock that stayed busy becomes an answer (WORKPLAN 2.10d item 5). The save route and publish
-// both call it; a sync that gives up on the lock skips its tick instead (`syncNow`, 2.10c item 5).
+// The one place where a repo lock that stayed busy becomes an answer. The save route and publish
+// both call it; a sync that gives up on the lock skips its tick instead (`syncNow`).
 import { type ApiError, apiError } from 'cms-contract';
 import { LockTimeoutError } from '../git/mutex.ts';
 

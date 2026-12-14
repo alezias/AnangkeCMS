@@ -1,4 +1,4 @@
-// Redacts an error text for a problem report (3.8b review, PR 142). Both the known secrets and the sensitive parts of every URL
+// Redacts an error text for a problem report. Both the known secrets and the sensitive parts of every URL
 // in the text (its user info, its query and its fragment) are found in the ORIGINAL text, and the union of their spans is
 // removed in one pass. So one redaction cannot change what the other sees: a secret that is a URL's scheme does not hide the
 // URL's query, and a secret that is itself a URL with a query is removed whole. Scrubbing and path relativizing happen after

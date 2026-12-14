@@ -1,6 +1,6 @@
-// The start-up sweep of `.cms/<site>/` (WORKPLAN 2.9a and 2.9c, PHASE-2-DESIGN 4.4). A crash can leave three kinds of
+// The start-up sweep of `.cms/<site>/`. A crash can leave three kinds of
 // leftovers: a build worktree `worktrees/build-<bundleId>`, a bundle folder with no bundle.json, and a temporary index
-// file in `tmp/` (2.10b). Nothing else runs at start-up, so all of them are removed before the node starts. The sweep
+// file in `tmp/`. Nothing else runs at start-up, so all of them are removed before the node starts. The sweep
 // never stops the start: what it cannot remove is logged and left out of the result.
 import { readdir, rm } from 'node:fs/promises';
 import path from 'node:path';

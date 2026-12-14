@@ -1,6 +1,6 @@
-// The validation stage of a save (WORKPLAN 2.5c items 3 and 4, PHASE-2-DESIGN 5.3): the new values go to the preview
-// node, with cms-server's own media map (D12), before anything is written. A refinement that threw does not block
-// the save (5.1 item 9); its key is kept for the build check.
+// The validation stage of a save: the new values go to the preview
+// node, with cms-server's own media map, before anything is written. A refinement that threw does not block
+// the save; its key is kept for the build check.
 import { posix } from 'node:path';
 import { apiError } from 'cms-contract';
 import type { FieldError, MediaInfo } from 'preview-protocol';
@@ -34,7 +34,7 @@ export async function validateChanges(
 
 /**
  * The keys whose check threw a refinement, once each, in the order of the answer. A refinement that threw does not block
- * a save or a publish (5.1 item 9). The build check (2.10k) reads these keys from the same answer.
+ * a save or a publish. The build check reads these keys from the same answer.
  */
 export function refinementKeysOf(errors: readonly FieldError[]): string[] {
   return [
@@ -48,7 +48,7 @@ export function refinementKeysOf(errors: readonly FieldError[]): string[] {
 
 /**
  * The 503 for a node that could not check the values. The client's error names the build or node error, and the log gets
- * its HTTP status when there was an answer. A save and a publish (2.10d) both answer with it.
+ * its HTTP status when there was an answer. A save and a publish both answer with it.
  */
 export function previewUnavailableStop(error: unknown, log: Logger): SaveStop {
   const reason = error instanceof Error ? error.message : String(error);
@@ -67,8 +67,8 @@ export function previewUnavailableStop(error: unknown, log: Logger): SaveStop {
 }
 
 /**
- * The 422 for the errors of a check, or undefined when none blocks. A refinement that threw does not block (5.1 item 9).
- * A save and a publish (2.10d) both answer with it.
+ * The 422 for the errors of a check, or undefined when none blocks. A refinement that threw does not block.
+ * A save and a publish both answer with it.
  */
 export function invalidStop(
   errors: readonly FieldError[],
@@ -85,12 +85,12 @@ export function invalidStop(
 }
 
 /**
- * The media of `media.json` in the shape of the render request (D12). Each entry is keyed by its staging URL on the CMS
+ * The media of `media.json` in the shape of the render request. Each entry is keyed by its staging URL on the CMS
  * origin (a draft's ref) and by `<folder>/<id16>.<format>` (a saved image's project path), the two refs that the
- * renderer looks up (WORKPLAN 2.7b). Two ids with the same 16-character prefix share one path: the first keeps it, the
+ * renderer looks up. Two ids with the same 16-character prefix share one path: the first keeps it, the
  * clash is logged, and nothing throws, so that one clash never fails every save of the site.
  * `keep` takes the 16-character name of an entry (its `revisionOf`) and says whether the entry is mapped; the overlay
- * maps only the images the bundle lacks (WORKPLAN 2.9e). Every entry is mapped when it is not given.
+ * maps only the images the bundle lacks. Every entry is mapped when it is not given.
  */
 export async function mediaMapOf(
   media: MediaFiles,

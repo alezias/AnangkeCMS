@@ -1,4 +1,4 @@
-// The preview URL of a site path (WORKPLAN 2.9e, PHASE-2-DESIGN 5.9): the path check, the URL on the preview origin with a
+// The preview URL of a site path: the path check, the URL on the preview origin with a
 // fresh token, and the warm-up that the first call of a session makes. Pure apart from what is injected: the clock, the
 // warm-up call and the log.
 import { mintPreviewToken } from 'preview-contract';
@@ -6,7 +6,7 @@ import type { Logger } from '../log.ts';
 
 /** The query parameter that carries a preview token. The node's gate reads this name (preview-render-server/src/serve/gate.ts). */
 const TOKEN_PARAM = 'preview_token';
-/** How long a preview token lives, in seconds (WORKPLAN 2.9e). */
+/** How long a preview token lives, in seconds. */
 const TOKEN_TTL_SECONDS = 60;
 /** The quiet time after which the next preview URL warms the node again: 30 minutes, in milliseconds. */
 export const SESSION_MS = 30 * 60 * 1000;
@@ -23,7 +23,7 @@ const ENCODED_BACKSLASH = /%5c/i;
 /**
  * True when a query parameter of the path is `preview_token`, however it is spelled. Each segment after `?` or `&` is read
  * the way the gate reads it (its first name, decoded, through URLSearchParams), so `preview%5Ftoken=x` and a bare
- * `preview_token` count too (Codex review, PR 41). The fragment is never sent, so it is cut first: a `#` ends the query.
+ * `preview_token` count too. The fragment is never sent, so it is cut first: a `#` ends the query.
  */
 function carriesTokenParam(path: string): boolean {
   const query = path.split('#')[0] ?? '';

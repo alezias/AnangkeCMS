@@ -295,7 +295,7 @@ describe('rewriteStagedImages', () => {
     await rewriteStagedImages(first);
     await rewriteStagedImages(second);
     expect(first.changes).toStrictEqual(second.changes);
-    // `note` is a plain string field: a staging URL there stays (D22).
+    // `note` is a plain string field: a staging URL there stays.
     expect(first.changes[0]?.data).toStrictEqual({
       avatar: `../../assets/uploads/${site.id('a').slice(0, 16)}.png`,
       note: site.url('a'),

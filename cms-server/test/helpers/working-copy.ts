@@ -1,4 +1,4 @@
-// Working copies for the document reads (WORKPLAN 2.4b): a temp folder inside the workspace (cms-server/.test-tmp)
+// Working copies for the document reads: a temp folder inside the workspace (cms-server/.test-tmp)
 // holding the site's `src/` files. `sampleWorkingCopy` copies the files the bundle fixture was built from; `tempWorkingCopy` writes only the files given. Test code only.
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';

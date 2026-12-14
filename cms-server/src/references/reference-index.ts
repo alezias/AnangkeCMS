@@ -1,5 +1,5 @@
-// The reference index (WORKPLAN 2.6a, PHASE-2-DESIGN 4.3): for each document, the documents that point at it. A document
-// points where its value has a `cms: 'reference'` field (2.4c walks the schema along those markers), so no site code
+// The reference index: for each document, the documents that point at it. A document
+// points where its value has a `cms: 'reference'` field (walks the schema along those markers), so no site code
 // runs. Keys and ids come from content, so the index uses only Maps and Sets. It is kept in memory and never written.
 import { collectionOf, documentKey } from '../documents/paths.ts';
 import { type SchemaNode, walkMarkers } from '../schema/walk.ts';
@@ -21,7 +21,7 @@ export interface ReferenceIndex {
   update(key: string, value: unknown): void;
   /**
    * Forgets what a document points at, because it was deleted. Documents that still point at its key stay listed
-   * as its referrers: the delete guard (2.6b) needs to see those dangling references.
+   * as its referrers: the delete guard needs to see those dangling references.
    */
   remove(key: string): void;
   /** Replaces the whole index with the given documents: at startup, and after a sync. */

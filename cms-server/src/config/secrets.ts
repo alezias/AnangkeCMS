@@ -1,4 +1,4 @@
-// The two secrets of the preview (PHASE-2-DESIGN 5.1, 5.10). The environment wins
+// The two secrets of the preview. The environment wins
 // over the file, so a deployment can set them. Otherwise they are generated once and
 // kept in `<dir>/secrets.json`, so a restart does not invalidate sessions.
 import { randomBytes } from 'node:crypto';
@@ -71,7 +71,7 @@ export async function loadSecrets(
 }
 
 // One leaked value would otherwise open both the preview cookie and the internal
-// bearer path of the node (the same refusal as readGate in the renderer, 2.8e).
+// bearer path of the node (the same refusal as readGate in the renderer).
 function distinct(secrets: Secrets): Secrets {
   if (secrets.previewTokenSecret === secrets.previewInternalSecret) {
     throw new Error(

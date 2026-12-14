@@ -1,4 +1,4 @@
-// Reads one document's file from the working copy and parses it with the codec of its format (WORKPLAN 2.4b).
+// Reads one document's file from the working copy and parses it with the codec of its format.
 // A request passes one `FileReads` memo to every read it makes, so a file shared by several `file()` documents is
 // read once for the request. Nothing is kept across requests.
 import { readFile, realpath } from 'node:fs/promises';
@@ -97,7 +97,7 @@ function parseBytes(
 }
 
 /**
- * The raw entry `key` of a `file()` file, as its parser reads it (WORKPLAN 2.4b). An array takes the first object
+ * The raw entry `key` of a `file()` file, as its parser reads it. An array takes the first object
  * whose id (or slug, when it has no id) is the key. An object takes the own property named by the key, so a key such
  * as `toString` is not found. Undefined when there is no such entry.
  */

@@ -1,4 +1,4 @@
-// The body of GET /api/diagnostics (3.3b, PHASE-3-DESIGN 5.8): what a problem report needs, and no content and no secrets.
+// The body of GET /api/diagnostics: what a problem report needs, and no content and no secrets.
 // It reads the status (the existing fields only: no ring buffer), the bundle's identity from bundle.json, and the versions
 // read at start. Every string that can carry a path or a secret goes through the scrubber (scrub.ts), and the remote through
 // remote.ts. A document is never read here.

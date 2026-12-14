@@ -164,10 +164,10 @@ async function worktreeRecords(fixture: Fixture): Promise<number> {
     .length;
 }
 
-// An author other than the clone's identity, so a test can tell the two apart (3.3b).
+// An author other than the clone's identity, so a test can tell the two apart.
 const ADA = { name: 'Ada Lovelace', email: 'ada@example.test' } as const;
 
-describe('openRepo: the author of a commit (3.3b)', () => {
+describe('openRepo: the author of a commit', () => {
   it('commits a save as the author it is given, and keeps the clone identity as the committer', async () => {
     const fixture = await fixtureIn(await newRoot(), 'site');
     const repo = repoOf(fixture);
@@ -467,7 +467,7 @@ describe('openRepo: bytes, merge base and trailers', () => {
     );
   });
 
-  it('isAncestor holds for a commit and its ancestors, not for a descendant or an unrelated commit, and throws for a commit the clone lacks (2.10f)', async () => {
+  it('isAncestor holds for a commit and its ancestors, not for a descendant or an unrelated commit, and throws for a commit the clone lacks', async () => {
     const fixture = await fixtureIn(await newRoot(), 'site');
     const repo = repoOf(fixture);
     const dir = fixture.state.repoDir;
@@ -657,7 +657,7 @@ describe('parseNameStatus', () => {
   });
 });
 
-describe('parseRenames (2.10j)', () => {
+describe('parseRenames', () => {
   it('pairs a rename source with its destination, strips the site folder, and skips the other statuses', () => {
     expect(
       parseRenames(
@@ -1311,12 +1311,12 @@ describe('openRepo: fetch', () => {
   });
 });
 
-// The re-apply (WORKPLAN 2.10b). The site is `site`: two JSON documents (authors/ana, pages/home) and a `file()` file
+// The re-apply. The site is `site`: two JSON documents (authors/ana, pages/home) and a `file()` file
 // of two testimonials. The bundle describes them. The clone's cms/work starts at the seed commit, on main.
 const ANA = 'src/content/authors/ana.json';
 const HOME = 'src/content/pages/home.json';
 const TESTIMONIALS = 'src/content/testimonials.json';
-// A document the CMS creates (not in the bundle), which the developer also adds upstream (2.10h).
+// A document the CMS creates (not in the bundle), which the developer also adds upstream.
 const BO = 'src/content/authors/bo.json';
 const PNG_HERO = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x10]);
 
@@ -1434,7 +1434,7 @@ async function pushAsDeveloper(
 }
 
 // A sync as its callers run it: fetch under the lock, then re-apply on the upstream it found. `reapplyExec` replaces
-// git for the re-apply only. Resolves with the upstream, the new tip of cms/work and the renamed documents (2.10j).
+// git for the re-apply only. Resolves with the upstream, the new tip of cms/work and the renamed documents.
 async function syncAndReapply(
   fixture: Fixture,
   bundles: BundleStore,
@@ -1496,7 +1496,7 @@ async function cmsRefs(fixture: Fixture): Promise<string[]> {
   return listed.split('\n').filter((ref) => ref !== '');
 }
 
-describe('openRepo: reapply (WORKPLAN 2.10b)', () => {
+describe('openRepo: reapply', () => {
   it('re-applies a save on a developer edit to another document, in one commit and with no leftover refs', async () => {
     const root = await newRoot();
     const { fixture, bundles } = await reapplySite(root);
@@ -1860,7 +1860,7 @@ describe('openRepo: reapply (WORKPLAN 2.10b)', () => {
     );
   });
 
-  it('reports a document the developer renamed, from its old file to the new one, and still writes the save at the old path (2.10j)', async () => {
+  it('reports a document the developer renamed, from its old file to the new one, and still writes the save at the old path', async () => {
     const root = await newRoot();
     const { fixture, bundles } = await reapplySite(root);
     const repo = repoOf(fixture);
@@ -1884,7 +1884,7 @@ describe('openRepo: reapply (WORKPLAN 2.10b)', () => {
     });
   });
 
-  it('does not report a rename that comes with a heavy edit, past the 50% similarity of git (2.10j)', async () => {
+  it('does not report a rename that comes with a heavy edit, past the 50% similarity of git', async () => {
     const root = await newRoot();
     const { fixture, bundles } = await reapplySite(root);
     const repo = repoOf(fixture);
@@ -1910,7 +1910,7 @@ describe('openRepo: reapply (WORKPLAN 2.10b)', () => {
     expect(renamed).toEqual([]);
   });
 
-  it('reports nothing when the developer edited a saved document without renaming it (2.10j)', async () => {
+  it('reports nothing when the developer edited a saved document without renaming it', async () => {
     const root = await newRoot();
     const { fixture, bundles } = await reapplySite(root);
     const repo = repoOf(fixture);
@@ -1924,7 +1924,7 @@ describe('openRepo: reapply (WORKPLAN 2.10b)', () => {
     expect(renamed).toEqual([]);
   });
 
-  it('reports nothing for a document upstream renamed that the CMS did not save (2.10j)', async () => {
+  it('reports nothing for a document upstream renamed that the CMS did not save', async () => {
     const root = await newRoot();
     const { fixture, bundles } = await reapplySite(root);
     const repo = repoOf(fixture);
@@ -2014,7 +2014,7 @@ describe('openRepo: reapply (WORKPLAN 2.10b)', () => {
       calls.find((call) => call.args.includes('write-tree'))?.env
         .GIT_INDEX_FILE,
     ).toBe(index);
-    // 2.1j: every call carries the clone's variables, and the call with GIT_INDEX_FILE keeps them beside its own.
+    // Every call carries the clone's variables, and the call with GIT_INDEX_FILE keeps them beside its own.
     const cloneVars = {
       GIT_DIR: join(fixture.state.repoDir, '.git'),
       GIT_WORK_TREE: fixture.state.repoDir,
@@ -2055,7 +2055,7 @@ describe('openRepo: reapply (WORKPLAN 2.10b)', () => {
     expect(await repo.overwrittenSince()).toEqual(new Map());
   });
 
-  it('re-applies a document the CMS created that upstream also added, on a second sync before any rebuild (2.10h)', async () => {
+  it('re-applies a document the CMS created that upstream also added, on a second sync before any rebuild', async () => {
     const root = await newRoot();
     const { fixture, bundles } = await reapplySite(root);
     const repo = repoOf(fixture);
@@ -2081,7 +2081,7 @@ describe('openRepo: reapply (WORKPLAN 2.10b)', () => {
     expect(await parentOf(fixture)).toBe(pushed);
   });
 
-  it('keeps re-applying a document the CMS created once a rebuild holds it (2.10h)', async () => {
+  it('keeps re-applying a document the CMS created once a rebuild holds it', async () => {
     const root = await newRoot();
     const { fixture, bundles } = await reapplySite(root);
     const repo = repoOf(fixture);
@@ -2112,7 +2112,7 @@ describe('openRepo: reapply (WORKPLAN 2.10b)', () => {
     expect(JSON.parse(await workText(fixture, BO))).toEqual({ name: 'Bo M.' });
   });
 
-  it('re-applies a delete of a document the CMS created that upstream also added, on the next sync (2.10h)', async () => {
+  it('re-applies a delete of a document the CMS created that upstream also added, on the next sync', async () => {
     const root = await newRoot();
     const { fixture, bundles } = await reapplySite(root);
     const repo = repoOf(fixture);
@@ -2210,7 +2210,7 @@ describe('openRepo: reapply (WORKPLAN 2.10b)', () => {
   });
 });
 
-describe('openRepo: every git call runs in the clone (WORKPLAN 2.1j)', () => {
+describe('openRepo: every git call runs in the clone', () => {
   it('gives every call the clone variables, the worktree and blob calls included', async () => {
     const fixture = await fixtureIn(await newRoot(), 'site');
     await edit(fixture, 'notes/a.md', 'alpha 2\n');
@@ -2252,7 +2252,7 @@ describe('openRepo: site folder with a trailing slash', () => {
   });
 });
 
-describe('openRepo: publish primitives (2.10d)', () => {
+describe('openRepo: publish primitives', () => {
   const MESSAGE = 'cms: publish 1 documents';
 
   // A fixture whose clone has one save of notes/a.md on cms/work.

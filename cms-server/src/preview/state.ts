@@ -1,4 +1,4 @@
-// The preview state file of cms-server (WORKPLAN 2.9c, PHASE-2-DESIGN 5.6): `.cms/<site>/state.json`. It names the
+// The preview state file of cms-server: `.cms/<site>/state.json`. It names the
 // bundle the node serves (`current`), the last bundle that served (`lastGood`), and how many protocol rebuilds each
 // bundle has had (`protocolAttempts`, keyed by bundleId). Each bundle entry records `baseCommit`, the origin/<branch>
 // SHA the bundle was built on. The file is written atomically. A missing file, or one that does not parse, is an empty

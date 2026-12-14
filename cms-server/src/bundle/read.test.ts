@@ -185,7 +185,7 @@ describe('readBundle: build-time.json', () => {
     expect(bundle.buildTimeFields).toBeUndefined();
   });
 
-  // Carried into 2.10f (open from 2.10k): an invalid build-time.json refuses the bundle, and names its file. It is not read as
+  // An invalid build-time.json refuses the bundle, and names its file. It is not read as
   // "no build-time fields", which would let a changeset that needs a build pass the check.
   it.each([
     ['is not JSON', '{', 'build-time.json: is not valid JSON'],

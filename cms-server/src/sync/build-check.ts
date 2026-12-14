@@ -1,4 +1,4 @@
-// The build check of a publish (WORKPLAN 2.10k, PHASE-2-DESIGN 4.2): whether the candidate commit must be built before it is
+// The build check of a publish: whether the candidate commit must be built before it is
 // pushed. Under `auto` the preview cannot vouch for a changeset in four cases, and each one is a reason to build; a changeset
 // the check cannot tell about builds too. Pure: the caller reads the changeset, the validate answer, the values at the merge
 // base and what sync reported. Nothing here takes a lock, uses a worktree, runs git or does I/O.
@@ -23,7 +23,7 @@ type BuildReason =
   | 'upstream-code'
   | 'unknown';
 
-/** Why a check that would build is skipped (2.10f, U1): the upstream code does not build, so the candidate would not either. */
+/** Why a check that would build is skipped: the upstream code does not build, so the candidate would not either. */
 export type BuildSkip = 'upstream-broken';
 
 /**
@@ -61,7 +61,7 @@ export interface BuildCheckInput {
  */
 export function decideBuild(input: BuildCheckInput): BuildDecision {
   if (input.mode === 'never') return { build: false };
-  // U1 (2.10f): the upstream code does not build, so a build would fail whatever the changeset holds: the check is skipped.
+  // The upstream code does not build, so a build would fail whatever the changeset holds: the check is skipped.
   if (input.upstreamBroken) return { build: false, skipped: 'upstream-broken' };
   if (input.mode === 'always') return { build: true };
   const reason = autoReason(input);

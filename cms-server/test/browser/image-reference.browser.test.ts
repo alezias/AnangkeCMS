@@ -1,4 +1,4 @@
-// Browser (WORKPLAN 3.4d, PHASE-3-DESIGN 5.2). Chromium opens the editor at /editor/ on cms.localhost and edits two documents of the
+// Browser. Chromium opens the editor at /editor/ on cms.localhost and edits two documents of the
 // sample site: an author's avatar, an image field, which takes an upload and then a clear; and a post's author, a reference,
 // which takes another author. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import
 // cms-editor (a cms-server test never does).
@@ -127,7 +127,7 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
         );
 
         // The preview shows the upload: on the post, the author's card is the uploaded file itself, not the bundle's
-        // placeholder (3.4d review). The frame's image is that URL, and it loads.
+        // placeholder. The frame's image is that URL, and it loads.
         await goTo(page, previewOrigin, '/blog/blog-1');
         await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
         const frame = frameOf(page, previewOrigin);

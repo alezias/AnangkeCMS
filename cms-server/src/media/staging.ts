@@ -1,4 +1,4 @@
-// Staged uploads (design 5.5, 2.7a gaps): `<stagingDir>/<sha256>.<ext>`. The name is the
+// Staged uploads: `<stagingDir>/<sha256>.<ext>`. The name is the
 // content hash, so it cannot be guessed and one image is stored once. Each file is written
 // atomically, so a file exists only once the whole image has been read and measured.
 import crypto from 'node:crypto';

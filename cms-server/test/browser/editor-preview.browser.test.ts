@@ -1,6 +1,6 @@
-// Browser (WORKPLAN 2.12b, rows R1 and R7; on cms-editor at / since 3.5b). Chromium opens the editor on cms.localhost;
+// Browser (cms-editor at /). Chromium opens the editor on cms.localhost;
 // the editor's iframe is the preview on preview.localhost. Two host names, so the preview cookie is the preview's own
-// (PHASE-2-DESIGN 5.7). Node runs the test and drives Chromium with Playwright, the one the workspace already has
+// Node runs the test and drives Chromium with Playwright, the one the workspace already has
 // (preview-render-server's devDependency).
 import fs from 'node:fs';
 import path from 'node:path';

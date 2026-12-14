@@ -90,7 +90,7 @@ describe('readFileOnce', () => {
       );
     } catch (error) {
       // Creating a symlink needs a privilege some Windows accounts lack; the check cannot run there.
-      // On CI the privilege is there, so a refusal is a failure, not a skip (WORKPLAN 2.1k).
+      // On CI the privilege is there, so a refusal is a failure, not a skip.
       if (
         !process.env.CI &&
         error instanceof Error &&

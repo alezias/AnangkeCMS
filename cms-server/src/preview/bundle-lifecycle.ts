@@ -1,10 +1,10 @@
-// The bundle lifecycle of cms-server (WORKPLAN 2.9c, PHASE-2-DESIGN 4.4 and 5.6). A trigger names its reason. It resolves
+// The bundle lifecycle of cms-server. A trigger names its reason. It resolves
 // `cms/work` to a SHA under the repo lock, builds that SHA through the build runner (outside the lock, one build at a
 // time), and swaps the node onto the new bundle. A failed swap keeps the failed bundle out of the state, and the last good
 // bundle is started again when the supervisor did not roll back itself. After each served bundle the protocol check
 // compares its bundle.json with PROTOCOL_VERSION and SCHEMA_VERSION: the first mismatch of a chain rebuilds once, and the
 // new bundle carries the count, so a mismatch on it is only reported. A commit whose build failed is not built again by the same lifecycle:
-// a restart is the retry (2.9c-B recovery rule).
+// a restart is the retry.
 import { join } from 'node:path';
 import { SCHEMA_VERSION } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
@@ -48,7 +48,7 @@ type TriggerOutcome =
     }
   | { readonly kind: 'stopped' };
 
-/** How one swap ended, as the swap helper reports it. The helper writes no state: its caller does (2.10m). */
+/** How one swap ended, as the swap helper reports it. The helper writes no state: its caller does. */
 type SwapStep =
   | { readonly kind: 'stopped' }
   | { readonly kind: 'ok' }
@@ -58,7 +58,7 @@ type SwapStep =
       readonly rolledBack: boolean;
     };
 
-/** A candidate of a publish (2.10m): the commit built before it is pushed, and the bundle it was built into. */
+/** A candidate of a publish: the commit built before it is pushed, and the bundle it was built into. */
 export interface Candidate {
   readonly commit: string;
   readonly bundleId: string;
@@ -112,25 +112,25 @@ export interface BundleLifecycle {
   start(): Promise<void>;
   /**
    * Builds `cms/work` HEAD for `reason`, then serves it. Resolves with how it ended; it does not reject. A `sync-code` names
-   * the origin tip its sync integrated (`upstream`): when that build fails, the tip is built once to tell whose fault it is (2.10f).
+   * the origin tip its sync integrated (`upstream`): when that build fails, the tip is built once to tell whose fault it is.
    */
   trigger(reason: TriggerReason, upstream?: string): Promise<TriggerOutcome>;
   /** Stops the lifecycle: no new build starts, and the build in flight is killed. */
   stop(): Promise<void>;
   /**
-   * The bundles the builder keeps when it collects old bundles (2.9c review): those whose swap is queued or running, and
-   * the one the node was swapped onto while no state write names it yet (2.10m).
+   * The bundles the builder keeps when it collects old bundles: those whose swap is queued or running, and
+   * the one the node was swapped onto while no state write names it yet.
    */
   pendingSwaps(): ReadonlySet<string>;
-  /** True while a trigger is under way (a build, its swap, or a nested protocol rebuild). A publish reads it (2.10d). */
+  /** True while a trigger is under way (a build, its swap, or a nested protocol rebuild). A publish reads it. */
   busy(): boolean;
   /**
-   * Resolves true once no trigger is under way, at once when none is, or false after `timeoutMs` (2.10d). A publish waits
+   * Resolves true once no trigger is under way, at once when none is, or false after `timeoutMs`. A publish waits
    * here, with the repo lock released, for the build that a sync of code asked for.
    */
   waitForIdle(timeoutMs: number): Promise<boolean>;
   /**
-   * Builds `commit` as a candidate of a publish (2.10m). It takes the build slot after the builds already queued, and runs
+   * Builds `commit` as a candidate of a publish. It takes the build slot after the builds already queued, and runs
    * the raw builder. A failure is an outcome and changes no bundle state.
    */
   buildCandidate(commit: string): Promise<CandidateOutcome>;
@@ -194,10 +194,10 @@ export function createBundleLifecycle(
   // still under way, so the state at the end is read from this, not from the outer trigger's own outcome.
   let lastBuildFailed = false;
   // The commit of the last build that failed, and its error, recorded by the build wrapper as each build ends. A commit
-  // with a failure is not built again by this lifecycle (2.9c-B recovery).
+  // with a failure is not built again by this lifecycle.
   let lastFailure: { readonly commit: string; readonly error: string } | null =
     null;
-  // The candidate adopted last, by its commit and bundle: a trigger that reads that commit answers from it (2.10m).
+  // The candidate adopted last, by its commit and bundle: a trigger that reads that commit answers from it.
   let adopted: { readonly commit: string; readonly bundleId: string } | null =
     null;
   // One build at a time, and the triggers that wait merge into one queued build. After stop, a queued build is refused.
@@ -255,7 +255,7 @@ export function createBundleLifecycle(
         error: started.error,
       });
     }
-    // A bundle with a missing or invalid file is replaced by a build, not checked for protocol (2.14a-2, F9).
+    // A bundle with a missing or invalid file is replaced by a build, not checked for protocol.
     const problem = await filesProblem(current.bundleId);
     if (problem !== null) {
       log.warn(
@@ -337,7 +337,7 @@ export function createBundleLifecycle(
         return { head, base, holdsTip: await tx.isAncestor(base, head) };
       });
       baseOfCommit.set(pair.head, pair.base);
-      // A candidate adopted for this commit, on this base, already serves it: the trigger has nothing to build (2.10m). A
+      // A candidate adopted for this commit, on this base, already serves it: the trigger has nothing to build. A
       // protocol rebuild (`inherited` set) is never answered from it: the adopted bundle is the one that does not match.
       const current = state.get().current;
       if (
@@ -354,7 +354,7 @@ export function createBundleLifecycle(
       }
       lastBuildFailed = false;
       status.setBuildError(null);
-      // A passing build of a commit that holds origin's tip clears the upstream failure, whatever the trigger (2.10f). A tip
+      // A passing build of a commit that holds origin's tip clears the upstream failure, whatever the trigger. A tip
       // that moved on after the head was made is not held, so the next sync's build decides.
       if (pair.holdsTip) status.setUpstreamBuildFailed(null);
       return await serveOnce(result, inherited);
@@ -364,7 +364,7 @@ export function createBundleLifecycle(
   }
 
   /**
-   * After a failed `sync-code` build, builds the origin tip the sync integrated, once (2.10f). A tip that fails is the
+   * After a failed `sync-code` build, builds the origin tip the sync integrated, once. A tip that fails is the
    * upstream's fault, and is recorded with its first error. A tip that builds means the changeset is at fault, so the
    * failure of `cms/work` stands alone, and a flag is cleared while origin still reads that tip. The candidate is always
    * discarded. Nothing is recorded once stop() has come.
@@ -628,7 +628,7 @@ export function createBundleLifecycle(
     candidate: Candidate,
     tx: Pick<RepoTx, 'revParse'>,
   ): Promise<boolean> {
-    // A read that fails before the swap leaves the node on its bundle, so the candidate is refused, not unknown (2.10m).
+    // A read that fails before the swap leaves the node on its bundle, so the candidate is refused, not unknown.
     let base: string;
     try {
       base = await tx.revParse(upstreamRef);
@@ -647,7 +647,7 @@ export function createBundleLifecycle(
     const swap = await swapOnto(candidate.bundleId, candidate.dir);
     if (swap.kind !== 'ok') return false;
     // Only a candidate that passed its build and was pushed reaches here: it sits on the origin tip it was pushed on, so the
-    // upstream failure of that tip, if one is set, is over (2.10f). Cleared after the swap: a read or swap that fails leaves the
+    // upstream failure of that tip, if one is set, is over. Cleared after the swap: a read or swap that fails leaves the
     // node on its old bundle, and the status keeps saying that upstream does not build.
     status.setUpstreamBuildFailed(null);
     // The node serves a candidate that built and swapped, so the errors of earlier builds and swaps no longer apply (as buildAndServe).

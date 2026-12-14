@@ -1,4 +1,4 @@
-// [build] design R3 and R4 (WORKPLAN 2.10d): publish against a real bare remote and a second clone, the repo harness of
+// Publish against a real bare remote and a second clone, the repo harness of
 // the other git tests. The preview node is a fake that accepts every value; everything else is real: the repo, the lock, the
 // sync, the changeset, the squash and the push.
 import { readFile, writeFile } from 'node:fs/promises';
@@ -75,7 +75,7 @@ interface Rig {
   readonly remoteLog: () => Promise<string[]>;
   /** The rebuilds the saves asked for, in order, and whether each was asked for while its save still held the repo lock. */
   readonly rebuilds: { readonly insideLock: boolean }[];
-  /** The candidates the publish built, adopted and discarded, by commit (2.10m). */
+  /** The candidates the publish built, adopted and discarded, by commit. */
   readonly candidate: {
     readonly built: string[];
     readonly adopted: string[];
@@ -84,7 +84,7 @@ interface Rig {
 }
 
 interface RigOptions {
-  /** The build check of the config. The default is `never`: the tests of the 2.10d path build nothing (2.10k). */
+  /** The build check of the config. The default is `never`: the tests of the path build nothing. */
   readonly buildCheck?: 'always' | 'never' | 'auto';
   /** The answer of a candidate build, by commit. The default builds it into a bundle named after the commit. */
   readonly build?: (commit: string) => CandidateOutcome;
@@ -323,8 +323,8 @@ const builtOf = (commit: string): CandidateOutcome => ({
   },
 });
 
-describe('publish against a bare remote (R3)', () => {
-  it('makes the commit on the remote with the author the publish is given, and the clone identity as committer (3.3b)', async () => {
+describe('publish against a bare remote', () => {
+  it('makes the commit on the remote with the author the publish is given, and the clone identity as committer', async () => {
     const rig = await rigOf();
     await saveAna(rig, 'Ana T.');
     const answer = await rig.publish({
@@ -474,7 +474,7 @@ describe('publish against a bare remote (R3)', () => {
   });
 });
 
-describe('publish after the developer changed a saved document (R4)', () => {
+describe('publish after the developer changed a saved document', () => {
   it('the CMS version reaches the remote, and the message names the overwritten document and the commit', async () => {
     const rig = await rigOf();
     await saveAna(rig, 'Ana by the CMS');
@@ -504,7 +504,7 @@ describe('publish after the developer changed a saved document (R4)', () => {
       { [ANA]: await anaWithName(rig, 'Ana by a developer') },
       'dev: rename Ana',
     );
-    // A poll of the sync (2.10g) re-applies first; the publish then finds nothing new to re-apply.
+    // A poll of the sync re-applies first; the publish then finds nothing new to re-apply.
     const sync = createSync({
       repo: rig.repo,
       bundles: createBundleStore(directoryBundleSource(await bundleFolder())),
@@ -524,7 +524,7 @@ describe('publish after the developer changed a saved document (R4)', () => {
     );
   });
 
-  it('answers the renamed documents when the developer renamed a saved document’s file (2.10j)', async () => {
+  it('answers the renamed documents when the developer renamed a saved document’s file', async () => {
     const rig = await rigOf();
     await saveAna(rig, 'Ana by the CMS');
     await git(rig.devClone, ['fetch', 'origin']);
@@ -554,7 +554,7 @@ describe('publish after the developer changed a saved document (R4)', () => {
   });
 });
 
-describe('publish when the remote moves during the push (R3, R4)', () => {
+describe('publish when the remote moves during the push', () => {
   it('a push race whose retry brings a content-only change ends in a retry that succeeds, with the developer’s commit under the publish and nothing lost', async () => {
     let devCommit = '';
     const rig = await rigOf({
@@ -707,7 +707,7 @@ describe('publish queued behind a save that asks for a rebuild', () => {
     return { promise, resolve };
   }
 
-  it('refuses a save that arrives while the publish waits for a build: 409 publish-in-progress, nothing written, no rebuild (2.10l)', async () => {
+  it('refuses a save that arrives while the publish waits for a build: 409 publish-in-progress, nothing written, no rebuild', async () => {
     const reachedWait = deferred();
     const releaseWait = deferred();
     const rig = await rigOf({
@@ -781,7 +781,7 @@ describe('publish when the remote refuses for another reason', () => {
   });
 });
 
-describe('publish with a candidate build against a bare remote (2.10m)', () => {
+describe('publish with a candidate build against a bare remote', () => {
   it('a candidate that builds is pushed, adopted, and cms/work moves to the pushed commit', async () => {
     const rig = await rigOf({ buildCheck: 'always' });
     await saveAna(rig, 'Ana T.');

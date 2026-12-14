@@ -1,4 +1,4 @@
-// The Markdown-format helpers of the save stages (WORKPLAN 2.10c, moved from delete-guard.ts and warnings.ts, which each had
+// The Markdown-format helpers of the save stages (moved from delete-guard.ts and warnings.ts, which each had
 // a copy). A document whose format is md or mdx holds `{ data, body }`, and the stages that read its values look at `data`
 // only. The format of a create is the one the planner gives its new file. Keys come from content, so the lookups use Maps
 // and Sets, and the collections' config is read with Object.hasOwn.

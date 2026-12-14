@@ -1,6 +1,6 @@
-// Plans the files one save writes (WORKPLAN 2.5a, PHASE-2-DESIGN 5.2). A save is a list of changes: an update or a
+// Plans the files one save writes. A save is a list of changes: an update or a
 // delete of a document by its key, or a create of `collection/id`. The planner reads the working copy only through
-// `ctx.readText` and returns one file operation per path. It writes nothing: 2.5c joins the paths to the repo root.
+// `ctx.readText` and returns one file operation per path. It writes nothing: joins the paths to the repo root.
 import { posix } from 'node:path';
 import type { CollectionSchemaJson } from 'preview-contract';
 import type { DocumentEntry } from '../bundle/read.ts';
@@ -39,7 +39,7 @@ export interface PlanContext {
   readonly config: Pick<CmsConfig, 'collections'>;
 }
 
-/** Why a save is refused (the codes of the 2026-11-03 gaps block). */
+/** Why a save is refused. */
 export type WritePlanCode =
   | 'read-only'
   | 'unreadable'
@@ -249,7 +249,7 @@ async function planCreate(
     );
     return;
   }
-  // A glob with its own generateId (2.0j): the id is not a file name, so no file can be named for it.
+  // A glob with its own generateId: the id is not a file name, so no file can be named for it.
   if (loader.customId === true)
     throw new WritePlanError(
       'unwritable',
@@ -321,7 +321,7 @@ function globFilePath(base: string | undefined, rel: string): string {
 
 /**
  * The file that holds a document that a save creates: the shared file of a `file()` collection, or the new file of a
- * glob one (WORKPLAN 2.7b). Undefined when the planner would refuse the create for lack of a loader, a custom id or a
+ * glob one. Undefined when the planner would refuse the create for lack of a loader, a custom id or a
  * format. It checks no more than that; planWrite still refuses the rest (a path outside the site, an id that does not
  * match).
  */

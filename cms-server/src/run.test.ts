@@ -311,7 +311,7 @@ describe('run', () => {
             cmsOrigin: CMS_ORIGIN,
           },
           cmsOrigin: CMS_ORIGIN,
-          // The actor is git.author, and the report and the site answer the versions read at start (3.3b).
+          // The actor is git.author, and the report and the site answer the versions read at start.
           actor: { name: 'AnangkeCMS', email: 'cms@localhost' },
           site: {
             site: 'sample-site',
@@ -466,7 +466,7 @@ describe('run', () => {
     }
   });
 
-  it('wires publish: it syncs under the repo lock first, so a clone git cannot read answers 502 sync-failed and the status says failed (2.10d)', async () => {
+  it('wires publish: it syncs under the repo lock first, so a clone git cannot read answers 502 sync-failed and the status says failed', async () => {
     const root = await makeTestRoot();
     try {
       const bundleDir = join(root, 'build');
@@ -619,7 +619,7 @@ describe('run', () => {
       expect(await page.text()).toBe('<div data-site="sample-site"></div>');
       const status = await fetchLocal(`${base}/api/status`);
       expect(status.status).toBe(200);
-      // The bundle key is null, and the preview status is beside it (2.9c): the builder is on.
+      // The bundle key is null, and the preview status is beside it: the builder is on.
       expect(await status.json()).toMatchObject({
         bundle: null,
         builder: 'on',
@@ -660,7 +660,7 @@ describe('run', () => {
           dir: resolve(bundleDir),
         });
         const status = await fetchLocal(`${base}/api/status`);
-        // The bundle key as before; the preview status beside it says the builder is off (2.9c).
+        // The bundle key as before; the preview status beside it says the builder is off.
         expect(await status.json()).toMatchObject({
           bundle: {
             bundleId: identity.bundleId,
@@ -1105,7 +1105,7 @@ describe('run: sync and publish on a real clone', () => {
     }
   });
 
-  it('an /api call starts the poll loop, which then syncs on its own, one interval later (2.10g)', async () => {
+  it('an /api call starts the poll loop, which then syncs on its own, one interval later', async () => {
     const real = await started('flag', 1);
     try {
       const base = `http://127.0.0.1:${portOfServer(real.running.server)}`;
@@ -1130,7 +1130,7 @@ describe('run: sync and publish on a real clone', () => {
     }
   });
 
-  it('a first build that fails, then an upstream change: one build of the new HEAD, and the failed commit is not built again (2.10g)', async () => {
+  it('a first build that fails, then an upstream change: one build of the new HEAD, and the failed commit is not built again', async () => {
     const real = await started('first', 1);
     const otherRoot = await makeTestRoot();
     try {
@@ -1148,7 +1148,7 @@ describe('run: sync and publish on a real clone', () => {
         timeout: 5_000,
       });
       // The new HEAD's build fails too (the builder fails every build here), so the origin tip, the same commit, is built once
-      // after it, to tell whose failure it is (2.10f). The commit that failed first is not built again.
+      // after it, to tell whose failure it is. The commit that failed first is not built again.
       expect(builds.mock.calls.map(([job]) => job.commit)).toEqual([
         failed,
         pushed,
@@ -1163,7 +1163,7 @@ describe('run: sync and publish on a real clone', () => {
     }
   });
 
-  it('a content-only upstream change with a node ready: the poll syncs it on its own, and asks for no build (2.10g)', async () => {
+  it('a content-only upstream change with a node ready: the poll syncs it on its own, and asks for no build', async () => {
     const real = await started('seeded', 1);
     const otherRoot = await makeTestRoot();
     try {
@@ -1184,7 +1184,7 @@ describe('run: sync and publish on a real clone', () => {
     }
   });
 
-  it('a content-only upstream change with no node serving: the poll asks for one build of the new HEAD, then the origin tip once after it fails (2.10g, 2.10f)', async () => {
+  it('a content-only upstream change with no node serving: the poll asks for one build of the new HEAD, then the origin tip once after it fails', async () => {
     const real = await started('seeded', 1, 'stopped');
     const otherRoot = await makeTestRoot();
     try {
@@ -1195,7 +1195,7 @@ describe('run: sync and publish on a real clone', () => {
         timeout: 5_000,
       });
       // The builder fails every build here, so the new HEAD's build fails and the origin tip, the same commit with no saves,
-      // is built once after it, to tell whose failure it is (2.10f).
+      // is built once after it, to tell whose failure it is.
       expect(
         vi.mocked(real.builder).mock.calls.map(([job]) => job.commit),
       ).toEqual([pushed, pushed]);
@@ -1295,7 +1295,7 @@ describe('run: sync and publish on a real clone', () => {
   });
 
   it('with the builder on, a publish asks for the build of the pushed commit, and does not log that the builder is off', async () => {
-    // Under `never` no candidate is built, so the publish takes the 2.10d path and asks for the build after the push (2.10m).
+    // Under `never` no candidate is built, so the publish takes the path and asks for the build after the push.
     const real = await started('state', undefined, undefined, 'never');
     try {
       await saveAna(real);
@@ -1323,12 +1323,12 @@ describe('run: sync and publish on a real clone', () => {
     }
   });
 
-  it('with the builder on and the default check, a changeset the check cannot tell about builds the candidate first: its failed build answers 424 and pushes nothing (2.10m)', async () => {
+  it('with the builder on and the default check, a changeset the check cannot tell about builds the candidate first: its failed build answers 424 and pushes nothing', async () => {
     const real = await started('state');
     try {
       await saveAna(real);
       const before = await remoteHead(real);
-      // The origin tip builds, so the upstream is not broken (2.10f): the check runs, and the candidate is the build that fails.
+      // The origin tip builds, so the upstream is not broken: the check runs, and the candidate is the build that fails.
       const tip = (
         await git(real.clone.state.repoDir, ['rev-parse', 'origin/main'])
       ).trim();

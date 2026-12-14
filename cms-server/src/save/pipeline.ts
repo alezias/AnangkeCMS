@@ -1,6 +1,6 @@
-// The save pipeline (WORKPLAN 2.5c item 2, PHASE-2-DESIGN 5.3): the stages of one PUT /api/changes, run in order inside
+// The save pipeline: the stages of one PUT /api/changes, run in order inside
 // one `locked('save')` call, so the check, the writes and the commit cannot interleave with a sync or another save.
-// A stage answers with a stop, or passes. 2.6b, 2.7b and 2.7c add their stage at the slot marked here, and register
+// A stage answers with a stop, or passes., and add their stage at the slot marked here, and register
 // their after-commit hooks, so they do not edit each other's code.
 import { apiError, type SaveBody } from 'cms-contract';
 import { type Bundle, BundleError } from '../bundle/read.ts';
@@ -43,7 +43,7 @@ export const SAVE_STAGES: readonly SaveStage[] = [
 /** What a save needs from the outside. The bundle is read inside the lock, so a sync cannot change it mid-save. */
 export interface SaveInput {
   readonly changes: readonly SaveChange[];
-  /** The author of the commit: the request's actor (3.3b). */
+  /** The author of the commit: the request's actor. */
   readonly author: Identity;
   readonly bundles: BundleStore;
   readonly siteFolder: string;
@@ -52,9 +52,9 @@ export interface SaveInput {
   readonly media: MediaFiles;
   readonly log: Logger;
   readonly afterCommit?: readonly AfterCommitHook[];
-  /** The app's delete guard (2.6b): one per app, so that its index is built once per bundle. */
+  /** The app's delete guard: one per app, so that its index is built once per bundle. */
   readonly guard: DeleteGuard;
-  /** The publish gate (2.10l): a save that meets it closed answers 409 `publish-in-progress` and writes nothing. */
+  /** The publish gate: a save that meets it closed answers 409 `publish-in-progress` and writes nothing. */
   readonly gate: Pick<PublishGate, 'saveStop' | 'clearFailed'>;
 }
 
@@ -98,7 +98,7 @@ export async function saveChanges(
     copyFile = copyFileAtomic,
   }: SaveDeps = {},
 ): Promise<SaveAnswer> {
-  // Refused before the lock, so a save during a publish does not wait for it (2.10l). The check is repeated under the lock.
+  // Refused before the lock, so a save during a publish does not wait for it. The check is repeated under the lock.
   const refused = input.gate.saveStop();
   if (refused !== undefined) return refused;
   return repo.locked('save', async (tx): Promise<SaveAnswer> => {
@@ -118,7 +118,7 @@ export async function saveChanges(
         changes: input.changes,
         bundle,
         siteFolder: input.siteFolder,
-        // Taken under the lock, so every read of this save's changeset sees one origin tip (2.10c).
+        // Taken under the lock, so every read of this save's changeset sees one origin tip.
         repo: await repo.changesetReader(),
         tx,
         author: input.author,

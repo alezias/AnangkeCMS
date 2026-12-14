@@ -138,7 +138,7 @@ describe('documentKey', () => {
     expect(documentKey('authors', 'noor-haddad')).toBe('authors/noor-haddad');
   });
 
-  it('keeps the slashes of an id (D10)', () => {
+  it('keeps the slashes of an id', () => {
     expect(documentKey('blog', 'generated/post-001')).toBe(
       'blog/generated/post-001',
     );

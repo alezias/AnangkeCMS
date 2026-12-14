@@ -33,7 +33,7 @@ afterEach(() => {
 
 const UPSTREAM = 'u'.repeat(40);
 const BASE = 'b'.repeat(40);
-// The HEAD of cms/work in the rig: a publish reads it as the snapshot of each attempt (2.10l), and the gate asserts it.
+// The HEAD of cms/work in the rig: a publish reads it as the snapshot of each attempt, and the gate asserts it.
 const WORK = 'w'.repeat(40);
 
 // A changed document that holds a value, with the fields of the changeset a test sets.
@@ -100,7 +100,7 @@ interface RigOptions {
   readonly afterAdoptError?: Error;
   /** The error `resetWork` throws, when it throws (the push has landed by then). */
   readonly resetError?: Error;
-  /** The build check of the config. The default is `never`: the tests of the 2.10d path build nothing. */
+  /** The build check of the config. The default is `never`: the tests of the path build nothing. */
   readonly buildCheck?: 'always' | 'never' | 'auto';
   /** The records of the bundle, which the build check reads. The default is none. */
   readonly records?: readonly DocumentEntry[];
@@ -505,7 +505,7 @@ describe('createPublish: what it answers', () => {
     expect(trigger).toHaveBeenCalledWith('publish');
   });
 
-  it('counts the changeset again after every publish that runs, whatever its answer (2.12d-3)', async () => {
+  it('counts the changeset again after every publish that runs, whatever its answer', async () => {
     const pushed = rig();
     const pushedSpy = vi.spyOn(pushed.status, 'invalidateChangeset');
     await pushed.publish();
@@ -829,7 +829,7 @@ describe('createPublish: the push', () => {
     expect(answer).toMatchObject({ status: 200, body: { commit: 'c2' } });
     expect(syncLocked).toHaveBeenCalledTimes(2);
     expect(guard.recheck).toHaveBeenCalledTimes(2);
-    // The values are validated before the first push, and again on the retry: its changed changeset may hold new values (2.10m).
+    // The values are validated before the first push, and again on the retry: its changed changeset may hold new values.
     expect(preview.validate).toHaveBeenCalledTimes(2);
     expect(tx.resetWork).toHaveBeenCalledTimes(1);
     expect(tx.resetWork).toHaveBeenCalledWith('c2');
@@ -1187,7 +1187,7 @@ describe('createPublish: the publish status', () => {
   });
 });
 
-describe('createPublish: a changeset over the body cap (2.10d item 6)', () => {
+describe('createPublish: a changeset over the body cap', () => {
   it('is validated in more than one call, each under the cap, and the errors of every call come back', async () => {
     const big = 'x'.repeat(1.5 * 1024 * 1024);
     const bodies: number[] = [];
@@ -1435,7 +1435,7 @@ describe('the answer type', () => {
   });
 });
 
-describe('createPublish: the publish gate (2.10l)', () => {
+describe('createPublish: the publish gate', () => {
   const REFUSAL = {
     status: 409,
     body: {
@@ -1538,7 +1538,7 @@ const squashedEvents = (): string[] => [
   'unlock',
 ];
 
-describe('createPublish: the upstream build check (2.10f)', () => {
+describe('createPublish: the upstream build check', () => {
   // The upstream failure the status holds while the origin tip does not build.
   const UPSTREAM = { sha: 'a'.repeat(40), firstError: 'src/x.astro: boom' };
 
@@ -1586,7 +1586,7 @@ describe('createPublish: the upstream build check (2.10f)', () => {
   });
 });
 
-describe('createPublish: the candidate build (2.10m)', () => {
+describe('createPublish: the candidate build', () => {
   it('builds the candidate with no lock held, pushes it under a lock, adopts it, and checks it after the lock is released', async () => {
     const { publish, events, status, trigger, builds } = rig({
       buildCheck: 'always',
@@ -1743,7 +1743,7 @@ describe('createPublish: the candidate build (2.10m)', () => {
     expect(vi.mocked(builds.buildCandidate).mock.calls).toStrictEqual([['c1']]);
   });
 
-  it('under never, the same refinement builds nothing: the 2.10d path pushes and triggers', async () => {
+  it('under never, the same refinement builds nothing: the no-build path pushes and triggers', async () => {
     const refinement: FieldError = {
       key: 'notes/a',
       path: ['title'],
@@ -1904,7 +1904,7 @@ describe('createPublish: the candidate build (2.10m)', () => {
   });
 });
 
-describe('createPublish: the build check on a retry, an adopt that throws, and the base reads (2.10m review)', () => {
+describe('createPublish: the build check on a retry, an adopt that throws, and the base reads', () => {
   // The options of a publish whose first attempt is content-only (a document the bundle holds, with no build-time field), and
   // whose retry moves a build-time field of `site`: the retry's decision builds. Built per call, so no test shares a value.
   function retryOptions(): Parameters<typeof rig>[0] {

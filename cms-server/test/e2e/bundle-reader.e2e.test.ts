@@ -1,4 +1,4 @@
-// End-to-end (WORKPLAN 2.4a): the bundle reader reads a real build of sample-site, and the
+// End-to-end: the bundle reader reads a real build of sample-site, and the
 // committed fixture still names the same collections as that build (it is a trimmed copy and
 // would otherwise drift when the sample changes).
 import fs from 'node:fs';

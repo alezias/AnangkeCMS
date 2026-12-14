@@ -1,4 +1,4 @@
-// Browser (WORKPLAN 3.10f). Chromium opens the editor at /editor/ on cms.localhost and edits the banner block of
+// Browser. Chromium opens the editor at /editor/ on cms.localhost and edits the banner block of
 // landing/product, whose image is a public-image field. It chooses a sample public image in the picker, saves, and the
 // preview shows the image; a keyboard walk (Tab, the arrow keys, Space, Enter) chooses an image and never submits the
 // document; the page does not widen at 320 px for a 200-character host; Escape closes the picker and puts focus back on its button; an https address saves with no

@@ -591,7 +591,7 @@ describe('a clone folder that is not its own repo', () => {
   });
 });
 
-describe('ensureRepo keeps its git calls in the clone (WORKPLAN 2.1j)', () => {
+describe('ensureRepo keeps its git calls in the clone', () => {
   let seedRoot: string;
   let remote: string;
 
@@ -717,7 +717,7 @@ describe('ensureRepo keeps its git calls in the clone (WORKPLAN 2.1j)', () => {
   });
 });
 
-describe('ensureRepo finishes an unfinished re-apply (WORKPLAN 2.10b)', () => {
+describe('ensureRepo finishes an unfinished re-apply', () => {
   // Seeded once per file, as the first describe does.
   let seedRoot: string;
   let remote: string;

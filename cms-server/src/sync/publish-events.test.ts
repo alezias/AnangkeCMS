@@ -1,7 +1,7 @@
-// The event-order harness of 2.10l (WORKPLAN 2.10l item 5, 2.10e-STATE-TABLE sections 3 to 5). It runs the real save, poll
+// The event-order harness. It runs the real save, poll
 // and publish functions over an in-memory repo. Git is a model (`origin` and `cms/work`), the lock is the real mutex on an
 // injected clock, and a build is a point where the publish waits until the harness releases it. The curated scenarios are
-// the cells of the table, with and without the candidate build (2.10m). The seeded random runs draw sequences of events,
+// the cells of the table, with and without the candidate build. The seeded random runs draw sequences of events,
 // with `always` on the even seeds and `never` on the odd ones, and check the invariants after every step; a failure names
 // its seed and step.
 import type { PublishAnswer } from 'cms-contract';
@@ -36,8 +36,7 @@ import { createSync, type SyncNowOutcome } from './sync.ts';
 
 /**
  * The points where a publish can wait: its sync (A), its validation (A), the build of the saved changes (W), the squash
- * (after `S` is read), the candidate's build (B, 2.10m), its push (P), and the reset after an accepted push (F, the
- * finishing phase).
+ * (after `S` is read), the candidate's build (B), its push (P), and the reset after an accepted push (F).
  */
 type Point =
   | 'fetch'
@@ -48,7 +47,7 @@ type Point =
   | 'push'
   | 'finish';
 
-/** The build check the world's publish runs with: `always` builds the candidate, `auto` builds for a reason, `never` builds nothing (2.10k). */
+/** The build check the world's publish runs with: `always` builds the candidate, `auto` builds for a reason, `never` builds nothing. */
 type BuildCheck = 'always' | 'auto' | 'never';
 
 const SAVE_REFUSED = {
@@ -107,16 +106,16 @@ class Model {
   nodeDown = false;
   invalid = false;
   crashOnReset = false;
-  /** Whether a candidate's build fails (2.10m). */
+  /** Whether a candidate's build fails. */
   buildFails = false;
-  /** The candidates the publish adopted, and the ones it discarded, by commit (2.10m). */
+  /** The candidates the publish adopted, and the ones it discarded, by commit. */
   adopted: string[] = [];
   discarded: string[] = [];
-  /** The commits the remote accepted, in order. Every adopted candidate is one of them (2.10m). */
+  /** The commits the remote accepted, in order. Every adopted candidate is one of them. */
   landed: string[] = [];
-  /** Adoptions of a commit the remote had not accepted yet. Always empty (2.10m). */
+  /** Adoptions of a commit the remote had not accepted yet. Always empty. */
   adoptedBeforePush: string[] = [];
-  /** The commits a publish asked to build as a candidate (2.10m). A publish under a broken upstream builds none (2.10f). */
+  /** The commits a publish asked to build as a candidate. A publish under a broken upstream builds none. */
   candidateBuilds: string[] = [];
   private readonly counts = new Map<string, number>();
 
@@ -260,7 +259,7 @@ function rig(builderOn = true, buildCheck: BuildCheck = 'never') {
       await at('wait');
       return true;
     },
-    // The candidate builds at its point; the bundle it makes is not modelled, so an adoption is a record only (2.10m).
+    // The candidate builds at its point; the bundle it makes is not modelled, so an adoption is a record only.
     buildCandidate: async (commit: string): Promise<CandidateOutcome> => {
       m.candidateBuilds.push(commit);
       await at('building');
@@ -571,7 +570,7 @@ function driver(buildCheck: BuildCheck = 'never') {
         );
       return outcome;
     },
-    // A lock held by someone else while one request queues on it, and the queued waits then time out (2.10m-1). A publish
+    // A lock held by someone else while one request queues on it, and the queued waits then time out. A publish
     // paused between its unlocked points (`wait`, `building`) resumes into the push, which queues on the same lock. The
     // caller checks that the lock is free first. Each queued request answers as a timeout does; the lock is then released.
     async lockTimeout(
@@ -646,7 +645,7 @@ function driver(buildCheck: BuildCheck = 'never') {
   };
 }
 
-describe('publish event order: curated scenarios (2.10l)', () => {
+describe('publish event order: curated scenarios', () => {
   it('a publish with nothing saved answers 200 null, and one with a save publishes it', async () => {
     const d = driver();
     expect(await d.click()).toStrictEqual({
@@ -716,7 +715,7 @@ describe('publish event order: curated scenarios (2.10l)', () => {
     await d.save('a', '1');
     const { answer } = await d.start(['finish']);
     expect(d.paused()).toBe(true);
-    // The commit is on the remote already; the gate is still closed until the answer (2.10l, finishing phase).
+    // The commit is on the remote already; the gate is still closed until the answer.
     expect(await d.save('b', '2')).toStrictEqual(SAVE_REFUSED);
     expect(await d.poll()).toStrictEqual({ kind: 'skipped' });
     expect(await d.click()).toStrictEqual(PUBLISH_REFUSED);
@@ -857,7 +856,7 @@ describe('publish event order: curated scenarios (2.10l)', () => {
     const d = driver();
     await d.save('a', '1');
     d.m.crashOnReset = true;
-    // The push was accepted, so the publish landed: the failed reset is logged, and the answer is still 200 (2.10l).
+    // The push was accepted, so the publish landed: the failed reset is logged, and the answer is still 200.
     expect(await d.click()).toStrictEqual({
       status: 200,
       body: { commit: 'c1', overwritten: [], renamed: [] },
@@ -1094,7 +1093,7 @@ describe('publish event order: curated scenarios (2.10l)', () => {
   });
 });
 
-describe('publish event order: a restart during a publish (2.10m-1)', () => {
+describe('publish event order: a restart during a publish', () => {
   // The next publish after a restart, by the point the old process stopped at. Before the squash, the next squash is the
   // first (`c1`). After it, the squashed commit was never pushed, so the next one is `c2`. At `finish` the commit is on the
   // remote already, so the next publish finds nothing new (invariant 5). A candidate the old process built is not modelled:
@@ -1129,9 +1128,9 @@ describe('publish event order: a restart during a publish (2.10m-1)', () => {
   );
 });
 
-// The upstream code does not build (2.10f, U1): the sync's origin-tip build recorded the failure. The publish skips its build
+// The upstream code does not build: the sync's origin-tip build recorded the failure. The publish skips its build
 // check, validates as before, pushes, and says so; the failure stays set (only a passing build clears it).
-describe('publish event order: a broken upstream (2.10f)', () => {
+describe('publish event order: a broken upstream', () => {
   // The origin tip the model starts on, as the failed build named it.
   const BROKEN = { sha: 'o0', firstError: 'src/x.astro: boom' };
 
@@ -1195,7 +1194,7 @@ describe('publish event order: a broken upstream (2.10f)', () => {
   });
 });
 
-describe('publish event order: seeded random runs (2.10l)', () => {
+describe('publish event order: seeded random runs', () => {
   // A small generator with a fixed sequence per seed, so a failing seed replays the same events.
   function generator(seed: number): () => number {
     let state = seed >>> 0;
@@ -1266,7 +1265,7 @@ describe('publish event order: seeded random runs (2.10l)', () => {
       } else if (roll < 0.93) {
         const request = pick(random, ['save', 'poll', 'click'] as const);
         const key = pick(random, KEYS);
-        // The lock is free when no publish runs, or when the paused one waits at an unlocked point (2.10m-1).
+        // The lock is free when no publish runs, or when the paused one waits at an unlocked point.
         const point = d.pausedAt();
         if (!d.isInFlight() || point === 'wait' || point === 'building') {
           event = `lock held, ${request} times out`;
@@ -1275,7 +1274,7 @@ describe('publish event order: seeded random runs (2.10l)', () => {
           event = 'lock timeout skipped (a publish holds the lock)';
         }
       } else {
-        // A restart may land on a publish that is paused: the process stops, and that publish never answers (2.10m-1).
+        // A restart may land on a publish that is paused: the process stops, and that publish never answers.
         event = d.isInFlight() ? 'restart during a publish' : 'restart';
         d.restart();
       }

@@ -1,4 +1,4 @@
-// The tree view's keyboard in Chromium (WORKPLAN 3.11b, PHASE-3-TREES-DESIGN 3): one walk of the W3C tree keys over a page that
+// The tree view's keyboard in Chromium: one walk of the W3C tree keys over a page that
 // mounts the component alone (cms-editor/scripts/tree-harness.ts), with the editor's shell.css and the tree inside a form
 // section, as the editor places it. The assertions read what assistive technology reads: the roles, aria-expanded and
 // aria-selected, and the one row with tabindex 0. The walk covers the entry on the selected row, a collapse from outside the

@@ -1,4 +1,4 @@
-// Browser (WORKPLAN 3.5h). Chromium opens the editor, a draft of the home page is put in localStorage, and the page is
+// Browser. Chromium opens the editor, a draft of the home page is put in localStorage, and the page is
 // reloaded. The restored draft does not fit its schema, so the first render after the reload fails and the home page is
 // not in the render's read log. The side panel still lists it, the Discard button there clears it, and a later reload has
 // no draft left. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
