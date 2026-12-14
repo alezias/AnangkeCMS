@@ -284,3 +284,19 @@ export const mediaAnswerSchema = z.object({
 });
 
 export type MediaBody = z.infer<typeof mediaAnswerSchema>;
+
+// GET /api/media/public (3.10f): the image files under the site's `public/` folder, a live listing and not a bundle field.
+// `path` is the URL the site serves the file at, percent-encoded; `size` is in bytes. `truncated` is set when the cap
+// cut the list.
+export const publicMediaFileSchema = z.object({
+  path: z.string(),
+  size: z.number().int().nonnegative(),
+});
+
+export const publicMediaAnswerSchema = z.object({
+  files: z.array(publicMediaFileSchema).readonly(),
+  truncated: z.boolean(),
+});
+
+export type PublicMediaBody = z.infer<typeof publicMediaAnswerSchema>;
+export type PublicMediaFile = z.infer<typeof publicMediaFileSchema>;
