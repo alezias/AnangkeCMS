@@ -46,7 +46,8 @@ export interface SaveWorkflow {
   resolve(key: string, choice: 'keep' | 'discard'): Promise<void>;
   save(): Promise<void>;
   publish(): Promise<void>;
-  /** Clears the timers of the confirmations and returns both buttons to idle: called when the editor is torn down (3.10e). */
+  /** Called when the editor is torn down. Clears the confirmation timers and returns both buttons to idle. A request still in flight
+   *  applies its result, but shows no confirmation and starts no timer (3.10e). */
   dispose(): void;
 }
 
@@ -96,6 +97,8 @@ export function createSaveWorkflow(deps: {
   readonly schedule?: (run: () => void, ms: number) => () => void;
 }): SaveWorkflow {
   const schedule = deps.schedule ?? scheduleTimeout;
+  /** Set by dispose: a request that answers after it still applies its result, but shows no confirmation and starts no timer (3.10e). */
+  let disposed = false;
   const busy = signal(false);
   const saveState = signal<ActionPhase>('idle');
   const publishState = signal<ActionPhase>('idle');
@@ -175,8 +178,11 @@ export function createSaveWorkflow(deps: {
     addConflict,
     refreshChanges,
     dispose() {
+      disposed = true;
       saveConfirmation.end();
       publishConfirmation.end();
+      saveState.value = 'idle';
+      publishState.value = 'idle';
     },
     async resolve(key, choice) {
       const conflict = conflicts.peek().find((item) => item.key === key);
@@ -294,14 +300,15 @@ export function createSaveWorkflow(deps: {
         }
         deps.onAccepted?.(changes.map((change) => change.document));
         changed();
-        saveConfirmation.show();
+        if (!disposed) saveConfirmation.show();
         if (answer.body.rebuild) deps.onRebuildAsked?.();
         await deps.refresh();
         await refreshChanges();
       } finally {
         busy.value = false;
         // A Save that did not finish (refused, failed, or with nothing to send) is an error: its button is idle again (3.10e).
-        if (saveState.peek() === 'running') saveState.value = 'error';
+        if (saveState.peek() === 'running')
+          saveState.value = disposed ? 'idle' : 'error';
       }
     },
     async publish() {
@@ -317,13 +324,14 @@ export function createSaveWorkflow(deps: {
         if (answer.ok) {
           // A publish with nothing to publish keeps its message, and nothing was published, so there is no confirmation (3.10e).
           if (answer.body.commit === null) publishState.value = 'idle';
-          else publishConfirmation.show();
+          else if (!disposed) publishConfirmation.show();
           await deps.refresh();
           await refreshChanges();
         }
       } finally {
         busy.value = false;
-        if (publishState.peek() === 'running') publishState.value = 'error';
+        if (publishState.peek() === 'running')
+          publishState.value = disposed ? 'idle' : 'error';
       }
     },
   };

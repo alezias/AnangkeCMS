@@ -6,6 +6,7 @@ import {
   requiredEmptyMessage,
   requiredUncheckedMessage,
 } from '../api/messages.ts';
+import type { ActionPhase } from './action-states.ts';
 import { createDraftStore } from './draft-store.ts';
 import { CONFIRM_MS, createSaveWorkflow } from './save-workflow.ts';
 
@@ -1328,6 +1329,73 @@ describe('save and publish states (3.10e)', () => {
     });
     workflow.dispose();
     expect(workflow.saveState.value).toBe('idle');
+    expect(workflow.publishState.value).toBe('idle');
+  });
+  it('a Save answered after dispose applies its result, and shows no confirmation and starts no timer', async () => {
+    const { pending, schedule } = timers();
+    const { fetchImpl, answer } = answering();
+    const store = dirtyStore();
+    const onAccepted = vi.fn();
+    const onRebuildAsked = vi.fn();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      onAccepted,
+      onRebuildAsked,
+      schedule,
+    });
+    const seen: ActionPhase[] = [];
+    const unsubscribe = workflow.saveState.subscribe((phase) => {
+      seen.push(phase);
+    });
+    const saving = workflow.save();
+    expect(workflow.saveState.value).toBe('running');
+    workflow.dispose();
+    answer(Response.json({ ...SAVED, rebuild: true }));
+    await saving;
+    unsubscribe();
+    // The completion is applied: the draft is saved, the form is told, and the build is noted.
+    expect(store.dirtyKeys()).toStrictEqual([]);
+    expect(onAccepted).toHaveBeenCalledWith(['blog/a']);
+    expect(onRebuildAsked).toHaveBeenCalledOnce();
+    // Nothing is shown as done, and no timer is started.
+    expect(seen).not.toContain('done');
+    expect(pending).toStrictEqual([]);
+    expect(workflow.saveState.value).toBe('idle');
+  });
+
+  it('a Publish answered after dispose applies its result, and shows no confirmation and starts no timer', async () => {
+    const { pending, schedule } = timers();
+    const { fetchImpl, answer } = answering();
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      schedule,
+    });
+    const seen: ActionPhase[] = [];
+    const unsubscribe = workflow.publishState.subscribe((phase) => {
+      seen.push(phase);
+    });
+    const publishing = workflow.publish();
+    expect(workflow.publishState.value).toBe('running');
+    workflow.dispose();
+    answer(
+      Response.json({ commit: 'abcdef012345', overwritten: [], renamed: [] }),
+    );
+    await publishing;
+    unsubscribe();
+    // The completion is applied: the commit is in the message, as it is without a dispose.
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'ok', text: 'Published abcdef0.' },
+    ]);
+    expect(seen).not.toContain('done');
+    expect(pending).toStrictEqual([]);
     expect(workflow.publishState.value).toBe('idle');
   });
 });
