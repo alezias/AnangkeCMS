@@ -92,10 +92,14 @@ export function PublicImageField(props: FieldProps) {
           </button>
         </p>
       )}
-      <p class="actions">
+      {/* The group names the field, so the buttons need not repeat it. The label's `for` points at the first button; its own
+          name stays the plain action, which is what the user sees. */}
+      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would take the form's border and padding */}
+      <div class="actions" role="group" aria-label={props.label}>
         <button
           id={props.id}
           type="button"
+          aria-label={strings.chooseImage}
           disabled={props.disabled}
           aria-haspopup="dialog"
           onClick={() => setPicking(true)}
@@ -120,7 +124,7 @@ export function PublicImageField(props: FieldProps) {
         >
           {strings.clearPublicImage}
         </button>
-      </p>
+      </div>
       {typing && (
         <div class="address">
           <label>
@@ -130,7 +134,6 @@ export function PublicImageField(props: FieldProps) {
               value={address}
               placeholder="https://"
               aria-invalid={refused ? 'true' : undefined}
-              // biome-ignore lint/a11y/noAutofocus: the field opens because the user asked for it
               autofocus
               onInput={(event) => {
                 setAddress(event.currentTarget.value);

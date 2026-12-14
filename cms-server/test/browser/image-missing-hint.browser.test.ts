@@ -1,6 +1,6 @@
 // Browser (WORKPLAN 3.5i). Chromium opens the editor at /editor/ on cms.localhost. A post's image is a public-image
-// string: a path with no file makes its thumbnail fail, and the editor shows "file not found" under the field; a valid
-// path shows no hint and loads. An author's avatar is an image field: its thumbnail fails too, and Save still sends the
+// string, chosen in the picker: a file that fails to load makes its thumbnail fail, and the editor shows "file not found"
+// under the field; a valid file shows no hint and loads. An author's avatar is an image field: its thumbnail fails too, and Save still sends the
 // change. The text is the English one of cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import {
   type Browser,
@@ -11,12 +11,13 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { chooseImage } from './public-image.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
 const POST = 'blog/blog-1';
 const AUTHOR = 'authors/ana-torres';
-const MISSING = '/images/no-such-file.png';
+const MISSING_ON_DISK = '/images/blog-3.jpg';
 const VALID = '/images/blog-2.jpg';
 /** A 1 by 1 PNG: the smallest image the upload takes. */
 const PNG = Buffer.from(
@@ -118,19 +119,32 @@ describe('the missing-file hint of an image field at /editor/ on the CMS origin'
 
         // The post's image is /images/blog-1.jpg, which exists: its thumbnail loads and no hint shows.
         const image = fieldOf(page, /^Image/);
-        const input = image.locator('input[type="text"]');
-        expect(await input.inputValue()).toBe('/images/blog-1.jpg');
+        await browserExpect(image.locator('.value .path')).toHaveText(
+          '/images/blog-1.jpg',
+        );
         await browserExpect(image.locator('p.hint')).toHaveCount(0);
 
-        // A path with no file: the thumbnail fails, and the hint shows under the field.
-        await input.fill(MISSING);
+        // A local path is never typed: a chosen image whose file fails to load (the request is aborted, as a deleted file
+        // would be) shows the hint under the field.
+        await context.route(
+          (url) => url.pathname === MISSING_ON_DISK,
+          (route) => route.abort(),
+        );
+        await chooseImage(
+          image.getByRole('button', { name: 'Choose image' }),
+          MISSING_ON_DISK,
+        );
         await browserExpect(image.locator('p.hint')).toHaveText(
           'file not found',
           { timeout: 30_000 },
         );
 
         // A valid path: the hint goes, and the new file loads.
-        await input.fill(VALID);
+        await context.unroute((url) => url.pathname === MISSING_ON_DISK);
+        await chooseImage(
+          image.getByRole('button', { name: 'Choose image' }),
+          VALID,
+        );
         await browserExpect(image.locator('img.thumbnail')).toHaveAttribute(
           'src',
           `${previewOrigin}${VALID}`,

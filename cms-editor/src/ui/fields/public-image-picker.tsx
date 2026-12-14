@@ -78,7 +78,6 @@ export function PublicImagePicker({
       live = false;
     };
     // The listing is read again on a retry only; `current` and `services` do not change while the dialog is open.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   }, [attempt]);
 
   const files = listing.state === 'ready' ? listing.files : [];
@@ -108,7 +107,6 @@ export function PublicImagePicker({
         aria-label={strings.searchImages}
         placeholder={strings.searchImages}
         value={query}
-        // biome-ignore lint/a11y/noAutofocus: the dialog's first control takes focus when it opens
         autofocus
         onInput={(event) => {
           setQuery(event.currentTarget.value);

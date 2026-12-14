@@ -132,14 +132,17 @@ describe('PublicImageField: a local path', () => {
     expect(root.querySelector('.external')).toBeNull();
   });
 
-  it('names the field by its Choose image button', () => {
+  it('puts the label on the Choose image button, and groups the actions under the field name', () => {
     const root = local();
     expect(root.querySelector('label')?.getAttribute('for')).toBe(
       'field-image',
     );
-    expect(root.querySelector('button#field-image')?.textContent).toBe(
-      'Choose image',
-    );
+    const choose = root.querySelector('button#field-image');
+    expect(choose?.textContent).toBe('Choose image');
+    expect(choose?.getAttribute('aria-label')).toBe('Choose image');
+    const group = choose?.closest('[role="group"]');
+    expect(group?.getAttribute('aria-label')).toBe('Image');
+    expect(group?.querySelectorAll('button')).toHaveLength(3);
   });
 
   it('shows the missing hint when the thumbnail does not load, and only then', async () => {

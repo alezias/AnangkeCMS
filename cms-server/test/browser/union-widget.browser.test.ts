@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { chooseButtonIn, chooseImage } from './public-image.ts';
 import { withRig } from './rig.ts';
 
 const PAGE = 'landing/product';
@@ -123,7 +124,10 @@ async function fillServices(block: Locator): Promise<void> {
   await fieldIn(block, 'content').fill(SERVICE.content);
   const images = block.getByRole('group', { name: /^Images/ });
   await images.getByRole('button', { name: 'Add item', exact: true }).click();
-  await images.locator('input').first().fill(SERVICE.image);
+  await chooseImage(
+    images.getByRole('button', { name: 'Choose image' }).first(),
+    SERVICE.image,
+  );
 }
 
 describe('the union widget at /editor/ on the CMS origin', () => {
@@ -201,7 +205,7 @@ describe('the union widget at /editor/ on the CMS origin', () => {
 
         // The images are set now, and the preview shows every edit.
         for (const [position, path] of images) {
-          await fieldIn(blockAt(position), 'image').fill(path);
+          await chooseImage(chooseButtonIn(blockAt(position), 'image'), path);
         }
         const frame = frameOf(page, previewOrigin);
         for (const text of shown) {
