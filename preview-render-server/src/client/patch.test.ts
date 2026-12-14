@@ -901,6 +901,31 @@ describe('carousels', () => {
     expect(built.classList.contains('swiper-initialized')).toBe(true);
   });
 
+  it('keeps a carousel of the variant without a custom element: the token is on a div and on a child with no class', () => {
+    const variant = (id: string) =>
+      page(
+        '<title>t</title>',
+        `<div class="swiper astro-swiper-${id}"><astro-swiper data-uniqueclass="astro-swiper-${id}"></astro-swiper><div class="swiper-wrapper">s</div></div>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(variant('bbbbbbbb2'));
+    const built = document.querySelector('astro-swiper');
+    expect(patcher.patch(variant('cccccccc3')).changed).toEqual([]);
+    expect(document.querySelector('astro-swiper')).toBe(built);
+  });
+
+  it('cuts the generated class of an svg element without throwing and keeps its markup', () => {
+    const icon = (id: string) =>
+      page(
+        '<title>t</title>',
+        `<svg class="icon astro-swiper-${id}" viewBox="0 0 1 1"><circle r="1"></circle></svg>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(icon('bbbbbbbb2'));
+    const svg = document.querySelector('svg');
+    expect(patcher.patch(icon('cccccccc3')).changed).toEqual([]);
+    expect(document.querySelector('svg')).toBe(svg);
+    expect(svg!.querySelector('circle')).not.toBeNull();
+  });
+
   it('keeps the carousel when the body is morphed for a change elsewhere and its render is the same', () => {
     const withHeader = (id: string, header: string) =>
       page(
