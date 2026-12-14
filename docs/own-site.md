@@ -68,7 +68,7 @@ export default {
 
 **Do not copy `sample-site.config.ts`.** It describes the sample site, not yours. Its `buildTimeFields` name `data:src/config/config.json` and `data:src/config/theme.json`, and a `buildTimeFields` file your site does not have fails the build with `documents.json not written: <cause>`. Its `uiHints` name sample fields such as `blog.description` and `landing.blocks[].title`. A hint that matches no field is dropped with a warning: `ui hint "<key>" matches no field, so it is not applied`.
 
-**Tell the editor which pages show their Markdown body.** The form of a Markdown or MDX document offers a body field. If a collection's page never shows that text (the sample site's homepage), say so in the config: `body: { homepage: 'hidden' }`. The value is `'shown'` or `'hidden'`, keyed by collection name. Without `body`, a body with text shows its text area and an empty body shows an "Add body text" button. With `'shown'`, the text area is always there. With `'hidden'`, an empty body has no field, and a body with text stays editable, collapsed under "This page does not show this text". The editor never drops the text: a save writes the body back byte for byte. A name that is no collection is dropped with a warning: `body hint "<name>" matches no collection, so it is not applied`.
+**Tell the editor which pages show their Markdown body.** The form of a Markdown or MDX document offers a body field. If a collection's page never shows that text (the sample site's homepage), say so in the config: `body: { homepage: 'hidden' }`. The value is `'shown'` or `'hidden'`, keyed by collection name. Without `body`, a body with text shows its text area and an empty body shows an "Add body text" button. With `'shown'`, the text area is always there. With `'hidden'`, an empty body has no field, and a body with text stays editable, collapsed under "This page does not show this text". The editor never drops the text: a save writes the body back byte for byte. A name that is no collection is dropped with a warning: `body hint "<name>" matches no collection, so it is not applied`. `npm run doctor` also fails on such a name once a bundle exists.
 
 Check: this prints the object you wrote.
 
@@ -140,7 +140,7 @@ npm run doctor
 npm start
 ```
 
-`npm run doctor` checks this machine and the config: Node, git, the two `*.localhost` names, the two ports, the config's place, the remote, and your site's packages. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
+`npm run doctor` checks this machine and the config: Node, git, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages and the site config's `body` keys against the last bundle's collections. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
 
 ```text
 ok   node
@@ -152,10 +152,11 @@ ok   port 4401 (preview)
 ok   config in workspace
 ok   remote
 skip site packages: no clone yet: it is made on the first start
-8 ok, 0 warn, 0 fail, 1 skip
+skip body hints: no bundle yet: it is made on the first build
+8 ok, 0 warn, 0 fail, 2 skip
 ```
 
-A `WARN` does not stop the start. `site packages` is skipped before the first start because there is no clone yet.
+A `WARN` does not stop the start. `site packages` and `body hints` are skipped before the first start because there is no clone or bundle yet.
 
 `npm start` builds the editor, then starts the CMS. Its JSON lines include `"message":"cms started"` with the two origins. The CMS clones your site before it listens; the first build starts once it listens.
 
@@ -184,7 +185,7 @@ Check: the editor opens, the status bar shows `Building the site` while the buil
 - **A missing package:** the log names the import. If the site's `package.json` does not list it, add it there. Stop the CMS with Ctrl+C, run `npm run site:deps -- "../my-site"` again, then start the CMS again.
 - **`documents.json not written: <cause>`:** a `buildTimeFields` entry names a file your site does not have. Remove the entry or fix its path.
 - **`ui hint "<key>" matches no field`:** a warning, not a failure.
-- **`body hint "<name>" matches no collection`:** a warning, not a failure. Fix the name in `body`, or remove it.
+- **`body hint "<name>" matches no collection`:** a warning in the build log and a `FAIL` in `npm run doctor` once a bundle exists. Fix the name in `body`, or remove it.
 
 ## Where your content lives
 
