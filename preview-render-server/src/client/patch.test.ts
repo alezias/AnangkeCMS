@@ -308,6 +308,23 @@ describe('hydrated components', () => {
     expect(element.textContent).toBe('live');
   });
 
+  it('an element of another tag with the id of a live island does not sync the island', () => {
+    load(
+      '',
+      region(
+        'a',
+        `<astro-island id="shared" uid="u1" component-url="/_astro/P.js" renderer-url="/_astro/c.js" props="{&quot;n&quot;:[0,1]}"><b>live</b></astro-island>`,
+      ),
+    );
+    const element = document.querySelector('astro-island')!;
+    patcher.patch(
+      page('', region('a', '<section id="shared" title="other">x</section>')),
+    );
+    expect(element.getAttribute('props')).toBe('{"n":[0,1]}');
+    expect(element.hasAttribute('title')).toBe(false);
+    expect(element.textContent).toBe('live');
+  });
+
   it('an island whose props did not change is left exactly as it is', () => {
     load(
       '',
