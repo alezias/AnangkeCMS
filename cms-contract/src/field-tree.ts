@@ -745,7 +745,11 @@ function jsonNode(path: string, label: string): FieldNode {
   return { kind: 'json', path, label, hidden: false };
 }
 
-/** The note of a document with a field Save could report a change at: the whole file, or some fields only (3.10d). */
+/** The note of a document with a field Save could report a change at: the whole file, or some fields only. The note
+ *  appears when the document already holds a listed value, or the listed field is an editable field reached through plain
+ *  groups (and the active branch of a union). Adding a listed key inside a JSON control, an unknown object under "Other
+ *  fields", a list item or the whole-file JSON fallback may start an update without showing this note; the note is
+ *  advisory, and the save still starts the update (3.10d). */
 function documentNote(
   buildTime: readonly string[],
   saveValue: unknown,
@@ -757,17 +761,19 @@ function documentNote(
   const fires = buildTime.some(
     (path) =>
       buildTimeValueAt(saveValue, path) !== undefined ||
-      editableAt(path, root, prefix, readOnly),
+      editableAt(path, saveValue, root, prefix, readOnly),
   );
   return fires ? 'some' : undefined;
 }
 
-/** Whether the form can edit the node a listed path names: the path walks the group nodes of the tree (never a list's
- *  item, a union's branch or a json node), and every node on it is shown and writable: not hidden (through hidden
- *  ancestors too), no key the editor refuses, and not a read-only document. The form creates the containers a field
- *  needs, so a parent that has no value in the document is no obstacle (3.10d). */
+/** Whether the form can edit the field a listed path names: the path walks the fields the form shows (a plain group's own,
+ *  or the active branch of a union), and each is shown and writable: not hidden (through hidden ancestors too), no key the
+ *  editor refuses, and not a read-only document. It does not model the json controls: adding a listed key inside a JSON
+ *  field, an unknown object under "Other fields", a list item or the whole-file JSON fallback may start an update without
+ *  showing the note. The form creates the containers a field needs, so a parent that has no value is no obstacle (3.10d). */
 function editableAt(
   path: string,
+  saveValue: unknown,
   root: FieldNode | undefined,
   prefix: string,
   readOnly: boolean,
@@ -777,12 +783,29 @@ function editableAt(
   if (!path.startsWith(prefix)) return false;
   let node: FieldNode | undefined = root;
   for (const key of path.slice(prefix.length).split('.')) {
-    if (node?.kind !== 'group') return false;
-    const child = node.fields.find((field) => field.key === key);
+    const fields = fieldsNamed(node, saveValue, prefix);
+    if (fields === undefined) return false;
+    const child = fields.find((field) => field.key === key);
     if (child === undefined || child.hidden || isRefusedKey(key)) return false;
     node = child;
   }
   return true;
+}
+
+/** The fields a listed path may name at this node: a group's own, or those of the union branch its value names. A union
+ *  whose value names no branch is edited as json, so it names no field (3.10d). */
+function fieldsNamed(
+  node: FieldNode | undefined,
+  saveValue: unknown,
+  prefix: string,
+): readonly FieldNode[] | undefined {
+  if (node?.kind === 'group') return node.fields;
+  if (node?.kind !== 'union') return undefined;
+  const value = buildTimeValueAt(saveValue, `${prefix}${node.path}`);
+  if (!isObject(value) || !Object.hasOwn(value, node.discriminator))
+    return undefined;
+  const type = value[node.discriminator];
+  return node.branches.find((branch) => branch.type === type)?.fields;
 }
 
 /** The prefix of the tree's paths in the value Save compares: a Markdown or MDX document's data sits under `data`. */

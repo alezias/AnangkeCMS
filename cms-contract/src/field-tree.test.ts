@@ -1027,6 +1027,85 @@ describe('fieldTree: build-time fields (D1)', () => {
     ).toBeUndefined();
   });
 
+  it('notes a child of the active union branch, not of a union with no block', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        choice: {
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                kind: { const: 'a' },
+                title: { type: 'string' },
+                secret: { type: 'string', ui: { hidden: true } },
+              },
+            },
+            {
+              type: 'object',
+              properties: { kind: { const: 'b' }, count: { type: 'number' } },
+            },
+          ],
+          cmsDiscriminator: 'kind',
+        },
+      },
+    };
+    const active = (value: unknown, path: string) =>
+      fieldTree({
+        document: { format: 'json', buildTimeFields: [path] },
+        entry: { schema },
+        value,
+      }).note;
+    expect(active({ choice: { kind: 'a' } }, 'choice.title')).toBe('some');
+    // The form shows the fields of the branch the value names, and only those.
+    expect(active({ choice: { kind: 'a' } }, 'choice.secret')).toBeUndefined();
+    expect(active({ choice: { kind: 'b' } }, 'choice.title')).toBeUndefined();
+    expect(active({}, 'choice.title')).toBeUndefined();
+  });
+
+  it('shows the documented limit: a key added inside a JSON control has a note once it has a value', () => {
+    // The JSON control writes a whole object, which the field tree cannot walk: a key it does not hold yet has no note.
+    const schema = {
+      type: 'object',
+      properties: { settings: { type: 'object' } },
+    };
+    const noteOf = (value: unknown) =>
+      fieldTree({
+        document: { format: 'json', buildTimeFields: ['settings.title'] },
+        entry: { schema },
+        value,
+      }).note;
+    expect(noteOf({ settings: {} })).toBeUndefined();
+    expect(noteOf({ settings: { title: 'x' } })).toBe('some');
+  });
+
+  it('shows the documented limit: a key added under Other fields has a note once it has a value', () => {
+    const schema = {
+      type: 'object',
+      properties: { title: { type: 'string' } },
+    };
+    const noteOf = (value: unknown) =>
+      fieldTree({
+        document: { format: 'json', buildTimeFields: ['legacy.deep'] },
+        entry: { schema },
+        value,
+      }).note;
+    expect(noteOf({ title: 't', legacy: {} })).toBeUndefined();
+    expect(noteOf({ title: 't', legacy: { deep: 1 } })).toBe('some');
+  });
+
+  it('shows the documented limit: a key added in the whole-file JSON fallback has a note once it has a value', () => {
+    const noteOf = (value: unknown) =>
+      fieldTree({
+        document: { format: 'json', buildTimeFields: ['title'] },
+        entry: undefined,
+        value,
+      }).note;
+    // A document with no schema entry and no keys opens as one json field.
+    expect(noteOf({})).toBeUndefined();
+    expect(noteOf({ title: 'x' })).toBe('some');
+  });
+
   it('gives the note for a required field that has a value, or one the tree does not know', () => {
     // The value is what Save compares, so a field with a value can fire even when the form cannot add it (3.10d).
     const schema = {

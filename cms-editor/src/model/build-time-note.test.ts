@@ -145,6 +145,45 @@ describe('the build-time note and a real edit (3.10d)', () => {
     ).toBe(true);
   });
 
+  it('notes a child of the active union branch, and adding it counts', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        choice: {
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                kind: { const: 'a' },
+                title: { type: 'string' },
+              },
+            },
+          ],
+          cmsDiscriminator: 'kind',
+        },
+      },
+    };
+    const value = { choice: { kind: 'a' } };
+    expect(noteOf({ schema }, value, ['choice.title'])).toBe('some');
+    expect(
+      rebuildsAfter(value, ['choice', 'title'], 'x', ['choice.title']),
+    ).toBe(true);
+  });
+
+  it('documents the limit: a key added inside a JSON control counts without the note', () => {
+    // The JSON control writes a whole object, so the form can add this key and Save counts the change, while the note
+    // stays away: it is advisory, and the save still starts the update (3.10d).
+    const schema = {
+      type: 'object',
+      properties: { settings: { type: 'object' } },
+    };
+    const value = { settings: {} };
+    expect(noteOf({ schema }, value, ['settings.title'])).toBeUndefined();
+    expect(
+      rebuildsAfter(value, ['settings', 'title'], 'x', ['settings.title']),
+    ).toBe(true);
+  });
+
   it('gives no note for an item path, and a row edit does not count', () => {
     const schema = {
       type: 'object',
