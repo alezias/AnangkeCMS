@@ -24,7 +24,7 @@ export interface Strings {
   readonly contentEmpty: string;
   readonly contentSchemaFailed: string;
   readonly contentLoadFailed: (collection: string) => string;
-  /** The live line under the search: how many documents match, or that none does. */
+  /** The live line under the search, for one or more matches. A search with none has its own line. */
   readonly contentMatches: (count: number) => string;
   readonly contentNoMatches: (query: string) => string;
   readonly badgeUnsaved: string;

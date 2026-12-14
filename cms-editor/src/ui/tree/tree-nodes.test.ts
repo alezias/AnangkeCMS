@@ -39,6 +39,13 @@ describe('expandable parents', () => {
     expect(isParent({ id: 'x', label: 'X' })).toBe(false);
   });
 
+  it('adds no row under an expandable parent that is open and has no children yet', () => {
+    const items: Item[] = [{ id: 'lazy', label: 'Lazy', expandable: true }];
+    expect(
+      visibleNodes(items, new Set(['lazy'])).map((node) => node.id),
+    ).toStrictEqual(['lazy']);
+  });
+
   it('shows an expandable parent with no rows, and its rows once it is open', () => {
     const items: Item[] = [{ id: 'lazy', label: 'Lazy', expandable: true }];
     expect(visibleNodes(items, new Set())).toStrictEqual([

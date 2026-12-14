@@ -156,6 +156,49 @@ describe('reduceTreeKey: ArrowRight and ArrowLeft', () => {
   });
 });
 
+describe('reduceTreeKey: an open parent with no rows of its own', () => {
+  // x is an expandable parent with no children yet: the row after it is a sibling, not a child.
+  const lazy: Item[] = [
+    { id: 'x', label: 'X', expandable: true },
+    { id: 'y', label: 'Y' },
+  ];
+  const lastLazy: Item[] = [
+    { id: 'y', label: 'Y' },
+    { id: 'x', label: 'X', expandable: true },
+  ];
+
+  it('ArrowRight keeps the focus on it when the next row is a sibling', () => {
+    const next = reduceTreeKey(
+      stateOf('x', ['x']),
+      'ArrowRight',
+      visibleNodes(lazy, new Set(['x'])),
+    );
+    expect(next.focusedId).toBe('x');
+  });
+
+  it('ArrowRight keeps the focus on it when it is the last row', () => {
+    const next = reduceTreeKey(
+      stateOf('x', ['x']),
+      'ArrowRight',
+      visibleNodes(lastLazy, new Set(['x'])),
+    );
+    expect(next.focusedId).toBe('x');
+  });
+});
+
+describe('typeahead: a repeated letter with no focused row', () => {
+  it('starts at the first row, so the first row that starts with the letter wins', () => {
+    const nodes = visibleNodes(
+      [
+        { id: 'apple', label: 'Apple' },
+        { id: 'apricot', label: 'Apricot' },
+      ],
+      new Set(),
+    );
+    expect(typeahead(nodes, undefined, 'a')).toBe('apple');
+  });
+});
+
 describe('reduceTreeKey: selecting and expanding siblings', () => {
   it('Enter selects the focused row and leaves the focus where it is', () => {
     const next = reduceTreeKey(stateOf('b'), 'Enter', rowsOf([]));

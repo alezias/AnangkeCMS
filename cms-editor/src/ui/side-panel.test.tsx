@@ -70,6 +70,36 @@ describe('SidePanel with the content tree', () => {
 });
 
 describe('SidePanel', () => {
+  it('gives the heading a tab index of -1, and offers Discard for a dirty document only with a handler', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['blog/a']}
+        dirtyDocuments={['blog/a']}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(root.querySelector('h2')?.getAttribute('tabindex')).toBe('-1');
+    expect(
+      [...root.querySelectorAll('button')].map((button) => button.textContent),
+    ).toStrictEqual(['blog/a']);
+    render(
+      <SidePanel
+        documents={['blog/a']}
+        dirtyDocuments={['blog/a']}
+        strings={en}
+        onOpen={vi.fn()}
+        onDiscardDraft={vi.fn()}
+      />,
+      root,
+    );
+    expect(
+      [...root.querySelectorAll('button')].map((button) => button.textContent),
+    ).toStrictEqual(['blog/a', 'Discard']);
+  });
+
   it('says the page reads no documents when the render read none', () => {
     const root = document.createElement('div');
     render(<SidePanel documents={[]} strings={en} onOpen={vi.fn()} />, root);

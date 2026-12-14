@@ -244,9 +244,7 @@ export function ContentTree({
         <p role="status" class="content-live">
           {live}
         </p>
-        {schema.kind === 'idle' || schema.kind === 'loading' ? (
-          <p>{strings.contentLoading}</p>
-        ) : null}
+        {schema.kind === 'loading' ? <p>{strings.contentLoading}</p> : null}
         {schema.kind === 'failed' ? (
           <p role="alert">
             {strings.contentSchemaFailed}{' '}

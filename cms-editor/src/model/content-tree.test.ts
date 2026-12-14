@@ -66,6 +66,29 @@ describe('matchesDocument', () => {
   });
 });
 
+describe('contentTreeOf: labels and order', () => {
+  it('labels a document by its name when its title is blank, in a collection and in the data root', () => {
+    const lists = new Map<string, ListState>([
+      ['blog', ready(item('blog/2025/x', '   '))],
+      ['data:', ready(item('data:site.json', ''))],
+    ]);
+    const roots = contentTreeOf(['blog', 'data:'], lists, '', TEXTS).roots;
+    expect(roots[0]?.children?.[0]?.children?.[0]?.label).toBe('x');
+    expect(roots[1]?.children?.[0]?.label).toBe('site.json');
+  });
+
+  it('lists the documents of a group in key order, whatever order the answer gives them', () => {
+    const lists = new Map<string, ListState>([
+      [
+        'blog',
+        ready(item('blog/c', 'C'), item('blog/a', 'A'), item('blog/b', 'B')),
+      ],
+    ]);
+    const [blog] = contentTreeOf(['blog'], lists, '', TEXTS).roots;
+    expect(labelsOf(blog?.children ?? [])).toStrictEqual(['A', 'B', 'C']);
+  });
+});
+
 describe('contentTreeOf', () => {
   it('shows each collection as a parent that says it is loading, until its list is read', () => {
     const model = contentTreeOf(['blog'], new Map(), '', TEXTS);

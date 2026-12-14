@@ -17,7 +17,6 @@ export const en: Strings = {
   contentLoadFailed: (collection) =>
     `Could not load the documents of ${collection}.`,
   contentMatches: (count) => {
-    if (count === 0) return 'No documents match.';
     const one = new Intl.PluralRules('en').select(count) === 'one';
     return one
       ? `${numberOf(count)} document matches.`

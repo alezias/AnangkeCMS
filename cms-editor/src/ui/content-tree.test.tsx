@@ -124,6 +124,7 @@ describe('ContentTree', () => {
   it('is collapsed at first, and reads nothing until it opens', () => {
     const { root, readSchema, listCollection } = mount();
     expect(toggleOf(root).getAttribute('aria-expanded')).toBe('false');
+    expect(paragraphsOf(root)).not.toContain('Loading…');
     expect(
       must(root.querySelector('#content-tree-body')).hasAttribute('hidden'),
     ).toBe(true);
@@ -229,6 +230,22 @@ describe('ContentTree', () => {
     expect(searchOf(root).value).toBe('');
     expect(must(root.querySelector('[role="status"]')).textContent).toBe('');
     expect(rowOf(root, 'document:blog/a')).toBeNull();
+  });
+
+  it('says how many documents match when more than one does', async () => {
+    const { root } = mount(
+      {},
+      {
+        blog: [item('blog/a', 'Ábaco'), item('blog/b', 'Abaco two')],
+      },
+    );
+    toggleOf(root).click();
+    await flush();
+    typeIntoSearch(root, 'abaco');
+    await flush();
+    expect(must(root.querySelector('[role="status"]')).textContent).toBe(
+      '2 documents match.',
+    );
   });
 
   it('says when no document matches the query', async () => {

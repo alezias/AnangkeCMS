@@ -3,12 +3,13 @@ import { signal } from '@preact/signals';
 import type { DocumentListBody } from 'cms-contract';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult, FetchLike } from '../api/api.ts';
 import type { ActionPhase } from '../model/action-states.ts';
-import type {
-  DocumentSession,
-  OpenDocument,
+import {
+  createDocumentSession,
+  type DocumentSession,
+  type OpenDocument,
 } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import { createExpandState } from '../model/expand-state.ts';
@@ -292,6 +293,419 @@ describe('App with the content tree', () => {
     expect(restored.session.open).toHaveBeenCalledWith('blog/a', {
       pinned: true,
     });
+  });
+});
+
+/** A fake server for a real session: the schema of `blog`, and `blog/a` with a title. */
+const formFetch: FetchLike = async (url) => {
+  if (url === '/api/schema')
+    return Response.json({
+      collections: [
+        {
+          name: 'blog',
+          schema: { type: 'object', properties: { title: { type: 'string' } } },
+        },
+      ],
+    });
+  return Response.json({
+    key: 'blog/a',
+    format: 'json',
+    editable: true,
+    revision: 'r1',
+    buildTime: false,
+    value: { title: 'Hello' },
+  });
+};
+
+/** A workflow of the real kind, with the phases, busy and conflicts given. Its methods are the real ones unless replaced. */
+function workflowWith(
+  options: {
+    save?: ActionPhase;
+    publish?: ActionPhase;
+    busy?: boolean;
+    conflicts?: readonly string[];
+    resolve?: (key: string, choice: 'keep' | 'discard') => Promise<void>;
+  } = {},
+) {
+  const base = createSaveWorkflow({
+    fetchImpl: async () => Response.json({}),
+    store: createDraftStore(),
+    ready: signal(true),
+    persist: vi.fn(),
+    refresh: vi.fn(async () => undefined),
+  });
+  const conflicts = signal(
+    (options.conflicts ?? []).map((key) => ({ key, revision: 'r', value: {} })),
+  );
+  return {
+    ...base,
+    canSave: signal(false),
+    canPublish: signal(false),
+    saveState: signal<ActionPhase>(options.save ?? 'idle'),
+    publishState: signal<ActionPhase>(options.publish ?? 'idle'),
+    busy: signal(options.busy ?? false),
+    conflicts,
+    resolve:
+      options.resolve ??
+      vi.fn(async (key: string) => {
+        conflicts.value = conflicts.peek().filter((item) => item.key !== key);
+      }),
+  };
+}
+
+/** The App attached to the document (so focus moves), with the given view, session, workflow and drafts. */
+function attachedApp(
+  options: {
+    view?: ShellView;
+    session?: DocumentSession;
+    workflow?: ReturnType<typeof workflowWith>;
+    drafts?: Parameters<typeof App>[0]['drafts'];
+    services?: FieldServices;
+  } = {},
+) {
+  const { shell, state } = shellWith(options.view ?? EMPTY);
+  const session = options.session ?? sessionStub();
+  const root = document.createElement('div');
+  document.body.append(root);
+  render(
+    <App
+      shell={shell}
+      session={session}
+      services={options.services ?? servicesStub()}
+      strings={en}
+      siteName={signal('Acme')}
+      {...(options.workflow === undefined
+        ? {}
+        : { workflow: options.workflow })}
+      {...(options.drafts === undefined ? {} : { drafts: options.drafts })}
+    />,
+    root,
+  );
+  return { root, shell, state, session };
+}
+
+/** A session with `blog/a` open, and the App that shows its form. */
+async function appWithOpenForm() {
+  const session = createDocumentSession({
+    fetchImpl: formFetch,
+    store: createDraftStore(),
+    changed: vi.fn(),
+  });
+  await session.open('blog/a');
+  return attachedApp({ session, view: { ...EMPTY, documents: ['blog/a'] } });
+}
+
+function headingOf(): Element | null {
+  return document.getElementById('documents-heading');
+}
+
+describe('App: focus when the form closes', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it('moves focus to the documents heading when the open form closes with focus in it', async () => {
+    const { root, session } = await appWithOpenForm();
+    must(root.querySelector<HTMLInputElement>('section.form input')).focus();
+    session.close();
+    await settle();
+    expect(document.activeElement).toBe(headingOf());
+  });
+
+  it('keeps focus on the page list when the form closes with focus there', async () => {
+    const { root, session } = await appWithOpenForm();
+    must(root.querySelector<HTMLInputElement>('section.form input')).focus();
+    const listButton = must(
+      root.querySelector<HTMLButtonElement>('aside li button'),
+    );
+    listButton.focus();
+    session.close();
+    await settle();
+    expect(document.activeElement).toBe(listButton);
+  });
+
+  it('does not move focus to the heading when focus has left the form for the page list and then nothing', async () => {
+    const { root, session } = await appWithOpenForm();
+    must(root.querySelector<HTMLInputElement>('section.form input')).focus();
+    const listButton = must(
+      root.querySelector<HTMLButtonElement>('aside li button'),
+    );
+    listButton.focus();
+    listButton.blur();
+    session.close();
+    await settle();
+    expect(document.activeElement).not.toBe(headingOf());
+  });
+
+  it('closes a form whose App has left the document, without an error', async () => {
+    const { root, session } = await appWithOpenForm();
+    must(root.querySelector<HTMLInputElement>('section.form input')).focus();
+    root.remove();
+    session.close();
+    await settle();
+    expect(root.querySelector('section.form h2')).toBeNull();
+  });
+
+  it('keeps focus outside the app when the form closes with focus there', async () => {
+    const { root, session } = await appWithOpenForm();
+    must(root.querySelector<HTMLInputElement>('section.form input')).focus();
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    outside.focus();
+    session.close();
+    await settle();
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('does not move focus when the page renders with no form open', async () => {
+    attachedApp();
+    await settle();
+    expect(document.activeElement).not.toBe(headingOf());
+  });
+
+  it('does not move focus again when a later form closes with focus lost', async () => {
+    const { root, session } = await appWithOpenForm();
+    must(root.querySelector<HTMLInputElement>('section.form input')).focus();
+    session.close();
+    await settle();
+    expect(document.activeElement).toBe(headingOf());
+    await session.open('blog/a');
+    await settle();
+    (document.activeElement as HTMLElement).blur();
+    session.close();
+    await settle();
+    expect(document.activeElement).not.toBe(headingOf());
+  });
+});
+
+describe('App: the workflow, the actions and the discard', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it('disposes the workflow it replaces, and the last one when it unmounts', async () => {
+    const first = workflowWith();
+    const second = workflowWith();
+    const firstDispose = vi.spyOn(first, 'dispose');
+    const secondDispose = vi.spyOn(second, 'dispose');
+    const { shell } = shellWith(EMPTY);
+    const root = document.createElement('div');
+    const mount = (workflow: typeof first) =>
+      render(
+        <App
+          shell={shell}
+          session={sessionStub()}
+          services={servicesStub()}
+          workflow={workflow}
+          strings={en}
+          siteName={signal('Acme')}
+        />,
+        root,
+      );
+    mount(first);
+    mount(second);
+    await settle();
+    expect(firstDispose).toHaveBeenCalledTimes(1);
+    expect(secondDispose).not.toHaveBeenCalled();
+    render(null, root);
+    await settle();
+    expect(secondDispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('unmounts an App with no workflow without an error', async () => {
+    const { root } = attachedApp();
+    await settle();
+    expect(() => render(null, root)).not.toThrow();
+  });
+
+  it('shows the progress mark on a save or publish in flight, and on neither when idle', () => {
+    const idle = actionsOf({});
+    const idleSave = must(idle.save);
+    const idlePublish = must(idle.publish);
+    expect(idleSave.getAttribute('aria-busy')).toBeNull();
+    expect(idlePublish.getAttribute('aria-busy')).toBeNull();
+    expect(idleSave.querySelector('.progress-mark')).toBeNull();
+    expect(idlePublish.querySelector('.progress-mark')).toBeNull();
+    const running = actionsOf({ save: 'running', publish: 'running' });
+    const runningSave = must(running.save);
+    const runningPublish = must(running.publish);
+    expect(runningSave.getAttribute('aria-busy')).toBe('true');
+    expect(runningSave.querySelector('.progress-mark')).not.toBeNull();
+    expect(runningPublish.querySelector('.progress-mark')).not.toBeNull();
+  });
+
+  it('says a publish is publishing, not waiting, when the preview has not reported a build', () => {
+    const { root } = attachedApp({
+      workflow: workflowWith({ publish: 'running' }),
+    });
+    expect(root.querySelector('.action-line')?.textContent).toBe('Publishing…');
+  });
+
+  it('notes a document opened from the page list', () => {
+    const { root, shell } = attachedApp({
+      view: { ...EMPTY, documents: ['blog/a'] },
+    });
+    must(root.querySelector<HTMLButtonElement>('aside li button')).click();
+    expect(shell.noteOpened).toHaveBeenCalledWith('blog/a');
+  });
+
+  it('ignores a discard while a save is busy', () => {
+    const drafts = {
+      dirtyKeysChanged: () => signal(['blog/a']),
+      discard: vi.fn(),
+    };
+    const { root } = attachedApp({
+      view: { ...EMPTY, documents: ['blog/a'] },
+      workflow: workflowWith({ busy: true }),
+      drafts,
+    });
+    must(
+      root.querySelector<HTMLButtonElement>('aside li button + button'),
+    ).click();
+    expect(drafts.discard).not.toHaveBeenCalled();
+  });
+
+  it('discards a draft without a conflict at once, and a conflicted draft once its conflict is resolved', async () => {
+    const drafts = {
+      dirtyKeysChanged: () => signal(['blog/a']),
+      discard: vi.fn(),
+    };
+    const { root, shell } = attachedApp({
+      view: { ...EMPTY, documents: ['blog/a'] },
+      drafts,
+    });
+    must(
+      root.querySelector<HTMLButtonElement>('aside li button + button'),
+    ).click();
+    expect(drafts.discard).toHaveBeenCalledWith('blog/a');
+    expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
+  });
+
+  it('reports a conflicted draft discarded only when the conflict is gone', async () => {
+    const drafts = {
+      dirtyKeysChanged: () => signal(['blog/a']),
+      discard: vi.fn(),
+    };
+    const resolved = workflowWith({ conflicts: ['blog/a'] });
+    const { root, shell } = attachedApp({
+      view: { ...EMPTY, documents: ['blog/a'] },
+      workflow: resolved,
+      drafts,
+    });
+    must(
+      root.querySelector<HTMLButtonElement>('aside li button + button'),
+    ).click();
+    await settle();
+    expect(resolved.resolve).toHaveBeenCalledWith('blog/a', 'discard');
+    expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
+    expect(drafts.discard).not.toHaveBeenCalled();
+  });
+
+  it('does not report a conflicted draft discarded while its conflict stays', async () => {
+    const drafts = {
+      dirtyKeysChanged: () => signal(['blog/a']),
+      discard: vi.fn(),
+    };
+    const kept = workflowWith({
+      conflicts: ['blog/a'],
+      resolve: vi.fn(async () => undefined),
+    });
+    const { root, shell } = attachedApp({
+      view: { ...EMPTY, documents: ['blog/a'] },
+      workflow: kept,
+      drafts,
+    });
+    must(
+      root.querySelector<HTMLButtonElement>('aside li button + button'),
+    ).click();
+    await settle();
+    expect(kept.resolve).toHaveBeenCalledWith('blog/a', 'discard');
+    expect(shell.draftDiscarded).not.toHaveBeenCalled();
+  });
+
+  it('treats a draft as conflicted when any conflict names it, and resolves it', async () => {
+    const drafts = {
+      dirtyKeysChanged: () => signal(['blog/a']),
+      discard: vi.fn(),
+    };
+    const both = workflowWith({ conflicts: ['blog/b', 'blog/a'] });
+    const { root, shell } = attachedApp({
+      view: { ...EMPTY, documents: ['blog/a'] },
+      workflow: both,
+      drafts,
+    });
+    must(
+      root.querySelector<HTMLButtonElement>('aside li button + button'),
+    ).click();
+    await settle();
+    // The conflict of blog/b stays, but the draft's own conflict is gone: the draft is reported discarded.
+    expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
+    await settle();
+    expect(both.resolve).toHaveBeenCalledWith('blog/a', 'discard');
+  });
+
+  it('does not treat a draft as conflicted when a conflict names another document', () => {
+    const drafts = {
+      dirtyKeysChanged: () => signal(['blog/a']),
+      discard: vi.fn(),
+    };
+    const other = workflowWith({ conflicts: ['blog/b'] });
+    const { root, shell } = attachedApp({
+      view: { ...EMPTY, documents: ['blog/a'] },
+      workflow: other,
+      drafts,
+    });
+    must(
+      root.querySelector<HTMLButtonElement>('aside li button + button'),
+    ).click();
+    expect(other.resolve).not.toHaveBeenCalled();
+    expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
+  });
+});
+
+describe('App: the note of whole collections', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it('shows no note when the page reads no documents, from the first render on', async () => {
+    const { root } = attachedApp();
+    expect(notesOf(root)).toStrictEqual([]);
+    await settle();
+    expect(notesOf(root)).toStrictEqual([]);
+  });
+
+  it('drops the answer of a page the frame has left, even when it arrives after the page came back', async () => {
+    let answerFirst: (answer: ApiResult<DocumentListBody>) => void = () =>
+      undefined;
+    let calls = 0;
+    const services: FieldServices = {
+      ...servicesStub(),
+      listCollection: () => {
+        calls += 1;
+        if (calls === 1)
+          return new Promise<ApiResult<DocumentListBody>>((resolve) => {
+            answerFirst = resolve;
+          });
+        return Promise.resolve(listOf('blog/a', 'blog/b'));
+      },
+    };
+    const { root, state } = attachedApp({
+      view: { ...EMPTY, documents: ['blog/a', 'blog/b'] },
+      services,
+    });
+    await settle();
+    state.value = { ...state.value, documents: ['blog/c'] };
+    await settle();
+    state.value = { ...state.value, documents: ['blog/a', 'blog/b'] };
+    await settle();
+    expect(notesOf(root)).toStrictEqual(['This page reads every blog.']);
+    answerFirst({
+      ok: false,
+      failure: { kind: 'network', status: 0, text: 'late' },
+    });
+    await settle();
+    expect(notesOf(root)).toStrictEqual(['This page reads every blog.']);
   });
 });
 
