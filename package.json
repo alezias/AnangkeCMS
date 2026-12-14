@@ -62,6 +62,7 @@
     "coverage": "vitest run --coverage",
     "depcruise": "depcruise preview-render-server/src preview-protocol/src preview-contract/src cms-contract/src cms-server/src cms-editor/src --config tooling/dependency-cruiser/dependency-cruiser.cjs",
     "lint": "biome lint",
+    "check:comments": "node scripts/check-comment-ids.ts",
     "format:check": "biome format",
     "graph": "node scripts/graph.ts",
     "measure:memory": "node scripts/measure-memory.mjs",

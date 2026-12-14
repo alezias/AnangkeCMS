@@ -58,6 +58,11 @@ const FAST: Step[] = [
   { name: 'knip', command: 'npm run knip', kind: 'gate' },
   { name: 'depcruise', command: 'npm run depcruise', kind: 'gate' },
   {
+    name: 'comment ids',
+    command: 'npm run check:comments',
+    kind: 'gate',
+  },
+  {
     name: 'osv-scanner',
     command: 'npm run audit',
     kind: 'gate',
@@ -69,13 +74,13 @@ const FAST: Step[] = [
 ];
 
 const E2E: Step[] = [
-  // cms-server serves the built editor and refuses to start without it, so the e2e and browser steps need dist/ (3.0b).
+  // cms-server serves the built editor and refuses to start without it, so the e2e and browser steps need dist/.
   {
     name: 'build cms-editor',
     command: 'npm run build -w cms-editor',
     kind: 'gate',
   },
-  // cms-server's supervisor against the real preview node (WORKPLAN 2.9b); its global setup builds sample-site.
+  // cms-server's supervisor against the real preview node; its global setup builds sample-site.
   {
     name: 'cms-server e2e',
     command: 'npm run test:e2e -w cms-server',
@@ -92,7 +97,7 @@ const E2E: Step[] = [
     command: 'npm run test:browser -w preview-render-server',
     kind: 'gate',
   },
-  // cms-server's browser files (WORKPLAN 2.12b): Chromium on cms.localhost drives the editor and its preview iframe.
+  // cms-server's browser files: Chromium on cms.localhost drives the editor and its preview iframe.
   {
     name: 'cms-server browser',
     command: 'npm run test:browser -w cms-server',
@@ -100,7 +105,7 @@ const E2E: Step[] = [
   },
 ];
 
-// The changed files of the branch (against origin/main), each scored by its Stryker group (WORKPLAN 2.1l). Commit
+// The changed files of the branch (against origin/main), each scored by its Stryker group. Commit
 // first. The whole repo runs as `mutation-full` in CI, not here; see docs/development/ci-pipeline.md.
 const MUTATION: Step[] = [
   {
@@ -151,7 +156,7 @@ for (const step of steps) {
     spawnSync(step.requires.probe, { stdio: 'ignore', shell: true }).status !==
       0
   ) {
-    // On CI a missing tool fails the run: a skipped gate must not look like a passing one (WORKPLAN 2.1k).
+    // On CI a missing tool fails the run: a skipped gate must not look like a passing one.
     const onCi = Boolean(process.env.CI);
     console.log(
       `${onCi ? 'failed' : 'skipped'}: not installed. Install with: ${step.requires.hint}`,
