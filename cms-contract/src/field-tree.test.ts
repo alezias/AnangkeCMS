@@ -743,15 +743,15 @@ describe('fieldTree: the body of a Markdown or MDX document', () => {
     },
   );
 
-  it('gives a whole file read at build time the document note, and the MDX body its own note', () => {
+  it('gives a document with a build-time field the document note, and the MDX body its own note', () => {
     const mdx = fieldTree({
-      document: { format: 'mdx', buildTimeFields: ['*'] },
+      document: { format: 'mdx', buildTimeFields: ['title'] },
       entry: undefined,
     });
     expect(mdx.note).toBe('applies-after-rebuild');
     expect(mdx.body?.note).toBe('body-preview-after-save');
     const md = fieldTree({
-      document: { format: 'md', buildTimeFields: ['*'] },
+      document: { format: 'md', buildTimeFields: ['title'] },
       entry: undefined,
     });
     expect(md.note).toBe('applies-after-rebuild');
@@ -760,7 +760,7 @@ describe('fieldTree: the body of a Markdown or MDX document', () => {
 });
 
 describe('fieldTree: build-time fields (D1)', () => {
-  it('gives a document listed as the whole file ("*") one note above the form, and none to its fields', () => {
+  it('gives a document listed as the whole file ("*") its note once, and none to its fields', () => {
     const schema = {
       type: 'object',
       properties: {
@@ -778,18 +778,9 @@ describe('fieldTree: build-time fields (D1)', () => {
       undefined,
       undefined,
     ]);
-    // A data document read as a whole shows its one note above the form too, not inside its one json field.
-    const whole = fieldTree({
-      document: { format: 'json', buildTimeFields: ['*'] },
-      entry: undefined,
-    });
-    expect(whole.note).toBe('applies-after-rebuild');
-    expect(whole.fields).toStrictEqual([
-      { kind: 'json', path: '', label: 'Document', hidden: false },
-    ]);
   });
 
-  it('notes a listed field, the top-level group that holds it and no other', () => {
+  it('gives a document with one listed field the same one note above the form', () => {
     const schema = {
       type: 'object',
       properties: {
@@ -808,47 +799,19 @@ describe('fieldTree: build-time fields (D1)', () => {
       document: { format: 'json', buildTimeFields: ['site.base_url'] },
       entry: { schema },
     });
-    expect(tree.note).toBeUndefined();
+    expect(tree.note).toBe('applies-after-rebuild');
     expect(
       allNodes(tree.fields).map((node) => [node.path, node.note]),
     ).toStrictEqual([
-      ['site', 'applies-after-rebuild'],
-      ['site.base_url', 'applies-after-rebuild'],
+      ['site', undefined],
+      ['site.base_url', undefined],
       ['site.base_path', undefined],
       ['sitemap', undefined],
       ['title', undefined],
     ]);
   });
 
-  it('notes no group between a listed field and the top-level field that holds it', () => {
-    const schema = {
-      type: 'object',
-      properties: {
-        site: {
-          type: 'object',
-          properties: {
-            meta: {
-              type: 'object',
-              properties: { builder: { type: 'string' } },
-            },
-          },
-        },
-      },
-    };
-    const tree = fieldTree({
-      document: { format: 'json', buildTimeFields: ['site.meta.builder'] },
-      entry: { schema },
-    });
-    expect(
-      allNodes(tree.fields).map((node) => [node.path, node.note]),
-    ).toStrictEqual([
-      ['site', 'applies-after-rebuild'],
-      ['site.meta', undefined],
-      ['site.meta.builder', 'applies-after-rebuild'],
-    ]);
-  });
-
-  it('notes a top-level group listed as a whole, and none of the fields under it', () => {
+  it('gives the note once for a listed group, not to the fields under it', () => {
     const schema = {
       type: 'object',
       properties: {
@@ -863,41 +826,17 @@ describe('fieldTree: build-time fields (D1)', () => {
       document: { format: 'json', buildTimeFields: ['settings'] },
       entry: { schema },
     });
+    expect(tree.note).toBe('applies-after-rebuild');
     expect(
       allNodes(tree.fields).map((node) => [node.path, node.note]),
     ).toStrictEqual([
-      ['settings', 'applies-after-rebuild'],
+      ['settings', undefined],
       ['settings.name', undefined],
       ['title', undefined],
     ]);
   });
 
-  it('notes a listed list once, and none of its items', () => {
-    const schema = {
-      type: 'object',
-      properties: {
-        blocks: {
-          type: 'array',
-          items: { type: 'object', properties: { title: { type: 'string' } } },
-        },
-        other: { type: 'string' },
-      },
-    };
-    const tree = fieldTree({
-      document: { format: 'json', buildTimeFields: ['blocks'] },
-      entry: { schema },
-    });
-    expect(
-      allNodes(tree.fields).map((node) => [node.path, node.note]),
-    ).toStrictEqual([
-      ['blocks', 'applies-after-rebuild'],
-      ['blocks[]', undefined],
-      ['blocks[].title', undefined],
-      ['other', undefined],
-    ]);
-  });
-
-  it('notes the top-level list and the listed field of its items', () => {
+  it('gives the note once for a listed list or an item field, not to its items', () => {
     const schema = {
       type: 'object',
       properties: {
@@ -908,42 +847,65 @@ describe('fieldTree: build-time fields (D1)', () => {
             properties: { title: { type: 'string' }, text: { type: 'string' } },
           },
         },
+        other: { type: 'string' },
       },
     };
-    const tree = fieldTree({
+    const list = fieldTree({
+      document: { format: 'json', buildTimeFields: ['blocks'] },
+      entry: { schema },
+    });
+    expect(list.note).toBe('applies-after-rebuild');
+    expect(
+      allNodes(list.fields).map((node) => [node.path, node.note]),
+    ).toStrictEqual([
+      ['blocks', undefined],
+      ['blocks[]', undefined],
+      ['blocks[].title', undefined],
+      ['blocks[].text', undefined],
+      ['other', undefined],
+    ]);
+    const itemField = fieldTree({
       document: { format: 'json', buildTimeFields: ['blocks[].title'] },
       entry: { schema },
     });
-    expect(
-      allNodes(tree.fields).map((node) => [node.path, node.note]),
-    ).toStrictEqual([
-      ['blocks', 'applies-after-rebuild'],
-      ['blocks[]', undefined],
-      ['blocks[].title', 'applies-after-rebuild'],
-      ['blocks[].text', undefined],
+    expect(itemField.note).toBe('applies-after-rebuild');
+    expect(allNodes(itemField.fields).map((node) => node.note)).toStrictEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
     ]);
   });
 
-  it('notes the whole-file json node of a data document when any of its fields is read at build time', () => {
+  it('gives the note of a data document above the form, not to its one json field', () => {
     const listed = fieldTree({
       document: { format: 'json', buildTimeFields: ['site.base_url'] },
       entry: undefined,
     });
-    const none = fieldTree({ document: { format: 'json' }, entry: undefined });
-    expect(listed.note).toBeUndefined();
+    expect(listed.note).toBe('applies-after-rebuild');
     expect(listed.fields).toStrictEqual([
-      {
-        kind: 'json',
-        path: '',
-        label: 'Document',
-        hidden: false,
-        note: 'applies-after-rebuild',
-      },
-    ]);
-    expect(none.note).toBeUndefined();
-    expect(none.fields).toStrictEqual([
       { kind: 'json', path: '', label: 'Document', hidden: false },
     ]);
+  });
+
+  it('gives a document with no build-time fields no note', () => {
+    const schema = {
+      type: 'object',
+      properties: { title: { type: 'string' } },
+    };
+    expect(
+      fieldTree({ document: { format: 'json' }, entry: { schema } }).note,
+    ).toBeUndefined();
+    expect(
+      fieldTree({ document: { format: 'json' }, entry: undefined }).note,
+    ).toBeUndefined();
+    expect(
+      fieldTree({
+        document: { format: 'json', buildTimeFields: [] },
+        entry: { schema },
+      }).note,
+    ).toBeUndefined();
   });
 });
 

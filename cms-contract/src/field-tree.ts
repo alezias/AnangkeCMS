@@ -10,8 +10,8 @@ interface TreeRecord {
   readonly buildTimeFields?: readonly string[];
 }
 
-/** A note the form shows beside a field: a build-time field (D1), the body of an MDX document, or a value that does not
- *  match its node, which is then edited as json (5.3). */
+/** A note the form shows: the document's own, above its fields, for data read at build time (D1); the body of an MDX
+ *  document; or a value that does not match its node, which is then edited as json (5.3). */
 type FieldNote =
   | 'applies-after-rebuild'
   | 'body-preview-after-save'
@@ -86,7 +86,7 @@ export interface FieldTree {
   readonly fields: readonly FieldNode[];
   /** The body of a Markdown or MDX document: one more `markdown` node, outside its data. */
   readonly body?: FieldNode;
-  /** The note of a file read at build time as a whole (`*`): the form shows it once, above its fields (3.10d). */
+  /** The note of a document with a field read at build time: the form shows it once, above its fields (3.10d). */
   readonly note?: FieldNote;
   /** Set when the whole document is read-only: every widget is disabled and the reason is shown. */
   readonly readOnly?: ReadOnlyReason;
@@ -112,8 +112,6 @@ interface FieldTreeInput {
 
 type Obj = Readonly<Record<string, unknown>>;
 
-/** The `buildTimeFields` entry that covers the whole file (D1). */
-const WHOLE_FILE = '*';
 /** The only `$ref` form that is followed: a name in the root's `$defs`. */
 const DEFS = '#/$defs/';
 const LINE_BREAK = /[\r\n]/;
@@ -143,12 +141,11 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
           ctx,
           new Set(),
         );
-  const body = bodyOf(record.format, ctx);
+  const body = bodyOf(record.format);
   const readOnly = readOnlyOf(record.editable, entry);
   const note = documentNote(ctx.buildTime);
   return {
-    fields:
-      root?.kind === 'group' ? root.fields : [jsonNode('', 'Document', ctx)],
+    fields: root?.kind === 'group' ? root.fields : [jsonNode('', 'Document')],
     ...(body === undefined ? {} : { body }),
     ...(note === undefined ? {} : { note }),
     ...(readOnly === undefined ? {} : { readOnly }),
@@ -240,7 +237,6 @@ function inferNode(
     path: slot.path,
     label: slot.label,
     hidden: false,
-    ...noteField(noteOf(slot.path, ctx)),
     ...(slot.key === undefined ? {} : { key: slot.key }),
     inferred: true,
   };
@@ -312,20 +308,14 @@ function readOnlyOf(
 }
 
 /** The body node of a Markdown or MDX document. The MDX form says its preview comes after a save. */
-function bodyOf(
-  format: TreeRecord['format'],
-  ctx: Context,
-): FieldNode | undefined {
+function bodyOf(format: TreeRecord['format']): FieldNode | undefined {
   if (format !== 'md' && format !== 'mdx') return undefined;
-  const note =
-    noteOf('body', ctx) ??
-    (format === 'mdx' ? 'body-preview-after-save' : undefined);
   return {
     kind: 'markdown',
     path: 'body',
     label: 'Body',
     hidden: false,
-    ...noteField(note),
+    ...noteField(format === 'mdx' ? 'body-preview-after-save' : undefined),
   };
 }
 
@@ -363,18 +353,17 @@ function nodeOf(
   ctx: Context,
   refs: ReadonlySet<string>,
 ): FieldNode {
-  if (!isObject(node)) return jsonNode(slot.path, slot.label, ctx);
+  if (!isObject(node)) return jsonNode(slot.path, slot.label);
   const ref = refOf(node);
   // A `$ref` already followed on this path is a cycle: the recursive part is the json fallback.
   const target =
     ref !== undefined && refs.has(ref) ? undefined : resolve(node, ctx.root);
-  if (target === undefined) return jsonNode(slot.path, slot.label, ctx);
+  if (target === undefined) return jsonNode(slot.path, slot.label);
   const ui = uiOf(target, ctx.root);
   const base: FieldBase = {
     path: slot.path,
     label: typeof ui.label === 'string' ? ui.label : slot.label,
     hidden: ui.hidden === true,
-    ...noteField(noteOf(slot.path, ctx)),
   };
   return shape(
     target,
@@ -740,51 +729,13 @@ const JSON_TYPES: readonly JsonType[] = [
 ];
 
 /** The node of a field that is not understood: a json editor for that field alone (PHASE-3-DESIGN 5.3). */
-function jsonNode(path: string, label: string, ctx: Context): FieldNode {
-  return {
-    kind: 'json',
-    path,
-    label,
-    hidden: false,
-    ...noteField(noteOf(path, ctx)),
-  };
+function jsonNode(path: string, label: string): FieldNode {
+  return { kind: 'json', path, label, hidden: false };
 }
 
-/** The note of the whole document: a file read at build time as a whole (`*`) shows one note above the form (3.10d). */
+/** The note of a document with a field read at build time: the form shows it once, above its fields (3.10d). */
 function documentNote(buildTime: readonly string[]): FieldNote | undefined {
-  return buildTime.includes(WHOLE_FILE) ? 'applies-after-rebuild' : undefined;
-}
-
-/** The note of a field read at build time, if it is one. */
-function noteOf(path: string, ctx: Context): FieldNote | undefined {
-  return showsBuildNote(path, ctx.buildTime)
-    ? 'applies-after-rebuild'
-    : undefined;
-}
-
-/** Whether a node shows the build-time note: the node is listed, or it is a top-level field that holds a listed one, the
- *  outermost node that carries the note. A field under a listed one shows nothing, as the note above it covers it. A whole
- *  file listed is the document's note, not a node's (3.10d). */
-function showsBuildNote(path: string, listed: readonly string[]): boolean {
-  if (listed.includes(WHOLE_FILE)) return false;
-  if (listed.includes(path)) return true;
-  // The whole document's node (path '') holds every listed field: a document with no schema shows one json field.
-  if (path === '') return listed.length > 0;
-  return isTopLevel(path) && listed.some((field) => within(field, path));
-}
-
-/** Whether a path names a top-level field: one step, so no field of a group and no item of a list. */
-function isTopLevel(path: string): boolean {
-  return !path.includes('.') && !path.includes('[');
-}
-
-/** Whether `child` is `parent` or lies under it: `a.b` under `a`, and `a[].b` under `a[]` or `a`. */
-function within(child: string, parent: string): boolean {
-  return (
-    child === parent ||
-    child.startsWith(`${parent}.`) ||
-    child.startsWith(`${parent}[]`)
-  );
+  return buildTime.length > 0 ? 'applies-after-rebuild' : undefined;
 }
 
 /** The note as an optional property, so that a field with no note has no `note` key at all. */

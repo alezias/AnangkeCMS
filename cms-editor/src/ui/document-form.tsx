@@ -112,7 +112,7 @@ export function DocumentForm({
         : undefined;
   const errorTree = errorTreeOf(errors, open.key);
   const marks = imageMarksOf(images, open.key);
-  // A file read at build time as a whole says so once, above its fields (3.10d).
+  // A document with a field read at build time says so once, above its fields (3.10d).
   const buildNote = noteText(tree.note, strings);
   /** The value at a top-level field's key (the whole value for the whole file). Keys are looked up, never walked into (3.5d). */
   const valueAt = (key: string | undefined): unknown =>
