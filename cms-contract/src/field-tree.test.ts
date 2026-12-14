@@ -1063,6 +1063,55 @@ describe('fieldTree: build-time fields (D1)', () => {
     expect(active({}, 'choice.title')).toBeUndefined();
   });
 
+  it('selects the union branch the draft shows, not the saved value, and falls back to the tree value', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        choice: {
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                kind: { const: 'a' },
+                title: { type: 'string' },
+              },
+            },
+            {
+              type: 'object',
+              properties: { kind: { const: 'b' }, count: { type: 'number' } },
+            },
+          ],
+          cmsDiscriminator: 'kind',
+        },
+      },
+    };
+    // The stored branch names no branch (the form turns it into a JSON control), while the draft shows branch a, whose
+    // Title field the form offers: the note must follow the draft (3.10d).
+    const noteOf = (stored: unknown, draft: unknown) =>
+      fieldTree({
+        document: { format: 'json', buildTimeFields: ['choice.title'] },
+        entry: { schema },
+        value: draft,
+        saveValue: stored,
+        shown: draft,
+      }).note;
+    expect(
+      noteOf({ choice: { kind: 'legacy' } }, { choice: { kind: 'a' } }),
+    ).toBe('some');
+    // The draft names branch b, which has no Title field: the form shows no field to add.
+    expect(
+      noteOf({ choice: { kind: 'b' } }, { choice: { kind: 'b' } }),
+    ).toBeUndefined();
+    // With no separate shown value, the tree's own value selects the branch.
+    expect(
+      fieldTree({
+        document: { format: 'json', buildTimeFields: ['choice.title'] },
+        entry: { schema },
+        value: { choice: { kind: 'a' } },
+      }).note,
+    ).toBe('some');
+  });
+
   it('shows the documented limit: a key added inside a JSON control has a note once it has a value', () => {
     // The JSON control writes a whole object, which the field tree cannot walk: a key it does not hold yet has no note.
     const schema = {

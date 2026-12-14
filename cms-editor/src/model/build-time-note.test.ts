@@ -4,6 +4,7 @@
 import { fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import { touches } from '../../../cms-server/src/save/rebuild.ts';
+import { branchOf } from '../ui/fields/union.ts';
 import { setPath } from './paths.ts';
 
 const KEY = 'data:src/config/config.json';
@@ -21,6 +22,22 @@ function noteOf(
   }).note;
 }
 
+/** Whether a save of `draft`, compared with `stored`, asks for a rebuild after `path` is set to `next`. */
+function rebuildsFrom(
+  stored: unknown,
+  draft: unknown,
+  path: readonly (string | number)[],
+  next: unknown,
+  fields: readonly string[],
+): boolean {
+  const after = setPath(draft, path, next);
+  return touches(
+    { document: KEY, deleted: false, data: after },
+    [...fields],
+    new Map([[KEY, stored]]),
+  );
+}
+
 /** Whether a save of `value` with `path` set to `next` asks for a rebuild. */
 function rebuildsAfter(
   value: unknown,
@@ -28,12 +45,7 @@ function rebuildsAfter(
   next: unknown,
   fields: readonly string[],
 ): boolean {
-  const after = setPath(value, path, next);
-  return touches(
-    { document: KEY, deleted: false, data: after },
-    [...fields],
-    new Map([[KEY, value]]),
-  );
+  return rebuildsFrom(value, value, path, next, fields);
 }
 
 describe('the build-time note and a real edit (3.10d)', () => {
@@ -167,6 +179,53 @@ describe('the build-time note and a real edit (3.10d)', () => {
     expect(noteOf({ schema }, value, ['choice.title'])).toBe('some');
     expect(
       rebuildsAfter(value, ['choice', 'title'], 'x', ['choice.title']),
+    ).toBe(true);
+  });
+
+  it('selects the branch the form shows, and adding its field counts', () => {
+    // The Reviewer's repro: the saved branch names no branch, the draft shows branch a, whose Title the form offers.
+    const schema = {
+      type: 'object',
+      properties: {
+        choice: {
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                kind: { const: 'a' },
+                title: { type: 'string' },
+              },
+            },
+            {
+              type: 'object',
+              properties: { kind: { const: 'b' }, count: { type: 'number' } },
+            },
+          ],
+          cmsDiscriminator: 'kind',
+        },
+      },
+    };
+    const stored = { choice: { kind: 'legacy' } };
+    const draft = { choice: { kind: 'a' } };
+    const tree = fieldTree({
+      document: { format: 'json', buildTimeFields: ['choice.title'] },
+      entry: { schema },
+      value: draft,
+      saveValue: stored,
+      shown: draft,
+    });
+    expect(tree.note).toBe('some');
+    const [choice] = tree.fields;
+    if (choice?.kind !== 'union') throw new Error('the tree has no union');
+    // The form's own branch selection, over the draft it shows.
+    const branch = branchOf(choice, draft.choice);
+    expect(branch?.type).toBe('a');
+    expect(branch?.fields.map((field) => field.key)).toStrictEqual([
+      'kind',
+      'title',
+    ]);
+    expect(
+      rebuildsFrom(stored, draft, ['choice', 'title'], 'x', ['choice.title']),
     ).toBe(true);
   });
 
