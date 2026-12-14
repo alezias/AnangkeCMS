@@ -13,6 +13,7 @@ export function FieldFrame({
   id,
   label,
   required,
+  pathKey,
   note,
   hint,
   error,
@@ -20,7 +21,11 @@ export function FieldFrame({
   children,
 }: FieldFrameProps) {
   return (
-    <div class="field" data-invalid={error === undefined ? undefined : 'true'}>
+    <div
+      class="field"
+      data-field-path={pathKey}
+      data-invalid={error === undefined ? undefined : 'true'}
+    >
       <label htmlFor={id}>
         <span class="label">
           {label}

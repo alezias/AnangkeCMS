@@ -917,4 +917,48 @@ describe('App', () => {
     const unframed = await mounted({ ...EMPTY }, 'Acme', session);
     expect(unframed.root.querySelector('img.thumbnail')).toBeNull();
   });
+
+  it('notes under the documents heading that the page lists every document of a collection (3.10i)', async () => {
+    const { shell } = shellWith({
+      ...EMPTY,
+      path: '/blog',
+      documents: ['post/a', 'post/b', 'author/ana'],
+    });
+    const list = (...keys: string[]) =>
+      Promise.resolve({
+        ok: true as const,
+        body: {
+          documents: keys.map((key) => ({
+            key,
+            revision: 'r',
+            format: 'json' as const,
+            editable: true,
+            buildTime: false,
+            title: key,
+          })),
+        },
+      });
+    const listCollection = vi.fn((collection: string) =>
+      collection === 'post'
+        ? list('post/a', 'post/b')
+        : list('author/ana', 'author/bo'),
+    );
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        services={{ ...servicesStub(), listCollection }}
+        strings={en}
+        siteName={signal('Acme')}
+      />,
+      root,
+    );
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    expect(
+      [...root.querySelectorAll('aside p.note')].map(
+        (note) => note.textContent,
+      ),
+    ).toStrictEqual(['This page lists every post.']);
+  });
 });
