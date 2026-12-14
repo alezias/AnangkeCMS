@@ -1,6 +1,6 @@
 // The texts of a failed render, as the bridge passes it on (`preview:error`). The bridge sends the render route's answer as
 // text, a JSON body with a `message`; a 503 names the site's first error line, a 504 is a timeout. The 409 `superseded`
-// answer is not a failure: the shell does not show it (WORKPLAN 3.3a). Pure.
+// answer is not a failure: the shell does not show it. Pure.
 
 import type { Strings } from '../strings/strings.ts';
 import { firstLine } from './status-view.ts';

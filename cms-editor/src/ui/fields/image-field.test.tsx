@@ -69,7 +69,7 @@ function choose(root: HTMLElement, file: File): void {
   input.dispatchEvent(new Event('change'));
 }
 
-describe('ImageField: the image widget (PHASE-3-DESIGN 5.2, WORKPLAN 3.4d)', () => {
+describe('ImageField: the image widget', () => {
   it('shows the thumbnail of the value and the value as text', () => {
     const root = mount(
       propsOf({

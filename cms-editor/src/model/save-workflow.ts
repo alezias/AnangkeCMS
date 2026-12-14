@@ -26,16 +26,16 @@ import {
 import type { ActionPhase } from './action-states.ts';
 import type { DraftEntry, DraftStore } from './draft-store.ts';
 
-/** How long a finished Save or Publish keeps its past-tense label before its button is idle again (3.10e). */
+/** How long a finished Save or Publish keeps its past-tense label before its button is idle again. */
 export const CONFIRM_MS = 2500;
 
 export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
   readonly canSave: ReadonlySignal<boolean>;
   readonly canPublish: ReadonlySignal<boolean>;
-  /** Where the last Save is: in flight, finished (its confirmation shows), refused, or idle (3.10e). */
+  /** Where the last Save is: in flight, finished (its confirmation shows), refused, or idle. */
   readonly saveState: ReadonlySignal<ActionPhase>;
-  /** Where the last Publish is, with the same phases (3.10e). */
+  /** Where the last Publish is, with the same phases. */
   readonly publishState: ReadonlySignal<ActionPhase>;
   readonly messages: ReadonlySignal<readonly Message[]>;
   readonly changes: ReadonlySignal<readonly ChangedDocument[]>;
@@ -47,12 +47,12 @@ export interface SaveWorkflow {
   save(): Promise<void>;
   publish(): Promise<void>;
   /** Called when the editor is torn down. Clears the confirmation timers and returns both buttons to idle. A request still in flight
-   *  applies its result, but shows no confirmation and starts no timer (3.10e). */
+   *  applies its result, but shows no confirmation and starts no timer. */
   dispose(): void;
 }
 
 /** Whether a document is still the entry Save submitted. The store replaces a document's entry object on every write, even a
- *  write that brings back an earlier value, so the entry's identity is the document's version (3.5d). A value is not
+ *  write that brings back an earlier value, so the entry's identity is the document's version. A value is not
  *  compared: a scalar edited 2 -> 3 -> 2 is equal to its submitted value again, and its late answer must not apply. */
 function stillSubmitted(
   store: DraftStore,
@@ -74,30 +74,30 @@ export function createSaveWorkflow(deps: {
   readonly store: DraftStore;
   readonly ready: ReadonlySignal<boolean>;
   readonly restored?: ReadonlySignal<boolean>;
-  /** The documents of a page whose newest render failed: not saved, since the preview has no render of their value (3.5d). */
+  /** The documents of a page whose newest render failed: not saved, since the preview has no render of their value. */
   readonly renderFailed?: ReadonlySignal<readonly string[]>;
   /** Whether a draft value leaves a required field empty: Save refuses it, and the form marks the field. It is given the value
-   *  Save would send, so a later edit cannot change the verdict of the request. Undefined: the check could not be made (3.10a). */
+   *  Save would send, so a later edit cannot change the verdict of the request. Undefined: the check could not be made. */
   readonly requiredEmpty?: (
     document: string,
     value: unknown,
   ) => Promise<boolean | undefined>;
-  /** Marks the fields a save refused with a 422 (5.5). */
+  /** Marks the fields a save refused with a 422. */
   readonly onInvalid?: (errors: readonly FieldError[]) => void;
-  /** The documents a save was accepted for: their marks from a refused save are gone (3.5d). */
+  /** The documents a save was accepted for: their marks from a refused save are gone. */
   readonly onAccepted?: (documents: readonly string[]) => void;
   readonly persist: (key: string) => void;
   readonly refresh: () => Promise<void>;
   readonly resolved?: (key: string) => void;
-  /** A conflicted draft was discarded: called when the discard commits, so writes made before it are dropped (3.5h). */
+  /** A conflicted draft was discarded: called when the discard commits, so writes made before it are dropped. */
   readonly discarded?: (key: string) => void;
-  /** A save was accepted and asked for a build (3.10e). */
+  /** A save was accepted and asked for a build. */
   readonly onRebuildAsked?: () => void;
   /** Runs `run` after `ms` and returns a function that cancels it. The default is `setTimeout`. */
   readonly schedule?: (run: () => void, ms: number) => () => void;
 }): SaveWorkflow {
   const schedule = deps.schedule ?? scheduleTimeout;
-  /** Set by dispose: a request that answers after it still applies its result, but shows no confirmation and starts no timer (3.10e). */
+  /** Set by dispose: a request that answers after it still applies its result, but shows no confirmation and starts no timer. */
   let disposed = false;
   const busy = signal(false);
   const saveState = signal<ActionPhase>('idle');
@@ -142,7 +142,7 @@ export function createSaveWorkflow(deps: {
   const publishConfirmation = confirmation(publishState);
   const version = signal(0);
   const changed = () => {
-    // An edit after a save puts Save back: there is something new to save (3.10e).
+    // An edit after a save puts Save back: there is something new to save.
     saveConfirmation.end();
     version.value += 1;
   };
@@ -223,11 +223,11 @@ export function createSaveWorkflow(deps: {
         const dirty = [...deps.store.entries()].filter(
           ([, entry]) => entry.dirty,
         );
-        // A document of a page whose newest render failed is not saved: the preview has no render of its value (3.5d).
+        // A document of a page whose newest render failed is not saved: the preview has no render of its value.
         const refusals = dirty
           .filter(([document]) => failed.has(document))
           .map(([document]) => renderFailedMessage(document));
-        // A document that leaves a required field empty is not saved: the site's check accepts an empty text (3.10a).
+        // A document that leaves a required field empty is not saved: the site's check accepts an empty text.
         const candidates = dirty.filter(([document]) => !failed.has(document));
         // Without a check there is nothing to wait for, so the request starts at once.
         const verdicts =
@@ -262,7 +262,7 @@ export function createSaveWorkflow(deps: {
           baseRevision: entry.baseRevision,
           data: entry.value,
         }));
-        // The entry object each document is sent with: its version, checked when the answer comes (3.5d).
+        // The entry object each document is sent with: its version, checked when the answer comes.
         const submitted = new Map(sent);
         if (changes.length === 0) {
           messages.value = refusals;
@@ -277,7 +277,7 @@ export function createSaveWorkflow(deps: {
             deps.onInvalid?.(
               answer.failure.body.errors
                 // A document edited during the request is no longer the value that was refused: its mark would be stale,
-                // and the document stays dirty for the next Save to check (3.5d).
+                // and the document stays dirty for the next Save to check.
                 .filter((issue) =>
                   stillSubmitted(deps.store, submitted, issue.key),
                 )
@@ -306,7 +306,7 @@ export function createSaveWorkflow(deps: {
         await refreshChanges();
       } finally {
         busy.value = false;
-        // A Save that did not finish (refused, failed, or with nothing to send) is an error: its button is idle again (3.10e).
+        // A Save that did not finish (refused, failed, or with nothing to send) is an error: its button is idle again.
         if (saveState.peek() === 'running')
           saveState.value = disposed ? 'idle' : 'error';
       }
@@ -322,7 +322,7 @@ export function createSaveWorkflow(deps: {
           ? publishMessages(answer.body)
           : publishFailureMessages(answer.failure);
         if (answer.ok) {
-          // A publish with nothing to publish keeps its message, and nothing was published, so there is no confirmation (3.10e).
+          // A publish with nothing to publish keeps its message, and nothing was published, so there is no confirmation.
           if (answer.body.commit === null) publishState.value = 'idle';
           else if (!disposed) publishConfirmation.show();
           await deps.refresh();

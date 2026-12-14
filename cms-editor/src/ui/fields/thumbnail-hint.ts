@@ -1,4 +1,4 @@
-// The missing-file hint of an image field's thumbnail (WORKPLAN 3.5i): the browser reports an `img` whose file does not
+// The missing-file hint of an image field's thumbnail: the browser reports an `img` whose file does not
 // exist through `onError`. The hint belongs to the address that failed, so a changed value starts without it.
 import { useState } from 'preact/hooks';
 

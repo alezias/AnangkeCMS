@@ -55,7 +55,7 @@ const refusedWith = (status: number, body: unknown) =>
   failureOf(async () => Response.json(body, { status }));
 
 describe('renderFailedMessage', () => {
-  it('refuses the document next to its form, and says the preview cannot render the page (3.5d)', () => {
+  it('refuses the document next to its form, and says the preview cannot render the page', () => {
     expect(renderFailedMessage('landing/product')).toEqual({
       level: 'error',
       text: "the preview can't render this page with your changes; Save is blocked until it renders",
@@ -744,7 +744,7 @@ describe('statusMessages', () => {
     ).toEqual([{ level: 'error', text: 'The last publish failed.' }]);
   });
 
-  it('warns about an upstream build error, with the commit that does not build (2.10f)', () => {
+  it('warns about an upstream build error, with the commit that does not build', () => {
     expect(
       statusMessages({
         state: 'idle',

@@ -1,5 +1,5 @@
-// The side panel: the documents the page read in its last render (the render's read log, PHASE-3-DESIGN 4), and the dirty
-// drafts of the page even when a failed render read none (3.5h). A document is opened in the form by its button, and a dirty
+// The side panel: the documents the page read in its last render (the render's read log), and the dirty
+// drafts of the page even when a failed render read none. A document is opened in the form by its button, and a dirty
 // draft can be discarded here.
 import type { Strings } from '../strings/strings.ts';
 
@@ -7,12 +7,12 @@ export interface SidePanelProps {
   readonly documents: readonly string[];
   /** The documents with a dirty draft: listed after `documents`, and each has a discard button. */
   readonly dirtyDocuments?: readonly string[];
-  /** The collections the page reads whole: each has a one-line note under the heading (3.10i). */
+  /** The collections the page reads whole: each has a one-line note under the heading. */
   readonly wholeCollections?: readonly string[];
   readonly strings: Strings;
   /** Opens a document in the form. */
   readonly onOpen: (key: string) => void;
-  /** Discards the draft of a dirty document (3.5h). */
+  /** Discards the draft of a dirty document. */
   readonly onDiscardDraft?: (key: string) => void;
 }
 

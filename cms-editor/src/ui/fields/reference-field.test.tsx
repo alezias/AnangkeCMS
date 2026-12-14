@@ -100,7 +100,7 @@ function mount(props: FieldProps): HTMLElement {
   return root;
 }
 
-describe('ReferenceField: the reference widget (PHASE-3-DESIGN 5.2, WORKPLAN 3.4d)', () => {
+describe('ReferenceField: the reference widget', () => {
   it('lists the documents of its collection by display name, with their ids as values', async () => {
     const list = vi.fn(listing);
     const root = mount(

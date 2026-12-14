@@ -1,4 +1,4 @@
-// The build-time note agrees with what the form can write and Save detects (WORKPLAN 3.10d): each case edits the document
+// The build-time note agrees with what the form can write and Save detects: each case edits the document
 // with the editor's own setPath, then asks the server's `touches` whether a save would start the update the note promises.
 // Tests may import the server's pure save rule; the editor itself never does.
 import { fieldTree } from 'cms-contract';
@@ -48,7 +48,7 @@ function rebuildsAfter(
   return rebuildsFrom(value, value, path, next, fields);
 }
 
-describe('the build-time note and a real edit (3.10d)', () => {
+describe('the build-time note and a real edit', () => {
   it('notes a field inside a missing optional group, which the form creates', () => {
     const schema = {
       type: 'object',
@@ -183,7 +183,7 @@ describe('the build-time note and a real edit (3.10d)', () => {
   });
 
   it('selects the branch the form shows, and adding its field counts', () => {
-    // The Reviewer's repro: the saved branch names no branch, the draft shows branch a, whose Title the form offers.
+    // The repro: the saved branch names no branch, the draft shows branch a, whose Title the form offers.
     const schema = {
       type: 'object',
       properties: {
@@ -231,7 +231,7 @@ describe('the build-time note and a real edit (3.10d)', () => {
 
   it('documents the limit: a key added inside a JSON control counts without the note', () => {
     // The JSON control writes a whole object, so the form can add this key and Save counts the change, while the note
-    // stays away: it is advisory, and the save still starts the update (3.10d).
+    // stays away: it is advisory, and the save still starts the update.
     const schema = {
       type: 'object',
       properties: { settings: { type: 'object' } },

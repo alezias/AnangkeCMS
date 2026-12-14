@@ -611,7 +611,7 @@ describe('publishChanges', () => {
     expect(answer).toEqual({ ok: false, failure: { ...SHAPE, status: 200 } });
   });
 
-  // Each code of the publish stage keeps its status, its message and its fields (WORKPLAN 2.11d).
+  // Each code of the publish stage keeps its status, its message and its fields.
   it.each([
     [503, 'busy', { error: 'busy', message: 'Busy' }, 'Busy'],
     [

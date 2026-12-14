@@ -2,7 +2,7 @@ import type { FieldError } from 'preview-protocol';
 import { describe, expect, it } from 'vitest';
 import { errorTreeOf, messageOf, signatureOf } from './field-errors.ts';
 
-describe('errorTreeOf: a path names the node it walks to (WORKPLAN 3.4e)', () => {
+describe('errorTreeOf: a path names the node it walks to', () => {
   it('maps a path to a field of a list item, through a group of that item', () => {
     const errors: FieldError[] = [
       {
@@ -87,7 +87,7 @@ describe('errorTreeOf: a path names the node it walks to (WORKPLAN 3.4e)', () =>
   });
 });
 
-describe('messageOf: a field shows its own message, else what none of the children it shows takes (3.4e)', () => {
+describe('messageOf: a field shows its own message, else what none of the children it shows takes', () => {
   it('shows its own message before any message inside it', () => {
     const errors: FieldError[] = [
       { key: 'k', path: ['seo'], message: 'Own' },
@@ -128,7 +128,7 @@ describe('messageOf: a field shows its own message, else what none of the childr
   });
 });
 
-describe('signatureOf: each path and message keeps its boundaries (WORKPLAN 3.4g)', () => {
+describe('signatureOf: each path and message keeps its boundaries', () => {
   it('gives one message that looks like two errors a different signature from those two errors', () => {
     const two: FieldError[] = [
       { key: 'k', path: ['name'], message: 'Invalid input' },

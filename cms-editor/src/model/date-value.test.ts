@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dateInputOf, dateValueOf } from './date-value.ts';
 
-describe('dateInputOf: the input a stored value shows (WORKPLAN 3.4a)', () => {
+describe('dateInputOf: the input a stored value shows', () => {
   it.each<[string, unknown, { type: string; input: string }]>([
     ['a date-only value', '2025-04-04', { type: 'date', input: '2025-04-04' }],
     [
@@ -43,7 +43,7 @@ describe('dateInputOf: the input a stored value shows (WORKPLAN 3.4a)', () => {
   });
 });
 
-describe('dateValueOf: a date keeps the form of the value it replaces (WORKPLAN 3.4a)', () => {
+describe('dateValueOf: a date keeps the form of the value it replaces', () => {
   it('writes a cleared input as null, whatever the value was', () => {
     expect(dateValueOf('', '2025-04-04', false)).toBeNull();
     expect(dateValueOf('', '2025-04-04T05:00:00Z', true)).toBeNull();

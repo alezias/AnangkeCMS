@@ -1,4 +1,4 @@
-// Numbers and times for the texts, through Intl (PHASE-3-DESIGN 5.1). Pure: the locale and the time zone are arguments.
+// Numbers and times for the texts, through Intl. Pure: the locale and the time zone are arguments.
 
 /** A number in the locale's form: `1234` is `1,234` in English. */
 export function numberOf(value: number, locale = 'en'): string {

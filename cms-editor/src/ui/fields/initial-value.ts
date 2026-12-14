@@ -1,8 +1,8 @@
-// The value a new row or a new block starts from, by the kind of its node (WORKPLAN 3.4b, 3.4c, 3.4e). Pure.
+// The value a new row or a new block starts from, by the kind of its node. Pure.
 import { type FieldNode, isRefusedKey, type JsonType } from 'cms-contract';
 
 /** The value a new row of this node starts from: empty for text and dates, zero, false, the first option of an enum, and
- *  for a json field the empty value of its JSON type (3.4e). */
+ *  for a json field the empty value of its JSON type. */
 export function initialValue(node: FieldNode): unknown {
   switch (node.kind) {
     case 'group':
@@ -24,7 +24,7 @@ export function initialValue(node: FieldNode): unknown {
   }
 }
 
-/** The value a new item of an inferred group starts from: each field at the empty value of its kind (3.10b). A field that
+/** The value a new item of an inferred group starts from: each field at the empty value of its kind. A field that
  *  stayed json (its values had no one kind) is left out. */
 function startOfInferred(fields: readonly FieldNode[]): unknown {
   return Object.fromEntries(

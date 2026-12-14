@@ -1,4 +1,4 @@
-// What the status bar shows of GET /api/status (PHASE-3-DESIGN 4 and 5.8): the saved changes, the build with its first error
+// What the status bar shows of GET /api/status: the saved changes, the build with its first error
 // line, the sync, the render mode, and the preview node's state. Pure: the answer and the texts go in, the texts come out.
 import type { StatusAnswerBody } from 'cms-contract';
 import { timeOf } from '../strings/format.ts';
@@ -13,7 +13,7 @@ export interface StatusView {
   readonly build: string | undefined;
   readonly sync: string | undefined;
   readonly isolation: string | undefined;
-  /** Whether the status reports a build running: the Save and Publish buttons read it (3.10e). */
+  /** Whether the status reports a build running: the Save and Publish buttons read it. */
   readonly building: boolean;
 }
 

@@ -1,4 +1,4 @@
-// The open document of the form (PHASE-3-DESIGN 4 and 5.4): its field tree, and the writes to its draft. The schema is read
+// The open document of the form: its field tree, and the writes to its draft. The schema is read
 // once (GET /api/schema); each open reads the document (GET /api/documents?key=). A document that already has a draft keeps
 // it: opening it again shows the draft and does not replace it. Each write tells the shell, which sends the drafts to the
 // preview.
@@ -16,7 +16,7 @@ import type { FieldPath } from './paths.ts';
 /** The document the form shows: its key, its format and its field tree (built from the value it was opened with). */
 export interface OpenDocument {
   readonly key: string;
-  /** Counts the opens of the session: each open is a new generation, even of the same key (3.4d review). */
+  /** Counts the opens of the session: each open is a new generation, even of the same key. */
   readonly generation: number;
   readonly format: DocumentBody['format'];
   readonly tree: FieldTree;
@@ -38,26 +38,26 @@ export interface DocumentSession {
   /** The draft value of the open document, whole: a Markdown document's `{ data, body }`. */
   readonly value: ReadonlySignal<unknown>;
   /** The open or closed state of the open document's groups, lists and blocks, and `reveal`. It starts again when another
-   *  document opens; a re-render or another open of the same document keeps it (3.11a). */
+   *  document opens; a re-render or another open of the same document keeps it. */
   readonly expand: ExpandState;
   /** The message of the last failed open, or undefined. The open document stays as it was. */
   readonly failure: ReadonlySignal<string | undefined>;
   /** The field tree Save checks a draft value against. The open document keeps the tree its form shows, so Save refuses what the
    *  form marks. Any other document gets a tree built from the draft (a restored one included); its record is read once.
-   *  Undefined when the schema or the document cannot be read (3.10a). */
+   *  Undefined when the schema or the document cannot be read. */
   treeOf(key: string, draft: unknown): Promise<CheckedTree | undefined>;
   /** True while the open document is not among the documents the frame's page read. It follows the page and the open
-   *  document, not an earlier decision, so a reopened draft is still marked (3.10h). */
+   *  document, not an earlier decision, so a reopened draft is still marked. */
   readonly offPage: ReadonlySignal<boolean>;
-  /** True while the open document has a draft. Read from the draft, so a save or a discard changes it (3.10h). */
+  /** True while the open document has a draft. Read from the draft, so a save or a discard changes it. */
   readonly dirty: ReadonlySignal<boolean>;
   /** Opens a document, and reads the schema the first time. */
   open(key: string): Promise<void>;
   /** Closes the open document. Its draft is kept. An open still waiting for its answer is dropped. */
   close(): void;
   /** The frame showed another page, whose render read these documents. The open document stays when it is one of them. When
-   *  it is not, it closes if it has no draft, and stays marked `offPage` if it has one (3.10h). A document opened from the
-   *  content tree (3.11d) must stay open: that opener will have to skip this call for the documents it pins. The read set is
+   *  it is not, it closes if it has no draft, and stays marked `offPage` if it has one. A document opened from the
+   *  content tree must stay open: that opener will have to skip this call for the documents it pins. The read set is
    *  taken from every successful render; only a render of another page (`moved`, the default) closes or drops anything. */
   pageMoved(documents: readonly string[], moved?: boolean): void;
   /** Writes a value at a path of the open document's draft (a path of the stored value), then calls `changed`. With
@@ -66,7 +66,7 @@ export interface DocumentSession {
   write(path: FieldPath, value: unknown, generation?: number): boolean;
   resolved?(key: string): void;
   /** The document was discarded: a write made for its open before this is dropped, so an upload that started before the
-   *  discard cannot write its value back (3.5h). */
+   *  discard cannot write its value back. */
   discarded?(key: string): void;
   flagRestored?(key: string): void;
 }
@@ -76,7 +76,7 @@ export interface DocumentSessionDeps {
   readonly store: DraftStore;
   /** Called after each write, so that the shell sends the drafts to the preview. */
   readonly changed: () => void;
-  /** Called after a write to the open document, with its key (3.5d). */
+  /** Called after a write to the open document, with its key. */
   readonly edited?: (key: string) => void;
   readonly storedDraft?: (key: string) => StoredDraft | undefined;
   readonly persistDraft?: (key: string) => void;
@@ -93,9 +93,9 @@ export function createDocumentSession(
   const { fetchImpl, store, changed } = deps;
   const current = signal<OpenDocument | undefined>(undefined);
   const failure = signal<string | undefined>(undefined);
-  /** The documents the newest successful render of the page read; undefined before the first (3.10h). */
+  /** The documents the newest successful render of the page read; undefined before the first. */
   const pageDocuments = signal<readonly string[] | undefined>(undefined);
-  /** The key of an open still waiting for its answer, or undefined (3.10h). */
+  /** The key of an open still waiting for its answer, or undefined. */
   let pendingKey: string | undefined;
   const offPage = computed(() => {
     const open = current.value;
@@ -116,7 +116,7 @@ export function createDocumentSession(
   /** The number of documents opened so far: the generation of the next one. */
   let openCount = 0;
   const changedDrafts = new Set<string>();
-  /** The document answers read so far, by key: Save builds a fresh tree from one and the draft (3.10a). */
+  /** The document answers read so far, by key: Save builds a fresh tree from one and the draft. */
   const records = new Map<string, DocumentBody>();
 
   const value = computed(() => {
@@ -221,7 +221,7 @@ export function createDocumentSession(
         }
         if (store.entry(doc.key)?.peek().dirty) changed();
       }
-      // The tree is built from the draft, the value the form shows: a reopened document keeps what the user wrote (5.4).
+      // The tree is built from the draft, the value the form shows: a reopened document keeps what the user wrote.
       const shown = store.entry(doc.key)?.peek().value;
       records.set(doc.key, doc);
       const tree = treeFrom(doc, schema.entries, shown);
@@ -279,12 +279,12 @@ function treeFrom(
     document: recordOf(doc),
     entry: entries.get(doc.key.split('/')[0] ?? ''),
     // A document with no schema entry gets its tree from its saved value, not the draft: an edit must not change a type. A
-    // field of the draft that is of another kind is shown as json, so the form shows what a save sends (3.10b).
+    // field of the draft that is of another kind is shown as json, so the form shows what a save sends.
     value: dataOf(
       isMarkdown(doc.format),
       entries.has(doc.key.split('/')[0] ?? '') ? shown : doc.value,
     ),
-    // The note above the form reads the whole value Save compares, which for a Markdown document is `{ data, body }` (3.10d).
+    // The note above the form reads the whole value Save compares, which for a Markdown document is `{ data, body }`.
     saveValue: doc.value,
     shown: dataOf(isMarkdown(doc.format), shown),
   });
@@ -296,7 +296,7 @@ function recordOf(
 ): Pick<DocumentRecord, 'format' | 'editable' | 'buildTimeFields'> {
   return {
     format: doc.format,
-    // A file that does not parse is not editable, but the form shows its error, not the format reason (3.4a review).
+    // A file that does not parse is not editable, but the form shows its error, not the format reason.
     ...(doc.editable || doc.error !== undefined
       ? {}
       : { editable: false as const }),

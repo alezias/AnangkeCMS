@@ -264,7 +264,7 @@ const SHAPE_DOCS: Record<string, unknown> = {
   },
 };
 
-// A list whose key needs encoding in a DOM id (WORKPLAN 3.4f review): `blocks@home` is the variants list under another key.
+// A list whose key needs encoding in a DOM id: `blocks@home` is the variants list under another key.
 Object.assign(SHAPES.properties, { 'blocks@home': SHAPES.properties.variants });
 
 const VALUE = {
@@ -516,7 +516,7 @@ function typeInto(control: HTMLElement, text: string, event = 'input') {
   control.dispatchEvent(new Event(event));
 }
 
-describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
+describe('DocumentForm: the widgets of a document', () => {
   it('keeps two list additions made before the form renders again', async () => {
     const { root, session } = await formOf('blog/a');
     const list = [...root.querySelectorAll('fieldset')].find(
@@ -713,7 +713,7 @@ describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
   });
 });
 
-describe('DocumentForm: edits go to the draft (WORKPLAN 3.4a)', () => {
+describe('DocumentForm: edits go to the draft', () => {
   it('writes a text edit to its field, and tells the shell once', async () => {
     const { root, session, changed } = await formOf('blog/a');
     typeInto(controlOf(root, 'Title'), 'New title');
@@ -782,7 +782,7 @@ function fieldsetNamed(root: HTMLElement, legend: string): HTMLElement {
   return field;
 }
 
-/** The message a list or a group shows itself: a p.error among its own children, not among its rows' (3.4e). */
+/** The message a list or a group shows itself: a p.error among its own children, not among its rows'. */
 function ownErrorOf(fieldset: HTMLElement): string | undefined {
   return (
     [...fieldset.children].find((child) => child.matches('p.error'))
@@ -797,7 +797,7 @@ function rowsOf(list: HTMLElement): HTMLElement[] {
   );
 }
 
-describe('DocumentForm: 422 messages on nested fields and row handlers (WORKPLAN 3.4e)', () => {
+describe('DocumentForm: 422 messages on nested fields and row handlers', () => {
   it('puts a message of a field in a list item under that field, inside the item', async () => {
     const errors: FieldError[] = [
       {
@@ -966,7 +966,7 @@ describe('DocumentForm: 422 messages on nested fields and row handlers (WORKPLAN
   });
 });
 
-describe('DocumentForm: messages (PHASE-3-DESIGN 5.5)', () => {
+describe('DocumentForm: messages', () => {
   it('marks an empty required field before any round trip', async () => {
     const { root } = await formOf('blog/a');
     typeInto(controlOf(root, 'Title'), '');
@@ -1004,7 +1004,7 @@ describe('DocumentForm: messages (PHASE-3-DESIGN 5.5)', () => {
     expect(root.textContent).not.toContain('Not this one');
   });
 
-  it('shows a 422 at the field named "" under that field, apart from a 422 at the whole file (3.5d)', async () => {
+  it('shows a 422 at the field named "" under that field, apart from a 422 at the whole file', async () => {
     const errors: FieldError[] = [
       { key: 'keyed/a', path: [''], message: 'Empty key is wrong' },
       { key: 'keyed/a', path: [], message: 'Whole file is wrong' },
@@ -1052,7 +1052,7 @@ describe('DocumentForm: messages (PHASE-3-DESIGN 5.5)', () => {
   });
 });
 
-describe('DocumentForm: the widgets, their states and their ids (3.4a review)', () => {
+describe('DocumentForm: the widgets, their states and their ids', () => {
   it('gives each control the id of its path', async () => {
     const { root } = await formOf('blog/a');
     expect(root.querySelector('#field-title')?.tagName).toBe('INPUT');
@@ -1411,7 +1411,7 @@ function storedOf(session: DocumentSession, key: string): unknown {
   return (session.value.value as Record<string, unknown>)[key];
 }
 
-describe('DocumentForm: groups and lists, their notes, ids and rows (3.4b review)', () => {
+describe('DocumentForm: groups and lists, their notes, ids and rows', () => {
   it('marks a required group with the required word, and shows the build-time note above the form', async () => {
     const { root } = await formOf('shapes/a');
     expect(
@@ -1638,7 +1638,7 @@ describe('DocumentForm: groups and lists, their notes, ids and rows (3.4b review
   });
 });
 
-describe('DocumentForm: the remaining 3.4b survivors (3.4b review 2)', () => {
+describe('DocumentForm: the remaining survivors', () => {
   it('shows a note on a group or a list only when the field has one', async () => {
     const shapes = await formOf('shapes/a');
     expect(groupOf(shapes.root, 'Box').querySelector('p.note')).toBeNull();
@@ -1878,7 +1878,7 @@ function blockOf(root: HTMLElement, type: string): HTMLFieldSetElement {
   return block;
 }
 
-describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
+describe('DocumentForm: blocks of a union', () => {
   it('adds a block of a branch by its type, with its type and required fields, and removes a block', async () => {
     const { root, session } = await formOf('shapes/blocks');
     const variants = listOf(root, 'Variants');
@@ -1907,7 +1907,7 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
     ]);
   });
 
-  it('focuses the first empty required field of a new block (WORKPLAN 3.4f)', async () => {
+  it('focuses the first empty required field of a new block', async () => {
     const { root } = await formOf('shapes/blocks');
     document.body.append(root);
     try {
@@ -1922,7 +1922,7 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
     }
   });
 
-  it('a refused add asks for no focus, so a longer list that comes later takes none (WORKPLAN 3.4f review)', async () => {
+  it('a refused add asks for no focus, so a longer list that comes later takes none', async () => {
     const { root, session } = await formOf('shapes/blocks');
     // The same form, over a session that refuses every write: the add is not written, and the list stays as it was.
     const refusing: typeof session = { ...session, write: () => false };
@@ -1959,7 +1959,7 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
     }
   });
 
-  it('an add undone before its render asks for no focus, so a later longer list takes none (WORKPLAN 3.4f review)', async () => {
+  it('an add undone before its render asks for no focus, so a later longer list takes none', async () => {
     const { root, session } = await formOf('shapes/blocks');
     document.body.append(root);
     try {
@@ -1977,7 +1977,7 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
     }
   });
 
-  it('a focus target that is not in the document takes no focus, and the request ends there (WORKPLAN 3.4f review)', async () => {
+  it('a focus target that is not in the document takes no focus, and the request ends there', async () => {
     // The form is not in the document when the block is added: its target cannot be found.
     const { root, session } = await formOf('shapes/blocks');
     buttonsOf(listOf(root, 'Variants'), 'Add text block')[0]?.click();
@@ -2027,7 +2027,7 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
     }
   });
 
-  it('focuses the first empty required field of a new block in a list whose key needs encoding (WORKPLAN 3.4f review)', async () => {
+  it('focuses the first empty required field of a new block in a list whose key needs encoding', async () => {
     const { root } = await formOf('shapes/encoded');
     document.body.append(root);
     try {
@@ -2152,7 +2152,7 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
   });
 });
 
-describe('DocumentForm: image marks of a render (3.5d)', () => {
+describe('DocumentForm: image marks of a render', () => {
   /** The form of blog/a with this image path, under the image state of a render. */
   async function markedFormOf(image: string, images: ImageState) {
     const store = createDraftStore();
@@ -2229,7 +2229,7 @@ describe('DocumentForm: image marks of a render (3.5d)', () => {
   });
 });
 
-describe('DocumentForm: required fields of an optional group (3.10a)', () => {
+describe('DocumentForm: required fields of an optional group', () => {
   it('marks no required field of an optional group that holds no value, and marks an empty one of a group that has a value', async () => {
     const absent = await formOf('shapes/empty');
     expect(groupOf(absent.root, 'Box').querySelector('p.error')).toBeNull();
@@ -2252,7 +2252,7 @@ describe('DocumentForm: required fields of an optional group (3.10a)', () => {
   });
 });
 
-describe('DocumentForm: a nullable group set to null and a refused-key group (3.10a)', () => {
+describe('DocumentForm: a nullable group set to null and a refused-key group', () => {
   const errorOf = (root: HTMLElement, id: string) =>
     root
       .querySelector(`[id="${id}"]`)
@@ -2270,7 +2270,7 @@ describe('DocumentForm: a nullable group set to null and a refused-key group (3.
   });
 });
 
-describe('DocumentForm when the page moved away from the document (3.10h)', () => {
+describe('DocumentForm when the page moved away from the document', () => {
   it('shows no off-page notice or Close button for a document on the page', async () => {
     const { root } = await formOf('blog/a');
     expect(root.textContent).not.toContain(en.notOnThisPage);

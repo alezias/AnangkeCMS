@@ -1,4 +1,4 @@
-// The editor's texts (PHASE-3-DESIGN 5.1, D32). Every text a view shows is a key of `Strings`. A text with a number, a
+// The editor's texts. Every text a view shows is a key of `Strings`. A text with a number, a
 // name or a time is a function, and dates and numbers go through Intl (format.ts). A second language is one more object of
 // this type, and TypeScript refuses one that misses a key. Technical text from below the editor (a build's error line) stays
 // as the server wrote it.
@@ -16,7 +16,7 @@ export interface Strings {
   readonly noDocuments: string;
   /** The note under the side panel's heading when the page reads every document of a collection. */
   readonly readsWholeCollection: (collection: string) => string;
-  /** The breadcrumb line above the form: its label, the page's word, and the name of a list item (3.10i). */
+  /** The breadcrumb line above the form: its label, the page's word, and the name of a list item. */
   readonly breadcrumbLabel: string;
   readonly breadcrumbPage: string;
   readonly breadcrumbItem: (position: number) => string;
@@ -25,12 +25,12 @@ export interface Strings {
   readonly savePublishLabel: string;
   readonly save: string;
   readonly publish: string;
-  /** The labels of a button in progress and of one that finished (3.10e). */
+  /** The labels of a button in progress and of one that finished. */
   readonly saving: string;
   readonly saved: string;
   readonly publishing: string;
   readonly published: string;
-  /** The line under the buttons, read out when it changes (3.10e). */
+  /** The line under the buttons, read out when it changes. */
   readonly savingLine: string;
   readonly savedLine: string;
   readonly savedUpdatingLine: string;
@@ -53,15 +53,15 @@ export interface Strings {
   readonly nodeStarting: string;
   readonly nodeRestarting: string;
   readonly nodeFailed: (line: string) => string;
-  /** The 9.4 message: the frame loaded and the node is ready, but no `preview:ready` came. */
+  /** The message: the frame loaded and the node is ready, but no `preview:ready` came. */
   readonly previewUnanswered: string;
   readonly reloadPreview: string;
-  /** Shown alone on any origin but origins.cms (PHASE-3-DESIGN 9.4 and the 2.12c note). */
+  /** Shown alone on any origin but origins.cms (the note). */
   readonly notCmsOrigin: string;
   readonly previewMismatch: string;
   readonly pageReady: (path: string) => string;
   readonly rendered: (path: string, ms: number) => string;
-  /** The status bar's part while a render showed a placeholder for an empty or unresolved image (3.4f). */
+  /** The status bar's part while a render showed a placeholder for an empty or unresolved image. */
   readonly imagePlaceholder: string;
   readonly renderFailed: (path: string, text: string) => string;
   readonly renderTimeout: string;
@@ -85,17 +85,17 @@ export interface Strings {
   readonly draftChanged: string;
   readonly readOnlyCollection: string;
   readonly readOnlyFormat: string;
-  /** The note above the form of a file read at build time as a whole (`*`), 3.10d. */
+  /** The note above the form of a file read at build time as a whole (`*`). */
   readonly appliesAfterRebuild: string;
-  /** The note above the form of a document with some build-time fields only, 3.10d. */
+  /** The note above the form of a document with some build-time fields only. */
   readonly appliesAfterRebuildSome: string;
   /** The note of the MDX body, which the preview shows only after a save. */
   readonly bodyPreviewAfterSave: string;
-  /** The button that adds the text of an empty body (3.10g). */
+  /** The button that adds the text of an empty body. */
   readonly addBodyText: string;
-  /** The note over a body the site's page never shows (3.10g). */
+  /** The note over a body the site's page never shows. */
   readonly bodyNotShown: string;
-  /** The note of a field whose value does not fit its kind (PHASE-3-DESIGN 5.3). */
+  /** The note of a field whose value does not fit its kind. */
   readonly valueMismatch: string;
   readonly requiredField: string;
   /** The word that marks a required field's label. */
@@ -129,7 +129,7 @@ export interface Strings {
   /** The image widget: the button that clears the field, and the note while an upload runs. */
   readonly clearImage: string;
   readonly uploadingImage: string;
-  /** The public image widget (3.10f): its buttons, the path's copy button, and the notes around them. */
+  /** The public image widget: its buttons, the path's copy button, and the notes around them. */
   readonly chooseImage: string;
   readonly useWebAddress: string;
   readonly clearPublicImage: string;
@@ -163,13 +163,13 @@ export interface Strings {
   readonly useThisImage: string;
   /** Beside the confirm button: the file the button would use. */
   readonly pendingImage: (name: string) => string;
-  /** Shown under an image field whose thumbnail does not load (3.5i). It is a hint: it does not block Save. */
+  /** Shown under an image field whose thumbnail does not load. It is a hint: it does not block Save. */
   readonly imageFileMissing: string;
   /** Shown under an image field whose upload failed; the failure's text is the argument. */
   readonly imageUploadFailed: (text: string) => string;
   /** Shown under a reference field whose choices could not be read; the failure's text is the argument. */
   readonly choicesFailed: (text: string) => string;
-  /** The status bar's link that downloads GET /api/diagnostics (3.8b), and the line under it. */
+  /** The status bar's link that downloads GET /api/diagnostics, and the line under it. */
   readonly reportProblem: string;
   readonly reportProblemHint: string;
 }

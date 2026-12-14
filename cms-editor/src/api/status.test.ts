@@ -25,7 +25,7 @@ function answerWith(body: unknown, status = 200): Answer {
   };
 }
 
-/** The upstream build failure of a status answer (2.10f): the origin commit that does not build, and its first error. */
+/** The upstream build failure of a status answer: the origin commit that does not build, and its first error. */
 const UPSTREAM = { sha: 'a1b2c3d4e5f6', firstError: 'Unexpected token' };
 
 /** A status answer with the publish part and the upstream build error. */
@@ -521,7 +521,7 @@ describe('startStatusPolling default busy state', () => {
   });
 });
 
-describe('startStatusPolling restart (3.10e)', () => {
+describe('startStatusPolling restart', () => {
   it('drops a read that started before the restart, and only the newest read schedules the next one', async () => {
     const { schedule, runs } = manualSchedule();
     const onBody = vi.fn<(body: StatusAnswerBody) => void>();

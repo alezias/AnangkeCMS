@@ -1,7 +1,7 @@
-// The shell (PHASE-3-DESIGN 4, 5.6, 9.4 and 9.5): the one place that decides what the editor shows. It polls GET /api/status
-// and opens the frame only when the preview node is `ready` (the answer to 2.15d's 401 on the first load: the frame never
+// The shell: the one place that decides what the editor shows. It polls GET /api/status
+// and opens the frame only when the preview node is `ready` (it answers 401 on the first load: the frame never
 // asks for a page the node cannot serve). It asks for the preview URL just before it loads the frame (a token lives 60 s),
-// reads the bridge's messages from the frame's own origin, and runs the 5 s check of 9.4. The view is a signal; the
+// reads the bridge's messages from the frame's own origin, and runs the 5 s check. The view is a signal; the
 // components only render it. The DOM is passed in: `frameWindow` and `win` are the frame's window and the page's messages.
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import type { MediaBody, OverlayBody, StatusAnswerBody } from 'cms-contract';
@@ -40,20 +40,20 @@ export interface ShellView {
   readonly frameSrc: string | undefined;
   /** Why the frame is not loaded (the node's state), or undefined when it is ready. */
   readonly frameText: string | undefined;
-  /** True after the frame's first load found no `preview:ready` within 5 s (9.4). */
+  /** True after the frame's first load found no `preview:ready` within 5 s. */
   readonly unanswered: boolean;
   /** The page the frame showed last, from its `preview:ready`. */
   readonly path: string | undefined;
   /** The documents the last render of the page read, in the order it read them. */
   readonly documents: readonly string[];
-  /** True after a render refused a draft (422): the frame shows the last valid version until a render succeeds (5.5). */
+  /** True after a render refused a draft (422): the frame shows the last valid version until a render succeeds. */
   readonly lastValid: boolean;
   /** The fields the last refused draft names. Empty once a render succeeds. */
   readonly draftErrors: readonly FieldError[];
-  /** The status bar's text while the last render showed a placeholder for an empty or unresolved image (3.4f), else undefined. */
+  /** The status bar's text while the last render showed a placeholder for an empty or unresolved image, else undefined. */
   readonly placeholder: string | undefined;
   readonly status: StatusView | undefined;
-  /** True from a save of this page that asked for a build, until a status read finds no build running (3.10e). */
+  /** True from a save of this page that asked for a build, until a status read finds no build running. */
   readonly updating: boolean;
   readonly message: ShellMessage | undefined;
 }
@@ -96,7 +96,7 @@ export interface ShellDeps {
   /** The drafts that go to the preview on top of the overlay. Undefined: none. */
   readonly drafts?: Pick<DraftStore, 'entries'>;
   /** Called after each newest successful render, with the documents it read, and whether its page is not the last one rendered
-   *  (3.10h). A failed render, and an answer to an older draft, do not call it. */
+   *  A failed render, and an answer to an older draft, do not call it. */
   readonly pageRendered?: (
     documents: readonly string[],
     changed: boolean,
@@ -110,23 +110,23 @@ const NO_DRAFTS: Pick<DraftStore, 'entries'> = {
 
 export interface Shell {
   readonly view: ReadonlySignal<ShellView>;
-  /** The image state of the page the frame is on: its newest render's placeholders, or its render failure (3.5d). */
+  /** The image state of the page the frame is on: its newest render's placeholders, or its render failure. */
   readonly imageState: ReadonlySignal<ImageState>;
-  /** The documents Save refuses while the page's newest answer is a render failure (3.5d). */
+  /** The documents Save refuses while the page's newest answer is a render failure. */
   readonly renderFailed: ReadonlySignal<readonly string[]>;
-  /** The save's 422 names fields: they are marked on the form, as a refused draft's are (5.5). */
+  /** The save's 422 names fields: they are marked on the form, as a refused draft's are. */
   saveRefused(errors: readonly FieldError[]): void;
-  /** A Save was accepted for these documents: their refusal, if any, is gone (3.5d). */
+  /** A Save was accepted for these documents: their refusal, if any, is gone. */
   saveAccepted(documents: readonly string[]): void;
-  /** A Save was accepted and asked for a build: `updating` stays until a status read finds none running (3.10e). */
+  /** A Save was accepted and asked for a build: `updating` stays until a status read finds none running. */
   buildAsked(): void;
-  /** A field of this document was edited: its Save refusal stands no longer, until it is saved again (3.5d). */
+  /** A field of this document was edited: its Save refusal stands no longer, until it is saved again. */
   documentEdited(key: string): void;
-  /** A draft of this document was discarded: its Save refusal, if any, goes with the edit it refused (3.5h). */
+  /** A draft of this document was discarded: its Save refusal, if any, goes with the edit it refused. */
   draftDiscarded(key: string): void;
-  /** A document was opened from the page's side panel. A later render error refuses it, when it is dirty (3.5d). */
+  /** A document was opened from the page's side panel. A later render error refuses it, when it is dirty. */
   noteOpened(key: string): void;
-  /** Uploads an image, and registers it with the preview before the caller writes its URL into a draft (3.4d). */
+  /** Uploads an image, and registers it with the preview before the caller writes its URL into a draft. */
   uploadImage(file: Blob): Promise<ApiResult<MediaBody>>;
   /** Starts the reads and the listener. Returns the function that stops them. */
   start(): () => void;
@@ -163,13 +163,13 @@ export function createShell(deps: ShellDeps): Shell {
     message: undefined,
   };
   const view = signal<ShellView>(initial);
-  /** A save of this page asked for a build that no status read has yet found finished (3.10e). */
+  /** A save of this page asked for a build that no status read has yet found finished. */
   let rebuildAsked = false;
-  /** Reads the status now, and drops the reads still in flight: set when the status poll starts (3.10e). */
+  /** Reads the status now, and drops the reads still in flight: set when the status poll starts. */
   let restartStatusReads: (() => void) | undefined;
-  /** The page of the newest successful render; undefined before the first. A failed render does not set it (3.10h). */
+  /** The page of the newest successful render; undefined before the first. A failed render does not set it. */
   let renderedPath: string | undefined;
-  /** The image state of the page the frame is on, from its newest answer (3.5d). */
+  /** The image state of the page the frame is on, from its newest answer. */
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
   /** The documents the page's newest render read, and the ones opened from its side panel: what its render failure refuses. */
   let readsOfPage: readonly string[] = [];
@@ -185,7 +185,7 @@ export function createShell(deps: ShellDeps): Shell {
   };
   /** The field errors of the page's newest render that refused its draft (422). A clean render clears them. */
   let renderErrors: readonly FieldError[] = [];
-  /** The field errors of each document a Save refused (3.5d). They stay until that document is edited or saved again. */
+  /** The field errors of each document a Save refused. They stay until that document is edited or saved again. */
   const saveErrors = new Map<string, readonly FieldError[]>();
   /** The field errors the form marks: the render's refusal and every Save refusal that stands. */
   const errorsShown = (): readonly FieldError[] => [
@@ -207,7 +207,7 @@ export function createShell(deps: ShellDeps): Shell {
   let awaitingLoad = false;
   /** The overlay the shell last read; the drafts go on top of it. Undefined until the first read. */
   let overlayBody: OverlayBody | undefined;
-  /** The images uploaded in this session, by their staging URL: the overlay's media map, which the preview reads (3.4d). */
+  /** The images uploaded in this session, by their staging URL: the overlay's media map, which the preview reads. */
   const stagedMedia = new Map<string, OverlayBody['media'][string]>();
 
   const watch = createAnswerWatch({
@@ -230,7 +230,7 @@ export function createShell(deps: ShellDeps): Shell {
       case 'ready':
         answered = true;
         watch.answered();
-        // A ready for the page the frame is on keeps its render failure and documents until its new answer arrives (3.5d);
+        // A ready for the page the frame is on keeps its render failure and documents until its new answer arrives;
         // a ready for another page starts it fresh.
         if (event.path !== path) {
           readsOfPage = [];
@@ -239,7 +239,7 @@ export function createShell(deps: ShellDeps): Shell {
         }
         // The page the user navigated to inside the frame: a reload asks for this one.
         path = event.path;
-        // Each page answers the overlay again (PHASE-3-DESIGN 5.4 and the page flow): fetch it fresh, not the cached copy.
+        // Each page answers the overlay again (the page flow): fetch it fresh, not the cached copy.
         void refreshOverlay();
         update({
           path: event.path,
@@ -253,7 +253,7 @@ export function createShell(deps: ShellDeps): Shell {
         update({ message: { level: 'error', text: strings.previewMismatch } });
         return;
       case 'rendered':
-        // Only the newest draft's answer is the preview's state; an older one only updates the document list (3.5d).
+        // Only the newest draft's answer is the preview's state; an older one only updates the document list.
         if (!event.current) {
           update({ documents: event.documents });
           return;
@@ -287,14 +287,14 @@ export function createShell(deps: ShellDeps): Shell {
         return;
       case 'failed':
         if (event.status === 409 || !event.current) return;
-        // A render failure (not a refused draft, 422) refuses the page's documents until its newest answer renders (3.5d).
+        // A render failure (not a refused draft, 422) refuses the page's documents until its newest answer renders.
         imageState.value =
           event.status === 422
             ? NO_IMAGE_STATE
             : { kind: 'error', documents: failedDocumentsOfPage(), srcs: [] };
         if (event.status === 422) renderErrors = event.errors ?? [];
         update({
-          // A refused draft: the frame keeps the last valid version, and the form marks the fields it names (5.5).
+          // A refused draft: the frame keeps the last valid version, and the form marks the fields it names.
           ...(event.status === 422
             ? { lastValid: true, draftErrors: errorsShown() }
             : {}),
@@ -328,7 +328,7 @@ export function createShell(deps: ShellDeps): Shell {
     if (found !== undefined) react(found);
   }
 
-  /** Sends the overlay the shell last read, with the drafts and the uploads on top, to the controller (5.4). Nothing is sent before a read. */
+  /** Sends the overlay the shell last read, with the drafts and the uploads on top, to the controller. Nothing is sent before a read. */
   function sendDrafts(): void {
     if (overlayBody !== undefined)
       controller.setEnvelope(
@@ -341,7 +341,7 @@ export function createShell(deps: ShellDeps): Shell {
   }
 
   /** Uploads an image (`POST /api/media`). The staged image is registered with the preview here, before the caller writes its URL
-   *  into a draft: the preview resolves a draft's image from the overlay's media map, so the draft's preview shows it (3.4d). */
+   *  into a draft: the preview resolves a draft's image from the overlay's media map, so the draft's preview shows it. */
   async function uploadImage(file: Blob): Promise<ApiResult<MediaBody>> {
     const answer = await uploadMedia(fetchImpl, file);
     if (answer.ok) {
@@ -396,7 +396,7 @@ export function createShell(deps: ShellDeps): Shell {
     const node = body.node;
     nodeReady = node?.state === 'ready';
     // Only a read that started after the save reaches here (status.ts restart). The server starts a save's build before it
-    // answers the save, so such a read that finds no build running means none runs: the notice ends (3.10e).
+    // answers the save, so such a read that finds no build running means none runs: the notice ends.
     if (body.build?.state !== 'building') rebuildAsked = false;
     update({
       status: statusViewOf(body, strings, timeZone),

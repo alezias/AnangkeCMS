@@ -1,4 +1,4 @@
-// The English texts of the editor (the alpha's only language, D32). Every key of `Strings` is here; the type refuses a gap.
+// The English texts of the editor (the alpha's only language). Every key of `Strings` is here; the type refuses a gap.
 import { numberOf, timeOf } from './format.ts';
 import type { Strings } from './strings.ts';
 

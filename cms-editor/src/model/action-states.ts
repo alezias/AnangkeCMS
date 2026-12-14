@@ -1,4 +1,4 @@
-// The state of the Save and Publish buttons and of the one live line under them (WORKPLAN 3.10e). A pure function: the phases
+// The state of the Save and Publish buttons and of the one live line under them. A pure function: the phases
 // and the preview's build go in, each button's label and busy mark and the line come out. The view maps each key to its text.
 
 /** Where a save or a publish is. `error` is a request that was refused or failed: its button is back to idle, and the message

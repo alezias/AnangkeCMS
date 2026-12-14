@@ -76,7 +76,7 @@ function branchNamed(node: UnionNode, type: string): UnionBranch {
   return branch;
 }
 
-describe('firstEmptyRequiredOf: the first empty required field of a new block (WORKPLAN 3.4f)', () => {
+describe('firstEmptyRequiredOf: the first empty required field of a new block', () => {
   /** A branch with a required number, then a required title, then a required json field. */
   function branchWith(fields: FieldNode[]): UnionBranch {
     return { type: 'text', fields: [discriminatorOf(), ...fields] };
@@ -92,7 +92,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
     ).toBeUndefined();
   });
 
-  it('names a required field by its own key, dots included, not by the last part of its path (3.5d)', () => {
+  it('names a required field by its own key, dots included, not by the last part of its path', () => {
     const node = blocksUnion();
     const branch = branchWith([
       {
@@ -262,7 +262,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
   });
 });
 
-describe('firstEmptyRequiredOf: optional groups and nullable fields (3.10a)', () => {
+describe('firstEmptyRequiredOf: optional groups and nullable fields', () => {
   const inner = (required: boolean): FieldNode => ({
     kind: 'group',
     path: 'blocks[].button',
@@ -319,7 +319,7 @@ describe('firstEmptyRequiredOf: optional groups and nullable fields (3.10a)', ()
   });
 });
 
-describe('branchOf: the branch a block names by its discriminator (WORKPLAN 3.4c)', () => {
+describe('branchOf: the branch a block names by its discriminator', () => {
   it.each(['text', 'count'])(
     'finds the branch of a block of type %s',
     (type) => {
@@ -356,7 +356,7 @@ describe('branchOf: the branch a block names by its discriminator (WORKPLAN 3.4c
   });
 });
 
-describe('keyOf: the key a block field is read by (WORKPLAN 3.4c, 3.5d)', () => {
+describe('keyOf: the key a block field is read by', () => {
   it("reads the field's own key", () => {
     const node = blocksUnion();
     const [, title] = branchNamed(node, 'text').fields;
@@ -389,8 +389,8 @@ describe('keyOf: the key a block field is read by (WORKPLAN 3.4c, 3.5d)', () => 
   });
 });
 
-describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)', () => {
-  it('starts a required json field at the empty value of its JSON type, so a non-nullable object is not null (3.4e)', () => {
+describe('newBlockOf: the block a new row of a branch starts as', () => {
+  it('starts a required json field at the empty value of its JSON type, so a non-nullable object is not null', () => {
     const node: UnionNode = {
       ...blocksUnion(),
       branches: [
@@ -662,7 +662,7 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
   });
 });
 
-describe('firstEmptyRequiredOf: refused keys and nullable groups (3.10a)', () => {
+describe('firstEmptyRequiredOf: refused keys and nullable groups', () => {
   const group = (key: string, nullable: boolean): FieldNode => ({
     kind: 'group',
     path: `blocks[].${key}`,

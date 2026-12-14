@@ -33,7 +33,7 @@ describe('isMarkdown and fieldPathOf: where a field sits in the draft', () => {
     expect(fieldPathOf(false, undefined)).toStrictEqual([]);
   });
 
-  it('gives a field with the empty key its own path, apart from the whole file (3.5d)', () => {
+  it('gives a field with the empty key its own path, apart from the whole file', () => {
     expect(fieldPathOf(false, '')).toStrictEqual(['']);
     expect(fieldPathOf(true, '')).toStrictEqual(['data', '']);
   });
@@ -120,7 +120,7 @@ describe('jsonTextOf and parseJsonText: a json field', () => {
   });
 });
 
-describe('isMissingRequired: null is a value in a nullable field (3.10a)', () => {
+describe('isMissingRequired: null is a value in a nullable field', () => {
   it.each([
     [undefined, false, true],
     [undefined, true, true],

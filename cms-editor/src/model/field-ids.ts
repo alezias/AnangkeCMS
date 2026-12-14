@@ -1,10 +1,10 @@
-// The ids of the form's controls, from a field's place in the document (3.4f, 3.10b, 3.11a). One place builds every id, and
+// The ids of the form's controls, from a field's place in the document. One place builds every id, and
 // every lookup of one (the focus of a new block, `reveal`) uses the same functions, so a key that needs encoding is found.
 // Pure.
 
 import type { FieldSegment } from 'cms-contract';
 
-/** A key or path for an id: URI-encoded, with the hyphen too, since the hyphen joins the parts of an id (3.10b review). */
+/** A key or path for an id: URI-encoded, with the hyphen too, since the hyphen joins the parts of an id. */
 function encodeKey(text: string): string {
   return encodeURIComponent(text).replaceAll('-', '%2D');
 }
@@ -21,7 +21,7 @@ export function idOfRow(list: string, index: number): string {
 
 /** The id of a child field: the parent's id, and the child's key encoded (the parent's id is encoded already; a hyphen in a
  *  key is encoded too, so a key like `a-b` cannot take the id of `a` and `b`). Every child id, and every lookup of one (the
- *  focus of a new block), uses this, so a key that needs encoding is found (3.4f). */
+ *  focus of a new block), uses this, so a key that needs encoding is found. */
 export function idOfChild(parent: string, key: string): string {
   return `${parent}-${encodeKey(key)}`;
 }

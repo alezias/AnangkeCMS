@@ -1,4 +1,4 @@
-// The browser check of PHASE-3-DESIGN 9.4: after the frame's first load, the bridge must answer `preview:ready` within five
+// The browser check: after the frame's first load, the bridge must answer `preview:ready` within five
 // seconds. The editor cannot read the frame's 401 across origins, so it only waits. `arm` starts the wait at the load;
 // `answered` ends it. The timer is injected, so the tests run without a clock.
 

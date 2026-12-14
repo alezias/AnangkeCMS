@@ -1,4 +1,4 @@
-// The staging URLs of a draft after a save (WORKPLAN 2.7b). An image uploaded for the draft is held under its staging URL
+// The staging URLs of a draft after a save. An image uploaded for the draft is held under its staging URL
 // until the save moves it into the site; the saved document then holds the path. This module pairs the two and replaces
 // the URLs in the draft's text. The module names no DOM type.
 

@@ -1,4 +1,4 @@
-// The public image widget (WORKPLAN 3.10f, PHASE-3 images design section 3): the thumbnail of the value, the path as
+// The public image widget: the thumbnail of the value, the path as
 // read-only text with a copy button, and the ways to change it: choose an image of the site's `public/` folder, use a
 // web address (`https://` only), or clear it. A local path is never typed. An external address shows its host, a badge
 // and an Open link, and no thumbnail: the editor's CSP allows images from the preview only.

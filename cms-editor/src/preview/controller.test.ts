@@ -106,7 +106,7 @@ describe('createPreviewController', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('numbers each draft from a counter, and an answer to an older draft is not current (3.5d)', () => {
+  it('numbers each draft from a counter, and an answer to an older draft is not current', () => {
     const { timer, post, controller } = setup();
     controller.setEnvelope({ documents: { a: 1 }, media: {} });
     timer.fire();
@@ -135,7 +135,7 @@ describe('createPreviewController', () => {
     expect(newest).toMatchObject({ kind: 'rendered', current: true });
   });
 
-  it('an answer without an id, from a bundle built before ids, is current (3.5d)', () => {
+  it('an answer without an id, from a bundle built before ids, is current', () => {
     const { controller } = setup();
     expect(
       controller.handle({
@@ -147,7 +147,7 @@ describe('createPreviewController', () => {
     ).toMatchObject({ kind: 'failed', current: true });
   });
 
-  it('after a ready, an answer to a draft sent before it is not current (3.5d)', () => {
+  it('after a ready, an answer to a draft sent before it is not current', () => {
     const { timer, post, controller } = setup();
     controller.setEnvelope({ documents: { a: 1 }, media: {} });
     timer.fire();
@@ -186,7 +186,7 @@ describe('createPreviewController', () => {
     });
   });
 
-  it('reads the src of each placeholder of a render, and none from a bundle that sends no placeholders (3.5d)', () => {
+  it('reads the src of each placeholder of a render, and none from a bundle that sends no placeholders', () => {
     const { controller } = setup();
     expect(
       controller.handle({
@@ -217,7 +217,7 @@ describe('createPreviewController', () => {
     ).toMatchObject({ kind: 'rendered', placeholders: [] });
   });
 
-  it('passes the limits of a render on, so that the shell can say a placeholder was used (3.4f)', () => {
+  it('passes the limits of a render on, so that the shell can say a placeholder was used', () => {
     const { controller } = setup();
     expect(
       controller.handle({

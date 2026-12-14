@@ -1,4 +1,4 @@
-// The json fallback of one field (PHASE-3-DESIGN 5.3): a small text area holding the field's value as json. A text that
+// The json fallback of one field: a small text area holding the field's value as json. A text that
 // parses is written at once; a text that does not parse keeps the last valid value in the draft and shows the parser's
 // message under the field.
 import { useState } from 'preact/hooks';

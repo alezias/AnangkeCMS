@@ -1,7 +1,7 @@
-// The breadcrumb line above the form (WORKPLAN 3.10i): `Page /path › document › field › field`. The document step scrolls to
+// The breadcrumb line above the form: `Page /path › document › field › field`. The document step scrolls to
 // the top of the form; a field step calls `reveal` of the shared expand state (opens the containers above it, scrolls, focuses
 // the first control). The page step is plain text, and stays in the list for assistive technology: the preview has no
-// scroll-to call until 3.7a/3.7b, so a Page button would have nothing honest to do.
+// scroll-to call yet, so a Page button would have nothing honest to do.
 // Which field path: the field that has the focus inside the form, updated on `focusin`. When the focus leaves the form the line
 // keeps the last path (the simpler choice: it still says where the user was, and a click on a step does not blank the line
 // before it acts). It starts again at the document when another document opens.

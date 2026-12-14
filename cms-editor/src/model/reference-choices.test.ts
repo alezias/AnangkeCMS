@@ -15,7 +15,7 @@ function item(key: string, title: string, error?: true): DocumentListItem {
   };
 }
 
-describe('choicesOf: the choices of a reference (WORKPLAN 3.4d)', () => {
+describe('choicesOf: the choices of a reference', () => {
   it('gives each document of the collection its id as the value and its title as the name', () => {
     const documents = [
       item('authors/ana-torres', 'Ana Torres'),
@@ -67,7 +67,7 @@ describe('choicesOf: the choices of a reference (WORKPLAN 3.4d)', () => {
   });
 });
 
-describe('referenceIdOf: the id a reference value holds (WORKPLAN 3.4d review)', () => {
+describe('referenceIdOf: the id a reference value holds', () => {
   it.each<[string, unknown, string | undefined]>([
     ['a string', 'ana-torres', 'ana-torres'],
     ['an empty string', '', ''],

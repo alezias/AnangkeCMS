@@ -3,7 +3,7 @@ import { type ScalarNode, WIDGETS, widgetOf } from './registry.ts';
 
 const base = { path: 'x', label: 'X', hidden: false } as const;
 
-describe('widgetOf: the widget of each field kind (PHASE-3-DESIGN 5.2, WORKPLAN 3.4a)', () => {
+describe('widgetOf: the widget of each field kind', () => {
   it.each<[string, ScalarNode, string]>([
     ['a string', { ...base, kind: 'string' }, 'text-line'],
     [

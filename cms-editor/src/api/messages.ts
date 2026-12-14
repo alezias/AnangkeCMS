@@ -1,4 +1,4 @@
-// The text the editor shows for each answer of a save, and for each failed request (WORKPLAN 2.11c). A message has a level,
+// The text the editor shows for each answer of a save, and for each failed request. A message has a level,
 // which the page colors, and a field when it belongs next to one document's form. The module names no DOM type.
 import type {
   ChangedDocument,
@@ -35,7 +35,7 @@ export function changeMessage(
   return `${change.key}: ${states[change.status]}`;
 }
 
-// Keys from the server are looked up in a Map, so a code like `constructor` is not found in a plain object (IMPLEMENTATION-RECOMMENDATIONS 1).
+// Keys from the server are looked up in a Map, so a code like `constructor` is not found in a plain object.
 const WARNING_TEXT = new Map<string, string>([
   [
     'public-image-missing',
@@ -52,7 +52,7 @@ const ISSUE_TEXT = new Map<string, string>([
 ]);
 
 /** The messages of a saved answer: each warning (warnings never block a save), next to its document. The save itself is the
- *  Save button's state and the live line under it, which say whether a build follows (3.10e). */
+ *  Save button's state and the live line under it, which say whether a build follows. */
 export function saveMessages(body: SaveBody): Message[] {
   return body.warnings.map((warning) =>
     at(
@@ -66,7 +66,7 @@ export function saveMessages(body: SaveBody): Message[] {
   );
 }
 
-/** The refusal of a dirty document of a page whose render failed (3.5d): Save waits until the page renders again. */
+/** The refusal of a dirty document of a page whose render failed: Save waits until the page renders again. */
 export function renderFailedMessage(key: string): Message {
   return at(
     'error',
@@ -75,7 +75,7 @@ export function renderFailedMessage(key: string): Message {
   );
 }
 
-/** The refusal of a dirty document that leaves a required field empty (3.10a): the form marks the field. */
+/** The refusal of a dirty document that leaves a required field empty: the form marks the field. */
 export function requiredEmptyMessage(key: string): Message {
   return at(
     'error',
@@ -84,7 +84,7 @@ export function requiredEmptyMessage(key: string): Message {
   );
 }
 
-/** The refusal of a dirty document whose required fields could not be checked (3.10a): the draft stays, and Save can be tried again. */
+/** The refusal of a dirty document whose required fields could not be checked: the draft stays, and Save can be tried again. */
 export function requiredUncheckedMessage(key: string): Message {
   return at(
     'error',
@@ -162,7 +162,7 @@ function codedMessages(failure: CodedFailure): Message[] {
       return [
         at('error', 'The site is not built yet, so the save did not happen.'),
       ];
-    // A publish is running (2.10e). The same code answers a save made during one.
+    // A publish is running. The same code answers a save made during one.
     case 'publish-in-progress':
       return [at('error', 'A publish is running. Save again when it ends.')];
     default:

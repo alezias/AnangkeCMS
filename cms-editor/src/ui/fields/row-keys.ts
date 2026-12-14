@@ -1,4 +1,4 @@
-// The keys of a list's rows (WORKPLAN 3.4e). A row keeps its key while the list shows it, so a handler finds its row by the key
+// The keys of a list's rows. A row keeps its key while the list shows it, so a handler finds its row by the key
 // and not by its place, and a write made before the next render still finds the right row. A key belongs to one array value:
 // an array the form has not seen (the first render, a restore, a server revision) gets new keys for all of its rows. Pure,
 // apart from the counter of the keys this registry hands out.

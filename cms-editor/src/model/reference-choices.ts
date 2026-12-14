@@ -1,4 +1,4 @@
-// The choices of a reference field (WORKPLAN 3.4d, PHASE-3-DESIGN 5.2): the documents of the field's collection. A reference holds
+// The choices of a reference field: the documents of the field's collection. A reference holds
 // the id of a document (cms-server/src/references/reference-index.ts), so a choice's value is that id and its name is the
 // document's display name, which the server sends as `title` (cms-contract display-name.ts).
 import type { DocumentListItem } from 'cms-contract';

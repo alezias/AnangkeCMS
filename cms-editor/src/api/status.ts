@@ -1,4 +1,4 @@
-// The publish state of the CMS, read from GET /api/status (WORKPLAN 2.11d). `startStatusPolling` reads the status at once and
+// The publish state of the CMS, read from GET /api/status. `startStatusPolling` reads the status at once and
 // reports each change of the publish state, the preview node or the upstream build error. While the server reports a publish
 // running, or the preview changing (a build runs, or the node is starting or restarting), it reads again every `intervalMs`;
 // otherwise every `idleIntervalMs`. The reads go on until `stop`; the editor stops them while its page is hidden. A publish
@@ -9,7 +9,7 @@ import { type FetchLike, getStatus } from './api.ts';
 /** The publish state of the server: idle, publishing, or failed (its last publish). */
 type PublishState = NonNullable<StatusAnswerBody['publish']>['state'];
 
-/** The upstream build failure (2.10f): the origin commit that does not build, and its first error. */
+/** The upstream build failure: the origin commit that does not build, and its first error. */
 type UpstreamBuildFailure = NonNullable<
   NonNullable<StatusAnswerBody['errors']>['upstreamBuildFailed']
 >;
@@ -71,7 +71,7 @@ export function previewNotReadyText(node: NodeState | undefined): string {
 }
 
 /** The status after a failed publish: its failed state is shown as idle, so the status line does not repeat the error that
- *  the publish's own answer shows. The upstream build error stays (2.11d). */
+ *  the publish's own answer shows. The upstream build error stays. */
 export function withoutFailedPublish(status: PublishStatus): PublishStatus {
   return {
     ...status,
@@ -117,7 +117,7 @@ export interface StatusPoll {
  * fails keeps the last state: a publish that was running keeps being polled at its interval.
  *
  * `restart` reads at once and drops every read that started before it: a read answered after a save asked for a build may
- * still say that nothing runs, so its answer is not applied (3.10e). Only the newest read schedules the next one.
+ * still say that nothing runs, so its answer is not applied. Only the newest read schedules the next one.
  */
 export function startStatusPolling(options: StatusPollOptions): StatusPoll {
   const {

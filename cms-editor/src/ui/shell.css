@@ -1,4 +1,4 @@
-/* The shell's one stylesheet (PHASE-3-DESIGN 13): plain and legible, system fonts, no component library. */
+/* The shell's one stylesheet: plain and legible, system fonts, no component library. */
 :root {
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
@@ -23,7 +23,7 @@ body {
   color: CanvasText;
 }
 
-/* Two panes side by side, filling the window: the editing pane on the left, the preview on the right (3.9r layout). */
+/* Two panes side by side, filling the window: the editing pane on the left, the preview on the right. */
 main {
   display: grid;
   grid-template-columns: minmax(22rem, 26rem) minmax(0, 1fr);
@@ -96,7 +96,7 @@ main {
   color: #fff;
 }
 
-/* The mark of a busy button: a ring that turns while the request runs, and stands still under reduced motion (3.10e). */
+/* The mark of a busy button: a ring that turns while the request runs, and stands still under reduced motion. */
 .progress-mark {
   display: inline-block;
   width: 0.8em;
@@ -121,7 +121,7 @@ main {
   }
 }
 
-/* The line under Save and Publish: it is read out at each change, and shown only when it says what the preview does (3.10e). */
+/* The line under Save and Publish: it is read out at each change, and shown only when it says what the preview does. */
 .action-line {
   margin: 0;
 }
@@ -220,7 +220,7 @@ button:hover:not(:disabled, [aria-disabled="true"]) {
 
 /* A real disabled control is dimmed by opacity. Save and Publish are aria-disabled instead, so they keep their focus; opacity
    would dim their focus ring and a busy label with them. An aria-disabled button is dimmed by its colours, and a busy one keeps
-   its colours, so the label and the ring stay at full contrast (3.10e). */
+   its colours, so the label and the ring stay at full contrast. */
 button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -277,7 +277,7 @@ footer p[data-level="ok"] {
   margin: 0;
 }
 
-/* The form of the open document (WORKPLAN 3.4a): under the documents, in the editing pane. */
+/* The form of the open document: under the documents, in the editing pane. */
 .editor-pane > .form {
   display: grid;
   gap: 0.75rem;
@@ -354,7 +354,7 @@ footer p[data-level="ok"] {
   object-fit: cover;
 }
 
-/* The public image widget (3.10f): the path in a quiet line with its copy button, the actions in a wrapping row, and the
+/* The public image widget: the path in a quiet line with its copy button, the actions in a wrapping row, and the
    picker, where the one bold thing is the grid of square thumbnails. */
 .field .value {
   display: flex;
@@ -670,7 +670,7 @@ dialog.picker p {
   font-size: 0.85em;
 }
 
-/* The body of a document whose page never shows it (3.10g): its text stays, under a note the author can open. */
+/* The body of a document whose page never shows it: its text stays, under a note the author can open. */
 .body-collapsed {
   margin-block: 0.75rem;
   padding: 0.5rem 0.75rem;
@@ -696,7 +696,7 @@ dialog.picker p {
   margin-block: 0.75rem;
 }
 
-/* The breadcrumb line above the form (3.10i): quiet, one wrapping row, a thin separator between the steps. */
+/* The breadcrumb line above the form: quiet, one wrapping row, a thin separator between the steps. */
 .breadcrumbs ol {
   display: flex;
   flex-wrap: wrap;
@@ -735,7 +735,7 @@ dialog.picker p {
   outline-offset: 2px;
 }
 
-/* The documents heading takes focus when the form closes under it (3.10h). */
+/* The documents heading takes focus when the form closes under it. */
 aside h2:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;

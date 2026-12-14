@@ -1,4 +1,4 @@
-// The widgets of the scalar kinds (PHASE-3-DESIGN 5.2): one line of text, a text area, Markdown, an enum's select, a number, a
+// The widgets of the scalar kinds: one line of text, a text area, Markdown, an enum's select, a number, a
 // boolean and a date in the form its value has (the public image widget has its own file). Each writes through `onChange`.
 // An empty value is null for a nullable field and the empty text for the others.
 import { dateInputOf, dateValueOf } from '../../model/date-value.ts';
@@ -112,7 +112,7 @@ export function NumberField(props: FieldProps) {
   );
 }
 
-/** A nullable boolean: a select with a clear choice that writes null, as a nullable enum has (PHASE-3-DESIGN 5.2). */
+/** A nullable boolean: a select with a clear choice that writes null, as a nullable enum has. */
 function NullableBooleanField(props: FieldProps) {
   return (
     <FieldFrame {...props}>

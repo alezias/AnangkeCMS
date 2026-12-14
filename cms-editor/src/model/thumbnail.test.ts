@@ -6,7 +6,7 @@ const base = { path: 'x', label: 'X', hidden: false } as const;
 const PREVIEW = 'http://preview.localhost:4401';
 const STAGED = 'http://cms.localhost:4400/media/staging/abc123.png';
 
-describe('thumbnailAddressOf: the address of a thumbnail (WORKPLAN 3.4a, 3.4d)', () => {
+describe('thumbnailAddressOf: the address of a thumbnail', () => {
   it('reads a public image path from the preview', () => {
     const node: FieldNode = { ...base, kind: 'string', publicImage: true };
     expect(thumbnailAddressOf(node, '/images/a.png', PREVIEW)).toBe(

@@ -182,7 +182,7 @@ describe('the shell and the node', () => {
     });
   });
 
-  it('keeps updating from a save that asked for a build until a read finds no build running (3.10e)', async () => {
+  it('keeps updating from a save that asked for a build until a read finds no build running', async () => {
     const building = {
       build: { state: 'building', error: null, failedCommit: null },
     };
@@ -517,7 +517,7 @@ describe('the shell and the frame', () => {
     });
   });
 
-  it('shows the placeholder text while the last render shows a placeholder, and drops it on a render without one (3.4f)', async () => {
+  it('shows the placeholder text while the last render shows a placeholder, and drops it on a render without one', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
@@ -545,7 +545,7 @@ describe('the shell and the frame', () => {
     expect(h.shell.view.value.placeholder).toBeUndefined();
   });
 
-  it('lists the documents of a render that shows a placeholder, and none once a render shows none (3.5d)', async () => {
+  it('lists the documents of a render that shows a placeholder, and none once a render shows none', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
@@ -587,7 +587,7 @@ describe('the shell and the frame', () => {
     });
   });
 
-  it('keeps the placeholder notice and the refusal for a bundle that names no src, with no src to mark (3.5d)', async () => {
+  it('keeps the placeholder notice and the refusal for a bundle that names no src, with no src to mark', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
@@ -612,7 +612,7 @@ describe('the shell and the frame', () => {
     );
   });
 
-  it('refuses the page documents after a render error, and a document opened from the page, but not a refused draft (3.5d)', async () => {
+  it('refuses the page documents after a render error, and a document opened from the page, but not a refused draft', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
@@ -668,7 +668,7 @@ describe('the shell and the frame', () => {
     expect(h.shell.imageState.value.kind).toBe('none');
   });
 
-  describe('the marks of a Save refusal (3.5d)', () => {
+  describe('the marks of a Save refusal', () => {
     const saveError = (key: string, path: (string | number)[]) => ({
       key,
       path,
@@ -757,7 +757,7 @@ describe('the shell and the frame', () => {
     });
   });
 
-  it('a ready for the same page keeps its render failure until the page answers again; another page clears it (3.5d)', async () => {
+  it('a ready for the same page keeps its render failure until the page answers again; another page clears it', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
@@ -791,7 +791,7 @@ describe('the shell and the frame', () => {
     expect(h.shell.renderFailed.value).toEqual([]);
   });
 
-  it('a repeated render error before a success keeps the page documents refused, and a success clears them (3.5d)', async () => {
+  it('a repeated render error before a success keeps the page documents refused, and a success clears them', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
@@ -929,7 +929,7 @@ describe('the shell and the frame', () => {
     );
   });
 
-  it('registers an upload with the preview, so the draft that names its URL is posted with the image (3.4d)', async () => {
+  it('registers an upload with the preview, so the draft that names its URL is posted with the image', async () => {
     const STAGED = 'http://cms.localhost:4400/media/staging/abc.png';
     const store = createDraftStore();
     store.open('authors/ana', { revision: 'r1', value: { avatar: '' } });
@@ -1394,7 +1394,7 @@ describe('scheduleTimeout', () => {
   });
 });
 
-describe('the shell and a save build (3.10e)', () => {
+describe('the shell and a save build', () => {
   /** The status reads, each held until the test answers it, with the reads' timers recorded. */
   function heldStatus() {
     const reads: ((body: unknown) => void)[] = [];
@@ -1485,7 +1485,7 @@ describe('the shell and a save build (3.10e)', () => {
   });
 });
 
-describe('the shell and a page change (3.10h)', () => {
+describe('the shell and a page change', () => {
   const rendered = (path: string, documents: string[]) => ({
     type: 'preview:rendered',
     path,

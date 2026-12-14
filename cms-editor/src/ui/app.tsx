@@ -1,4 +1,4 @@
-// The editor's root view (PHASE-3-DESIGN 4): the side panel with the documents of the page, the frame with the site, the form
+// The editor's root view: the side panel with the documents of the page, the frame with the site, the form
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
 import type { ReadonlySignal } from '@preact/signals';
@@ -23,14 +23,14 @@ import { StatusBar } from './status-bar.tsx';
 export interface AppProps {
   readonly shell: Shell;
   readonly session: DocumentSession;
-  /** The requests the form's widgets make (WORKPLAN 3.4d). */
+  /** The requests the form's widgets make. */
   readonly services: FieldServices;
   readonly strings: Strings;
   readonly siteName: ReadonlySignal<string>;
   readonly workflow?: SaveWorkflow;
   readonly restoration?: DraftRestoration;
   readonly persistence?: DraftPersister['status'];
-  /** The drafts of the documents: the side panel lists the dirty ones even when the render failed (3.5h). */
+  /** The drafts of the documents: the side panel lists the dirty ones even when the render failed. */
   readonly drafts?: Pick<DraftStore, 'dirtyKeysChanged' | 'discard'>;
 }
 
@@ -45,9 +45,9 @@ export function App({
   persistence,
   drafts,
 }: AppProps) {
-  // The Save and Publish confirmations have timers: the teardown of the App clears them (3.10e).
+  // The Save and Publish confirmations have timers: the teardown of the App clears them.
   useEffect(() => () => workflow?.dispose(), [workflow]);
-  // When the form closes while focus is inside it, focus goes to the documents heading instead of being lost (3.10h).
+  // When the form closes while focus is inside it, focus goes to the documents heading instead of being lost.
   const focusInForm = useRef(false);
   const formOpen = session.current.value !== undefined;
   useEffect(() => {
@@ -58,7 +58,7 @@ export function App({
     focusInForm.current = false;
   }, [formOpen]);
   const view = shell.view.value;
-  // The collections the page's reads cover whole (3.10i). An answer for reads that are gone is dropped.
+  // The collections the page's reads cover whole. An answer for reads that are gone is dropped.
   // The summary is kept with the read set it was computed for: until the lists of a new page's reads have answered, the old
   // page's note is not shown.
   const [summary, setSummary] = useState<{
@@ -85,7 +85,7 @@ export function App({
         <p role="alert">{strings.notCmsOrigin}</p>
       </main>
     );
-  // The Save and Publish buttons and their one live line (3.10e): the phases and the preview's build decide them.
+  // The Save and Publish buttons and their one live line: the phases and the preview's build decide them.
   const actions = actionStates({
     save: workflow?.saveState.value ?? 'idle',
     publish: workflow?.publishState.value ?? 'idle',
@@ -179,7 +179,7 @@ export function App({
         )}
         {workflow !== undefined && (
           <section aria-label={strings.savePublishLabel}>
-            {/* aria-disabled, not disabled: a busy button keeps the focus the user put on it (3.10e). The handlers refuse a call that is not allowed. */}
+            {/* aria-disabled, not disabled: a busy button keeps the focus the user put on it. The handlers refuse a call that is not allowed. */}
             <div className="save-actions">
               <button
                 type="button"
@@ -266,16 +266,16 @@ export function App({
           }}
           onDiscardDraft={(key) => {
             if (workflow?.busy.peek()) return;
-            // A conflicted draft is discarded by the save workflow, which also clears its conflict (3.5a).
+            // A conflicted draft is discarded by the save workflow, which also clears its conflict.
             if (workflow?.conflicts.peek().some((item) => item.key === key)) {
-              // The workflow drops the conflict only when the discard succeeds; its Save marks go only then (3.5h).
+              // The workflow drops the conflict only when the discard succeeds; its Save marks go only then.
               void workflow.resolve(key, 'discard').then(() => {
                 if (!workflow.conflicts.peek().some((item) => item.key === key))
                   shell.draftDiscarded(key);
               });
               return;
             }
-            // Writes made for the open document before this discard, such as an upload in flight, are dropped (Codex P2, 3.5h).
+            // Writes made for the open document before this discard, such as an upload in flight, are dropped.
             session.discarded?.(key);
             drafts?.discard(key);
             restoration?.discard(key);

@@ -1,4 +1,4 @@
-// The model of the public image chooser (WORKPLAN 3.10f): what kind of value a public-image field holds, the web address a
+// The model of the public image chooser: what kind of value a public-image field holds, the web address a
 // user may type, and the search and the pages of the picker's grid. No DOM type: the widget and its tests call these.
 import type { PublicMediaFile } from 'cms-contract';
 

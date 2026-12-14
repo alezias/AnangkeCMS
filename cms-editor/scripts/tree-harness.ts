@@ -1,4 +1,4 @@
-// A browser page for the tree view alone (3.11b): the component with a fixed sample, bundled with rolldown into one classic
+// A browser page for the tree view alone: the component with a fixed sample, bundled with rolldown into one classic
 // script that mounts into `#host`, and the editor's own shell.css. The editor does not use the tree yet, so the keyboard test
 // (cms-server/test/browser) needs this page to reach the component in Chromium.
 import { readFile } from 'node:fs/promises';
