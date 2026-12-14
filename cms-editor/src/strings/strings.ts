@@ -63,7 +63,7 @@ export interface Strings {
   readonly draftChanged: string;
   readonly readOnlyCollection: string;
   readonly readOnlyFormat: string;
-  /** The note of a field that the build reads: it changes after the site is rebuilt. */
+  /** The note of a field that the build reads, shown once on the outermost node it covers (3.10d). */
   readonly appliesAfterRebuild: string;
   /** The note of the MDX body, which the preview shows only after a save. */
   readonly bodyPreviewAfterSave: string;

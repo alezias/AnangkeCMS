@@ -71,7 +71,8 @@ export const en: Strings = {
     'This collection is read-only: its documents are shown, and cannot be changed here.',
   readOnlyFormat:
     'The editor does not write this file format, so the document cannot be changed here.',
-  appliesAfterRebuild: 'Applies after the site is rebuilt.',
+  appliesAfterRebuild:
+    'Shows in the preview after a short update that starts when you save.',
   bodyPreviewAfterSave: 'The body is previewed after a save.',
   valueMismatch:
     'This value does not fit the field its schema describes, so it is edited as JSON.',

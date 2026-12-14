@@ -62,7 +62,7 @@ The unit of rendering is the **page**. The preview renders the whole page again 
 
 **The bridge.** A small script inside the previewed page sends the editor's drafts to the render route and patches the answer into the live page: a region whose HTML changed is morphed into place, the head is updated, and a change outside any region morphs the body. A morph keeps unchanged nodes, so scroll position and focus survive. The newest edit wins; older answers are dropped. The bridge accepts messages only from the configured editor origin.
 
-**What still needs a rebuild.** Markup, styles, new block types and schema changes are code, so they need a new preview bundle. Content never does: content saved since the last bundle travels in the overlay. Data read at build time (a theme file read by the Astro config, say) takes effect only after a rebuild; the editor marks those fields "applies after rebuild".
+**What still needs a rebuild.** Markup, styles, new block types and schema changes are code, so they need a new preview bundle. Content never does: content saved since the last bundle travels in the overlay. Data read at build time (a theme file read by the Astro config, say) takes effect after a short preview update that starts when you save; the editor says so once, above the form for a file read as a whole, and on the field for a listed one.
 
 ## Drafts, saving and publishing
 
