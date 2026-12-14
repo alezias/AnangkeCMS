@@ -2,6 +2,8 @@
 // and the document's record to the nodes the form renders. The view renders these nodes and never reads JSON Schema.
 // The entry is `unknown`, because /api/schema answers it so: every key is checked before it is used, and a shape this
 // module does not know becomes a `json` node (the fallback of 5.3), never an error. Schema types are type-only imports.
+import { buildTimeValueAt } from './build-time-paths.ts';
+
 /** The part of a document's record the tree reads: the format, whether the CMS writes it, and its build-time fields. The
  *  shape of preview-contract's DocumentRecord, which this browser-safe leaf does not import. */
 interface TreeRecord {
@@ -104,6 +106,9 @@ interface FieldTreeInput {
   /** The document's data, when the caller has it. The line-break rule of string fields reads it, and so does the inference of a
    *  document with no schema entry (3.10b). */
   readonly value?: unknown;
+  /** The whole value Save compares, when it is not `value`: a Markdown or MDX document's value is `{ data, body }`, while its
+   *  tree is built from `data`. The build-time note reads a listed path here (3.10d). */
+  readonly saveValue?: unknown;
   /** The value the form shows, when it is not the one the tree is inferred from: a document with no schema entry is typed by
    *  its saved `value`, and a field whose shown value is of another kind is edited as json, so the form shows what a save sends
    *  (3.10b). */
@@ -114,8 +119,6 @@ type Obj = Readonly<Record<string, unknown>>;
 
 /** The only `$ref` form that is followed: a name in the root's `$defs`. */
 const DEFS = '#/$defs/';
-/** A build-time path segment that names a position in a list, which Save cannot read (`blocks.0.title`). */
-const INDEX = /^\d+$/;
 const LINE_BREAK = /[\r\n]/;
 
 /** What the walk shares: the schema root for `$ref`, the build-time fields and the paths whose value holds a line break. */
@@ -145,7 +148,12 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
         );
   const body = bodyOf(record.format);
   const readOnly = readOnlyOf(record.editable, entry);
-  const note = documentNote(ctx.buildTime);
+  const note = documentNote(
+    ctx.buildTime,
+    input.saveValue ?? value,
+    root,
+    savePrefixOf(record.format),
+  );
   return {
     fields: root?.kind === 'group' ? root.fields : [jsonNode('', 'Document')],
     ...(body === undefined ? {} : { body }),
@@ -735,21 +743,76 @@ function jsonNode(path: string, label: string): FieldNode {
   return { kind: 'json', path, label, hidden: false };
 }
 
-/** The note of a document with a field Save detects: the whole file, or some fields only (3.10d). */
-function documentNote(buildTime: readonly string[]): BuildNote | undefined {
-  const found = buildTime.filter(isSaveField);
-  if (found.length === 0) return undefined;
-  return found.includes('*') ? 'whole' : 'some';
+/** The note of a document with a field Save could report a change at: the whole file, or some fields only (3.10d). */
+function documentNote(
+  buildTime: readonly string[],
+  saveValue: unknown,
+  root: FieldNode | undefined,
+  prefix: string,
+): BuildNote | undefined {
+  if (buildTime.includes('*')) return 'whole';
+  const fires = buildTime.some((path) =>
+    canReportChange(path, saveValue, root, prefix),
+  );
+  return fires ? 'some' : undefined;
 }
 
-/** Whether Save detects a change at a build-time field. It reads the value at a dotted path of plain objects (`touches`
- *  and `valueAt` in cms-server/src/save/rebuild.ts, mirrored here rather than imported: this leaf holds no server code).
- *  An item path (`blocks[].title`) or an index (`blocks.0.title`) finds no value there, so no save starts the update, and
- *  the field gets no note (3.10d). */
-function isSaveField(path: string): boolean {
-  return path
-    .split('.')
-    .every((segment) => !segment.includes('[') && !INDEX.test(segment));
+/** Whether a save could report a change at this listed path: the document has a value there, or the form can add the
+ *  optional field it names, which a save would see as a new value (3.10d). */
+function canReportChange(
+  path: string,
+  saveValue: unknown,
+  root: FieldNode | undefined,
+  prefix: string,
+): boolean {
+  return (
+    buildTimeValueAt(saveValue, path) !== undefined ||
+    canAddField(path, saveValue, root, prefix)
+  );
+}
+
+/** Whether the form can add the field a listed path names: Save finds no value at the path, its parent is a plain object in
+ *  the value, and the path ends at an optional field of that parent's group node. Adding it is a change Save sees. */
+function canAddField(
+  path: string,
+  saveValue: unknown,
+  root: FieldNode | undefined,
+  prefix: string,
+): boolean {
+  // A Markdown document's data sits under `data` in the value Save compares; the tree's own paths start below it.
+  if (!path.startsWith(prefix)) return false;
+  const segments = path.slice(prefix.length).split('.');
+  const key = segments.pop();
+  if (key === undefined) return false;
+  const parent = nodeAt(root, segments);
+  const field =
+    parent?.kind === 'group'
+      ? parent.fields.find((child) => child.key === key)
+      : undefined;
+  if (field === undefined || field.required === true || field.hidden)
+    return false;
+  const dot = path.lastIndexOf('.');
+  const container =
+    dot === -1 ? saveValue : buildTimeValueAt(saveValue, path.slice(0, dot));
+  return isObject(container);
+}
+
+/** The node at these keys from the root: a field's own keys, never a path read back from its dotted text. */
+function nodeAt(
+  root: FieldNode | undefined,
+  segments: readonly string[],
+): FieldNode | undefined {
+  let node = root;
+  for (const key of segments) {
+    if (node?.kind !== 'group') return undefined;
+    node = node.fields.find((field) => field.key === key);
+  }
+  return node;
+}
+
+/** The prefix of the tree's paths in the value Save compares: a Markdown or MDX document's data sits under `data`. */
+function savePrefixOf(format: TreeRecord['format']): string {
+  return format === 'md' || format === 'mdx' ? 'data.' : '';
 }
 
 /** The note as an optional property, so that a field with no note has no `note` key at all. */

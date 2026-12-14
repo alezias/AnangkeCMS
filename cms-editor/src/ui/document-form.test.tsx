@@ -411,7 +411,8 @@ function fakeFetch(): FetchLike {
         editable: true,
         revision: 'r15',
         buildTime: false,
-        buildTimeFields: ['title'],
+        // The value Save compares for a Markdown document is `{ data, body }`, so a frontmatter field is `data.title`.
+        buildTimeFields: ['data.title'],
         value: { data: { title: 'T' }, body: 'Text' },
       },
       'blog/unwritable': {

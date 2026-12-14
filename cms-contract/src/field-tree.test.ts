@@ -745,17 +745,39 @@ describe('fieldTree: the body of a Markdown or MDX document', () => {
 
   it('gives a document with a build-time field the document note, and the MDX body its own note', () => {
     const mdx = fieldTree({
-      document: { format: 'mdx', buildTimeFields: ['title'] },
+      document: { format: 'mdx', buildTimeFields: ['data.title'] },
       entry: undefined,
+      value: { title: 'T' },
+      saveValue: { data: { title: 'T' }, body: 'Text' },
     });
     expect(mdx.note).toBe('some');
     expect(mdx.body?.note).toBe('body-preview-after-save');
     const md = fieldTree({
-      document: { format: 'md', buildTimeFields: ['title'] },
+      document: { format: 'md', buildTimeFields: ['data.title'] },
       entry: undefined,
+      value: { title: 'T' },
+      saveValue: { data: { title: 'T' }, body: 'Text' },
     });
     expect(md.note).toBe('some');
     expect(md.body?.note).toBeUndefined();
+  });
+
+  it('reads a Markdown listing at the data or the body, not at the data fields themselves', () => {
+    // Save compares a Markdown document's `{ data, body }`, so a frontmatter field is listed as `data.title` (3.10d).
+    const outside = fieldTree({
+      document: { format: 'md', buildTimeFields: ['title'] },
+      entry: { schema: titleSchema() },
+      value: { title: 'T' },
+      saveValue: { data: { title: 'T' }, body: 'Text' },
+    });
+    expect(outside.note).toBeUndefined();
+    const body = fieldTree({
+      document: { format: 'md', buildTimeFields: ['body'] },
+      entry: { schema: titleSchema() },
+      value: { title: 'T' },
+      saveValue: { data: { title: 'T' }, body: 'Text' },
+    });
+    expect(body.note).toBe('some');
   });
 });
 
@@ -771,6 +793,7 @@ describe('fieldTree: build-time fields (D1)', () => {
     const tree = fieldTree({
       document: { format: 'json', buildTimeFields: ['*'] },
       entry: { schema },
+      value: { title: 'a', site: { base: 'b' } },
     });
     expect(tree.note).toBe('whole');
     expect(allNodes(tree.fields).map((node) => node.note)).toStrictEqual([
@@ -778,6 +801,17 @@ describe('fieldTree: build-time fields (D1)', () => {
       undefined,
       undefined,
     ]);
+    // A whole-file listing covers the file whatever else it names, so it keeps the whole-file wording.
+    expect(
+      fieldTree({
+        document: {
+          format: 'json',
+          buildTimeFields: ['*', 'blocks[].title'],
+        },
+        entry: { schema },
+        value: { title: 'a', site: { base: 'b' } },
+      }).note,
+    ).toBe('whole');
   });
 
   it('gives a document with one dotted field the note for some fields only', () => {
@@ -798,6 +832,11 @@ describe('fieldTree: build-time fields (D1)', () => {
     const tree = fieldTree({
       document: { format: 'json', buildTimeFields: ['site.base_url'] },
       entry: { schema },
+      value: {
+        site: { base_url: '/a', base_path: '/b' },
+        sitemap: 's',
+        title: 't',
+      },
     });
     expect(tree.note).toBe('some');
     expect(
@@ -825,6 +864,7 @@ describe('fieldTree: build-time fields (D1)', () => {
     const tree = fieldTree({
       document: { format: 'json', buildTimeFields: ['settings'] },
       entry: { schema },
+      value: { settings: { name: 'Bob' }, title: 't' },
     });
     expect(tree.note).toBe('some');
     expect(
@@ -853,82 +893,195 @@ describe('fieldTree: build-time fields (D1)', () => {
     const tree = fieldTree({
       document: { format: 'json', buildTimeFields: ['blocks'] },
       entry: { schema },
+      // An empty list is a value Save compares, so a change to it is one Save sees.
+      value: { blocks: [], other: 'o' },
     });
     expect(tree.note).toBe('some');
-    expect(
-      allNodes(tree.fields).map((node) => [node.path, node.note]),
-    ).toStrictEqual([
-      ['blocks', undefined],
-      ['blocks[]', undefined],
-      ['blocks[].title', undefined],
-      ['blocks[].text', undefined],
-      ['other', undefined],
-    ]);
   });
 
-  it('gives no note for an item path, which Save cannot detect', () => {
-    // Save reads a dotted path of plain objects only (save/rebuild.ts `touches`): `blocks[].title` and `blocks.0.title`
-    // find no value there, so a change to the item never starts the update the note would promise.
-    const schema = {
-      type: 'object',
-      properties: {
-        blocks: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: { title: { type: 'string' }, text: { type: 'string' } },
-          },
-        },
-      },
-    };
-    for (const buildTimeFields of [
-      ['blocks[].title'],
-      ['blocks.0.title'],
-      ['blocks[].title', 'blocks.0.text'],
-    ]) {
+  it('reads a listed path whose key looks like an index, or holds brackets', () => {
+    // Save walks the keys a plain object actually has: a key "0" and a key "settings[prod]" are keys like any other.
+    const byIndex = fieldTree({
+      document: { format: 'json', buildTimeFields: ['settings.0.title'] },
+      entry: undefined,
+      value: { settings: { '0': { title: 'x' } } },
+    });
+    expect(byIndex.note).toBe('some');
+    const bracketed = fieldTree({
+      document: { format: 'json', buildTimeFields: ['settings[prod].title'] },
+      entry: undefined,
+      value: { 'settings[prod]': { title: 'x' } },
+    });
+    expect(bracketed.note).toBe('some');
+  });
+
+  it('gives no note for a path through an array, which Save cannot read', () => {
+    for (const [value, path] of [
+      [{ blocks: [] }, 'blocks.length'],
+      [{ blocks: [] }, 'blocks[].title'],
+      [{ blocks: [{ title: 'x' }] }, 'blocks.0.title'],
+    ] as const) {
       const tree = fieldTree({
-        document: { format: 'json', buildTimeFields },
-        entry: { schema },
+        document: { format: 'json', buildTimeFields: [path] },
+        entry: undefined,
+        value,
       });
       expect(tree.note).toBeUndefined();
     }
   });
 
-  it('gives the note for some fields when only part of a mixed listing is detectable', () => {
-    const mixed = fieldTree({
-      document: {
-        format: 'json',
-        buildTimeFields: ['site.base_url', 'blocks[].title'],
-      },
+  it('gives no note for a path that only matches a literal dotted key', () => {
+    // Save splits the path on dots, so a document key that holds a dot is not what the listed path reads.
+    const tree = fieldTree({
+      document: { format: 'json', buildTimeFields: ['settings.title'] },
       entry: undefined,
+      value: { 'settings.title': 'x' },
     });
-    expect(mixed.note).toBe('some');
-    // A whole-file listing covers the file whatever else it names, so it keeps the whole-file wording.
-    const whole = fieldTree({
-      document: {
-        format: 'json',
-        buildTimeFields: ['*', 'blocks[].title'],
-      },
-      entry: undefined,
-    });
-    expect(whole.note).toBe('whole');
+    expect(tree.note).toBeUndefined();
   });
 
-  it('gives the note of a data document above the form, not to its one json field', () => {
+  it('reads a listed path with an empty segment and a trailing dot', () => {
+    const tree = fieldTree({
+      document: { format: 'json', buildTimeFields: ['a.'] },
+      entry: undefined,
+      value: { a: { '': 'x' } },
+    });
+    expect(tree.note).toBe('some');
+  });
+
+  it('gives the note for an absent optional field the form can add', () => {
+    const schema = {
+      type: 'object',
+      required: ['title'],
+      properties: {
+        title: { type: 'string' },
+        subtitle: { type: 'string' },
+        settings: {
+          type: 'object',
+          properties: { name: { type: 'string' } },
+        },
+      },
+    };
+    const top = fieldTree({
+      document: { format: 'json', buildTimeFields: ['subtitle'] },
+      entry: { schema },
+      value: { title: 't', settings: { name: 'Bob' } },
+    });
+    expect(top.note).toBe('some');
+    const nested = fieldTree({
+      document: { format: 'json', buildTimeFields: ['settings.name'] },
+      entry: { schema },
+      value: { title: 't', settings: {} },
+    });
+    expect(nested.note).toBe('some');
+  });
+
+  it('gives no note for an absent field whose parent has no value, is required, or is hidden', () => {
+    const schema = {
+      type: 'object',
+      required: ['title'],
+      properties: {
+        title: { type: 'string' },
+        subtitle: { type: 'string' },
+        secret: { type: 'string', ui: { hidden: true } },
+        settings: {
+          type: 'object',
+          properties: { name: { type: 'string' } },
+        },
+      },
+    };
+    for (const path of ['settings.name', 'title', 'secret', 'unknown']) {
+      const tree = fieldTree({
+        document: { format: 'json', buildTimeFields: [path] },
+        entry: { schema },
+        value: { settings: undefined },
+      });
+      expect(tree.note).toBeUndefined();
+    }
+  });
+
+  it('gives the note for a required field that has a value, or one the tree does not know', () => {
+    // The value is what Save compares, so a field with a value can fire even when the form cannot add it (3.10d).
+    const schema = {
+      type: 'object',
+      required: ['title'],
+      properties: { title: { type: 'string' }, other: { type: 'string' } },
+    };
+    expect(
+      fieldTree({
+        document: { format: 'json', buildTimeFields: ['title'] },
+        entry: { schema },
+        value: { title: 't' },
+      }).note,
+    ).toBe('some');
+    expect(
+      fieldTree({
+        document: { format: 'json', buildTimeFields: ['title'] },
+        entry: { schema: { type: 'object', properties: {} } },
+        value: { title: 't' },
+      }).note,
+    ).toBe('some');
+  });
+
+  it('gives no note for an absent field under a scalar or inside a list', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        settings: {
+          type: 'object',
+          properties: { name: { type: 'string' } },
+        },
+        items: { type: 'array', items: { type: 'object' } },
+      },
+    };
+    for (const [path, value] of [
+      ['settings.name', { settings: 'text' }],
+      ['items.name', { items: [] }],
+    ] as const) {
+      const tree = fieldTree({
+        document: { format: 'json', buildTimeFields: [path] },
+        entry: { schema },
+        value,
+      });
+      expect(tree.note).toBeUndefined();
+    }
+  });
+
+  it('gives the note for an absent optional frontmatter field of a Markdown document', () => {
+    // The tree's paths start below `data`; a listed path is Save's own, so it carries the `data.` prefix (3.10d).
+    const tree = fieldTree({
+      document: { format: 'md', buildTimeFields: ['data.subtitle'] },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            subtitle: { type: 'string' },
+          },
+        },
+      },
+      value: { title: 'T' },
+      saveValue: { data: { title: 'T' }, body: 'Text' },
+    });
+    expect(tree.note).toBe('some');
+  });
+
+  it('gives the note of a data document above the form, not to its inferred fields', () => {
     const listed = fieldTree({
       document: { format: 'json', buildTimeFields: ['site.base_url'] },
       entry: undefined,
+      value: { site: { base_url: '/a' } },
     });
     expect(listed.note).toBe('some');
-    expect(listed.fields).toStrictEqual([
-      { kind: 'json', path: '', label: 'Document', hidden: false },
+    expect(listed.fields.map((node) => [node.path, node.note])).toStrictEqual([
+      ['site', undefined],
     ]);
   });
 
-  it('gives a document with no build-time fields no note', () => {
+  it('gives a document with no build-time fields, or no value and no optional field to add, no note', () => {
     const schema = {
       type: 'object',
-      properties: { title: { type: 'string' } },
+      properties: { title: { type: 'string' }, site: { type: 'string' } },
     };
     expect(
       fieldTree({ document: { format: 'json' }, entry: { schema } }).note,
@@ -942,6 +1095,12 @@ describe('fieldTree: build-time fields (D1)', () => {
         entry: { schema },
       }).note,
     ).toBeUndefined();
+    const missing = fieldTree({
+      document: { format: 'json', buildTimeFields: ['nope'] },
+      entry: { schema },
+      value: { title: 't' },
+    });
+    expect(missing.note).toBeUndefined();
   });
 });
 

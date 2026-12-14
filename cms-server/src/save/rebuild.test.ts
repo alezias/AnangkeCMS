@@ -184,6 +184,49 @@ describe('needsRebuild', () => {
       ),
     ).toBe(true);
   });
+
+  it('reads the keys a document has, not the spelling of the path', () => {
+    // A map key that looks like an index is a key: `settings.0.title` reads it.
+    expect(
+      needsRebuild(
+        [update(DOC, { settings: { '0': { title: 'b' } } })],
+        new Map([[DOC, buildTime(['settings.0.title'])]]),
+        new Map([[DOC, { settings: { '0': { title: 'a' } } }]]),
+      ),
+    ).toBe(true);
+    // A literal key that holds brackets is a key too.
+    expect(
+      needsRebuild(
+        [update(DOC, { 'settings[prod]': { title: 'b' } })],
+        new Map([[DOC, buildTime(['settings[prod].title'])]]),
+        new Map([[DOC, { 'settings[prod]': { title: 'a' } }]]),
+      ),
+    ).toBe(true);
+    // A literal key that holds a dot is not what a path split on dots reads.
+    expect(
+      needsRebuild(
+        [update(DOC, { 'settings.title': 'b' })],
+        new Map([[DOC, buildTime(['settings.title'])]]),
+        new Map([[DOC, { 'settings.title': 'a' }]]),
+      ),
+    ).toBe(false);
+    // An array is not walked: `length` and item paths find no value there.
+    expect(
+      needsRebuild(
+        [update(DOC, { blocks: ['a'] })],
+        new Map([[DOC, buildTime(['blocks.length'])]]),
+        new Map([[DOC, { blocks: [] }]]),
+      ),
+    ).toBe(false);
+    // An own key that is empty is read like any other key, so a trailing dot finds it.
+    expect(
+      needsRebuild(
+        [update(DOC, { a: { '': 'y' } })],
+        new Map([[DOC, buildTime(['a.'])]]),
+        new Map([[DOC, { a: { '': 'x' } }]]),
+      ),
+    ).toBe(true);
+  });
 });
 
 describe('touches', () => {
