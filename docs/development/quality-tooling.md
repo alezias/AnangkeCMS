@@ -154,7 +154,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
 | Memory of cms-server (manual) | `npm run measure:cms-memory` (see [Memory metric](#memory-metric)) | ~2.5 min |
 | Publish timing of cms-server (manual) | `npm run measure:cms-publish`, by hand only (not in CI): after a change to publish, build or swap | the last line of the output gives the total time |
 | Re-apply time on a 200-post site (manual) | `npm run measure:reapply`, by hand only (not in CI): after a change to the re-apply | ~1 min |
-| Typing latency (manual) | `npm run measure:typing` (`scripts/measure-typing.mjs`; needs `npm run build -w cms-editor` first). Five sequential undisturbed runs on `landing/long`; reports the median and p95 of keystroke-to-patched-preview lag. Report only, not in CI; the budget is p95 at most 250 ms | not measured yet |
+| Typing latency (manual) | `npm run measure:typing` (`scripts/measure-typing.mjs`; needs `npm run build -w cms-editor` first). Five sequential undisturbed runs on `landing/long`; reports the median and p95 of keystroke-to-patched-preview lag. Not in CI; fails when the median of the five p95s is over the budget of 250 ms | median of p95s about 170 ms |
 | Audit | `npm run audit` (needs `osv-scanner`, see below) | ~3 s |
 | Knip | `npm run knip` | ~2 s |
 | dependency-cruiser | `npm run depcruise` (rules: [Annex](#annex-dependency-cruiser-rules)) | ~3 s |

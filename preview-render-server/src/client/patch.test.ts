@@ -140,6 +140,143 @@ describe('outside the regions', () => {
     expect(document.querySelector('link[href="/_astro/x.css"]')).not.toBeNull();
   });
 
+  it('keeps markup a script rewrote when a later render has the same markup outside the regions', () => {
+    const render = (text: string) =>
+      page(
+        '<title>t</title>',
+        `<header><a href="/">Home</a></header>${region('a', `<p>${text}</p>`)}<footer>foot</footer>`,
+      );
+    patcher.patch(render('x'));
+    const footer = document.querySelector('footer')!;
+    footer.className = 'script-added';
+    expect(patcher.patch(render('y')).changed).toEqual(['region:a']);
+    expect(footer.className).toBe('script-added');
+  });
+
+  it('still morphs the body when a later render changes outside the regions', () => {
+    const render = (head: string) =>
+      page(
+        '<title>t</title>',
+        `<header>${head}</header>${region('a', '<p>x</p>')}<footer>foot</footer>`,
+      );
+    patcher.patch(render('one'));
+    expect(patcher.patch(render('two')).changed).toEqual(['body']);
+    expect(document.querySelector('header')!.textContent).toBe('two');
+  });
+
+  it('does not count the random class of a carousel as a change outside the regions', () => {
+    const render = (id: string, text: string) =>
+      page(
+        '<title>t</title>',
+        `<div class="swiper astro-swiper-${id}">slides</div>${region('a', `<p>${text}</p>`)}`,
+      );
+    load(
+      '<title>t</title>',
+      '<div class="swiper astro-swiper-aaaaaaa01">slides</div>',
+    );
+    patcher.patch(render('bbbbbbb02', 'x'));
+    expect(patcher.patch(render('ccccccc03', 'y')).changed).toEqual([
+      'region:a',
+    ]);
+  });
+
+  it('compares with the live page again after a patch that threw', () => {
+    const render = (head: string) =>
+      page(
+        '<title>t</title>',
+        `<header>${head}</header>${region('a', '<p>x</p>')}<footer>foot</footer>`,
+      );
+    patcher.patch(render('one'));
+    document.body.getAnimations = () => {
+      throw new Error('broken');
+    };
+    expect(() => patcher.patch(render('two'))).toThrow('broken');
+    Reflect.deleteProperty(document.body, 'getAnimations');
+    expect(patcher.patch(render('one')).changed).toEqual(['body']);
+    expect(document.querySelector('header')!.textContent).toBe('one');
+  });
+
+  it('morphs the body when only a URL that holds the text of a carousel class changed', () => {
+    const render = (name: string) =>
+      page(
+        '<title>t</title>',
+        `<a href="/images/${name}.png">link</a>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(render('astro-swiper-123456789'));
+    expect(patcher.patch(render('astro-swiper-987654321')).changed).toEqual([
+      'body',
+    ]);
+    expect(document.querySelector('a')!.getAttribute('href')).toBe(
+      '/images/astro-swiper-987654321.png',
+    );
+  });
+
+  it('morphs the body when only a URL of an element that holds a generated class changed', () => {
+    const render = (name: string) =>
+      page(
+        '<title>t</title>',
+        `<a class="swiper astro-swiper-${name}" href="/images/astro-swiper-${name}.png">link</a>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(render('123456789'));
+    expect(patcher.patch(render('987654321')).changed).toEqual(['body']);
+    expect(document.querySelector('a')!.getAttribute('href')).toBe(
+      '/images/astro-swiper-987654321.png',
+    );
+  });
+
+  it('morphs the body when only text that holds a generated class changed', () => {
+    const render = (name: string) =>
+      page(
+        '<title>t</title>',
+        `<p>class="${name}"</p><pre>&lt;div class="${name}"&gt;</pre>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(render('astro-swiper-123456789'));
+    expect(patcher.patch(render('astro-swiper-987654321')).changed).toEqual([
+      'body',
+    ]);
+    expect(document.querySelector('p')!.textContent).toBe(
+      'class="astro-swiper-987654321"',
+    );
+  });
+
+  it('cuts every generated class of a carousel element', () => {
+    const render = (a: string, b: string) =>
+      page(
+        '<title>t</title>',
+        `<astro-swiper class="swiper astro-swiper-${a} astro-swiper-${b}" data-uniqueclass="astro-swiper-${a}">s</astro-swiper>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(render('aaaaaaaa1', 'bbbbbbbb2'));
+    const built = document.querySelector('astro-swiper');
+    patcher.patch(render('cccccccc3', 'dddddddd4'));
+    expect(document.querySelector('astro-swiper')).toBe(built);
+  });
+
+  it('only a generated carousel class is ignored: a class the site chose counts as a change', () => {
+    const render = (id: string) =>
+      page(
+        '<title>t</title>',
+        `<div class="swiper ${id}">slides</div>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(render('astro-swiper-aaaaaaaa1'));
+    expect(patcher.patch(render('astro-swiper-bbbbbbbb2')).changed).toEqual([]);
+    expect(patcher.patch(render('astro-swiper-home')).changed).toEqual([
+      'body',
+    ]);
+  });
+
+  it('compares with the live page again after a reset', () => {
+    const render = (text: string) =>
+      page(
+        '<title>t</title>',
+        `<header><a href="/">Home</a></header>${region('a', '<p>x</p>')}<footer>${text}</footer>`,
+      );
+    patcher.patch(render('foot'));
+    patcher.reset();
+    document.querySelector('footer')!.textContent = 'rewritten';
+    expect(patcher.patch(render('foot')).changed).toEqual(['body']);
+    expect(document.querySelector('footer')!.textContent).toBe('foot');
+  });
+
   it('does not morph the body when only a region changed', () => {
     const { changed } = patcher.patch(
       page(
@@ -181,6 +318,23 @@ describe('hydrated components', () => {
     // The island removes it again once it has rendered the new props.
     expect(element.hasAttribute('ssr')).toBe(true);
     expect(document.getElementById('hydrated')).toBe(button);
+    expect(element.textContent).toBe('live');
+  });
+
+  it('an element of another tag with the id of a live island does not sync the island', () => {
+    load(
+      '',
+      region(
+        'a',
+        `<astro-island id="shared" uid="u1" component-url="/_astro/P.js" renderer-url="/_astro/c.js" props="{&quot;n&quot;:[0,1]}"><b>live</b></astro-island>`,
+      ),
+    );
+    const element = document.querySelector('astro-island')!;
+    patcher.patch(
+      page('', region('a', '<section id="shared" title="other">x</section>')),
+    );
+    expect(element.getAttribute('props')).toBe('{"n":[0,1]}');
+    expect(element.hasAttribute('title')).toBe(false);
     expect(element.textContent).toBe('live');
   });
 
@@ -742,5 +896,88 @@ describe('head: meta keys', () => {
       metas[0]!.getAttribute('content'),
       metas[1]!.getAttribute('content'),
     ]).toEqual(['2', '1']);
+  });
+});
+
+describe('carousels', () => {
+  const carousel = (id: string, slide: string) =>
+    `<astro-swiper data-uniqueclass="astro-swiper-${id}" class="swiper astro-swiper-${id}"><div class="swiper-wrapper"><div class="swiper-slide">${slide}</div></div></astro-swiper>`;
+  const render = (id: string, slide: string, text = 'x') =>
+    page(
+      '<title>t</title>',
+      `${carousel(id, slide)}${region('a', `<p>${text}</p>`)}`,
+    );
+  const liveCarousel = () => document.querySelector('astro-swiper')!;
+
+  beforeEach(() => {
+    load('<title>t</title>', carousel('aaaaaaaa1', 'one'));
+  });
+
+  it('replaces a carousel it did not build with a fresh one from the render', () => {
+    const before = liveCarousel();
+    patcher.patch(render('bbbbbbbb2', 'one'));
+    expect(liveCarousel()).not.toBe(before);
+    expect(liveCarousel().querySelector('.swiper-slide')!.textContent).toBe(
+      'one',
+    );
+  });
+
+  it('keeps the carousel a script has set up when its render did not change', () => {
+    patcher.patch(render('bbbbbbbb2', 'one'));
+    const built = liveCarousel();
+    built.classList.add('swiper-initialized');
+    patcher.patch(render('cccccccc3', 'one', 'y'));
+    expect(liveCarousel()).toBe(built);
+    expect(built.classList.contains('swiper-initialized')).toBe(true);
+  });
+
+  it('keeps a carousel of the variant without a custom element: the token is on a div and on a child with no class', () => {
+    const variant = (id: string) =>
+      page(
+        '<title>t</title>',
+        `<div class="swiper astro-swiper-${id}"><astro-swiper data-uniqueclass="astro-swiper-${id}"></astro-swiper><div class="swiper-wrapper">s</div></div>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(variant('bbbbbbbb2'));
+    const built = document.querySelector('astro-swiper');
+    expect(patcher.patch(variant('cccccccc3')).changed).toEqual([]);
+    expect(document.querySelector('astro-swiper')).toBe(built);
+  });
+
+  it('cuts the generated class of an svg element without throwing and keeps its markup', () => {
+    const icon = (id: string) =>
+      page(
+        '<title>t</title>',
+        `<svg class="icon astro-swiper-${id}" viewBox="0 0 1 1"><circle r="1"></circle></svg>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(icon('bbbbbbbb2'));
+    const svg = document.querySelector('svg');
+    expect(patcher.patch(icon('cccccccc3')).changed).toEqual([]);
+    expect(document.querySelector('svg')).toBe(svg);
+    expect(svg!.querySelector('circle')).not.toBeNull();
+  });
+
+  it('keeps the carousel when the body is morphed for a change elsewhere and its render is the same', () => {
+    const withHeader = (id: string, header: string) =>
+      page(
+        '<title>t</title>',
+        `<header>${header}</header>${carousel(id, 'one')}${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(withHeader('bbbbbbbb2', 'one'));
+    const built = liveCarousel();
+    expect(patcher.patch(withHeader('cccccccc3', 'two')).changed).toEqual([
+      'body',
+    ]);
+    expect(document.querySelector('header')!.textContent).toBe('two');
+    expect(liveCarousel()).toBe(built);
+  });
+
+  it('replaces the carousel when its slides changed', () => {
+    patcher.patch(render('bbbbbbbb2', 'one'));
+    const built = liveCarousel();
+    patcher.patch(render('cccccccc3', 'two'));
+    expect(liveCarousel()).not.toBe(built);
+    expect(liveCarousel().querySelector('.swiper-slide')!.textContent).toBe(
+      'two',
+    );
   });
 });

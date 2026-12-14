@@ -119,7 +119,7 @@ it('typing-lag (measure)', async () => {
       process.stdout.write(
         `TYPING_LAG mode=${mode} median_ms=${median.toFixed(2)} p95_ms=${p95?.toFixed(2)} samples=${samples.length}\n`,
       );
-      // The p95 is printed, not asserted: `npm run measure:typing` reports it over five runs (report-only, no budget gate).
+      // The p95 is printed, not asserted: `npm run measure:typing` checks the budget over five runs.
       expect(mode).toBe('shared');
     } finally {
       await browser.close();
