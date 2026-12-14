@@ -53,6 +53,9 @@ describe('buildTimeValueAt', () => {
     const value = { a: { '': 'x' }, '': { b: 'y' } };
     expect(buildTimeValueAt(value, 'a.')).toBe('x');
     expect(buildTimeValueAt(value, '.b')).toBe('y');
+    // The empty path is the own key '', not the whole value; a leading `[]` is the whole value.
+    expect(buildTimeValueAt(value, '')).toBe(value['']);
+    expect(buildTimeValueAt(value, '[].b')).toBe(value);
   });
 
   it('reads nothing past a scalar, a null or a missing key', () => {
@@ -77,12 +80,33 @@ describe('buildTimeValueAt', () => {
 
 describe('buildTimeReadPath', () => {
   it('reads a path inside a list at the value before the list, and any other path as it is', () => {
-    expect(buildTimeReadPath('blocks[].title')).toBe('blocks');
-    expect(buildTimeReadPath('blocks[]')).toBe('blocks');
-    expect(buildTimeReadPath('a.b[].c.d')).toBe('a.b');
-    expect(buildTimeReadPath('[].title')).toBe('');
-    expect(buildTimeReadPath('site.base_url')).toBe('site.base_url');
-    expect(buildTimeReadPath('*')).toBe('*');
+    expect(buildTimeReadPath('blocks[].title')).toStrictEqual({
+      path: 'blocks',
+      whole: false,
+    });
+    expect(buildTimeReadPath('blocks[]')).toStrictEqual({
+      path: 'blocks',
+      whole: false,
+    });
+    expect(buildTimeReadPath('a.b[].c.d')).toStrictEqual({
+      path: 'a.b',
+      whole: false,
+    });
+    expect(buildTimeReadPath('site.base_url')).toStrictEqual({
+      path: 'site.base_url',
+      whole: false,
+    });
+    expect(buildTimeReadPath('*')).toStrictEqual({ path: '*', whole: false });
+  });
+
+  it('tells a leading item path, which reads the whole value, from the empty key', () => {
+    expect(buildTimeReadPath('[].title')).toStrictEqual({
+      path: '',
+      whole: true,
+    });
+    expect(buildTimeReadPath('[]')).toStrictEqual({ path: '', whole: true });
+    // The empty path is an own key named '', not the whole value.
+    expect(buildTimeReadPath('')).toStrictEqual({ path: '', whole: false });
   });
 });
 
@@ -255,6 +279,8 @@ describe('buildTimePathChanged', () => {
     expect(
       buildTimePathChanged({ a: { '': 'x' } }, { a: { '': 'y' } }, 'a.', same),
     ).toBe(true);
+    // The empty path is the own key '', not the whole value.
+    expect(buildTimePathChanged({ '': 'x' }, { '': 'y' }, '', same)).toBe(true);
     expect(
       buildTimePathChanged({ '': { b: 'x' } }, { '': { b: 'y' } }, '.b', same),
     ).toBe(true);

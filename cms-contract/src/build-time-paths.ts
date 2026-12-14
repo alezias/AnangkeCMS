@@ -3,18 +3,23 @@
 // decide whether the note above a form would be truthful. Pure and browser-safe: both sides import this leaf package, so
 // the two rules cannot drift apart.
 
-/** The path the rule reads. A path that names a list item (`blocks[].title`) is read at the value before that list
- *  (`blocks`), so any change to the list counts: watching the whole list over-triggers, and missing a change does not
- *  (3.10d). A leading `[]` reads the whole value (`''`). Any other path is read as it is. */
-export function buildTimeReadPath(path: string): string {
+/** The value a listed path is read at. A path that names a list item (`blocks[].title`) is read at the value before that
+ *  list (`blocks`), so any change to the list counts: watching the whole list over-triggers, and missing a change does not
+ *  (3.10d). `whole` says the path reads the whole value (a leading `[]`), which is not a field to walk; the empty path
+ *  itself names the own key ''. Any other path is read as it is. */
+export function buildTimeReadPath(path: string): {
+  readonly path: string;
+  readonly whole: boolean;
+} {
   const segments = path.split('.');
   const at = segments.findIndex((segment) => segment.includes('[]'));
-  if (at === -1) return path;
+  if (at === -1) return { path, whole: false };
   const list = (segments[at] ?? '').slice(
     0,
     (segments[at] ?? '').indexOf('[]'),
   );
-  return [...segments.slice(0, at), list].join('.');
+  const read = [...segments.slice(0, at), list].join('.');
+  return { path: read, whole: read === '' };
 }
 
 /** The value at a build-time path of a document's value. `*` is the whole value, and an item path reads its list (see
@@ -24,10 +29,9 @@ export function buildTimeReadPath(path: string): string {
 export function buildTimeValueAt(value: unknown, path: string): unknown {
   if (path === '*') return value;
   const read = buildTimeReadPath(path);
-  // A leading `[]` reads the whole value; the empty path itself reads the key ''.
-  if (read === '' && read !== path) return value;
+  if (read.whole) return value;
   let current: unknown = value;
-  for (const segment of read.split('.')) {
+  for (const segment of read.path.split('.')) {
     if (!isRecord(current) || !Object.hasOwn(current, segment))
       return undefined;
     current = current[segment];

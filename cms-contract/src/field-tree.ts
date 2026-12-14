@@ -766,7 +766,9 @@ function documentNote(
     // An item path is read at its list, which a save compares as a whole (3.10d).
     if (buildTimeValueAt(saveValue, path) !== undefined) return true;
     const read = buildTimeReadPath(path);
-    return read !== '' && editableAt(read, branchValue, root, prefix, readOnly);
+    return (
+      !read.whole && editableAt(read.path, branchValue, root, prefix, readOnly)
+    );
   });
   return fires ? 'some' : undefined;
 }

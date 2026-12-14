@@ -937,6 +937,19 @@ describe('fieldTree: build-time fields (D1)', () => {
     expect(noteOf({}, 'blocks[].title')).toBe('some');
   });
 
+  it('notes a listed empty-string key, which is an own key and not the whole value', () => {
+    const schema = {
+      type: 'object',
+      properties: { '': { type: 'string' } },
+    };
+    const tree = fieldTree({
+      document: { format: 'json', buildTimeFields: [''] },
+      entry: { schema },
+      value: {},
+    });
+    expect(tree.note).toBe('some');
+  });
+
   it('gives no note for a numeric step, which a plain-object walk cannot read', () => {
     // The documented dotted-key/array limit: `blocks.0.title` walks into the array and finds nothing.
     for (const [value, path] of [

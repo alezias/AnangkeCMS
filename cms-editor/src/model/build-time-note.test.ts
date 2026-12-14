@@ -273,6 +273,17 @@ describe('the build-time note and a real edit (3.10d)', () => {
     ).toBe(true);
   });
 
+  it('notes a listed empty-string key, and adding it counts', () => {
+    // The empty path is an own key named '', which the form shows as a field; a leading `[]` would read the whole value.
+    const schema = {
+      type: 'object',
+      properties: { '': { type: 'string' } },
+    };
+    const value = {};
+    expect(noteOf({ schema }, value, [''])).toBe('some');
+    expect(rebuildsAfter(value, [''], 'x', [''])).toBe(true);
+  });
+
   it('gives no note for a numeric step, and a row edit does not count for it', () => {
     // The documented dotted-key/array limit: the list is read, but `blocks.0.title` walks into the array and finds nothing.
     const schema = {
