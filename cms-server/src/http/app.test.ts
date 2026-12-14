@@ -40,6 +40,21 @@ describe('createApp', () => {
     expect((await app.request('/editor/main-abc123.js')).status).toBe(200);
   });
 
+  it('registers GET /api/media/public only when a working copy is given (3.10f)', async () => {
+    const bare = createTestApp(fakeAppDeps());
+    expect((await bare.request('/api/media/public')).status).toBe(404);
+    const given = createTestApp({
+      ...fakeAppDeps(),
+      workingCopy: 'no-such-working-copy',
+    });
+    const response = await given.request('/api/media/public');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toStrictEqual({
+      files: [],
+      truncated: false,
+    });
+  });
+
   it('registers the site and the diagnostics routes only when they are given (3.3b)', async () => {
     const bare = createTestApp(fakeAppDeps());
     expect((await bare.request('/api/site')).status).toBe(404);

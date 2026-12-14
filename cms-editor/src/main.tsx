@@ -2,7 +2,7 @@
 // into data-site (cms-server/src/editor/dist.ts). Excluded from mutation testing: the browser tests drive it.
 import { computed, signal } from '@preact/signals';
 import { render } from 'preact';
-import { getCollection } from './api/api.ts';
+import { getCollection, getPublicImages } from './api/api.ts';
 import { createDocumentSession } from './model/document-session.ts';
 import { createDraftStore } from './model/draft-store.ts';
 import { dataOf, isMarkdown } from './model/field-values.ts';
@@ -97,6 +97,7 @@ if (root) {
   });
   const services = {
     uploadImage: (file: Blob) => shell.uploadImage(file),
+    listPublicImages: () => getPublicImages(window.fetch.bind(window)),
     listCollection: (collection: string) =>
       getCollection(window.fetch.bind(window), collection),
   };

@@ -1,6 +1,10 @@
 // What a widget gets for one field (PHASE-3-DESIGN 5.2). A type only: the widgets and the registry both import it, so it
 // stays apart from them (no cycle).
-import type { DocumentListBody, MediaBody } from 'cms-contract';
+import type {
+  DocumentListBody,
+  MediaBody,
+  PublicMediaBody,
+} from 'cms-contract';
 import type { ApiResult } from '../../api/api.ts';
 import type { Strings } from '../../strings/strings.ts';
 
@@ -8,6 +12,8 @@ import type { Strings } from '../../strings/strings.ts';
 export interface FieldServices {
   /** Uploads an image (`POST /api/media`). The answer's URL is what the field holds. */
   readonly uploadImage: (file: Blob) => Promise<ApiResult<MediaBody>>;
+  /** The image files of the site's `public/` folder (`GET /api/media/public`), for the public image chooser. */
+  readonly listPublicImages: () => Promise<ApiResult<PublicMediaBody>>;
   /** The documents of a collection (`GET /api/documents?collection=`), for a reference's choices. */
   readonly listCollection: (
     collection: string,
@@ -41,6 +47,8 @@ export interface FieldProps {
   readonly collection: string | undefined;
   /** The address of a public image's thumbnail, when the value names one on the preview. */
   readonly thumbnail: string | undefined;
+  /** The origin of the preview, where the chooser's thumbnails are read from; undefined until the preview is known. */
+  readonly previewOrigin: string | undefined;
   readonly services: FieldServices;
   readonly strings: Strings;
   readonly onChange: (value: unknown) => void;

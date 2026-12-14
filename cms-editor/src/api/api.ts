@@ -16,8 +16,10 @@ import {
   type OverlayBody,
   overlayAnswerSchema,
   type PreviewUrlBody,
+  type PublicMediaBody,
   type PublishBody,
   previewUrlAnswerSchema,
+  publicMediaAnswerSchema,
   publishAnswerSchema,
   type SaveBody,
   type SaveRequest,
@@ -269,6 +271,13 @@ export function uploadMedia(
     headers: { 'Content-Type': file.type },
     body: file,
   });
+}
+
+/** `GET /api/media/public`: the image files of the site's `public/` folder, for the public image chooser (3.10f). */
+export function getPublicImages(
+  fetchImpl: FetchLike,
+): Promise<ApiResult<PublicMediaBody>> {
+  return request(fetchImpl, '/api/media/public', publicMediaAnswerSchema);
 }
 
 /** Polls `GET /api/status` until the bundle id differs from `from`. Resolves true when it did, and false after `attempts` polls. */

@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { chooseButtonIn, chooseImage } from './public-image.ts';
 import { withRig } from './rig.ts';
 
 /** A landing page: its key in the side panel, and its path on the preview. */
@@ -171,7 +172,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         await fieldIn(cta, 'title').fill('Saved cta');
         await fieldIn(cta, 'content').fill('Saved cta content');
         await browserExpect(placeholderLine(page)).toBeVisible();
-        await fieldIn(cta, 'image').fill(CTA_IMAGE);
+        await chooseImage(chooseButtonIn(cta, 'image'), CTA_IMAGE);
         await browserExpect(placeholderLine(page)).toHaveCount(0);
         await browserExpect(
           cta.locator('p.note', { hasText: PLACEHOLDER }),
@@ -206,7 +207,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         });
         const workflow = await addBlock(page, 'workflow');
         await browserExpect(placeholderLine(page)).toBeVisible();
-        await fieldIn(workflow, 'image').fill(WORKFLOW_IMAGE);
+        await chooseImage(chooseButtonIn(workflow, 'image'), WORKFLOW_IMAGE);
         await browserExpect(placeholderLine(page)).toHaveCount(0);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await browserExpect(

@@ -21,6 +21,26 @@ describe('thumbnailAddressOf: the address of a thumbnail (WORKPLAN 3.4a, 3.4d)',
     );
   });
 
+  it.each([
+    '//evil.example/a.png',
+    '/images/../a.png',
+    '/images\\a.png',
+    '/images/a\u0000.png',
+    'https://cdn.example.com/a.png',
+    'http://cms.localhost:4400/media/staging/abc123.png',
+  ])('gives a public image no thumbnail for %j', (value) => {
+    const node: FieldNode = { ...base, kind: 'string', publicImage: true };
+    expect(thumbnailAddressOf(node, value, PREVIEW)).toBeUndefined();
+  });
+
+  it.each(['//evil.example/a.png', '/images/../a.png'])(
+    'gives an image field no thumbnail for %j',
+    (value) => {
+      const node: FieldNode = { ...base, kind: 'image' };
+      expect(thumbnailAddressOf(node, value, PREVIEW)).toBeUndefined();
+    },
+  );
+
   it('reads a staged upload as it is, with no preview', () => {
     const node: FieldNode = { ...base, kind: 'image' };
     expect(thumbnailAddressOf(node, STAGED, undefined)).toBe(STAGED);

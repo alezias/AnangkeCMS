@@ -14,6 +14,7 @@ import type { FieldServices } from './fields/field-props.ts';
 
 const SERVICES: FieldServices = {
   uploadImage: () => Promise.reject(new Error('not used')),
+  listPublicImages: () => Promise.reject(new Error('not used')),
   listCollection: () => Promise.reject(new Error('not used')),
 };
 

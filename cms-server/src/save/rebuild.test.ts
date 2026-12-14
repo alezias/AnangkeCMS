@@ -184,6 +184,94 @@ describe('needsRebuild', () => {
       ),
     ).toBe(true);
   });
+
+  it('reads the keys a document has, not the spelling of the path', () => {
+    // A map key that looks like an index is a key: `settings.0.title` reads it.
+    expect(
+      needsRebuild(
+        [update(DOC, { settings: { '0': { title: 'b' } } })],
+        new Map([[DOC, buildTime(['settings.0.title'])]]),
+        new Map([[DOC, { settings: { '0': { title: 'a' } } }]]),
+      ),
+    ).toBe(true);
+    // A literal key that holds brackets is a key too.
+    expect(
+      needsRebuild(
+        [update(DOC, { 'settings[prod]': { title: 'b' } })],
+        new Map([[DOC, buildTime(['settings[prod].title'])]]),
+        new Map([[DOC, { 'settings[prod]': { title: 'a' } }]]),
+      ),
+    ).toBe(true);
+    // A literal key that holds a dot is not what a path split on dots reads.
+    expect(
+      needsRebuild(
+        [update(DOC, { 'settings.title': 'b' })],
+        new Map([[DOC, buildTime(['settings.title'])]]),
+        new Map([[DOC, { 'settings.title': 'a' }]]),
+      ),
+    ).toBe(false);
+    // An array is not walked: a `length` step finds no value there.
+    expect(
+      needsRebuild(
+        [update(DOC, { blocks: ['a'] })],
+        new Map([[DOC, buildTime(['blocks.length'])]]),
+        new Map([[DOC, { blocks: [] }]]),
+      ),
+    ).toBe(false);
+    // An own key that is empty is read like any other key, so a trailing dot finds it.
+    expect(
+      needsRebuild(
+        [update(DOC, { a: { '': 'y' } })],
+        new Map([[DOC, buildTime(['a.'])]]),
+        new Map([[DOC, { a: { '': 'x' } }]]),
+      ),
+    ).toBe(true);
+  });
+
+  it('reads an item path at its list, so a row added, edited or removed asks for a rebuild', () => {
+    const documents = new Map([[DOC, buildTime(['blocks[].title'])]]);
+    const stored = new Map([[DOC, { blocks: [{ title: 'a' }], other: 'x' }]]);
+    // A row added.
+    expect(
+      needsRebuild(
+        [update(DOC, { blocks: [{ title: 'a' }, { title: 'b' }], other: 'x' })],
+        documents,
+        stored,
+      ),
+    ).toBe(true);
+    // A row edited.
+    expect(
+      needsRebuild(
+        [update(DOC, { blocks: [{ title: 'b' }], other: 'x' })],
+        documents,
+        stored,
+      ),
+    ).toBe(true);
+    // A row removed.
+    expect(
+      needsRebuild(
+        [update(DOC, { blocks: [], other: 'x' })],
+        documents,
+        stored,
+      ),
+    ).toBe(true);
+    // Another field changed: the list is the same, so this path is not one.
+    expect(
+      needsRebuild(
+        [update(DOC, { blocks: [{ title: 'a' }], other: 'y' })],
+        documents,
+        stored,
+      ),
+    ).toBe(false);
+    // A numeric step stays a plain-object walk, which an array stops: the documented limit.
+    expect(
+      needsRebuild(
+        [update(DOC, { blocks: [{ title: 'b' }], other: 'x' })],
+        new Map([[DOC, buildTime(['blocks.0.title'])]]),
+        stored,
+      ),
+    ).toBe(false);
+  });
 });
 
 describe('touches', () => {

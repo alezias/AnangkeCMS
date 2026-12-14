@@ -55,15 +55,10 @@ The CMS writes its log as JSON lines in the same terminal. The first start also 
 
 ## 5. Your own site (experimental)
 
-Your own site works only if the workspace has its packages. This is the first step that is not yet automatic.
+The walk-through for your own site, from `npm ci` to the first page, is in [run the CMS on your own site](own-site.md). It covers the packages, the preview site config, `cms.config.ts`, git sign-in and the first start. What a site must satisfy is in the [configuration reference](configuration.md).
 
-- **Limits of `site:deps`.** It stops before installing anything when a package names a local folder or file (`file:`, `link:`, or a path), because npm would resolve it from the CMS root; move that package into the workspace yourself. It installs only the packages the workspace does not resolve by name, so a package that is present at another version is left as it is.
-- **Config.** Copy `cms.config.example.ts` to `cms.config.ts` and set `remote` to your site's repository. The remote needs sign-in that already works on this machine (see configuration.md, section 3).
-- **Packages.** Run `npm run site:deps -- <site folder>`. It reads the site's `package.json` and installs, in one command, the packages the workspace lacks. The folder is relative to the repo root. `npm ci` removes what it installed, so run it again after an `npm ci`.
-- **Check.** `npm run doctor` checks that the site's packages resolve, once the CMS has cloned the site.
-- **Compatibility.** Not every site works. The list of what a site must satisfy is configuration.md, section 7. A site that imports a package the workspace lacks fails its first build, and the log names the import.
 - **Same site.** The editor and the preview must be on the same site: `cms.localhost` and `preview.localhost` as the demo uses, or two subdomains of one domain. The preview cookie and the image thumbnails are sent across the two origins, and a setup that puts them on different sites breaks both.
-- **Render isolation.** A site's code never runs in the CMS process: preview rendering runs in a separate process. In `fresh` mode each render gets a new child process; in `shared` mode one child is reused between renders; `auto` picks between them. The mode is chosen per site, and the status bar shows the mode in use. See [decisions](decisions.md), item 17.
+- **Render isolation.** A site's code never runs in the CMS process: preview rendering runs in a separate process. In `fresh` mode each render gets a new child process; in `shared` mode one child is reused between renders; `auto` picks between them, and switches a site to `fresh` when a later render of a path reads fewer documents than its first render. The mode is chosen per site, and the status bar shows the mode in use. See [decisions](decisions.md), item 17.
 
 ## 6. Known issues
 

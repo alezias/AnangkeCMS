@@ -121,6 +121,7 @@ function servicesStub(): FieldServices {
   };
   return {
     uploadImage: () => Promise.resolve(failure),
+    listPublicImages: () => Promise.reject(new Error('not used')),
     listCollection: () => Promise.resolve(failure),
   };
 }

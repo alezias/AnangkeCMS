@@ -1,10 +1,9 @@
 // The widgets of the scalar kinds (PHASE-3-DESIGN 5.2): one line of text, a text area, Markdown, an enum's select, a number, a
-// boolean, a date in the form its value has, and a public image's path with its thumbnail. Each writes through `onChange`.
+// boolean and a date in the form its value has (the public image widget has its own file). Each writes through `onChange`.
 // An empty value is null for a nullable field and the empty text for the others.
 import { dateInputOf, dateValueOf } from '../../model/date-value.ts';
 import { FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
-import { useThumbnailHint } from './thumbnail-hint.ts';
 
 /** The text a string field shows: the value when it is a string, else the empty text. */
 function textOf(value: unknown): string {
@@ -29,38 +28,6 @@ export function TextLineField(props: FieldProps) {
           props.onChange(textValue(event.currentTarget.value, props.nullable))
         }
       />
-    </FieldFrame>
-  );
-}
-
-export function PublicImageField(props: FieldProps) {
-  const text = textOf(props.value);
-  const thumbnailHint = useThumbnailHint(props.thumbnail);
-  return (
-    <FieldFrame
-      {...props}
-      hint={thumbnailHint.missing ? props.strings.imageFileMissing : undefined}
-    >
-      <input
-        id={props.id}
-        type="text"
-        value={text}
-        disabled={props.disabled}
-        aria-invalid={props.error === undefined ? undefined : 'true'}
-        onInput={(event) =>
-          props.onChange(textValue(event.currentTarget.value, props.nullable))
-        }
-      />
-      {props.thumbnail !== undefined && (
-        <img
-          class="thumbnail"
-          src={props.thumbnail}
-          alt={props.strings.thumbnailOf(text)}
-          width={64}
-          height={64}
-          onError={thumbnailHint.onError}
-        />
-      )}
     </FieldFrame>
   );
 }

@@ -1,0 +1,68 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { publicMediaAnswerSchema } from 'cms-contract';
+import { Hono } from 'hono';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
+import { registerPublicMediaRoutes } from './public-media-routes.ts';
+
+let site: string;
+let app: Hono;
+beforeEach(async () => {
+  site = await makeTestRoot();
+  app = new Hono();
+  registerPublicMediaRoutes(app, site);
+});
+afterEach(async () => {
+  await removeTestRoot(site);
+});
+
+async function put(relative: string): Promise<void> {
+  const path = join(site, relative);
+  await mkdir(join(path, '..'), { recursive: true });
+  await writeFile(path, 'abc');
+}
+
+describe('GET /api/media/public', () => {
+  it('answers the listing, in the shape of its contract schema', async () => {
+    await put('public/images/a b.png');
+    const response = await app.request('/api/media/public');
+    expect(response.status).toBe(200);
+    const body: unknown = await response.json();
+    expect(publicMediaAnswerSchema.parse(body)).toStrictEqual({
+      files: [{ path: '/images/a%20b.png', size: 3 }],
+      truncated: false,
+    });
+  });
+
+  it('answers an empty listing for a site with no public folder', async () => {
+    const response = await app.request('/api/media/public');
+    expect(await response.json()).toStrictEqual({
+      files: [],
+      truncated: false,
+    });
+  });
+
+  it('narrows the listing to the folder of the query', async () => {
+    await put('public/images/a.png');
+    await put('public/other/b.png');
+    const response = await app.request('/api/media/public?folder=images');
+    expect(await response.json()).toStrictEqual({
+      files: [{ path: '/images/a.png', size: 3 }],
+      truncated: false,
+    });
+  });
+
+  it.each(['..', '../src', '%2Fetc', 'a%5C..%5C..%5Cx'])(
+    'refuses the folder %j with invalid-path',
+    async (folder) => {
+      await put('src/secret.png');
+      const response = await app.request(`/api/media/public?folder=${folder}`);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toStrictEqual({
+        error: 'invalid-path',
+        message: 'The folder is not inside the public folder',
+      });
+    },
+  );
+});

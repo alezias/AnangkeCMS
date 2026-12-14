@@ -354,6 +354,205 @@ footer p[data-level="ok"] {
   object-fit: cover;
 }
 
+/* The public image widget (3.10f): the path in a quiet line with its copy button, the actions in a wrapping row, and the
+   picker, where the one bold thing is the grid of square thumbnails. */
+.field .value {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+  margin: 0;
+}
+
+.field .value .path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85em;
+}
+
+.field .external {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+  margin: 0;
+}
+
+.field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.field,
+.field > *,
+.field .external,
+.field .value,
+.field .actions,
+.field .address {
+  min-width: 0;
+}
+
+.field .external .host,
+.field .external a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.field .external .badge {
+  padding: 0 0.4rem;
+  border: 1px solid color-mix(in srgb, CanvasText 40%, transparent);
+  border-radius: 6px;
+  font-size: 0.85em;
+}
+
+.field .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.field .address {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+.field .address label {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: 0.25rem;
+}
+
+dialog.picker {
+  box-sizing: border-box;
+  width: min(44rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 1rem;
+  overflow-y: auto;
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
+dialog.picker:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.picker::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: color-mix(in srgb, CanvasText 45%, transparent);
+}
+
+dialog.picker[open] {
+  display: grid;
+  gap: 0.75rem;
+}
+
+dialog.picker h1 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+dialog.picker p {
+  margin: 0;
+}
+
+.picker-search {
+  font: inherit;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid color-mix(in srgb, CanvasText 40%, transparent);
+  border-radius: 6px;
+  background: Field;
+  color: FieldText;
+}
+
+.picker-count,
+.picker-pages span {
+  font-size: 0.85em;
+  color: color-mix(in srgb, CanvasText 70%, transparent);
+}
+
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.75rem;
+}
+
+/* One image: a square thumbnail with its file name under it. The radio is hidden but stays in the tab order, and the label
+   draws its focus ring. Selected is an outline and the word "Selected" with a check, so colour is never the only sign. */
+.picker-item {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+  padding: 0.25rem;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.picker-item:hover {
+  border-color: var(--rule);
+}
+
+.picker-item:has(input:checked) {
+  border-color: CanvasText;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.picker-item:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.picker-item input {
+  position: absolute;
+  opacity: 0;
+  inline-size: 1px;
+  block-size: 1px;
+}
+
+.picker-item img {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 4px;
+  background: color-mix(in srgb, CanvasText 8%, transparent);
+}
+
+.picker-name {
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.picker-mark {
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.picker-pages,
+.picker-actions,
+.picker-failed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.picker-actions {
+  justify-content: end;
+  margin: 0;
+}
+
 /* The tree (ui/tree, W3C tree view): rows at least 2rem tall, indented 1rem a level. The disclosure turns 90 degrees in
    120 ms, and not at all under reduced motion. A selected row has a 2px bar at its start and a tint; the focus ring sits
    inside the row. */
@@ -462,4 +661,11 @@ footer p[data-level="ok"] {
     min-height: 24rem;
     overflow: auto;
   }
+}
+
+.picker-pending {
+  min-width: 0;
+  margin-inline-end: auto;
+  overflow-wrap: anywhere;
+  font-size: 0.85em;
 }

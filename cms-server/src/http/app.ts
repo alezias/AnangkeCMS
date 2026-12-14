@@ -21,6 +21,7 @@ import {
   type PreviewUrlRouteDeps,
   registerPreviewUrlRoutes,
 } from './preview-url-routes.ts';
+import { registerPublicMediaRoutes } from './public-media-routes.ts';
 import {
   type PublishRouteDeps,
   registerPublishRoutes,
@@ -83,6 +84,9 @@ export function createApp(deps: AppDeps): Hono {
   });
   app.route('/', editorRoutes(deps.editor));
   app.route('/', mediaRoutes(deps.media));
+  // GET /api/media/public (3.10f): the images of the site's public folder. It reads only the working copy.
+  if (deps.workingCopy !== undefined)
+    registerPublicMediaRoutes(app, deps.workingCopy);
   if (deps.bundle !== undefined && deps.workingCopy !== undefined)
     registerBundleRoutes(
       app,

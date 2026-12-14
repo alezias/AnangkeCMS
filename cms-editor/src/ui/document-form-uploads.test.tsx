@@ -77,6 +77,7 @@ function pendingUploads() {
       new Promise((finish) => {
         uploads.push({ file, finish });
       }),
+    listPublicImages: () => Promise.reject(new Error('not used')),
     listCollection: () => Promise.reject(new Error('not used')),
   };
   return { services, uploads };

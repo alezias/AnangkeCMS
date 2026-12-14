@@ -213,12 +213,15 @@ describe('fieldTree: a document with no schema entry is inferred from its value 
     ]);
   });
 
-  it('notes the fields read at build time, as for a document with a schema', () => {
-    const fields = fieldsOf({ site: { title: 'a' }, other: 'b' }, [
-      'site.title',
-    ]);
-    expect(fields.map((node) => [node.path, node.note])).toStrictEqual([
-      ['site', 'applies-after-rebuild'],
+  it('gives the note of a field read at build time once, to the document and not the field', () => {
+    const tree = fieldTree({
+      document: { format: 'json', buildTimeFields: ['site.title'] },
+      entry: undefined,
+      value: { site: { title: 'a' }, other: 'b' },
+    });
+    expect(tree.note).toBe('some');
+    expect(tree.fields.map((node) => [node.path, node.note])).toStrictEqual([
+      ['site', undefined],
       ['other', undefined],
     ]);
   });

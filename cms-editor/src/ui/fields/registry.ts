@@ -7,13 +7,13 @@ import type { ComponentType } from 'preact';
 import type { FieldProps } from './field-props.ts';
 import { ImageField } from './image-field.tsx';
 import { JsonField } from './json-field.tsx';
+import { PublicImageField } from './public-image-field.tsx';
 import { ReferenceField } from './reference-field.tsx';
 import {
   CheckboxField,
   DateField,
   MarkdownField,
   NumberField,
-  PublicImageField,
   SelectField,
   TextAreaField,
   TextLineField,
