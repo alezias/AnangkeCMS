@@ -102,6 +102,14 @@ describe('a document left open when the frame moves to another page', () => {
         await opened(`Editing ${POST}`).waitFor();
         await page.getByRole('button', { name: 'Close' }).click();
         await opened(`Editing ${POST}`).waitFor({ state: 'detached' });
+        // Reopened from its row, the draft is still marked: the page does not read it.
+        await page
+          .locator('aside li', { hasText: POST })
+          .getByRole('button', { name: POST })
+          .click();
+        await page.getByRole('heading', { name: 'Not on this page' }).waitFor();
+        await page.getByRole('button', { name: 'Close' }).click();
+        await opened(`Editing ${POST}`).waitFor({ state: 'detached' });
         await browserExpect(
           page.getByRole('heading', { name: 'Documents on this page' }),
         ).toBeFocused();

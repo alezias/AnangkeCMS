@@ -2294,4 +2294,23 @@ describe('DocumentForm when the page moved away from the document (3.10h)', () =
     expect(root.textContent).toContain(en.noDocumentOpen);
     expect(store.dirtyKeys()).toEqual(['blog/a']);
   });
+
+  it('says the changes are unsaved only while the draft exists', async () => {
+    const { root, session, store } = await formOf('blog/a');
+    await act(() => {
+      session.write(['data', 'title'], 'Edited');
+      session.pageMoved([]);
+    });
+    expect(root.querySelector('.off-page p')?.textContent).toBe(
+      en.notOnThisPageHint,
+    );
+    await act(() => {
+      session.discarded?.('blog/a');
+      store.discard('blog/a');
+    });
+    expect(root.querySelector('.off-page h3')?.textContent).toBe(
+      en.notOnThisPage,
+    );
+    expect(root.querySelector('.off-page p')).toBeNull();
+  });
 });

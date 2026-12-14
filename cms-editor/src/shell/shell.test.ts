@@ -1529,4 +1529,15 @@ describe('the shell and a page change (3.10h)', () => {
     send(rendered('/', ['blog/a']));
     expect(pageChanged).not.toHaveBeenCalled();
   });
+
+  it('reports nothing for an answer to an older draft', async () => {
+    const { h, pageChanged, send } = await started();
+    send({ type: 'preview:ready', path: '/', protocol: 2 });
+    h.fireTimers();
+    h.shell.draftsChanged();
+    h.fireTimers();
+    send({ ...rendered('/', ['blog/a']), draftId: 2 });
+    send({ ...rendered('/about', ['pages/about']), draftId: 1 });
+    expect(pageChanged).not.toHaveBeenCalled();
+  });
 });

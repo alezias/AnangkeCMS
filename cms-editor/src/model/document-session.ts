@@ -46,8 +46,11 @@ export interface DocumentSession {
    *  form marks. Any other document gets a tree built from the draft (a restored one included); its record is read once.
    *  Undefined when the schema or the document cannot be read (3.10a). */
   treeOf(key: string, draft: unknown): Promise<CheckedTree | undefined>;
-  /** True while the open document is not on the page the frame shows, but is kept open because it has a draft (3.10h). */
+  /** True while the open document is not among the documents the frame's page read. It follows the page and the open
+   *  document, not an earlier decision, so a reopened draft is still marked (3.10h). */
   readonly offPage: ReadonlySignal<boolean>;
+  /** True while the open document has a draft. Read from the draft, so a save or a discard changes it (3.10h). */
+  readonly dirty: ReadonlySignal<boolean>;
   /** Opens a document, and reads the schema the first time. */
   open(key: string): Promise<void>;
   /** Closes the open document. Its draft is kept. An open still waiting for its answer is dropped. */
@@ -89,7 +92,21 @@ export function createDocumentSession(
   const { fetchImpl, store, changed } = deps;
   const current = signal<OpenDocument | undefined>(undefined);
   const failure = signal<string | undefined>(undefined);
-  const offPage = signal(false);
+  /** The documents the newest successful render of the page read; undefined before the first (3.10h). */
+  const pageDocuments = signal<readonly string[] | undefined>(undefined);
+  /** The key of an open still waiting for its answer, or undefined (3.10h). */
+  let pendingKey: string | undefined;
+  const offPage = computed(() => {
+    const open = current.value;
+    const read = pageDocuments.value;
+    return open !== undefined && read !== undefined && !read.includes(open.key);
+  });
+  const dirty = computed(() => {
+    const open = current.value;
+    return open !== undefined && store.entry(open.key)?.value.dirty === true;
+  });
+  const hasDraft = (key: string): boolean =>
+    store.entry(key)?.peek().dirty === true;
   const expand = createExpandState();
   /** The schema entries by collection name, once they are read. */
   let collections: ReadonlyMap<string, unknown> | undefined;
@@ -126,17 +143,27 @@ export function createDocumentSession(
     failure,
     expand,
     offPage,
+    dirty,
     close() {
       openSeq++;
-      offPage.value = false;
+      pendingKey = undefined;
       current.value = undefined;
     },
     pageMoved(documents) {
+      pageDocuments.value = documents;
+      // An open still waiting for its answer is dropped when the new page does not read it, unless it has a draft.
+      if (
+        pendingKey !== undefined &&
+        !documents.includes(pendingKey) &&
+        !hasDraft(pendingKey)
+      ) {
+        openSeq++;
+        pendingKey = undefined;
+      }
       const open = current.peek();
-      if (open === undefined) return;
-      if (documents.includes(open.key)) offPage.value = false;
-      else if (store.entry(open.key)?.peek().dirty) offPage.value = true;
-      else this.close();
+      if (open === undefined || documents.includes(open.key)) return;
+      // A form with a draft stays, marked off the page; a clean one closes. Another open in flight is not dropped by this.
+      if (!hasDraft(open.key)) current.value = undefined;
     },
     async treeOf(key, draft) {
       const open = current.peek();
@@ -164,14 +191,17 @@ export function createDocumentSession(
 
     async open(key) {
       const seq = ++openSeq;
+      pendingKey = key;
       const schema = await entriesOf();
       if (seq !== openSeq) return;
       if (!schema.ok) {
+        pendingKey = undefined;
         failure.value = schema.text;
         return;
       }
       const answer = await getDocument(fetchImpl, key);
       if (seq !== openSeq) return;
+      pendingKey = undefined;
       if (!answer.ok) {
         failure.value = answer.failure.text;
         return;
@@ -203,7 +233,6 @@ export function createDocumentSession(
         ...(doc.error === undefined ? {} : { unreadable: doc.error.message }),
       };
       if (current.peek()?.key !== next.key) expand.reset();
-      offPage.value = false;
       current.value = next;
     },
 

@@ -145,7 +145,7 @@ export function DocumentForm({
       {session.offPage.value && (
         <div class="off-page">
           <h3>{strings.notOnThisPage}</h3>
-          <p>{strings.notOnThisPageHint}</p>
+          {session.dirty.value && <p>{strings.notOnThisPageHint}</p>}
           <button type="button" onClick={() => session.close()}>
             {strings.closeDocument}
           </button>

@@ -134,6 +134,7 @@ function sessionStub() {
     failure: signal<string | undefined>(undefined),
     expand: createExpandState(),
     offPage: signal(false),
+    dirty: signal(false),
     open: vi.fn(async () => undefined),
     close: vi.fn(),
     pageMoved: vi.fn(),
