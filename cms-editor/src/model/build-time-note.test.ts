@@ -243,7 +243,7 @@ describe('the build-time note and a real edit (3.10d)', () => {
     ).toBe(true);
   });
 
-  it('gives no note for an item path, and a row edit does not count', () => {
+  it('notes an item path at its list, and a row added, edited or removed counts', () => {
     const schema = {
       type: 'object',
       properties: {
@@ -253,10 +253,43 @@ describe('the build-time note and a real edit (3.10d)', () => {
         },
       },
     };
-    const value = { blocks: [] };
-    expect(noteOf({ schema }, value, ['blocks[].title'])).toBeUndefined();
+    const stored = { blocks: [{ title: 'a' }] };
+    expect(noteOf({ schema }, stored, ['blocks[].title'])).toBe('some');
+    // A row added, a row edited and a row removed are all changes to the list Save reads.
     expect(
-      rebuildsAfter(value, ['blocks', 0, 'title'], 'x', ['blocks[].title']),
+      rebuildsAfter(stored, ['blocks', 1, 'title'], 'b', ['blocks[].title']),
+    ).toBe(true);
+    expect(
+      rebuildsFrom(
+        stored,
+        { blocks: [{ title: 'b' }] },
+        ['blocks', 0, 'title'],
+        'b',
+        ['blocks[].title'],
+      ),
+    ).toBe(true);
+    expect(
+      rebuildsFrom(stored, stored, ['blocks'], [], ['blocks[].title']),
+    ).toBe(true);
+  });
+
+  it('gives no note for a numeric step, and a row edit does not count for it', () => {
+    // The documented dotted-key/array limit: the list is read, but `blocks.0.title` walks into the array and finds nothing.
+    const schema = {
+      type: 'object',
+      properties: {
+        blocks: {
+          type: 'array',
+          items: { type: 'object', properties: { title: { type: 'string' } } },
+        },
+      },
+    };
+    const value = { blocks: [{ title: 'a' }] };
+    expect(noteOf({ schema }, value, ['blocks.0.title'])).toBeUndefined();
+    expect(
+      rebuildsFrom(value, value, ['blocks', 0, 'title'], 'b', [
+        'blocks.0.title',
+      ]),
     ).toBe(false);
   });
 });

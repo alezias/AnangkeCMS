@@ -915,10 +915,32 @@ describe('fieldTree: build-time fields (D1)', () => {
     expect(bracketed.note).toBe('some');
   });
 
-  it('gives no note for a path through an array, which Save cannot read', () => {
+  it('notes an item path at its list, even when the list is only in the tree', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        blocks: {
+          type: 'array',
+          items: { type: 'object', properties: { title: { type: 'string' } } },
+        },
+      },
+    };
+    const noteOf = (value: unknown, path: string) =>
+      fieldTree({
+        document: { format: 'json', buildTimeFields: [path] },
+        entry: { schema },
+        value,
+      }).note;
+    // A change anywhere in the list counts (3.10d): an empty list, a row edit, or a list the value lacks.
+    expect(noteOf({ blocks: [] }, 'blocks[].title')).toBe('some');
+    expect(noteOf({ blocks: [{ title: 'x' }] }, 'blocks[].title')).toBe('some');
+    expect(noteOf({}, 'blocks[].title')).toBe('some');
+  });
+
+  it('gives no note for a numeric step, which a plain-object walk cannot read', () => {
+    // The documented dotted-key/array limit: `blocks.0.title` walks into the array and finds nothing.
     for (const [value, path] of [
       [{ blocks: [] }, 'blocks.length'],
-      [{ blocks: [] }, 'blocks[].title'],
       [{ blocks: [{ title: 'x' }] }, 'blocks.0.title'],
     ] as const) {
       const tree = fieldTree({

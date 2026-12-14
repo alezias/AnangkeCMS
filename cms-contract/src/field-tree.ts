@@ -2,7 +2,7 @@
 // and the document's record to the nodes the form renders. The view renders these nodes and never reads JSON Schema.
 // The entry is `unknown`, because /api/schema answers it so: every key is checked before it is used, and a shape this
 // module does not know becomes a `json` node (the fallback of 5.3), never an error. Schema types are type-only imports.
-import { buildTimeValueAt } from './build-time-paths.ts';
+import { buildTimeReadPath, buildTimeValueAt } from './build-time-paths.ts';
 import { isRefusedKey } from './refused-keys.ts';
 
 /** The part of a document's record the tree reads: the format, whether the CMS writes it, and its build-time fields. The
@@ -750,9 +750,9 @@ function jsonNode(path: string, label: string): FieldNode {
 /** The note of a document with a field Save could report a change at: the whole file, or some fields only. The note
  *  appears when the document already holds a listed value (read from `saveValue`, the saved baseline), or the listed field
  *  is an editable field reached through plain groups and the active branch of a union (read from `branchValue`, the draft
- *  the form shows). Adding a listed key inside a JSON control, an unknown object under "Other fields", a list item or the
- *  whole-file JSON fallback may start an update without showing this note; the note is advisory, and the save still starts
- *  the update (3.10d). */
+ *  the form shows). A path inside a list is read at its list, so a change anywhere in the list counts. Adding a listed key
+ *  inside a JSON control, an unknown object under "Other fields" or the whole-file JSON fallback may start an update
+ *  without showing this note; the note is advisory, and the save still starts the update (3.10d). */
 function documentNote(
   buildTime: readonly string[],
   saveValue: unknown,
@@ -762,20 +762,20 @@ function documentNote(
   readOnly: boolean,
 ): BuildNote | undefined {
   if (buildTime.includes('*')) return 'whole';
-  const fires = buildTime.some(
-    (path) =>
-      buildTimeValueAt(saveValue, path) !== undefined ||
-      editableAt(path, branchValue, root, prefix, readOnly),
-  );
+  const fires = buildTime.some((path) => {
+    // An item path is read at its list, which a save compares as a whole (3.10d).
+    if (buildTimeValueAt(saveValue, path) !== undefined) return true;
+    const read = buildTimeReadPath(path);
+    return read !== '' && editableAt(read, branchValue, root, prefix, readOnly);
+  });
   return fires ? 'some' : undefined;
 }
 
 /** Whether the form can edit the field a listed path names: the path walks the fields the form shows (a plain group's own,
  *  or the branch of a union its shown value names), and each is shown and writable: not hidden (through hidden ancestors
  *  too), no key the editor refuses, and not a read-only document. It does not model the json controls: adding a listed key
- *  inside a JSON field, an unknown object under "Other fields", a list item or the whole-file JSON fallback may start an
- *  update without showing the note. The form creates the containers a field needs, so a parent that has no value is no
- *  obstacle (3.10d). */
+ *  inside a JSON field, an unknown object under "Other fields" or the whole-file JSON fallback may start an update without
+ *  showing the note. The form creates the containers a field needs, so a parent that has no value is no obstacle (3.10d). */
 function editableAt(
   path: string,
   branchValue: unknown,

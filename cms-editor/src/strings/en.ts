@@ -72,9 +72,9 @@ export const en: Strings = {
   readOnlyFormat:
     'The editor does not write this file format, so the document cannot be changed here.',
   appliesAfterRebuild:
-    'Shows in the preview after a short update that starts when you save.',
+    'Shows in the preview after an update that starts when you save.',
   appliesAfterRebuildSome:
-    'Changes to some fields of this document show in the preview after a short update that starts when you save.',
+    'Changes to some fields of this document show in the preview after an update that starts when you save.',
   bodyPreviewAfterSave: 'The body is previewed after a save.',
   valueMismatch:
     'This value does not fit the field its schema describes, so it is edited as JSON.',

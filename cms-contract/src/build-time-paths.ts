@@ -3,13 +3,31 @@
 // decide whether the note above a form would be truthful. Pure and browser-safe: both sides import this leaf package, so
 // the two rules cannot drift apart.
 
-/** The value at a build-time path of a document's value. `*` is the whole value. A path is dotted, and only plain objects
- *  are walked: an array or a scalar has no value at a path that goes through it. The key is read only when the object has
- *  it, so `constructor` finds nothing. A path that reaches nothing and a stored `undefined` are the same. */
+/** The path the rule reads. A path that names a list item (`blocks[].title`) is read at the value before that list
+ *  (`blocks`), so any change to the list counts: watching the whole list over-triggers, and missing a change does not
+ *  (3.10d). A leading `[]` reads the whole value (`''`). Any other path is read as it is. */
+export function buildTimeReadPath(path: string): string {
+  const segments = path.split('.');
+  const at = segments.findIndex((segment) => segment.includes('[]'));
+  if (at === -1) return path;
+  const list = (segments[at] ?? '').slice(
+    0,
+    (segments[at] ?? '').indexOf('[]'),
+  );
+  return [...segments.slice(0, at), list].join('.');
+}
+
+/** The value at a build-time path of a document's value. `*` is the whole value, and an item path reads its list (see
+ *  `buildTimeReadPath`). A path is dotted, and only plain objects are walked: an array or a scalar has no value at a path
+ *  that goes through it, so a numeric step (`blocks.0.title`) finds nothing. The key is read only when the object has it,
+ *  so `constructor` finds nothing. A path that reaches nothing and a stored `undefined` are the same. */
 export function buildTimeValueAt(value: unknown, path: string): unknown {
   if (path === '*') return value;
+  const read = buildTimeReadPath(path);
+  // A leading `[]` reads the whole value; the empty path itself reads the key ''.
+  if (read === '' && read !== path) return value;
   let current: unknown = value;
-  for (const segment of path.split('.')) {
+  for (const segment of read.split('.')) {
     if (!isRecord(current) || !Object.hasOwn(current, segment))
       return undefined;
     current = current[segment];

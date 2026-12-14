@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildTimePathChanged, buildTimeValueAt } from './build-time-paths.ts';
+import {
+  buildTimePathChanged,
+  buildTimeReadPath,
+  buildTimeValueAt,
+} from './build-time-paths.ts';
 
 /** The same value: the server's comparator is the canonical JSON, which this stand-in is for. */
 const same = (left: unknown, right: unknown): boolean =>
@@ -38,8 +42,10 @@ describe('buildTimeValueAt', () => {
   it('finds nothing past an array, so an item path has no value', () => {
     const value = { blocks: [], items: [{ title: 'x' }] };
     expect(buildTimeValueAt(value, 'blocks.length')).toBeUndefined();
-    expect(buildTimeValueAt(value, 'blocks[]')).toBeUndefined();
-    expect(buildTimeValueAt(value, 'items[].title')).toBeUndefined();
+    // An item path reads its list, so the list itself is the value.
+    expect(buildTimeValueAt(value, 'blocks[]')).toBe(value.blocks);
+    expect(buildTimeValueAt(value, 'items[].title')).toBe(value.items);
+    // A numeric step is a plain-object walk, which an array stops: the documented limit.
     expect(buildTimeValueAt(value, 'items.0.title')).toBeUndefined();
   });
 
@@ -66,6 +72,17 @@ describe('buildTimeValueAt', () => {
   it('gives nothing for a value that is not there', () => {
     expect(buildTimeValueAt(undefined, 'title')).toBeUndefined();
     expect(buildTimeValueAt('text', 'title')).toBeUndefined();
+  });
+});
+
+describe('buildTimeReadPath', () => {
+  it('reads a path inside a list at the value before the list, and any other path as it is', () => {
+    expect(buildTimeReadPath('blocks[].title')).toBe('blocks');
+    expect(buildTimeReadPath('blocks[]')).toBe('blocks');
+    expect(buildTimeReadPath('a.b[].c.d')).toBe('a.b');
+    expect(buildTimeReadPath('[].title')).toBe('');
+    expect(buildTimeReadPath('site.base_url')).toBe('site.base_url');
+    expect(buildTimeReadPath('*')).toBe('*');
   });
 });
 
@@ -163,20 +180,72 @@ describe('buildTimePathChanged', () => {
     ).toBe(false);
   });
 
-  it('sees no change at a path through an array', () => {
-    expect(
-      buildTimePathChanged(
-        { blocks: [] },
-        { blocks: ['a'] },
-        'blocks.length',
-        same,
-      ),
-    ).toBe(false);
+  it('sees a change at a path through a list, at the list before it', () => {
+    // `blocks[].title` and `a.b[].c.d` read the list: any change to it counts (3.10d).
     expect(
       buildTimePathChanged(
         { items: [{ title: 'a' }] },
         { items: [{ title: 'b' }] },
         'items[].title',
+        same,
+      ),
+    ).toBe(true);
+    expect(
+      buildTimePathChanged(
+        { a: { b: [] } },
+        { a: { b: [{ c: { d: 1 } }] } },
+        'a.b[].c.d',
+        same,
+      ),
+    ).toBe(true);
+    // A leading `[]` reads the whole value.
+    expect(buildTimePathChanged([1], [1, 2], '[].title', same)).toBe(true);
+    // A numeric step stays a plain-object walk, which an array stops: the documented dotted-key/array limit.
+    expect(
+      buildTimePathChanged(
+        { items: [{ title: 'a' }] },
+        { items: [{ title: 'b' }] },
+        'items.0.title',
+        same,
+      ),
+    ).toBe(false);
+  });
+
+  it('sees a row added, edited or removed at a listed item path, and not an unrelated change', () => {
+    const before = { blocks: [{ title: 'a' }], other: 'x' };
+    // A row added.
+    expect(
+      buildTimePathChanged(
+        before,
+        { blocks: [{ title: 'a' }, { title: 'b' }], other: 'x' },
+        'blocks[].title',
+        same,
+      ),
+    ).toBe(true);
+    // A row edited.
+    expect(
+      buildTimePathChanged(
+        before,
+        { blocks: [{ title: 'b' }], other: 'x' },
+        'blocks[].title',
+        same,
+      ),
+    ).toBe(true);
+    // A row removed.
+    expect(
+      buildTimePathChanged(
+        before,
+        { blocks: [], other: 'x' },
+        'blocks[].title',
+        same,
+      ),
+    ).toBe(true);
+    // Another field changed: the list is the same, so nothing for this path.
+    expect(
+      buildTimePathChanged(
+        before,
+        { blocks: [{ title: 'a' }], other: 'y' },
+        'blocks[].title',
         same,
       ),
     ).toBe(false);
