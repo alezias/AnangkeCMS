@@ -1,4 +1,4 @@
-// Document keys (SYSTEM-DESIGN.md D10): `collection/id`, split at the FIRST
+// Document keys: `collection/id`, split at the FIRST
 // slash because ids may contain slashes; `data:<path>` for JSON data modules.
 
 export const DATA_PREFIX = 'data:';

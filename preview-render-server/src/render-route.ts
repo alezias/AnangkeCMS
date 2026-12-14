@@ -1,5 +1,5 @@
 // POST /__preview/render?path=<url path>: renders the page at that path with
-// the request's content overlay (SYSTEM-DESIGN.md section 3). All logic is in
+// the request's content overlay. All logic is in
 // render/handlers.ts.
 import type { APIRoute } from 'astro';
 import { handleRender } from './render/handlers.ts';

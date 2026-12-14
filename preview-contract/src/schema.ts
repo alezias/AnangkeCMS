@@ -1,12 +1,12 @@
 // The shape of schema.json, as preview-render-server/src/schema/json-schema.ts
-// writes it (step 2.0a): one entry per collection, with the loader it was read
+// writes it: one entry per collection, with the loader it was read
 // with and the JSON Schema exported from its Zod schema, or the error that
 // stopped the export. `strictObject` makes a drift between the writer and this
 // reader show up as a parse failure instead of a silently dropped field.
 import { z } from 'zod';
 import { objectOf } from './json.ts';
 
-/** The shape version of schema.json (WORKPLAN 2.14c). The build writes it into bundle.json as `schemaVersion`;
+/** The shape version of schema.json. The build writes it into bundle.json as `schemaVersion`;
  *  cms-server rebuilds a bundle whose value is missing or different. Bump it when schema.json's shape changes. */
 export const SCHEMA_VERSION = 2;
 
@@ -16,19 +16,19 @@ export const loaderInfoSchema = z.object({
   kind: z.enum(['glob', 'file']),
   pattern: z.string(),
   base: z.string().optional(),
-  /** Set only for a glob with its own `generateId`: its ids are not file names (WORKPLAN 2.0j). */
+  /** Set only for a glob with its own `generateId`: its ids are not file names. */
   customId: z.literal(true).optional(),
 });
 
 /** One collection in schema.json. `schema` is absent when the collection has
  *  none or Zod can't export it (then `error` says why). `readOnly` is set only
- *  for a collection the site config lists in `readOnlyCollections` (2.0j). */
+ *  for a collection the site config lists in `readOnlyCollections`. */
 export const collectionSchemaJson = z.strictObject({
   loader: loaderInfoSchema.optional(),
   schema: objectOf('"schema" must be an object').optional(),
   error: z.string().optional(),
   readOnly: z.boolean().optional(),
-  /** Whether the page shows the collection's Markdown body, as the site config's `body` says (3.10g). Additive: a bundle
+  /** Whether the page shows the collection's Markdown body, as the site config's `body` says. Additive: a bundle
    *  built before it has none. */
   body: z.enum(['shown', 'hidden']).optional(),
 });

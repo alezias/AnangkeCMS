@@ -33,9 +33,9 @@ function readManifest<T>(name: string): T | undefined {
 
 // One container for the process, with the renderers the site's integrations
 // registered (React, MDX, ...): without them hydrated components fail with
-// NoMatchingRenderer. `resolve` points the islands at the built chunks (D6).
+// NoMatchingRenderer. `resolve` points the islands at the built chunks.
 // Renders don't share state. The site's `site` comes from bundle.json, so
-// Astro.site is set when the site has one (see site.ts, F6).
+// Astro.site is set when the site has one (see site.ts).
 let container: Promise<AstroContainer> | undefined;
 const resolve = islandResolver(manifest.entryModules, urlRules.base);
 const getContainer = () =>

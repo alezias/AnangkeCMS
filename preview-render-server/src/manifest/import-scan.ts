@@ -1,4 +1,4 @@
-// Static import scan (SYSTEM-DESIGN.md D1): which JSON files under the site's
+// Static import scan: which JSON files under the site's
 // src/ are imported by build code, and which by the site's pages and
 // components. Build code is anything that runs to produce the build rather
 // than inside a page render: astro.config.* and the Tailwind plugins that CSS

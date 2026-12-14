@@ -1,4 +1,4 @@
-// Code fence languages (SYSTEM-DESIGN.md D2). Shiki loads each language the
+// Code fence languages. Shiki loads each language the
 // first time a render needs it, which costs time and memory (up to 28 MB and
 // 260 ms for one language). Markdown drafts therefore highlight only the
 // languages the published site already uses, plus `extraLanguages` of the site

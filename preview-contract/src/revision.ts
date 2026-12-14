@@ -1,4 +1,4 @@
-// Revisions (SYSTEM design 5.3, WORKPLAN 2.0c): a short SHA-256 of a document's
+// Revisions (SYSTEM): a short SHA-256 of a document's
 // content. The build writes them into documents.json and cms-server computes
 // them from the working copy, so both sides agree without sharing a codec.
 import { createHash } from 'node:crypto';
@@ -21,7 +21,7 @@ export function canonicalEntryText(value: unknown): string {
 /** The revision of one item of an array `file()`, from its raw value as the file's parser
  *  reads it: the value without its id (`id`, or `slug` when there is no `id`,
  *  as Astro's file loader takes the id). The schema is not applied, so a
- *  default or a key the schema drops can't change the revision (WORKPLAN 2.4b). */
+ *  default or a key the schema drops can't change the revision. */
 export function revisionOfEntry(entry: unknown): string {
   return revisionOf(canonicalEntryText(withoutId(entry)));
 }

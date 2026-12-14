@@ -1,8 +1,8 @@
-// GET /__preview/config (PHASE-2-DESIGN 5.7): the editor origins, read from
+// GET /__preview/config: the editor origins, read from
 // PREVIEW_EDITOR_ORIGINS on each request, so the answer follows the node's
 // environment and not a build, and the identity of the bundle (bundle.json).
 // The bridge fetches it before its first `ready`; the supervisor of cms-server
-// checks the bundleId before it counts a node as ready (WORKPLAN 2.9b).
+// checks the bundleId before it counts a node as ready.
 // The route file (preview-config-route.ts) only passes the environment in.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,8 +19,7 @@ export interface BundleIdentity {
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
-/** Reads `<manifestDir>/bundle.json`. A missing file gives nulls (a build from
- *  before 2.9b). Any other problem throws, so the answer is a 500 and not a guess. */
+/** Reads `<manifestDir>/bundle.json`. A missing file gives nulls (an older build). Any other problem throws, so the answer is a 500 and not a guess. */
 export function bundleIdentity(
   manifestDir: string,
   readText: (file: string) => string = (file) => fs.readFileSync(file, 'utf8'),

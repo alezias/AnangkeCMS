@@ -1,7 +1,6 @@
 // The `astro:content` API as site code sees it in a preview build: the real
-// module's data with the request's draft overlay applied (SYSTEM-DESIGN.md
-// D2, D3, D4, D5, D10). Built as a factory so tests can hand it fakes; the
-// binding to the real module is content-shim.ts.
+// module's data with the request's draft overlay applied. Built as a factory so
+// tests can hand it fakes; the binding to the real module is content-shim.ts.
 
 import posix from 'node:path/posix';
 import type { ImageMetadata } from 'astro';
@@ -45,28 +44,28 @@ interface RealContent {
 
 export interface ContentApiDeps {
   real: RealContent;
-  /** The site's collections compiled with the flavor 2 stubs (D3). */
+  /** The site's collections compiled with the flavor 2 stubs. */
   collections: Record<string, CollectionInfo> | undefined;
   /** Every image in the bundle, by project path. */
   images: Record<string, ImageMetadata>;
   /** The stubs' hooks; the API fills them in. */
   hooks: SchemaHooks;
-  /** Renders a Markdown draft's body (D2). Without it, such drafts render empty. */
+  /** Renders a Markdown draft's body. Without it, such drafts render empty. */
   renderMarkdown?: (entry: Loose) => Promise<Loose>;
   /** What a draft MDX body renders when there is nothing saved to show. */
   emptyContent: () => Loose;
-  /** The collection's schema entry in schema.json (its uiHints included), for a save's public-image check (3.5d). Undefined: no such check. */
+  /** The collection's schema entry in schema.json (its uiHints included), for a save's public-image check. Undefined: no such check. */
   schemaOf?: (collection: string) => unknown;
 }
 
 const BODY_EXTENSIONS = new Set(['md', 'mdx', 'markdown']);
 
-/** The object the schema parse reads for a document: a Markdown or MDX draft's frontmatter, otherwise the document (3.5d). */
+/** The object the schema parse reads for a document: a Markdown or MDX draft's frontmatter, otherwise the document. */
 function parsedDataOf(file: string, raw: Loose): Loose {
   return BODY_EXTENSIONS.has(extensionOf(file)) ? (raw?.data ?? {}) : raw;
 }
 
-/** Whether two issue paths name the same field (3.5d). */
+/** Whether two issue paths name the same field. */
 function samePath(
   a: readonly (string | number)[],
   b: readonly (string | number)[],
@@ -88,10 +87,10 @@ function extensionOf(file: string): string {
 export function createContentApi(deps: ContentApiDeps) {
   const { real, collections, images, hooks } = deps;
   const placeholder = placeholderOf(images);
-  // The image service reads the bundle's placeholder for an empty `src` (3.4f); this API has the bundle's images.
+  // The image service reads the bundle's placeholder for an empty `src`; this API has the bundle's images.
   setBundlePlaceholder(placeholder);
 
-  // Set around each synchronous schema parse, for the image hook (D5).
+  // Set around each synchronous schema parse, for the image hook.
   let parsingFile = '';
 
   // Ids of the built entries per collection: reference() checks need them
@@ -124,7 +123,7 @@ export function createContentApi(deps: ContentApiDeps) {
     context: OverlayContext,
     ref: string,
   ): ImageMetadata | undefined {
-    // D5: relative to the folder of the file that holds the document.
+    // Relative to the folder of the file that holds the document.
     const projectPath = posix.normalize(
       posix.join(posix.dirname(parsingFile), ref),
     );
@@ -136,14 +135,14 @@ export function createContentApi(deps: ContentApiDeps) {
         ? images[normalized]
         : undefined;
     if (built) return built;
-    // D12: images added since the bundle, from the request's media map.
+    // Images added since the bundle, from the request's media map.
     const entry = Object.hasOwn(context.media, ref)
       ? context.media[ref]
       : Object.hasOwn(context.media, projectPath)
         ? context.media[projectPath]
         : undefined;
     if (entry) return mediaMetadata(entry);
-    // 3.4f: a render shows the bundle's smallest image for an empty or unresolved one, and says so in its limits. A save's
+    // A render shows the bundle's smallest image for an empty or unresolved one, and says so in its limits. A save's
     // check has no placeholders, so it still refuses the path, and the placeholder is never saved.
     if (!context.imagePlaceholders || placeholder === undefined)
       return undefined;
@@ -202,7 +201,7 @@ export function createContentApi(deps: ContentApiDeps) {
       parsingFile = file;
       try {
         let result = schema.safeParse(rawData);
-        // Plain z.date() fields get ISO strings from JSON: revive and retry (D13).
+        // Plain z.date() fields get ISO strings from JSON: revive and retry.
         for (let round = 0; !result.success && round < 5; round++) {
           const revived = reviveDates(rawData, result.error.issues);
           if (!revived) break;
@@ -222,7 +221,7 @@ export function createContentApi(deps: ContentApiDeps) {
         data = result.data;
       } catch (error) {
         if (error instanceof DraftError) throw error;
-        // A refinement or transform that throws instead of returning false (D3).
+        // A refinement or transform that throws instead of returning false.
         context.limits.add('schema-refinement');
         throw new DraftError(key, [
           {
@@ -325,7 +324,7 @@ export function createContentApi(deps: ContentApiDeps) {
     const draft: DraftInfo | undefined = entry?.[DRAFT];
     if (!draft) return real.render(entry);
     if (draft.extension === 'mdx') {
-      // D11: MDX bodies aren't compiled at run time. Show the saved body.
+      // MDX bodies aren't compiled at run time. Show the saved body.
       currentOverlay()?.limits.add('mdx-body');
       const saved = await real.getEntry(entry.collection, entry.id);
       return saved
@@ -344,7 +343,7 @@ export function createContentApi(deps: ContentApiDeps) {
     };
   }
 
-  /** The empty public-image fields of one draft, from the data the parse reads (3.5d). */
+  /** The empty public-image fields of one draft, from the data the parse reads. */
   function publicImageErrorsOf(
     key: string,
     collection: string,
@@ -368,7 +367,7 @@ export function createContentApi(deps: ContentApiDeps) {
   }
 
   /** Parses every content document of the overlay with the site's schema and
-   *  returns what fails, one item per field. Renders nothing (D3). */
+   *  returns what fails, one item per field. Renders nothing. */
   async function validate(context: OverlayContext): Promise<ValidationError[]> {
     const errors: ValidationError[] = [];
     for (const [key, raw] of Object.entries(context.documents)) {
@@ -394,7 +393,7 @@ export function createContentApi(deps: ContentApiDeps) {
         let emptyImages: ValidationError[] = [];
         try {
           const built = await real.getEntry(split.collection, split.id);
-          // The walk reads the data the parse reads, and runs before it (3.5d).
+          // The walk reads the data the parse reads, and runs before it.
           emptyImages = publicImageErrorsOf(
             key,
             split.collection,
@@ -407,7 +406,7 @@ export function createContentApi(deps: ContentApiDeps) {
         } catch (error) {
           if (error instanceof DraftError)
             errors.push(
-              // The parse's "image not found" for an empty image() is the walk's message for the same field (3.5d).
+              // The parse's "image not found" for an empty image() is the walk's message for the same field.
               ...error.issues
                 .filter(
                   (issue) =>

@@ -1,4 +1,4 @@
-// Media-map images bypass the image optimizer (SYSTEM-DESIGN.md D12). Draft
+// Media-map images bypass the image optimizer. Draft
 // images come from the request's media map and are rendered as-is: their URL
 // never reaches Astro's `/_image` endpoint, so a URL chosen by whoever sends
 // the request can't make the preview node fetch an arbitrary address. The
@@ -18,7 +18,7 @@ interface ImageServiceLike {
 
 /** The site's image service, except that `getURL` returns the `src` of
  *  media-map metadata unchanged, and a render shows the placeholder for an
- *  empty `src` (3.4f). `placeholder` gives the bundle's, and is read only for
+ *  empty `src`. `placeholder` gives the bundle's, and is read only for
  *  an empty `src` in a render: any other request runs the site's service as
  *  it did before. */
 export function wrapService<T extends ImageServiceLike>(
@@ -63,7 +63,7 @@ function srcOf(options: unknown): unknown {
 }
 
 /** The options with the placeholder as `src`. The render's placeholders and its limit record the empty `src`; the limit is
- *  bare, since a placeholder names no document (3.4f). */
+ *  bare, since a placeholder names no document. */
 function withPlaceholder(
   context: OverlayContext,
   image: ImageMetadata,

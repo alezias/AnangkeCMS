@@ -1,5 +1,5 @@
 // The collections' schema entries of a bundle, as the build wrote them to schema.json (with the site's uiHints), read once per
-// bundle folder (3.5d). The save's public-image check reads them: the same kinds the editor's form reads.
+// bundle folder. The save's public-image check reads them: the same kinds the editor's form reads.
 import fs from 'node:fs';
 import path from 'node:path';
 

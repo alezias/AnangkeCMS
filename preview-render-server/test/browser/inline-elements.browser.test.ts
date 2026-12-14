@@ -1,4 +1,4 @@
-// Inline scripts and removed elements after repeated drafts (1.6 open check).
+// Inline scripts and removed elements after repeated drafts (open check).
 // The patch runs each inline script once and never removes a <style> or <link>
 // that the render no longer has (KEEP in patch.ts), so the body could pile up
 // copies. The sample site has no define:vars or JSON-LD: the only inline

@@ -1,9 +1,9 @@
-// Stubs for the CMS schema pass, flavor 2 (SYSTEM-DESIGN.md D3): this module
+// Stubs for the CMS schema pass, flavor 2: this module
 // stands in for `astro:content` and `astro/loaders` while the site's
-// content.config.ts is compiled into the preview bundle. The shim (task 1.4)
+// content.config.ts is compiled into the preview bundle. The shim
 // parses drafts with the resulting schemas. Astro-specific fields resolve
 // through hooks that the shim fills in for each render:
-// - `image()` turns the path into ImageMetadata (D5, D12);
+// - `image()` turns the path into ImageMetadata;
 // - `reference()` checks that the target exists in the bundle or the overlay.
 import { z } from 'astro/zod';
 

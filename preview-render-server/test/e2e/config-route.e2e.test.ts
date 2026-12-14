@@ -1,4 +1,4 @@
-// End-to-end (PHASE-2-DESIGN 5.7): GET /__preview/config answers the editor
+// End-to-end: GET /__preview/config answers the editor
 // origins of the running node and the identity of its bundle. global-setup starts it
 // with PREVIEW_EDITOR_ORIGINS set to two origins, so the answer is checked exactly.
 import fs from 'node:fs';

@@ -11,7 +11,7 @@ const built = {
   format: 'png' as const,
 };
 
-describe('wrapService (D12)', () => {
+describe('wrapService', () => {
   const service = {
     getURL: vi.fn(
       async (_options: unknown, _config: unknown) => '/_image?href=optimized',
@@ -98,7 +98,7 @@ describe('previewImageService plugin', () => {
   });
 });
 
-describe('the placeholder of an empty src in a render (3.4f)', () => {
+describe('the placeholder of an empty src in a render', () => {
   type Validate = (options: unknown, config: unknown) => unknown;
   const make = (placeholder: () => ImageMetadata | undefined = () => built) => {
     const service = {

@@ -1,4 +1,4 @@
-// Document discovery (SYSTEM-DESIGN.md section 3): the render answers with the
+// Document discovery: the render answers with the
 // documents the page read, so the editor knows which forms belong to it.
 import type { DocumentRecord } from '../manifest/types.ts';
 

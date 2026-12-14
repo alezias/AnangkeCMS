@@ -6,7 +6,7 @@ import type { DataStore } from './documents.ts';
 export const LANGUAGES_FILE = 'code-languages.json';
 const MARKDOWN_FILE = /\.(md|mdx|markdown)$/i;
 
-/** The code languages Markdown drafts may highlight (D2): those of the code
+/** The code languages Markdown drafts may highlight: those of the code
  *  fences in the site's Markdown and MDX files, plus `extra` from the site
  *  config. Reads the files named by the data store (the store keeps no body for
  *  entries it already rendered). Sorted, canonical. */

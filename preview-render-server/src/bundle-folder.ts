@@ -1,6 +1,6 @@
 // Finds folders of a built preview bundle at run time, so a bundle still works
-// after its folder is copied elsewhere (the portability check of SYSTEM-DESIGN
-// section 12). The server code runs from <bundle>/server/ (entry.mjs and the
+// after its folder is copied elsewhere (the portability check). The server code runs from
+// <bundle>/server/ (entry.mjs and the
 // chunks/ files), so the bundle folder is the nearest ancestor of the calling
 // module that holds server/entry.mjs.
 import fs from 'node:fs';

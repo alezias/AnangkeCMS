@@ -50,7 +50,7 @@ describe('matchRoutes', () => {
     ]);
   });
 
-  it('a rest parameter takes ids with slashes (D10)', () => {
+  it('a rest parameter takes ids with slashes', () => {
     const [found] = matchRoutes(routes, '/blog/generated/post-001', rules);
     expect(found!.route.pattern).toBe('/blog/[...single]');
     expect(found!.params).toEqual({ single: 'generated/post-001' });

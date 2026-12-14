@@ -1,4 +1,4 @@
-// Ends the preview node when its stdin closes (WORKPLAN 2.1i). cms-server keeps a pipe open to the node,
+// Ends the preview node when its stdin closes. cms-server keeps a pipe open to the node,
 // so when cms-server dies the pipe closes and the node exits with it. Windows never delivers SIGTERM to a
 // killed process, so this is the only way the node leaves with its parent.
 import type { Readable } from 'node:stream';

@@ -1,4 +1,4 @@
-// Markdown drafts (SYSTEM-DESIGN.md D2): `render(entry)` on a draft renders the
+// Markdown drafts: `render(entry)` on a draft renders the
 // draft body at run time with @astrojs/markdown-remark and the site's own
 // `markdown` config (remark and rehype plugins, Shiki theme), and returns what
 // Astro's `render()` returns: `Content`, `headings` and the frontmatter that

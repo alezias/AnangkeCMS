@@ -62,7 +62,7 @@ describe('priming', () => {
     expect(count(preview, 'preview:rendered')).toBe(1);
   });
 
-  // WORKPLAN 1.6 open question, ANSWERED: yes. `astro:page-load` fires on the
+  // Open question, answered: yes. `astro:page-load` fires on the
   // first load too, so the bridge sends a second `ready` with no draft in
   // between. An editor that answers every `ready` therefore renders twice on
   // load (limit: one extra render per load, output is unchanged).
@@ -78,7 +78,7 @@ describe('priming', () => {
     expect(count(preview, 'preview:rendered')).toBe(2);
   });
 
-  // D14 gap: a draft sent between the two `ready`s of a first load was dropped,
+  // A gap: a draft sent between the two `ready`s of a first load was dropped,
   // because the second `ready` bumped the newest-wins counter while its answer
   // was in flight. The second `ready` is fired here at a chosen moment (while
   // the render is held), so the race happens every run. The editor does not

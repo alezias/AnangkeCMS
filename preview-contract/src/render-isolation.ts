@@ -1,4 +1,4 @@
-// The render isolation setting of a site config (WORKPLAN 3.0d, PHASE-3-DESIGN 6.2): a mode, and for `fresh` the number of warm
+// The render isolation setting of a site config: a mode, and for `fresh` the number of warm
 // spares. The preview node reads it to start its render pool, and cms-server reads the same file to report it, so one function
 // resolves it for both.
 

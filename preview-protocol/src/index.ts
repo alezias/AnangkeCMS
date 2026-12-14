@@ -1,6 +1,6 @@
 // The postMessage protocol between an editor (parent window) and the bridge
-// (preview-render-server/src/client/bridge.ts, inside the previewed page), v2
-// (WORKPLAN tasks 1.6, 1.6a), and the shapes of the render route's answers.
+// (preview-render-server/src/client/bridge.ts, inside the previewed page), v2,
+// and the shapes of the render route's answers.
 // Any editor that speaks it can drive the preview. No dependencies.
 
 /** Bumped when a message changes shape. Carried by `preview:ready` and
@@ -8,14 +8,14 @@
  *  the bridge ship in the same bundle). */
 export const PROTOCOL_VERSION = 2;
 
-/** What a render could not show (SYSTEM-DESIGN.md D2, D3, D11). Add new
+/** What a render could not show. Add new
  *  values here so the render route and the editor agree on them. */
 export type Limit =
-  | 'mdx-body' // an MDX draft shows its saved body (D11)
-  | 'schema-refinement' // a schema refinement threw instead of returning false (D3)
-  | 'image-placeholder' // an empty or unresolved draft image shows the bundle's smallest image (3.4f); the render names no document
-  | 'markdown-plugins' // a Markdown plugin failed; the draft rendered without plugins (D2)
-  | `code-language:${string}`; // a fence in a language not highlighted until publish (D2)
+  | 'mdx-body' // an MDX draft shows its saved body
+  | 'schema-refinement' // a schema refinement threw instead of returning false
+  | 'image-placeholder' // an empty or unresolved draft image shows the bundle's smallest image; the render names no document
+  | 'markdown-plugins' // a Markdown plugin failed; the draft rendered without plugins
+  | `code-language:${string}`; // a fence in a language not highlighted until publish
 
 /** Whether a limit is an image placeholder. */
 export function isImagePlaceholderLimit(limit: string): boolean {
@@ -29,7 +29,7 @@ export interface RenderedHead {
 }
 
 /** An image placeholder of a render: the `src` it received (`""` for an empty image). Once per `src`, with no document: the
- *  render does not know which document an empty image belongs to (3.4f). */
+ *  render does not know which document an empty image belongs to. */
 export interface ImagePlaceholder {
   src: string;
 }
@@ -47,7 +47,7 @@ export interface RenderResponse {
   renderMs: number;
 }
 
-/** Why a field failed (D3). `invalid`: the schema rejected the value.
+/** Why a field failed. `invalid`: the schema rejected the value.
  *  `refinement-threw`: a refinement or transform threw instead of returning
  *  false, so the schema never judged the value (the site's code is at fault). */
 export type FieldErrorKind = 'invalid' | 'refinement-threw';
@@ -67,7 +67,7 @@ export interface ValidationResponse {
   errors: FieldError[];
 }
 
-/** Metadata of an image that is not in the site's bundle (D12). */
+/** Metadata of an image that is not in the site's bundle. */
 export interface MediaInfo {
   url: string;
   width: number;
@@ -82,7 +82,7 @@ export interface DraftMessage {
   /** Document key to its raw value; `null` means deleted in the draft. */
   documents: Record<string, unknown>;
   media: Record<string, MediaInfo>;
-  /** The editor's counter for this draft (3.5d). Optional and additive: the answer to the draft echoes it. */
+  /** The editor's counter for this draft. Optional and additive: the answer to the draft echoes it. */
   draftId?: number;
 }
 
@@ -94,9 +94,9 @@ export type PageMessage =
       path: string;
       documents: string[];
       limits: Limit[];
-      /** The render's image placeholders (3.5d). Optional: a bundle built before it existed sends none, and then no field is marked. */
+      /** The render's image placeholders. Optional: a bundle built before it existed sends none, and then no field is marked. */
       placeholders?: ImagePlaceholder[];
-      /** The id of the draft this render answers (3.5d). Absent from a bundle built before it existed. */
+      /** The id of the draft this render answers. Absent from a bundle built before it existed. */
       draftId?: number;
       renderMs: number;
     }
@@ -106,7 +106,7 @@ export type PageMessage =
       status: number;
       message: string;
       errors?: FieldError[];
-      /** The id of the draft this failure answers (3.5d). Absent from a bundle built before it existed. */
+      /** The id of the draft this failure answers. Absent from a bundle built before it existed. */
       draftId?: number;
     };
 

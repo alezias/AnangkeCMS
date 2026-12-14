@@ -5,7 +5,7 @@ import {
   setBundlePlaceholder,
 } from './bundle-placeholder.ts';
 
-describe('the bundle placeholder slot (3.4f)', () => {
+describe('the bundle placeholder slot', () => {
   it('is undefined until a content API sets it, then holds what it set, or nothing', () => {
     const image: ImageMetadata = {
       src: '/_astro/a.png',

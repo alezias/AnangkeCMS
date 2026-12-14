@@ -1,4 +1,4 @@
-// The empty-image check of a save (3.5d): an image() field and a field the site marks as a public image (`ui.widget:
+// The empty-image check of a save: an image() field and a field the site marks as a public image (`ui.widget:
 // 'public-image'`) must not be empty. The walk reads the editor's field tree (cms-contract), so the save and the form see the
 // same fields: a nullable image is its base kind (null passes), a union is followed only through its cmsDiscriminator, and any
 // other shape is json and is not checked. The parse also refuses an empty image() ("image not found"); content-api drops that
@@ -64,7 +64,7 @@ export function emptyPublicImages(
     where: string,
   ): void => {
     for (const child of children) {
-      // The field's own key, never a name read back from its dotted path: a key may hold dots or brackets (3.5d).
+      // The field's own key, never a name read back from its dotted path: a key may hold dots or brackets.
       const key = child.key;
       if (key !== undefined && Object.hasOwn(value, key))
         visit(child, value[key], [...path, key], where, key);

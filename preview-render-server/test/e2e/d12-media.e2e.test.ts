@@ -1,4 +1,4 @@
-// End-to-end decision tests for D12: image metadata travels in the request.
+// End-to-end decision tests: image metadata travels in the request.
 // A media-map entry is rendered as its own URL (the optimizer is bypassed), a
 // bundle image still goes through /_image, and validate agrees with render.
 import fs from 'node:fs';
@@ -57,7 +57,7 @@ const anaWithAvatar = (avatar: string) => ({
   avatar,
 });
 
-describe('D12: a media-map entry is rendered as its own URL', () => {
+describe('a media-map entry is rendered as its own URL', () => {
   it('renders the entry url unchanged and never sends it through /_image', async () => {
     const { status, json } = await render(
       '/blog/blog-1',
@@ -74,7 +74,7 @@ describe('D12: a media-map entry is rendered as its own URL', () => {
     expect(json.limits).toEqual([]);
   });
 
-  it('an absolute CMS staging URL works as the draft value and the map key (2.7a)', async () => {
+  it('an absolute CMS staging URL works as the draft value and the map key', async () => {
     const staged = `http://cms.localhost:4400/media/staging/${'a'.repeat(64)}.png`;
     const { status, json } = await render(
       '/blog/blog-1',
@@ -85,7 +85,7 @@ describe('D12: a media-map entry is rendered as its own URL', () => {
     expect(imageSources(json.html)).toContain(staged);
   });
 
-  it('a relative draft path resolves to the project path that the map is keyed by (D5)', async () => {
+  it('a relative draft path resolves to the project path that the map is keyed by', async () => {
     const avatar = '../../assets/authors/new-avatar.png';
     const { status, json } = await render(
       '/blog/blog-1',
@@ -96,7 +96,7 @@ describe('D12: a media-map entry is rendered as its own URL', () => {
     expect(imageSources(json.html)).toContain(METADATA_URL);
   });
 
-  it('near miss: a map entry for another project path does not supply the avatar, and the render shows a placeholder for it (3.4f)', async () => {
+  it('near miss: a map entry for another project path does not supply the avatar, and the render shows a placeholder for it', async () => {
     const avatar = '../../assets/authors/new-avatar.png';
     const { status, json } = await render(
       '/blog/blog-1',
@@ -163,8 +163,8 @@ describe('D12: a media-map entry is rendered as its own URL', () => {
   });
 });
 
-describe('D12: resolution order in flavor 2', () => {
-  it('an upload with no map entry shows a placeholder in a render, and a save still refuses it (3.4f)', async () => {
+describe('resolution order in flavor 2', () => {
+  it('an upload with no map entry shows a placeholder in a render, and a save still refuses it', async () => {
     const author = anaWithAvatar('uploads/new-avatar.png');
     const rendered = await render('/blog/blog-1', {
       'authors/ana-torres': author,

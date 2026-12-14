@@ -1,4 +1,4 @@
-// The preview gate (PHASE-2-DESIGN 5.7, steps 1 and 2; WORKPLAN 2.8c). For each
+// The preview gate. For each
 // request it decides: serve it (allow), exchange a preview token for the cookie
 // (redirect), or refuse it (deny). front-server.ts carries the decision out.
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -28,7 +28,7 @@ export interface GateDeps {
 }
 
 const COOKIE_NAME = '__Host-preview';
-// About 12 hours (PHASE-2-DESIGN 5.7).
+// About 12 hours.
 const COOKIE_MAX_AGE = 43200;
 const TOKEN_PARAM = 'preview_token';
 const BEARER = 'Bearer ';

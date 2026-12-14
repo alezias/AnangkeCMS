@@ -41,7 +41,7 @@ describe('loadCmsCollections (flavor 1)', () => {
       )
     : Promise.reject(new Error('no config'));
 
-  it('resolves the "@/" alias from tsconfig.json and shared helpers (D3 TBD)', async () => {
+  it('resolves the "@/" alias from tsconfig.json and shared helpers', async () => {
     const { posts } = await collections;
     const json = toJson(posts!.schema!);
     expect(json.properties.slug.pattern).toBe('^[a-z0-9-]+$');

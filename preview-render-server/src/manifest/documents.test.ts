@@ -59,7 +59,7 @@ const shapeSite = () =>
 const byKey = (key: string) => shapeSite().find((d) => d.key === key);
 
 describe('shapeDocuments: content entries', () => {
-  it('keys are collection/id, and the id keeps its slashes (D10)', () => {
+  it('keys are collection/id, and the id keeps its slashes', () => {
     expect(byKey('blog/generated/post-001')).toEqual({
       key: 'blog/generated/post-001',
       file: 'src/content/blog/generated/post-001.mdx',
@@ -68,7 +68,7 @@ describe('shapeDocuments: content entries', () => {
     });
   });
 
-  it('records the file that holds the document, with forward slashes (D5)', () => {
+  it('records the file that holds the document, with forward slashes', () => {
     expect(byKey('blog/hello')).toMatchObject({
       file: 'src/content/blog/hello.md',
       format: 'md',
@@ -91,7 +91,7 @@ describe('shapeDocuments: content entries', () => {
     expect(byKey('authors/ana')).not.toHaveProperty('entryKey');
   });
 
-  it('formats follow the extension; only TOML and unknown ones are not editable (D13)', () => {
+  it('formats follow the extension; only TOML and unknown ones are not editable', () => {
     const shaped = shapeDocuments({
       store: new Map([
         [
@@ -145,7 +145,7 @@ describe('shapeDocuments: content entries', () => {
     ['src/a.csv', 'other'],
     ['src/a', 'other'],
     ['src.d/a', 'other'],
-  ])('formats %s as %s (D13)', (filePath, format) => {
+  ])('formats %s as %s', (filePath, format) => {
     const shaped = shapeDocuments({
       store: new Map([['misc', new Map([['a', { id: 'a', filePath }]])]]),
       loaderKinds: {},
@@ -202,7 +202,7 @@ describe('shapeDocuments: content entries', () => {
     });
   });
 
-  it('D15: a collection without a loader contributes no documents', () => {
+  it('a collection without a loader contributes no documents', () => {
     // `notes` has no loader, so loaderKinds holds it as undefined (see
     // integration.ts) and Astro writes no store entries for it.
     const shaped = shapeDocuments({
@@ -224,7 +224,7 @@ describe('shapeDocuments: content entries', () => {
   });
 });
 
-describe('shapeDocuments: data modules and build-time flags (D1)', () => {
+describe('shapeDocuments: data modules and build-time flags', () => {
   it('adds every imported JSON as data:<path>', () => {
     expect(
       shapeSite()
@@ -327,7 +327,7 @@ describe('readDataStore', () => {
   });
 });
 
-describe('withRevisions (WORKPLAN 2.0c)', () => {
+describe('withRevisions', () => {
   // Site folders made per test, removed afterwards.
   const folders: string[] = [];
   const siteWith = (files: Record<string, string>) => {

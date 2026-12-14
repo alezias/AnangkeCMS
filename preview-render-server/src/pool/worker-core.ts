@@ -1,4 +1,4 @@
-// What a render worker, a child process, does (WORKPLAN 3.0d): loads the site's built server entry like start.ts does, serves
+// What a render worker, a child process, does: loads the site's built server entry like start.ts does, serves
 // its adapter handler on a loopback port that only this process knows the key of, and answers `render` and `warm` messages by
 // calling the site's own routes (POST /__preview/render and POST /__preview/warm) in-process. The site code runs here, so a
 // hang or a crash takes this process down and not the node. The entry at the bottom starts it only when this file is the forked

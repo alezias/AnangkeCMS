@@ -78,7 +78,7 @@ describe('shapeSchemas', () => {
   });
 });
 
-describe('shapeSchemas: dates and discriminated unions (2.14c)', () => {
+describe('shapeSchemas: dates and discriminated unions', () => {
   it('exports a z.date() as a string marked date, with no format', () => {
     const out = shapeSchemas({
       c: { loader: undefined, schema: z.object({ d: z.date() }) },
@@ -173,7 +173,7 @@ describe('shapeSchemas: dates and discriminated unions (2.14c)', () => {
   });
 });
 
-describe('shapeSchemas: optional, nullable and default in nested fields and array items (2.14c)', () => {
+describe('shapeSchemas: optional, nullable and default in nested fields and array items', () => {
   // Each case puts the field in a nested object and in the items of an array; both export the same object.
   const cases: Array<{ name: string; field: z.ZodType; exported: object }> = [
     {

@@ -99,7 +99,7 @@ describe('morph on landing/long', () => {
 
     const after = await readUntouched(page);
     expect(after.mark).toBe('untouched');
-    // Today's numbers (GAP, WORKPLAN 1.8 status): the block stays on screen to
+    // Today's numbers (GAP, status): the block stays on screen to
     // 0.28 px, while scrollY moves by the 60 px the edit takes off the content
     // above it (Chromium's scroll anchoring). The expectation of the other test
     // (scrollY unchanged) does not hold for an edit above the viewport.

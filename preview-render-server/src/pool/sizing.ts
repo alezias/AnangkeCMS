@@ -1,4 +1,4 @@
-// The memory cap of the render pool (WORKPLAN 3.0d, PHASE-3-DESIGN 6.2 as amended on 2026-12-06): at start the pool reads the
+// The memory cap of the render pool: at start the pool reads the
 // memory limit of its machine, and runs with fewer spares when the node, one live worker and the configured spares do not fit.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -155,7 +155,7 @@ export function readMemoryCap(
 }
 
 /**
- * The measured figures of 3.0d (Windows, commit charge per process, WORKPLAN section 6) with the 20% margin, from the heavier of
+ * The measured figures (Windows, commit charge per process) with the 20% margin, from the heavier of
  * the two sites (AstroWind): the node 58 MB, a live worker 288 MB, a warm spare 233 MB.
  */
 export const FOOTPRINT: Footprint = { baseMB: 70, liveMB: 346, spareMB: 280 };

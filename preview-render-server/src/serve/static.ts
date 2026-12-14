@@ -3,8 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 
 // Static files of the built client folder. Astro's own static handler exists only
-// in standalone mode, so in middleware mode the front server serves them first
-// (PHASE-2-DESIGN 5.7, step 4).
+// in standalone mode, so in middleware mode the front server serves them first.
 const TYPES = new Map<string, string>([
   ['.html', 'text/html; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],

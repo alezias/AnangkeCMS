@@ -37,7 +37,7 @@ describe('rewriteContentImports', () => {
   });
 });
 
-describe('isRewritten (D8)', () => {
+describe('isRewritten', () => {
   it.each([
     'pages/index.astro',
     'layouts/Post.tsx',

@@ -194,13 +194,13 @@ export default function previewRenderServer(
           );
           schemaManifest = shapeSchemas(collections, site.readOnlyCollections);
         }
-        // The UI hints (WORKPLAN 2.14c) go onto the field nodes they name. A hint that names no field is a warning with its key (3.5d).
+        // The UI hints go onto the field nodes they name. A hint that names no field is a warning with its key.
         schemaManifest = applyUiHints(
           schemaManifest ?? {},
           site.uiHints ?? {},
           (message) => logger.warn(message),
         );
-        // The body hints (3.10g) go onto the collection entries they name; a name that is no collection is a warning.
+        // The body hints go onto the collection entries they name; a name that is no collection is a warning.
         schemaManifest = applyBodyHints(
           schemaManifest,
           site.body ?? {},
@@ -241,7 +241,7 @@ export default function previewRenderServer(
             `bundle.json, images.json or schema.json not written: ${errorMessage(error)}`,
           );
         }
-        // A read-only name that is no collection of the build marks nothing (WORKPLAN 2.0j).
+        // A read-only name that is no collection of the build marks nothing.
         for (const name of site.readOnlyCollections ?? [])
           if (!Object.hasOwn(schemaManifest ?? {}, name))
             logger.warn(
@@ -268,13 +268,13 @@ export default function previewRenderServer(
             site.root,
           );
           writeManifest(site, 'documents.json', documents);
-          // Every configured key, so the build check (2.10k) knows the fields of a document the bundle does not hold yet.
+          // Every configured key, so the build check knows the fields of a document the bundle does not hold yet.
           writeManifest(site, 'build-time.json', site.buildTimeFields ?? {});
           writeManifest(site, LANGUAGES_FILE, {
             languages: collectLanguages(site.root, store, site.extraLanguages),
           });
         } catch (error) {
-          // Without documents.json the bundle is invalid (F3), so the build fails here and names the cause.
+          // Without documents.json the bundle is invalid, so the build fails here and names the cause.
           throw new Error(`documents.json not written: ${errorMessage(error)}`);
         }
       },
@@ -469,7 +469,7 @@ export function findImages(dir: string): string[] {
 }
 
 /** The images under the site's src/, sorted by path, each with the hash of its
- *  bytes (images.json, D12). The bytes are hashed as they are, never decoded. */
+ *  bytes (images.json). The bytes are hashed as they are, never decoded. */
 function imageManifest(root: string): ImageRecord[] {
   const src = path.join(root, 'src');
   if (!fs.existsSync(src)) return [];

@@ -61,7 +61,7 @@ export async function startPreviewServer(
   }
 
   const port = await freePort();
-  // --expose-gc lets /__dev/memory force a GC before it reports (step 7c).
+  // --expose-gc lets /__dev/memory force a GC before it reports.
   const server = spawn(
     process.execPath,
     ['--expose-gc', 'src/start.ts', siteConfig],

@@ -1,5 +1,5 @@
-// Runs the worker lifecycle steps (load, warm, exit) one at a time (WORKPLAN 3.0d, spike decision 2): the 3.0a spike saw a
-// native crash when two workers loaded or warmed while another exited. An urgent step (the exit of a used worker, the load a
+// Runs the worker lifecycle steps (load, warm, exit) one at a time. Two workers that loaded or
+// warmed while another exited caused a native crash. An urgent step (the exit of a used worker, the load a
 // render waits for) goes before the normal steps (a spare's load and warm) that are still queued; a step in progress is
 // never interrupted.
 

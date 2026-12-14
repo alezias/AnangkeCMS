@@ -91,7 +91,7 @@ describe('shapeRoutes', () => {
     });
   });
 
-  it('finds rest parameters (D10)', () => {
+  it('finds rest parameters', () => {
     expect(byPattern('/blog/[...single]').restParams).toEqual(['single']);
     expect(byPattern('/tags/[tag]/[...page]')).toMatchObject({
       params: ['tag', 'page'],
@@ -283,7 +283,7 @@ describe('default source reader', () => {
   });
 });
 
-describe('shapeRoutes: survivors of the 2.13i run', () => {
+describe('shapeRoutes: survivors of the run', () => {
   const page = (pattern: string, params: string[]) => ({
     pattern,
     entrypoint: 'src/pages/x.astro',

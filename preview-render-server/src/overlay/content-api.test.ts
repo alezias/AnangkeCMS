@@ -230,7 +230,7 @@ describe('getCollection with an overlay', () => {
     expect(value.map((e) => e.id)).toEqual(['generated/post-001']);
   });
 
-  it('keeps ids with slashes (D10)', async () => {
+  it('keeps ids with slashes', async () => {
     const { value } = await run(
       { 'blog/generated/post-001': { data: { title: 'Edited' }, body: 'b' } },
       () => api.getCollection('blog'),
@@ -332,7 +332,7 @@ describe('the read log', () => {
   });
 });
 
-describe('drafts are parsed with the site schema (D3)', () => {
+describe('drafts are parsed with the site schema', () => {
   it('fills defaults and coerces dates', async () => {
     const { value } = await run(
       { 'blog/new': { data: { title: 'T', date: '2025-04-04' }, body: '# b' } },
@@ -342,7 +342,7 @@ describe('drafts are parsed with the site schema (D3)', () => {
     expect(value.data.date).toEqual(new Date('2025-04-04'));
   });
 
-  it('YAML dates (D13): a plain z.date() gets its ISO string revived', async () => {
+  it('YAML dates: a plain z.date() gets its ISO string revived', async () => {
     const { value } = await run(
       { 'blog/new': { data: { title: 'T', since: '2025-04-04' }, body: '' } },
       () => api.getEntry('blog', 'new'),
@@ -359,7 +359,7 @@ describe('drafts are parsed with the site schema (D3)', () => {
     ).rejects.toBeInstanceOf(DraftError);
   });
 
-  it('Markdown and MDX documents are { data, body } and expose entry.body (D2)', async () => {
+  it('Markdown and MDX documents are { data, body } and expose entry.body', async () => {
     const { value } = await run(
       { 'blog/hello': { data: { title: 'H' }, body: 'Draft body' } },
       () => api.getEntry('blog', 'hello'),
@@ -409,7 +409,7 @@ describe('drafts are parsed with the site schema (D3)', () => {
   });
 });
 
-describe('images in drafts (D5, D12)', () => {
+describe('images in drafts', () => {
   it('resolves a path against the folder of the file that holds the document', async () => {
     const { value } = await run(
       { 'authors/ana': { name: 'A', avatar: '../../assets/authors/ana.png' } },
@@ -467,7 +467,7 @@ describe('images in drafts (D5, D12)', () => {
     expect(value.data.avatar.src).toBe('/staging/new.png');
   });
 
-  it('finds a staged image by its absolute URL key, exactly (2.7a)', async () => {
+  it('finds a staged image by its absolute URL key, exactly', async () => {
     const url = `http://cms.localhost:4400/media/staging/${'a'.repeat(64)}.png`;
     const media = {
       [url]: { url, width: 10, height: 12, format: 'png' },
@@ -497,7 +497,7 @@ describe('images in drafts (D5, D12)', () => {
   });
 });
 
-describe('image placeholders in a render (3.4f)', () => {
+describe('image placeholders in a render', () => {
   /** Parses one author draft whose avatar is `avatar`, in a render (`imagePlaceholders`) or a save's check. */
   const parseAvatar = (
     avatar: string,
@@ -559,7 +559,7 @@ describe('image placeholders in a render (3.4f)', () => {
     expect(context.limits.size).toBe(0);
   });
 
-  it('two empty images in two documents and an unresolved path list each src once, with no document (3.4f)', async () => {
+  it('two empty images in two documents and an unresolved path list each src once, with no document', async () => {
     const context = createOverlayContext({
       documents: {
         'authors/ana': { name: 'A', avatar: '' },
@@ -598,7 +598,7 @@ describe('image placeholders in a render (3.4f)', () => {
   });
 });
 
-describe('references in drafts (D3)', () => {
+describe('references in drafts', () => {
   const post = (author: unknown) => ({
     data: { title: 'T', author },
     body: '',
@@ -650,7 +650,7 @@ describe('render()', () => {
     );
   });
 
-  it('an MDX draft renders the saved body and adds mdx-body to limits (D11)', async () => {
+  it('an MDX draft renders the saved body and adds mdx-body to limits', async () => {
     const { value, context } = await run(
       { 'blog/generated/post-001': { data: { title: 'E' }, body: 'new body' } },
       async () => api.render(await api.getEntry('blog', 'generated/post-001')),
@@ -1254,7 +1254,7 @@ describe('validate details', () => {
   });
 });
 
-describe('validate: empty images in a save (3.5d)', () => {
+describe('validate: empty images in a save', () => {
   // The schema.json entries the walk reads: a cms image, public-image strings, a discriminated and an ordinary union.
   const entries: Record<string, unknown> = {
     authors: {

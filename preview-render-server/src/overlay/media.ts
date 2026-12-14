@@ -1,7 +1,7 @@
 import type { ImageMetadata } from 'astro';
 import type { MediaEntry } from './context.ts';
 
-/** Marks ImageMetadata built from a media-map entry (D12). The preview's image
+/** Marks ImageMetadata built from a media-map entry. The preview's image
  *  service passes tagged images through unchanged, so their `src` (a URL chosen
  *  by whoever sent the request) never reaches Astro's `/_image` optimizer. */
 export const MEDIA_TAG = Symbol.for('preview-render-server.media-map');

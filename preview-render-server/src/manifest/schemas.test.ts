@@ -16,7 +16,7 @@ const folderWith = (content: string): string => {
   return dir;
 };
 
-describe('schemaEntryOf (3.5d)', () => {
+describe('schemaEntryOf', () => {
   it('answers the entry of a collection as schema.json holds it', () => {
     const dir = folderWith(
       JSON.stringify({ blog: { schema: { type: 'object' } } }),

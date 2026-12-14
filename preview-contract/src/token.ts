@@ -1,4 +1,4 @@
-// Preview tokens (PHASE-2-DESIGN 5.7, WORKPLAN 2.8c). A token is
+// Preview tokens. A token is
 // base64url(payload).base64url(HMAC-SHA256(payload part)). The payload is the JSON
 // `{ site, exp }`, and `exp` is a Unix time in seconds. Nothing is stored: a token
 // can be checked again until it expires. The secret is the UTF-8 bytes of the string.

@@ -1,4 +1,4 @@
-// Bundle identity (WORKPLAN 2.0b): what build time knows about one build and
+// Bundle identity: what build time knows about one build and
 // writes into bundle.json. Build-time only: it reads git and the astro package,
 // which the running node never needs.
 import { execFileSync } from 'node:child_process';

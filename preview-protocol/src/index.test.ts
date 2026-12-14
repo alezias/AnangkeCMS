@@ -7,7 +7,7 @@ import {
   protocolMismatch,
 } from './index.ts';
 
-describe('the image placeholder limit (3.4f)', () => {
+describe('the image placeholder limit', () => {
   it.each([
     ['image-placeholder', true],
     ['image-placeholder: landing/product', false],
@@ -75,7 +75,7 @@ describe('isPageMessage', () => {
     expect(isPageMessage(message)).toBe(true);
   });
 
-  it('accepts an answer that echoes its draft id, and one that does not (3.5d)', () => {
+  it('accepts an answer that echoes its draft id, and one that does not', () => {
     expect(
       isPageMessage({
         type: 'preview:rendered',
@@ -127,11 +127,11 @@ describe('isPageMessage', () => {
         draftId: null,
       },
     ],
-  ])('rejects %s (3.5d)', (_, message) => {
+  ])('rejects %s', (_, message) => {
     expect(isPageMessage(message)).toBe(false);
   });
 
-  it('accepts a render from a bundle that sends no placeholders, as an editor of this version reads it (3.5d)', () => {
+  it('accepts a render from a bundle that sends no placeholders, as an editor of this version reads it', () => {
     expect(
       isPageMessage({
         type: 'preview:rendered',
@@ -143,7 +143,7 @@ describe('isPageMessage', () => {
     ).toBe(true);
   });
 
-  it('accepts a render with placeholders, and ignores a key it does not know: an older editor does not reject it (3.5d)', () => {
+  it('accepts a render with placeholders, and ignores a key it does not know: an older editor does not reject it', () => {
     expect(
       isPageMessage({
         type: 'preview:rendered',

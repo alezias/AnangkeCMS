@@ -1,4 +1,4 @@
-// The real workers of the pool: one child process per handle (WORKPLAN 3.0d, PHASE-3-DESIGN 6.2 as amended on 2026-12-06).
+// The real workers of the pool: one child process per handle.
 // The process starts in `load`, not when the handle is made, so the pool's lifecycle queue decides when one starts. Messages
 // are described in protocol.ts. The children die with the node: the node kills them when it ends or gets a signal, and each
 // child ends when its IPC channel closes (a node that is killed hard runs no handler).

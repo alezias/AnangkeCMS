@@ -1,4 +1,4 @@
-// bundle.json (WORKPLAN 2.0b): the identity of one build, written into the
+// bundle.json: the identity of one build, written into the
 // manifest folder next to the other manifests. Parsed at the trust boundary.
 import { z } from 'zod';
 
@@ -9,7 +9,7 @@ export const bundleIdPattern = /^[A-Za-z0-9][\w.-]*$/;
 
 /** The whole of bundle.json. `siteCommit` is null outside a git checkout.
  *  `site` is the Astro config's `site`, written only when the site sets one
- *  (WORKPLAN 2.14a-1); the render node gives it to Astro.site. */
+ *  the render node gives it to Astro.site. */
 export const bundleJsonSchema = z.strictObject({
   bundleId: z.string().regex(bundleIdPattern),
   siteCommit: z

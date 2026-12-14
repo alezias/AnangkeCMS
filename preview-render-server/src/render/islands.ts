@@ -1,4 +1,4 @@
-// Hydrated components (D6): the container writes `component-url` and
+// Hydrated components: the container writes `component-url` and
 // `renderer-url` as source specifiers (`@/components/PricingPlans`,
 // `@astrojs/react/client.js`). A page needs the built chunks, as the
 // prerendered page has them, and Astro's server manifest maps one to the

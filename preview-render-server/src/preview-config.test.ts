@@ -111,7 +111,7 @@ describe('bundleIdentity', () => {
     });
   });
 
-  it('answers nulls when there is no bundle.json (a build from before 2.9b)', () => {
+  it('answers nulls when there is no bundle.json (an older build)', () => {
     expect(bundleIdentity(manifestDir)).toEqual(NO_BUNDLE);
   });
 
