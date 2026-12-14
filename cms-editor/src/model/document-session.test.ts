@@ -487,6 +487,14 @@ describe('createDocumentSession.pageMoved (3.10h)', () => {
     expect(session.offPage.value).toBe(false);
   });
 
+  it('only records the read set when the page is the same: nothing closes', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a');
+    session.pageMoved(['blog/other'], false);
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(session.offPage.value).toBe(true);
+  });
+
   it('keeps a document that the new page reads', async () => {
     const { session } = sessionWith(fakeFetch());
     await session.open('blog/a');

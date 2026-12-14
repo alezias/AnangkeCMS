@@ -35,7 +35,7 @@ if (root) {
     win: window,
     schedule: scheduleTimeout,
     drafts,
-    pageChanged: (documents) => session.pageMoved(documents),
+    pageRendered: (documents, changed) => session.pageMoved(documents, changed),
   });
   const persistDraft = (key: string) => {
     const entry = drafts.entry(key)?.peek();

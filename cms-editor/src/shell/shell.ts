@@ -95,8 +95,12 @@ export interface ShellDeps {
   readonly schedule: (run: () => void, ms: number) => () => void;
   /** The drafts that go to the preview on top of the overlay. Undefined: none. */
   readonly drafts?: Pick<DraftStore, 'entries'>;
-  /** Called after a successful render of a page other than the last one rendered, with the documents it read (3.10h). */
-  readonly pageChanged?: (documents: readonly string[]) => void;
+  /** Called after each newest successful render, with the documents it read, and whether its page is not the last one rendered
+   *  (3.10h). A failed render, and an answer to an older draft, do not call it. */
+  readonly pageRendered?: (
+    documents: readonly string[],
+    changed: boolean,
+  ) => void;
 }
 
 /** The drafts of a shell without any: no entry, so the overlay goes unchanged. */
@@ -256,8 +260,10 @@ export function createShell(deps: ShellDeps): Shell {
         }
         readsOfPage = event.documents;
         renderErrors = [];
-        if (renderedPath !== undefined && renderedPath !== event.path)
-          deps.pageChanged?.(event.documents);
+        deps.pageRendered?.(
+          event.documents,
+          renderedPath !== undefined && renderedPath !== event.path,
+        );
         renderedPath = event.path;
         imageState.value = event.limits.some(isImagePlaceholderLimit)
           ? {

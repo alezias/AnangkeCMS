@@ -57,8 +57,9 @@ export interface DocumentSession {
   close(): void;
   /** The frame showed another page, whose render read these documents. The open document stays when it is one of them. When
    *  it is not, it closes if it has no draft, and stays marked `offPage` if it has one (3.10h). A document opened from the
-   *  content tree (3.11d) must stay open: that opener will have to skip this call for the documents it pins. */
-  pageMoved(documents: readonly string[]): void;
+   *  content tree (3.11d) must stay open: that opener will have to skip this call for the documents it pins. The read set is
+   *  taken from every successful render; only a render of another page (`moved`, the default) closes or drops anything. */
+  pageMoved(documents: readonly string[], moved?: boolean): void;
   /** Writes a value at a path of the open document's draft (a path of the stored value), then calls `changed`. With
    *  `generation`, the write is made only while that open is still the open document: a write started for an earlier open
    *  is dropped. Returns whether the write was made. */
@@ -149,8 +150,9 @@ export function createDocumentSession(
       pendingKey = undefined;
       current.value = undefined;
     },
-    pageMoved(documents) {
+    pageMoved(documents, moved = true) {
       pageDocuments.value = documents;
+      if (!moved) return;
       // An open still waiting for its answer is dropped when the new page does not read it, unless it has a draft.
       if (
         pendingKey !== undefined &&
