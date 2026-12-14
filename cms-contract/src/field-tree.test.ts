@@ -743,17 +743,24 @@ describe('fieldTree: the body of a Markdown or MDX document', () => {
     },
   );
 
-  it('notes a body that is read at build time as rebuilt, not as previewed', () => {
-    const tree = fieldTree({
+  it('gives a whole file read at build time the document note, and the MDX body its own note', () => {
+    const mdx = fieldTree({
       document: { format: 'mdx', buildTimeFields: ['*'] },
       entry: undefined,
     });
-    expect(tree.body?.note).toBe('applies-after-rebuild');
+    expect(mdx.note).toBe('applies-after-rebuild');
+    expect(mdx.body?.note).toBe('body-preview-after-save');
+    const md = fieldTree({
+      document: { format: 'md', buildTimeFields: ['*'] },
+      entry: undefined,
+    });
+    expect(md.note).toBe('applies-after-rebuild');
+    expect(md.body?.note).toBeUndefined();
   });
 });
 
 describe('fieldTree: build-time fields (D1)', () => {
-  it('notes every field of a document listed as the whole file ("*")', () => {
+  it('gives a document listed as the whole file ("*") one note above the form, and none to its fields', () => {
     const schema = {
       type: 'object',
       properties: {
@@ -765,14 +772,24 @@ describe('fieldTree: build-time fields (D1)', () => {
       document: { format: 'json', buildTimeFields: ['*'] },
       entry: { schema },
     });
+    expect(tree.note).toBe('applies-after-rebuild');
     expect(allNodes(tree.fields).map((node) => node.note)).toStrictEqual([
-      'applies-after-rebuild',
-      'applies-after-rebuild',
-      'applies-after-rebuild',
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    // A data document read as a whole shows its one note above the form too, not inside its one json field.
+    const whole = fieldTree({
+      document: { format: 'json', buildTimeFields: ['*'] },
+      entry: undefined,
+    });
+    expect(whole.note).toBe('applies-after-rebuild');
+    expect(whole.fields).toStrictEqual([
+      { kind: 'json', path: '', label: 'Document', hidden: false },
     ]);
   });
 
-  it('notes a listed field, the group above it and the fields under it, and no other', () => {
+  it('notes a listed field, the top-level group that holds it and no other', () => {
     const schema = {
       type: 'object',
       properties: {
@@ -791,6 +808,7 @@ describe('fieldTree: build-time fields (D1)', () => {
       document: { format: 'json', buildTimeFields: ['site.base_url'] },
       entry: { schema },
     });
+    expect(tree.note).toBeUndefined();
     expect(
       allNodes(tree.fields).map((node) => [node.path, node.note]),
     ).toStrictEqual([
@@ -802,7 +820,59 @@ describe('fieldTree: build-time fields (D1)', () => {
     ]);
   });
 
-  it('notes the items of a listed list', () => {
+  it('notes no group between a listed field and the top-level field that holds it', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        site: {
+          type: 'object',
+          properties: {
+            meta: {
+              type: 'object',
+              properties: { builder: { type: 'string' } },
+            },
+          },
+        },
+      },
+    };
+    const tree = fieldTree({
+      document: { format: 'json', buildTimeFields: ['site.meta.builder'] },
+      entry: { schema },
+    });
+    expect(
+      allNodes(tree.fields).map((node) => [node.path, node.note]),
+    ).toStrictEqual([
+      ['site', 'applies-after-rebuild'],
+      ['site.meta', undefined],
+      ['site.meta.builder', 'applies-after-rebuild'],
+    ]);
+  });
+
+  it('notes a top-level group listed as a whole, and none of the fields under it', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        settings: {
+          type: 'object',
+          properties: { name: { type: 'string' } },
+        },
+        title: { type: 'string' },
+      },
+    };
+    const tree = fieldTree({
+      document: { format: 'json', buildTimeFields: ['settings'] },
+      entry: { schema },
+    });
+    expect(
+      allNodes(tree.fields).map((node) => [node.path, node.note]),
+    ).toStrictEqual([
+      ['settings', 'applies-after-rebuild'],
+      ['settings.name', undefined],
+      ['title', undefined],
+    ]);
+  });
+
+  it('notes a listed list once, and none of its items', () => {
     const schema = {
       type: 'object',
       properties: {
@@ -821,9 +891,36 @@ describe('fieldTree: build-time fields (D1)', () => {
       allNodes(tree.fields).map((node) => [node.path, node.note]),
     ).toStrictEqual([
       ['blocks', 'applies-after-rebuild'],
-      ['blocks[]', 'applies-after-rebuild'],
-      ['blocks[].title', 'applies-after-rebuild'],
+      ['blocks[]', undefined],
+      ['blocks[].title', undefined],
       ['other', undefined],
+    ]);
+  });
+
+  it('notes the top-level list and the listed field of its items', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        blocks: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { title: { type: 'string' }, text: { type: 'string' } },
+          },
+        },
+      },
+    };
+    const tree = fieldTree({
+      document: { format: 'json', buildTimeFields: ['blocks[].title'] },
+      entry: { schema },
+    });
+    expect(
+      allNodes(tree.fields).map((node) => [node.path, node.note]),
+    ).toStrictEqual([
+      ['blocks', 'applies-after-rebuild'],
+      ['blocks[]', undefined],
+      ['blocks[].title', 'applies-after-rebuild'],
+      ['blocks[].text', undefined],
     ]);
   });
 
@@ -833,6 +930,7 @@ describe('fieldTree: build-time fields (D1)', () => {
       entry: undefined,
     });
     const none = fieldTree({ document: { format: 'json' }, entry: undefined });
+    expect(listed.note).toBeUndefined();
     expect(listed.fields).toStrictEqual([
       {
         kind: 'json',
@@ -842,6 +940,7 @@ describe('fieldTree: build-time fields (D1)', () => {
         note: 'applies-after-rebuild',
       },
     ]);
+    expect(none.note).toBeUndefined();
     expect(none.fields).toStrictEqual([
       { kind: 'json', path: '', label: 'Document', hidden: false },
     ]);

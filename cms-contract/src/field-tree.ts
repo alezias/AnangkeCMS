@@ -86,6 +86,8 @@ export interface FieldTree {
   readonly fields: readonly FieldNode[];
   /** The body of a Markdown or MDX document: one more `markdown` node, outside its data. */
   readonly body?: FieldNode;
+  /** The note of a file read at build time as a whole (`*`): the form shows it once, above its fields (3.10d). */
+  readonly note?: FieldNote;
   /** Set when the whole document is read-only: every widget is disabled and the reason is shown. */
   readonly readOnly?: ReadOnlyReason;
 }
@@ -143,10 +145,12 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
         );
   const body = bodyOf(record.format, ctx);
   const readOnly = readOnlyOf(record.editable, entry);
+  const note = documentNote(ctx.buildTime);
   return {
     fields:
       root?.kind === 'group' ? root.fields : [jsonNode('', 'Document', ctx)],
     ...(body === undefined ? {} : { body }),
+    ...(note === undefined ? {} : { note }),
     ...(readOnly === undefined ? {} : { readOnly }),
   };
 }
@@ -746,17 +750,32 @@ function jsonNode(path: string, label: string, ctx: Context): FieldNode {
   };
 }
 
-/** The note of a field read at build time, if it is one. */
-function noteOf(path: string, ctx: Context): FieldNote | undefined {
-  return isBuildTime(path, ctx.buildTime) ? 'applies-after-rebuild' : undefined;
+/** The note of the whole document: a file read at build time as a whole (`*`) shows one note above the form (3.10d). */
+function documentNote(buildTime: readonly string[]): FieldNote | undefined {
+  return buildTime.includes(WHOLE_FILE) ? 'applies-after-rebuild' : undefined;
 }
 
-/** Whether a field is read at build time: the whole file is listed, or the field is listed, lies under a listed field,
- *  or holds one. The whole document's node (path '') is one when any field is listed. */
-function isBuildTime(path: string, listed: readonly string[]): boolean {
-  if (listed.includes(WHOLE_FILE)) return true;
+/** The note of a field read at build time, if it is one. */
+function noteOf(path: string, ctx: Context): FieldNote | undefined {
+  return showsBuildNote(path, ctx.buildTime)
+    ? 'applies-after-rebuild'
+    : undefined;
+}
+
+/** Whether a node shows the build-time note: the node is listed, or it is a top-level field that holds a listed one, the
+ *  outermost node that carries the note. A field under a listed one shows nothing, as the note above it covers it. A whole
+ *  file listed is the document's note, not a node's (3.10d). */
+function showsBuildNote(path: string, listed: readonly string[]): boolean {
+  if (listed.includes(WHOLE_FILE)) return false;
+  if (listed.includes(path)) return true;
+  // The whole document's node (path '') holds every listed field: a document with no schema shows one json field.
   if (path === '') return listed.length > 0;
-  return listed.some((field) => within(field, path) || within(path, field));
+  return isTopLevel(path) && listed.some((field) => within(field, path));
+}
+
+/** Whether a path names a top-level field: one step, so no field of a group and no item of a list. */
+function isTopLevel(path: string): boolean {
+  return !path.includes('.') && !path.includes('[');
 }
 
 /** Whether `child` is `parent` or lies under it: `a.b` under `a`, and `a[].b` under `a[]` or `a`. */

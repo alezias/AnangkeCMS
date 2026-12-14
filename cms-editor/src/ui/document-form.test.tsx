@@ -396,6 +396,15 @@ function fakeFetch(): FetchLike {
         buildTimeFields: ['title'],
         value: { title: 'B' },
       },
+      'blog/whole': {
+        key: 'blog/whole',
+        format: 'json',
+        editable: true,
+        revision: 'r14',
+        buildTime: false,
+        buildTimeFields: ['*'],
+        value: { title: 'W', description: 'a' },
+      },
       'blog/unwritable': {
         key: 'blog/unwritable',
         format: 'json',
@@ -1248,6 +1257,16 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
     ).toBeNull();
   });
 
+  it('shows the note of a file read as a whole once, above the form, and none on its fields', async () => {
+    const { root } = await formOf('blog/whole');
+    expect(
+      [...root.querySelectorAll('p[role="note"]')].map(
+        (note) => note.textContent,
+      ),
+    ).toStrictEqual([en.appliesAfterRebuild]);
+    expect(root.querySelector('.field .note')).toBeNull();
+  });
+
   it('marks the json text invalid while it does not parse, and shows what was typed', async () => {
     const { root, session } = await formOf('blog/a');
     const tags = controlOf(root, 'Tags') as HTMLTextAreaElement;
@@ -2082,12 +2101,15 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
     expect((controlOf(root, 'Name') as HTMLInputElement).value).toBe('Bob');
   });
 
-  it('shows the note of a block inside its block, when its list is read at build time', async () => {
+  it('shows the note of a list read at build time once, on the list, and not inside its blocks', async () => {
     const { root } = await formOf('shapes/built');
+    expect(listOf(root, 'Variants').querySelector('p.note')?.textContent).toBe(
+      en.appliesAfterRebuild,
+    );
     const block = blockOf(root, 'text');
     expect(
-      [...block.children].find((child) => child.matches('p.note'))?.textContent,
-    ).toBe(en.appliesAfterRebuild);
+      [...block.children].find((child) => child.matches('p.note')),
+    ).toBeUndefined();
   });
 
   it('shows a union field with no value as an empty json field, with no note', async () => {
