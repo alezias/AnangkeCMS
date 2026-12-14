@@ -214,12 +214,12 @@ button {
   cursor: pointer;
 }
 
-button:hover:not(:disabled, [aria-disabled='true']) {
+button:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: CanvasText;
 }
 
 button:disabled,
-button[aria-disabled='true'] {
+button[aria-disabled="true"] {
   opacity: 0.5;
   cursor: not-allowed;
 }
