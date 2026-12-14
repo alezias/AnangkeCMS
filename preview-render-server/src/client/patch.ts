@@ -107,10 +107,12 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
 
     patch(html) {
       // Cleared first, so a patch that throws leaves no baseline: the next render is compared with the live page.
-      const previous = lastOutside;
-      lastOutside = undefined;
       staleCarousels.clear();
       const next = new win.DOMParser().parseFromString(html, 'text/html');
+      const outside = bodyOutsideRegions(next.body);
+      const outsideChanged =
+        outside !== (lastOutside ?? bodyOutsideRegions(doc.body));
+      lastOutside = undefined;
       const changed: string[] = [];
 
       // Scripts: the render holds the island bootstrap scripts, once per page
@@ -170,8 +172,7 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
       if (patchHead(doc, next)) changed.push('head');
 
       // Anything outside the regions: morph the whole body.
-      const outside = bodyOutsideRegions(next.body);
-      if (outside !== (previous ?? bodyOutsideRegions(doc.body))) {
+      if (outsideChanged) {
         void morph(doc.body, next.body.innerHTML);
         finishAnimations(doc.body);
         changed.push('body');
@@ -243,10 +244,10 @@ function syncIslandAttributes(live: Element, next: Element): void {
 }
 
 /** The `astro-swiper` component names its carousel with a new class on every render, `astro-swiper-` and nine
- *  characters of `[0-9a-z]`, in its `class` and `data-uniqueclass` attributes. Two renders of the same page would
- *  never be equal with it, so a carousel element loses that name (and the attribute that repeats it). Text, links and
- *  every other element are not touched, and a class a site chose itself (`uniqueClass`) is not in that form and
- *  still counts as a change. */
+ *  characters of `[0-9a-z]`: on the carousel element, with a copy in `data-uniqueclass`, and on the wrapper `div` of
+ *  its variant without a custom element. Two renders of the same page would never be equal with it, so an element
+ *  with such a class loses the name (and the attribute that repeats it). Text, links and the other attributes are not
+ *  touched, and a class a site chose itself (`uniqueClass`) is not in that form and still counts as a change. */
 function cutGeneratedClass(carousel: Element): void {
   carousel.removeAttribute('data-uniqueclass');
   carousel.className = carousel.className.replace(
@@ -265,7 +266,8 @@ function bodyOutsideRegions(body: HTMLElement): string {
     copy.querySelectorAll('script, style, link'),
   ))
     element.remove();
-  copy.querySelectorAll('ASTRO-SWIPER').forEach(cutGeneratedClass);
+  for (const element of copy.querySelectorAll('[class*=astro-swiper-]'))
+    cutGeneratedClass(element);
   return copy.innerHTML;
 }
 

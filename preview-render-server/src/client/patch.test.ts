@@ -168,11 +168,11 @@ describe('outside the regions', () => {
     const render = (id: string, text: string) =>
       page(
         '<title>t</title>',
-        `<astro-swiper class="swiper astro-swiper-${id}" data-uniqueclass="astro-swiper-${id}">slides</astro-swiper>${region('a', `<p>${text}</p>`)}`,
+        `<div class="swiper astro-swiper-${id}">slides</div>${region('a', `<p>${text}</p>`)}`,
       );
     load(
       '<title>t</title>',
-      '<astro-swiper class="swiper astro-swiper-aaaaaaa01" data-uniqueclass="astro-swiper-aaaaaaa01">slides</astro-swiper>',
+      '<div class="swiper astro-swiper-aaaaaaa01">slides</div>',
     );
     patcher.patch(render('bbbbbbb02', 'x'));
     expect(patcher.patch(render('ccccccc03', 'y')).changed).toEqual([
@@ -242,7 +242,7 @@ describe('outside the regions', () => {
     const render = (id: string) =>
       page(
         '<title>t</title>',
-        `<astro-swiper class="swiper ${id}" data-uniqueclass="${id}">slides</astro-swiper>${region('a', '<p>x</p>')}`,
+        `<div class="swiper ${id}">slides</div>${region('a', '<p>x</p>')}`,
       );
     patcher.patch(render('astro-swiper-aaaaaaaa1'));
     expect(patcher.patch(render('astro-swiper-bbbbbbbb2')).changed).toEqual([]);
