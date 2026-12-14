@@ -23,6 +23,7 @@ const LISTS: Record<string, ApiResult<DocumentListBody>> = {
   post: listing('post/a', 'post/b'),
   author: listing('author/ana', 'author/bo'),
   solo: listing('solo/only'),
+  none: listing(),
 };
 const list = vi.fn(async (collection: string) => {
   const found = Object.hasOwn(LISTS, collection)
@@ -71,6 +72,27 @@ describe('wholeCollectionsOf', () => {
       await wholeCollectionsOf(['top', '/lead', 'post/a', 'other/x'], failing),
     ).toStrictEqual([]);
     expect(failing.mock.calls).toStrictEqual([['post'], ['other']]);
+  });
+
+  it('gives an empty collection no note', async () => {
+    expect(await wholeCollectionsOf(['none/ghost'], list)).toStrictEqual([]);
+  });
+
+  it('never asks for a collection of a data: document', async () => {
+    list.mockClear();
+    expect(
+      await wholeCollectionsOf(
+        ['data:src/config/menu.json', 'data:x/y/z'],
+        list,
+      ),
+    ).toStrictEqual([]);
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('reports a collection the page fetched document by document, the same as one read at once', async () => {
+    expect(
+      await wholeCollectionsOf(['post/a', 'author/ana', 'post/b'], list),
+    ).toStrictEqual(['post']);
   });
 
   it('asks for nothing when the page read nothing', async () => {

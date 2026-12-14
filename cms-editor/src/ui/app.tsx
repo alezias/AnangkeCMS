@@ -49,15 +49,20 @@ export function App({
   useEffect(() => () => workflow?.dispose(), [workflow]);
   const view = shell.view.value;
   // The collections the page's reads cover whole (3.10i). An answer for reads that are gone is dropped.
-  const [wholeCollections, setWholeCollections] = useState<readonly string[]>(
-    [],
-  );
+  // The summary is kept with the read set it was computed for: until the lists of a new page's reads have answered, the old
+  // page's note is not shown.
+  const [summary, setSummary] = useState<{
+    readonly readsKey: string;
+    readonly collections: readonly string[];
+  }>({ readsKey: '[]', collections: [] });
   const readsKey = JSON.stringify(view.documents);
+  const wholeCollections =
+    summary.readsKey === readsKey ? summary.collections : [];
   useEffect(() => {
     let current = true;
     void wholeCollectionsOf(view.documents, services.listCollection).then(
       (found) => {
-        if (current) setWholeCollections(found);
+        if (current) setSummary({ readsKey, collections: found });
       },
     );
     return () => {

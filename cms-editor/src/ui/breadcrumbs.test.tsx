@@ -240,6 +240,51 @@ describe('Breadcrumbs', () => {
     expect(document.activeElement?.id).toBe('field-metadata-openGraph-image');
   });
 
+  it('keeps Item n when the focus is on a row action of a list', async () => {
+    const { root } = await mounted();
+    focusOn(root, 'button[aria-label="Move item 1 down"]');
+    await settled();
+    expect(stepsOf(root).slice(2)).toStrictEqual(['blocks', 'Item 1']);
+    focusOn(root, 'button[aria-label="Remove item 2"]');
+    await settled();
+    expect(stepsOf(root).slice(2)).toStrictEqual(['blocks', 'Item 2']);
+  });
+
+  it('shows a field with an empty key under a name', async () => {
+    const { root } = await mounted();
+    const field = root.querySelector('.field');
+    field?.setAttribute('data-field-path', '[""]');
+    const input = field?.querySelector('input');
+    input?.focus();
+    input?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    await settled();
+    expect(stepsOf(root).slice(2)).toStrictEqual(['(empty name)']);
+  });
+
+  it('reveal of an Item step lands inside that item: scrolls to it and focuses its first control', async () => {
+    const { root } = await mounted();
+    focusOn(root, '#field-blocks-0-heading');
+    await settled();
+    const second = root.querySelector<HTMLElement>('#field-blocks-1-heading');
+    const scroll = vi.fn();
+    if (second !== null) second.scrollIntoView = scroll;
+    // The step names the second item.
+    focusOn(root, '#field-blocks-1-heading');
+    await settled();
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    outside.focus();
+    outside.remove();
+    [...root.querySelectorAll<HTMLButtonElement>('nav button')]
+      .find((button) => button.textContent === 'Item 2')
+      ?.click();
+    await settled();
+    expect(scroll).toHaveBeenCalledOnce();
+    const block = root.querySelector('[data-path=\'["blocks",1]\']');
+    expect(block?.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.id).toBe('field-blocks-1-heading');
+  });
+
   it('reveals a list item and a union block row by their own paths', async () => {
     const { root, session } = await mounted();
     focusOn(root, '#field-blocks-1-heading');

@@ -101,7 +101,7 @@ describe('SidePanel', () => {
     expect(items[0]?.querySelectorAll('button')).toHaveLength(1);
   });
 
-  it('says under the heading which collection the page lists whole, one line each', () => {
+  it('says under the heading which collection the page reads whole, one line each', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
@@ -114,8 +114,8 @@ describe('SidePanel', () => {
     );
     const notes = [...root.querySelectorAll('p.note')];
     expect(notes.map((note) => note.textContent)).toStrictEqual([
-      'This page lists every post.',
-      'This page lists every author.',
+      'This page reads every post.',
+      'This page reads every author.',
     ]);
     expect(root.querySelector('h2')?.nextElementSibling).toBe(notes[0]);
   });

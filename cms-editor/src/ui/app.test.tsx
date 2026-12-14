@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { signal } from '@preact/signals';
+import type { DocumentListBody } from 'cms-contract';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { describe, expect, it, vi } from 'vitest';
-import type { FetchLike } from '../api/api.ts';
+import type { ApiResult, FetchLike } from '../api/api.ts';
 import type { ActionPhase } from '../model/action-states.ts';
 import type {
   DocumentSession,
@@ -124,6 +125,30 @@ function servicesStub(): FieldServices {
     listPublicImages: () => Promise.reject(new Error('not used')),
     listCollection: () => Promise.resolve(failure),
   };
+}
+
+/** The answer of a collection list with these document keys. */
+function listOf(...keys: string[]): ApiResult<DocumentListBody> {
+  return {
+    ok: true,
+    body: {
+      documents: keys.map((key) => ({
+        key,
+        revision: 'r',
+        format: 'json' as const,
+        editable: true,
+        buildTime: false,
+        title: key,
+      })),
+    },
+  };
+}
+
+/** The notes under the documents heading. */
+function notesOf(root: HTMLElement): (string | null)[] {
+  return [...root.querySelectorAll('aside p.note')].map(
+    (note) => note.textContent,
+  );
 }
 
 /** A session that opens nothing: the form is empty, and the open is a spy. */
@@ -918,30 +943,18 @@ describe('App', () => {
     expect(unframed.root.querySelector('img.thumbnail')).toBeNull();
   });
 
-  it('notes under the documents heading that the page lists every document of a collection (3.10i)', async () => {
+  it('notes under the documents heading that the page reads every document of a collection (3.10i)', async () => {
     const { shell } = shellWith({
       ...EMPTY,
       path: '/blog',
       documents: ['post/a', 'post/b', 'author/ana'],
     });
-    const list = (...keys: string[]) =>
-      Promise.resolve({
-        ok: true as const,
-        body: {
-          documents: keys.map((key) => ({
-            key,
-            revision: 'r',
-            format: 'json' as const,
-            editable: true,
-            buildTime: false,
-            title: key,
-          })),
-        },
-      });
     const listCollection = vi.fn((collection: string) =>
-      collection === 'post'
-        ? list('post/a', 'post/b')
-        : list('author/ana', 'author/bo'),
+      Promise.resolve(
+        collection === 'post'
+          ? listOf('post/a', 'post/b')
+          : listOf('author/ana', 'author/bo'),
+      ),
     );
     const root = document.createElement('div');
     render(
@@ -955,10 +968,70 @@ describe('App', () => {
       root,
     );
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
-    expect(
-      [...root.querySelectorAll('aside p.note')].map(
-        (note) => note.textContent,
-      ),
-    ).toStrictEqual(['This page lists every post.']);
+    expect(notesOf(root)).toStrictEqual(['This page reads every post.']);
+  });
+
+  it('shows no note of the old page while the lists of the new page load, and drops an answer for reads that are gone', async () => {
+    const { shell, state } = shellWith({
+      ...EMPTY,
+      path: '/blog',
+      documents: ['post/a', 'post/b'],
+    });
+    const held: ((answer: ApiResult<DocumentListBody>) => void)[] = [];
+    let holding = false;
+    const listCollection = vi.fn((collection: string) =>
+      holding
+        ? new Promise<ApiResult<DocumentListBody>>((resolve) => {
+            held.push(resolve);
+          })
+        : Promise.resolve(
+            collection === 'post'
+              ? listOf('post/a', 'post/b')
+              : listOf('author/ana', 'author/bo'),
+          ),
+    );
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        services={{ ...servicesStub(), listCollection }}
+        strings={en}
+        siteName={signal('Acme')}
+      />,
+      root,
+    );
+    // One round runs the effect, the next lets the list answers land.
+    const settle = async () => {
+      for (let round = 0; round < 2; round += 1)
+        await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    };
+    await settle();
+    expect(notesOf(root)).toStrictEqual(['This page reads every post.']);
+    // The page changes and its list is held: the old note is gone at once.
+    holding = true;
+    state.value = {
+      ...state.value,
+      path: '/people',
+      documents: ['author/ana', 'author/bo'],
+    };
+    await settle();
+    expect(notesOf(root)).toStrictEqual([]);
+    // The page changes again before the first answer arrives: that answer is for reads that are gone, and is dropped.
+    state.value = { ...state.value, path: '/solo', documents: ['author/ana'] };
+    await settle();
+    held[0]?.(listOf('author/ana', 'author/bo'));
+    await settle();
+    expect(notesOf(root)).toStrictEqual([]);
+    // The page of the held reads answers for the reads it shows: its note appears.
+    state.value = {
+      ...state.value,
+      path: '/people',
+      documents: ['author/ana', 'author/bo'],
+    };
+    await settle();
+    held.at(-1)?.(listOf('author/ana', 'author/bo'));
+    await settle();
+    expect(notesOf(root)).toStrictEqual(['This page reads every author.']);
   });
 });

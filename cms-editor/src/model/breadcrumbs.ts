@@ -13,10 +13,18 @@ export interface FieldCrumb {
  *  carries the path up to and including it, so a click reveals that container. */
 export function fieldCrumbsOf(
   path: readonly FieldSegment[],
-  itemLabel: (position: number) => string,
+  labels: {
+    readonly item: (position: number) => string;
+    readonly emptyName: string;
+  },
 ): readonly FieldCrumb[] {
   return path.map((segment, index) => ({
-    label: typeof segment === 'number' ? itemLabel(segment + 1) : segment,
+    label:
+      typeof segment === 'number'
+        ? labels.item(segment + 1)
+        : segment === ''
+          ? labels.emptyName
+          : segment,
     path: path.slice(0, index + 1),
   }));
 }

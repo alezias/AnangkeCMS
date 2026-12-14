@@ -2,7 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { fieldCrumbsOf, focusedPathOf } from './breadcrumbs.ts';
 
-const item = (position: number) => `Item ${position}`;
+const item = {
+  item: (position: number) => `Item ${position}`,
+  emptyName: '(empty name)',
+};
 
 describe('fieldCrumbsOf', () => {
   it('has no step for no path', () => {
@@ -16,6 +19,12 @@ describe('fieldCrumbsOf', () => {
       { label: 'meta', path: ['blocks', 0, 'meta'] },
       { label: 'title', path: ['blocks', 0, 'meta', 'title'] },
     ]);
+  });
+
+  it('gives a field whose key is the empty text a name', () => {
+    expect(
+      fieldCrumbsOf(['', 'a'], item).map((crumb) => crumb.label),
+    ).toStrictEqual(['(empty name)', 'a']);
   });
 
   it('keeps keys that look like numbers, or like prototype members, as keys', () => {

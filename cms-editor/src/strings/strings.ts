@@ -20,6 +20,8 @@ export interface Strings {
   readonly breadcrumbLabel: string;
   readonly breadcrumbPage: string;
   readonly breadcrumbItem: (position: number) => string;
+  /** The step of a field whose key is the empty text. */
+  readonly breadcrumbEmptyName: string;
   readonly savePublishLabel: string;
   readonly save: string;
   readonly publish: string;

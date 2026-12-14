@@ -1,13 +1,17 @@
-// "This page lists every post" (WORKPLAN 3.10i). The render's read log is a list of document keys: it does not say whether a
-// page read a collection as a whole. So a collection counts as read whole when the page's reads include every document of its
-// list, and that list holds at least two (a page that reads the only document of a collection read one document). The protocol
-// is not changed.
+// "This page reads every post" (WORKPLAN 3.10i). The render's read log is a list of document keys: it does not say whether a
+// page read a collection as a whole, nor that it lists the documents. So a collection counts as read whole when the page's
+// reads include every document of its list: that is the evidence, and the note says "reads", not "lists". A page that fetched
+// each document one by one gets the note too. Policy: the list needs at least two documents; a collection of one or none gets
+// no note (key-only reads cannot tell a read of the collection from a read of its one document, or of an empty one). The
+// protocol is not changed.
 
 import type { DocumentListBody } from 'cms-contract';
 import type { ApiResult } from '../api/api.ts';
 
-/** The collection a document key belongs to: what comes before its first slash, or undefined for a key with none. */
+/** The collection a document key belongs to: what comes before its first slash, or undefined for a key with none. A `data:`
+ *  document (`data:src/config/menu.json`, cms-server documents/paths.ts) has no collection of the schema: it never asks for one. */
 function collectionOf(key: string): string | undefined {
+  if (key.startsWith('data:')) return undefined;
   const slash = key.indexOf('/');
   return slash > 0 ? key.slice(0, slash) : undefined;
 }
