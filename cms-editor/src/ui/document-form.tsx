@@ -6,12 +6,14 @@ import type { FieldNode, FieldSegment } from 'cms-contract';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import type { DocumentSession } from '../model/document-session.ts';
+import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
 import {
   type ErrorTree,
   errorTreeOf,
   messageOf,
   signatureOf,
 } from '../model/field-errors.ts';
+import { idOf, idOfBody, idOfChild, idOfRow } from '../model/field-ids.ts';
 import {
   dataOf,
   fieldPathOf,
@@ -45,6 +47,7 @@ import {
   keyOf,
   newBlockOf,
 } from './fields/union.ts';
+import { targetOf } from './reveal-target.ts';
 
 export interface DocumentFormProps {
   readonly session: DocumentSession;
@@ -60,29 +63,6 @@ export interface DocumentFormProps {
 }
 
 const NO_OPTIONS: readonly string[] = [];
-/** The key of the body in the ids of the form (a field named body has its own id). */
-const BODY = '#body';
-
-/** A key or path for an id: URI-encoded, with the hyphen too, since the hyphen joins the parts of an id (3.10b review). */
-function encodeKey(text: string): string {
-  return encodeURIComponent(text).replaceAll('-', '%2D');
-}
-
-/** The id of a field's control, from its path: unique in the form, and a valid id for any key. */
-function idOf(path: string): string {
-  return `field-${encodeKey(path)}`;
-}
-
-/** The id of a list row: its list's id and the row's position. Every row id, and every lookup of one, uses this. */
-function idOfRow(list: string, index: number): string {
-  return `${list}-${index}`;
-}
-
-/** The id of a child field: the parent's id, and the child's key encoded (the parent's id is encoded already; a hyphen in a key is encoded too, so a key like `a-b` cannot take the id of `a` and `b`). Every child
- *  id, and every lookup of one (the focus of a new block), uses this, so a key that needs encoding is found (3.4f). */
-function idOfChild(parent: string, key: string): string {
-  return `${parent}-${encodeKey(key)}`;
-}
 
 export function DocumentForm({
   session,
@@ -94,6 +74,20 @@ export function DocumentForm({
 }: DocumentFormProps) {
   const open = session.current.value;
   const failure = session.failure.value;
+  // The state of the containers is the session's: it starts again when another document opens (3.11a).
+  const { expand } = session;
+  // `reveal` has opened the containers above a field: once they are rendered open, the field is scrolled to and focused. The
+  // form looks in its own tree, and acts only on the request that is still the newest when the effect runs.
+  const formEl = useRef<HTMLElement>(null);
+  const requested = expand.request.value;
+  useEffect(() => {
+    if (requested === undefined || expand.request.peek() !== requested) return;
+    const target =
+      formEl.current === null ? undefined : targetOf(formEl.current, requested);
+    target?.scrollTo.scrollIntoView?.({ block: 'nearest' });
+    target?.focusOn?.focus({ preventScroll: true });
+    expand.answered(requested);
+  }, [requested, expand]);
   if (open === undefined)
     return (
       <section class="form">
@@ -141,7 +135,7 @@ export function DocumentForm({
     : messageOf(errorTree, [...keysShownOf(tree.fields), ...others]);
 
   return (
-    <section class="form">
+    <section class="form" ref={formEl}>
       {failure !== undefined && (
         <p role="alert">{strings.documentFailed(failure)}</p>
       )}
@@ -159,6 +153,8 @@ export function DocumentForm({
             <FieldView
               key={node.path}
               id={idOf(node.path)}
+              path={pathOfKey(node.key)}
+              expand={expand}
               node={node}
               imageMarks={marks}
               value={valueAt(node.key)}
@@ -184,7 +180,9 @@ export function DocumentForm({
         {tree.body !== undefined && !whole && (
           <FieldView
             key="body"
-            id={idOf(BODY)}
+            id={idOfBody()}
+            path={[]}
+            expand={expand}
             node={tree.body}
             value={getPath(value, ['body'])}
             messages={undefined}
@@ -203,6 +201,8 @@ export function DocumentForm({
               <FieldView
                 key={key}
                 id={idOf(key)}
+                path={[key]}
+                expand={expand}
                 node={{
                   kind: 'json',
                   path: key,
@@ -235,6 +235,10 @@ export function DocumentForm({
 
 interface FieldViewProps {
   readonly id: string;
+  /** Where the field sits in the document: the segments its 422 paths use, and the key of its open state (3.11a). */
+  readonly path: readonly FieldSegment[];
+  /** The open state of the containers of this document. */
+  readonly expand: ExpandState;
   readonly node: FieldNode;
   readonly value: unknown;
   /** The 422 messages inside this field, from the last refused draft: its own, and those of its children (3.4e). */
@@ -260,6 +264,8 @@ function arrayOf(value: unknown): readonly unknown[] {
 /** One field: its widget, with the props its node and value give it. */
 function FieldView({
   id,
+  path,
+  expand,
   node,
   value,
   messages,
@@ -331,18 +337,30 @@ function FieldView({
       isMissingRequired(node, value)
         ? strings.requiredField
         : undefined));
-  // A group the user closed stays closed on re-render, so a 422 that names a field inside it opens it again (5.5, 3.4e).
+  // A group the user closed stays closed on re-render, so a 422 that names a field inside it opens it again (5.5, 3.4e). Its
+  // state is the document's shared one, by path (3.11a): a request to open writes a new entry, which the group applies.
   const groupEl = useRef<HTMLDetailsElement>(null);
+  const expansion = expand.entryOf(path).value;
+  useLayoutEffect(() => {
+    if (groupEl.current !== null) groupEl.current.open = expansion.open;
+  }, [expansion]);
   // The group reopens when the 422 under it changes (a new path or message), not on every render: the signature of its
   // messages is the same across unrelated renders, so a collapse the user made is kept.
   const nestedResult = node.kind === 'group' ? signatureOf(messages) : '';
   useLayoutEffect(() => {
-    if (nestedResult !== '' && groupEl.current !== null)
-      groupEl.current.open = true;
+    if (nestedResult === '') return;
+    expand.open(path);
+    // The group shows it in this commit; the entry written above is applied by the next render.
+    if (groupEl.current !== null) groupEl.current.open = true;
   }, [nestedResult]);
   if (node.kind === 'group') {
     return (
-      <details open ref={groupEl}>
+      <details
+        data-path={pathKeyOf(path)}
+        open={expansion.open}
+        ref={groupEl}
+        onToggle={(event) => expand.set(path, event.currentTarget.open)}
+      >
         <summary>
           {node.label}
           {node.required && ` ${strings.requiredMark}`}
@@ -361,6 +379,8 @@ function FieldView({
               <FieldView
                 key={key}
                 id={idOfChild(id, key)}
+                path={[...path, key]}
+                expand={expand}
                 node={child}
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
@@ -395,6 +415,12 @@ function FieldView({
       nextKeys: readonly number[],
     ) => {
       if (refused) return;
+      // The state of each row follows the row to its new place, and a removed row's is dropped (3.11a).
+      const before = registry.keysOf(arrayOf(readStored()));
+      expand.moveRows(
+        path,
+        nextKeys.map((rowKey) => before.indexOf(rowKey)),
+      );
       registry.record(next, nextKeys);
       onChange(next);
     };
@@ -428,7 +454,7 @@ function FieldView({
     // The rows of a union are added by block type: one button for each branch (WORKPLAN 3.4c).
     const unionItem = node.item.kind === 'union' ? node.item : undefined;
     return (
-      <fieldset disabled={blocked}>
+      <fieldset disabled={blocked} data-path={pathKeyOf(path)}>
         <legend>
           {node.label}
           {node.required && ` ${strings.requiredMark}`}
@@ -446,6 +472,8 @@ function FieldView({
             <div key={rowKey}>
               <FieldView
                 id={idOfRow(id, index)}
+                path={[...path, index]}
+                expand={expand}
                 node={node.item}
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
@@ -528,7 +556,7 @@ function FieldView({
   // A block: the fields of its branch, without the discriminator, which is set when the block is added.
   if (node.kind === 'union' && block !== undefined) {
     return (
-      <fieldset>
+      <fieldset data-path={pathKeyOf(path)}>
         <legend>{strings.blockType(block.type)}</legend>
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
@@ -544,6 +572,8 @@ function FieldView({
               <FieldView
                 key={key}
                 id={idOfChild(id, key)}
+                path={[...path, key]}
+                expand={expand}
                 node={child}
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
@@ -568,6 +598,7 @@ function FieldView({
   const Widget = WIDGETS[widget];
   const props: FieldProps = {
     id,
+    pathKey: pathKeyOf(path),
     label: node.label,
     value,
     required: node.required === true,
@@ -591,6 +622,11 @@ function FieldView({
         : onChange,
   };
   return <Widget {...props} />;
+}
+
+/** The path of a top-level field: its key, or nothing for a document edited as one field. */
+function pathOfKey(key: string | undefined): readonly FieldSegment[] {
+  return key === undefined ? [] : [key];
 }
 
 /** The keys of the visible fields of a container: the segments its 422 messages are shown under (3.4e). */

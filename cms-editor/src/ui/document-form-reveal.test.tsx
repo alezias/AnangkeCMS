@@ -1,0 +1,487 @@
+// @vitest-environment happy-dom
+// The shared open state of the form's containers, and `reveal` (3.11a): it opens every container above a field, scrolls to the
+// field and focuses its first control; a collapse survives a re-render and ends when another document opens.
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import type { FieldError } from 'preview-protocol';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { FetchLike } from '../api/api.ts';
+import { createDocumentSession } from '../model/document-session.ts';
+import { createDraftStore } from '../model/draft-store.ts';
+import { en } from '../strings/en.ts';
+import { DocumentForm } from './document-form.tsx';
+import type { FieldServices } from './fields/field-props.ts';
+
+const SERVICES: FieldServices = {
+  uploadImage: () => Promise.reject(new Error('not used')),
+  listCollection: () => Promise.reject(new Error('not used')),
+};
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    blocks: {
+      type: 'array',
+      items: {
+        oneOf: [
+          {
+            type: 'object',
+            required: ['type'],
+            properties: {
+              type: { const: 'text' },
+              meta: {
+                type: 'object',
+                properties: { title: { type: 'string' } },
+              },
+            },
+          },
+        ],
+        cmsDiscriminator: 'type',
+      },
+    },
+    'a.b': {
+      type: 'object',
+      properties: { 'c-d': { type: 'string' } },
+    },
+    a: { type: 'object', properties: { b: { type: 'string' } } },
+    constructor: {
+      type: 'object',
+      properties: { label: { type: 'string' } },
+    },
+    body: { type: 'string' },
+    '#body': { type: 'string' },
+    '': { type: 'string' },
+    hero: {
+      oneOf: [
+        {
+          type: 'object',
+          properties: { type: { const: 'plain' }, title: { type: 'string' } },
+        },
+      ],
+      cmsDiscriminator: 'type',
+    },
+    outer: {
+      type: 'object',
+      properties: {
+        inner: { type: 'object', properties: { x: { type: 'string' } } },
+        later: { type: 'string' },
+      },
+    },
+    mixed: {
+      type: 'object',
+      properties: { toString: { type: 'string' }, ok: { type: 'string' } },
+    },
+    empty: { type: 'array', items: { type: 'string' } },
+    things: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          g: { type: 'object', properties: { v: { type: 'string' } } },
+        },
+      },
+    },
+  },
+};
+
+const REST = {
+  '': 'empty key',
+  'a.b': { 'c-d': 'x' },
+  a: { b: 'y' },
+  constructor: { label: 'l' },
+  hero: { type: 'plain', title: 'h' },
+  outer: { inner: { x: 'i' }, later: 'l' },
+  mixed: { toString: 't', ok: 'o' },
+  empty: [],
+  things: [{ g: { v: '0' } }, { g: { v: '1' } }, { g: { v: '2' } }],
+};
+
+const VALUES: Record<string, unknown> = {
+  'pages/one': { blocks: [{ type: 'text', meta: { title: 'T' } }], ...REST },
+  'pages/two': { blocks: [{ type: 'text', meta: { title: 'U' } }], ...REST },
+  // A restored draft whose hero no longer names a branch: it is shown as json.
+  'pages/odd': { blocks: [], ...REST, hero: { type: 'nope' } },
+  'pages/md': {
+    data: { body: 'front', '#body': 'hash', '': 'e' },
+    body: 'Text',
+  },
+};
+
+function pagesFetch(): FetchLike {
+  return async (url) => {
+    if (url === '/api/schema')
+      return Response.json({
+        collections: [{ name: 'pages', schema: SCHEMA }],
+      });
+    const key = decodeURIComponent(url.split('key=')[1] ?? '');
+    return Response.json({
+      key,
+      file: `src/content/${key}.json`,
+      format: key === 'pages/md' ? 'md' : 'json',
+      editable: true,
+      buildTime: false,
+      revision: `r-${key}`,
+      value: VALUES[key],
+    });
+  };
+}
+
+const roots: HTMLElement[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    render(null, root);
+    root.remove();
+  }
+});
+
+/** Lets Preact render what the last change put on the page, and run the effects of that render. */
+const settled = () =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+/** A form of the opened document, on the page (a focus needs the element to be in it). */
+async function formOf(key: string) {
+  const session = createDocumentSession({
+    fetchImpl: pagesFetch(),
+    store: createDraftStore(),
+    changed: vi.fn(),
+  });
+  await session.open(key);
+  const root = document.createElement('div');
+  document.body.append(root);
+  roots.push(root);
+  const show = (errors: readonly FieldError[] = []) =>
+    render(
+      <DocumentForm
+        session={session}
+        errors={errors}
+        previewOrigin={undefined}
+        services={SERVICES}
+        strings={en}
+      />,
+      root,
+    );
+  show();
+  return { root, session, show };
+}
+
+/** The details of the group whose summary is this label. */
+function groupOf(root: HTMLElement, label: string): HTMLDetailsElement {
+  const group = [...root.querySelectorAll('details')].find(
+    (item) => item.querySelector('summary')?.textContent === label,
+  );
+  if (group === undefined) throw new Error(`no group ${label}`);
+  return group;
+}
+
+/** The container (group or fieldset) at a segment path. */
+function containerAt(
+  root: HTMLElement,
+  path: readonly (string | number)[],
+): HTMLElement {
+  const found = [...root.querySelectorAll<HTMLElement>('[data-path]')].find(
+    (item) => item.getAttribute('data-path') === JSON.stringify(path),
+  );
+  if (found === null || found === undefined)
+    throw new Error(`no container at ${JSON.stringify(path)}`);
+  return found;
+}
+
+/** Closes a group as the user does: the browser changes `open` and sends `toggle`. */
+function collapse(group: HTMLDetailsElement): void {
+  group.open = false;
+  group.dispatchEvent(new Event('toggle'));
+}
+
+describe('reveal (3.11a)', () => {
+  it('opens a group in a block in a list, scrolls to its field and focuses it', async () => {
+    const { root, session } = await formOf('pages/one');
+    const group = groupOf(root, 'Meta');
+    collapse(group);
+    await settled();
+    expect(group.open).toBe(false);
+    const field = root.querySelector<HTMLElement>('#field-blocks-0-meta-title');
+    const scroll = vi.fn();
+    if (field !== null) field.scrollIntoView = scroll;
+    session.expand.reveal(['blocks', 0, 'meta', 'title']);
+    await settled();
+    expect(group.open).toBe(true);
+    expect(document.activeElement).toBe(field);
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(session.expand.entryOf(['blocks']).value.open).toBe(true);
+    expect(session.expand.entryOf(['blocks', 0]).value.open).toBe(true);
+    expect(session.expand.entryOf(['blocks', 0, 'meta']).value.open).toBe(true);
+    expect(session.expand.request.value).toBeUndefined();
+  });
+
+  it('focuses the first control inside a container it is asked to reveal', async () => {
+    const { root, session } = await formOf('pages/one');
+    collapse(groupOf(root, 'Meta'));
+    session.expand.reveal(['blocks', 0, 'meta']);
+    await settled();
+    expect(groupOf(root, 'Meta').open).toBe(true);
+    expect(document.activeElement?.id).toBe('field-blocks-0-meta-title');
+  });
+
+  it('works for keys with a dot and a hyphen, apart from the keys of their parts', async () => {
+    const { root, session } = await formOf('pages/one');
+    collapse(groupOf(root, 'A.b'));
+    collapse(groupOf(root, 'A'));
+    session.expand.reveal(['a.b', 'c-d']);
+    await settled();
+    expect(groupOf(root, 'A.b').open).toBe(true);
+    expect(groupOf(root, 'A').open).toBe(false);
+    expect(document.activeElement?.id).toBe('field-a.b-c%2Dd');
+    session.expand.reveal(['a', 'b']);
+    await settled();
+    expect(groupOf(root, 'A').open).toBe(true);
+    expect(document.activeElement?.id).toBe('field-a-b');
+  });
+
+  it('opens a group under a refused key, whose controls are read-only', async () => {
+    const { root, session } = await formOf('pages/one');
+    collapse(groupOf(root, 'Constructor'));
+    session.expand.reveal(['constructor', 'label']);
+    await settled();
+    expect(groupOf(root, 'Constructor').open).toBe(true);
+    expect(session.expand.request.value).toBeUndefined();
+  });
+
+  it('asks for nothing when the field is not on the page', async () => {
+    const { session } = await formOf('pages/one');
+    const before = document.activeElement;
+    session.expand.reveal(['blocks', 7, 'meta', 'title']);
+    await settled();
+    expect(document.activeElement).toBe(before);
+    expect(session.expand.request.value).toBeUndefined();
+  });
+});
+
+describe('the open state of the form (3.11a)', () => {
+  it('keeps a collapse across renders of the form', async () => {
+    const { root, show } = await formOf('pages/one');
+    collapse(groupOf(root, 'Meta'));
+    await settled();
+    show();
+    await settled();
+    show([]);
+    expect(groupOf(root, 'Meta').open).toBe(false);
+    expect(groupOf(root, 'A').open).toBe(true);
+  });
+
+  it('keeps a collapse when a field is edited', async () => {
+    const { root, session } = await formOf('pages/one');
+    collapse(groupOf(root, 'A'));
+    session.write(['a.b', 'c-d'], 'changed');
+    await settled();
+    expect(groupOf(root, 'A').open).toBe(false);
+  });
+
+  it('opens the group a 422 names through the shared state', async () => {
+    const { root, session, show } = await formOf('pages/one');
+    collapse(groupOf(root, 'Meta'));
+    show([
+      {
+        key: 'pages/one',
+        path: ['blocks', 0, 'meta', 'title'],
+        message: 'Too short',
+      },
+    ]);
+    expect(groupOf(root, 'Meta').open).toBe(true);
+    await settled();
+    expect(session.expand.entryOf(['blocks', 0, 'meta']).value.open).toBe(true);
+    expect(session.expand.entryOf(['blocks']).value.open).toBe(true);
+  });
+
+  it('starts again when another document opens', async () => {
+    const { root, session } = await formOf('pages/one');
+    collapse(groupOf(root, 'Meta'));
+    await settled();
+    expect(session.expand.entryOf(['blocks', 0, 'meta']).value.open).toBe(
+      false,
+    );
+    await session.open('pages/two');
+    await settled();
+    expect(groupOf(root, 'Meta').open).toBe(true);
+    expect(session.expand.entryOf(['blocks', 0, 'meta']).value.open).toBe(true);
+  });
+
+  it('keeps the state when the same document is opened again', async () => {
+    const { root, session } = await formOf('pages/one');
+    collapse(groupOf(root, 'Meta'));
+    await settled();
+    await session.open('pages/one');
+    await settled();
+    expect(groupOf(root, 'Meta').open).toBe(false);
+  });
+});
+
+describe('where reveal puts the focus (3.11a review)', () => {
+  it('focuses the json that stands in for a group, a block or a document', async () => {
+    const { root, session } = await formOf('pages/odd');
+    session.expand.reveal(['hero', 'title']);
+    await settled();
+    expect(document.activeElement?.id).toBe('field-hero');
+    expect(document.activeElement).toBe(
+      root.querySelector('textarea#field-hero'),
+    );
+  });
+
+  it('gives the Markdown body a request of its own, apart from a key named body', async () => {
+    const { session } = await formOf('pages/md');
+    session.expand.revealBody();
+    await settled();
+    expect(document.activeElement?.id).toBe('body-field');
+    session.expand.reveal(['body']);
+    await settled();
+    expect(document.activeElement?.id).toBe('field-body');
+    session.expand.reveal(['#body']);
+    await settled();
+    expect(document.activeElement?.id).toBe('field-%23body');
+    session.expand.revealBody();
+    await settled();
+    expect(document.activeElement?.id).toBe('body-field');
+  });
+
+  it('skips a control inside a group that is closed, and takes the next one', async () => {
+    const { root, session } = await formOf('pages/one');
+    collapse(containerAt(root, ['outer', 'inner']) as HTMLDetailsElement);
+    session.expand.reveal(['outer']);
+    await settled();
+    expect(containerAt(root, ['outer', 'inner']).hasAttribute('open')).toBe(
+      false,
+    );
+    expect(document.activeElement).toBe(
+      containerAt(root, ['outer', 'inner']).querySelector('summary'),
+    );
+  });
+
+  it('does not fall back to the field with the empty key for a path that is not on the page', async () => {
+    const { session } = await formOf('pages/one');
+    const before = document.activeElement;
+    session.expand.reveal(['missing', 'child']);
+    await settled();
+    expect(document.activeElement).toBe(before);
+    session.expand.reveal([]);
+    await settled();
+    expect(document.activeElement).toBe(before);
+    session.expand.reveal(['']);
+    await settled();
+    expect(document.activeElement?.id).toBe('field-');
+  });
+
+  it('scrolls to a disabled field and focuses the first control of its group that can take it', async () => {
+    const { root, session } = await formOf('pages/one');
+    const disabled = root.querySelector<HTMLElement>('#field-mixed-toString');
+    const scroll = vi.fn();
+    if (disabled !== null) disabled.scrollIntoView = scroll;
+    session.expand.reveal(['mixed', 'toString']);
+    await settled();
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(document.activeElement?.id).toBe('field-mixed-ok');
+  });
+
+  it('skips a disabled control and takes the first one that can be used', async () => {
+    const { session } = await formOf('pages/one');
+    session.expand.reveal(['mixed']);
+    await settled();
+    expect(document.activeElement?.id).toBe('field-mixed-ok');
+  });
+
+  it('takes the summary of a group that has no control to use', async () => {
+    const { root, session } = await formOf('pages/one');
+    session.expand.reveal(['constructor']);
+    await settled();
+    expect(document.activeElement).toBe(
+      containerAt(root, ['constructor']).querySelector('summary'),
+    );
+  });
+
+  it('takes the Add button of a list that has no row', async () => {
+    const { root, session } = await formOf('pages/one');
+    session.expand.reveal(['empty']);
+    await settled();
+    expect(document.activeElement).toBe(
+      containerAt(root, ['empty']).querySelector('button'),
+    );
+    expect(document.activeElement?.textContent).toBe('Add item');
+  });
+});
+
+describe('the request of a reveal (3.11a review)', () => {
+  it('acts on the newest of two requests made together', async () => {
+    const { session } = await formOf('pages/one');
+    session.expand.reveal(['a', 'b']);
+    session.expand.reveal(['a.b', 'c-d']);
+    await settled();
+    expect(document.activeElement?.id).toBe('field-a.b-c%2Dd');
+  });
+
+  it('does nothing for a request that another document has reset', async () => {
+    const { session } = await formOf('pages/one');
+    const before = document.activeElement;
+    session.expand.reveal(['a', 'b']);
+    await session.open('pages/two');
+    await settled();
+    expect(document.activeElement).toBe(before);
+    expect(session.expand.request.value).toBeUndefined();
+  });
+
+  it('looks in its own form when two are on the page', async () => {
+    const first = await formOf('pages/one');
+    const second = await formOf('pages/one');
+    second.session.expand.reveal(['a', 'b']);
+    await settled();
+    expect(second.root.contains(document.activeElement)).toBe(true);
+    first.session.expand.reveal(['a', 'b']);
+    await settled();
+    expect(first.root.contains(document.activeElement)).toBe(true);
+  });
+
+  it('moves the focus without a second scroll', async () => {
+    const { session } = await formOf('pages/one');
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    session.expand.reveal(['a', 'b']);
+    await settled();
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    focus.mockRestore();
+  });
+});
+
+describe('the state of list rows (3.11a review)', () => {
+  /** The three rows' groups, by the row's index now. */
+  const groupOfRow = (root: HTMLElement, row: number) =>
+    containerAt(root, ['things', row, 'g']) as HTMLDetailsElement;
+  const buttonOf = (root: HTMLElement, label: string) => {
+    const button = containerAt(root, [
+      'things',
+    ]).querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    if (button === null) throw new Error(`no button ${label}`);
+    return button;
+  };
+
+  it('keeps a collapse with its row when the row moves', async () => {
+    const { root } = await formOf('pages/one');
+    collapse(groupOfRow(root, 1));
+    buttonOf(root, 'Move item 2 up').click();
+    await settled();
+    expect(groupOfRow(root, 0).open).toBe(false);
+    expect(groupOfRow(root, 1).open).toBe(true);
+    expect(groupOfRow(root, 2).open).toBe(true);
+  });
+
+  it("does not give a removed row's collapse to the row after it, or to a row added later", async () => {
+    const { root } = await formOf('pages/one');
+    collapse(groupOfRow(root, 0));
+    buttonOf(root, 'Remove item 1').click();
+    await settled();
+    expect(groupOfRow(root, 0).open).toBe(true);
+    expect(groupOfRow(root, 1).open).toBe(true);
+    const add = [
+      ...containerAt(root, ['things']).querySelectorAll('button'),
+    ].filter((item) => item.textContent === 'Add item');
+    add[add.length - 1]?.click();
+    await settled();
+    expect(groupOfRow(root, 2).open).toBe(true);
+    expect(groupOfRow(root, 0).open).toBe(true);
+  });
+});

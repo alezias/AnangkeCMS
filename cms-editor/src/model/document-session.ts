@@ -9,6 +9,7 @@ import { type FieldTree, fieldTree } from 'cms-contract';
 import type { DocumentRecord } from 'preview-contract';
 import { type FetchLike, getDocument, getSchema } from '../api/api.ts';
 import type { DraftStore, StoredDraft } from './draft-store.ts';
+import { createExpandState, type ExpandState } from './expand-state.ts';
 import { dataOf, isMarkdown } from './field-values.ts';
 import type { FieldPath } from './paths.ts';
 
@@ -36,6 +37,9 @@ export interface DocumentSession {
   readonly current: ReadonlySignal<OpenDocument | undefined>;
   /** The draft value of the open document, whole: a Markdown document's `{ data, body }`. */
   readonly value: ReadonlySignal<unknown>;
+  /** The open or closed state of the open document's groups, lists and blocks, and `reveal`. It starts again when another
+   *  document opens; a re-render or another open of the same document keeps it (3.11a). */
+  readonly expand: ExpandState;
   /** The message of the last failed open, or undefined. The open document stays as it was. */
   readonly failure: ReadonlySignal<string | undefined>;
   /** The field tree Save checks a draft value against. The open document keeps the tree its form shows, so Save refuses what the
@@ -77,6 +81,7 @@ export function createDocumentSession(
   const { fetchImpl, store, changed } = deps;
   const current = signal<OpenDocument | undefined>(undefined);
   const failure = signal<string | undefined>(undefined);
+  const expand = createExpandState();
   /** The schema entries by collection name, once they are read. */
   let collections: ReadonlyMap<string, unknown> | undefined;
   /** The number of the newest open. An answer to an older open is dropped, so the last open the user made wins. */
@@ -110,6 +115,7 @@ export function createDocumentSession(
     current,
     value,
     failure,
+    expand,
     async treeOf(key, draft) {
       const open = current.peek();
       if (open?.key === key)
@@ -174,6 +180,7 @@ export function createDocumentSession(
         ...(changedDrafts.has(doc.key) ? { restoredChanged: true } : {}),
         ...(doc.error === undefined ? {} : { unreadable: doc.error.message }),
       };
+      if (current.peek()?.key !== next.key) expand.reset();
       current.value = next;
     },
 

@@ -19,6 +19,9 @@ export interface FieldServices {
 export interface FieldProps {
   /** The id of the field's control, which its label names. */
   readonly id: string;
+  /** The field's place in the document as the key of the form's open state (`pathKeyOf`): the json fallback marks its control
+   *  with it, so `reveal` can tell which path a json text stands for (3.11a). */
+  readonly pathKey?: string;
   readonly label: string;
   /** The field's value in the draft; undefined when the document has none. */
   readonly value: unknown;

@@ -7,6 +7,7 @@ import type {
   OpenDocument,
 } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
+import { createExpandState } from '../model/expand-state.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { createDraftPersister } from '../model/persist.ts';
 import { createSaveWorkflow } from '../model/save-workflow.ts';
@@ -68,6 +69,7 @@ function sessionStub() {
     current: signal<OpenDocument | undefined>(undefined),
     value: signal<unknown>(undefined),
     failure: signal<string | undefined>(undefined),
+    expand: createExpandState(),
     open: vi.fn(async () => undefined),
     write: vi.fn(),
     treeOf: async () => undefined,

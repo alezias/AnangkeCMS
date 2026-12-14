@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { idOf, idOfChild, idOfPath, idOfRow } from './field-ids.ts';
+
+describe('the ids of the form (3.11a)', () => {
+  it('builds the id of a top-level key, a row and a child', () => {
+    expect(idOf('title')).toBe('field-title');
+    expect(idOfRow('field-blocks', 2)).toBe('field-blocks-2');
+    expect(idOfChild('field-meta', 'name')).toBe('field-meta-name');
+  });
+
+  it('encodes a hyphen and a dot in a key, so no two keys share an id', () => {
+    expect(idOf('a-b')).toBe('field-a%2Db');
+    expect(idOfChild(idOf('a'), 'b-c')).toBe('field-a-b%2Dc');
+    expect(idOfChild(idOf('a'), 'b-c')).not.toBe(idOfChild(idOf('a-b'), 'c'));
+    expect(idOf('a.b')).toBe('field-a.b');
+    expect(idOf('a b')).toBe('field-a%20b');
+  });
+
+  it('gives the id of a segment path the way the form builds it', () => {
+    const built = idOfChild(
+      idOfChild(idOfRow(idOf('blocks'), 0), 'meta'),
+      'x-y',
+    );
+    expect(idOfPath(['blocks', 0, 'meta', 'x-y'])).toBe(built);
+    expect(built).toBe('field-blocks-0-meta-x%2Dy');
+  });
+
+  it.each([
+    [['a.b', 'c'], 'field-a.b-c'],
+    [['a', 'b.c'], 'field-a-b.c'],
+    [['constructor', 'label'], 'field-constructor-label'],
+    [['__proto__'], 'field-__proto__'],
+    [['toString', 0], 'field-toString-0'],
+    [[], 'field-'],
+  ] as const)('gives the id of the path %j', (path, id) => {
+    expect(idOfPath(path)).toBe(id);
+  });
+});
