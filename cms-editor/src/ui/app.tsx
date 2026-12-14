@@ -2,6 +2,7 @@
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
 import type { ReadonlySignal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
 import { changeMessage } from '../api/messages.ts';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import type { DocumentSession } from '../model/document-session.ts';
@@ -42,6 +43,8 @@ export function App({
   persistence,
   drafts,
 }: AppProps) {
+  // The Save and Publish confirmations have timers: the teardown of the App clears them (3.10e).
+  useEffect(() => () => workflow?.dispose(), [workflow]);
   const view = shell.view.value;
   if (view.originOnly)
     return (

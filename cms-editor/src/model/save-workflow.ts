@@ -46,6 +46,8 @@ export interface SaveWorkflow {
   resolve(key: string, choice: 'keep' | 'discard'): Promise<void>;
   save(): Promise<void>;
   publish(): Promise<void>;
+  /** Clears the timers of the confirmations and returns both buttons to idle: called when the editor is torn down (3.10e). */
+  dispose(): void;
 }
 
 /** Whether a document is still the entry Save submitted. The store replaces a document's entry object on every write, even a
@@ -114,17 +116,21 @@ export function createSaveWorkflow(deps: {
   /** A finished request keeps its past-tense label for CONFIRM_MS, then its button is idle. A new request or an edit ends it sooner. */
   function confirmation(state: Signal<ActionPhase>) {
     let stop: (() => void) | undefined;
+    /** How many confirmations were shown or ended: a timer acts only while it is still the one shown. */
+    let turn = 0;
     return {
       show() {
         stop?.();
+        const mine = ++turn;
         state.value = 'done';
         stop = schedule(() => {
-          if (state.peek() === 'done') state.value = 'idle';
+          if (mine === turn && state.peek() === 'done') state.value = 'idle';
         }, CONFIRM_MS);
       },
       end() {
         stop?.();
         stop = undefined;
+        turn += 1;
         if (state.peek() === 'done') state.value = 'idle';
       },
     };
@@ -168,6 +174,10 @@ export function createSaveWorkflow(deps: {
     changed,
     addConflict,
     refreshChanges,
+    dispose() {
+      saveConfirmation.end();
+      publishConfirmation.end();
+    },
     async resolve(key, choice) {
       const conflict = conflicts.peek().find((item) => item.key === key);
       if (conflict === undefined || busy.peek()) return;
@@ -200,6 +210,7 @@ export function createSaveWorkflow(deps: {
     async save() {
       if (!canSave.peek()) return;
       busy.value = true;
+      saveConfirmation.end();
       saveState.value = 'running';
       try {
         const failed = new Set(deps.renderFailed?.peek() ?? []);
@@ -296,6 +307,7 @@ export function createSaveWorkflow(deps: {
     async publish() {
       if (!canPublish.peek()) return;
       busy.value = true;
+      publishConfirmation.end();
       publishState.value = 'running';
       try {
         const answer = await publishChanges(deps.fetchImpl);
@@ -303,7 +315,9 @@ export function createSaveWorkflow(deps: {
           ? publishMessages(answer.body)
           : publishFailureMessages(answer.failure);
         if (answer.ok) {
-          publishConfirmation.show();
+          // A publish with nothing to publish keeps its message, and nothing was published, so there is no confirmation (3.10e).
+          if (answer.body.commit === null) publishState.value = 'idle';
+          else publishConfirmation.show();
           await deps.refresh();
           await refreshChanges();
         }

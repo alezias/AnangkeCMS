@@ -1223,4 +1223,111 @@ describe('save and publish states (3.10e)', () => {
       vi.useRealTimers();
     }
   });
+
+  it('shows no Published for a publish with nothing to publish: its message stays, and the button is idle', async () => {
+    const { pending, schedule } = timers();
+    const { fetchImpl, answer } = answering();
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      schedule,
+    });
+    const publishing = workflow.publish();
+    answer(Response.json({ commit: null, overwritten: [], renamed: [] }));
+    await publishing;
+    expect(workflow.publishState.value).toBe('idle');
+    expect(pending).toStrictEqual([]);
+    expect(workflow.messages.value).toStrictEqual([
+      {
+        level: 'ok',
+        text: 'Nothing to publish. Nothing differs from upstream.',
+      },
+    ]);
+  });
+
+  it('ends the confirmation of an older publish when a new one starts, and an old timer changes nothing', async () => {
+    const { pending, schedule } = timers();
+    const { fetchImpl, answer } = answering();
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      schedule,
+    });
+    const first = workflow.publish();
+    answer(
+      Response.json({ commit: 'abcdef012345', overwritten: [], renamed: [] }),
+    );
+    await first;
+    expect(workflow.publishState.value).toBe('done');
+
+    const second = workflow.publish();
+    expect(pending[0]?.stopped).toBe(true);
+    expect(workflow.publishState.value).toBe('running');
+    // The old timer, even if it were run now, does not end the new publish's confirmation.
+    pending[0]?.run();
+    expect(workflow.publishState.value).toBe('running');
+
+    answer(
+      Response.json({ commit: 'bcdef0123456', overwritten: [], renamed: [] }),
+    );
+    await second;
+    expect(workflow.publishState.value).toBe('done');
+    expect(pending).toHaveLength(2);
+    expect(pending[1]?.stopped).toBe(false);
+    pending[1]?.run();
+    expect(workflow.publishState.value).toBe('idle');
+  });
+
+  it('dispose clears the held timers of both confirmations and returns both buttons to idle', async () => {
+    const { pending, schedule } = timers();
+    const { fetchImpl, answer } = answering();
+    const store = dirtyStore();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      schedule,
+    });
+    const saving = workflow.save();
+    answer(Response.json(SAVED));
+    await saving;
+    const publishing = workflow.publish();
+    answer(
+      Response.json({ commit: 'abcdef012345', overwritten: [], renamed: [] }),
+    );
+    await publishing;
+    expect(workflow.saveState.value).toBe('done');
+    expect(workflow.publishState.value).toBe('done');
+
+    workflow.dispose();
+    expect(pending.map((timer) => timer.stopped)).toStrictEqual([true, true]);
+    expect(workflow.saveState.value).toBe('idle');
+    expect(workflow.publishState.value).toBe('idle');
+    // Nothing is left to run: a timer that fired anyway changes nothing.
+    for (const timer of pending) timer.run();
+    expect(workflow.saveState.value).toBe('idle');
+    expect(workflow.publishState.value).toBe('idle');
+  });
+
+  it('dispose with nothing shown changes nothing', () => {
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      schedule: timers().schedule,
+    });
+    workflow.dispose();
+    expect(workflow.saveState.value).toBe('idle');
+    expect(workflow.publishState.value).toBe('idle');
+  });
 });

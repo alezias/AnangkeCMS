@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { signal } from '@preact/signals';
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import { describe, expect, it, vi } from 'vitest';
+import type { FetchLike } from '../api/api.ts';
 import type { ActionPhase } from '../model/action-states.ts';
 import type {
   DocumentSession,
@@ -558,6 +560,54 @@ describe('App', () => {
       );
     },
   );
+  it('ends the confirmation timers when the App is torn down (3.10e)', async () => {
+    const timers: { stopped: boolean }[] = [];
+    const { shell } = shellWith(EMPTY);
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : Response.json({
+            commit: 'abcdef012345',
+            overwritten: [],
+            renamed: [],
+          }),
+    );
+    const workflow = createSaveWorkflow({
+      fetchImpl,
+      store: createDraftStore(),
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      schedule: (_run, _ms) => {
+        const timer = { stopped: false };
+        timers.push(timer);
+        return () => {
+          timer.stopped = true;
+        };
+      },
+    });
+    await workflow.publish();
+    expect(workflow.publishState.value).toBe('done');
+    const root = document.createElement('div');
+    act(() => {
+      render(
+        <App
+          shell={shell}
+          session={sessionStub()}
+          services={servicesStub()}
+          workflow={workflow}
+          siteName={signal('site')}
+          strings={en}
+        />,
+        root,
+      );
+    });
+    act(() => {
+      render(null, root);
+    });
+    expect(timers.map((timer) => timer.stopped)).toStrictEqual([true]);
+    expect(workflow.publishState.value).toBe('idle');
+  });
   it('takes save controls and the draft warning from the strings supplied to it', () => {
     const { shell } = shellWith(EMPTY);
     const workflow = createSaveWorkflow({
