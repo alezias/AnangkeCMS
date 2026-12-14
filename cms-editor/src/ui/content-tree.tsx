@@ -43,21 +43,7 @@ type SchemaState =
 
 const NO_COLLECTIONS: readonly string[] = [];
 
-/** The rows a user opened (true) or closed (false) during one search query. */
-interface SearchChanges {
-  readonly query: string;
-  readonly changes: ReadonlyMap<string, boolean>;
-}
-
 const NO_CHANGES: ReadonlyMap<string, boolean> = new Map();
-
-/** The changes made for this query: none for another query, so a new query starts from the default. */
-function changesOf(
-  state: SearchChanges,
-  query: string,
-): ReadonlyMap<string, boolean> {
-  return state.query === query ? state.changes : NO_CHANGES;
-}
 
 function withList(
   lists: ReadonlyMap<string, ListState>,
@@ -95,11 +81,14 @@ export function ContentTree({
     () => new Set(),
   );
   const [query, setQuery] = useState('');
-  // The rows the user opened or closed while the search `query` ran (true: open), so each query starts from the default.
-  const [searchChanges, setSearchChanges] = useState<SearchChanges>({
-    query: '',
-    changes: NO_CHANGES,
-  });
+  // The rows the user opened (true) or closed (false) since the query last changed. Every change of the query clears them,
+  // so a query, or a return to one, starts from the default.
+  const [searchChanges, setSearchChanges] =
+    useState<ReadonlyMap<string, boolean>>(NO_CHANGES);
+  function changeQuery(next: string): void {
+    setQuery(next);
+    setSearchChanges(NO_CHANGES);
+  }
   const searching = query.trim() !== '';
   const collections =
     schema.kind === 'ready' ? schema.collections : NO_COLLECTIONS;
@@ -117,25 +106,24 @@ export function ContentTree({
   // during the search is kept here, for this query only: a new query starts from the default again, and clearing the search
   // gives back the rows the user had open before it.
   const searchExpanded = useMemo(() => {
-    const changes = changesOf(searchChanges, query);
     const shown = new Set<string>();
     for (const id of model.parents) {
-      if (changes.get(id) ?? true) shown.add(id);
+      if (searchChanges.get(id) ?? true) shown.add(id);
     }
     return shown;
-  }, [model.parents, query, searchChanges]);
+  }, [model.parents, searchChanges]);
 
   function changeExpanded(next: ReadonlySet<string>): void {
     if (!searching) {
       setExpanded(next);
       return;
     }
-    const changes = new Map(changesOf(searchChanges, query));
+    const changes = new Map(searchChanges);
     for (const id of new Set([...searchExpanded, ...next])) {
       if (searchExpanded.has(id) !== next.has(id))
         changes.set(id, next.has(id));
     }
-    setSearchChanges({ query, changes });
+    setSearchChanges(changes);
   }
 
   useEffect(() => {
@@ -245,11 +233,11 @@ export function ContentTree({
           <input
             type="search"
             value={query}
-            onInput={(event) => setQuery(event.currentTarget.value)}
+            onInput={(event) => changeQuery(event.currentTarget.value)}
             onKeyDown={(event) => {
               if (event.key !== 'Escape' || query === '') return;
               event.preventDefault();
-              setQuery('');
+              changeQuery('');
             }}
           />
         </label>

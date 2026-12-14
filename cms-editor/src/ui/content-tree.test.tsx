@@ -602,6 +602,54 @@ describe('ContentTree', () => {
     expect(rowOf(root, 'document:blog/2025/abaco')).not.toBeNull();
   });
 
+  it('opens a match by default when the same query is typed again after it was cleared', async () => {
+    const { root } = mount({}, { blog: [item('blog/2025/abaco', 'Ábaco')] });
+    toggleOf(root).click();
+    await flush();
+    typeIntoSearch(root, 'abaco');
+    await flush();
+    must(rowOf(root, 'folder:blog/2025')).click();
+    await flush();
+    expect(rowOf(root, 'document:blog/2025/abaco')).toBeNull();
+    escapeIn(root);
+    await flush();
+    typeIntoSearch(root, 'abaco');
+    await flush();
+    expect(rowOf(root, 'folder:blog/2025')?.getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    expect(rowOf(root, 'document:blog/2025/abaco')).not.toBeNull();
+  });
+
+  it('does not bring back the rows closed for a query when another query is typed and the first is typed again', async () => {
+    const { root } = mount(
+      {},
+      {
+        blog: [
+          item('blog/2025/abaco', 'Ábaco'),
+          item('blog/2024/bravo', 'Bravo'),
+        ],
+      },
+    );
+    toggleOf(root).click();
+    await flush();
+    typeIntoSearch(root, 'abaco');
+    await flush();
+    must(rowOf(root, 'folder:blog/2025')).click();
+    await flush();
+    typeIntoSearch(root, 'bravo');
+    await flush();
+    expect(rowOf(root, 'folder:blog/2024')?.getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    typeIntoSearch(root, 'abaco');
+    await flush();
+    expect(rowOf(root, 'folder:blog/2025')?.getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    expect(rowOf(root, 'document:blog/2025/abaco')).not.toBeNull();
+  });
+
   it('clearing the search gives back the rows the user had open before it', async () => {
     const { root } = mount(
       {},
