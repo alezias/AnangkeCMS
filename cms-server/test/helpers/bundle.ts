@@ -1,4 +1,4 @@
-// Bundle test folders (WORKPLAN 2.4a): a copy of test/fixtures/bundle in a temp folder inside the
+// Bundle test folders: a copy of test/fixtures/bundle in a temp folder inside the
 // workspace, with some files replaced or removed. Test code only.
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

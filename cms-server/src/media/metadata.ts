@@ -1,4 +1,4 @@
-// The metadata cache `.cms/<site>/media.json` (design 5.5, 2.7a gaps): the staged image's
+// The metadata cache `.cms/<site>/media.json`: the staged image's
 // id (sha256 hex) to { width, height, format }. Writes go through one queue per file, so two
 // uploads cannot lose each other's entry, and each write is atomic (fs/atomic.ts).
 import fs from 'node:fs/promises';

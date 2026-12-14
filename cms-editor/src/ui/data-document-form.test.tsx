@@ -11,7 +11,7 @@ import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 
 // The data documents of the sample site (no schema entry; copied to cms-server/test/fixtures/data-config, as Stryker's sandbox
-// leaves the sample out) open as typed forms (3.10b). Read by a relative path: the editor never imports another package's files.
+// leaves the sample out) open as typed forms. Read by a relative path: the editor never imports another package's files.
 // editor never imports another package's files.
 const CONFIG = path.resolve(
   import.meta.dirname,
@@ -100,7 +100,7 @@ function buttonsOf(parent: HTMLElement, name: string): HTMLButtonElement[] {
   );
 }
 
-describe('DocumentForm: a data document with no schema entry (3.10b)', () => {
+describe('DocumentForm: a data document with no schema entry', () => {
   it.each(['config.json', 'menu.json', 'social.json', 'theme.json'])(
     'opens %s as typed fields, with no json box, and leaves its value as it was read',
     async (name) => {
@@ -210,7 +210,7 @@ describe('DocumentForm: a data document with no schema entry (3.10b)', () => {
   });
 });
 
-describe('DocumentForm: data documents, review of 3.10b', () => {
+describe('DocumentForm: data documents', () => {
   it('keeps the number when its input is cleared, in a field and in a list row', async () => {
     const { root, session } = await formFor('x.json', {
       pagination: 4,

@@ -1,4 +1,4 @@
-// The operations on the CMS clone (WORKPLAN 2.3c): commits of saves, the changed paths, reads at a ref, and
+// The operations on the CMS clone: commits of saves, the changed paths, reads at a ref, and
 // worktrees. Changes run inside `Repo.locked`, one at a time, through the mutex. Reads that only compare commits
 // do not lock. Callers pass site-relative paths and get them back site-relative: `siteDir` is joined and stripped
 // here and nowhere else.
@@ -57,7 +57,7 @@ import {
 // The types live in sync.ts, which this file imports. sync.ts cannot import this file back (a cycle).
 export type { ChangedPath } from './sync.ts';
 
-// The author of one commit (3.3b). Git reads GIT_AUTHOR_NAME and GIT_AUTHOR_EMAIL for `commit` and for `commit-tree`, which
+// The author of one commit. Git reads GIT_AUTHOR_NAME and GIT_AUTHOR_EMAIL for `commit` and for `commit-tree`, which
 // has no `--author` flag. The committer stays the clone's identity (repo.ts `setConfig`).
 function authorEnv(author: Identity): NodeJS.ProcessEnv {
   return { GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email };
@@ -71,7 +71,7 @@ interface SyncError {
 
 /**
  * What `tx.fetch` found. `upstream` is `origin/<branch>` after the fetch. `reapply` is true when `cms/work` is not
- * based on it (2.10b). `change` is what the upstream change means for the build (`sync.ts`). `paths` are the paths
+ * based on it. `change` is what the upstream change means for the build (`sync.ts`). `paths` are the paths
  * that differ from the bundle's commit, repo-relative (a path outside the site folder is listed too); empty when
  * they could not be read.
  */
@@ -85,15 +85,15 @@ export type FetchResult =
     }
   | { ok: false; syncError: SyncError };
 
-/** What `Repo.fetchOrigin` found: the tip of `origin/<branch>` after the fetch, or the failure (2.10c). */
+/** What `Repo.fetchOrigin` found: the tip of `origin/<branch>` after the fetch, or the failure. */
 export type FetchOriginResult =
   | { ok: true; upstream: string }
   | { ok: false; syncError: SyncError };
 
 /**
- * What `tx.reapply` returns (2.10b, 2.10j). `tip` is the new tip of `cms/work`, `upstream` itself when nothing is saved.
+ * What `tx.reapply` returns. `tip` is the new tip of `cms/work`, `upstream` itself when nothing is saved.
  * `renamed` lists the saved documents whose file upstream renamed. The save still writes the old path, so the list is
- * a warning only (the accepted limit of 2.10b).
+ * a warning only (the accepted limit).
  */
 export interface ReapplyResult {
   readonly tip: string;
@@ -101,7 +101,7 @@ export interface ReapplyResult {
 }
 
 export interface OpenRepoOptions {
-  /** `collections` and `media` are read by the re-apply (2.10b): the entry formats and the saved images' folder. */
+  /** `collections` and `media` are read by the re-apply: the entry formats and the saved images' folder. */
   config: Pick<
     CmsConfig,
     'site' | 'remote' | 'branch' | 'siteDir' | 'collections' | 'media'
@@ -119,7 +119,7 @@ export interface RepoTx {
   /**
    * Stages `paths` and commits those paths alone with `message`, unchanged. Returns the new commit's sha,
    * or `null` when the paths did not change. Refuses an empty list, so nothing else gets staged. The author is
-   * `author` (3.3b); the committer stays the clone's identity.
+   * `author`; the committer stays the clone's identity.
    */
   commitSave(
     paths: readonly string[],
@@ -132,8 +132,8 @@ export interface RepoTx {
   worktreeRemove(dir: string): Promise<void>;
   /**
    * Fetches `origin`, then classifies the change from the current bundle's commit (`siteCommit`) to `origin/<branch>`
-   * (2.10a). Never throws: a failed fetch comes back as `{ ok: false, syncError }`. With no bundle, or an unreadable
-   * one, the change is `code`. `remote` (default true) runs the network fetch first, under the fetch line (2.10c). False
+   * Never throws: a failed fetch comes back as `{ ok: false, syncError }`. With no bundle, or an unreadable
+   * one, the change is `code`. `remote` (default true) runs the network fetch first, under the fetch line. False
    * uses the refs as they are: the sync already fetched them, outside the lock (`fetchOrigin`).
    */
   fetch(
@@ -141,45 +141,45 @@ export interface RepoTx {
     options?: { readonly remote?: boolean },
   ): Promise<FetchResult>;
   /**
-   * Rebuilds `cms/work` as `upstream` plus the saved changeset (2.10b): one commit on `upstream`, with the saved
+   * Rebuilds `cms/work` as `upstream` plus the saved changeset: one commit on `upstream`, with the saved
    * documents written into the upstream text. Returns the new tip of `cms/work` (`upstream` itself when nothing is
-   * saved) and the saved documents upstream renamed (2.10j). Built with plumbing, so no worktree changes until the
+   * saved) and the saved documents upstream renamed. Built with plumbing, so no worktree changes until the
    * move. Throws when a saved document cannot be read or there is no bundle; the saves then stay on `cms/work`. Read
    * `bundles` once, for the documents of the save.
    */
   reapply(upstream: string, bundles: BundleStore): Promise<ReapplyResult>;
   /**
-   * Puts `paths` back as HEAD has them (2.5c): unstages them, checks out the ones HEAD has, and removes the ones it
+   * Puts `paths` back as HEAD has them: unstages them, checks out the ones HEAD has, and removes the ones it
    * does not have (files a failed save wrote). Site-relative, as `commitSave`. A path that matches nothing is ignored.
    */
   restore(paths: readonly string[]): Promise<void>;
-  /** The full sha that `ref` names (`git rev-parse --verify`). A missing ref throws. The trigger reads `cms/work` this way under the lock (2.9c-B). */
+  /** The full sha that `ref` names (`git rev-parse --verify`). A missing ref throws. The trigger reads `cms/work` this way under the lock. */
   revParse(ref: string): Promise<string>;
   /**
-   * Whether `ancestor` is `descendant` or one of its ancestors (2.10f: a passing build clears the upstream failure only when
+   * Whether `ancestor` is `descendant` or one of its ancestors (a passing build clears the upstream failure only when
    * it holds origin's tip). Exit 1 of `merge-base --is-ancestor` is "no"; any other failure, such as an unknown commit, throws.
    */
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   /**
    * Whether the tree of `cms/work` differs from the tree of the commit it sits on (the merge base with
-   * `origin/<branch>`), which is what a publish would push (2.10d). After a sync that base is the origin tip, so a save
+   * `origin/<branch>`), which is what a publish would push. After a sync that base is the origin tip, so a save
    * that was later reverted to the upstream values counts as no change.
    */
   hasSavedChanges(): Promise<boolean>;
   /**
-   * The squash of a publish (2.10d): one commit with `message`, the tree of `cms/work`, and the merge base of `cms/work`
+   * The squash of a publish: one commit with `message`, the tree of `cms/work`, and the merge base of `cms/work`
    * and `origin/<branch>` as its only parent. It is built with plumbing, so no branch, index or working copy changes, and
-   * the author is `author` (3.3b, the actor of the request); the committer is the clone's identity. Returns its sha, or
+   * the author is `author` (the actor of the request); the committer is the clone's identity. Returns its sha, or
    * `null` when there are no saved changes. The parent is the commit `cms/work` was re-applied on, not the ref's current
    * tip: if a fetch moved the ref since, the push is refused as a non-fast-forward instead of undoing upstream's change.
    */
   squash(message: string, author: Identity): Promise<string | null>;
   /**
-   * Pushes `commit` to `refs/heads/<branch>` of `origin`, never forced (2.10d). A refusal because the remote moved is
+   * Pushes `commit` to `refs/heads/<branch>` of `origin`, never forced. A refusal because the remote moved is
    * `race: true`; any other failure is `race: false`. Both carry git's redacted message. Never throws for a git failure.
    */
   push(commit: string): Promise<PushResult>;
-  /** Moves `cms/work` and the working copy to `commit` (`reset --hard`), once a publish has pushed it (2.10d). `cms/work` must be checked out. */
+  /** Moves `cms/work` and the working copy to `commit` (`reset --hard`), once a publish has pushed it. `cms/work` must be checked out. */
   resetWork(commit: string): Promise<void>;
 }
 
@@ -188,7 +188,7 @@ export interface Repo {
   /** Runs `work` with the lock held. The lock is not re-entrant: do not call `locked` inside `work`. */
   locked<T>(holder: string, work: (tx: RepoTx) => Promise<T>): Promise<T>;
   /**
-   * Fetches `origin` with no repo lock held, one fetch at a time (2.10c), and answers the tip of `origin/<branch>`. A
+   * Fetches `origin` with no repo lock held, one fetch at a time, and answers the tip of `origin/<branch>`. A
    * failure comes back as `{ ok: false, syncError }`. Never throws.
    */
   fetchOrigin(): Promise<FetchOriginResult>;
@@ -200,7 +200,7 @@ export interface Repo {
   showAtBytes(ref: string, path: string): Promise<Buffer | null>;
   /** The commit `cms/work` and `origin/<branch>` share: the base that `changedPaths` compares with. Read without the lock. */
   mergeBase(): Promise<string>;
-  /** The full sha that `ref` names. A missing ref throws. Read without the lock (2.9c-B). */
+  /** The full sha that `ref` names. A missing ref throws. Read without the lock. */
   revParse(ref: string): Promise<string>;
   /**
    * The `CMS-Overwrote` trailers of the saves on `cms/work` that origin does not have, as document key to the
@@ -208,16 +208,16 @@ export interface Repo {
    */
   overwrittenSince(): Promise<ReadonlyMap<string, string>>;
   /**
-   * A changeset reader whose reads all see the origin tip that is current when this is called (2.10c). A locked save
+   * A changeset reader whose reads all see the origin tip that is current when this is called. A locked save
    * takes it under the lock, so its changeset cannot mix two tips.
    */
   changesetReader(): Promise<ChangesetRepo>;
 }
 
-/** The trailer that a re-apply save writes for each document it overwrote (2.10b). */
+/** The trailer that a re-apply save writes for each document it overwrote. */
 const OVERWROTE_TRAILER = 'CMS-Overwrote';
 
-/** What a re-apply writes into the index: the planned file operations, the trailers of the commit, and the renames (2.10j). */
+/** What a re-apply writes into the index: the planned file operations, the trailers of the commit, and the renames. */
 interface Saves {
   readonly ops: readonly FileOp[];
   readonly trailers: ReadonlyMap<string, string>;
@@ -237,8 +237,8 @@ export function openRepo({
   const scope = siteScope(siteDir);
   const worktreesDir = join(cmsDir, site, 'worktrees');
   // Runs git in the clone. Every call goes through `runGit`, so the git settings and the timeout are the same everywhere.
-  // `env` adds variables to this one call (2.10b: `GIT_INDEX_FILE` for the temporary index). The clone's variables come
-  // last, so a call cannot point git at another repo (2.1j).
+  // `env` adds variables to this one call (`GIT_INDEX_FILE` for the temporary index). The clone's variables come
+  // last, so a call cannot point git at another repo.
   const cloneVars = cloneEnv(state.repoDir);
   const git = (
     args: readonly string[],
@@ -258,7 +258,7 @@ export function openRepo({
     });
 
   // The commit `cms/work` and `origin/<branch>` share. `fetch` compares it with `origin/<branch>` for `reapply`.
-  // A locked caller passes the upstream it pinned, so origin moving between reads cannot mix two tips (2.10c).
+  // A locked caller passes the upstream it pinned, so origin moving between reads cannot mix two tips.
   async function mergeBase(upstream = `origin/${branch}`): Promise<string> {
     return (await git(['merge-base', upstream, WORK])).trim();
   }
@@ -269,7 +269,7 @@ export function openRepo({
     return (await git(['rev-parse', '--verify', ref])).trim();
   }
 
-  // Whether `ancestor` is `descendant` or one of its ancestors (2.10f). Exit 1 is the answer "no"; any other failure throws.
+  // Whether `ancestor` is `descendant` or one of its ancestors. Exit 1 is the answer "no"; any other failure throws.
   async function isAncestor(
     ancestor: string,
     descendant: string,
@@ -341,7 +341,7 @@ export function openRepo({
     return parseOverwrote(output);
   }
 
-  // A changeset reader that reads origin's tip once, now, so its reads cannot mix two tips (2.10c). A locked save calls it under the lock.
+  // A changeset reader that reads origin's tip once, now, so its reads cannot mix two tips. A locked save calls it under the lock.
   async function changesetReader(): Promise<ChangesetRepo> {
     const upstream = (await git(['rev-parse', `origin/${branch}`])).trim();
     return {
@@ -352,7 +352,7 @@ export function openRepo({
     };
   }
 
-  // The file operations, trailers and renamed documents of the saved changeset, planned on `upstream` (2.10b, 2.10j).
+  // The file operations, trailers and renamed documents of the saved changeset, planned on `upstream`.
   // Nothing is planned when no path changed. Reads only, so a save that cannot be planned fails before anything is written.
   async function plannedSaves(
     changed: readonly ChangedPath[],
@@ -379,7 +379,7 @@ export function openRepo({
       siteFolder: state.siteFolder,
     });
     const base = await mergeBase(upstream);
-    // The renames upstream made since the merge base (2.10j). Git's rename detection is on by `-M`, not by config, so a
+    // The renames upstream made since the merge base. Git's rename detection is on by `-M`, not by config, so a
     // rename is found whatever `diff.renames` says. Repo-wide, so a rename into or out of the site folder shows too.
     const renames = parseRenames(
       await git(['diff', '-M', '--name-status', '-z', base, upstream]),
@@ -414,10 +414,10 @@ export function openRepo({
     };
   }
 
-  // Rebuilds `cms/work` as `upstream` plus the saved changeset, in one commit (2.10b, PHASE-2-DESIGN 4.2). Runs under
+  // Rebuilds `cms/work` as `upstream` plus the saved changeset, in one commit. Runs under
   // the lock, with `cms/work` checked out. The commit is built with plumbing: a temporary index in its own folder under
   // `tmp/`, outside the clone's files, so no worktree is touched. `cms/work-next` exists only once the commit is
-  // complete, and then `moveWork` makes `cms/work` it. Returns the new tip and the renamed documents (2.10j).
+  // complete, and then `moveWork` makes `cms/work` it. Returns the new tip and the renamed documents.
   async function reapply(
     upstream: string,
     bundles: BundleStore,
@@ -451,7 +451,7 @@ export function openRepo({
         const sha = await blobOf(op.text, join(dir, `blob-${blobs}`));
         sets.push('--cacheinfo', `100644,${sha},${full}`);
       }
-      // A saved image is restored from the old tip, and an image the save deleted is removed (2.10b).
+      // A saved image is restored from the old tip, and an image the save deleted is removed.
       for (const { path } of changed) {
         if (!path.startsWith(`${media.folder}/`)) continue;
         const full = repoPath(scope, path);
@@ -507,7 +507,7 @@ export function openRepo({
     return { mode, sha };
   }
 
-  // The network fetch, one at a time (2.10c): the sync's probe runs with no repo lock, and publish fetches under it, so
+  // The network fetch, one at a time: the sync's probe runs with no repo lock, and publish fetches under it, so
   // they share this line. No auto gc or maintenance: a repack must not start in the middle of a save. A waiter gives up
   // after two minutes, twice the git timeout, so it is not a lock timeout.
   const fetches = createMutex({ timeoutMs: 120_000 });
@@ -574,7 +574,7 @@ export function openRepo({
       try {
         if (fetchFirst) await fetchRemote();
         const upstream = (await git(['rev-parse', `origin/${branch}`])).trim();
-        // Every read below uses the pinned `upstream`, so origin moving mid-call cannot mix two tips (2.10c).
+        // Every read below uses the pinned `upstream`, so origin moving mid-call cannot mix two tips.
         const reapply = (await mergeBase(upstream)) !== upstream;
         const bundle = await currentBundle(bundles);
         const changes =
@@ -752,7 +752,7 @@ export function parseNameStatus(output: string, scope: string): ChangedPath[] {
 }
 
 /**
- * Reads the renames of `git diff -M --name-status -z` (2.10j). A rename's status is `R<score>`, followed by its source
+ * Reads the renames of `git diff -M --name-status -z`. A rename's status is `R<score>`, followed by its source
  * and its destination paths; every other status has one path. Returns each rename whose source is in the site folder
  * `scope`, as source to destination, both site-relative (see `fromSite`). A rename from outside the folder is left out:
  * no saved document lives there.
@@ -776,7 +776,7 @@ export function parseRenames(
   return renames;
 }
 
-// A repo path as a path from the site folder (2.10j). Inside the folder it loses the folder; outside, it goes up with
+// A repo path as a path from the site folder. Inside the folder it loses the folder; outside, it goes up with
 // `../` once for each folder of the site, so it still reads from the site. With the site at the root, nothing changes.
 function fromSite(scope: string, path: string): string {
   if (scope === '.') return path;

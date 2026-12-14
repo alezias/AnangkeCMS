@@ -1,4 +1,4 @@
-// The sync classifier (WORKPLAN 2.10a, PHASE-2-DESIGN 4.4): what an upstream change means for the preview build.
+// The sync classifier: what an upstream change means for the preview build.
 // Pure: it takes the changed paths and the documents of the current bundle, and does no I/O. `tx.fetch` in `ops.ts`
 // reads both and calls it.
 import { posix } from 'node:path';

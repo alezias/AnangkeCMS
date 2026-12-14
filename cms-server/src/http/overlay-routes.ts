@@ -1,4 +1,4 @@
-// GET /api/overlay (WORKPLAN 2.9e, PHASE-2-DESIGN 5.9): the working copy's changes against the bundle, in the render
+// GET /api/overlay: the working copy's changes against the bundle, in the render
 // request's shape, which the editor sends to the render route as it is (documents/overlay.ts). No bundle answers 503,
 // a bundle file that does not parse answers 500, and a git failure answers 500 `changes-unavailable`, as the change
 // routes do. Hono only here; the overlay itself is in documents/overlay.ts.

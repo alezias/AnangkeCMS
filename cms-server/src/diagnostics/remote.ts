@@ -1,4 +1,4 @@
-// The remote as a problem report shows it (3.3b, PHASE-3-DESIGN 5.8): a URL with its user name, password and query string
+// The remote as a problem report shows it: a URL with its user name, password and query string
 // removed. A remote with no `scheme://` (an scp-like `git@host:repo`, a local path) has no credentials in the URL sense and
 // is returned as it is; scrub.ts makes any path in it relative.
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;

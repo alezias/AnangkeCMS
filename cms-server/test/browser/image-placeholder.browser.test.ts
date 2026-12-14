@@ -1,4 +1,4 @@
-// Browser (WORKPLAN 3.4f). Chromium opens the shell at /editor/ on cms.localhost and adds a cta and a workflow block to
+// Browser. Chromium opens the shell at /editor/ on cms.localhost and adds a cta and a workflow block to
 // landing/product with no image. The preview on preview.localhost renders both without an error, shows their texts, and the
 // status bar says a placeholder is shown for the missing images. The texts are the English ones of cms-editor/src/strings/en.ts;
 // this test does not import cms-editor (a cms-server test never does).

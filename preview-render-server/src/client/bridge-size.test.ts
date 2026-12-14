@@ -1,4 +1,4 @@
-// Size budget of the bridge (QUALITY-TOOLING-PLAN.md step 7a). The bridge is
+// Size budget of the bridge. The bridge is
 // added to every page of the preview, so its weight is paid on each render.
 // The budget is the measured size plus about 20%; raise it on purpose, not to
 // make a failing test pass.

@@ -205,7 +205,7 @@ describe('buildTimePathChanged', () => {
   });
 
   it('sees a change at a path through a list, at the list before it', () => {
-    // `blocks[].title` and `a.b[].c.d` read the list: any change to it counts (3.10d).
+    // `blocks[].title` and `a.b[].c.d` read the list: any change to it counts.
     expect(
       buildTimePathChanged(
         { items: [{ title: 'a' }] },

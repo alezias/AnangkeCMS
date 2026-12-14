@@ -151,7 +151,7 @@ describe('outside the regions', () => {
   });
 });
 
-describe('hydrated components (D6)', () => {
+describe('hydrated components', () => {
   const island = (props: string, inner: string, attrs = 'ssr ') =>
     `<astro-island uid="u1" component-url="/_astro/P.js" renderer-url="/_astro/c.js" ${attrs}props="${props}">${inner}</astro-island>`;
 
@@ -235,7 +235,7 @@ describe('hydrated components (D6)', () => {
   });
 });
 
-describe('inline scripts (D6)', () => {
+describe('inline scripts', () => {
   const script = (text: string) => `<script>${text}</script>`;
   const scripts = () =>
     Array.from(document.querySelectorAll('script'), (s) => s.textContent);

@@ -1,4 +1,4 @@
-// End-to-end (WORKPLAN 2.10f): a developer pushes a component that does not build to the bare remote. A CMS user's content
+// End-to-end: a developer pushes a component that does not build to the bare remote. A CMS user's content
 // edit still publishes: the build check is skipped and the answer says so, and GET /api/status reports the commit that does
 // not build. The real builder and the real preview node run with no --bundle, so the sample site is built several times.
 import net from 'node:net';
@@ -58,7 +58,7 @@ async function statusOf(origin: string): Promise<StatusAnswerBody | undefined> {
   return (await answer.json()) as StatusAnswerBody;
 }
 
-describe('a broken upstream does not hold back a content publish (2.10f)', () => {
+describe('a broken upstream does not hold back a content publish', () => {
   it(
     'publishes a content edit with the build check skipped, and reports the commit that does not build',
     async () => {

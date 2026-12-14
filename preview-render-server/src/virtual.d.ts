@@ -16,7 +16,7 @@ declare module 'virtual:preview-site' {
     base: string;
     trailingSlash: 'always' | 'never' | 'ignore';
   };
-  /** The site's collections compiled with the flavor 2 stubs (D3), for the
+  /** The site's collections compiled with the flavor 2 stubs, for the
    *  shim to parse drafts with. Undefined when the site has no content config. */
   /** The `markdown` option of the site's astro.config, plugins included. */
   export const markdownConfig:

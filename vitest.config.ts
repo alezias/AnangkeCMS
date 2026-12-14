@@ -15,7 +15,7 @@ export default defineConfig({
       reporter: ['text', 'html'],
       // reports/ is gitignored (generated reports).
       reportsDirectory: 'reports/coverage',
-      // Decision 2026-11-02 (user): every package has the same floors, 80 / 90 / 80 / 80, until
+      // Every package has the same floors, 80 / 90 / 80 / 80, until
       // a further assessment (docs/development/quality-tooling.md, unit tests and coverage floors). One glob per
       // package, so a weak package cannot hide behind strong ones. A file that cannot reasonably
       // meet them may be excluded below, only after the user approves it.
@@ -68,7 +68,7 @@ export default defineConfig({
       exclude: [
         '**/*.test.ts',
         '**/*.d.ts',
-        // The browser entry: it mounts into the page, so the browser journeys cover it (3.5b), not a unit test.
+        // The browser entry: it mounts into the page, so the browser journeys cover it, not a unit test.
         'cms-editor/src/main.tsx',
         'preview-render-server/src/types.ts',
         // Glue scripts with top-level side effects: covered by the

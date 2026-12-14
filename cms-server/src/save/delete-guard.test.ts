@@ -703,7 +703,7 @@ describe('updateIndexAfterCommit', () => {
   });
 });
 
-describe('invalidate and recheck (2.10c)', () => {
+describe('invalidate and recheck', () => {
   it('rebuilds the index of the same bundle after invalidate, from the working copy again', async () => {
     const folder = await workingCopy({
       [ANA_FILE]: '{"name":"Ana"}\n',

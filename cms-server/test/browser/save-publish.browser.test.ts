@@ -169,7 +169,7 @@ describe('editor save and publish', () => {
     });
   }, 240_000);
 
-  it('shows Saved, then the preview update line while the save build runs (3.10e)', async () => {
+  it('shows Saved, then the preview update line while the save build runs', async () => {
     await withRig(bundle, async ({ cmsOrigin, previewOrigin }) => {
       const context = await browser.newContext();
       try {

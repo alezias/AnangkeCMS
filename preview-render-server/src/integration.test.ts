@@ -1254,9 +1254,9 @@ describe('previewRenderServer build hooks', () => {
   });
 });
 
-// -- Mutation-testing survivors of 2.14c (the changed files, run 45393921648) -----
+// -- Mutation-testing survivors of (the changed files, run 45393921648) -----
 
-describe('previewRenderServer survivors (2.14c)', () => {
+describe('previewRenderServer survivors', () => {
   /** A hooks object with the config Astro would give, and an empty cache folder. */
   const hooksFor = (target: ResolvedSiteConfig) => {
     const cache = path.join(tmp, `survivor-cache-${extraCount++}`);

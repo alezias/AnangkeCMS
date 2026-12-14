@@ -17,7 +17,7 @@ function tree(fields: FieldNode[], body?: FieldNode): FieldTree {
   return body === undefined ? { fields } : { fields, body };
 }
 
-describe('hasEmptyRequired (3.10a)', () => {
+describe('hasEmptyRequired', () => {
   it('is true for a required field that is missing, null or empty text, and false for any other value', () => {
     const t = tree([text('title')]);
     expect(hasEmptyRequired(t, {}, undefined)).toBe(true);
@@ -161,7 +161,7 @@ describe('hasEmptyRequired (3.10a)', () => {
   });
 });
 
-describe('hasEmptyRequired: refused keys and nullable fields (3.10a)', () => {
+describe('hasEmptyRequired: refused keys and nullable fields', () => {
   it('skips a field with a refused key, and every field under it', () => {
     for (const key of ['constructor', 'toString', '__proto__']) {
       const group: FieldNode = {
@@ -187,7 +187,7 @@ describe('hasEmptyRequired: refused keys and nullable fields (3.10a)', () => {
   });
 });
 
-describe('hasEmptyRequired: a nullable group (3.10a)', () => {
+describe('hasEmptyRequired: a nullable group', () => {
   const seo = (required: boolean): FieldNode => ({
     kind: 'group',
     path: 'seo',

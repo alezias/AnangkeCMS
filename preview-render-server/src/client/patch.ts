@@ -1,4 +1,4 @@
-// The bridge's patch step (SYSTEM-DESIGN.md section 3 and D6): applies the
+// The bridge's patch step: applies the
 // HTML of a render to the live page without reloading it. Regions that
 // changed are morphed, the head's title and meta tags are updated, and if
 // anything outside the regions changed the whole body is morphed. A morph
@@ -49,7 +49,7 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
     return match ? `vars:${text.slice(match[0].length)}` : undefined;
   };
 
-  /** Morph options (D6): an existing island is opaque, only its attributes
+  /** Morph options: an existing island is opaque, only its attributes
    *  are synced; the build's scripts and styles are never removed. */
   const callbacks = {
     beforeNodeMorphed: (oldNode: Node, newNode: Node) => {
@@ -180,7 +180,7 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
   };
 }
 
-/** Updates an island that is already on the page (D6). Its children belong to
+/** Updates an island that is already on the page. Its children belong to
  *  the framework and stay. A changed `props` must re-render the component: the
  *  island does that by itself when `props` changes, but the React renderer
  *  only acts on an island that still has `ssr` (Astro removes it after

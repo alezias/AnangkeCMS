@@ -1,12 +1,12 @@
-// Publish (WORKPLAN 2.10d, PHASE-2-DESIGN 4.2): the saved changeset becomes one commit on the remote. The order is fixed
+// Publish: the saved changeset becomes one commit on the remote. The order is fixed
 // by the build: (1) under the repo lock, sync with the remote; a changeset with nothing in it ends here. (2) With the lock
 // released, wait for the preview to finish any rebuild, since the node must match the new code before it checks the
 // values (the lock is released because that rebuild needs it). (3) Under the lock again: recheck the delete guard,
 // validate every document, squash `cms/work` into one commit on the commit it sits on, and push it, never forced. A push
 // that is refused because the remote moved syncs and tries again, up to three more times; the saves are never touched
-// until the push has succeeded. From the click to the answer the publish gate (`publish-gate.ts`, 2.10l) refuses saves and
+// until the push has succeeded. From the click to the answer the publish gate (`publish-gate.ts`) refuses saves and
 // skips poll ticks, and it asserts that `cms/work` stays at the snapshot of each attempt around the push. With a build
-// decided (2.10m), the squash is built as a candidate with the lock released, then pushed under the lock. A failed build
+// decided, the squash is built as a candidate with the lock released, then pushed under the lock. A failed build
 // answers 424 `build-failed`; a push race after a build answers 409 `remote-moved` and is not retried.
 import { apiError, type PublishAnswer, type PublishBody } from 'cms-contract';
 import type { FieldError, MediaInfo } from 'preview-protocol';
@@ -63,12 +63,12 @@ const BUILD_IN_PROGRESS =
 const CODE_CHANGED =
   'The upstream code changed while the publish ran, so nothing was published. Try again.';
 
-/** The text of a 409 `remote-moved`: the remote moved while the candidate built. A candidate is not rebuilt for a retry, so the user publishes again (2.10m). */
+/** The text of a 409 `remote-moved`: the remote moved while the candidate built. A candidate is not rebuilt for a retry, so the user publishes again. */
 const REMOTE_MOVED =
   'The remote branch moved while the candidate was built, so nothing was published. Publish again.';
 
 /**
- * The preview's builds, as a publish sees them: the wait for a running one, and the candidate of a build (2.10m). With
+ * The preview's builds, as a publish sees them: the wait for a running one, and the candidate of a build. With
  * `--bundle` there is no builder, and a publish never asks for a candidate.
  */
 export type Builds = Pick<
@@ -85,7 +85,7 @@ export interface PublishDeps {
   readonly preview: PreviewClient;
   readonly media: MediaFiles;
   readonly guard: Pick<DeleteGuard, 'recheck' | 'invalidate'>;
-  /** The sync under a lock the caller holds (`createSync(...).syncLocked`, 2.10c). */
+  /** The sync under a lock the caller holds (`createSync(...).syncLocked`). */
   readonly syncLocked: (tx: SyncTx) => Promise<SyncOutcome>;
   readonly status: Pick<
     Status,
@@ -96,15 +96,15 @@ export interface PublishDeps {
     | 'getUpstreamBuildFailed'
   >;
   readonly builds: Builds;
-  /** The publish gate (2.10l): closed from the click to the answer, so saves and poll ticks are refused meanwhile. */
+  /** The publish gate: closed from the click to the answer, so saves and poll ticks are refused meanwhile. */
   readonly gate: PublishGate;
   /** Whether a builder runs. With `--bundle` it does not, and a code change found by a retry has no build to wait for. */
   readonly builderOn: boolean;
-  /** Asks for the rebuild of the published commit (2.9c). Not awaited: the build takes the repo lock itself. */
+  /** Asks for the rebuild of the published commit. Not awaited: the build takes the repo lock itself. */
   readonly trigger: (reason: 'publish') => void;
   readonly log: Logger;
   readonly buildWaitMs?: number;
-  /** The most one validate call may carry, in bytes. The default is the body cap of the node (`MAX_BODY_BYTES`, D16). */
+  /** The most one validate call may carry, in bytes. The default is the body cap of the node (`MAX_BODY_BYTES`). */
   readonly maxBatchBytes?: number;
   /** Reads the changeset of the working copy. The default is the real one (`changesetOf`); a test replaces it. */
   readonly readChangeset?: typeof changesetOf;
@@ -141,10 +141,10 @@ interface Prepared {
   readonly reader: ChangesetRepo;
 }
 
-/** The sync of the first lock, whose outcome the build check reads (2.10m). */
+/** The sync of the first lock, whose outcome the build check reads. */
 type Synced = Extract<SyncOutcome, { kind: 'synced' }>;
 
-/** A squashed candidate (2.10m): the commit `C`, the snapshot `S` it sits on, and what the answer and the log carry. */
+/** A squashed candidate: the commit `C`, the snapshot `S` it sits on, and what the answer and the log carry. */
 interface Squashed {
   readonly commit: string;
   readonly base: string;
@@ -245,7 +245,7 @@ export function createPublish({
       throw new PublishFailure('bundle-invalid', error.message);
     }
     if (bundle === null) return apiError('no-bundle', {});
-    // One origin tip for every read of this attempt (2.10c).
+    // One origin tip for every read of this attempt.
     const reader = await repo.changesetReader();
     const referenced = await guard.recheck({
       bundle,
@@ -262,8 +262,8 @@ export function createPublish({
     };
   }
 
-  // Step 3 of the order: runs under the lock, after the wait. It validates once, then decides the build (2.10m). With no
-  // build, the 2.10d path runs under this lock; with one, the squash is the candidate, which is built with the lock released.
+  // Step 3 of the order: runs under the lock, after the wait. It validates once, then decides the build. With no
+  // build, the path runs under this lock; with one, the squash is the candidate, which is built with the lock released.
   async function publishLocked(
     tx: RepoTx,
     sync: Synced,
@@ -273,7 +273,7 @@ export function createPublish({
     if (builds.busy()) return { kind: 'answer', answer: buildInProgress };
     const first = await prepare();
     if ('status' in first) return { kind: 'answer', answer: first };
-    // Validation runs in every case, also while the upstream code does not build (2.10f): the node serves the last good bundle.
+    // Validation runs in every case, also while the upstream code does not build: the node serves the last good bundle.
     const checked = await validate(first.changeset);
     if (checked.stop !== undefined)
       return { kind: 'answer', answer: checked.stop };
@@ -283,9 +283,9 @@ export function createPublish({
     return squashCandidate(tx, first, author);
   }
 
-  // Whether the build check builds the candidate (2.10m). With no builder nothing builds. `always` and `never` answer alone,
+  // Whether the build check builds the candidate. With no builder nothing builds. `always` and `never` answer alone,
   // and `auto` reads the changeset, the values at the merge base, the node's errors and the sync, recomputed now. While the
-  // upstream code does not build (`upstreamBuildFailed`, 2.10f), the check is skipped, and the decision says so.
+  // upstream code does not build (`upstreamBuildFailed`), the check is skipped, and the decision says so.
   async function buildDecided(
     prepared: Prepared,
     errors: readonly FieldError[],
@@ -314,7 +314,7 @@ export function createPublish({
   }
 
   // The build path, under the lock: `S` is `cms/work` as it is now, and `C` is its squash. `cms/work` does not move, so `S`
-  // stays until the push (2.10l). Nothing is pushed here: the candidate builds with the lock released.
+  // stays until the push. Nothing is pushed here: the candidate builds with the lock released.
   async function squashCandidate(
     tx: RepoTx,
     prepared: Prepared,
@@ -339,10 +339,10 @@ export function createPublish({
     };
   }
 
-  // The 2.10d path, for a publish whose first decision is no build: squash, push, and on a refused push sync, check and push
-  // again (up to three retries). Each retry re-decides the build (2.10m): when the changed changeset now builds, that attempt
+  // The no-build path, for a publish whose first decision is no build: squash, push, and on a refused push sync, check and push
+  // again (up to three retries). Each retry re-decides the build: when the changed changeset now builds, that attempt
   // is the candidate instead, so a race after it answers `remote-moved` and is not retried. `skipped` is the skip of the
-  // decision that this push rests on (2.10f): the answer carries it.
+  // decision that this push rests on: the answer carries it.
   async function pushWithoutBuild(
     tx: RepoTx,
     first: Prepared,
@@ -374,7 +374,7 @@ export function createPublish({
         prepared = again;
       }
       const { message, overwritten } = publishMessage(prepared.changeset);
-      // The snapshot `S` of this attempt: the gate keeps saves out, so `cms/work` stays at `base` until the push (2.10l).
+      // The snapshot `S` of this attempt: the gate keeps saves out, so `cms/work` stays at `base` until the push.
       const base = await tx.revParse(WORK_REF);
       const commit = await tx.squash(message, author);
       if (commit === null)
@@ -388,7 +388,7 @@ export function createPublish({
         await gate.afterPush(tx, base);
         const renamed = status.getRenamed();
         // The push is accepted, so the publish has landed: a reset that fails after it is logged, and the answer stays 200.
-        // The next sync re-applies the saves on the new upstream, so nothing is published twice (2.10l).
+        // The next sync re-applies the saves on the new upstream, so nothing is published twice.
         try {
           await tx.resetWork(commit);
         } catch (error: unknown) {
@@ -439,7 +439,7 @@ export function createPublish({
     );
   }
 
-  // The values of the changeset go to the node in batches under the body cap; the errors of all batches are merged (2.10d item 6).
+  // The values of the changeset go to the node in batches under the body cap; the errors of all batches are merged.
   // The stop answers the publish (503 when the node cannot check, 422 for a blocking error); the errors go to the build check.
   async function validate(changeset: Changeset): Promise<Checked> {
     const documents = changeset.documents.flatMap(
@@ -461,7 +461,7 @@ export function createPublish({
     return { errors, stop: invalidStop(errors) };
   }
 
-  // Steps 1 and 2 of the order, then step 3, and the candidate build (2.10m) when the build check decides one.
+  // Steps 1 and 2 of the order, then step 3, and the candidate build when the build check decides one.
   async function run(author: Identity): Promise<PublishAnswer> {
     const first = await repo.locked(
       'publish',
@@ -485,7 +485,7 @@ export function createPublish({
     return buildAndPush(decided.plan);
   }
 
-  // The build path, with the lock released (2.10m, steps f to k): the candidate builds with no lock held, then the lock
+  // The build path, with the lock released: the candidate builds with no lock held, then the lock
   // pushes it, or it is dropped. The candidate is discarded on every path where the node does not serve it.
   async function buildAndPush(plan: Squashed): Promise<PublishAnswer> {
     const built = await builds.buildCandidate(plan.commit);
@@ -506,7 +506,7 @@ export function createPublish({
       if (landed.kind === 'race') return remoteMoved;
       mayBeServed = landed.adoption !== 'refused';
       // An adopted candidate is checked after the lock is released: its protocol check may rebuild, and a rebuild takes the lock.
-      // Not awaited, as the trigger of 2.9c is not. A candidate the node did not take is rebuilt from `cms/work` instead.
+      // Not awaited, as the lifecycle's trigger is not. A candidate the node did not take is rebuilt from `cms/work` instead.
       if (landed.adoption === 'served')
         builds.afterAdopt(candidate).catch((error: unknown) =>
           log.error('the protocol check of the published bundle failed', {
@@ -537,7 +537,7 @@ export function createPublish({
     }
   }
 
-  // The push of a candidate, under the lock (2.10m, steps g and h). `cms/work` must still be at `S`, the push is never forced,
+  // The push of a candidate, under the lock. `cms/work` must still be at `S`, the push is never forced,
   // and a race answers `remote-moved` without a retry. An accepted push is reset and adopted (no protocol check here: it
   // would take the lock this holds).
   async function pushCandidate(
@@ -562,7 +562,7 @@ export function createPublish({
     }
     await gate.afterPush(tx, plan.base);
     const renamed = status.getRenamed();
-    // The push is accepted, so the publish has landed: a reset that fails after it is logged, and the answer stays 200 (2.10l).
+    // The push is accepted, so the publish has landed: a reset that fails after it is logged, and the answer stays 200.
     try {
       await tx.resetWork(plan.commit);
     } catch (error: unknown) {
@@ -589,9 +589,9 @@ export function createPublish({
     return { kind: 'pushed', adoption, renamed };
   }
 
-  // `author` is the actor of the request (3.3b): the author of the squash commit.
+  // `author` is the actor of the request: the author of the squash commit.
   return async function publish(author: Identity): Promise<PublishAnswer> {
-    // The click closes the gate before anything waits, so a save or a poll tick that comes from now on is refused (2.10l).
+    // The click closes the gate before anything waits, so a save or a poll tick that comes from now on is refused.
     // A second click while one runs gets the 409 from `begin`, and touches neither the gate nor the status.
     const refused = gate.begin();
     if (refused !== undefined) return refused;
@@ -623,9 +623,9 @@ export function createPublish({
         });
       return apiError(failure.code, { message: failure.message });
     } finally {
-      // A publish pushes and may reset `cms/work`, so the changeset is counted again on every path (2.12d-3).
+      // A publish pushes and may reset `cms/work`, so the changeset is counted again on every path.
       status.invalidateChangeset();
-      // Reopened once the answer is decided, on every path, so the gate reopens after every answer (2.10l).
+      // Reopened once the answer is decided, on every path, so the gate reopens after every answer.
       gate.end();
     }
   };

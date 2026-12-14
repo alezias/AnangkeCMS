@@ -14,7 +14,7 @@ interface RegionConfig {
   component: string;
 }
 
-/** The widgets a form field can ask for (WORKPLAN 2.14c). Closed: a hint names one of these. */
+/** The widgets a form field can ask for. Closed: a hint names one of these. */
 type UiWidget = 'text' | 'textarea' | 'markdown' | 'public-image';
 
 /** A UI hint for one field of a collection. Every part is optional; the hint is copied as `ui` onto the field's schema node. */
@@ -42,7 +42,7 @@ export interface SiteConfig {
    *  shows a `hidden` body collapsed under a note (and not at all when it is empty), and offers an empty body of any other
    *  collection as an 'Add body text' button. A name that is no collection is logged as a warning, and the build goes on. */
   body?: Record<string, BodyHint>;
-  /** Fields that build code reads (SYSTEM-DESIGN.md D1): document key to field
+  /** Fields that build code reads: document key to field
    *  paths, `['*']` for the whole file. Adds to what the import scan finds and
    *  covers files read with `fs` or dynamic imports, which it can't see. */
   buildTimeFields?: Record<string, string[]>;
@@ -50,7 +50,7 @@ export interface SiteConfig {
    *  collection: their documents get `editable: false` in documents.json. */
   readOnlyCollections?: string[];
   /** Code languages Markdown drafts may highlight beyond those the built
-   *  content already uses (D2), for a site that expects authors to add one. */
+   *  content already uses, for a site that expects authors to add one. */
   extraLanguages?: string[];
   port: number;
 }

@@ -1,4 +1,4 @@
-// The Astro `site` of the running bundle (WORKPLAN 2.14a-1, F6). A layout that
+// The Astro `site` of the running bundle. A layout that
 // reads Astro.site, such as the stock BaseHead that builds its canonical URL
 // from it, throws "Invalid URL" in a Container without a site. The build writes
 // the site's `site` into bundle.json when the site sets one; runtime.ts passes it

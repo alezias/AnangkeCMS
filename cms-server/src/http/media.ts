@@ -1,4 +1,4 @@
-// POST /api/media and GET /media/staging/<file> (design 5.5, 5.9; 2.7a gaps). Hono only
+// POST /api/media and GET /media/staging/<file>. Hono only
 // routes: the checks and the files live in media/ and in body.ts and guard.ts.
 import type { MediaBody } from 'cms-contract';
 import { Hono } from 'hono';

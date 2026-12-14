@@ -1,4 +1,4 @@
-// End-to-end proof of the gate (PHASE-2-DESIGN 5.7, WORKPLAN 2.8e): a second node,
+// End-to-end proof of the gate: a second node,
 // started by hand from the already built sample site (no rebuild) with the
 // secrets set, so the gate is on. The global-setup node stays open (PREVIEW_INSECURE).
 import { spawn } from 'node:child_process';
@@ -17,7 +17,7 @@ import {
 import { readJson } from './client.ts';
 
 const OUT = path.join(inject('buildDir'), 'sample-site');
-// The bundle's own identity, which GET /__preview/config must answer (WORKPLAN 2.9b).
+// The bundle's own identity, which GET /__preview/config must answer.
 const bundleOfOut = JSON.parse(
   fs.readFileSync(path.join(OUT, 'manifest', 'bundle.json'), 'utf8'),
 ) as { bundleId: string };

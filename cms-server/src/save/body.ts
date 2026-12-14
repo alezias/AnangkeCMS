@@ -1,4 +1,4 @@
-// The body of PUT /api/changes (WORKPLAN 2.5c item 1, PHASE-2-DESIGN 5.3): `{ changes: [{ document, baseRevision,
+// The body of PUT /api/changes: `{ changes: [{ document, baseRevision,
 // data?, deleted? }] }`. `baseRevision` is null for a new document. `data` is the whole value of an update or a create,
 // and only a delete may leave it out. The shape is checked here, before the lock; the stages check the values.
 import { saveRequestSchema } from 'cms-contract';

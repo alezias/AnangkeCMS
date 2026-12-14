@@ -1,4 +1,4 @@
-// Re-apply time on a 200-post site (WORKPLAN 2.13a-1). Not a gate; run by hand, not in CI (architect, 2026-11-24).
+// Re-apply time on a 200-post site. Not a gate; run by hand, not in CI.
 // Copies sample-site to a folder under preview-render-server/.build, generates 200 posts there with the generator of
 // measure-listing-routes.mjs, and builds it with the real builder, so the bundle is the one a 200-post site has. Seeds a
 // local bare remote from the copy and clones it with ensureRepo, as cms-server does. Each of RUNS rounds saves

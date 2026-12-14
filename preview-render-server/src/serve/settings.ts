@@ -1,4 +1,4 @@
-// Reads the preview node's front-server environment (PHASE-2-DESIGN 5.7).
+// Reads the preview node's front-server environment.
 // The gate is on whenever a secret is set. With no secret the node refuses to
 // start unless PREVIEW_INSECURE=1, so an unprotected preview is always a choice.
 
@@ -8,13 +8,13 @@ export type GateSettings =
   | { readonly kind: 'open' }
   | {
       readonly kind: 'gated';
-      // The site this node serves; a token for any other site is refused (2.8c).
+      // The site this node serves; a token for any other site is refused.
       readonly site: string;
       readonly tokenSecret: string;
       readonly internalSecret: string;
     };
 
-// Both secrets must be at least this long (WORKPLAN 2.8c).
+// Both secrets must be at least this long.
 const MIN_SECRET_LENGTH = 32;
 
 interface ServeSettings {

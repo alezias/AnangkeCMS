@@ -1,4 +1,4 @@
-// Vite plugins of the content overlay (WORKPLAN task 1.4, SYSTEM-DESIGN.md D8):
+// Vite plugins of the content overlay:
 // - contentImportRewrite points the site's `astro:content` imports at the shim;
 // - dataModules turns imported JSON files into overlay-aware modules.
 import fs from 'node:fs';
@@ -39,7 +39,7 @@ function isInside(file: string, dir: string): boolean {
 }
 
 /** Does a module belong to the rewrite? Everything under the site's `src/`
- *  that Vite compiles, except the content config (D8). */
+ *  that Vite compiles, except the content config. */
 export function isRewritten(file: string, srcDir: string): boolean {
   if (!isInside(file, srcDir)) return false;
   return (
@@ -51,7 +51,7 @@ export function isRewritten(file: string, srcDir: string): boolean {
 /** `enforce: 'post'`, so it sees the compiled code of `.astro` and `.mdx`
  *  files. Modules outside `src/` (npm packages, integration components) are
  *  not rewritten, so their reads aren't overlaid: they get a build warning
- *  (D8). */
+ */
 export function contentImportRewrite({
   srcDir,
   shimFile,

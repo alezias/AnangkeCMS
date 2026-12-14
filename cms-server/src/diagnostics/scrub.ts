@@ -1,4 +1,4 @@
-// Makes the text of a problem report safe to show (3.3b, PHASE-3-DESIGN 5.8; IMPLEMENTATION-RECOMMENDATIONS 6). Every secret
+// Makes the text of a problem report safe to show. Every secret
 // value is replaced by `***` wherever it occurs, longest first, so a value that contains a shorter one is caught whole. Every
 // absolute path is made relative: the site folder (the folder of cms.config.ts) shows as `.`, and the user's home folder as
 // `~`. Both separators are tried, since git prints forward slashes on Windows.

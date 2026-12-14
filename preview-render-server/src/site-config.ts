@@ -44,7 +44,7 @@ export async function loadSiteConfig(
 
 /** Makes a config's paths absolute: the site root against the config's folder,
  *  and the output folder under `buildDir`, named after the site folder. The
- *  manifests are inside the output folder (2.0d). The region wrapper folder
+ *  manifests are inside the output folder. The region wrapper folder
  *  sits next to it, named after it, so two outputs never share one. An override
  *  replaces `root` or `outDir` (its path is resolved against the current
  *  folder). Pure (no file access), so it's the part tests cover. */

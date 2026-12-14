@@ -1,4 +1,4 @@
-// Builds the two isolation fixtures (test/fixtures/isolation-a and isolation-b, WORKPLAN 3.0d) once for the e2e run, each into
+// Builds the two isolation fixtures (test/fixtures/isolation-a and isolation-b) once for the e2e run, each into
 // its own folder under .build, and hands the folders to the tests. Both sites are tiny: the two builds take well under a minute.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';

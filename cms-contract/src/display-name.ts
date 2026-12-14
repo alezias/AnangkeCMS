@@ -1,5 +1,5 @@
-// The name a document has in a list (PHASE-3-DESIGN 5.2 and 5.8): its `title`, else its `name`, else its first string
-// field, else its id. cms-server computes it for GET /api/documents (3.3b) and the editor shows it, so both use this rule.
+// The name a document has in a list: its `title`, else its `name`, else its first string
+// field, else its id. cms-server computes it for GET /api/documents and the editor shows it, so both use this rule.
 // The value is a document's data, so every key is read as an own property (Object.hasOwn), never through the prototype.
 
 /** The name of a document for a list. An empty or blank string is not a name, so the next rule is tried. */

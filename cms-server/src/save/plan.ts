@@ -1,4 +1,4 @@
-// The planning stage of a save (WORKPLAN 2.5c items 4 and 5, PHASE-2-DESIGN 5.3): the changes become planWrite's
+// The planning stage of a save: the changes become planWrite's
 // changes, and planWrite's file operations go to the context. Nothing is written here.
 import { apiError } from 'cms-contract';
 import type { DocumentEntry } from '../bundle/read.ts';

@@ -1,4 +1,4 @@
-// Portability (2.0d): the sample-site bundle is copied to another folder and
+// Portability: the sample-site bundle is copied to another folder and
 // started from there as its own node. The render, validate and warm routes
 // must answer, which they can only do if the manifests and uploads are found
 // relative to the copy. The copy stays inside the workspace, because the bundle

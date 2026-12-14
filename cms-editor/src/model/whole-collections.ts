@@ -1,4 +1,4 @@
-// "This page reads every post" (WORKPLAN 3.10i). The render's read log is a list of document keys: it does not say whether a
+// "This page reads every post". The render's read log is a list of document keys: it does not say whether a
 // page read a collection as a whole, nor that it lists the documents. So a collection counts as read whole when the page's
 // reads include every document of its list: that is the evidence, and the note says "reads", not "lists". A page that fetched
 // each document one by one gets the note too. Policy: the list needs at least two documents; a collection of one or none gets

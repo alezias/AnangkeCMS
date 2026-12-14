@@ -1,4 +1,4 @@
-// Field paths into a document's value (PHASE-3-DESIGN 5.4). A path is the list of keys from the root,
+// Field paths into a document's value. A path is the list of keys from the root,
 // for example ['tags', 0, 'name']. Keys come from the site's content, so they are hostile
 // (docs/development/implementation.md, 1): a refused key never reaches the prototype,
 // and a lookup sees own properties only.

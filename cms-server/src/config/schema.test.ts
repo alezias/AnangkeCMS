@@ -226,7 +226,7 @@ describe('parseConfig rejections', () => {
     'http://cms.localhost:4400#top',
     'http://user@cms.localhost:4400',
     '',
-    // A wildcard is not a host: the editor writes the origin into its CSP (3.4d review).
+    // A wildcard is not a host: the editor writes the origin into its CSP.
     'https://*.example.com',
     'http://*.localhost:4400',
     'https://*',

@@ -1,4 +1,4 @@
-// End-to-end (WORKPLAN 2.1i): run() starts the CMS on a harness repo and the sample-site bundle that
+// End-to-end: run() starts the CMS on a harness repo and the sample-site bundle that
 // global-setup builds, with the real preview node. The CMS answers /api/status, /api/schema and /, the node
 // answers the bundle's bundleId, and stop() frees both ports. The config is injected (loadConfig), because
 // the schema refuses the `..` that a config folder under cms-server needs to reach preview-render-server.
@@ -100,7 +100,7 @@ describe('run() with the real parts', () => {
 
       const status = await fetch(`${cmsOrigin}/api/status`);
       expect(status.status).toBe(200);
-      // The bundle key, and the preview status beside it (2.9c). With --bundle the builder is off; the node serves the bundle.
+      // The bundle key, and the preview status beside it. With --bundle the builder is off; the node serves the bundle.
       expect(await status.json()).toStrictEqual({
         bundle: {
           bundleId: identity.bundleId,
@@ -131,7 +131,7 @@ describe('run() with the real parts', () => {
       };
       expect(collections.map((item) => item.name).sort()).toEqual(schemaNames);
 
-      // The built editor at / (3.5b) is the page at /editor/ (3.0b), then its hashed script, with the cache headers.
+      // The built editor at / is the page at /editor/, then its hashed script, with the cache headers.
       const page = await fetch(`${cmsOrigin}/`);
       expect(page.status).toBe(200);
       expect(page.headers.get('cache-control')).toBe('no-cache');
@@ -293,7 +293,7 @@ describe('run() with the real parts', () => {
     }
   }, 180_000);
 
-  it('shows two saved documents in the preview with no rebuild, from the overlay the CMS gives (design R1)', async () => {
+  it('shows two saved documents in the preview with no rebuild, from the overlay the CMS gives', async () => {
     const root = await makeTestRoot();
     const configPath = path.join(root, 'cms.config.ts');
     const identity = bundleJsonSchema.parse(

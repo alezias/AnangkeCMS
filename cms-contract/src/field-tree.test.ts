@@ -39,7 +39,7 @@ function fieldsOf(schema: unknown): readonly FieldNode[] {
   }).fields.map(unkeyed);
 }
 
-/** A node without its raw key, all the way down. These tests state a node's shape; the key has its own tests (3.5d). */
+/** A node without its raw key, all the way down. These tests state a node's shape; the key has its own tests. */
 function unkeyed(node: FieldNode): FieldNode {
   const { key: _key, ...rest } = node;
   switch (node.kind) {
@@ -88,7 +88,7 @@ function isObj(value: unknown): value is Obj {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Every field path of a schema, by the walk of WORKPLAN 2.14c: each property, the items of an array (`[]`), and the
+/** Every field path of a schema, by its walk: each property, the items of an array (`[]`), and the
  *  properties of each union branch at the same path. Written here, apart from the editor, so that the test checks the
  *  tree against the schema and not against itself. */
 function schemaPaths(node: unknown, prefix = ''): string[] {
@@ -110,7 +110,7 @@ function schemaPaths(node: unknown, prefix = ''): string[] {
   return out;
 }
 
-describe('fieldTree: the node kind of each schema shape (PHASE-3-DESIGN 5.2)', () => {
+describe('fieldTree: the node kind of each schema shape', () => {
   it.each<[string, unknown, string]>([
     ['a string', { type: 'string' }, 'string'],
     [
@@ -179,7 +179,7 @@ describe('fieldTree: the node kind of each schema shape (PHASE-3-DESIGN 5.2)', (
       { oneOf: [{ type: 'object', properties: { type: { const: 'a' } } }] },
     ],
     ['an anyOf', { anyOf: [{ type: 'string' }], cmsDiscriminator: 'type' }],
-  ])('gives %s the json kind, with no json type (3.4e)', (_name, field) => {
+  ])('gives %s the json kind, with no json type', (_name, field) => {
     expect(nodeOf(field)).toStrictEqual({
       kind: 'json',
       path: 'x',
@@ -226,7 +226,7 @@ describe('fieldTree: the node kind of each schema shape (PHASE-3-DESIGN 5.2)', (
     ],
     ['an empty enum', { type: 'string', enum: [] }, 'string'],
   ])(
-    'gives %s the json kind, with the json type its schema names (3.4e)',
+    'gives %s the json kind, with the json type its schema names',
     (_name, field, jsonType) => {
       expect(nodeOf(field)).toStrictEqual({
         kind: 'json',
@@ -642,7 +642,7 @@ function lineBreakSchema(): unknown {
   };
 }
 
-describe('fieldTree: line breaks in a value (PHASE-3-DESIGN 5.2)', () => {
+describe('fieldTree: line breaks in a value', () => {
   it.each(['a\nb', 'a\r\nb', 'a\rb'])(
     'makes a string whose value holds a line break (%j) text',
     (text) => {
@@ -763,7 +763,7 @@ describe('fieldTree: the body of a Markdown or MDX document', () => {
   });
 
   it('reads a Markdown listing at the data or the body, not at the data fields themselves', () => {
-    // Save compares a Markdown document's `{ data, body }`, so a frontmatter field is listed as `data.title` (3.10d).
+    // Save compares a Markdown document's `{ data, body }`, so a frontmatter field is listed as `data.title`.
     const outside = fieldTree({
       document: { format: 'md', buildTimeFields: ['title'] },
       entry: { schema: titleSchema() },
@@ -781,7 +781,7 @@ describe('fieldTree: the body of a Markdown or MDX document', () => {
   });
 });
 
-describe('fieldTree: build-time fields (D1)', () => {
+describe('fieldTree: build-time fields', () => {
   it('gives a document listed as the whole file ("*") the whole-file note once, and none to its fields', () => {
     const schema = {
       type: 'object',
@@ -931,7 +931,7 @@ describe('fieldTree: build-time fields (D1)', () => {
         entry: { schema },
         value,
       }).note;
-    // A change anywhere in the list counts (3.10d): an empty list, a row edit, or a list the value lacks.
+    // A change anywhere in the list counts: an empty list, a row edit, or a list the value lacks.
     expect(noteOf({ blocks: [] }, 'blocks[].title')).toBe('some');
     expect(noteOf({ blocks: [{ title: 'x' }] }, 'blocks[].title')).toBe('some');
     expect(noteOf({}, 'blocks[].title')).toBe('some');
@@ -1003,7 +1003,7 @@ describe('fieldTree: build-time fields (D1)', () => {
       value: { title: 't' },
     });
     expect(top.note).toBe('some');
-    // A missing optional group still shows its fields, and a write there creates the group (setPath, 3.10d).
+    // A missing optional group still shows its fields, and a write there creates the group (setPath).
     const missingGroup = fieldTree({
       document: { format: 'json', buildTimeFields: ['settings.name'] },
       entry: { schema },
@@ -1121,7 +1121,7 @@ describe('fieldTree: build-time fields (D1)', () => {
       },
     };
     // The stored branch names no branch (the form turns it into a JSON control), while the draft shows branch a, whose
-    // Title field the form offers: the note must follow the draft (3.10d).
+    // Title field the form offers: the note must follow the draft.
     const noteOf = (stored: unknown, draft: unknown) =>
       fieldTree({
         document: { format: 'json', buildTimeFields: ['choice.title'] },
@@ -1191,7 +1191,7 @@ describe('fieldTree: build-time fields (D1)', () => {
   });
 
   it('gives the note for a required field that has a value, or one the tree does not know', () => {
-    // The value is what Save compares, so a field with a value can fire even when the form cannot add it (3.10d).
+    // The value is what Save compares, so a field with a value can fire even when the form cannot add it.
     const schema = {
       type: 'object',
       required: ['title'],
@@ -1238,7 +1238,7 @@ describe('fieldTree: build-time fields (D1)', () => {
   });
 
   it('gives the note for an absent optional frontmatter field of a Markdown document', () => {
-    // The tree's paths start below `data`; a listed path is Save's own, so it carries the `data.` prefix (3.10d).
+    // The tree's paths start below `data`; a listed path is Save's own, so it carries the `data.` prefix.
     const tree = fieldTree({
       document: { format: 'md', buildTimeFields: ['data.subtitle'] },
       entry: {
@@ -1488,7 +1488,7 @@ describe('the sample bundle', () => {
   });
 });
 
-describe('fieldTree: nullable fields (PHASE-3-DESIGN 5.2)', () => {
+describe('fieldTree: nullable fields', () => {
   it.each<[string, unknown, Partial<FieldNode>]>([
     [
       'an anyOf of a string and null',
@@ -1667,7 +1667,7 @@ describe('fieldTree: required fields, public images and date-time dates', () => 
   });
 });
 
-describe('fieldTree: values that do not fit their node (PHASE-3-DESIGN 5.3)', () => {
+describe('fieldTree: values that do not fit their node', () => {
   it.each<[string, unknown, unknown]>([
     ['a string for a string', { type: 'string' }, 'a'],
     [
@@ -1784,7 +1784,7 @@ describe('fieldTree: values that do not fit their node (PHASE-3-DESIGN 5.3)', ()
   });
 });
 
-describe('fieldTree: the raw key of each field (3.5d)', () => {
+describe('fieldTree: the raw key of each field', () => {
   it('names each field by its own key, dots and brackets included, and a list item by no key', () => {
     const tree = fieldTree({
       document: { format: 'json' },
@@ -1835,7 +1835,7 @@ describe('fieldTree: the raw key of each field (3.5d)', () => {
   });
 });
 
-describe('fieldTree: a hint on a nullable wrapper (3.5d)', () => {
+describe('fieldTree: a hint on a nullable wrapper', () => {
   it('keeps the widget of the inner schema when the wrapper holds other hints', () => {
     const tree = fieldTree({
       document: { format: 'json' },
@@ -1885,7 +1885,7 @@ describe('fieldTree: a hint on a nullable wrapper (3.5d)', () => {
   });
 });
 
-describe('fieldTree: the ui of a $ref merges with the target in $defs (3.5d)', () => {
+describe('fieldTree: the ui of a $ref merges with the target in $defs', () => {
   it("keeps the target's widget when the referencing node sets only a label", () => {
     const tree = fieldTree({
       document: { format: 'json' },

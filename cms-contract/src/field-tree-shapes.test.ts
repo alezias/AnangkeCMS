@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type FieldNode, fieldTree } from './field-tree.ts';
 
-/** A node without its raw key, all the way down. These tests state a node's shape; the key has its own tests (3.5d). */
+/** A node without its raw key, all the way down. These tests state a node's shape; the key has its own tests. */
 function unkeyed(node: FieldNode): FieldNode {
   const { key: _key, ...rest } = node;
   switch (node.kind) {
@@ -30,7 +30,7 @@ function fieldsOf(schema: unknown) {
   }).fields.map(unkeyed);
 }
 
-describe('fieldTree: the shapes the 3.4a mutation run reached (PHASE-3-DESIGN 5.2, 5.3)', () => {
+describe('fieldTree: the shapes the mutation run reached', () => {
   it('gives a Markdown body no build-time note when the build-time fields do not list it', () => {
     const tree = fieldTree({
       document: { format: 'md', buildTimeFields: ['title'] },

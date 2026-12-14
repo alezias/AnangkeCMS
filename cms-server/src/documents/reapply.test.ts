@@ -1,4 +1,4 @@
-// Unit tests of the re-apply plan (WORKPLAN 2.10b). The repo is faked: the plan reads files through `reads` only, and the
+// Unit tests of the re-apply plan. The repo is faked: the plan reads files through `reads` only, and the
 // changeset is built by hand, so each branch of the plan has one test that fails when the branch changes.
 import { revisionOf } from 'preview-contract';
 import { describe, expect, it } from 'vitest';
@@ -619,7 +619,7 @@ describe('trailersOf', () => {
   });
 });
 
-describe('renamedDocuments (2.10j)', () => {
+describe('renamedDocuments', () => {
   it('lists each saved document whose file is a rename source, in changeset order, with the file it was at and its new one', () => {
     expect(
       renamedDocuments(

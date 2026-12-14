@@ -1,4 +1,4 @@
-// The request side of the CMS API (PHASE-2-DESIGN 5.9). A route parses what it reads with these schemas; nothing is cast.
+// The request side of the CMS API. A route parses what it reads with these schemas; nothing is cast.
 import { z } from 'zod';
 
 // A key with a control character (a line break, a tab) would break its line of the commit message (save/write.ts).

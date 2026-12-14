@@ -1,4 +1,4 @@
-// The breadcrumb line above the form (WORKPLAN 3.10i): the page, the open document, and the path of the field that has the
+// The breadcrumb line above the form: the page, the open document, and the path of the field that has the
 // focus. Pure, except `focusedPathOf`, which reads the element it is given.
 
 import type { FieldSegment } from 'cms-contract';

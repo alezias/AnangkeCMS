@@ -279,7 +279,7 @@ describe('loadSecrets with a malformed environment value', () => {
   });
 });
 
-describe('loadSecrets refuses equal secrets (WORKPLAN 2.9b)', () => {
+describe('loadSecrets refuses equal secrets', () => {
   const MUST_DIFFER = new Error(
     'The preview token secret and the internal secret must differ',
   );

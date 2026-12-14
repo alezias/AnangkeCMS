@@ -1,6 +1,6 @@
-// Browser (WORKPLAN 3.5e). After a render error the preview node answers the render with 500, as its render handler does
+// Browser. After a render error the preview node answers the render with 500, as its render handler does
 // for a thrown error, and the shell marks the page's render failed. Then Save is clickable and refuses the dirty document
-// with the 3.5d message, and a form field takes a click and typing: nothing covers the editor. The texts are the English
+// with the message, and a form field takes a click and typing: nothing covers the editor. The texts are the English
 // ones of cms-editor/src/strings/en.ts and cms-editor/src/api/messages.ts; this test does not import cms-editor.
 import {
   type Browser,
@@ -108,7 +108,7 @@ async function receivesClicks(target: Locator): Promise<boolean> {
 }
 
 describe('Save and the form after a render error on /editor/ on the CMS origin', () => {
-  it('clicks Save after a render error: the 3.5d refusal shows, and nothing is sent', async () => {
+  it('clicks Save after a render error: the refusal shows, and nothing is sent', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {

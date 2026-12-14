@@ -1,4 +1,4 @@
-// Browser (WORKPLAN 3.10g). Chromium opens the shell at /editor/ on cms.localhost. The sample site's config says its homepage
+// Browser. Chromium opens the shell at /editor/ on cms.localhost. The sample site's config says its homepage
 // collection never shows its Markdown body: the home document, whose body is empty, has no body field and no button to add one.
 // The blog index has no hint and an empty body: it offers "Add body text", and the click shows the text area with the focus.
 // The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never

@@ -1,5 +1,5 @@
-// End-to-end decision tests for slash ids, hostile document keys (D10), and
-// the phase 1 MDX preview limit (D11).
+// End-to-end decision tests for slash ids, hostile document keys, and
+// the MDX preview limit.
 import { describe, expect, inject, it } from 'vitest';
 
 const BASE = inject('baseUrl');
@@ -22,7 +22,7 @@ const render = async (page: string, documents: Record<string, unknown>) => {
   return { status: response.status, json: (await response.json()) as Rendered };
 };
 
-describe('decision tests D10 and D11', () => {
+describe('slash ids and the MDX preview limit', () => {
   it('renders a slash id and keeps prototype-named overlay keys as data', async () => {
     const documents = JSON.parse(
       '{"blog/generated/post-001":{"data":{"title":"D10 slash draft","description":"D10 description","date":"2026-10-30T00:00:00.000Z","author":"ana-torres","tags":["design"],"draft":false},"body":"D10 body marker."},"blog/__proto__":{"data":{"title":"D10 proto near miss"},"body":"proto"},"blog/constructor":{"data":{"title":"D10 constructor near miss"},"body":"constructor"},"__proto__":{"title":"D10 root proto key"},"constructor":{"title":"D10 root constructor key"}}',
@@ -46,7 +46,7 @@ describe('decision tests D10 and D11', () => {
     expect(json.limits).toEqual([]);
   });
 
-  // Phase 1 behaviour. The restricted renderer (D11, phase 3) replaces this test:
+  // Current behaviour. A later restricted renderer would replace this test:
   // a draft body will render, and only a placeholder case answers mdx-body.
   it('an MDX draft shows the new frontmatter, keeps the saved body and reports mdx-body', async () => {
     const { status, json } = await render('/elements', {

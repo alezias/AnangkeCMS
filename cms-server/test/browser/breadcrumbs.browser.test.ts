@@ -1,4 +1,4 @@
-// Browser (WORKPLAN 3.10i). Chromium opens the shell at /editor/ on cms.localhost and the product landing page. The breadcrumb line
+// Browser. Chromium opens the shell at /editor/ on cms.localhost and the product landing page. The breadcrumb line
 // above the form names the page and the document, follows a page change, and adds the path of the field that has the focus.
 // Its step for a nested group reveals it again after the user closed it. The texts are the English ones of
 // cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).
@@ -111,7 +111,7 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         await browserExpect(group).toHaveAttribute('open', '');
         await browserExpect(label).toBeFocused();
 
-        // The page changes: the line shows the new page, or the document has closed with it (3.10h).
+        // The page changes: the line shows the new page, or the document has closed with it.
         await goTo(page, previewOrigin, '/');
         await frameOf(page, previewOrigin).waitForURL('**/');
         await statusLine(page, /^Rendered \/ in /).waitFor();

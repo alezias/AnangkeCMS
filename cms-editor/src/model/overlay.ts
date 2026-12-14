@@ -1,4 +1,4 @@
-// The overlay the preview renders with (PHASE-3-DESIGN 5.4): GET /api/overlay (the working copy against the
+// The overlay the preview renders with: GET /api/overlay (the working copy against the
 // bundle), with the dirty drafts on top, drafts winning. Media follows the same rule. Pure: it returns a new
 // envelope and leaves its inputs as they are.
 

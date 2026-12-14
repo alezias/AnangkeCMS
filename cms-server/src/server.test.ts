@@ -54,7 +54,7 @@ describe('startServer', () => {
     }
   });
 
-  it('refuses a rebinding Host and a request with no Host with 421 over HTTP (2.9f)', async () => {
+  it('refuses a rebinding Host and a request with no Host with 421 over HTTP', async () => {
     const server = await startServer(fakeAppDeps(), 0);
     try {
       const { port } = server.address() as AddressInfo;
@@ -120,7 +120,7 @@ const PNG = Buffer.from(
   'base64',
 );
 
-// Uploads go through the streaming bridge (2.7a): a real staging folder, one per test.
+// Uploads go through the streaming bridge: a real staging folder, one per test.
 async function uploadServer() {
   const root = await makeTestRoot();
   const stagingDir = path.join(root, 'staging');

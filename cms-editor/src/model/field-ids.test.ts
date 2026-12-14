@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { idOf, idOfChild, idOfPath, idOfRow } from './field-ids.ts';
 
-describe('the ids of the form (3.11a)', () => {
+describe('the ids of the form', () => {
   it('builds the id of a top-level key, a row and a child', () => {
     expect(idOf('title')).toBe('field-title');
     expect(idOfRow('field-blocks', 2)).toBe('field-blocks-2');

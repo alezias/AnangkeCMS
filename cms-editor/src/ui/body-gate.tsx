@@ -1,4 +1,4 @@
-// The place of the Markdown body in the form (3.10g): the text area itself, a button that adds it, or a collapsed note over it.
+// The place of the Markdown body in the form: the text area itself, a button that adds it, or a collapsed note over it.
 // The text area is the form's own (`children`); this part only decides whether, and how, it is shown. The view is the draft's:
 // the text is never hidden, and a gate that was opened stays open, so deleting all the text does not take the field away.
 

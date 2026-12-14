@@ -1,10 +1,10 @@
-// End-to-end decision test for D16: the render route answers 413 to a body one
+// End-to-end decision test: the render route answers 413 to a body one
 // byte over the cap, before parsing it, and renders a normal-size body.
 import { describe, expect, inject, it } from 'vitest';
 
 const BASE = inject('baseUrl');
 // MAX_BODY_BYTES in src/render/handlers.ts. A literal, because importing that
-// module pulls in the site runtime; change both when the cap changes (D16).
+// module pulls in the site runtime; change both when the cap changes.
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 const post = (path: string, body: string) =>
@@ -14,7 +14,7 @@ const post = (path: string, body: string) =>
     body,
   });
 
-describe('decision test D16: body cap', () => {
+describe('body cap', () => {
   it('answers 413 to a render body one byte over the cap', async () => {
     // JSON.stringify of an empty pad gives the envelope's fixed overhead.
     const overhead = JSON.stringify({ documents: {}, pad: '' }).length;

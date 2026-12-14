@@ -1,4 +1,4 @@
-// Two tabs on one document (PHASE-3-DESIGN 5.4, review amendment). localStorage is shared, so the last tab to
+// Two tabs on one document. localStorage is shared, so the last tab to
 // write wins; there is no locking. A tab that gets a `storage` event for a document it holds as dirty marks
 // that form "this document is being edited in another tab".
 

@@ -1,7 +1,7 @@
-// End-to-end (D9): sample-site has no regions (`regions: {}` in
+// End-to-end: sample-site has no regions (`regions: {}` in
 // sites/sample-site.config.ts), so its preview build must not answer the old
-// per-island routes (`GET` and `POST /__preview/<island>`, removed in task
-// 1.1). The routes that stay answer as before.
+// per-island routes (`GET` and `POST /__preview/<island>`, since removed).
+// The routes that stay answer as before.
 import { describe, expect, inject, it } from 'vitest';
 
 const BASE = inject('baseUrl');
@@ -9,7 +9,7 @@ const BASE = inject('baseUrl');
 // Old island names, plus a name that is not a route segment of its own.
 const OLD_NAMES = ['blocks', 'hero', 'pricing'];
 
-describe('old per-island routes in a build without regions (D9)', () => {
+describe('old per-island routes in a build without regions', () => {
   it.each(OLD_NAMES)('POST /__preview/%s answers 404', async (name) => {
     const response = await fetch(`${BASE}/__preview/${name}`, {
       method: 'POST',

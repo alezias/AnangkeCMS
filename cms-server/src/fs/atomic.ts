@@ -1,4 +1,4 @@
-// Atomic file writes (2.7a gaps; 2.9c reuses this). The bytes go to a temp file in the
+// Atomic file writes (the preview code reuses this). The bytes go to a temp file in the
 // same folder, which is then renamed over the target, so a reader sees the old file or
 // the new one, never half of a write. On Windows the rename fails with EPERM or EBUSY
 // while another process (an indexer) holds the target: those are retried after a short

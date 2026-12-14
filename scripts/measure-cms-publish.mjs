@@ -1,5 +1,5 @@
-// Publish timing (WORKPLAN 2.13a). Not a gate, and not run in CI (architect, 2026-11-24): run it by hand before a phase
-// close or after a change to publish, build or swap. For each buildCheck mode (never, auto, always) it starts cms-server
+// Publish timing. Not a gate, and not run in CI: run it by hand before a release
+// or after a change to publish, build or swap. For each buildCheck mode (never, auto, always) it starts cms-server
 // with the real builder on a local bare repo seeded from sample-site (no --bundle), waits for its node, and makes RUNS
 // rounds. A round saves one content document, publishes it, and waits until the publish has settled before the next save.
 // A publish settles when the build is not running (idle, or failed), the node serves the bundle of the last successful
@@ -13,8 +13,7 @@
 // (PrivateMemorySize64) is the private memory the process has committed, which working-set trimming does not lower.
 // The start prints the machine's load; a busy machine gets a warning, and the run goes on. The run prints its total
 // time at the end. `node scripts/measure-cms-publish.mjs auto` runs one mode; no argument runs all three.
-// /api/status is polled every POLL_MS from before each publish. A local remote leaves out network time (section 8 of
-// WORKPLAN-PHASE-2-CLOSE.md).
+// /api/status is polled every POLL_MS from before each publish. A local remote leaves out network time.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createOverlayContext } from './context.ts';
 import { addPlaceholder, placeholderOf } from './placeholder.ts';
 
-describe('addPlaceholder (3.4f)', () => {
+describe('addPlaceholder', () => {
   it('records each src once, with no document', () => {
     const context = createOverlayContext({ imagePlaceholders: true });
     addPlaceholder(context, '');
@@ -30,7 +30,7 @@ const image = (width: number, height: number): ImageMetadata => ({
   format: 'png',
 });
 
-describe('placeholderOf (3.4f)', () => {
+describe('placeholderOf', () => {
   it('is undefined for a bundle with no image', () => {
     expect(placeholderOf({})).toBeUndefined();
   });

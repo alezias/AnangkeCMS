@@ -70,7 +70,7 @@ async function start(): Promise<{ port: number }> {
 
 // Creates a link and returns true. Returns false when the OS refuses it (on Windows a
 // file symlink needs developer mode or a privilege), so the test can skip. On CI a refusal
-// throws instead (WORKPLAN 2.1k). Other errors throw.
+// throws instead. Other errors throw.
 function tryLink(
   target: string,
   link: string,

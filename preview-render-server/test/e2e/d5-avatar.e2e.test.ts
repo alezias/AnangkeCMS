@@ -32,7 +32,7 @@ async function post(route: string, body: unknown, search = '') {
 const render = (page: string, documents: Record<string, unknown>) =>
   post('render', { documents }, `?path=${encodeURIComponent(page)}`);
 
-describe('testimonial avatar paths (D5)', () => {
+describe('testimonial avatar paths', () => {
   it('resolves a drafted avatar from src/content/', async () => {
     const testimonial = readJson('src/content/testimonials.json').find(
       (item: { id: string }) => item.id === 't-ana',
@@ -59,7 +59,7 @@ describe('testimonial avatar paths (D5)', () => {
     expect(html).toMatch(/<img\b[^>]*class="rounded-full"[^>]*>/);
   });
 
-  it('a missing file shows a placeholder in a render, and validate still answers 422 with the avatar field path (3.4f)', async () => {
+  it('a missing file shows a placeholder in a render, and validate still answers 422 with the avatar field path', async () => {
     const testimonial = readJson('src/content/testimonials.json').find(
       (item: { id: string }) => item.id === 't-ana',
     );

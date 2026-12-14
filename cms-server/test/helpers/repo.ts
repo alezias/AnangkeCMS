@@ -1,4 +1,4 @@
-// A real clone for the save tests (WORKPLAN 2.5c): a bare remote whose `main` holds the bundle fixture's source files
+// A real clone for the save tests: a bare remote whose `main` holds the bundle fixture's source files
 // under `site/`, cloned by ensureRepo, so a save commits on cms/work for real. The working copy is `state.siteFolder`.
 // Every git call goes through test/helpers/git.ts. Test code only.
 import { cp, mkdir, writeFile } from 'node:fs/promises';

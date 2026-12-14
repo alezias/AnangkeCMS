@@ -1,5 +1,5 @@
-// The logic of POST /__preview/render and POST /__preview/validate
-// (SYSTEM-DESIGN.md section 3, WORKPLAN task 1.5), with everything the site
+// The logic of POST /__preview/render and POST /__preview/validate,
+// with everything the site
 // provides passed in, so tests can run it with fakes. The routes
 // (render-route.ts, validate-route.ts) only supply the real dependencies.
 
@@ -55,8 +55,8 @@ function findDraftError(error: unknown): DraftError | undefined {
 }
 
 /**
- * The largest request body the render and validate routes read, in bytes (D16).
- * Set from the WORKPLAN 1.8 overlay measurement: every document of the
+ * The largest request body the render and validate routes read, in bytes.
+ * Set from the overlay measurement: every document of the
  * 200-post sample is 1.06 MiB, so 4 MiB leaves 3.8x headroom.
  */
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -132,7 +132,7 @@ export async function handleRender(
   }
   const pageUrl = new URL(requested, request.url);
 
-  // A render shows a placeholder for an empty or unresolved image (3.4f); the validate route does not.
+  // A render shows a placeholder for an empty or unresolved image; the validate route does not.
   const context = createOverlayContext({
     ...envelope,
     imagePlaceholders: true,

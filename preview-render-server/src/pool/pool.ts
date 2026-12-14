@@ -1,5 +1,5 @@
-// The render pool of the preview node (WORKPLAN 3.0d, PHASE-3-DESIGN 6.2): every render runs in a worker, a child process
-// (amended 2026-12-06: worker threads crashed the node; a child process takes only itself down).
+// The render pool of the preview node: every render runs in a child process,
+// because worker threads crashed the node and a child process takes only itself down.
 //   fresh   a use-once worker per render, taken from two spares that are loaded and warmed one at a time
 //   shared  one long-lived worker, replaced when it ends
 //   auto    shared, until a check finds that the site keeps state between renders, then fresh
@@ -82,7 +82,7 @@ export interface RenderPool {
   close(): Promise<void>;
 }
 
-/** The warm-up check of `auto` renders this page twice (PHASE-3-DESIGN 6.2). */
+/** The warm-up check of `auto` renders this page twice. */
 export const CHECK_JOB: RenderJob = {
   page: '/',
   url: '/__preview/render?path=%2F',

@@ -1,4 +1,4 @@
-// Scores Stryker mutants and applies the blocking rules (WORKPLAN 2.1l). Pure: the report files are read
+// Scores Stryker mutants and applies the blocking rules. Pure: the report files are read
 // by the caller. The score is Stryker's own: detected / (detected + survived + no coverage), where
 // detected is killed plus timeout. Compile errors, runtime errors, ignored and pending mutants are left out.
 import { groupOf } from './stryker-plan.ts';

@@ -47,8 +47,8 @@ export function readDataStore(cacheDir: string): DataStore {
   );
 }
 
-/** Shapes documents.json: every content entry (D5, D10) and every JSON data
- *  module, with the build-time flags of D1. Pure: no file access. */
+/** Shapes documents.json: every content entry and every JSON data
+ *  module, with the build-time flags. Pure: no file access. */
 export function shapeDocuments({
   store,
   loaderKinds,
@@ -68,7 +68,7 @@ export function shapeDocuments({
     key: string,
     scanned: boolean,
   ): Pick<DocumentRecord, 'buildTime' | 'buildTimeFields'> => {
-    // A flagged file without a list counts as all build-time (D1); an entry
+    // A flagged file without a list counts as all build-time; an entry
     // in buildTimeFields flags a document the scan missed.
     const fields = buildTimeFields[key] ?? (scanned ? ['*'] : undefined);
     return fields
@@ -111,7 +111,7 @@ export function shapeDocuments({
       ...buildTime(key, scanned.has(key)),
     });
   }
-  // D13: only these formats can be edited.
+  // Only these formats can be edited.
   return documents.map((doc) =>
     doc.format === 'toml' || doc.format === 'other'
       ? { ...doc, editable: false }
@@ -119,10 +119,10 @@ export function shapeDocuments({
   );
 }
 
-/** Adds each document's `revision` (WORKPLAN 2.0c, design 5.3). A document with
+/** Adds each document's `revision`. A document with
  *  a file of its own is hashed by the file's bytes. A `file()` entry is hashed
  *  by its raw value, read from the file as Astro's loader reads it and without
- *  the schema (revisionOfEntry, WORKPLAN 2.4b), so editing one entry of a
+ *  the schema (revisionOfEntry), so editing one entry of a
  *  shared file leaves the other entries' revisions alone and a schema default
  *  never moves a revision. The store's data is used only for a document with
  *  no file. Reads the files under `root`. */

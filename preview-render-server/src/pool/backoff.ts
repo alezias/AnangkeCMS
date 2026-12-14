@@ -1,4 +1,4 @@
-// The wait after a worker failed to load (PHASE-3-DESIGN 6.2): 1, 2, 4 s, up to 30 s.
+// The wait after a worker failed to load: 1, 2, 4 s, up to 30 s.
 
 export const BACKOFF_START_MS = 1000;
 export const BACKOFF_MAX_MS = 30_000;

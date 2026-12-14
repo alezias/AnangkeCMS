@@ -1,4 +1,4 @@
-// The errors of the render pool and the answers they become (WORKPLAN 3.0d). The body keeps the shape of the CMS
+// The errors of the render pool and the answers they become. The body keeps the shape of the CMS
 // API's errors (`error` names the code, `message` says it) and adds `code`, so the editor reads either.
 
 /** `superseded`: a newer render of the page took the waiting slot. `render-timeout`: the render ran too long and its

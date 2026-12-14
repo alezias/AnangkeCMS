@@ -1,7 +1,6 @@
-// Inline define:vars scripts and JSON-LD of an edited page (D6 browser findings,
-// task 1.8a item 3). /fixtures/define-vars is a test-only page of the sample
-// site (src/pages/fixtures): one entry with a define:vars script and a JSON-LD
-// block. The sample content has neither.
+// Inline define:vars scripts and JSON-LD of an edited page. /fixtures/define-vars
+// is a test-only page of the sample site: one entry with a define:vars script
+// and a JSON-LD block. The sample content has neither.
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   openPreview,

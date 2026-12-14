@@ -159,7 +159,7 @@ describe('createBuildRunner', () => {
   });
 });
 
-describe('candidate (2.10m)', () => {
+describe('candidate', () => {
   it('runs the candidate function under a new bundle id, and resolves with its result', async () => {
     const jobs: BuildJob[] = [];
     const runner = createBuildRunner({

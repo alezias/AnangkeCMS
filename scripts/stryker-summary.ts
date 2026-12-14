@@ -1,4 +1,4 @@
-// Judges a finished mutation run from its group reports (WORKPLAN 2.1l). Usage, from the repo root:
+// Judges a finished mutation run from its group reports. Usage, from the repo root:
 //   node scripts/stryker-summary.ts          the changed set, against reports/mutation-diff/plan.json
 //   node scripts/stryker-summary.ts --full   every group of a full run; only the overall floor blocks
 // Writes reports/mutation-diff/summary.json and, in CI, the table to the job summary. Exits 1 on a failure.

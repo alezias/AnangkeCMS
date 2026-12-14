@@ -1,4 +1,4 @@
-// Stubs for the CMS schema pass, flavor 1 (SYSTEM-DESIGN.md D3): the site's
+// Stubs for the CMS schema pass, flavor 1: the site's
 // content.config.ts is bundled with these in place of `astro:content` and
 // `astro/loaders`, only to produce schema.json. Fields that Astro would
 // resolve (images, references) become marked strings.
@@ -10,7 +10,7 @@ export interface LoaderInfo {
   pattern: string;
   /** `glob`: the base folder, as written in the config. */
   base?: string;
-  /** `glob` with its own `generateId`: the id is not the file's path (WORKPLAN 2.0j). */
+  /** `glob` with its own `generateId`: the id is not the file's path. */
   customId?: true;
 }
 

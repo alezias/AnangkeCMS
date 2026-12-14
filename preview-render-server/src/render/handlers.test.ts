@@ -38,7 +38,7 @@ const post = (
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 
-describe('image placeholders (3.4f)', () => {
+describe('image placeholders', () => {
   it('the answer lists each placeholder src once, as { src } only', async () => {
     const deps = makeDeps({
       renderPage: vi.fn(async () => {
@@ -684,7 +684,7 @@ describe('handleValidate: failures and answers', () => {
   });
 });
 
-// -- Body cap (D16) ------------------------------------------------------------
+// -- Body cap ------------------------------------------------------------
 
 const CAP_ROUTES = [
   ['render', handleRender],
@@ -723,7 +723,7 @@ const capRequest = (
     duplex: 'half',
   } as RequestInit);
 
-describe.each(CAP_ROUTES)('%s: body cap (D16)', (route, handle) => {
+describe.each(CAP_ROUTES)('%s: body cap', (route, handle) => {
   afterEach(() => vi.restoreAllMocks());
 
   it('accepts a body of exactly MAX_BODY_BYTES', async () => {
@@ -808,7 +808,7 @@ describe.each(CAP_ROUTES)('%s: body cap (D16)', (route, handle) => {
   });
 });
 
-// -- The kind of each 422 error (D3, WORKPLAN 2.0h) -----------------------------
+// -- The kind of each 422 error -----------------------------
 
 describe('the kind of each 422 error', () => {
   const validateRequest = (body: unknown) =>

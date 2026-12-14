@@ -1,4 +1,4 @@
-// How the form shows the body of a Markdown or MDX document (3.10g): from what the site says about the body (does its page show
+// How the form shows the body of a Markdown or MDX document: from what the site says about the body (does its page show
 // the text?) and from the text in the draft. Existing text is never hidden. Pure.
 
 /** The site's word about the body: its page shows it, or never does. Absent: the site said nothing. */

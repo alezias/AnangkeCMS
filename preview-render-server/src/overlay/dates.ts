@@ -1,7 +1,6 @@
 // YAML turns an unquoted `2025-04-04` into a Date; JSON (the overlay's wire
 // format) can only carry the ISO string. `z.coerce.date()` accepts the string,
-// but a plain `z.date()` rejects it (SYSTEM-DESIGN.md D13, checked in task
-// 1.4). So when the site's schema reports "expected date" for a field that
+// but a plain `z.date()` rejects it. So when the site's schema reports "expected date" for a field that
 // holds an ISO date string, the string is revived into a Date and the parse
 // is retried.
 

@@ -1,4 +1,4 @@
-// End-to-end decision tests for D13: supported formats. A YAML author, a YAML
+// End-to-end decision tests: supported formats. A YAML author, a YAML
 // file() collection with dates, one-file-per-entry YAML partners, and the
 // authors listing that mixes JSON and YAML documents.
 import fs from 'node:fs';
@@ -61,7 +61,7 @@ const BUILT_STATS = [
   { label: 'Uptime', value: '99.98%', updated: '2026-10-01' },
 ];
 
-describe('D13: a draft of the YAML author changes the post that references it', () => {
+describe('a draft of the YAML author changes the post that references it', () => {
   it('blog-5 by noor-haddad (YAML) shows the drafted name', async () => {
     const { status, json } = await render('/blog/blog-5', {
       'authors/noor-haddad': { ...readYamlAuthor(), name: 'Noor H. (draft)' },
@@ -81,7 +81,7 @@ describe('D13: a draft of the YAML author changes the post that references it', 
   });
 });
 
-describe('D13: a draft of one stats entry', () => {
+describe('a draft of one stats entry', () => {
   it('changes only that entry, and its ISO-string updated passes the plain z.date()', async () => {
     const { status, json } = await render('/landing/home-v2', {
       'stats/sites': {
@@ -121,7 +121,7 @@ describe('D13: a draft of one stats entry', () => {
   });
 });
 
-describe('D13: a partners draft reorders the block', () => {
+describe('a partners draft reorders the block', () => {
   it('moves the drafted partner to its new place in the order', async () => {
     const { status, json } = await render('/landing/home-v2', {
       'partners/atlas': {
@@ -149,7 +149,7 @@ describe('D13: a partners draft reorders the block', () => {
   });
 });
 
-describe('D13: the authors listing mixes JSON and YAML entries', () => {
+describe('the authors listing mixes JSON and YAML entries', () => {
   it('documents.json lists each author with its own format', () => {
     const documents = JSON.parse(
       fs.readFileSync(

@@ -418,9 +418,9 @@ describe('jsonCodec.write', () => {
   });
 });
 
-// The data documents of the sample site (copied to test/fixtures/data-config, as Stryker's sandbox leaves the sample out) open as typed forms (3.10b). A form that changes nothing writes the same value, and
+// The data documents of the sample site (copied to test/fixtures/data-config, as Stryker's sandbox leaves the sample out) open as typed forms. A form that changes nothing writes the same value, and
 // the codec then keeps every byte of the file; an edit of one value changes that value's line only.
-describe('jsonCodec.write: the sample site data documents (3.10b)', () => {
+describe('jsonCodec.write: the sample site data documents', () => {
   const CONFIG = fileURLToPath(
     new URL('../../test/fixtures/data-config/', import.meta.url),
   );

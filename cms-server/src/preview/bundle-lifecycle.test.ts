@@ -36,7 +36,7 @@ import { emptyState, type PreviewState, type StateStore } from './state.ts';
 import { createStatus, type Status } from './status.ts';
 import type { Supervisor } from './supervisor.ts';
 
-// A bundle folder that cannot be removed while a test sets `failure`: discard's warning (2.10m). Otherwise the real removal runs.
+// A bundle folder that cannot be removed while a test sets `failure`: discard's warning. Otherwise the real removal runs.
 const removals = vi.hoisted(() => ({
   failure: undefined as Error | undefined,
 }));
@@ -122,7 +122,7 @@ function fakeSupervisor(answers: {
 
 /**
  * A state store in memory, whose `set` is a spy. A write applies at once. `holdWrite` makes the next write that has no hold
- * settle only when the function it returns is called (2.10m-1: a write still in flight while another swap runs).
+ * settle only when the function it returns is called (a write still in flight while another swap runs).
  */
 function memoryStore(initial: PreviewState) {
   let state = initial;
@@ -155,7 +155,7 @@ function fakeRepo(gate: Promise<void> = Promise.resolve()) {
   const reads: string[] = [];
   let upstream = BASE;
   let head = HEAD;
-  // The fake's history, one parent per commit: `HEAD` is a save made on `BASE`, as on a synced upstream (2.10f).
+  // The fake's history, one parent per commit: `HEAD` is a save made on `BASE`, as on a synced upstream.
   const parents = new Map<string, string>([[HEAD, BASE]]);
   const repo: LifecycleRepo = {
     locked: (holder, work) => {
@@ -309,7 +309,7 @@ const oldState = (): PreviewState => ({
 
 /** Waits a macrotask, so the promises the test started have run as far as they can. */
 function settle(): Promise<void> {
-  // 20 ms, not 5: under a loaded run the queued triggers need more than a few timer ticks to reach the runner (2.10f's
+  // 20 ms, not 5: under a loaded run the queued triggers need more than a few timer ticks to reach the runner (the
   // check reads one more value under the lock).
   return new Promise((resolve) => setTimeout(resolve, 20));
 }
@@ -803,7 +803,7 @@ describe('the protocol check', () => {
   });
 });
 
-describe('the schema version of a bundle (2.14c): the protocol path, with its own message', () => {
+describe('the schema version of a bundle: the protocol path, with its own message', () => {
   const noSchemaVersion = (bundleId: string) =>
     `Bundle ${bundleId} has no schema version, and the server expects schema version ${SCHEMA_VERSION}`;
   const schemaMismatchOf = (bundleId: string, has: number) =>
@@ -1095,7 +1095,7 @@ describe('review fix 3: the protocol count of a serve shared by two triggers', (
   );
 });
 
-describe('the bundles a pending swap keeps from collection (2.9c review)', () => {
+describe('the bundles a pending swap keeps from collection', () => {
   /** A bundles folder with one complete bundle per id: its bundle.json is dated `seconds`, so the collection ranks it. */
   async function bundlesAt(
     root: string,
@@ -1283,7 +1283,7 @@ describe('the bundles a pending swap keeps from collection (2.9c review)', () =>
   });
 });
 
-describe('the keep window of serveBundle and adopt (2.10m-1)', () => {
+describe('the keep window of serveBundle and adopt', () => {
   it('a bundle is kept while its swap runs and while its state write is pending, and not once the write settles', async () => {
     let releaseSwap: (answer: SwapAnswer) => void = () => undefined;
     const rig = await rigOf({
@@ -1358,7 +1358,7 @@ describe('the keep window of serveBundle and adopt (2.10m-1)', () => {
   });
 });
 
-describe('the build state after a protocol rebuild (2.9c review)', () => {
+describe('the build state after a protocol rebuild', () => {
   it('a protocol rebuild that fails leaves the status failed, with its error, once everything has settled', async () => {
     let builds = 0;
     const rig = await rigOf({
@@ -1433,7 +1433,7 @@ describe('stop', () => {
   });
 });
 
-describe('busy and waitForIdle (2.10d)', () => {
+describe('busy and waitForIdle', () => {
   // A rig whose builds stay open until the test releases them, one at a time.
   async function heldRig() {
     const releases: ((result: BuildResult) => void)[] = [];
@@ -1557,7 +1557,7 @@ describe('busy and waitForIdle (2.10d)', () => {
   });
 });
 
-describe('the upstream check of a sync-code build (2.10f)', () => {
+describe('the upstream check of a sync-code build', () => {
   // The commit of a candidate of the adopt test, and the origin tip a sync moved to after it integrated BASE.
   const CAND = 'c'.repeat(40);
   const MOVED = 'f'.repeat(40);
@@ -1646,7 +1646,7 @@ describe('the upstream check of a sync-code build (2.10f)', () => {
   });
 
   it.each(['save-rebuild', 'publish'] as const)(
-    'a passing %s build clears the upstream failure when its head holds the current origin tip (2.10f)',
+    'a passing %s build clears the upstream failure when its head holds the current origin tip',
     async (reason) => {
       const rig = await rigOf({ state: oldState() });
       rig.status.setUpstreamBuildFailed(FAILURE);
@@ -1660,7 +1660,7 @@ describe('the upstream check of a sync-code build (2.10f)', () => {
     },
   );
 
-  it('a passing build whose head does not hold the origin tip keeps the upstream failure, whatever the trigger (2.10f)', async () => {
+  it('a passing build whose head does not hold the origin tip keeps the upstream failure, whatever the trigger', async () => {
     const rig = await rigOf({ state: oldState() });
     rig.status.setUpstreamBuildFailed(FAILURE);
     rig.moveUpstream(MOVED);
@@ -1671,7 +1671,7 @@ describe('the upstream check of a sync-code build (2.10f)', () => {
     expect(rig.status.getUpstreamBuildFailed()).toStrictEqual(FAILURE);
   });
 
-  it('a failed build keeps the upstream failure, even when its head holds the origin tip (2.10f)', async () => {
+  it('a failed build keeps the upstream failure, even when its head holds the origin tip', async () => {
     const rig = await rigOf({
       state: oldState(),
       build: failedBuild('cms/work boom', 'src/a.astro'),
@@ -1741,7 +1741,7 @@ describe('the upstream check of a sync-code build (2.10f)', () => {
   });
 });
 
-describe('the candidate build (2.10m)', () => {
+describe('the candidate build', () => {
   // The commit of a candidate: a SHA that is neither cms/work nor origin's branch.
   const CAND = 'c'.repeat(40);
   // A second commit: cms/work moves to it in the tests that need a build of another head.

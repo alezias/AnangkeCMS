@@ -1,4 +1,4 @@
-// The only way a route reads a request body (2.7a gaps). The bytes are counted as they
+// The only way a route reads a request body. The bytes are counted as they
 // arrive and the read stops at the cap, so an oversized upload is never held in full.
 
 export class BodyTooLargeError extends Error {

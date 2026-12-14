@@ -1,4 +1,4 @@
-// The draft store (PHASE-3-DESIGN 5.4): one entry per document key, held in signals. An entry is
+// The draft store: one entry per document key, held in signals. An entry is
 // { baseRevision, value, dirty }. `dirty` is true only when `value` differs from the base the document was
 // opened with, so opening a document and saving it without an edit sends nothing.
 
@@ -41,13 +41,13 @@ export interface DraftStore {
     stored?: StoredDraft,
   ): OpenOutcome;
   /** The entry signal of an open document, or undefined when it is not open. Every write replaces the entry object, so an
-   *  entry read earlier is an older version of the document, even when a later write brings its value back (3.5d). */
+   *  entry read earlier is an older version of the document, even when a later write brings its value back. */
   entry(documentKey: string): ReadonlySignal<DraftEntry> | undefined;
   /** A signal of the value at one field path. It changes only when that path's value changes. */
   field(documentKey: string, path: FieldPath): ReadonlySignal<unknown>;
   /** Sets the value at a field path. Throws when the document is not open. */
   set(documentKey: string, path: FieldPath, value: unknown): void;
-  /** Returns an open document to its server value (the "discard changes" of 5.4). Throws when it is not open. */
+  /** Returns an open document to its server value (the "discard changes"). Throws when it is not open. */
   discard(documentKey: string): void;
   /** Accept a saved snapshot as the new base, preserving edits made during the request. */
   saved(documentKey: string, revision: string | null, value: unknown): void;
@@ -56,7 +56,7 @@ export interface DraftStore {
   /** The keys of the documents that differ from their base. */
   dirtyKeys(): string[];
   /** The dirty keys as a signal. It notifies only when the set of dirty documents changes, so a component that reads it
-   *  does not re-render on each keystroke (3.5h). */
+   *  does not re-render on each keystroke. */
   dirtyKeysChanged(): ReadonlySignal<readonly string[]>;
 }
 

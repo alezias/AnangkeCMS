@@ -1,4 +1,4 @@
-// End-to-end (D8): a post set to `draft: true` in the overlay disappears from
+// End-to-end: a post set to `draft: true` in the overlay disappears from
 // the blog listing, from its tag pages and from its own page. The helper module
 // lib/contentParser.astro (getSinglePage) makes those reads, so the draft only
 // shows up as missing there if the import rewrite reaches helper modules too.
@@ -47,7 +47,7 @@ const blog4 = (draft: boolean) => ({
   body: 'Overlaid body of blog-4.\n',
 });
 
-describe('draft posts in listings (D8)', () => {
+describe('draft posts in listings', () => {
   it('a post with draft: true leaves /blog, its tag pages and its own page', async () => {
     const documents = { 'blog/blog-4': blog4(true) };
 

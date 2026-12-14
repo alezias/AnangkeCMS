@@ -1,4 +1,4 @@
-// The 422 messages of a document, placed on the field each path names (PHASE-3-DESIGN 5.5, WORKPLAN 3.4e). A path is a
+// The 422 messages of a document, placed on the field each path names. A path is a
 // segment array and is walked as one: a display string such as `blocks[].title` is never parsed back. Keys come from the
 // site's content, so the tree is made of Maps and no lookup reads a prototype. Pure.
 
@@ -19,7 +19,7 @@ interface MutableErrorTree {
 }
 
 /** The errors of one document (those whose `key` is `key`), as a tree. A path that ends in a list index names the list: an item
- *  has no field of its own, so its message is the list's (3.4e). */
+ *  has no field of its own, so its message is the list's. */
 export function errorTreeOf(
   errors: readonly FieldError[],
   key: string,
@@ -48,7 +48,7 @@ function namedBy(path: readonly FieldSegment[]): readonly FieldSegment[] {
 }
 
 /** The message a field shows: its own, else the first message inside it that none of the children it shows takes (`shown`,
- *  the segments of those children). A message that no shown child takes is shown here, not dropped (3.4e). */
+ *  the segments of those children). A message that no shown child takes is shown here, not dropped. */
 export function messageOf(
   tree: ErrorTree | undefined,
   shown: readonly FieldSegment[],
@@ -64,8 +64,8 @@ export function messageOf(
 }
 
 /** Every message under a tree with its path, as JSON of the `[path, message]` pairs, so no path or message runs into another
- *  (3.4g). It changes when a result names other fields or says other things, so a field can tell a new 422 from the one it
- *  showed before (3.4e). Empty when the tree has no message. */
+ *  It changes when a result names other fields or says other things, so a field can tell a new 422 from the one it
+ *  showed before. Empty when the tree has no message. */
 export function signatureOf(tree: ErrorTree | undefined): string {
   const pairs: [readonly FieldSegment[], string][] = [];
   const walk = (node: ErrorTree, path: readonly FieldSegment[]): void => {

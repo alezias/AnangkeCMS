@@ -98,7 +98,7 @@ describe('POST /__preview/render with no overlay', () => {
     );
   });
 
-  it('points hydrated components at the built chunks (D6)', async () => {
+  it('points hydrated components at the built chunks', async () => {
     const { json } = await render('/pricing');
     const island = (json as Rendered).html.match(/<astro-island[^>]*>/)![0];
     expect(island).toMatch(
@@ -152,7 +152,7 @@ describe('POST /__preview/render with drafts', () => {
     expect(builtPage('/landing/home-v2')).not.toContain('Draft banner title');
   });
 
-  it('shows a draft of an imported data file in the header (D8)', async () => {
+  it('shows a draft of an imported data file in the header', async () => {
     const menu = readJson('src/config/menu.json');
     menu.main[0].name = 'Draft nav item';
     const { json } = await render('/', { 'data:src/config/menu.json': menu });
@@ -176,7 +176,7 @@ describe('POST /__preview/render with drafts', () => {
       '<h2 id="heading">Heading</h2>',
     );
     expect((own.json as Rendered).documents).toContain('blog/brand-new');
-    // The css fence is highlighted; cpp is not in the built content, so it stays plain (D2).
+    // The css fence is highlighted; cpp is not in the built content, so it stays plain.
     expect((own.json as Rendered).limits).toEqual(['code-language:cpp']);
 
     const list = await render('/blog', { 'blog/brand-new': post });
@@ -191,7 +191,7 @@ describe('POST /__preview/render with drafts', () => {
     );
   });
 
-  it('shows an image from the media map through its url (D12)', async () => {
+  it('shows an image from the media map through its url', async () => {
     const entry = {
       url: '/uploads/new-avatar.png',
       width: 320,
@@ -326,7 +326,7 @@ describe('warm-up', () => {
   });
 });
 
-describe('Markdown drafts (D2)', () => {
+describe('Markdown drafts', () => {
   it('a draft body changes the rendered post and the blog summary', async () => {
     const post = samplePost('blog/blog-1');
     const marker = 'Zebra-quartz marker sentence for the draft body.';
@@ -367,11 +367,11 @@ describe('Markdown drafts (D2)', () => {
   });
 });
 
-describe('drafts that break a schema (D3)', () => {
+describe('drafts that break a schema', () => {
   const failures = (json: { errors: Array<{ key: string; path: string[] }> }) =>
     json.errors.map((e) => `${e.key}:${e.path.join('.')}`);
 
-  it('a missing image shows a placeholder in a render, and validate still answers 422 with the field path (3.4f)', async () => {
+  it('a missing image shows a placeholder in a render, and validate still answers 422 with the field path', async () => {
     const author = readJson('src/content/authors/ana-torres.json');
     const draft = {
       ...author,
@@ -420,7 +420,7 @@ describe('drafts that break a schema (D3)', () => {
     expect(failures(json)).toEqual(['landing/home-v2:blocks.0.type']);
   });
 
-  // Known gap, pinned on purpose (D3): validation covers only the overlay, so
+  // Known gap, pinned on purpose: validation covers only the overlay, so
   // deleting an author alone is not caught. A real build of the same content
   // logs an error and still publishes the post without the author.
   it('a deleted author alone answers 200 and the post loses its author', async () => {

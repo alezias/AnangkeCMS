@@ -1,4 +1,4 @@
-// Loads a site's `cms.config.ts` (PHASE-2-DESIGN 5.10). The file's default export is the config.
+// Loads a site's `cms.config.ts`. The file's default export is the config.
 import { pathToFileURL } from 'node:url';
 import { type CmsConfig, parseConfig } from './schema.ts';
 

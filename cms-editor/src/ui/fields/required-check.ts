@@ -1,4 +1,4 @@
-// Whether a document has an empty required field, by the same rule the form marks them with (PHASE-3-DESIGN 5.5): the
+// Whether a document has an empty required field, by the same rule the form marks them with: the
 // field's value is nothing, null or the empty text. Save refuses such a document. Pure.
 import { type FieldNode, type FieldTree, isRefusedKey } from 'cms-contract';
 import { isEmptyValue, isMissingRequired } from '../../model/field-values.ts';
@@ -23,7 +23,7 @@ function isRequiredEmpty(node: FieldNode, value: unknown): boolean {
 /** The fields of an object, read by their keys in `value`; a value that is not an object has none of them. */
 function emptyIn(fields: readonly FieldNode[], value: unknown): boolean {
   return fields.some((child) => {
-    // A refused key is shown read-only and not marked, so it cannot block a save either (3.4a review).
+    // A refused key is shown read-only and not marked, so it cannot block a save either.
     if (child.hidden || isRefusedKey(keyOf(child))) return false;
     const at =
       isRecord(value) && Object.hasOwn(value, keyOf(child))

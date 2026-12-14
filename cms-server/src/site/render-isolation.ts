@@ -1,4 +1,4 @@
-// The render isolation settings of the site config (3.0d), for GET /api/site and the status. cms-server starts the preview
+// The render isolation settings of the site config, for GET /api/site and the status. cms-server starts the preview
 // node with that config file (`previewSiteConfig`), so it reads the same file, and resolves it with the node's own function.
 import { pathToFileURL } from 'node:url';
 import {

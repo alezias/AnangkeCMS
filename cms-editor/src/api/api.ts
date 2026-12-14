@@ -1,4 +1,4 @@
-// The CMS API as the editor calls it (PHASE-2-DESIGN 5.9): one function per route the editor uses. Each answer is
+// The CMS API as the editor calls it: one function per route the editor uses. Each answer is
 // read with its cms-contract schema. A failed answer keeps its error code when the code is in cms-contract's table, and
 // otherwise its status and text. `fetch` is passed in, and the module names no DOM type, so the tests call it with fakes.
 import {
@@ -205,7 +205,7 @@ export function getDocument(
   );
 }
 
-/** `GET /api/documents?collection=`: the documents of one collection, each with its display name (a reference's choices, 3.4d). */
+/** `GET /api/documents?collection=`: the documents of one collection, each with its display name (a reference's choices). */
 export function getCollection(
   fetchImpl: FetchLike,
   collection: string,
@@ -273,7 +273,7 @@ export function uploadMedia(
   });
 }
 
-/** `GET /api/media/public`: the image files of the site's `public/` folder, for the public image chooser (3.10f). */
+/** `GET /api/media/public`: the image files of the site's `public/` folder, for the public image chooser. */
 export function getPublicImages(
   fetchImpl: FetchLike,
 ): Promise<ApiResult<PublicMediaBody>> {

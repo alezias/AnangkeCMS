@@ -1,4 +1,4 @@
-// The picker of the public image widget (WORKPLAN 3.10f): a native modal dialog with a search box and a paged grid of the
+// The picker of the public image widget: a native modal dialog with a search box and a paged grid of the
 // images of the site's `public/` folder. The grid is a radio group, so the arrow keys move through it with no script; the
 // choice is made with "Use this image". The dialog's own behaviour gives the rest: focus moves in, Escape closes it and
 // focus returns to the button that opened it. The thumbnails are read from the preview, which the editor's CSP allows.

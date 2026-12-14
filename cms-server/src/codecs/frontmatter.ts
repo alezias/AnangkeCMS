@@ -1,4 +1,4 @@
-// The Markdown and MDX codec (PHASE-2-DESIGN 5.4, D2, D13). A file's value is `{ data, body }`: `data`
+// The Markdown and MDX codec. A file's value is `{ data, body }`: `data`
 // is the YAML between the `---` fences, read and written through yamlCodec, and `body` is the text after
 // the closing fence, kept exactly. The fence rules follow Astro's frontmatter parsing (`parseFrontmatter`
 // in @astrojs/markdown-remark, the reference for this codec): a byte-order mark, blank lines before the
@@ -13,7 +13,7 @@ const FENCE = /^---[ \t]*\r?$/;
 const TOML_FENCE = /^\+\+\+[ \t]*\r?$/;
 const JSON_FENCE = /^;;;[ \t]*\r?$/;
 
-/** The value of a Markdown or MDX file (D2): the frontmatter's map and the body after it. */
+/** The value of a Markdown or MDX file: the frontmatter's map and the body after it. */
 interface MarkdownValue {
   readonly data: Record<string, unknown>;
   readonly body: string;

@@ -1,4 +1,4 @@
-// The image widget (PHASE-3-DESIGN 5.2, WORKPLAN 3.4d): a thumbnail of the value, an upload through `POST /api/media`, and clear.
+// The image widget: a thumbnail of the value, an upload through `POST /api/media`, and clear.
 // The upload's URL is written to the field; the save moves the staged file into the site (cms-server save/images.ts).
 import { useState } from 'preact/hooks';
 import { FieldFrame } from './field-frame.tsx';

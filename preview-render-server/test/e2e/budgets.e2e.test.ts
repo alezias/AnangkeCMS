@@ -51,7 +51,7 @@ describe('performance', () => {
     return renderStat;
   }
 
-  // Generous bounds (step 7b of QUALITY-TOOLING-PLAN.md): they only catch a big
+  // Generous bounds: they only catch a big
   // regression, not machine noise.
   it('renders 100 consecutive edits of a page quickly', async () => {
     const home = readJson('src/content/landing/home-v2.json');
@@ -80,13 +80,13 @@ describe('performance', () => {
       },
       firstRenderMarker,
     );
-    // Wider than the other pages: five runs measured the median at 8 to 33 ms
-    // (WORKPLAN 1.8 step 4). Still catches a big regression, not noise.
+    // Wider than the other pages: five runs measured the median at 8 to 33 ms.
+    // Still catches a big regression, not noise.
     expect(renderStat.median).toBeLessThan(60);
     expect(renderStat.p95).toBeLessThan(100);
   });
 
-  // Step 7c of QUALITY-TOOLING-PLAN.md. The server runs with --expose-gc, so
+  // The server runs with --expose-gc, so
   // /__dev/memory reports after a forced GC. It warms the server up itself, so
   // it passes alone as well as in the full run. The leak check is heapUsed (live
   // objects); RSS also moves with how much heap V8 reserves, so it only gets a

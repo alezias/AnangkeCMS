@@ -1,4 +1,4 @@
-// The built editor (cms-editor/dist/, PHASE-3-DESIGN 5.1). `npm run build -w cms-editor` bundles it and writes
+// The built editor (cms-editor/dist/). `npm run build -w cms-editor` bundles it and writes
 // manifest.json; this module only reads those files, runs no bundler, and never imports cms-editor. The /editor/ HTML is
 // made from the manifest, which is read again when its mtime changes (so the watch build's rebuilds show at once).
 import { readFile, stat } from 'node:fs/promises';

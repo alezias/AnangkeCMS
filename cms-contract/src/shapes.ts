@@ -1,4 +1,4 @@
-// The pieces that more than one route answer shares (PHASE-2-DESIGN 5.9). Zod only, so the editor can import the
+// The pieces that more than one route answer shares. Zod only, so the editor can import the
 // contract without pulling a server module. The bundle and render shapes of preview-contract are mirrored here, not
 // imported: preview-contract pulls in node:crypto. A test in cms-server checks that the mirrors match it.
 import { z } from 'zod';

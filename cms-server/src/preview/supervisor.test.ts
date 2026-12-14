@@ -765,7 +765,7 @@ describe('createSupervisor with the real defaults', () => {
   }, 15_000);
 });
 
-// 2.1h part 2b: the cases the first tests left to Stryker.
+// The cases the first tests left to Stryker.
 const DIED: ExitInfo = { code: 1, signal: null, stderr: '' };
 
 /** A promise that settles when `open()` is called. */

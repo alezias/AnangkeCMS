@@ -1,5 +1,5 @@
 // POST /__preview/validate: parses the overlay's documents with the site's
-// schemas and renders nothing (SYSTEM-DESIGN.md D3). Read-only.
+// schemas and renders nothing. Read-only.
 import type { APIRoute } from 'astro';
 import { handleValidate } from './render/handlers.ts';
 import { deps } from './render/runtime.ts';

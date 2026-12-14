@@ -1,4 +1,4 @@
-// End-to-end: render isolation of the preview node (WORKPLAN 3.0d). The real node, real child processes, the real builds of two
+// End-to-end: render isolation of the preview node. The real node, real child processes, the real builds of two
 // fixture sites that keep state in module state (fixture A on the home page, fixture B on /archive only), and sample-site as the
 // stateless control (the server of global-setup, which runs with the default `auto`).
 import fs from 'node:fs';

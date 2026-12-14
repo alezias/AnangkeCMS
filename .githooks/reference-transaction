@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tripwire (WORKPLAN-PHASE-2 2.1h, action plan step 2). While a test or a Stryker worker runs,
+# Tripwire. While a test or a Stryker worker runs,
 # no ref or HEAD of this checkout may change. Git calls this hook in the `prepared` state before
 # it writes; a non-zero exit aborts the change. Only repos whose core.hooksPath is .githooks run
 # it: the CMS clones use an empty hooks folder, and test repos have no .githooks folder.

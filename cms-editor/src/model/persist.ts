@@ -1,4 +1,4 @@
-// Drafts in localStorage (PHASE-3-DESIGN 5.4). The key is avc:v1:<site>:<document key>; the v1 segment
+// Drafts in localStorage. The key is avc:v1:<site>:<document key>; the v1 segment
 // lets a later format change migrate or drop old drafts. Writes wait for a pause in typing. The pending
 // write is flushed at once on pagehide, and on visibilitychange to hidden, so closing the tab keeps the last
 // keystrokes. A write that fails (quota, or no storage) leaves the draft in memory and sets the status.

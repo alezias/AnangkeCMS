@@ -1,4 +1,4 @@
-// The overlay of GET /api/overlay (WORKPLAN 2.9e, PHASE-2-DESIGN 5.9): what the working copy changes against the bundle, in
+// The overlay of GET /api/overlay: what the working copy changes against the bundle, in
 // the render request's shape (preview-contract's RenderRequest), so the editor sends it to the render route unconverted.
 // A document is compared by revision with the bundle's documents.json, and a document the CMS created (the changeset's
 // createdRecords) is added. A document with no value to give (not editable, or a file that does not parse) is left out,

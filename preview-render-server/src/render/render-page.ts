@@ -1,6 +1,5 @@
-// Renders one page of the site for a URL path (SYSTEM-DESIGN.md section 3,
-// WORKPLAN task 1.5): match the route, run the page's getStaticPaths to find
-// its props, render with the Container. The caller has already put the
+// Renders one page of the site for a URL path: match the route, run the
+// page's getStaticPaths to find its props, render with the Container. The caller has already put the
 // request's overlay in place, so every read here sees the drafts. Written
 // against small interfaces so tests can hand it fakes.
 import type { RouteRecord } from '../manifest/types.ts';
@@ -49,7 +48,7 @@ export class NotFoundError extends Error {
 export interface RenderedPage {
   html: string;
   route: string;
-  /** Milliseconds spent in getStaticPaths (D7) and in the render itself. */
+  /** Milliseconds spent in getStaticPaths and in the render itself. */
   pathsMs: number;
   renderMs: number;
 }

@@ -1,4 +1,4 @@
-// What a form needs from a document's value (PHASE-3-DESIGN 5.3 and 5.5): where a field's value sits in the draft, the keys
+// What a form needs from a document's value: where a field's value sits in the draft, the keys
 // the schema does not name ("Other fields"), the empty check of a required field and the text of a json field. Pure. Keys
 // come from the site's content, so they are hostile: lookups go through Map.
 
@@ -9,8 +9,8 @@ export function isMarkdown(format: string): boolean {
   return format === 'md' || format === 'mdx';
 }
 
-/** The path of a field's value in the draft, from the field's own key (3.5d). A field with no key is the whole file: the
- *  value itself, at the empty path; for a Markdown document it is the whole frontmatter, `data`, since the body has its own field (3.10g). A key of '' is a field like any other. */
+/** The path of a field's value in the draft, from the field's own key. A field with no key is the whole file: the
+ *  value itself, at the empty path; for a Markdown document it is the whole frontmatter, `data`, since the body has its own field. A key of '' is a field like any other. */
 export function fieldPathOf(
   markdown: boolean,
   key: string | undefined,
@@ -40,7 +40,7 @@ export function isEmptyValue(value: unknown): boolean {
 }
 
 /** Whether a required field is missing: empty by `isEmptyValue`, except null in a nullable field, which its schema accepts and
- *  which clearing the field writes (3.10a). */
+ *  which clearing the field writes. */
 export function isMissingRequired(
   node: { readonly nullable?: true },
   value: unknown,

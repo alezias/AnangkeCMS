@@ -1,4 +1,4 @@
-// Group `cms-preview` of scripts/lib/stryker-plan.ts (a folder split of cms-server, WORKPLAN 2.1s). It shares the Vitest config of group `cms-server`.
+// Group `cms-preview` of scripts/lib/stryker-plan.ts (a folder split of cms-server). It shares the Vitest config of group `cms-server`.
 // Triage config: the base config with a scoped Vitest config and its own incremental file, so a
 // focused run does not execute every package's tests or overwrite the baseline report.
 // Use: node scripts/stryker-run.mjs tooling/stryker/stryker.cms-preview.config.mjs --mutate "<files>"
@@ -11,7 +11,7 @@ export default {
   vitest: { ...base.vitest, configFile: 'tooling/vitest/vitest.mutation.cms-server.config.ts' },
   incrementalFile: 'reports/stryker-triage-cms-preview.json',
   reporters: ['clear-text', 'progress', 'json'],
-  // The JSON report is judged by scripts/lib/stryker-reports.ts (WORKPLAN 2.1l), so Stryker never fails on the score.
+  // The JSON report is judged by scripts/lib/stryker-reports.ts, so Stryker never fails on the score.
   jsonReporter: { fileName: 'reports/mutation/triage-cms-preview.json' },
   thresholds: { ...base.thresholds, break: null },
 };

@@ -1,6 +1,6 @@
-// Browser (WORKPLAN 3.5d). Chromium opens the shell at /editor/ on cms.localhost and works on landing/product. A cta block with
+// Browser. Chromium opens the shell at /editor/ on cms.localhost and works on landing/product. A cta block with
 // no image is not saved: Save says an image is missing on this page, and no change is sent. With a valid image the block
-// saves. A block whose required title is left empty is refused by the editor (3.10a) until the title is filled. The texts are the English ones of cms-editor/src/strings/en.ts
+// saves. A block whose required title is left empty is refused by the editor until the title is filled. The texts are the English ones of cms-editor/src/strings/en.ts
 // and cms-editor/src/api/messages.ts; this test does not import cms-editor (a cms-server test never does).
 import {
   type Browser,
@@ -105,7 +105,7 @@ async function addBlock(
 }
 
 describe('Save with a missing image on /editor/ on the CMS origin', () => {
-  it('refuses a cta block with no image: the editor marks the field, and nothing is sent (3.10a)', async () => {
+  it('refuses a cta block with no image: the editor marks the field, and nothing is sent', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -127,13 +127,13 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         await fieldIn(cta, 'title').fill('Refused cta');
         await fieldIn(cta, 'content').fill('Refused cta content');
         await browserExpect(placeholderLine(page)).toBeVisible();
-        // The empty image field of the cta block is marked, beside it (3.5d).
+        // The empty image field of the cta block is marked, beside it.
         await browserExpect(
           cta.locator('p.note', { hasText: PLACEHOLDER }),
         ).toBeVisible();
 
         await page.getByRole('button', { name: 'Save', exact: true }).click();
-        // The editor refuses the empty required image before any request (3.10a): the field is marked, the page says why, and
+        // The editor refuses the empty required image before any request: the field is marked, the page says why, and
         // nothing is sent. The blocks list shows none of it.
         await browserExpect(
           cta
@@ -187,7 +187,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
     });
   }, 240_000);
 
-  it('refuses a workflow block whose required title is empty, and saves it once the title is filled (3.10a)', async () => {
+  it('refuses a workflow block whose required title is empty, and saves it once the title is filled', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -238,7 +238,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
     });
   }, 240_000);
 
-  it('refuses a restored draft with an empty required title when Save is pressed before the document is opened (3.10a)', async () => {
+  it('refuses a restored draft with an empty required title when Save is pressed before the document is opened', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -291,7 +291,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
     });
   }, 240_000);
 
-  it('a new empty image in a services block is a public image: the page notice shows, and the form marks the item (3.5d)', async () => {
+  it('a new empty image in a services block is a public image: the page notice shows, and the form marks the item', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -310,7 +310,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         await openPage(page, previewOrigin, HOME);
 
         // The services block renders each image with Astro's Image. Its `images` are public paths (the sample's hint on
-        // items[].images[]), so a new, empty one is marked beside it, as the cta image is (3.5d).
+        // items[].images[]), so a new, empty one is marked beside it, as the cta image is.
         const services = page
           .getByRole('group', { name: /^Blocks/ })
           .locator('legend')

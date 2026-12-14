@@ -1,7 +1,7 @@
-// UI hints from the site config (WORKPLAN 2.14c, U8). Each hint is copied as `ui` onto the schema node of the field it
+// UI hints from the site config. Each hint is copied as `ui` onto the schema node of the field it
 // names. The keys come from the site config, so every lookup uses a Map or Object.hasOwn, and the result is built with
 // Object.fromEntries. A Zod cycle is exported as `$ref`. A hint can name a `$ref` field itself, but a path that goes on
-// past one is not followed: it matches nothing, and the build warns with the key (3.5d).
+// past one is not followed: it matches nothing, and the build warns with the key.
 import type { BodyHint, UiHint } from '../types.ts';
 import type { CollectionSchema } from './json-schema.ts';
 
@@ -16,7 +16,7 @@ type Step =
 /**
  * Copies each hint onto the schema node of the field it names. A key is `<collection>.<path>`: the path is dot separated,
  * and `[]` after a name steps into that array's items (`landing.blocks[].title`). A path goes into a union only where the
- * field tree reads its branches (3.5d): a `oneOf` with a `cmsDiscriminator`, or a nullable schema. A path through any other
+ * field tree reads its branches: a `oneOf` with a `cmsDiscriminator`, or a nullable schema. A path through any other
  * union applies to nothing there. A key that names no such field is passed to `warn` and not applied, so the build goes
  * on. The collections are not changed; the result is new.
  * @throws {Error} when a collection's schema did not export, so its hints cannot be checked at all.
@@ -106,7 +106,7 @@ function applyAt(
       matched = true;
     }
   }
-  // The list keywords a union uses. A path continues into each branch the field tree reads (3.5d).
+  // The list keywords a union uses. A path continues into each branch the field tree reads.
   for (const keyword of ['oneOf', 'anyOf'] as const) {
     const branches: unknown = node[keyword];
     if (!Array.isArray(branches) || !readsBranches(node, keyword, branches))

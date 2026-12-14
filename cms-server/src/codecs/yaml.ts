@@ -1,4 +1,4 @@
-// The YAML codec (PHASE-2-DESIGN 5.4). Parsing uses the options of Astro's loader (`parseYaml` in
+// The YAML codec. Parsing uses the options of Astro's loader (`parseYaml` in
 // @astrojs/internal-helpers), so the value is what the site reads: `<<` merge keys are expanded, and
 // unquoted dates are Date objects. Writing diffs the new value against `toJS()` of the original, then
 // changes only the nodes that differ, through the yaml Document API, so comments, key order and

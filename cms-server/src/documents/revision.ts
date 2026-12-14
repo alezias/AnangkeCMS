@@ -1,5 +1,5 @@
-// The revision of a document in the working copy (WORKPLAN 2.0c, 2.4b): the rule the build uses, in one function,
-// so the list, GET /api/documents?key= and the save code (2.5b, 2.5c) agree on it.
+// The revision of a document in the working copy: the rule the build uses, in one function,
+// so the list, GET /api/documents?key= and the save code agree on it.
 import {
   revisionOf,
   revisionOfEntry,

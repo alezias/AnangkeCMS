@@ -1,4 +1,4 @@
-// GET /api/media/public (3.10f): the image files under the site's `public/`, for the public image chooser. Additive and
+// GET /api/media/public: the image files under the site's `public/`, for the public image chooser. Additive and
 // read-only. The optional `folder` query narrows the listing to a sub-folder of `public/`; a folder that is absolute or
 // climbs above `public/` is refused with `invalid-path`. Hono only routes: the walk is in media/public-images.ts.
 import { apiError } from 'cms-contract';

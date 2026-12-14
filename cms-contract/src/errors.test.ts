@@ -7,7 +7,7 @@ import {
   errorTable,
 } from './errors.ts';
 
-// The status of every code, as PHASE-2-DESIGN 5.9 and WORKPLAN 2.10e give it. Typed over every code, so a code added to the
+// The status of every code. Typed over every code, so a code added to the
 // table without a line here does not compile.
 const EXPECTED_STATUS: Record<ErrorCode, number> = {
   misdirected: 421,

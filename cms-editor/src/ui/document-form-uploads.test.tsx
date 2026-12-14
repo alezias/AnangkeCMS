@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The image uploads of the form, when the document or the row they were started for changes before they complete (WORKPLAN 3.4d
+// The image uploads of the form, when the document or the row they were started for changes before they complete (
 // review). An upload that completes late must not write into the document or the row that is open then.
 import type { MediaBody } from 'cms-contract';
 import { render } from 'preact';
@@ -151,7 +151,7 @@ async function galleryFormAtOnce(services: FieldServices) {
   return { root, session, store };
 }
 
-describe('DocumentForm: an image upload that completes after its document or row changed (WORKPLAN 3.4d review)', () => {
+describe('DocumentForm: an image upload that completes after its document or row changed', () => {
   it('drops an upload that completes after the session moved to another document, before the page rendered again', async () => {
     const { services, uploads } = pendingUploads();
     const { root, session, store } = await galleryFormAtOnce(services);

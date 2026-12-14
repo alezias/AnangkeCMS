@@ -57,12 +57,12 @@ function shellWith(view: ShellView) {
   return { shell, state };
 }
 
-/** Whether a button refuses a press: `disabled`, or `aria-disabled` on the Save and Publish buttons (3.10e). */
+/** Whether a button refuses a press: `disabled`, or `aria-disabled` on the Save and Publish buttons. */
 function blocked(button: HTMLButtonElement): boolean {
   return button.disabled || button.getAttribute('aria-disabled') === 'true';
 }
 
-/** The App with the save phases and the build given: returns its Save and Publish buttons and every live region (3.10e). */
+/** The App with the save phases and the build given: returns its Save and Publish buttons and every live region. */
 function actionsOf(
   phases: { save?: ActionPhase; publish?: ActionPhase },
   build: { updating?: boolean; building?: boolean } = {},
@@ -590,7 +590,7 @@ describe('App', () => {
       );
     },
   );
-  it('ends the confirmation timers when the App is torn down (3.10e)', async () => {
+  it('ends the confirmation timers when the App is torn down', async () => {
     const timers: { stopped: boolean }[] = [];
     const { shell } = shellWith(EMPTY);
     const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
@@ -947,7 +947,7 @@ describe('App', () => {
     expect(unframed.root.querySelector('img.thumbnail')).toBeNull();
   });
 
-  it('notes under the documents heading that the page reads every document of a collection (3.10i)', async () => {
+  it('notes under the documents heading that the page reads every document of a collection', async () => {
     const { shell } = shellWith({
       ...EMPTY,
       path: '/blog',
@@ -1039,7 +1039,7 @@ describe('App', () => {
     expect(notesOf(root)).toStrictEqual(['This page reads every author.']);
   });
 
-  describe('when the form closes (3.10h)', () => {
+  describe('when the form closes', () => {
     const OPEN: OpenDocument = {
       key: 'blog/a',
       generation: 1,

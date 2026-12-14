@@ -1,4 +1,4 @@
-// Finds the page route for a URL path (SYSTEM-DESIGN.md section 3, task 1.5)
+// Finds the page route for a URL path
 // from the routes.json manifest. Mirrors Astro's rules closely enough for
 // previews: static segments beat parameters, parameters beat rest parameters,
 // and the request may or may not end in a slash.

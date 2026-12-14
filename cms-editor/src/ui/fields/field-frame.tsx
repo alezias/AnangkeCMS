@@ -5,7 +5,7 @@ import type { FieldProps } from './field-props.ts';
 
 export interface FieldFrameProps extends FieldProps {
   readonly children: ComponentChildren;
-  /** A fact about the field's value, shown under it, that does not block saving (3.5i). */
+  /** A fact about the field's value, shown under it, that does not block saving. */
   readonly hint?: string | undefined;
 }
 

@@ -98,7 +98,7 @@ function sessionWith(fetchImpl: ReturnType<typeof fakeFetch>) {
   return { session, store, changed, persistDraft };
 }
 
-describe('createDocumentSession.write (3.5d)', () => {
+describe('createDocumentSession.write', () => {
   it('reports the key of the open document to edited, on each write', async () => {
     const store = createDraftStore();
     const edited = vi.fn();
@@ -380,7 +380,7 @@ describe('createDocumentSession.write', () => {
     expect(changed).not.toHaveBeenCalled();
   });
 
-  it('writes only while the open document is the generation the write was made for (3.4d review)', async () => {
+  it('writes only while the open document is the generation the write was made for', async () => {
     const { session, store, changed } = sessionWith(fakeFetch());
     await session.open('blog/a');
     const first = session.current.peek()?.generation;
@@ -408,7 +408,7 @@ describe('createDocumentSession.write', () => {
     expect(store.entry('data:src/config.json')?.peek().dirty).toBe(false);
   });
 
-  it('keeps a deferred write made before the discard from dirtying or persisting the document (3.5h)', async () => {
+  it('keeps a deferred write made before the discard from dirtying or persisting the document', async () => {
     const { session, store, changed, persistDraft } = sessionWith(fakeFetch());
     await session.open('blog/a');
     const started = session.current.peek()?.generation;
@@ -422,7 +422,7 @@ describe('createDocumentSession.write', () => {
   });
 });
 
-describe('createDocumentSession.treeOf (3.10a)', () => {
+describe('createDocumentSession.treeOf', () => {
   it('builds the tree of a document that was never opened, from its restored draft, and reads it once', async () => {
     const fetchImpl = fakeFetch();
     const { session, store } = sessionWith(fetchImpl);
@@ -465,7 +465,7 @@ describe('createDocumentSession.treeOf (3.10a)', () => {
   });
 });
 
-describe('createDocumentSession.treeOf: the open document and the draft (3.10a)', () => {
+describe('createDocumentSession.treeOf: the open document and the draft', () => {
   it('gives the open document the tree its form shows, and builds the tree of another from the draft it is given', async () => {
     const { session } = sessionWith(fakeFetch());
     await session.open('blog/a');
@@ -478,7 +478,7 @@ describe('createDocumentSession.treeOf: the open document and the draft (3.10a)'
   });
 });
 
-describe('createDocumentSession.pageMoved (3.10h)', () => {
+describe('createDocumentSession.pageMoved', () => {
   it('closes a clean document that the new page does not read', async () => {
     const { session } = sessionWith(fakeFetch());
     await session.open('blog/a');
@@ -529,7 +529,7 @@ describe('createDocumentSession.pageMoved (3.10h)', () => {
   });
 });
 
-describe('createDocumentSession.close (3.10h)', () => {
+describe('createDocumentSession.close', () => {
   it('closes the document and keeps its draft', async () => {
     const { session, store } = sessionWith(fakeFetch());
     await session.open('blog/a');
@@ -569,7 +569,7 @@ describe('createDocumentSession.close (3.10h)', () => {
   });
 });
 
-describe('createDocumentSession.dirty (3.10h)', () => {
+describe('createDocumentSession.dirty', () => {
   it('follows the draft: clean after a discard, while the form stays off the page', async () => {
     const { session, store } = sessionWith(fakeFetch());
     await session.open('blog/a');
@@ -583,7 +583,7 @@ describe('createDocumentSession.dirty (3.10h)', () => {
   });
 });
 
-describe('createDocumentSession.pageMoved with an open in flight (3.10h)', () => {
+describe('createDocumentSession.pageMoved with an open in flight', () => {
   /** A fetch whose document answers wait until `release` is called. */
   function held() {
     let release: () => void = () => undefined;

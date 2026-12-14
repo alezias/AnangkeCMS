@@ -1,4 +1,4 @@
-// Fakes for the save stages (WORKPLAN 2.5c): a SaveContext whose git, preview and file writer are spies, and whose
+// Fakes for the save stages: a SaveContext whose git, preview and file writer are spies, and whose
 // bundle holds the documents the test gives. A stage that reads real files passes its own working copy as siteFolder.
 // Test code only.
 
@@ -112,7 +112,7 @@ export const MEDIA: MediaFiles = {
 /** The `media` part of the config that a save reads: the default upload folder. */
 export const MEDIA_CONFIG = { folder: 'src/assets/uploads' } as const;
 
-/** The author of the test saves and publishes: the identity a test expects in a commit (3.3b). */
+/** The author of the test saves and publishes: the identity a test expects in a commit. */
 export const AUTHOR = { name: 'AnangkeCMS', email: 'cms@localhost' } as const;
 
 /** A SaveContext with spies and no changes. The overrides replace any field. */

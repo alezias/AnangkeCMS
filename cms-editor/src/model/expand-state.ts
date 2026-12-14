@@ -1,13 +1,13 @@
 // The open or closed state of the containers of the open document (groups, and later lists and blocks), in one map keyed by
 // the field's segment path: the arrays the 422 paths use. A key may hold dots, so a path is never read back from dotted text;
 // the map key is the JSON of the segments. One state is made for each document the form shows, so a collapse survives a
-// re-render and a new document starts open (PHASE-3-TREES-DESIGN 3, WORKPLAN 3.11a).
+// re-render and a new document starts open.
 
 import { type ReadonlySignal, type Signal, signal } from '@preact/signals';
 import type { FieldSegment } from 'cms-contract';
 
 /** What a container is now. A new object for each write, even of the same value, so a widget can tell a request to open from
- *  the state it is in: a group the user closed with the browser's own control is opened again by a new 422 (3.4e). */
+ *  the state it is in: a group the user closed with the browser's own control is opened again by a new 422. */
 interface Expansion {
   readonly open: boolean;
 }

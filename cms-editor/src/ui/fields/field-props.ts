@@ -1,4 +1,4 @@
-// What a widget gets for one field (PHASE-3-DESIGN 5.2). A type only: the widgets and the registry both import it, so it
+// What a widget gets for one field. A type only: the widgets and the registry both import it, so it
 // stays apart from them (no cycle).
 import type {
   DocumentListBody,
@@ -8,7 +8,7 @@ import type {
 import type { ApiResult } from '../../api/api.ts';
 import type { Strings } from '../../strings/strings.ts';
 
-/** The requests a widget makes to the CMS. The page passes the real ones; the tests pass fakes (WORKPLAN 3.4d). */
+/** The requests a widget makes to the CMS. The page passes the real ones; the tests pass fakes. */
 export interface FieldServices {
   /** Uploads an image (`POST /api/media`). The answer's URL is what the field holds. */
   readonly uploadImage: (file: Blob) => Promise<ApiResult<MediaBody>>;
@@ -26,7 +26,7 @@ export interface FieldProps {
   /** The id of the field's control, which its label names. */
   readonly id: string;
   /** The field's place in the document as the key of the form's open state (`pathKeyOf`): the json fallback marks its control
-   *  with it, so `reveal` can tell which path a json text stands for (3.11a). */
+   *  with it, so `reveal` can tell which path a json text stands for. */
   readonly pathKey?: string;
   readonly label: string;
   /** The field's value in the draft; undefined when the document has none. */
@@ -41,9 +41,9 @@ export interface FieldProps {
   readonly error: string | undefined;
   /** An enum's options; empty for the other kinds. */
   readonly options: readonly string[];
-  /** A date that is a date-time, so that a new value takes the ISO form with `Z` (WORKPLAN 3.4a). */
+  /** A date that is a date-time, so that a new value takes the ISO form with `Z`. */
   readonly dateTime: boolean;
-  /** The collection a reference points at; undefined for the other kinds (WORKPLAN 3.4d). */
+  /** The collection a reference points at; undefined for the other kinds. */
   readonly collection: string | undefined;
   /** The address of a public image's thumbnail, when the value names one on the preview. */
   readonly thumbnail: string | undefined;

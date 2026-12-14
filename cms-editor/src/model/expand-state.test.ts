@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ancestorsOf, createExpandState, pathKeyOf } from './expand-state.ts';
 
-describe('the key of a path (3.11a)', () => {
+describe('the key of a path', () => {
   it('keeps the segments apart, whatever characters a key holds', () => {
     expect(pathKeyOf(['a', 0, 'b'])).toBe('["a",0,"b"]');
     expect(pathKeyOf(['a.b'])).not.toBe(pathKeyOf(['a', 'b']));
@@ -11,7 +11,7 @@ describe('the key of a path (3.11a)', () => {
   });
 });
 
-describe('the containers above a path (3.11a)', () => {
+describe('the containers above a path', () => {
   it('lists them outermost first, without the path itself', () => {
     expect(ancestorsOf(['a', 0, 'b', 'c'])).toEqual([
       ['a'],
@@ -25,7 +25,7 @@ describe('the containers above a path (3.11a)', () => {
   });
 });
 
-describe('the expand state of a document (3.11a)', () => {
+describe('the expand state of a document', () => {
   it('starts with every container open', () => {
     const state = createExpandState();
     expect(state.entryOf(['a']).value).toEqual({ open: true });

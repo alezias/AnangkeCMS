@@ -3,7 +3,7 @@ import type { UiHint } from '../types.ts';
 import type { CollectionSchema } from './json-schema.ts';
 import { applyBodyHints, applyUiHints } from './ui-hints.ts';
 
-/** The messages of the warnings a call gives: one per hint that names no field, which is then not applied (3.5d). */
+/** The messages of the warnings a call gives: one per hint that names no field, which is then not applied. */
 const warned = (
   collections: Readonly<Record<string, CollectionSchema>>,
   hints: Readonly<Record<string, UiHint>>,

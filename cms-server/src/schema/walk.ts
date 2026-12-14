@@ -1,5 +1,5 @@
 // Walks a document value against its collection's JSON Schema and reports each field marked `cms: 'reference'`
-// or `cms: 'image'` (WORKPLAN 2.4c). Read-only: the value is never changed and no site code runs. The schema is
+// or `cms: 'image'`. Read-only: the value is never changed and no site code runs. The schema is
 // plain JSON, so each keyword is type-checked before it is used, and keys from the document are looked up with
 // Object.hasOwn, never with a plain object lookup.
 
@@ -11,7 +11,7 @@ type PathSegment = string | number;
 
 /**
  * One marked field of a value: where it is, its marker, and the value there, passed untouched. A reference hit
- * also carries the `collection` its schema names (2.6a), when it names one. Image hits never carry it.
+ * also carries the `collection` its schema names, when it names one. Image hits never carry it.
  */
 export interface MarkerHit {
   readonly path: PathSegment[];

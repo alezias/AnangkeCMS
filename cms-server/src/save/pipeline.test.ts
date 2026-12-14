@@ -40,7 +40,7 @@ import { planChanges } from './plan.ts';
 import { validateChanges } from './validate.ts';
 import { writeChanges } from './write.ts';
 
-// A save takes its author from the request's actor (3.3b). These tests save as the CMS, so the wrapper gives that author.
+// A save takes its author from the request's actor. These tests save as the CMS, so the wrapper gives that author.
 const saveChanges = (
   input: Omit<SaveInput, 'author'>,
   repo: Repo,
@@ -228,10 +228,10 @@ describe('runStages', () => {
   });
 });
 
-// A document upstream added after the bundle was built, which the CMS then edited on cms/work (2.10h). The save deletes
+// A document upstream added after the bundle was built, which the CMS then edited on cms/work. The save deletes
 // it and creates it again: the recreate has no document in the save (its deletion left a tombstone), so it is a create
 // and writes the file (save/plan.ts `writeOf`).
-describe('a document upstream added and the bundle lacks (2.10h)', () => {
+describe('a document upstream added and the bundle lacks', () => {
   it('creates it again after a save deleted it, and writes the file', async () => {
     const root = await makeTestRoot();
     folders.push(root);
@@ -434,7 +434,7 @@ describe('saveChanges', () => {
   }, 30_000);
 });
 
-// A save of a staged image through the real stages, on a real repo (WORKPLAN 2.7b).
+// A save of a staged image through the real stages, on a real repo.
 describe('a save with a staged image', () => {
   const ORIGIN = 'http://cms.localhost:4400';
   const ANA_FILE = 'src/content/authors/ana-torres.json';
@@ -559,7 +559,7 @@ describe('a save with a staged image', () => {
   }, 60_000);
 });
 
-describe('saveChanges: the publish gate (2.10l)', () => {
+describe('saveChanges: the publish gate', () => {
   const REFUSAL = {
     status: 409,
     body: {

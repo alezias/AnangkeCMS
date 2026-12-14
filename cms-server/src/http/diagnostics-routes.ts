@@ -1,4 +1,4 @@
-// GET /api/diagnostics (3.3b, PHASE-3-DESIGN 5.8): the report a tester downloads (diagnostics/report.ts). It answers 200 in
+// GET /api/diagnostics: the report a tester downloads (diagnostics/report.ts). It answers 200 in
 // every state of the site: a missing bundle, or an error in the status, is part of the report, not a failure of the route.
 import type { DiagnosticsBody } from 'cms-contract';
 import type { Hono } from 'hono';

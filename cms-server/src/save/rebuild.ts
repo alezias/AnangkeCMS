@@ -1,6 +1,6 @@
-// The rebuild flag of a save (WORKPLAN 2.5c item 7, PHASE-2-DESIGN 5.3, D1). A save asks for a rebuild when the value
+// The rebuild flag of a save. A save asks for a rebuild when the value
 // at a build-time field of a document changed (canonical JSON, so key order does not count), or when a document that
-// has build-time fields is deleted. A create never asks the save for a rebuild: its record has `buildTime: false`. The build check (2.10k) reads the configured fields of a created document itself.
+// has build-time fields is deleted. A create never asks the save for a rebuild: its record has `buildTime: false`. The build check reads the configured fields of a created document itself.
 import { buildTimePathChanged } from 'cms-contract';
 import { canonicalEntryText } from 'preview-contract';
 import type { DocumentEntry } from '../bundle/read.ts';
@@ -8,7 +8,7 @@ import type { SaveChange } from './body.ts';
 
 /**
  * True when a change touches a build-time field. `documents` are the documents the save sees, and `stored` the values
- * they had before the save. A field path is dotted (`site.base_url`), and `*` is the whole value (D1).
+ * they had before the save. A field path is dotted (`site.base_url`), and `*` is the whole value.
  */
 export function needsRebuild(
   changes: readonly SaveChange[],
@@ -22,7 +22,7 @@ export function needsRebuild(
 
 /**
  * True when a change touches one of `fields`: a deletion does when there are fields, and an update does when the value at
- * one of them differs from its stored value. The build check (2.10k) runs it with a document's build-time fields, and with
+ * one of them differs from its stored value. The build check runs it with a document's build-time fields, and with
  * `body` for an MDX document, over the changeset.
  */
 export function touches(

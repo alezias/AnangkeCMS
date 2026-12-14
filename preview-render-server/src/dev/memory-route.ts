@@ -1,5 +1,5 @@
 // GET /__dev/memory: process.memoryUsage() after a forced GC, for the memory
-// budget e2e test (QUALITY-TOOLING-PLAN.md step 7c). Injected only when the
+// budget e2e test. Injected only when the
 // build runs with PREVIEW_DEV=1. `gc` exists only if the server was started
 // with --expose-gc; without it the numbers include garbage.
 import type { APIRoute } from 'astro';

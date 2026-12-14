@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The body of a Markdown or MDX document in the form (3.10g): the five states the site's body hint and the text give, and the
+// The body of a Markdown or MDX document in the form: the five states the site's body hint and the text give, and the
 // body kept as it is whatever the form shows.
 import { options, render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -125,7 +125,7 @@ function typeInto(control: HTMLElement, text: string) {
   control.dispatchEvent(new Event('input'));
 }
 
-describe('DocumentForm: the body of a Markdown document (3.10g)', () => {
+describe('DocumentForm: the body of a Markdown document', () => {
   // The focus test looks the field up by its id on the document, so no form of an earlier test may stay on it.
   const debounced = options.debounceRendering;
   beforeEach(() => {

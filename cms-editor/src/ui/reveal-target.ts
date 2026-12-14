@@ -1,4 +1,4 @@
-// Where `reveal` puts the focus (3.11a): the control of the field the request names, in the form it was made for. A field
+// Where `reveal` puts the focus: the control of the field the request names, in the form it was made for. A field
 // that has no control of its own (a group that is shown as json, a list that holds no row) is answered by the nearest control
 // that stands for it. Reads the DOM only; the form owns the root.
 

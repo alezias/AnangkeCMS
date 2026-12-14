@@ -1,4 +1,4 @@
-// Browser (WORKPLAN 3.10h). A document left open does not follow the user to the next page. Chromium opens a post's form, and the
+// Browser. A document left open does not follow the user to the next page. Chromium opens a post's form, and the
 // frame moves to a page that does not read it: a clean form closes and focus moves to the documents heading; a form with a
 // draft stays, says it is not on this page, and Close keeps the draft. The texts are the English ones of
 // cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).

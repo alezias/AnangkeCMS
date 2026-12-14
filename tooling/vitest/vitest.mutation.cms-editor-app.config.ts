@@ -1,4 +1,4 @@
-// Scoped Vitest config for Stryker runs of group cms-editor-app (cms-editor/src, WORKPLAN 3.0b). The tests run in
+// Scoped Vitest config for Stryker runs of group cms-editor-app (cms-editor/src). The tests run in
 // happy-dom, set per file by their `@vitest-environment` comment. Use: see stryker.cms-editor-app.config.mjs.
 import { defineConfig } from 'vitest/config';
 

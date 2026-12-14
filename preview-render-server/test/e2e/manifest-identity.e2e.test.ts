@@ -1,4 +1,4 @@
-// Bundle identity and revisions (WORKPLAN 2.0b, 2.0c): the sample-site build
+// Bundle identity and revisions: the sample-site build
 // writes bundle.json, images.json and a revision per document, each in the
 // shape the contract gives. The contract parsers are the check, not a cast.
 import fs from 'node:fs';

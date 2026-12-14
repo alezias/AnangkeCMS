@@ -1,11 +1,11 @@
-// Per-request state of the content overlay (WORKPLAN task 1.4). It lives in
+// Per-request state of the content overlay. It lives in
 // AsyncLocalStorage, not in a global, so concurrent renders never see each
 // other's drafts.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ImagePlaceholder } from 'preview-protocol';
 
 /** What the editor or the CMS app knows about an image that the bundle
- *  doesn't contain (D12): where it is, and its measures. */
+ *  doesn't contain: where it is, and its measures. */
 export interface MediaEntry {
   url: string;
   width: number;
@@ -27,10 +27,10 @@ export interface OverlayContext {
   /** Known gaps that applied to this render (`mdx-body`, `schema-refinement`, `image-placeholder`). */
   limits: Set<string>;
   /** Parsed drafts by document key, so one render parses each once. Only a render shows a placeholder for an empty or
-   *  unresolved image; a save's check refuses it (3.4f). */
+   *  unresolved image; a save's check refuses it. */
   parsed: Map<string, unknown>;
   imagePlaceholders: boolean;
-  /** The image placeholders of the render: the `src` each one received (`""` for an empty image), once per value (3.4f). */
+  /** The image placeholders of the render: the `src` each one received (`""` for an empty image), once per value. */
   placeholders: ImagePlaceholder[];
 }
 

@@ -4,7 +4,7 @@ import { initialValue } from './initial-value.ts';
 
 const base = { path: 'x', label: 'X', hidden: false } as const;
 
-describe('initialValue: a json field starts at the empty value of its JSON type (WORKPLAN 3.4e)', () => {
+describe('initialValue: a json field starts at the empty value of its JSON type', () => {
   it.each<[string, JsonType, unknown]>([
     ['an object', 'object', {}],
     ['an array', 'array', []],
@@ -22,7 +22,7 @@ describe('initialValue: a json field starts at the empty value of its JSON type 
   });
 });
 
-describe('initialValue: the value a new row starts from, by kind (WORKPLAN 3.4b, 3.4c)', () => {
+describe('initialValue: the value a new row starts from, by kind', () => {
   it.each<[string, FieldNode, unknown]>([
     ['a group', { ...base, kind: 'group', fields: [] }, {}],
     [
@@ -55,7 +55,7 @@ describe('initialValue: the value a new row starts from, by kind (WORKPLAN 3.4b,
   });
 });
 
-describe('initialValue: an item of an inferred group (3.10b)', () => {
+describe('initialValue: an item of an inferred group', () => {
   const inferred = { hidden: false, inferred: true } as const;
 
   it('starts each field at the empty value of its kind, nested groups and lists included', () => {

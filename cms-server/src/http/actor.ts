@@ -1,6 +1,6 @@
-// The actor seam (WORKPLAN 2.14j part b, moved to 3.3b). One middleware sets `actor` on every request; save and publish take
-// the commit author from it. In phase 3 the actor is the constant `git.author`, so no behaviour changes. Phase 4 sets it
-// from the session (PHASE-3-DESIGN 10), and only this file and run.ts change then.
+// The actor seam. One middleware sets `actor` on every request; save and publish take
+// the commit author from it. For now the actor is the constant `git.author`, so no behaviour changes. A session actor
+// will set it later, and only this file and run.ts change then.
 import type { MiddlewareHandler } from 'hono';
 
 /** Who a request acts for: the name and email of the commit author. The same shape as the git layer's identity. */

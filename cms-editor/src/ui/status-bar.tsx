@@ -1,8 +1,8 @@
-// The status bar (PHASE-3-DESIGN 4): the saved changes, the build with its first error line, the sync, the render mode, and
+// The status bar: the saved changes, the build with its first error line, the sync, the render mode, and
 // the last message. Each part is a text from the status view, and a part the server did not report is left out.
 import type { ShellMessage, ShellView } from '../shell/shell.ts';
 
-/** The route that answers the diagnostics file (cms-server, 3.3b) and the name the browser saves it under (3.8b). */
+/** The route that answers the diagnostics file (cms-server) and the name the browser saves it under. */
 const DIAGNOSTICS_PATH = '/api/diagnostics';
 const DIAGNOSTICS_FILE = 'avc-diagnostics.json';
 

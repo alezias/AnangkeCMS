@@ -1,4 +1,4 @@
-// The codec contract shared by every format (PHASE-2-DESIGN 5.4). A codec turns a file's text into a
+// The codec contract shared by every format. A codec turns a file's text into a
 // value, and writes a value back into the original text while keeping what it can.
 
 /** One format's codec. `write` returns `original` itself when `value` is what `parse(original)` gives. */

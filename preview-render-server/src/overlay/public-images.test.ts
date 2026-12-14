@@ -33,7 +33,7 @@ const landing = entry({
   },
 });
 
-describe('emptyPublicImages (3.5d)', () => {
+describe('emptyPublicImages', () => {
   it('names the block and the field of an empty public image in a list of blocks', () => {
     expect(
       emptyPublicImages(
@@ -182,7 +182,7 @@ describe('emptyPublicImages (3.5d)', () => {
   });
 });
 
-describe('emptyPublicImages reads each field by its own key (3.5d)', () => {
+describe('emptyPublicImages reads each field by its own key', () => {
   it('a literal key with a dot is read as that whole key, not as its last part', () => {
     const page = entry({ 'hero.image': PUBLIC_IMAGE });
     expect(emptyPublicImages({ 'hero.image': '' }, page, 'json')).toStrictEqual(
@@ -230,7 +230,7 @@ describe('emptyPublicImages reads each field by its own key (3.5d)', () => {
   });
 });
 
-describe('emptyPublicImages on a hinted nullable image, through applyUiHints (3.5d)', () => {
+describe('emptyPublicImages on a hinted nullable image, through applyUiHints', () => {
   // The production shape: applyUiHints puts the widget on the nullable wrapper, not on the non-null branch.
   const nullable = applyUiHints(
     {

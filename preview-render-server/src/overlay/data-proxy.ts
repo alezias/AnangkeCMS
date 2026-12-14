@@ -1,5 +1,5 @@
 // JSON data modules (`src/config/menu.json` and the like) as the preview build
-// serves them (WORKPLAN task 1.4): the default export, and each object-valued
+// serves them: the default export, and each object-valued
 // named export, is a Proxy that reads the request's overlay document
 // `data:<path>` when there is one, else the built value. Every read goes into
 // the read log.

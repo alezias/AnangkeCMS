@@ -1,4 +1,4 @@
-// The placeholder of a draft image in a render (WORKPLAN 3.4f): an empty or unresolved image shows the bundle's smallest
+// The placeholder of a draft image in a render: an empty or unresolved image shows the bundle's smallest
 // image, so that the render succeeds and the render's limits say so. A save's check never uses it (the flag is off there).
 import type { ImageMetadata } from 'astro';
 import type { OverlayContext } from './context.ts';
@@ -22,7 +22,7 @@ export function placeholderOf(
 
 /**
  * Records an image placeholder of the render: the `src` the image service or the schema hook received (`""` for an empty
- * image), once per value (3.4f). Nothing here names a document: the render does not know which document an empty image
+ * image), once per value. Nothing here names a document: the render does not know which document an empty image
  * belongs to.
  */
 export function addPlaceholder(context: OverlayContext, src: string): void {

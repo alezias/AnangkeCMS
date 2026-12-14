@@ -247,7 +247,7 @@ describe('createDraftStore: lookups', () => {
   });
 });
 
-describe('createDraftStore: the entry object is the version of a document (3.5d)', () => {
+describe('createDraftStore: the entry object is the version of a document', () => {
   it('a write makes a new entry object, also when a later write brings back the value it had', () => {
     const store = createDraftStore();
     store.open('blog/a', { revision: 'r1', value: { title: 'A' } });

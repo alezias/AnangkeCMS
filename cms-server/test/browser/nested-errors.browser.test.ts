@@ -1,4 +1,4 @@
-// Browser (WORKPLAN 3.4e, PHASE-3-DESIGN 5.5). Chromium opens the shell at /editor/ on cms.localhost and the product landing page.
+// Browser. Chromium opens the shell at /editor/ on cms.localhost and the product landing page.
 // The yearly price of a plan is optional, so clearing it sends the empty text, which the preview refuses: its render answers 422
 // with the path of that field, inside a plan (a list item) of the pricing block. The message shows under that field, once, and not on
 // the plans list or the block. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import

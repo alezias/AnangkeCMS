@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The shared open state of the form's containers, and `reveal` (3.11a): it opens every container above a field, scrolls to the
+// The shared open state of the form's containers, and `reveal`: it opens every container above a field, scrolls to the
 // field and focuses its first control; a collapse survives a re-render and ends when another document opens.
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
@@ -193,7 +193,7 @@ function collapse(group: HTMLDetailsElement): void {
   group.dispatchEvent(new Event('toggle'));
 }
 
-describe('reveal (3.11a)', () => {
+describe('reveal', () => {
   it('opens a group in a block in a list, scrolls to its field and focuses it', async () => {
     const { root, session } = await formOf('pages/one');
     const group = groupOf(root, 'Meta');
@@ -257,7 +257,7 @@ describe('reveal (3.11a)', () => {
   });
 });
 
-describe('the open state of the form (3.11a)', () => {
+describe('the open state of the form', () => {
   it('keeps a collapse across renders of the form', async () => {
     const { root, show } = await formOf('pages/one');
     collapse(groupOf(root, 'Meta'));
@@ -316,7 +316,7 @@ describe('the open state of the form (3.11a)', () => {
   });
 });
 
-describe('where reveal puts the focus (3.11a review)', () => {
+describe('where reveal puts the focus', () => {
   it('focuses the json that stands in for a group, a block or a document', async () => {
     const { root, session } = await formOf('pages/odd');
     session.expand.reveal(['hero', 'title']);
@@ -408,7 +408,7 @@ describe('where reveal puts the focus (3.11a review)', () => {
   });
 });
 
-describe('the request of a reveal (3.11a review)', () => {
+describe('the request of a reveal', () => {
   it('acts on the newest of two requests made together', async () => {
     const { session } = await formOf('pages/one');
     session.expand.reveal(['a', 'b']);
@@ -448,7 +448,7 @@ describe('the request of a reveal (3.11a review)', () => {
   });
 });
 
-describe('the state of list rows (3.11a review)', () => {
+describe('the state of list rows', () => {
   /** The three rows' groups, by the row's index now. */
   const groupOfRow = (root: HTMLElement, row: number) =>
     containerAt(root, ['things', row, 'g']) as HTMLDetailsElement;

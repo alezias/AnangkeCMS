@@ -26,7 +26,7 @@ interface FrontServerOptions {
   readonly pool?: RenderPool;
 }
 
-// Order per PHASE-2-DESIGN 5.7: the CSP header on every response, the gate, static
+// Order per: the CSP header on every response, the gate, static
 // files, the render pool's routes, then the adapter's routes.
 export function createFrontServer(options: FrontServerOptions): Server {
   return createServer((req, res) => {

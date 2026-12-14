@@ -40,7 +40,7 @@ function missingOf(root: HTMLElement): string | null {
 /** Lets Preact render what the last event or change put on the page. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-describe('useThumbnailHint: the missing-file hint of a thumbnail (WORKPLAN 3.5i)', () => {
+describe('useThumbnailHint: the missing-file hint of a thumbnail', () => {
   it('shows no hint before the image fails', () => {
     const root = mount('http://preview.localhost:4401/images/a.png');
     expect(missingOf(root)).toBeNull();

@@ -1,4 +1,4 @@
-// D6: hydrated components on a patched page. A `client:visible` React island
+// Hydrated components on a patched page. A `client:visible` React island
 // (the pricing toggle, PricingPlans) is added to landing/home-v2 by a draft. It
 // hydrates when scrolled into view; a change to its props keeps its state; a
 // block added next to it leaves the island (its node and its state) alone.
@@ -77,7 +77,7 @@ const islandText = (preview: Preview) =>
     `document.querySelector(${JSON.stringify(ISLAND)}).textContent`,
   );
 
-describe('D6: a hydrated pricing island on a patched page', () => {
+describe('a hydrated pricing island on a patched page', () => {
   it('a pricing block added by a draft hydrates in view, with Monthly selected', async () => {
     preview = await openPreview('/landing/home-v2');
     const plans = await pricingBlock();
@@ -185,7 +185,7 @@ describe('D6: a hydrated pricing island on a patched page', () => {
     expect((await islandText(preview!)).split('/ year')).toHaveLength(4);
   });
 
-  // GAP (found while writing this suite, 2026-10-30): a block added right before
+  // GAP: a block added right before
   // the island replaces its node. The island re-hydrates with Monthly selected.
   // The expectation is the control's; this asserts today's behaviour until fixed.
   it('GAP: a block added before the hydrated island replaces its node and resets Yearly to Monthly', async () => {

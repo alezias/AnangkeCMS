@@ -4,7 +4,7 @@ export interface FieldIssue {
   /** Path of the field inside the document, e.g. `['blocks', 2, 'title']`. */
   path: (string | number)[];
   message: string;
-  /** `invalid` for a schema failure, `refinement-threw` for a refinement that threw (D3). */
+  /** `invalid` for a schema failure, `refinement-threw` for a refinement that threw. */
   kind: FieldErrorKind;
 }
 

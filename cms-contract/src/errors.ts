@@ -1,4 +1,4 @@
-// The error codes of the CMS API (PHASE-2-DESIGN 5.9). One table holds each code with its HTTP status and the fields its
+// The error codes of the CMS API. One table holds each code with its HTTP status and the fields its
 // body adds beside `error`. Routes and the save and publish stages build every error answer with `apiError`, which takes
 // only a code of this table, so a code that is not in the union does not compile. Plain-text answers (media, the cross-site
 // refusal) are not in the table: they carry no code.
@@ -14,7 +14,7 @@ const noFields = z.object({});
 
 export const errorTable = {
   misdirected: { status: 421, fields: messageFields },
-  // A write whose Origin header is not the CMS's origin (2.14e; http/guard.ts).
+  // A write whose Origin header is not the CMS's origin (http/guard.ts).
   'cross-origin': { status: 403, fields: messageFields },
   not_found: { status: 404, fields: noFields },
   'missing-query': { status: 400, fields: messageFields },
@@ -59,7 +59,7 @@ export const errorTable = {
   'read-only': { status: 422, fields: planRefusalFieldsSchema },
   unwritable: { status: 422, fields: planRefusalFieldsSchema },
   unreadable: { status: 422, fields: planRefusalFieldsSchema },
-  // POST /api/publish (PHASE-2-DESIGN 4.2, 5.9).
+  // POST /api/publish.
   'build-in-progress': { status: 503, fields: messageFields },
   'upstream-changed': { status: 503, fields: messageFields },
   'sync-failed': { status: 502, fields: messageFields },

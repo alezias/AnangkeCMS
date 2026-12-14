@@ -1,4 +1,4 @@
-// Bundle routes (WORKPLAN 2.4a and 2.4b, PHASE-2-DESIGN 5.9): GET /api/schema, GET /api/documents (a collection
+// Bundle routes: GET /api/schema, GET /api/documents (a collection
 // or one document by key) and GET /api/status. Each one reads the current bundle through the store, and the
 // documents' revisions and values from the working copy. No bundle answers 503 (status: 200 with null), and a
 // file of the bundle that fails to parse answers 500 with its message, which names the file and the field.
@@ -27,7 +27,7 @@ import { GitError } from '../git/exec.ts';
 import type { StatusSource } from '../preview/status.ts';
 import { errorJson } from './errors.ts';
 
-/** Registers the bundle routes on `app`. All of them read the bundle through one store; the documents are read from `workingCopy`, the site folder of the working copy. `repo`, when given, lets `GET /api/documents?key=` find a document that a save created (WORKPLAN 2.5c). `status`, when given, adds the preview status to GET /api/status (2.9c). */
+/** Registers the bundle routes on `app`. All of them read the bundle through one store; the documents are read from `workingCopy`, the site folder of the working copy. `repo`, when given, lets `GET /api/documents?key=` find a document that a save created. `status`, when given, adds the preview status to GET /api/status. */
 export function registerBundleRoutes(
   app: Hono,
   source: BundleSource,
@@ -127,7 +127,7 @@ async function documentsAnswer(
   const matching = [...bundle.documents.values()].filter(
     (doc) => collectionOfDocument(doc.key) === collection,
   );
-  // A `data:` collection is not in schema.json, so it exists only through its documents (3.11c).
+  // A `data:` collection is not in schema.json, so it exists only through its documents.
   if (matching.length === 0 && !bundle.collections.has(collection)) {
     return errorJson(
       c,
@@ -152,7 +152,7 @@ function isDataCollection(collection: string): boolean {
   return collection.startsWith('data:');
 }
 
-/** The folders that hold the bundle's `data:` documents, sorted (3.11c). The editor lists each with GET /api/documents?collection=. */
+/** The folders that hold the bundle's `data:` documents, sorted. The editor lists each with GET /api/documents?collection=. */
 function dataCollectionsOf(bundle: Bundle): string[] {
   const names = new Set<string>();
   for (const key of bundle.documents.keys()) {
@@ -220,7 +220,7 @@ async function documentAnswer(
   return c.json(answer);
 }
 
-/** The entry of a key: the bundle's, or else the one an earlier save created (the changeset's createdRecords, WORKPLAN 2.5c item 6). Undefined when neither has it. */
+/** The entry of a key: the bundle's, or else the one an earlier save created (the changeset's createdRecords). Undefined when neither has it. */
 async function documentOf(
   bundle: Bundle,
   key: string,
@@ -237,7 +237,7 @@ async function documentOf(
   return createdRecords.find((record) => record.key === key);
 }
 
-/** One list item. The revision and error come from the working copy. The title is the display name (PHASE-3-DESIGN 5.2) and is always set: a document with no value (unreadable, or read-only) is named by its id. A `data:` document has no schema, so its file name is its title (3.11c). */
+/** One list item. The revision and error come from the working copy. The title is the display name and is always set: a document with no value (unreadable, or read-only) is named by its id. A `data:` document has no schema, so its file name is its title. */
 async function listItem(
   workingCopy: string,
   document: DocumentEntry,

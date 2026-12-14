@@ -1,4 +1,4 @@
-// Measures an uploaded image once, with sharp (design 5.5, 2.7a gaps). The format is the
+// Measures an uploaded image once, with sharp. The format is the
 // one sharp reads from the bytes, never the declared content type, and only the formats
 // below are accepted (no SVG: it can carry scripts; no TIFF).
 import sharp from 'sharp';

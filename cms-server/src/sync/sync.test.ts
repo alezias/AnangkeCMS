@@ -182,7 +182,7 @@ function statusSpy() {
   };
 }
 
-describe('syncNow on a real clone (2.10c, both paths of the done-when)', () => {
+describe('syncNow on a real clone (both paths of the done-when)', () => {
   it('reports no change when origin has not moved: no re-apply, no build, cms/work as the head', async () => {
     const fixture = await fixtureIn();
     const status = statusSpy();
@@ -603,7 +603,7 @@ describe('the sync routine, with fakes', () => {
     );
     expect(status.setLastSync).not.toHaveBeenCalled();
     expect(status.setRenamed).not.toHaveBeenCalled();
-    // The re-apply may have moved cms/work before it threw, so the guard's index is stale on this path too (2.12d-3).
+    // The re-apply may have moved cms/work before it threw, so the guard's index is stale on this path too.
     expect(guard.invalidate).toHaveBeenCalledTimes(1);
     expect(trigger).not.toHaveBeenCalled();
   });
@@ -646,7 +646,7 @@ describe('the sync routine, with fakes', () => {
     expect(trigger).not.toHaveBeenCalled();
   });
 
-  it('a re-apply that throws after moving cms/work still invalidates the changeset (2.12d-3)', async () => {
+  it('a re-apply that throws after moving cms/work still invalidates the changeset', async () => {
     const tx = txOf({
       fetch: vi.fn(
         async (): Promise<FetchResult> => ({
@@ -666,7 +666,7 @@ describe('the sync routine, with fakes', () => {
     expect(status.invalidateChangeset).toHaveBeenCalledTimes(1);
   });
 
-  it('a re-apply that throws after moving cms/work still invalidates the guard (2.12d-3)', async () => {
+  it('a re-apply that throws after moving cms/work still invalidates the guard', async () => {
     const tx = txOf({
       fetch: vi.fn(
         async (): Promise<FetchResult> => ({
@@ -686,14 +686,14 @@ describe('the sync routine, with fakes', () => {
     expect(guard.invalidate).toHaveBeenCalledTimes(1);
   });
 
-  it('a sync with no re-apply does not invalidate the changeset (cms/work did not move, 2.12d-3)', async () => {
+  it('a sync with no re-apply does not invalidate the changeset (cms/work did not move)', async () => {
     const tx = txOf();
     const { sync, status } = syncOver(tx, repoOf(tx).repo);
     expect((await sync.syncLocked(tx)).kind).toBe('synced');
     expect(status.invalidateChangeset).not.toHaveBeenCalled();
   });
 
-  it('syncNow invalidates the changeset when origin moved, and not while it reads the same tip (2.12d-3)', async () => {
+  it('syncNow invalidates the changeset when origin moved, and not while it reads the same tip', async () => {
     const tx = txOf();
     const { repo } = repoOf(tx);
     const { sync, status } = syncOver(tx, repo);
@@ -703,7 +703,7 @@ describe('the sync routine, with fakes', () => {
     expect(status.invalidateChangeset).toHaveBeenCalledTimes(1);
   });
 
-  it('syncNow invalidates the changeset when origin moved but the lock was skipped (2.12d-3)', async () => {
+  it('syncNow invalidates the changeset when origin moved but the lock was skipped', async () => {
     const tx = txOf();
     const origin = {
       current: { ok: true, upstream: 'sha-9' } as FetchOriginResult,
@@ -742,7 +742,7 @@ describe('the sync routine, with fakes', () => {
     const { sync, trigger } = syncOver(tx, repoOf(tx).repo);
     await sync.syncLocked(tx);
     expect(trigger).toHaveBeenCalledTimes(1);
-    // The build names the origin tip this sync integrated, so the upstream failure it records is that tip's (2.10f).
+    // The build names the origin tip this sync integrated, so the upstream failure it records is that tip's.
     expect(trigger).toHaveBeenCalledWith('sync-code', 'upstream-sha');
   });
 
@@ -780,7 +780,7 @@ describe('the sync routine, with fakes', () => {
   });
 });
 
-describe('syncNow: the publish gate (2.10l)', () => {
+describe('syncNow: the publish gate', () => {
   // A repo whose fetch answers a new origin tip, and whose lock counts the takes. The gate is `pollMayRun`.
   function gated(pollMayRun: () => boolean) {
     const fetch = vi.fn(

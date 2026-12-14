@@ -72,7 +72,7 @@ export async function startBridge(
       allowed,
     );
 
-  /** The id of the draft an answer answers, for the answer (3.5d). Absent for a draft without one. */
+  /** The id of the draft an answer answers, for the answer. Absent for a draft without one. */
   const draftIdOf = (message: DraftMessage): { draftId?: number } =>
     message.draftId === undefined ? {} : { draftId: message.draftId };
 
@@ -174,7 +174,7 @@ export async function startBridge(
   const onNavigated = () => {
     const path = currentPath();
     // A changed path or replaced body starts a new built page. A repeat
-    // `ready` for the same body (the second one of a first load, D14) keeps
+    // `ready` for the same body (the second one of a first load) keeps
     // the in-flight answer and the patch state.
     if (path !== announcedPath || doc.body !== pageBody) {
       requestCount++;
@@ -208,11 +208,11 @@ export async function startBridge(
 }
 
 /**
- * The path with its `preview_token` parameters removed (D14, PHASE-2-DESIGN
- * 5.7): the token that the node exchanges for a cookie must never reach a
- * postMessage. The other parameters keep their order and their encoding, and a
- * site's own `token` parameter stays. A path without a preview token comes
- * back unchanged, empty `?` and empty parts included.
+ * The path with its `preview_token` parameters removed: the token that the node
+ * exchanges for a cookie must never reach a postMessage. The other parameters
+ * keep their order and their encoding, and a site's own `token` parameter stays.
+ * A path without a preview token comes back unchanged, empty `?` and empty parts
+ * included.
  */
 export function pathWithoutPreviewToken(path: string): string {
   const cut = path.indexOf('?');

@@ -89,7 +89,7 @@ describe('GET /api/status', () => {
   });
 });
 
-describe('GET /api/status with the preview status (2.9c)', () => {
+describe('GET /api/status with the preview status', () => {
   // The status a holder would give: a builder that is on, a ready node, a changeset of three files.
   const SNAPSHOT = {
     builder: 'on',
@@ -180,7 +180,7 @@ describe('GET /api/schema', () => {
     });
   });
 
-  it('lists the data collections beside the schema collections (3.11c)', async () => {
+  it('lists the data collections beside the schema collections', async () => {
     const response = await appOver(FIXTURE_BUNDLE).request('/api/schema');
     expect(response.status).toBe(200);
     const body: unknown = await response.json();
@@ -191,7 +191,7 @@ describe('GET /api/schema', () => {
     ]);
   });
 
-  it('lists each data folder once, in order, and leaves out documents that are not data (3.11c)', async () => {
+  it('lists each data folder once, in order, and leaves out documents that are not data', async () => {
     const dir = await bundleWith([
       record({
         key: 'data:src/zz/b.json',
@@ -456,7 +456,7 @@ describe('GET /api/documents?collection=', () => {
   );
 });
 
-describe('GET /api/documents?collection= of a data folder (3.11c)', () => {
+describe('GET /api/documents?collection= of a data folder', () => {
   it('lists a Windows-style data key under its folder and names it by its file', async () => {
     const dir = await bundleWith([
       record({

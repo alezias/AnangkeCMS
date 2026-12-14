@@ -5,6 +5,7 @@ Guidance for coding agents and human reviewers. It is read by any agent that fol
 ## Rules
 
 - **Keep changes focused.** The smallest complete change that follows the existing patterns. No unrelated refactoring, no new dependency without a clear benefit.
+- **No task ids in comments.** Do not write task numbers, workplan names or internal design names in code comments; say the reason in words.
 - **Strict TypeScript.** Explicit types. No `any`, except in tests when needed. Infer or import types instead of writing them again.
 - **Edit, do not rewrite.** Change the lines that need it; do not rewrite whole files. In an `.astro` or UI component, change only the script frontmatter or only the template when only one needs to change.
 - **Run targeted checks.** Run the unit and end-to-end tests of the code you changed (`npx vitest run <file>`), not the whole suite. When a test fails, read the failing assertion, not the whole stack trace.

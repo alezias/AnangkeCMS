@@ -1,4 +1,4 @@
-// End-to-end (WORKPLAN 2.9b): the supervisor starts the real preview node (start.ts) on
+// End-to-end: the supervisor starts the real preview node (start.ts) on
 // one port and swaps it to a second bundle. The second bundle is a copy of the built one
 // whose bundle.json names another bundleId, so the answer on the port must show that id.
 import { randomBytes } from 'node:crypto';

@@ -1,4 +1,4 @@
-// The date rule of a date field (PHASE-3-DESIGN 5.2; WORKPLAN 3.4a readiness answers). A date keeps the form of the value
+// The date rule of a date field. A date keeps the form of the value
 // it replaces: date-only stays date-only; a date-time keeps its zone (`Z` stays `Z`, an offset stays an offset) and its
 // fraction (milliseconds are kept or omitted as before). A new or empty value takes the schema's form: `format: date-time`
 // gives an ISO string with `Z`, anything else gives the date only. Pure.

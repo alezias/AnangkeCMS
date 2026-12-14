@@ -25,7 +25,7 @@ const EMPTY: ShellView = {
 };
 
 describe('StatusBar', () => {
-  it('shows the placeholder part after the status parts (3.4f)', () => {
+  it('shows the placeholder part after the status parts', () => {
     const root = document.createElement('div');
     render(
       <StatusBar
@@ -96,7 +96,7 @@ describe('StatusBar', () => {
     expect(message?.dataset.level).toBe('error');
   });
 
-  it('offers the diagnostics file as a download under its own name (3.8b)', () => {
+  it('offers the diagnostics file as a download under its own name', () => {
     const root = document.createElement('div');
     render(<StatusBar view={EMPTY} {...REPORT} />, root);
     const link = root.querySelector('a');

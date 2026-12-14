@@ -1,7 +1,7 @@
 import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
 
-// `fixtures` is read-only in the test site; `people` sets its own ids (WORKPLAN 2.0j).
+// `fixtures` is read-only in the test site; `people` sets its own ids.
 const fixtures = defineCollection({
   loader: glob({ pattern: '**/*.json', base: 'src/content/fixtures' }),
 });

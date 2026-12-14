@@ -1,8 +1,8 @@
-// GET and PUT /api/changes (WORKPLAN 2.5b, 2.5c). GET answers the documents that differ between the merge base and
+// GET and PUT /api/changes. GET answers the documents that differ between the merge base and
 // cms/work, with their base revisions and saved values. A document that cannot be read carries its own `error`, so a
-// broken file still answers 200. PUT saves a change list (PHASE-2-DESIGN 5.3). No bundle answers 503 and a bundle file
+// broken file still answers 200. PUT saves a change list. No bundle answers 503 and a bundle file
 // that does not parse answers 500, as the other bundle routes do. A git failure answers 500 `changes-unavailable`. While
-// a publish runs, PUT answers 409 `publish-in-progress` and writes nothing (2.10l).
+// a publish runs, PUT answers 409 `publish-in-progress` and writes nothing.
 import { apiError, type ChangesBody } from 'cms-contract';
 import type { Context, Hono } from 'hono';
 import type { BundleSource } from '../bundle/source.ts';
@@ -28,26 +28,26 @@ import { errorJson } from './errors.ts';
 import { JSON_CONTENT_TYPE, rejectUnlessContentType } from './guard.ts';
 import type { MediaRouteDeps } from './media.ts';
 
-/** Largest save body, in bytes: 4 MiB, as the render routes' cap (`MAX_BODY_BYTES`, D16). */
+/** Largest save body, in bytes: 4 MiB, as the render routes' cap (`MAX_BODY_BYTES`). */
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
-/** What PUT needs beyond the repo: the config's collections, the preview node, the log (the real logger by default), and the delete guard (2.6b; one is made per app by default). */
+/** What PUT needs beyond the repo: the config's collections, the preview node, the log (the real logger by default), and the delete guard (one is made per app by default). */
 export interface SaveRouteDeps {
   readonly config: Pick<CmsConfig, 'collections' | 'media'>;
   readonly preview: PreviewClient;
   readonly log?: Logger;
   readonly guard?: DeleteGuard | undefined;
-  /** The publish gate (2.10l): a save that meets it closed answers 409 `publish-in-progress`. */
+  /** The publish gate: a save that meets it closed answers 409 `publish-in-progress`. */
   readonly gate: Pick<PublishGate, 'saveStop' | 'clearFailed'>;
   /**
-   * Called for a save that asks for a rebuild (`rebuild: true`), so the preview is built again (2.9c). It runs after the
+   * Called for a save that asks for a rebuild (`rebuild: true`), so the preview is built again. It runs after the
    * save's commit and still under the repo lock (an after-commit hook), so a publish queued for the lock sees the build
-   * as started (2.10d). Not awaited.
+   * as started. Not awaited.
    */
   readonly onRebuild?: (() => void) | undefined;
   /**
    * Called after each committed save, under the repo lock (an after-commit hook), so the status counts the changeset again
-   * (2.12d-3). Not called for a save that is refused or fails.
+   * Not called for a save that is refused or fails.
    */
   readonly onCommit?: (() => void) | undefined;
 }
@@ -63,7 +63,7 @@ export interface ChangeRouteDeps {
 }
 
 // A git failure while the changes are read: 500 `changes-unavailable`, as GET /api/documents?key= answers it. Other errors are not caught here.
-// Exported for GET /api/overlay (2.9e), which reads the changes the same way.
+// Exported for GET /api/overlay, which reads the changes the same way.
 export function changesUnavailable(c: Context, error: unknown): Response {
   if (!(error instanceof GitError)) throw error;
   return errorJson(
@@ -146,7 +146,7 @@ export function registerChangeRoutes(app: Hono, deps: ChangeRouteDeps): void {
         );
         return c.json(answer.body, answer.status);
       } catch (error: unknown) {
-        // A lock that stayed busy for 30 s is 503 busy (2.10d); the save did not start.
+        // A lock that stayed busy for 30 s is 503 busy; the save did not start.
         const busy = busyStop(error);
         if (busy !== undefined) return c.json(busy.body, busy.status);
         // A git failure escapes only from the stages before the write (write.ts answers its own), so nothing was written.

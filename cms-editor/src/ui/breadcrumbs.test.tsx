@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The breadcrumb line (3.10i): the path it builds from the focused field, and what each step does.
+// The breadcrumb line: the path it builds from the focused field, and what each step does.
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';

@@ -1,4 +1,4 @@
-// Reads and parses the files of one bundle folder (WORKPLAN 2.4a, PHASE-2-DESIGN 5.2). Each file goes
+// Reads and parses the files of one bundle folder. Each file goes
 // through its contract schema at the trust boundary, so a missing key or a wrong type is refused with
 // the file and the field named. Nothing is cast.
 import { readFile } from 'node:fs/promises';
@@ -16,7 +16,7 @@ import {
 } from 'preview-contract';
 import { z } from 'zod';
 
-/** build-time.json: every key the site configures, whether or not the bundle holds its document (WORKPLAN 2.10k). */
+/** build-time.json: every key the site configures, whether or not the bundle holds its document. */
 const buildTimeFieldsSchema = z.record(z.string(), z.array(z.string()));
 
 /** One document record as the schema parses it. Its optional keys may hold `undefined`, which the
@@ -90,7 +90,7 @@ export async function readBundle(
     'schema.json',
     schemaJsonSchema,
   );
-  // The `data:` prefix names the documents that have no collection (3.11c): a schema collection may not use it.
+  // The `data:` prefix names the documents that have no collection: a schema collection may not use it.
   for (const name of Object.keys(collections))
     if (name.startsWith('data:'))
       throw new BundleError(

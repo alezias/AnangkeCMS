@@ -1,8 +1,8 @@
-// The sync routine of cms-server (WORKPLAN 2.10c, PHASE-2-DESIGN 4.2 and 4.4). `syncLocked` runs one sync under a lock that
+// The sync routine of cms-server. `syncLocked` runs one sync under a lock that
 // the caller holds: it fetches origin; when origin moved, it re-applies the saved changes on upstream and invalidates the
 // delete guard's index; when the upstream change is code, it asks for a `sync-code` build; and it records the result in the
 // status. `syncNow` fetches with no lock held and takes the lock only when origin moved, then runs `syncLocked`, so the poll loop
-// (2.10g) calls `syncNow`, while publish (2.10d) already holds the lock and calls `syncLocked` (which fetches under it) (the lock is not re-entrant). A lock that stays busy skips the tick: a
+//  calls `syncNow`, while publish already holds the lock and calls `syncLocked` (which fetches under it) (the lock is not re-entrant). A lock that stays busy skips the tick: a
 // publish holding it is normal, so it is no error and no back-off.
 import type { BundleStore } from '../bundle/store.ts';
 import type { RenamedDocument } from '../documents/reapply.ts';
@@ -35,7 +35,7 @@ export type SyncOutcome =
 
 /**
  * What `syncNow` answers: a sync's outcome; `unchanged` when origin still reads the tip the last sync integrated (no lock
- * taken); or `skipped` when the lock stayed busy for the whole wait (2.10g, 2.10c item 5).
+ * taken); or `skipped` when the lock stayed busy for the whole wait.
  */
 export type SyncNowOutcome =
   | SyncOutcome
@@ -52,12 +52,12 @@ interface SyncDeps {
     'setLastSync' | 'setSyncError' | 'setRenamed' | 'invalidateChangeset'
   >;
   /**
-   * Asks for a build of `cms/work` for `reason`, and names the origin tip this sync integrated (`upstream`, 2.10f). It is
+   * Asks for a build of `cms/work` for `reason`, and names the origin tip this sync integrated (`upstream`). It is
    * called without waiting: the build takes the repo lock itself, so it runs once the sync (or the publish that holds the
    * lock) is done.
    */
   readonly trigger: (reason: 'sync-code', upstream: string) => void;
-  /** The publish gate (2.10l): a tick that meets it closed is skipped, before the fetch and again under the lock. */
+  /** The publish gate: a tick that meets it closed is skipped, before the fetch and again under the lock. */
   readonly gate: Pick<PublishGate, 'pollMayRun'>;
   /** The clock of `lastSync`. The default is the real one. */
   readonly now?: () => Date;
@@ -120,7 +120,7 @@ export function createSync({
       return failed(redact(messageOf(error)));
     } finally {
       // `moveWork` moves `cms/work` before its last two ref deletes, so a re-apply that throws may still have moved it:
-      // the changeset is counted again, and the guard's index rebuilt, on that path too (2.12d-3).
+      // the changeset is counted again, and the guard's index rebuilt, on that path too.
       if (fetched.reapply) {
         status.invalidateChangeset();
         // The working copy changed, so the index built from it is stale (the next delete rebuilds it).
@@ -140,9 +140,9 @@ export function createSync({
   }
 
   async function syncNow(): Promise<SyncNowOutcome> {
-    // A publish holds the gate: the tick is skipped before any fetch (2.10l).
+    // A publish holds the gate: the tick is skipped before any fetch.
     if (!gate.pollMayRun()) return { kind: 'skipped' };
-    // The fetch runs with no lock held, so a slow network does not make saves answer busy (2.10c).
+    // The fetch runs with no lock held, so a slow network does not make saves answer busy.
     const probe = await repo.fetchOrigin();
     if (!probe.ok) return failed(probe.syncError.message);
     if (probe.upstream === known) {
@@ -150,13 +150,13 @@ export function createSync({
       status.setSyncError(null);
       return { kind: 'unchanged' };
     }
-    // Origin moved, so the changeset (`cms/work` against origin) is counted again, even if the lock below is skipped (2.12d-3).
+    // Origin moved, so the changeset (`cms/work` against origin) is counted again, even if the lock below is skipped.
     status.invalidateChangeset();
     try {
       const outcome = await repo.locked(
         'sync',
         async (tx): Promise<SyncNowOutcome> => {
-          // Checked again under the lock: a publish may have closed the gate while this tick waited for the lock (2.10l).
+          // Checked again under the lock: a publish may have closed the gate while this tick waited for the lock.
           if (!gate.pollMayRun()) return { kind: 'skipped' };
           return syncLocked(tx, { remote: false });
         },

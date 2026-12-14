@@ -1,4 +1,4 @@
-// The form of the open document (PHASE-3-DESIGN 5.2, 5.3 and 5.5): one widget per visible field of the tree, the body, and
+// The form of the open document: one widget per visible field of the tree, the body, and
 // "Other fields" as json. The form holds no value: it reads the draft through the session and writes back through it. A 422
 // marks the fields it names; an empty required field is marked before any round trip.
 
@@ -55,11 +55,11 @@ export interface DocumentFormProps {
   readonly session: DocumentSession;
   /** The fields the last refused draft names (the shell's `draftErrors`). */
   readonly errors: readonly FieldError[];
-  /** What the page's last render says about images: the image fields it marks (3.5d). Undefined: none are marked. */
+  /** What the page's last render says about images: the image fields it marks. Undefined: none are marked. */
   readonly images?: ImageState;
   /** The origin of the preview, where a public image's thumbnail is read from. */
   readonly previewOrigin: string | undefined;
-  /** The requests the widgets make: an image upload, and a reference's choices (WORKPLAN 3.4d). */
+  /** The requests the widgets make: an image upload, and a reference's choices. */
   readonly services: FieldServices;
   readonly strings: Strings;
 }
@@ -76,7 +76,7 @@ export function DocumentForm({
 }: DocumentFormProps) {
   const open = session.current.value;
   const failure = session.failure.value;
-  // The state of the containers is the session's: it starts again when another document opens (3.11a).
+  // The state of the containers is the session's: it starts again when another document opens.
   const { expand } = session;
   // `reveal` has opened the containers above a field: once they are rendered open, the field is scrolled to and focused. The
   // form looks in its own tree, and acts only on the request that is still the newest when the effect runs.
@@ -114,9 +114,9 @@ export function DocumentForm({
         : undefined;
   const errorTree = errorTreeOf(errors, open.key);
   const marks = imageMarksOf(images, open.key);
-  // A document with a field read at build time says so once, above its fields (3.10d).
+  // A document with a field read at build time says so once, above its fields.
   const buildNote = buildNoteText(tree.note, strings);
-  /** The value at a top-level field's key (the whole value for the whole file). Keys are looked up, never walked into (3.5d). */
+  /** The value at a top-level field's key (the whole value for the whole file). Keys are looked up, never walked into. */
   const valueAt = (key: string | undefined): unknown =>
     key === undefined
       ? dataOf(markdown, value)
@@ -135,7 +135,7 @@ export function DocumentForm({
         ),
       );
 
-  // The 422 message above the form: the document's own, and any that no top-level field takes (3.4e).
+  // The 422 message above the form: the document's own, and any that no top-level field takes.
   const topMessage = whole
     ? undefined
     : messageOf(errorTree, [...keysShownOf(tree.fields), ...others]);
@@ -259,13 +259,13 @@ export function DocumentForm({
 
 interface FieldViewProps {
   readonly id: string;
-  /** Where the field sits in the document: the segments its 422 paths use, and the key of its open state (3.11a). */
+  /** Where the field sits in the document: the segments its 422 paths use, and the key of its open state. */
   readonly path: readonly FieldSegment[];
   /** The open state of the containers of this document. */
   readonly expand: ExpandState;
   readonly node: FieldNode;
   readonly value: unknown;
-  /** The 422 messages inside this field, from the last refused draft: its own, and those of its children (3.4e). */
+  /** The 422 messages inside this field, from the last refused draft: its own, and those of its children. */
   readonly messages: ErrorTree | undefined;
   readonly disabled: boolean;
   readonly previewOrigin: string | undefined;
@@ -273,9 +273,9 @@ interface FieldViewProps {
   readonly onChange: (value: unknown) => void;
   /** The value this field holds in the draft right now, read at the time of a write. */
   readonly readStored: () => unknown;
-  /** The image marks of the document the render read (3.5d); undefined: none. */
+  /** The image marks of the document the render read; undefined: none. */
   readonly imageMarks?: ImageMarks | undefined;
-  /** The field sits in an optional group that holds no value: its required fields are not missing, so none is marked (3.10a). */
+  /** The field sits in an optional group that holds no value: its required fields are not missing, so none is marked. */
   readonly inAbsentGroup?: boolean;
   readonly services: FieldServices;
 }
@@ -302,9 +302,9 @@ function FieldView({
   inAbsentGroup = false,
   services,
 }: FieldViewProps) {
-  // The keys of a list's rows, each kept by the array value it belongs to (WORKPLAN 3.4e). Made when the list is first shown.
+  // The keys of a list's rows, each kept by the array value it belongs to. Made when the list is first shown.
   const rowKeys = useRef<RowKeys | undefined>(undefined);
-  // The field a new block focuses (3.4f). It is set only when the add was written (see the button). The request ends when
+  // The field a new block focuses. It is set only when the add was written (see the button). The request ends when
   // the add is undone, or at the first render that shows the row, found or not: a later longer list takes no focus. An
   // effect of an earlier render may run after the click, when the store has the row but the DOM does not: it waits.
   const focusNext = useRef<{ id: string; rows: number } | undefined>(undefined);
@@ -319,31 +319,31 @@ function FieldView({
     focusNext.current = undefined;
     document.getElementById(next.id)?.focus();
   });
-  // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent (3.4a review).
+  // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent.
   const refused = node.key !== undefined && isRefusedKey(node.key);
   // The fields inside this one are not marked when it is read-only, or when it is an optional or nullable group that holds
-  // no value: Save checks none of them either (3.10a).
+  // no value: Save checks none of them either.
   const quiet =
     inAbsentGroup ||
     refused ||
     (node.kind === 'group' &&
       ((node.required !== true && isEmptyValue(value)) ||
         (node.nullable === true && value === null)));
-  // A union value that names no branch is not a block: it is edited as json, with the note that says so (5.3).
+  // A union value that names no branch is not a block: it is edited as json, with the note that says so.
   const block = node.kind === 'union' ? branchOf(node, value) : undefined;
   const unfit =
     node.kind === 'union' &&
     block === undefined &&
     value !== undefined &&
     value !== null;
-  // A marked image field says why it has a placeholder in place of its note (3.5d).
+  // A marked image field says why it has a placeholder in place of its note.
   const marked = isImageMarked(node, value, imageMarks);
   const note = refused
     ? strings.refusedKey
     : marked
       ? strings.imagePlaceholder
       : noteText(unfit ? 'value-mismatch' : node.note, strings);
-  // The 422 messages this field shows: its own, and any that none of its visible children takes (3.4e).
+  // The 422 messages this field shows: its own, and any that none of its visible children takes.
   const shown: FieldSegment[] =
     node.kind === 'group'
       ? keysShownOf(node.fields)
@@ -352,7 +352,7 @@ function FieldView({
         : node.kind === 'list'
           ? arrayOf(value).map((_, index) => index)
           : [];
-  // The 422 message names the failure, so it comes first; an empty required field with none is marked as before (5.5).
+  // The 422 message names the failure, so it comes first; an empty required field with none is marked as before.
   const error = refused
     ? undefined
     : (messageOf(messages, shown) ??
@@ -361,8 +361,8 @@ function FieldView({
       isMissingRequired(node, value)
         ? strings.requiredField
         : undefined));
-  // A group the user closed stays closed on re-render, so a 422 that names a field inside it opens it again (5.5, 3.4e). Its
-  // state is the document's shared one, by path (3.11a): a request to open writes a new entry, which the group applies.
+  // A group the user closed stays closed on re-render, so a 422 that names a field inside it opens it again. Its
+  // state is the document's shared one, by path: a request to open writes a new entry, which the group applies.
   const groupEl = useRef<HTMLDetailsElement>(null);
   const expansion = expand.entryOf(path).value;
   useLayoutEffect(() => {
@@ -415,7 +415,7 @@ function FieldView({
                 services={services}
                 strings={strings}
                 onChange={(next) => {
-                  // A refused key writes nothing: setPath would throw for it, and so for any key under it (3.4e).
+                  // A refused key writes nothing: setPath would throw for it, and so for any key under it.
                   if (!refused) onChange(setPath(readStored(), [key], next));
                 }}
                 readStored={() => getPath(readStored(), [key])}
@@ -433,13 +433,13 @@ function FieldView({
     const keys = registry.keysOf(items);
     const blocked = disabled || refused;
     // A write records the keys of the array it stores before it writes, so the render after it, and a handler before that
-    // render, find each row by its key (3.4e). A refused key writes nothing: setPath would throw for it.
+    // render, find each row by its key. A refused key writes nothing: setPath would throw for it.
     const writeRows = (
       next: readonly unknown[],
       nextKeys: readonly number[],
     ) => {
       if (refused) return;
-      // The state of each row follows the row to its new place, and a removed row's is dropped (3.11a).
+      // The state of each row follows the row to its new place, and a removed row's is dropped.
       const before = registry.keysOf(arrayOf(readStored()));
       expand.moveRows(
         path,
@@ -475,7 +475,7 @@ function FieldView({
         rowKeysNow.filter((_, i) => i !== at),
       );
     };
-    // The rows of a union are added by block type: one button for each branch (WORKPLAN 3.4c).
+    // The rows of a union are added by block type: one button for each branch.
     const unionItem = node.item.kind === 'union' ? node.item : undefined;
     return (
       <fieldset disabled={blocked} data-path={pathKeyOf(path)}>
@@ -493,7 +493,7 @@ function FieldView({
           // The row's key as it is now. A row keeps its key when it moves, so a write made later finds the row by it.
           const rowKey = keys[index] ?? -1;
           return (
-            // The row carries the marker, so focus on its Move and Remove buttons still reports `Item n` (3.10i).
+            // The row carries the marker, so focus on its Move and Remove buttons still reports `Item n`.
             <div key={rowKey} data-field-path={pathKeyOf([...path, index])}>
               <FieldView
                 id={idOfRow(id, index)}
@@ -557,7 +557,7 @@ function FieldView({
               key={branch.type}
               type="button"
               onClick={() => {
-                // The new block is the last row; its first empty required field takes the focus (3.4f). The request is
+                // The new block is the last row; its first empty required field takes the focus. The request is
                 // kept only when the write made the row: a refused add asks for nothing.
                 const empty = firstEmptyRequiredOf(unionItem, branch);
                 const rows = items.length + 1;
@@ -609,7 +609,7 @@ function FieldView({
                 services={services}
                 strings={strings}
                 onChange={(next) => {
-                  // A refused key writes nothing: setPath would throw for it, and so for any key under it (3.4e).
+                  // A refused key writes nothing: setPath would throw for it, and so for any key under it.
                   if (!refused) onChange(setPath(readStored(), [key], next));
                 }}
                 readStored={() => getPath(readStored(), [key])}
@@ -640,7 +640,7 @@ function FieldView({
     strings,
     onChange: refused
       ? () => undefined
-      : // A blank number of a document with no schema keeps its number: nothing says the field may be empty (3.10b).
+      : // A blank number of a document with no schema keeps its number: nothing says the field may be empty.
         node.kind === 'number' && node.inferred === true
         ? (next) => {
             if (next !== '') onChange(next);
@@ -655,7 +655,7 @@ function pathOfKey(key: string | undefined): readonly FieldSegment[] {
   return key === undefined ? [] : [key];
 }
 
-/** The keys of the visible fields of a container: the segments its 422 messages are shown under (3.4e). */
+/** The keys of the visible fields of a container: the segments its 422 messages are shown under. */
 function keysShownOf(fields: readonly FieldNode[]): FieldSegment[] {
   return fields.flatMap((child) =>
     child.hidden || child.key === undefined ? [] : [child.key],
@@ -683,7 +683,7 @@ function noteText(
   }
 }
 
-/** The text of the document's build-time note: the whole file, or some of its fields only (3.10d). */
+/** The text of the document's build-time note: the whole file, or some of its fields only. */
 function buildNoteText(
   note: FieldTree['note'],
   strings: Strings,

@@ -1,4 +1,4 @@
-// The versions GET /api/site and GET /api/diagnostics report (3.3b, PHASE-3-DESIGN 5.8): the CMS's own version (the root
+// The versions GET /api/site and GET /api/diagnostics report: the CMS's own version (the root
 // package.json, the only one with a version of its own), the protocol of the preview node, the Astro version the site
 // installs, and Node. Read once at start. The site's Astro is the one its folder resolves, as the build resolves it.
 import { readFile } from 'node:fs/promises';

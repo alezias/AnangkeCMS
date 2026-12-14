@@ -1,5 +1,5 @@
 // Starts the real preview node (src/start.ts) on a built fixture with a chosen render isolation, for the isolation e2e tests
-// (WORKPLAN 3.0d). The node's output is kept, so a test can read its log. The config of the run is written next to the
+// The node's output is kept, so a test can read its log. The config of the run is written next to the
 // fixture's own, so its `root` still resolves, and removed on stop.
 
 import { spawn } from 'node:child_process';

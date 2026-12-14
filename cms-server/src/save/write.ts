@@ -1,4 +1,4 @@
-// The write stage of a save (WORKPLAN 2.5c items 6, 8, 9 and 10, PHASE-2-DESIGN 5.3): the planned files are written
+// The write stage of a save: the planned files are written
 // atomically, committed on cms/work, and the after-commit hooks run. A failure restores the paths from HEAD, so the
 // working copy is as it was before the save. Runs inside the repo lock.
 import { mkdir, readFile, rm } from 'node:fs/promises';
@@ -19,7 +19,7 @@ export async function writeChanges(
   ctx: SaveContext,
 ): Promise<SaveStop | undefined> {
   ctx.rebuild = needsRebuild(ctx.changes, ctx.documents, ctx.stored);
-  // The copied images and the text files, each path once. commitSave stages them and restore puts them back (2.7d).
+  // The copied images and the text files, each path once. commitSave stages them and restore puts them back.
   const paths = [
     ...new Set([
       ...ctx.copies.map((copy) => copy.to),
@@ -70,7 +70,7 @@ export async function writeChanges(
   return undefined;
 }
 
-/** The commit message (WORKPLAN 2.5c item 8): a subject with the count, then one `<status> <key>` line per document. */
+/** The commit message: a subject with the count, then one `<status> <key>` line per document. */
 export function commitMessageOf(changes: readonly SaveChange[]): string {
   const lines = changes.map(
     (change) => `${statusOf(change)} ${change.document}`,
@@ -85,7 +85,7 @@ function statusOf(change: SaveChange): string {
 }
 
 /**
- * Copies the bytes of `from` to `to` atomically: the real copier of the save, which a test replaces (WORKPLAN 2.7d).
+ * Copies the bytes of `from` to `to` atomically: the real copier of the save, which a test replaces.
  * The folder of `to` must exist.
  */
 export async function copyFileAtomic(from: string, to: string): Promise<void> {

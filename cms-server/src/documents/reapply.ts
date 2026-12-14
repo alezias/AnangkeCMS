@@ -1,4 +1,4 @@
-// The re-apply plan (WORKPLAN 2.10b, PHASE-2-DESIGN 4.2). A sync moves `cms/work` onto the new upstream commit by
+// The re-apply plan. A sync moves `cms/work` onto the new upstream commit by
 // writing each saved document into the upstream text, with `planWrite`. This file turns the saved changeset into the
 // changes for `planWrite`, and says which documents the save overwrote. It reads the repo only through `ReapplyReads`
 // and writes nothing: `git/ops.ts` builds the commit from the plan.
@@ -196,7 +196,7 @@ function isKeyed(value: unknown): boolean {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** A saved document whose file the upstream commit renamed (2.10j). `from` is the file it was at, `to` the file upstream gave it. */
+/** A saved document whose file the upstream commit renamed. `from` is the file it was at, `to` the file upstream gave it. */
 export interface RenamedDocument {
   readonly key: string;
   readonly from: string;
@@ -204,10 +204,10 @@ export interface RenamedDocument {
 }
 
 /**
- * The saved documents whose file upstream renamed (2.10j). `renames` maps each rename source to its destination, both
+ * The saved documents whose file upstream renamed. `renames` maps each rename source to its destination, both
  * site-relative (`git/ops.ts` reads them). A document is listed when its file, from `records`, is a source; a document
  * with no record is left out. Deleted documents count too: the delete does not reach the renamed file. The save still
- * writes the old path, so this is a warning only (the accepted limit of 2.10b). Keys come in changeset order.
+ * writes the old path, so this is a warning only (the accepted limit). Keys come in changeset order.
  */
 export function renamedDocuments(
   documents: readonly ChangedDocument[],
@@ -225,7 +225,7 @@ export function renamedDocuments(
 }
 
 /**
- * The `CMS-Overwrote` values of the re-applied commit (WORKPLAN 2.10b): `upstream` for each document this save
+ * The `CMS-Overwrote` values of the re-applied commit: `upstream` for each document this save
  * overwrote, and for each document still in the changeset, the sha of its older trailer (`older`, read from the commits
  * that origin lacks). So a second sync keeps the first sync's value. Keys come in changeset order.
  */
@@ -247,7 +247,7 @@ export function trailersOf(
 
 /**
  * The paragraphs of the re-applied commit message, one `-m` each: the subject, then the trailer block when there is
- * one. The trailer block is the last paragraph, where git reads trailers (2.5b reads them back).
+ * one. The trailer block is the last paragraph, where git reads trailers (the re-apply code reads them back).
  */
 export function commitParagraphs(
   upstream: string,

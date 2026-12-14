@@ -38,7 +38,7 @@ export const UNIT_PROJECTS: TestProjectConfiguration[] = [
   },
   {
     // The new editor SPA (Preact), built by cms-editor/scripts/build.ts. Its tests run under happy-dom, set per file by a
-    // `@vitest-environment` comment. Its `src/api/` files belong to the `cms-editor` Stryker group (3.0c).
+    // `@vitest-environment` comment. Its `src/api/` files belong to the `cms-editor` Stryker group.
     test: {
       name: 'cms-editor-app',
       root: 'cms-editor',
@@ -46,7 +46,7 @@ export const UNIT_PROJECTS: TestProjectConfiguration[] = [
     },
   },
   {
-    // The repo's scripts (worktree tooling, WORKPLAN 2.1n). Not in coverage: the coverage include lists package src only.
+    // The repo's scripts (worktree tooling). Not in coverage: the coverage include lists package src only.
     test: {
       name: 'scripts',
       root: 'scripts',

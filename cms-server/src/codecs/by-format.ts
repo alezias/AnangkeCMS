@@ -1,7 +1,7 @@
 // Maps a document's format (the `format` of its DocumentRecord in documents.json) to the codec that reads
-// and writes it (PHASE-2-DESIGN 5.4). Markdown and MDX share one codec, because both values are
-// `{ data, body }` (D2). TOML and anything else have no codec: callers must handle `null`, and treat the
-// document as read-only (D13).
+// and writes it. Markdown and MDX share one codec, because both values are
+// `{ data, body }`. TOML and anything else have no codec: callers must handle `null`, and treat the
+// document as read-only.
 import type { DocumentRecord } from 'preview-contract';
 import { markdownCodec } from './frontmatter.ts';
 import { jsonCodec } from './json.ts';

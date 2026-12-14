@@ -274,7 +274,7 @@ describe('changesetOf: documents with a file of their own', () => {
     });
   });
 
-  it('gives a deleted file the bundle lacks a tombstone, and a deleted file the bundle holds none (2.10h)', async () => {
+  it('gives a deleted file the bundle lacks a tombstone, and a deleted file the bundle holds none', async () => {
     const h = await harness();
     await rm(join(h.siteFolder, BLOG_B));
     await save(h, [BLOG_B], 'delete b');
@@ -1088,7 +1088,7 @@ describe('changesetOf: entries of a file() file', () => {
   });
 });
 
-describe('beforeOf: the values of the changed documents at the merge base (2.10m)', () => {
+describe('beforeOf: the values of the changed documents at the merge base', () => {
   it('gives each changed document its value at the merge base, and leaves out a document the base lacks', async () => {
     const h = await harness();
     await edit(h, BLOG_A, '---\ntitle: Post A\n---\nBody A edited\n');

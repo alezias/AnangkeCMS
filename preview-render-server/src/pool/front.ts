@@ -1,4 +1,4 @@
-// The front server's part of the render pool (WORKPLAN 3.0d): POST /__preview/render goes to the pool instead of the main
+// The front server's part of the render pool: POST /__preview/render goes to the pool instead of the main
 // thread's adapter, and POST /__preview/warm is answered here (under `fresh` without warming the node's own renderer).
 // Every `/__preview/` answer carries `x-avc-render-mode` once the mode is known, so cms-server can show it.
 import type { IncomingMessage, ServerResponse } from 'node:http';

@@ -1,4 +1,4 @@
-// Group `cms-git-ops` of scripts/lib/stryker-plan.ts: cms-server/src/git/ops.ts alone (a file split of cms-git, WORKPLAN 2.1t). It shares the Vitest config of group `cms-server`.
+// Group `cms-git-ops` of scripts/lib/stryker-plan.ts: cms-server/src/git/ops.ts alone (a file split of cms-git). It shares the Vitest config of group `cms-server`.
 // Triage config: the base config with a scoped Vitest config and its own incremental file, so a
 // focused run does not execute every package's tests or overwrite the baseline report.
 // Use: node scripts/stryker-run.mjs tooling/stryker/stryker.cms-git-ops.config.mjs --mutate "<files>"
@@ -11,7 +11,7 @@ export default {
   vitest: { ...base.vitest, configFile: 'tooling/vitest/vitest.mutation.cms-server.config.ts' },
   incrementalFile: 'reports/stryker-triage-cms-git-ops.json',
   reporters: ['clear-text', 'progress', 'json'],
-  // The JSON report is judged by scripts/lib/stryker-reports.ts (WORKPLAN 2.1l), so Stryker never fails on the score.
+  // The JSON report is judged by scripts/lib/stryker-reports.ts, so Stryker never fails on the score.
   jsonReporter: { fileName: 'reports/mutation/triage-cms-git-ops.json' },
   thresholds: { ...base.thresholds, break: null },
 };

@@ -1,4 +1,4 @@
-// The result of a push (WORKPLAN 2.10d, PHASE-2-DESIGN 4.2). A push is rejected for one reason that a retry can fix: the
+// The result of a push. A push is rejected for one reason that a retry can fix: the
 // remote branch moved, so the commit is not a fast-forward. Every other failure (sign-in, network, a hook that declines)
 // will fail the same way again, so it is not retried.
 

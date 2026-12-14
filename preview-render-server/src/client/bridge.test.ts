@@ -83,8 +83,8 @@ const blocks = (inner: string) =>
 let bridge: Awaited<ReturnType<typeof setup>>;
 afterEach(() => bridge?.stop?.());
 
-// The preview token is `preview_token` (PHASE-2-DESIGN 5.7). The name `token`
-// was the phase 1 placeholder; a site's own `token` parameter is not ours.
+// The preview token is `preview_token`. The name `token`
+// was the earlier placeholder; a site's own `token` parameter is not ours.
 describe('pathWithoutPreviewToken', () => {
   it.each([
     ['/blog/blog-1?preview_token=secret&locale=en', '/blog/blog-1?locale=en'],
@@ -316,7 +316,7 @@ describe('startBridge', () => {
     });
   });
 
-  it('answers the newest of two quick drafts with its id, and drops the answer to the older one (3.5d)', async () => {
+  it('answers the newest of two quick drafts with its id, and drops the answer to the older one', async () => {
     bridge = await setup(PAGE, []);
     let releaseFirst: (response: Response) => void = () => undefined;
     bridge.fetch.mockReturnValueOnce(
@@ -344,7 +344,7 @@ describe('startBridge', () => {
     ).toStrictEqual([2]);
   });
 
-  it('passes the placeholders of the render on to the editor, unchanged (3.5d)', async () => {
+  it('passes the placeholders of the render on to the editor, unchanged', async () => {
     bridge = await setup(PAGE, []);
     const placeholders = [{ src: '/images/missing.png' }, { src: '' }];
     bridge.fetch.mockResolvedValue(
@@ -425,7 +425,7 @@ describe('startBridge', () => {
     expect(bridge.sent()).toEqual([]);
   });
 
-  it('keeps the answer to a draft sent before a repeat ready for the same path (D14)', async () => {
+  it('keeps the answer to a draft sent before a repeat ready for the same path', async () => {
     bridge = await setup();
     let answer!: (response: Response) => void;
     bridge.fetch.mockReturnValueOnce(

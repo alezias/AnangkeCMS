@@ -1,4 +1,4 @@
-// End-to-end (D4): the landing page's testimonials block holds references to
+// End-to-end: the landing page's testimonials block holds references to
 // the file() collection `testimonials`. Rendered over HTTP with an overlay that
 // edits some of the referenced testimonials and reorders the block's references.
 import fs from 'node:fs';
@@ -46,7 +46,7 @@ const landingWith = (items: string[]) => {
   return home;
 };
 
-describe('POST /__preview/render with testimonial references (D4)', () => {
+describe('POST /__preview/render with testimonial references', () => {
   it('shows overlaid testimonials and keeps the order of the block references', async () => {
     const { status, json } = await render('/landing/home-v2', {
       'landing/home-v2': landingWith(['t-kofi', 't-marco', 't-ana', 't-lena']),

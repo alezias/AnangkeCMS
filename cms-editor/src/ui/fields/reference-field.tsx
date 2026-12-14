@@ -1,4 +1,4 @@
-// The reference widget (PHASE-3-DESIGN 5.2, WORKPLAN 3.4d): a select of the documents of the field's collection, each shown by its
+// The reference widget: a select of the documents of the field's collection, each shown by its
 // display name. A reference holds the document's id, as a string or as `{ id }`. A value that is not among the choices (a document
 // that is gone, or the choices not read yet) is still shown, by its id, so the select never shows a choice the draft does not hold.
 // The choices belong to one collection: a list of another collection, or a failed read, is never shown.

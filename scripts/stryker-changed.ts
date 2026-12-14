@@ -1,4 +1,4 @@
-// Plans and runs Stryker on the source files a branch changed (WORKPLAN 2.1l). Usage, from the repo root:
+// Plans and runs Stryker on the source files a branch changed. Usage, from the repo root:
 //   node scripts/stryker-changed.ts [--base <ref>]               the plan only: groups and files, no Stryker
 //   node scripts/stryker-changed.ts --run [--base <ref>]         runs each group, then judges the changed set (blocking)
 //   node scripts/stryker-changed.ts --all --run                  every source file, run and judged as a full run

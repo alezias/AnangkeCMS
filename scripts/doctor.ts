@@ -1,4 +1,4 @@
-// `npm run doctor` (WORKPLAN 3.8a): checks that this machine can run the CMS. One function per check; each
+// `npm run doctor`: checks that this machine can run the CMS. One function per check; each
 // returns `ok` or the text that tells the user how to fix it. The effects (DNS, ports, commands) are injected,
 // so the tests drive each pass and failure. Usage: npm run doctor [-- <path-to-cms.config.ts>]
 import { spawnSync } from 'node:child_process';
@@ -168,7 +168,7 @@ export function checkRemote(remote: string, run: RunCommand): CheckResult {
   );
 }
 
-/** 7. Every package the site's package.json names resolves from the workspace (the 9.2 rule). */
+/** 7. Every package the site's package.json names resolves from the workspace (the rule). */
 export function checkSitePackages(
   packageJson: { dependencies?: object; devDependencies?: object },
   resolvesPackage: (name: string) => boolean,

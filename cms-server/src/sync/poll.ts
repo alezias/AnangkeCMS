@@ -1,25 +1,25 @@
-// The poll loop of cms-server (WORKPLAN 2.10g, PHASE-2-DESIGN 4.2 and 5.6). While a session is open it calls `syncNow` every
+// The poll loop of cms-server. While a session is open it calls `syncNow` every
 // `intervalMs`. A session is open while the last /api call is under five minutes old: the app's middleware calls `touch`
 // on each call, and the loop starts again on a call when it has gone idle. A failed sync doubles the delay, up to ten
 // minutes; the first success returns it to the interval. While no node serves, a sync that finds a content-only change
-// asks for a build of `cms/work` HEAD (the failed-first-build recovery, 2.9c-B). The lifecycle refuses a commit that
+// asks for a build of `cms/work` HEAD (the failed-first-build recovery). The lifecycle refuses a commit that
 // already failed, so the failed SHA is not built again.
 import { redact } from '../git/exec.ts';
 import type { Logger } from '../log.ts';
 import type { Status } from '../preview/status.ts';
 import type { SyncNowOutcome } from './sync.ts';
 
-/** A session is open while its last /api call is less than this old, in milliseconds (2.10g item 2). */
+/** A session is open while its last /api call is less than this old, in milliseconds. */
 export const SESSION_MS = 5 * 60 * 1000;
 
-/** The longest delay between two syncs while they fail, in milliseconds (2.10g item 3). */
+/** The longest delay between two syncs while they fail, in milliseconds. */
 const MAX_BACKOFF_MS = 10 * 60 * 1000;
 
 /** The parts of the loop: the sync, the status, the trigger, the node check, the interval and the clock. */
 export interface PollDeps {
   readonly syncNow: () => Promise<SyncNowOutcome>;
   readonly status: Pick<Status, 'setSyncError'>;
-  /** Asks for a build of `cms/work` HEAD, naming the origin tip the sync integrated (2.10f). It is called without waiting, as the sync's own trigger is. */
+  /** Asks for a build of `cms/work` HEAD, naming the origin tip the sync integrated. It is called without waiting, as the sync's own trigger is. */
   readonly trigger: (reason: 'sync-code', upstream: string) => void;
   /** True while a node serves the bundle. While none does, a sync that finds a content-only change asks for a build. */
   readonly nodeServes: () => boolean;
@@ -134,7 +134,7 @@ export function createPollLoop({
   }
 
   function touch(): void {
-    // Checked before the call's time is recorded: a call after five minutes without one starts a new session (2.10g).
+    // Checked before the call's time is recorded: a call after five minutes without one starts a new session.
     const newSession = !isOpen();
     const callAt = now();
     lastCall = callAt;

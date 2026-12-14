@@ -1,4 +1,4 @@
-# Weekly Astro canary (WORKPLAN 2.14f). Not a required check: a red run here is the signal. It runs the e2e and browser
+# Weekly Astro canary. Not a required check: a red run here is the signal. It runs the e2e and browser
 # suites, the set `npm run check -- --e2e` runs (scripts/check.ts, E2E), on two Astro versions: `latest`, and the newest
 # pre-release. The job installs that version in every workspace that declares astro. A failed leg makes `report` comment
 # on the one open `astro-canary` issue, or open it. It never opens one issue per run.

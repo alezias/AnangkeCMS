@@ -1,4 +1,4 @@
-# Weekly unit run on Windows (WORKPLAN 2.1p). Not a required check: a red run here is the signal. The code is written on
+# Weekly unit run on Windows. Not a required check: a red run here is the signal. The code is written on
 # Windows, and CRLF, path, case and symlink differences show there first. CI=true makes a skipped symlink test fail.
 name: windows
 
@@ -35,7 +35,7 @@ jobs:
           path: reports/coverage
           retention-days: 14
           if-no-files-found: ignore
-  # The memory budget of cms-server (decision R8, option B; metric changed 2026-11-25 to commit charge; WORKPLAN 2.13a):
+  # The memory budget of cms-server (measured as commit charge since 2026-11-25):
   # fails when commit charge grows more than 30 MB from save 10 to save 50, or is over 450 MB at save 50. Its own job, so
   # a red unit run does not hide its result.
   memory:

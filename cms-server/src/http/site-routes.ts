@@ -1,5 +1,5 @@
-// GET /api/site (3.3b, PHASE-3-DESIGN 5.8): the site's name, the preview origin and the versions, in one call when the editor
-// starts. It needs no bundle. The render isolation settings are the site config's (3.0d); the `ui` hints stay in GET /api/schema.
+// GET /api/site: the site's name, the preview origin and the versions, in one call when the editor
+// starts. It needs no bundle. The render isolation settings are the site config's; the `ui` hints stay in GET /api/schema.
 import type { RenderIsolationBody, SiteBody, VersionsBody } from 'cms-contract';
 import type { Hono } from 'hono';
 

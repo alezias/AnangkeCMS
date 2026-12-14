@@ -1,4 +1,4 @@
-// Maps changed source files to Stryker triage groups (WORKPLAN 2.1l). Each group has its own Stryker
+// Maps changed source files to Stryker triage groups. Each group has its own Stryker
 // config (tooling/stryker/stryker.<group>.config.mjs), which runs only the Vitest tests that cover the group. Pure: the
 // caller reads git and the file system, so these rules are tested without either.
 import { existsSync } from 'node:fs';
@@ -19,11 +19,11 @@ const RULES: ReadonlyArray<{ group: string; prefixes: readonly string[] }> = [
   { group: 'protocol', prefixes: ['preview-protocol/src/'] },
   { group: 'contract', prefixes: ['preview-contract/src/'] },
   { group: 'cms-contract', prefixes: ['cms-contract/src/'] },
-  // cms-server is split by folder so the nightly run finishes in parallel (WORKPLAN 2.1s). `cms-server` is the rest.
+  // cms-server is split by folder so the nightly run finishes in parallel. `cms-server` is the rest.
   { group: 'cms-preview', prefixes: ['cms-server/src/preview/'] },
   { group: 'cms-save', prefixes: ['cms-server/src/save/'] },
   { group: 'cms-documents', prefixes: ['cms-server/src/documents/'] },
-  // ops.ts is about half of the git mutants, so it is a group of its own (WORKPLAN 2.1t). Before the folder rule.
+  // ops.ts is about half of the git mutants, so it is a group of its own. Before the folder rule.
   { group: 'cms-git-ops', prefixes: ['cms-server/src/git/ops.ts'] },
   { group: 'cms-git', prefixes: ['cms-server/src/git/'] },
   {
@@ -31,12 +31,12 @@ const RULES: ReadonlyArray<{ group: string; prefixes: readonly string[] }> = [
     prefixes: ['cms-server/src/codecs/', 'cms-server/src/schema/'],
   },
   { group: 'cms-server', prefixes: ['cms-server/src/'] },
-  // The editor's API, messages, media and status logic (moved to cms-editor/src/api/ by 3.0c). Before the SPA rule: first match wins.
+  // The editor's API, messages, media and status logic (cms-editor/src/api/). Before the SPA rule: first match wins.
   {
     group: 'cms-editor',
     prefixes: ['cms-editor/src/api/'],
   },
-  // The rest of the editor SPA (3.0b).
+  // The rest of the editor SPA.
   { group: 'cms-editor-app', prefixes: ['cms-editor/src/'] },
 ];
 
@@ -62,7 +62,7 @@ export function isMutated(file: string, patterns: readonly string[]): boolean {
 }
 
 // The source a changed file stands for: a changed foo.test.ts counts as a change to foo.ts (only when
-// foo.ts exists; likewise foo.test.tsx and foo.tsx, 3.0c); a changed .ts or .tsx file is its own source; anything
+// foo.ts exists; likewise foo.test.tsx and foo.tsx); a changed .ts or .tsx file is its own source; anything
 // else has no source.
 export function sourceOf(
   changed: string,

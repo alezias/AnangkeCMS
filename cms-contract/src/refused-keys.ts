@@ -1,4 +1,4 @@
-// The keys the editor refuses in any path (3.4a review): assigning through one would change a prototype or call an
+// The keys the editor refuses in any path: assigning through one would change a prototype or call an
 // Object.prototype member. cms-contract owns the list so that the editor's reads and writes and the field tree's
 // "can the form edit this field" rule cannot disagree.
 

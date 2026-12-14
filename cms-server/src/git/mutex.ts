@@ -1,4 +1,4 @@
-// The in-process lock of the CMS clone (WORKPLAN 2.3c). Every operation that changes the clone's index, refs or
+// The in-process lock of the CMS clone. Every operation that changes the clone's index, refs or
 // worktrees runs inside `run`, one at a time, in arrival order. A waiter that waits too long gives up with an error
 // that names the holder. The holder itself is never interrupted.
 

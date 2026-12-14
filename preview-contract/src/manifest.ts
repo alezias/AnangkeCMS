@@ -1,4 +1,4 @@
-// Shapes of the build manifests (WORKPLAN task 1.3, step 2.0a), written to
+// Shapes of the build manifests, written to
 // <outDir>/manifest/ inside the bundle. The interfaces moved here from
 // preview-render-server/src/manifest/types.ts, which re-exports them; the Zod
 // schemas let cms-server parse the files instead of casting them.
@@ -6,29 +6,29 @@ import { z } from 'zod';
 
 /** One document: the unit that the CMS edits and the overlay replaces. */
 export interface DocumentRecord {
-  /** `collection/id` (the id may contain slashes: split at the first one, D10)
+  /** `collection/id` (the id may contain slashes: split at the first one)
    *  for content entries, `data:<project-relative path>` for JSON data modules. */
   key: string;
-  /** The file that holds the document, relative to the site root (D5). Absent
+  /** The file that holds the document, relative to the site root. Absent
    *  for entries from loaders that don't read files. */
   file?: string;
   format: 'json' | 'md' | 'mdx' | 'yaml' | 'toml' | 'other';
-  /** Present, as `false`, for formats the CMS does not write (D13): TOML and
+  /** Present, as `false`, for formats the CMS does not write: TOML and
    *  anything else. The preview shows such documents as built. */
   editable?: false;
   /** For `file()` loaders, where the document sits inside the file. */
   entryKey?: string;
-  /** Build code reads this document (D1): saving it needs a rebuild. */
+  /** Build code reads this document: saving it needs a rebuild. */
   buildTime: boolean;
   /** Which fields are read at build time; `['*']` means the whole file. */
   buildTimeFields?: string[];
-  /** The document's revision (revisionOf in revision.ts, 2.0c): the hash of
+  /** The document's revision (revisionOf in revision.ts): the hash of
    *  the file's bytes, or of the entry's canonical data for a `file()` entry. */
   revision: string;
 }
 
-/** One image under the site's src/, with the hash of its bytes (images.json,
- *  D12): lets cms-server see which saved images the bundle lacks. */
+/** One image under the site's src/, with the hash of its bytes (images.json):
+ *  lets cms-server see which saved images the bundle lacks. */
 export interface ImageRecord {
   /** Relative to the site root, with forward slashes. */
   path: string;
@@ -45,7 +45,7 @@ export interface RouteRecord {
   dynamic: boolean;
   /** Names of all parameters, in order. */
   params: string[];
-  /** The rest parameters (`[...x]`) among them (D10). */
+  /** The rest parameters (`[...x]`) among them. */
   restParams: string[];
   /** The page exports `getStaticPaths` (found by reading its source). */
   hasStaticPaths: boolean;
@@ -75,7 +75,7 @@ export const imageRecordSchema = z.object({
   hash: z.string(),
 });
 
-/** Schema of images.json: the list of ImageRecords, sorted by path (2.0c). */
+/** Schema of images.json: the list of ImageRecords, sorted by path. */
 export const imagesJsonSchema = z.array(imageRecordSchema);
 
 /** Schema of one RouteRecord. */

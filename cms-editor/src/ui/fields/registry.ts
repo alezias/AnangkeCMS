@@ -1,4 +1,4 @@
-// The field registry (PHASE-3-DESIGN 5.2): the widget of each field node, by its kind. The table is the one place that
+// The field registry: the widget of each field node, by its kind. The table is the one place that
 // names a widget; the form renders whatever this returns. A union with no block for its value is a json field.
 // Container widgets are rendered recursively by the form.
 

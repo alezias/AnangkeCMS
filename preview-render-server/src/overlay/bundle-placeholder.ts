@@ -1,6 +1,6 @@
-// The bundle's placeholder image for an empty image in a render (3.4f). The content API sets it when it is created, since it
+// The bundle's placeholder image for an empty image in a render. The content API sets it when it is created, since it
 // has the bundle's images; the image service reads it when Astro asks for an empty `src`. It is a slot, not an import: an
-// import of the bundle's images from the image service changed the island counter of every render (3.4f review).
+// import of the bundle's images from the image service changed the island counter of every render.
 import type { ImageMetadata } from 'astro';
 
 let placeholder: ImageMetadata | undefined;

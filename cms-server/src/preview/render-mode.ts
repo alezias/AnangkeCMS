@@ -1,4 +1,4 @@
-// The render isolation mode that GET /api/status shows (WORKPLAN 3.0d, PHASE-3-DESIGN 6.2). The preview node answers its
+// The render isolation mode that GET /api/status shows. The preview node answers its
 // render, warm and validate routes with `x-avc-render-mode: fresh|shared`. The browser calls render itself, so cms-server
 // learns the mode from the answers to its own warm and validate calls, and keeps the last value it saw.
 import type { RenderIsolation } from 'preview-contract';

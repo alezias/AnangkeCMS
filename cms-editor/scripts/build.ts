@@ -1,6 +1,6 @@
 // Bundles the editor (src/main.tsx) into dist/ with rolldown: content-hashed file names and a manifest.json that names
 // them. `npm run build -w cms-editor` builds once; `-- --watch` rebuilds on every change and rewrites the manifest
-// after each rebuild. cms-server serves dist/ and runs no bundler (PHASE-3-DESIGN 5.1).
+// after each rebuild. cms-server serves dist/ and runs no bundler.
 import { createHash } from 'node:crypto';
 import {
   mkdir,
@@ -48,7 +48,7 @@ export function manifestFrom(
   };
 }
 
-/** The `node:` specifiers a script imports. The bundle runs in a browser, so any is a mistake (PHASE-3-DESIGN 5.1). */
+/** The `node:` specifiers a script imports. The bundle runs in a browser, so any is a mistake. */
 export function findNodeImports(code: string): string[] {
   const found = code.matchAll(
     /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](node:[^"']+)["']/g,

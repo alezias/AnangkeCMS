@@ -1,4 +1,4 @@
-// The delete guard of a save (WORKPLAN 2.6b, PHASE-2-DESIGN 4.3): a deletion that a document still points at answers 409
+// The delete guard of a save: a deletion that a document still points at answers 409
 // `referenced-by`, unless the same changeset clears the reference. The reference index of the bundle is built from the
 // working copy on the first save that deletes something (never for a save that deletes nothing). After the commit, the
 // save's written values update it. A failed update marks it stale, and the next guarded delete rebuilds it. Keys come
@@ -56,7 +56,7 @@ export function createDeleteGuard({
     return index;
   }
 
-  // The recheck after a sync (2.10c). The deleted documents of the changeset are looked up in the index of the working copy
+  // The recheck after a sync. The deleted documents of the changeset are looked up in the index of the working copy
   // as it is now (after the re-apply). The documents it holds are the bundle's and the ones the changeset added, less the
   // deleted ones, whose files are gone. The first deleted key in sort order that a document still points at answers 409.
   async function recheck({
@@ -129,7 +129,7 @@ export function createDeleteGuard({
 }
 
 /**
- * The guard stage (PHASE-2-DESIGN 4.3), between the revision check and the planning. A save that deletes nothing passes
+ * The guard stage, between the revision check and the planning. A save that deletes nothing passes
  * without an index. Otherwise it answers 409 `referenced-by` for the first deleted key in sort order that a document
  * still points at after the save: a referrer the save does not change, or a changed document whose new value points at
  * it. `needsDeveloper` is set when one referrer is read-only.
@@ -177,7 +177,7 @@ export const checkDeleteGuard: SaveStage = async (ctx) => {
 
 /**
  * The 409 answer for a deleted document that still has referrers (sorted). `needsDeveloper` is set when one referrer is
- * read-only. The save stage and the recheck after a sync (2.10c) both answer with it.
+ * read-only. The save stage and the recheck after a sync both answer with it.
  */
 function referencedBy(
   document: string,

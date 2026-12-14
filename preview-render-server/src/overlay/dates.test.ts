@@ -7,7 +7,7 @@ const issuesOf = (schema: z.ZodType, value: unknown) => {
   return result.success ? [] : result.error.issues;
 };
 
-describe('reviveDates (D13)', () => {
+describe('reviveDates', () => {
   const schema = z.object({
     updated: z.date(),
     items: z.array(z.object({ since: z.date() })),

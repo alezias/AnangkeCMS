@@ -1,4 +1,4 @@
-// The address of a field's thumbnail (WORKPLAN 3.4a, 3.4d). A public image's path is a file of the site, which the preview serves.
+// The address of a field's thumbnail. A public image's path is a file of the site, which the preview serves.
 // An image field also shows a staged upload: the CMS serves it at `<cms origin>/media/staging/<name>` (cms-server media.ts).
 // Any other value has no thumbnail.
 import type { FieldNode } from 'cms-contract';

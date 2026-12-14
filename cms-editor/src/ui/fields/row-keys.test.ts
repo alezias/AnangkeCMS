@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRowKeys } from './row-keys.ts';
 
-describe('createRowKeys: the keys of a list are kept by its array (WORKPLAN 3.4e)', () => {
+describe('createRowKeys: the keys of a list are kept by its array', () => {
   it('gives each row of an array its own key, and the same keys again for the same array', () => {
     const keys = createRowKeys();
     const rows = ['a', 'b'];

@@ -63,7 +63,7 @@ describe('save workflow', () => {
     expect(refresh).toHaveBeenCalledOnce();
     expect(workflow.busy.value).toBe(false);
   });
-  it('refuses a document of a page whose newest render failed, and saves the other dirty documents (3.5d)', async () => {
+  it('refuses a document of a page whose newest render failed, and saves the other dirty documents', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
     store.set('landing/product', [], 2);
@@ -97,7 +97,7 @@ describe('save workflow', () => {
     ]);
     expect(store.dirtyKeys()).toEqual(['landing/product']);
   });
-  it('does not refuse a document because its page shows a placeholder: the preview notice is not a save rule (3.5d)', async () => {
+  it('does not refuse a document because its page shows a placeholder: the preview notice is not a save rule', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
     store.set('landing/product', [], 2);
@@ -121,7 +121,7 @@ describe('save workflow', () => {
     expect(workflow.messages.value).toEqual([]);
     expect(store.dirtyKeys()).toEqual([]);
   });
-  it('tells the form which documents a save was accepted for, and not a refused one (3.5d)', async () => {
+  it('tells the form which documents a save was accepted for, and not a refused one', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
     store.set('landing/product', [], 2);
@@ -145,7 +145,7 @@ describe('save workflow', () => {
     await workflow.save();
     expect(onAccepted).toHaveBeenCalledWith(['landing/product']);
   });
-  it('a 422 that arrives after its document was edited marks nothing on the corrected document (3.5d)', async () => {
+  it('a 422 that arrives after its document was edited marks nothing on the corrected document', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
     store.set('landing/product', [], 2);
@@ -194,7 +194,7 @@ describe('save workflow', () => {
     });
   });
 
-  it('a save accepted after an edit keeps the edit dirty, on the revision the save made (3.5d)', async () => {
+  it('a save accepted after an edit keeps the edit dirty, on the revision the save made', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
     store.set('landing/product', [], 2);
@@ -230,7 +230,7 @@ describe('save workflow', () => {
       value: 3,
     });
   });
-  it('a late 422 does not apply after an edit that brings back the submitted value (3.5d)', async () => {
+  it('a late 422 does not apply after an edit that brings back the submitted value', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
     store.set('landing/product', [], 2);
@@ -280,7 +280,7 @@ describe('save workflow', () => {
     });
   });
 
-  it('a document that was not edited during the request keeps its marks, and an edited one does not (3.5d)', async () => {
+  it('a document that was not edited during the request keeps its marks, and an edited one does not', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
     store.set('landing/product', [], 2);
@@ -326,7 +326,7 @@ describe('save workflow', () => {
     ).toStrictEqual(['landing/product']);
   });
 
-  it('hands the fields a 422 names to the form, and keeps the save message (3.5d)', async () => {
+  it('hands the fields a 422 names to the form, and keeps the save message', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
     store.set('landing/product', [], 2);
@@ -815,7 +815,7 @@ describe('save workflow', () => {
     ]);
   });
 
-  it('calls discarded when a conflicted discard commits, and not for keep mine (3.5h)', async () => {
+  it('calls discarded when a conflicted discard commits, and not for keep mine', async () => {
     const store = createDraftStore();
     store.open('a', { revision: 'r1', value: 1 });
     const discarded = vi.fn();
@@ -836,7 +836,7 @@ describe('save workflow', () => {
   });
 });
 
-describe('save workflow: required fields (3.10a)', () => {
+describe('save workflow: required fields', () => {
   it('refuses a document that leaves a required field empty, and saves the other dirty documents', async () => {
     const store = createDraftStore();
     store.open('blog/a', { revision: 'r1', value: 1 });
@@ -905,7 +905,7 @@ describe('save workflow: required fields (3.10a)', () => {
   });
 });
 
-describe('save workflow: the check and the request see one value (3.10a)', () => {
+describe('save workflow: the check and the request see one value', () => {
   function checkedWorkflow(
     requiredEmpty: (
       document: string,
@@ -989,7 +989,7 @@ describe('save workflow: the check and the request see one value (3.10a)', () =>
   });
 });
 
-describe('save and publish states (3.10e)', () => {
+describe('save and publish states', () => {
   /** A schedule that keeps its timers, so a test fires each one itself. */
   function timers() {
     const pending: { run: () => void; ms: number; stopped: boolean }[] = [];

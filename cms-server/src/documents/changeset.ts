@@ -1,8 +1,8 @@
-// The changeset (WORKPLAN 2.5b): the documents that differ between the merge base and cms/work. Each one has its
+// The changeset: the documents that differ between the merge base and cms/work. Each one has its
 // revision at the merge base, its saved value (absent when deleted or unreadable), its error when it cannot be read,
 // and the upstream sha of its newest CMS-Overwrote trailer. A file with a document of its own is one document. A
 // `file()` shared file holds documents by entry: its entries are compared by revision, so an upstream change to
-// another entry of that file is not a change here. Nothing is refused here: 2.5c refuses the writes.
+// another entry of that file is not a change here. Nothing is refused here: the save pipeline refuses the writes.
 import { posix } from 'node:path';
 import {
   type CollectionSchemaJson,
@@ -10,7 +10,7 @@ import {
   revisionOf,
 } from 'preview-contract';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
-// The types come from sync.ts, not ops.ts: ops.ts imports this file (the re-apply, 2.10b), so importing it back is a cycle.
+// The types come from sync.ts, not ops.ts: ops.ts imports this file (the re-apply), so importing it back is a cycle.
 import type { ChangedPath, ChangeStatus } from '../git/sync.ts';
 import {
   collectionOf,
@@ -48,7 +48,7 @@ export interface ChangedDocument {
   /** The revision at the merge base, or null when the document was not there. */
   readonly baseRevision: string | null;
   readonly value?: unknown;
-  /** The upstream sha of the newest `CMS-Overwrote` trailer for this key (2.10b). */
+  /** The upstream sha of the newest `CMS-Overwrote` trailer for this key. */
   readonly overwritten?: string;
   readonly error?: DocumentError;
 }
@@ -63,8 +63,8 @@ interface FileError {
 export interface Changeset {
   readonly documents: readonly ChangedDocument[];
   /**
-   * A record for each changed document the bundle does not hold (2.10h): the saves created it, or upstream added it after
-   * the bundle was built. 2.5c's `ctx.documents` finds its file here. A document the bundle holds has no record, and a
+   * A record for each changed document the bundle does not hold: the saves created it, or upstream added it after
+   * the bundle was built. The save pipeline's `ctx.documents` finds its file here. A document the bundle holds has no record, and a
    * document the save deleted has a tombstone instead (`changesetWithTombstones`).
    */
   readonly createdRecords: readonly DocumentEntry[];
@@ -73,7 +73,7 @@ export interface Changeset {
 }
 
 export interface ChangesetInput {
-  /** The bundle's documents decide which changed documents get a record (2.10h): those whose key it does not hold. */
+  /** The bundle's documents decide which changed documents get a record: those whose key it does not hold. */
   readonly bundle: Pick<Bundle, 'documents' | 'collections'>;
   readonly repo: ChangesetRepo;
   /** The site folder of the working copy, where the files of cms/work are read. */
@@ -82,7 +82,7 @@ export interface ChangesetInput {
 
 /**
  * What one file of the changeset gives: its documents, the records of the ones it creates, and the tombstones of the ones
- * it deletes (2.10h). A deleted document's record never goes into `createdRecords`.
+ * it deletes. A deleted document's record never goes into `createdRecords`.
  */
 interface Found {
   readonly documents: ChangedDocument[];
@@ -129,7 +129,7 @@ interface Env {
   readonly repo: ChangesetRepo;
   readonly siteFolder: string;
   readonly reads: FileReads;
-  /** The bundle's documents, by key: a changed document whose key is here gets no record (2.10h). */
+  /** The bundle's documents, by key: a changed document whose key is here gets no record. */
   readonly bundled: ReadonlyMap<string, DocumentEntry>;
 }
 
@@ -138,7 +138,7 @@ export async function changesetOf(input: ChangesetInput): Promise<Changeset> {
   return (await changesetWithTombstones(input)).changeset;
 }
 
-/** The changeset of a save, and the tombstones of the documents it deletes (2.10h). */
+/** The changeset of a save, and the tombstones of the documents it deletes. */
 export interface ChangesetWithTombstones {
   readonly changeset: Changeset;
   /**
@@ -149,7 +149,7 @@ export interface ChangesetWithTombstones {
   readonly tombstones: readonly DocumentEntry[];
 }
 
-/** `changesetOf`, with the tombstones of the save (2.10h). Only the re-apply reads them. */
+/** `changesetOf`, with the tombstones of the save. Only the re-apply reads them. */
 export async function changesetWithTombstones({
   bundle,
   repo,
@@ -308,7 +308,7 @@ async function ownFile(
 }
 
 /**
- * The records to add for one changed document (2.10h): the record itself when the bundle does not hold its key, and none
+ * The records to add for one changed document: the record itself when the bundle does not hold its key, and none
  * when it does, since the bundle's own entry has the file.
  */
 function recordsOf(env: Env, record: DocumentEntry): DocumentEntry[] {
@@ -366,7 +366,7 @@ async function sharedFile(
     const baseRevision = was?.revision ?? null;
     if (now === undefined) {
       documents.push({ key, status: 'deleted', baseRevision });
-      // A deleted id is one the merge base had, so `was` is set: its revision is the base revision (2.10h).
+      // A deleted id is one the merge base had, so `was` is set: its revision is the base revision.
       if (was !== undefined)
         tombstones.push(
           ...recordsOf(env, {
@@ -407,7 +407,7 @@ async function baseRead(
 }
 
 /**
- * The value of each changed document at the merge base, by key (2.10k, 2.10m): what the build check compares the changeset
+ * The value of each changed document at the merge base, by key: what the build check compares the changeset
  * with. A key the merge base does not hold is left out, so a created document has no entry. A document's file is the
  * bundle's record of it, or the record the changeset creates for a document the bundle lacks. A `file()` entry's value is
  * its raw entry, as the changeset reports it.
@@ -493,7 +493,7 @@ function slugOfRead(read: FileRead, format: DocumentRecord['format']): unknown {
   return slugOf(outcome.value, format);
 }
 
-/** The error of a document in a format the CMS does not read (TOML and anything else, D13). */
+/** The error of a document in a format the CMS does not read (TOML and anything else). */
 function notEditableOf(format: DocumentRecord['format']): DocumentError {
   return {
     code: 'not-editable',
