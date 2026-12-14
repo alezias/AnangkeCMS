@@ -215,7 +215,7 @@ try {
     .map((row) => row.pathname);
   console.log(
     flagged.length > 0
-      ? `FLAG: median render over ${FLAG_MS} ms: ${flagged.join(', ')} (D7: cache the paths)`
+      ? `FLAG: median render over ${FLAG_MS} ms: ${flagged.join(', ')} (cache the paths)`
       : `No page over ${FLAG_MS} ms median render.`,
   );
 } finally {

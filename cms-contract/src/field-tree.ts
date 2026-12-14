@@ -113,8 +113,7 @@ interface FieldTreeInput {
    *  tree is built from `data`. The build-time note reads a listed path here. */
   readonly saveValue?: unknown;
   /** The value the form shows, when it is not the one the tree is inferred from: a document with no schema entry is typed by
-   *  its saved `value`, and a field whose shown value is of another kind is edited as json, so the form shows what a save sends
-   */
+   *  its saved `value`, and a field whose shown value is of another kind is edited as json, so the form shows what a save sends */
   readonly shown?: unknown;
 }
 

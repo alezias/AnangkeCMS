@@ -75,7 +75,7 @@ describe('findViolations', () => {
       '// The sample is 1.06 MiB, so 4 MiB leaves 3.8x headroom.',
       '// Apache-2.0 and picomatch 4.0.7 and 7.4.4-beta.0.',
       '// Steps 1 and 2 of the order, then step 3.',
-      '// Keep the F2 keyboard shortcut.',
+      '// Keep the F2 and F12 keyboard shortcuts and (1.5 seconds) and (2.5x) prose.',
     ].join('\n');
     expect(violationsOf('src/a.ts', text)).toStrictEqual([]);
   });
@@ -124,6 +124,15 @@ describe('findViolations', () => {
       ),
     ).toStrictEqual(['WORKPLAN', 'PHASE-2-DESIGN']);
     expect(
+      violationsOf('page.astro', "<p>Don't</p>\n<!-- WORKPLAN 2.11c -->"),
+    ).toStrictEqual(['WORKPLAN', '2.11c']);
+    expect(
+      violationsOf(
+        'page.astro',
+        "<p>Don't</p>\n<script>\n// PHASE-2-DESIGN 5.9\n</script>",
+      ),
+    ).toStrictEqual(['PHASE-2-DESIGN']);
+    expect(
       violationsOf('README.md', 'text\n<!-- WORKPLAN -->\n'),
     ).toStrictEqual(['WORKPLAN']);
     expect(
@@ -153,6 +162,12 @@ describe('findViolations', () => {
         'url: "https://example.com/#WORKPLAN"\nnote: >\n  # WORKPLAN\n',
       ),
     ).toStrictEqual([]);
+    expect(
+      violationsOf('ci.yml', 'run: echo a |\n  # WORKPLAN\nnext: 1\n'),
+    ).toStrictEqual([]);
+    expect(
+      violationsOf('ci.yml', 'run: echo a >\n  # WORKPLAN\nnext: 1\n'),
+    ).toStrictEqual([]);
   });
 
   it('ignores comment delimiters inside Astro strings', () => {
@@ -164,8 +179,10 @@ describe('findViolations', () => {
     ).toStrictEqual([]);
   });
 
-  it('allows decision labels only for numbers in docs/decisions.md', () => {
-    const allowed = decisionNumbersIn('1. **A decision.**\n14. **Another.**\n');
+  it('allows decision labels only for numbered docs/decisions.md entries', () => {
+    const allowed = decisionNumbersIn(
+      '1. **A decision.**\n14. **Another.**\n99. not a decision\n',
+    );
     expect([...allowed]).toStrictEqual([1, 14]);
     expect(
       findViolations([{ path: 'src/a.ts', text: '// D1 and D14' }], allowed),

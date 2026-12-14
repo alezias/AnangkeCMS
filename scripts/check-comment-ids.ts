@@ -1,5 +1,5 @@
 // Finds forbidden internal references in source comments: task and design ids, internal document names, provenance
-// notes and internal decision labels. A decision label whose number is one of the decisions in docs/decisions.md is
+// notes and internal decision labels. A decision label whose number is a numbered list entry of docs/decisions.md is
 // allowed. Tracked files outside docs/, tests, fixtures and sample-site content are scanned, with string-aware
 // readers for JavaScript/TypeScript, Astro script and template blocks, CSS, YAML block scalars and root Markdown HTML
 // comments.
@@ -64,7 +64,7 @@ const NAMED_PATTERNS: readonly RegExp[] = [
   /\b(?:Codex|Claude)\b/,
   /\bamended(?:\s+on)?\s+\d{4}-\d{2}-\d{2}\b/i,
   /\b(?:R|U|A)\d{1,2}\b/,
-  /\bF(?!2\b)\d{1,2}\b/,
+  /\bF(?!2\b|12\b)\d{1,2}\b/,
 ];
 
 const DECISION_LABEL = /\bD(\d{1,2})\b/g;
@@ -72,7 +72,8 @@ const TASK_CANDIDATE =
   /(?<![\w.-])([0-3]\.\d{1,2})([a-z])?(?:-[0-9A-Za-z]+)?(?![\w]|\.\d|:(?=\d))/g;
 const REFERENCE_WORDS =
   /\b(?:WORKPLAN|tasks?|steps?|design|phase|items?|review|gaps?|open from|moved to|spike decision)\s*$/i;
-const UNIT_WORDS = /^\s*(?:MiB|GiB|KiB|MB|GB|KB|ms|px|s|m|%|bytes?)\b/i;
+const UNIT_WORDS =
+  /^\s*(?:MiB|GiB|KiB|MB|GB|KB|ms|px|seconds?|secs?|minutes?|mins?|hours?|days?|s|m|%|bytes?)\b/i;
 const SECTION_WORDS = /\b(?:section|RFC|HTTP|version|v)\s*$/i;
 
 function lineOf(text: string, offset: number): number {
@@ -254,7 +255,7 @@ function yamlComments(text: string): CommentRange[] {
       });
     }
     const codePart = index === -1 ? lineText : lineText.slice(0, index);
-    if (/(?:^|[\s:-])[|>][+-]?\d?\s*$/.test(codePart)) blockIndent = indent;
+    if (/[|>][+-]?\d?\s*$/.test(codePart)) blockIndent = indent;
     offset += lineText.length + 1;
   }
   return comments;
@@ -311,6 +312,31 @@ function findTagEnd(text: string, start: number): number {
   return text.length - 1;
 }
 
+function skipAstroExpression(text: string, start: number): number {
+  let i = start;
+  let depth = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'" || ch === '`') {
+      i = skipQuoted(text, i, ch);
+      continue;
+    }
+    if (ch === '{') {
+      depth++;
+      i++;
+      continue;
+    }
+    if (ch === '}') {
+      depth--;
+      i++;
+      if (depth === 0) return i;
+      continue;
+    }
+    i++;
+  }
+  return i;
+}
+
 function astroComments(text: string): CommentRange[] {
   const comments: CommentRange[] = [];
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
@@ -330,61 +356,67 @@ function astroComments(text: string): CommentRange[] {
   let i = templateStart;
   while (i < text.length) {
     const ch = text[i];
-    if (ch === '"' || ch === "'" || ch === '`') {
-      i = skipQuoted(text, i, ch);
+    if (ch === '{') {
+      i = skipAstroExpression(text, i);
       continue;
     }
-    if (text.startsWith('<!--', i)) {
-      const close = text.indexOf('-->', i + 4);
-      const end = close === -1 ? text.length : close + 3;
-      comments.push({
-        start: i,
-        end,
-        line: lineOf(text, i),
-        text: text.slice(i, end),
-      });
-      i = end;
-      continue;
-    }
-    const script = /^<script\b/i.exec(text.slice(i, i + 7));
-    if (script !== null) {
-      const tagEnd = findTagEnd(text, i + 7);
-      const contentStart = tagEnd + 1;
-      const rest = text.slice(contentStart);
-      const close = /<\/script\s*>/i.exec(rest);
-      const contentEnd =
-        close === null ? text.length : contentStart + close.index;
-      const content = text.slice(contentStart, contentEnd);
-      for (const comment of astComments('x.ts', content)) {
+    if (ch === '<') {
+      if (text.startsWith('<!--', i)) {
+        const close = text.indexOf('-->', i + 4);
+        const end = close === -1 ? text.length : close + 3;
         comments.push({
-          ...comment,
-          start: contentStart + comment.start,
-          end: contentStart + comment.end,
-          line: lineOf(text, contentStart + comment.start),
+          start: i,
+          end,
+          line: lineOf(text, i),
+          text: text.slice(i, end),
         });
+        i = end;
+        continue;
       }
-      i = close === null ? text.length : contentEnd + close[0].length;
-      continue;
-    }
-    const style = /^<style\b/i.exec(text.slice(i, i + 7));
-    if (style !== null) {
-      const tagEnd = findTagEnd(text, i + 6);
-      const contentStart = tagEnd + 1;
-      const rest = text.slice(contentStart);
-      const close = /<\/style\s*>/i.exec(rest);
-      const contentEnd =
-        close === null ? text.length : contentStart + close.index;
-      const content = text.slice(contentStart, contentEnd);
-      for (const comment of cssComments(content)) {
-        comments.push({
-          ...comment,
-          start: contentStart + comment.start,
-          end: contentStart + comment.end,
-          line: lineOf(text, contentStart + comment.start),
-        });
+      const script = /^<script\b/i.exec(text.slice(i, i + 7));
+      if (script !== null) {
+        const tagEnd = findTagEnd(text, i + 7);
+        const contentStart = tagEnd + 1;
+        const rest = text.slice(contentStart);
+        const close = /<\/script\s*>/i.exec(rest);
+        const contentEnd =
+          close === null ? text.length : contentStart + close.index;
+        const content = text.slice(contentStart, contentEnd);
+        for (const comment of astComments('x.ts', content)) {
+          comments.push({
+            ...comment,
+            start: contentStart + comment.start,
+            end: contentStart + comment.end,
+            line: lineOf(text, contentStart + comment.start),
+          });
+        }
+        i = close === null ? text.length : contentEnd + close[0].length;
+        continue;
       }
-      i = close === null ? text.length : contentEnd + close[0].length;
-      continue;
+      const style = /^<style\b/i.exec(text.slice(i, i + 7));
+      if (style !== null) {
+        const tagEnd = findTagEnd(text, i + 6);
+        const contentStart = tagEnd + 1;
+        const rest = text.slice(contentStart);
+        const close = /<\/style\s*>/i.exec(rest);
+        const contentEnd =
+          close === null ? text.length : contentStart + close.index;
+        const content = text.slice(contentStart, contentEnd);
+        for (const comment of cssComments(content)) {
+          comments.push({
+            ...comment,
+            start: contentStart + comment.start,
+            end: contentStart + comment.end,
+            line: lineOf(text, contentStart + comment.start),
+          });
+        }
+        i = close === null ? text.length : contentEnd + close[0].length;
+        continue;
+      }
+      if (/^<\/?[A-Za-z!]/.test(text.slice(i, i + 3))) {
+        i = findTagEnd(text, i + 1) + 1;
+        continue;
+      }
     }
     i++;
   }
@@ -430,7 +462,7 @@ function taskIdsIn(comment: string): Match[] {
     );
     if (UNIT_WORDS.test(after)) continue;
     if (suffix === undefined && SECTION_WORDS.test(before)) continue;
-    if (suffix === 'x' && /^\s/.test(after)) continue;
+    if (suffix === 'x') continue;
     if (suffix !== undefined) {
       found.push({ match: token, index });
       continue;
@@ -469,7 +501,7 @@ function matchesIn(
 
 export function decisionNumbersIn(markdown: string): ReadonlySet<number> {
   const numbers = new Set<number>();
-  for (const match of markdown.matchAll(/^(\d+)\.\s/gm)) {
+  for (const match of markdown.matchAll(/^(\d+)\.\s+\*\*/gm)) {
     numbers.add(Number(match[1]));
   }
   return numbers;
