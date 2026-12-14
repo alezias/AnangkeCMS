@@ -1,7 +1,7 @@
-// The field tree (PHASE-3-DESIGN 5.2): a pure function from one collection's schema.json entry, with its `ui` hints,
+// The field tree: a pure function from one collection's schema.json entry, with its `ui` hints,
 // and the document's record to the nodes the form renders. The view renders these nodes and never reads JSON Schema.
 // The entry is `unknown`, because /api/schema answers it so: every key is checked before it is used, and a shape this
-// module does not know becomes a `json` node (the fallback of 5.3), never an error. Schema types are type-only imports.
+// module does not know becomes a `json` node (the fallback), never an error. Schema types are type-only imports.
 import { buildTimeReadPath, buildTimeValueAt } from './build-time-paths.ts';
 import { isRefusedKey } from './refused-keys.ts';
 
@@ -14,13 +14,13 @@ interface TreeRecord {
 }
 
 /** A note the form shows beside a field: the body of an MDX document, or a value that does not match its node, which is
- *  then edited as json (5.3). */
+ *  then edited as json. */
 type FieldNote = 'body-preview-after-save' | 'value-mismatch';
 
-/** The note of a document read at build time: the whole file, or some fields only, as Save detects a change (3.10d). */
+/** The note of a document read at build time: the whole file, or some fields only, as Save detects a change. */
 type BuildNote = 'whole' | 'some';
 
-/** Why a whole document is read-only: its collection is listed as read-only, or its format is not written (D13). */
+/** Why a whole document is read-only: its collection is listed as read-only, or its format is not written. */
 type ReadOnlyReason = 'collection' | 'format';
 
 /** One variant of a union: the constant of its discriminator and the fields of that variant. */
@@ -29,15 +29,15 @@ interface UnionBranch {
   readonly fields: readonly FieldNode[];
 }
 
-/** One step of a path into a document's value: a key of an object, or the index of a list item (3.5d). Keys are the
+/** One step of a path into a document's value: a key of an object, or the index of a list item. Keys are the
  *  schema's own names, which may hold dots or brackets; a path is never re-read from its dotted text. */
 export type FieldSegment = string | number;
 
-/** A path into a document's value, from the root (3.5d). */
+/** A path into a document's value, from the root. */
 export type FieldSegments = readonly FieldSegment[];
 
 /** The one JSON type a json node's schema names (`null` ignored). A new json field starts at the empty value of its type,
- *  so a required non-nullable one is not null (3.4e). Absent when the schema names none, or several. */
+ *  so a required non-nullable one is not null. Absent when the schema names none, or several. */
 export type JsonType =
   | 'string'
   | 'number'
@@ -52,18 +52,18 @@ interface FieldBase {
   readonly label: string;
   readonly hidden: boolean;
   /** The field's own name in its object, as the schema holds it (`hero.image` for a key with a dot). Absent for the whole
-   *  document and for a list item: their value is not read by name (3.5d). */
+   *  document and for a list item: their value is not read by name. */
   readonly key?: string;
   readonly note?: FieldNote;
   /** The field may hold null: its schema is nullable (an `anyOf` of one schema and null), and clearing it writes null. */
   readonly nullable?: true;
   /** The schema requires the field: the form marks it when it is empty. */
   readonly required?: true;
-  /** The node was inferred from the document's value, since the document has no schema entry (3.10b). */
+  /** The node was inferred from the document's value, since the document has no schema entry. */
   readonly inferred?: true;
 }
 
-/** A node of the field tree, by its `kind` (PHASE-3-DESIGN 5.2). */
+/** A node of the field tree, by its `kind`. */
 export type FieldNode = FieldBase &
   (
     | { readonly kind: 'string'; readonly publicImage?: true }
@@ -89,9 +89,9 @@ export interface FieldTree {
   readonly fields: readonly FieldNode[];
   /** The body of a Markdown or MDX document: one more `markdown` node, outside its data. */
   readonly body?: FieldNode;
-  /** What the site says about the body (its config's `body`): the page shows it, or never does. Absent: no hint (3.10g). */
+  /** What the site says about the body (its config's `body`): the page shows it, or never does. Absent: no hint. */
   readonly bodyHint?: 'shown' | 'hidden';
-  /** The note of a document with a field read at build time: the form shows it once, above its fields (3.10d). */
+  /** The note of a document with a field read at build time: the form shows it once, above its fields. */
   readonly note?: BuildNote;
   /** Set when the whole document is read-only: every widget is disabled and the reason is shown. */
   readonly readOnly?: ReadOnlyReason;
@@ -107,14 +107,14 @@ interface FieldTreeInput {
   /** The document's collection in schema.json, as /api/schema answers it; undefined when the collection has none. */
   readonly entry: unknown;
   /** The document's data, when the caller has it. The line-break rule of string fields reads it, and so does the inference of a
-   *  document with no schema entry (3.10b). */
+   *  document with no schema entry. */
   readonly value?: unknown;
   /** The whole value Save compares, when it is not `value`: a Markdown or MDX document's value is `{ data, body }`, while its
-   *  tree is built from `data`. The build-time note reads a listed path here (3.10d). */
+   *  tree is built from `data`. The build-time note reads a listed path here. */
   readonly saveValue?: unknown;
   /** The value the form shows, when it is not the one the tree is inferred from: a document with no schema entry is typed by
    *  its saved `value`, and a field whose shown value is of another kind is edited as json, so the form shows what a save sends
-   *  (3.10b). */
+   */
   readonly shown?: unknown;
 }
 
@@ -155,7 +155,7 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
   const note = documentNote(
     ctx.buildTime,
     input.saveValue ?? value,
-    // The branch a union shows comes from the draft (3.10d); `shown` and `value` are the data, without Markdown's `data`.
+    // The branch a union shows comes from the draft; `shown` and `value` are the data, without Markdown's `data`.
     input.shown ?? value,
     root,
     savePrefixOf(record.format),
@@ -170,7 +170,7 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
   };
 }
 
-/** The group of a document with no schema entry, inferred from its value (3.10b). Only an object with keys gives one: any
+/** The group of a document with no schema entry, inferred from its value. Only an object with keys gives one: any
  *  other value keeps the one json node of the whole file. */
 function inferredRoot(value: unknown, ctx: Context): FieldNode | undefined {
   if (!isObject(value)) return undefined;
@@ -182,7 +182,7 @@ function inferredRoot(value: unknown, ctx: Context): FieldNode | undefined {
   return node.kind === 'group' ? node : undefined;
 }
 
-/** The inferred root, with every field whose shown value is of another kind turned to json (3.10b). A root that does not fit
+/** The inferred root, with every field whose shown value is of another kind turned to json. A root that does not fit
  *  gives no tree: the whole file is then one json node. Keys the root lacks are shown under "Other fields". */
 function shownRoot(
   root: FieldNode | undefined,
@@ -241,7 +241,7 @@ interface InferSlot {
   readonly key: string | undefined;
 }
 
-/** The node of the values found at one place of a document that has no schema (3.10b): the kind the values share, else json.
+/** The node of the values found at one place of a document that has no schema: the kind the values share, else json.
  *  `samples` is every value there: one for a field, one per item for the field of a list's items. A string is a string (a
  *  text when one holds a line break), a number a number, a boolean a boolean, an object a group of the union of its keys, a
  *  list of one scalar kind or of objects a list. Null, an empty list or object, and mixed kinds stay json. No node is
@@ -347,7 +347,7 @@ function bodyOf(format: TreeRecord['format']): FieldNode | undefined {
 /** Where a node sits: its path and label, its value when the caller has one (undefined when there is none), and whether
  *  the schema requires it. */
 interface Slot {
-  /** The field's own name, for a field of an object (its key); absent for a list item (3.5d). */
+  /** The field's own name, for a field of an object (its key); absent for a list item. */
   readonly key?: string;
   readonly path: string;
   readonly label: string;
@@ -355,7 +355,7 @@ interface Slot {
   readonly required: boolean;
 }
 
-/** The node of a schema node at a slot. A value that does not fit the node's kind makes the node json, with a note (5.3). */
+/** The node of a schema node at a slot. A value that does not fit the node's kind makes the node json, with a note. */
 function buildNode(
   node: unknown,
   slot: Slot,
@@ -399,7 +399,7 @@ function nodeOf(
   );
 }
 
-/** The node of a resolved schema node (PHASE-3-DESIGN 5.2). A nullable schema is its non-null schema, with `nullable`. */
+/** The node of a resolved schema node. A nullable schema is its non-null schema, with `nullable`. */
 function shape(
   target: Obj,
   base: FieldBase,
@@ -409,7 +409,7 @@ function shape(
 ): FieldNode {
   const inner = nullableInner(target, ctx.root);
   if (inner === undefined) return shapeOfType(target, base, at, ctx, refs);
-  // The hints of a nullable field sit on its wrapper (applyUiHints puts them there, 3.5d). The inner schema takes them, as
+  // The hints of a nullable field sit on its wrapper (applyUiHints puts them there). The inner schema takes them, as
   // uiOf reads them, so its kind sees the same widget: a hinted image is a public image whether or not it is nullable.
   const hinted = isObject(target.ui)
     ? {
@@ -539,7 +539,7 @@ function union(
       return jsonOf(base, target);
     const type = constOf(branch.properties, discriminator);
     if (type === undefined) return jsonOf(base, target);
-    // The discriminator stays in the branch but hidden: a change of type is not offered (3.4c), and hidden keeps the value.
+    // The discriminator stays in the branch but hidden: a change of type is not offered, and hidden keeps the value.
     const discriminatorPath = joinPath(base.path, discriminator);
     variants.push({
       type,
@@ -594,7 +594,7 @@ function resolve(node: Obj, root: Obj): Obj | undefined {
   const target: unknown = defs[name];
   if (!isObject(target)) return undefined;
   // The referencing node's keywords win, but its ui merges with the target's: a widget in $defs survives a node that sets
-  // only other hints (3.5d). The node's keys win on conflict.
+  // only other hints. The node's keys win on conflict.
   if (isObject(own.ui) && isObject(target.ui))
     return { ...target, ...own, ui: { ...target.ui, ...own.ui } };
   return { ...target, ...own };
@@ -609,7 +609,7 @@ function singleType(type: unknown): string | undefined {
 }
 
 /** The `$ref` a node follows: its own, or the one of its non-null branch when the node is nullable, so that a cycle
- *  through a nullable field is cut too (5.3). */
+ *  through a nullable field is cut too. */
 function refOf(node: Obj): string | undefined {
   if (typeof node.$ref === 'string') return node.$ref;
   const branches: unknown = node.anyOf ?? node.oneOf;
@@ -625,7 +625,7 @@ function refOf(node: Obj): string | undefined {
     : undefined;
 }
 
-/** The non-null schema of a nullable one (PHASE-3-DESIGN 5.2): an `anyOf` or `oneOf` of one schema and `{type: "null"}`
+/** The non-null schema of a nullable one: an `anyOf` or `oneOf` of one schema and `{type: "null"}`
  *  (Zod 4's `.nullable()`), or a `type` list that holds "null". Undefined when the schema is not nullable. */
 function nullableInner(target: Obj, root: Obj): Obj | undefined {
   const types: unknown = target.type;
@@ -680,7 +680,7 @@ function fits(node: FieldNode, value: unknown): boolean {
   }
 }
 
-/** The json node of a field whose value does not fit its kind: edited as json, with the note that says why (5.3). */
+/** The json node of a field whose value does not fit its kind: edited as json, with the note that says why. */
 function valueMismatch(node: FieldNode): FieldNode {
   return {
     kind: 'json',
@@ -707,7 +707,7 @@ function constOf(properties: Obj, key: string): string | undefined {
     : undefined;
 }
 
-/** A key made readable: `meta_title` becomes "Meta title" (PHASE-3-DESIGN 5.2). */
+/** A key made readable: `meta_title` becomes "Meta title". */
 function readableLabel(key: string): string {
   const words = key.replace(/[_-]+/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -730,7 +730,7 @@ function multilinePaths(value: unknown): ReadonlySet<string> {
   return paths;
 }
 
-/** A json node of a schema node the form does not understand. Its JSON type is kept when the schema names one (3.4e). */
+/** A json node of a schema node the form does not understand. Its JSON type is kept when the schema names one. */
 function jsonOf(base: FieldBase, target: Obj): FieldNode {
   const jsonType = jsonTypeOf(target);
   return jsonType === undefined
@@ -738,7 +738,7 @@ function jsonOf(base: FieldBase, target: Obj): FieldNode {
     : { ...base, kind: 'json', jsonType };
 }
 
-/** The JSON type of a schema node, when it names one of the types a json node starts from (3.4e). */
+/** The JSON type of a schema node, when it names one of the types a json node starts from. */
 function jsonTypeOf(target: Obj): JsonType | undefined {
   const type = singleType(target.type);
   return JSON_TYPES.find((name) => name === type);
@@ -753,7 +753,7 @@ const JSON_TYPES: readonly JsonType[] = [
   'array',
 ];
 
-/** The node of a field that is not understood: a json editor for that field alone (PHASE-3-DESIGN 5.3). */
+/** The node of a field that is not understood: a json editor for that field alone. */
 function jsonNode(path: string, label: string): FieldNode {
   return { kind: 'json', path, label, hidden: false };
 }
@@ -763,7 +763,7 @@ function jsonNode(path: string, label: string): FieldNode {
  *  is an editable field reached through plain groups and the active branch of a union (read from `branchValue`, the draft
  *  the form shows). A path inside a list is read at its list, so a change anywhere in the list counts. Adding a listed key
  *  inside a JSON control, an unknown object under "Other fields" or the whole-file JSON fallback may start an update
- *  without showing this note; the note is advisory, and the save still starts the update (3.10d). */
+ *  without showing this note; the note is advisory, and the save still starts the update. */
 function documentNote(
   buildTime: readonly string[],
   saveValue: unknown,
@@ -774,7 +774,7 @@ function documentNote(
 ): BuildNote | undefined {
   if (buildTime.includes('*')) return 'whole';
   const fires = buildTime.some((path) => {
-    // An item path is read at its list, which a save compares as a whole (3.10d).
+    // An item path is read at its list, which a save compares as a whole.
     if (buildTimeValueAt(saveValue, path) !== undefined) return true;
     const read = buildTimeReadPath(path);
     return (
@@ -788,7 +788,7 @@ function documentNote(
  *  or the branch of a union its shown value names), and each is shown and writable: not hidden (through hidden ancestors
  *  too), no key the editor refuses, and not a read-only document. It does not model the json controls: adding a listed key
  *  inside a JSON field, an unknown object under "Other fields" or the whole-file JSON fallback may start an update without
- *  showing the note. The form creates the containers a field needs, so a parent that has no value is no obstacle (3.10d). */
+ *  showing the note. The form creates the containers a field needs, so a parent that has no value is no obstacle. */
 function editableAt(
   path: string,
   branchValue: unknown,
@@ -811,7 +811,7 @@ function editableAt(
 }
 
 /** The fields a listed path may name at this node: a group's own, or those of the union branch the shown value names. A
- *  union whose shown value names no branch is edited as json, so it names no field (3.10d). */
+ *  union whose shown value names no branch is edited as json, so it names no field. */
 function fieldsNamed(
   node: FieldNode | undefined,
   branchValue: unknown,

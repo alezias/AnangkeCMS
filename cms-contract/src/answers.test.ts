@@ -65,7 +65,7 @@ describe('answer schemas accept the bodies the routes send', () => {
             schema: {},
           },
         ],
-        // 3.11c: the collections with no schema entry, which an older answer leaves out.
+        // The collections with no schema entry, which an older answer leaves out.
         dataCollections: ['data:src/config'],
       },
     ],
@@ -234,8 +234,8 @@ describe('answer schemas accept the bodies the routes send', () => {
   });
 });
 
-describe('the schema-less data collections (3.11c)', () => {
-  it('takes a schema answer with no dataCollections, as a server before 3.11c sends', () => {
+describe('the schema-less data collections', () => {
+  it('takes a schema answer with no dataCollections, as an older server sends', () => {
     const body = { collections: [{ name: 'posts', schema: {} }] };
     expect(schemaAnswerSchema.parse(body)).toEqual(body);
   });
@@ -458,8 +458,8 @@ describe('answer schemas refuse what the routes never send', () => {
     ).toBe(false);
   });
 
-  // 2.10f: the upstream build failure names the commit that does not build, and its first error.
-  it('takes an upstream build failure with its sha and first error (2.10f)', () => {
+  // The upstream build failure names the commit that does not build, and its first error.
+  it('takes an upstream build failure with its sha and first error', () => {
     const failure = { sha: 'a1b2c3d', firstError: 'src/x.astro: boom' };
     const parsed = statusAnswerSchema.parse({
       ...statusBody(),
@@ -565,7 +565,7 @@ describe('answer schemas take every value of their enums and literals', () => {
   );
 });
 
-describe('the render isolation fields (3.0d)', () => {
+describe('the render isolation fields', () => {
   const site = {
     site: 'demo',
     previewOrigin: 'http://preview.localhost:4401',

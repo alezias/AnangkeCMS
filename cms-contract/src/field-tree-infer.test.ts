@@ -33,7 +33,7 @@ function nodeOf(value: unknown): FieldNode {
 
 const BASE = { hidden: false, inferred: true };
 
-describe('fieldTree: a document with no schema entry is inferred from its value (3.10b)', () => {
+describe('fieldTree: a document with no schema entry is inferred from its value', () => {
   it.each([
     ['a string', 'a', 'string'],
     ['a string with a line break', 'a\nb', 'text'],
@@ -239,7 +239,7 @@ describe('fieldTree: a document with no schema entry is inferred from its value 
   });
 });
 
-describe('fieldTree: the sample site (3.10b)', () => {
+describe('fieldTree: the sample site', () => {
   async function sample(name: string): Promise<unknown> {
     return JSON.parse(await readFile(path.join(SAMPLE, name), 'utf8'));
   }
@@ -299,7 +299,7 @@ describe('fieldTree: the sample site (3.10b)', () => {
   });
 });
 
-describe('fieldTree: the documents of the sample bundle that come from one file (3.10b)', () => {
+describe('fieldTree: the documents of the sample bundle that come from one file', () => {
   /** The tree of a document of the bundle, built from its schema entry, as the editor does. */
   async function treeOf(key: string) {
     const documents = JSON.parse(
@@ -335,7 +335,7 @@ describe('fieldTree: the documents of the sample bundle that come from one file 
   );
 });
 
-describe('fieldTree: a shown value of another kind than the saved one (3.10b review)', () => {
+describe('fieldTree: a shown value of another kind than the saved one', () => {
   const treeOf = (value: unknown, shown: unknown) =>
     fieldTree({
       document: { format: 'json' },

@@ -1,4 +1,4 @@
-// The 200 and 201 answers of the CMS API (PHASE-2-DESIGN 5.9). One schema per route; the error answers are in errors.ts.
+// The 200 and 201 answers of the CMS API. One schema per route; the error answers are in errors.ts.
 import { z } from 'zod';
 import type { ApiError } from './errors.ts';
 import {
@@ -29,14 +29,14 @@ export const schemaAnswerSchema = z.object({
         schema: z.record(z.string(), z.unknown()).optional(),
         error: z.string().optional(),
         readOnly: z.boolean().optional(),
-        // Whether the page shows the Markdown body (3.10g); additive, so an answer of an older server still parses.
+        // Whether the page shows the Markdown body; additive, so an answer of an older server still parses.
         body: z.enum(['shown', 'hidden']).optional(),
       }),
     )
     .readonly(),
-  // The schema-less collections, additive in 3.11c: the folders of the bundle's `data:` documents (`data:src/config`).
+  // The schema-less collections, additive: the folders of the bundle's `data:` documents (`data:src/config`).
   // They have no entry in schema.json, so they are listed here and their documents with
-  // GET /api/documents?collection=<name>. Optional, so an answer of a server before 3.11c still parses.
+  // GET /api/documents?collection=<name>. Optional, so an answer of an older server still parses.
   dataCollections: z.array(z.string()).readonly().optional(),
 });
 
@@ -100,14 +100,14 @@ export const statusBodySchema = z.object({
     state: publishStateSchema,
     error: z.string().nullable(),
   }),
-  // The render isolation mode the preview runs in (3.0d): the mode the node last rendered in (`fresh` or `shared`), or
+  // The render isolation mode the preview runs in: the mode the node last rendered in (`fresh` or `shared`), or
   // `auto (checking)` while `auto` has not decided yet. Until the first answer of the node it is the configured mode.
   renderMode: z.enum(['fresh', 'shared', 'auto (checking)']),
   // The warm spares the preview keeps, after its memory cap (the node's own answer), or null until it has answered.
   renderSpares: z.number().int().min(0).max(2).nullable(),
   errors: z.object({
     protocolMismatch: z.string().nullable(),
-    // 2.10f: the origin tip that does not build, and its first error (the shape of PublishFailure's firstError), or null.
+    // The origin tip that does not build, and its first error (the shape of PublishFailure's firstError), or null.
     upstreamBuildFailed: z
       .object({ sha: z.string(), firstError: z.string() })
       .nullable(),
@@ -129,7 +129,7 @@ export const statusAnswerSchema = statusBodySchema.partial().extend({
 export type StatusAnswerBody = z.infer<typeof statusAnswerSchema>;
 
 // GET /api/site: the site's name, the preview origin, the render isolation settings of the site config and the versions
-// (PHASE-3-DESIGN 5.8). Without the `ui` hints (they stay in GET /api/schema). The effective mode is in GET /api/status.
+// Without the `ui` hints (they stay in GET /api/schema). The effective mode is in GET /api/status.
 export const versionsSchema = z.object({
   avc: z.string(),
   protocol: z.number().int().positive(),
@@ -142,7 +142,7 @@ export type VersionsBody = z.infer<typeof versionsSchema>;
 export const renderIsolationSchema = z.object({
   mode: z.enum(['fresh', 'shared', 'auto']),
   spares: z.union([z.literal(0), z.literal(1), z.literal(2)]),
-  // The editing session ends after this many minutes with no render or warm call, and the render workers exit (3.0d).
+  // The editing session ends after this many minutes with no render or warm call, and the render workers exit.
   idleMinutes: z.number().positive(),
 });
 
@@ -158,7 +158,7 @@ export const siteAnswerSchema = z.object({
 export type SiteBody = z.infer<typeof siteAnswerSchema>;
 
 // GET /api/diagnostics: what a problem report needs, and no content and no secrets. Every path in it is relative to the
-// site, and the remote has no credentials or query (PHASE-3-DESIGN 5.8). `errors.build` is the first line of the build's
+// site, and the remote has no credentials or query. `errors.build` is the first line of the build's
 // error; the other errors are the status fields as they are.
 export const diagnosticsAnswerSchema = z.object({
   site: z.string(),
@@ -186,7 +186,7 @@ export const diagnosticsAnswerSchema = z.object({
   }),
   sync: z.object({ lastSync: z.string().nullable() }),
   publish: z.object({ state: publishStateSchema }),
-  // The render isolation the site config sets (mode, spares, idle minutes) and the mode the preview last rendered in (3.0d).
+  // The render isolation the site config sets (mode, spares, idle minutes) and the mode the preview last rendered in.
   renderIsolation: renderIsolationSchema,
   renderMode: statusBodySchema.shape.renderMode,
   renderSpares: statusBodySchema.shape.renderSpares,
@@ -258,7 +258,7 @@ export const previewUrlAnswerSchema = z.object({
 export type PreviewUrlBody = z.infer<typeof previewUrlAnswerSchema>;
 
 // POST /api/publish, 200. `commit` is null when nothing differed from upstream. `buildCheckSkipped` is set when the build
-// check was skipped because the upstream code does not build (decision U1).
+// check was skipped because the upstream code does not build.
 export const publishAnswerSchema = z.object({
   commit: z.string().nullable(),
   overwritten: z
@@ -270,8 +270,8 @@ export const publishAnswerSchema = z.object({
 
 export type PublishBody = z.infer<typeof publishAnswerSchema>;
 
-// What POST /api/publish answers (2.10d, 2.10l): 200 with the body, or an error of the table. The server's publish and its
-// route share this type (moved here from sync/publish.ts, open from 2.14d).
+// What POST /api/publish answers: 200 with the body, or an error of the table. The server's publish and its
+// route share this type (moved here from sync/publish.ts).
 export type PublishAnswer =
   | { readonly status: 200; readonly body: PublishBody }
   | ApiError;
@@ -287,7 +287,7 @@ export const mediaAnswerSchema = z.object({
 
 export type MediaBody = z.infer<typeof mediaAnswerSchema>;
 
-// GET /api/media/public (3.10f): the image files under the site's `public/` folder, a live listing and not a bundle field.
+// GET /api/media/public: the image files under the site's `public/` folder, a live listing and not a bundle field.
 // `path` is the URL the site serves the file at, percent-encoded; `size` is in bytes. `truncated` is set when the cap
 // cut the list.
 export const publicMediaFileSchema = z.object({

@@ -1,11 +1,11 @@
-// The build-time path rule (D1, WORKPLAN 3.10d): the one place that reads a build-time field path into a document's value.
+// The build-time path rule: the one place that reads a build-time field path into a document's value.
 // Save uses it to decide whether a changeset starts a rebuild (cms-server/src/save/rebuild.ts), and the editor uses it to
 // decide whether the note above a form would be truthful. Pure and browser-safe: both sides import this leaf package, so
 // the two rules cannot drift apart.
 
 /** The value a listed path is read at. A path that names a list item (`blocks[].title`) is read at the value before that
  *  list (`blocks`), so any change to the list counts: watching the whole list over-triggers, and missing a change does not
- *  (3.10d). `whole` says the path reads the whole value (a leading `[]`), which is not a field to walk; the empty path
+ *  `whole` says the path reads the whole value (a leading `[]`), which is not a field to walk; the empty path
  *  itself names the own key ''. Any other path is read as it is. */
 export function buildTimeReadPath(path: string): {
   readonly path: string;
