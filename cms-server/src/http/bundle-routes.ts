@@ -20,7 +20,7 @@ import {
 import type { BundleSource } from '../bundle/source.ts';
 import { type BundleStore, createBundleStore } from '../bundle/store.ts';
 import { type ChangesetRepo, changesetOf } from '../documents/changeset.ts';
-import { collectionOf } from '../documents/paths.ts';
+import { collectionOf, dataCollectionOf } from '../documents/paths.ts';
 import type { FileReads } from '../documents/read.ts';
 import { errorOf, revisionOfDocument } from '../documents/revision.ts';
 import { GitError } from '../git/exec.ts';
@@ -44,6 +44,7 @@ export function registerBundleRoutes(
           name,
           ...entry,
         })),
+        dataCollections: dataCollectionsOf(bundle),
       } satisfies SchemaBody),
     ),
   );
@@ -113,7 +114,7 @@ async function documentsAnswer(
       apiError('missing-query', { message: 'Give a collection or a key.' }),
     );
   }
-  if (!bundle.collections.has(collection)) {
+  if (!bundle.collections.has(collection) && !isDataCollection(collection)) {
     return errorJson(
       c,
       apiError('unknown-collection', {
@@ -123,12 +124,42 @@ async function documentsAnswer(
   }
   // One memo for the request: a file shared by several entries is read once.
   const reads: FileReads = new Map();
+  const matching = [...bundle.documents.values()].filter(
+    (doc) => collectionOfDocument(doc.key) === collection,
+  );
+  // A `data:` collection is not in schema.json, so it exists only through its documents (3.11c).
+  if (matching.length === 0 && !bundle.collections.has(collection)) {
+    return errorJson(
+      c,
+      apiError('unknown-collection', {
+        message: `The bundle has no collection "${collection}".`,
+      }),
+    );
+  }
   const documents = await Promise.all(
-    [...bundle.documents.values()]
-      .filter((doc) => collectionOf(doc.key) === collection)
-      .map((doc) => listItem(workingCopy, doc, reads)),
+    matching.map((doc) => listItem(workingCopy, doc, reads)),
   );
   return c.json({ documents } satisfies { documents: DocumentListItem[] });
+}
+
+/** The collection a document is listed under: its schema collection, or the folder of a `data:` document. */
+function collectionOfDocument(key: string): string | undefined {
+  return key.startsWith('data:') ? dataCollectionOf(key) : collectionOf(key);
+}
+
+/** True for a collection with no entry in schema.json: the folder of a `data:` document (`data:src/config`). */
+function isDataCollection(collection: string): boolean {
+  return collection.startsWith('data:');
+}
+
+/** The folders that hold the bundle's `data:` documents, sorted (3.11c). The editor lists each with GET /api/documents?collection=. */
+function dataCollectionsOf(bundle: Bundle): string[] {
+  const names = new Set<string>();
+  for (const key of bundle.documents.keys()) {
+    const name = dataCollectionOf(key);
+    if (name !== undefined) names.add(name);
+  }
+  return [...names].sort();
 }
 
 /** GET /api/documents?key=: one document with its revision and, when it is editable, its value. A key the bundle lacks, or a document whose file or entry is gone, is 404. A file that does not parse answers 200 with `error` and no value. */
@@ -206,7 +237,7 @@ async function documentOf(
   return createdRecords.find((record) => record.key === key);
 }
 
-/** One list item. The revision and error come from the working copy. The title is the display name (PHASE-3-DESIGN 5.2) and is always set: a document with no value (unreadable, or read-only) is named by its id. */
+/** One list item. The revision and error come from the working copy. The title is the display name (PHASE-3-DESIGN 5.2) and is always set: a document with no value (unreadable, or read-only) is named by its id. A `data:` document has no schema, so its file name is its title (3.11c). */
 async function listItem(
   workingCopy: string,
   document: DocumentEntry,
@@ -220,7 +251,10 @@ async function listItem(
     reads,
     editable,
   );
-  const title = documentDisplayName(fieldsOf(facts?.value, format), idOf(key));
+  const title =
+    dataCollectionOf(key) === undefined || file === undefined
+      ? documentDisplayName(fieldsOf(facts?.value, format), idOf(key))
+      : fileNameOf(file);
   return {
     key,
     file,
@@ -244,6 +278,12 @@ function fieldsOf(value: unknown, format: DocumentEntry['format']): unknown {
 /** The id of a key: the part after its collection (`blog/first` is `first`). A key with no slash is its own id. */
 function idOf(key: string): string {
   return key.slice(key.indexOf('/') + 1);
+}
+
+/** The last segment of a document file path: `src/config/menu.json` is `menu.json`. */
+function fileNameOf(file: string): string {
+  const path = file.replaceAll('\\', '/');
+  return path.slice(path.lastIndexOf('/') + 1);
 }
 
 /** True for a plain object: not null and not an array. */

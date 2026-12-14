@@ -35,6 +35,19 @@ export function collectionOf(key: string): string | undefined {
 }
 
 /**
+ * The collection a `data:` document belongs to: `data:` and the folder of its file, since a data document has no entry
+ * in schema.json (`data:src/config/menu.json` is listed under `data:src/config`, WORKPLAN 3.11c). A file of the site
+ * folder is `data:`. Undefined for any other key.
+ */
+export function dataCollectionOf(key: string): string | undefined {
+  if (!key.startsWith('data:')) return undefined;
+  // A bundle may hold a Windows key (the manifest copies explicit build-time keys as written): the folder reads the same.
+  const file = key.slice('data:'.length).replaceAll('\\', '/');
+  const slash = file.lastIndexOf('/');
+  return slash === -1 ? 'data:' : `data:${file.slice(0, slash)}`;
+}
+
+/**
  * The key of a collection entry, `collection/id`: the same format preview-render-server writes (D10). The id is not
  * checked and may contain slashes; the collection must not, so that `collectionOf` reads it back.
  */

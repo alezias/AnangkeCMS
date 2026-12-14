@@ -153,6 +153,11 @@ describe('readBundle', () => {
       'schema.json: collection "pages": Invalid input: expected object, received string',
     ],
     [
+      'a collection in schema.json uses the reserved data: prefix',
+      { 'schema.json': '{"data:src":{"schema":{}}}' },
+      'schema.json: names the collection "data:src", and the prefix "data:" is reserved for data documents',
+    ],
+    [
       'a collection in schema.json has an unknown key',
       { 'schema.json': '{"pages":{"rules":[]}}' },
       'schema.json: collection "pages": Unrecognized key: "rules"',
