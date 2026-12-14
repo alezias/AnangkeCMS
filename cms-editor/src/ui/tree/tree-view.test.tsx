@@ -326,10 +326,181 @@ function tabStops(): string[] {
     .map((el) => el.dataset.treeId ?? '');
 }
 
-/** A blur on a row, as the browser sends it when focus moves to `next` (null: to nothing in particular). */
+/** A focus-out from a row, as the browser sends it (it bubbles to the tree) when focus moves to `next` (null: to nothing in particular). */
 function blurRow(id: string, next: Element | null): void {
-  itemById(id).dispatchEvent(new FocusEvent('blur', { relatedTarget: next }));
+  itemById(id).dispatchEvent(
+    new FocusEvent('focusout', { relatedTarget: next, bubbles: true }),
+  );
 }
+
+describe('TreeView: indentation, clicks, keys that select, and focus after a collapse', () => {
+  it('indents each level by 1rem from a quarter rem', () => {
+    render(
+      <TreeView
+        aria-label="Content"
+        items={sampleTree()}
+        expanded={new Set(['a', 'a2'])}
+        onExpandedChange={vi.fn()}
+      />,
+      host,
+    );
+    const paddingOf = (id: string) =>
+      itemById(id).querySelector<HTMLElement>('.tree-row')?.style
+        .paddingInlineStart;
+    expect(paddingOf('a')).toBe('0.25rem');
+    expect(paddingOf('a1')).toBe('1.25rem');
+    expect(paddingOf('a2x')).toBe('2.25rem');
+  });
+
+  it('a click on the tree itself, outside every row, changes nothing', () => {
+    const onExpandedChange = vi.fn();
+    const onSelect = vi.fn();
+    render(
+      <TreeView
+        aria-label="Content"
+        items={sampleTree()}
+        onExpandedChange={onExpandedChange}
+        onSelect={onSelect}
+      />,
+      host,
+    );
+    host.querySelector<HTMLElement>('[role="tree"]')?.click();
+    expect(onExpandedChange).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('calls onSelect only for Enter and Space, not for an arrow, and not for Enter with no row', async () => {
+    const onSelect = vi.fn();
+    render(
+      <TreeView
+        aria-label="Content"
+        items={sampleTree()}
+        selectedId="b"
+        onSelect={onSelect}
+      />,
+      host,
+    );
+    await press(itemById('b'), 'ArrowDown');
+    expect(onSelect).not.toHaveBeenCalled();
+    render(
+      <TreeView aria-label="Content" items={[]} onSelect={onSelect} />,
+      host,
+    );
+    const empty = host.querySelector<HTMLElement>('[role="tree"]');
+    empty?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('does not report an expansion when a key leaves it as it was', async () => {
+    const onExpandedChange = vi.fn();
+    render(
+      <TreeView
+        aria-label="Content"
+        items={sampleTree()}
+        onExpandedChange={onExpandedChange}
+      />,
+      host,
+    );
+    await press(itemById('b'), 'ArrowDown');
+    expect(onExpandedChange).not.toHaveBeenCalled();
+  });
+
+  it('a timed buffer is still one search at exactly the timeout, and starts again after it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const items: Item[] = [
+      { id: 'apple', label: 'Apple' },
+      { id: 'banana', label: 'Banana' },
+    ];
+    render(<TreeView aria-label="Content" items={items} />, host);
+    await press(itemById('apple'), 'b');
+    expect(focusedId()).toBe('banana');
+    vi.setSystemTime(Date.now() + 500);
+    await press(itemById('banana'), 'a');
+    expect(focusedId()).toBe('banana');
+  });
+
+  it('keeps the focus outside the tree when a collapse removes the row that had the focus', async () => {
+    render(
+      <TreeView
+        aria-label="Content"
+        items={sampleTree()}
+        expanded={new Set(['a'])}
+        onExpandedChange={vi.fn()}
+      />,
+      host,
+    );
+    itemById('a1').focus();
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    outside.focus();
+    render(
+      <TreeView
+        aria-label="Content"
+        items={sampleTree()}
+        expanded={new Set()}
+        onExpandedChange={vi.fn()}
+      />,
+      host,
+    );
+    await tick();
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
+
+  it('moves focus to the nearest row that is still shown when a collapse hides the focused row', async () => {
+    const tree: Item[] = [
+      {
+        id: 'a',
+        label: 'Alpha',
+        children: [
+          {
+            id: 'a2',
+            label: 'Apricot',
+            children: [{ id: 'a2x', label: 'Almond' }],
+          },
+        ],
+      },
+    ];
+    render(
+      <TreeView
+        aria-label="Content"
+        items={tree}
+        expanded={new Set(['a', 'a2'])}
+        onExpandedChange={vi.fn()}
+      />,
+      host,
+    );
+    itemById('a2x').focus();
+    render(
+      <TreeView
+        aria-label="Content"
+        items={tree}
+        expanded={new Set()}
+        onExpandedChange={vi.fn()}
+      />,
+      host,
+    );
+    await tick();
+    expect(focusedId()).toBe('a');
+  });
+
+  it('shows an expandable parent with no children as one row, however it is expanded', () => {
+    render(
+      <TreeView
+        aria-label="Content"
+        items={[{ id: 'lazy', label: 'Lazy', expandable: true }]}
+        expanded={new Set(['lazy'])}
+        onExpandedChange={vi.fn()}
+      />,
+      host,
+    );
+    expect(treeItems().map((item) => item.dataset.treeId)).toStrictEqual([
+      'lazy',
+    ]);
+  });
+});
 
 describe('TreeView: the tab stop on entry', () => {
   it('enters a tree opened with a selected second row on that row, not on the first', () => {

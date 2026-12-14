@@ -1,0 +1,276 @@
+// The content tree of the side panel ("All content"): collapsed at first, then every collection of the bundle with its
+// folders and documents. The schema is read when the section first opens; a collection's documents are read when it opens
+// (or when a search runs over all of them). A document row shows its state as badges. A document opened from here is pinned:
+// the page's moves do not close it (the session's `OpenOptions`).
+import type { DocumentListBody, SchemaBody } from 'cms-contract';
+import type { JSX } from 'preact';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import type { ApiResult } from '../api/api.ts';
+import {
+  type ContentNode,
+  collectionIdOf,
+  collectionNamesOf,
+  contentTreeOf,
+  documentIdOf,
+  type ListState,
+} from '../model/content-tree.ts';
+import type { Strings } from '../strings/strings.ts';
+import { TreeView } from './tree/tree-view.tsx';
+
+export interface ContentTreeProps {
+  readonly strings: Strings;
+  /** The collections of the bundle and its `data:` folders (`GET /api/schema`). */
+  readonly readSchema: () => Promise<ApiResult<SchemaBody>>;
+  /** The documents of one collection (`GET /api/documents?collection=`). */
+  readonly listCollection: (
+    collection: string,
+  ) => Promise<ApiResult<DocumentListBody>>;
+  /** The key of the open document: its row is selected. */
+  readonly openKey?: string | undefined;
+  /** The keys with a dirty draft: each row shows "Unsaved". */
+  readonly dirty: readonly string[];
+  /** The keys with a field error (a refused save, or a file that does not parse): each row shows "Error". */
+  readonly errored: readonly string[];
+  /** Opens a document from its row. */
+  readonly onOpen: (key: string) => void;
+}
+
+type SchemaState =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'ready'; readonly collections: readonly string[] }
+  | { readonly kind: 'failed' };
+
+const NO_COLLECTIONS: readonly string[] = [];
+
+const NO_CHANGES: ReadonlyMap<string, boolean> = new Map();
+
+function withList(
+  lists: ReadonlyMap<string, ListState>,
+  name: string,
+  state: ListState,
+): ReadonlyMap<string, ListState> {
+  const next = new Map(lists);
+  next.set(name, state);
+  return next;
+}
+
+function badge(kind: string, text: string): JSX.Element {
+  return (
+    <span class={`tree-badge is-${kind}`} data-badge={kind}>
+      {text}
+    </span>
+  );
+}
+
+export function ContentTree({
+  strings,
+  readSchema,
+  listCollection,
+  openKey,
+  dirty,
+  errored,
+  onOpen,
+}: ContentTreeProps) {
+  const [open, setOpen] = useState(false);
+  const [schema, setSchema] = useState<SchemaState>({ kind: 'idle' });
+  const [lists, setLists] = useState<ReadonlyMap<string, ListState>>(
+    () => new Map(),
+  );
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [query, setQuery] = useState('');
+  // The rows the user opened (true) or closed (false) since the query last changed. Every change of the query clears them,
+  // so a query, or a return to one, starts from the default.
+  const [searchChanges, setSearchChanges] =
+    useState<ReadonlyMap<string, boolean>>(NO_CHANGES);
+  function changeQuery(next: string): void {
+    setQuery(next);
+    setSearchChanges(NO_CHANGES);
+  }
+  const searching = query.trim() !== '';
+  const collections =
+    schema.kind === 'ready' ? schema.collections : NO_COLLECTIONS;
+
+  const model = useMemo(
+    () =>
+      contentTreeOf(collections, lists, query, {
+        loading: strings.contentLoading,
+        empty: strings.contentEmpty,
+      }),
+    [collections, lists, query, strings],
+  );
+
+  // While a search runs, every row that holds a match is open, as the search draws it. A row the user opens or closes
+  // during the search is kept here, for this query only: a new query starts from the default again, and clearing the search
+  // gives back the rows the user had open before it.
+  const searchExpanded = useMemo(() => {
+    const shown = new Set<string>();
+    for (const id of model.parents) {
+      if (searchChanges.get(id) ?? true) shown.add(id);
+    }
+    return shown;
+  }, [model.parents, searchChanges]);
+
+  function changeExpanded(next: ReadonlySet<string>): void {
+    if (!searching) {
+      setExpanded(next);
+      return;
+    }
+    const changes = new Map(searchChanges);
+    for (const id of new Set([...searchExpanded, ...next])) {
+      if (searchExpanded.has(id) !== next.has(id))
+        changes.set(id, next.has(id));
+    }
+    setSearchChanges(changes);
+  }
+
+  useEffect(() => {
+    if (!open || schema.kind !== 'idle') return;
+    setSchema({ kind: 'loading' });
+    void readSchema().then((answer) => {
+      setSchema(
+        answer.ok
+          ? { kind: 'ready', collections: collectionNamesOf(answer.body) }
+          : { kind: 'failed' },
+      );
+    });
+  }, [open, schema.kind, readSchema]);
+
+  // A collection is read when its row opens, or at once for every collection while a search runs. A read that is done or
+  // in flight is in the lists, so it is not asked again.
+  useEffect(() => {
+    for (const name of collections) {
+      if (lists.has(name)) continue;
+      if (!searching && !expanded.has(collectionIdOf(name))) continue;
+      setLists((prev) => withList(prev, name, { kind: 'loading' }));
+      void listCollection(name).then((answer) => {
+        setLists((prev) =>
+          withList(
+            prev,
+            name,
+            answer.ok
+              ? { kind: 'ready', documents: answer.body.documents }
+              : { kind: 'failed' },
+          ),
+        );
+      });
+    }
+  }, [collections, lists, expanded, searching, listCollection]);
+
+  function retryCollection(name: string): void {
+    setLists((prev) => withList(prev, name, { kind: 'loading' }));
+    void listCollection(name).then((answer) => {
+      setLists((prev) =>
+        withList(
+          prev,
+          name,
+          answer.ok
+            ? { kind: 'ready', documents: answer.body.documents }
+            : { kind: 'failed' },
+        ),
+      );
+    });
+  }
+
+  const dirtyKeys = new Set(dirty);
+  const erroredKeys = new Set(errored);
+  const selectedId = openKey === undefined ? undefined : documentIdOf(openKey);
+  const pending = collections.some((name) => {
+    const state = lists.get(name);
+    return state === undefined || state.kind === 'loading';
+  });
+  const failed = collections.filter(
+    (name) =>
+      lists.get(name)?.kind === 'failed' &&
+      (searching || expanded.has(collectionIdOf(name))),
+  );
+  let live = '';
+  if (searching && pending) live = strings.contentSearching;
+  else if (searching && model.documents === 0)
+    live = strings.contentNoMatches(query.trim());
+  else if (searching) live = strings.contentMatches(model.documents);
+
+  function renderLabel(node: ContentNode): JSX.Element | string {
+    if (node.kind !== 'document') return node.label;
+    const { key, item } = node;
+    // A row is a few elements, not more: a folder of a thousand documents is drawn in one step.
+    return (
+      <>
+        {node.label}
+        <span class="tree-key">{key}</span>
+        {dirtyKeys.has(key) && badge('unsaved', strings.badgeUnsaved)}
+        {(item.error === true || erroredKeys.has(key)) &&
+          badge('error', strings.badgeError)}
+        {item.editable === false && badge('read-only', strings.badgeReadOnly)}
+        {item.buildTime === true && badge('build-time', strings.badgeBuildTime)}
+      </>
+    );
+  }
+
+  function selectRow(id: string): void {
+    const node = model.nodes.get(id);
+    if (node !== undefined && node.kind === 'document') onOpen(node.key);
+  }
+
+  return (
+    <div class="content-tree">
+      <h2>
+        <button
+          type="button"
+          class="content-tree-toggle"
+          aria-expanded={open}
+          aria-controls="content-tree-body"
+          onClick={() => setOpen(!open)}
+        >
+          {strings.contentHeading}
+        </button>
+      </h2>
+      <div id="content-tree-body" hidden={!open}>
+        <label class="content-search">
+          <span>{strings.contentSearchLabel}</span>
+          <input
+            type="search"
+            value={query}
+            onInput={(event) => changeQuery(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || query === '') return;
+              event.preventDefault();
+              changeQuery('');
+            }}
+          />
+        </label>
+        <p role="status" class="content-live">
+          {live}
+        </p>
+        {schema.kind === 'loading' ? <p>{strings.contentLoading}</p> : null}
+        {schema.kind === 'failed' ? (
+          <p role="alert">
+            {strings.contentSchemaFailed}{' '}
+            <button type="button" onClick={() => setSchema({ kind: 'idle' })}>
+              {strings.tryAgain}
+            </button>
+          </p>
+        ) : null}
+        {failed.map((name) => (
+          <p role="alert" key={name}>
+            {strings.contentLoadFailed(name)}{' '}
+            <button type="button" onClick={() => retryCollection(name)}>
+              {strings.tryAgain}
+            </button>
+          </p>
+        ))}
+        <TreeView
+          aria-label={strings.contentHeading}
+          items={model.roots}
+          renderLabel={renderLabel}
+          expanded={searching ? searchExpanded : expanded}
+          onExpandedChange={changeExpanded}
+          selectedId={selectedId}
+          onSelect={selectRow}
+        />
+      </div>
+    </div>
+  );
+}

@@ -507,6 +507,141 @@ describe('createDocumentSession.rebuildTree', () => {
   });
 });
 
+describe('createDocumentSession: the open in flight, and the generations', () => {
+  /** A fetch whose answer for `blog/a` waits until `release` is called. */
+  function gatedAboutA() {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const inner = fakeFetch();
+    const fetchImpl = vi.fn<FetchLike>(async (url, init) => {
+      if (url.includes('blog%2Fa')) await gate;
+      return inner(url, init);
+    });
+    return { fetchImpl: fetchImpl as ReturnType<typeof fakeFetch>, release };
+  }
+
+  it('drops an open that a close left waiting, even when a later open answers first', async () => {
+    const { fetchImpl, release } = gatedAboutA();
+    const { session } = sessionWith(fetchImpl);
+    const waiting = session.open('blog/a');
+    session.close();
+    await session.open('blog/locked');
+    release();
+    await waiting;
+    expect(session.current.value?.key).toBe('blog/locked');
+  });
+
+  it('drops an open that a page move left waiting, even when a later open answers first', async () => {
+    const { fetchImpl, release } = gatedAboutA();
+    const { session } = sessionWith(fetchImpl);
+    const waiting = session.open('blog/a');
+    session.pageMoved(['blog/other']);
+    await session.open('blog/locked');
+    release();
+    await waiting;
+    expect(session.current.value?.key).toBe('blog/locked');
+  });
+
+  it('reports a failed schema read, and opens nothing', async () => {
+    const inner = fakeFetch();
+    const { session } = sessionWith(
+      vi.fn<FetchLike>(async (url, init) =>
+        url === '/api/schema'
+          ? new Response('down', { status: 500 })
+          : inner(url, init),
+      ) as ReturnType<typeof fakeFetch>,
+    );
+    await session.open('blog/a');
+    expect(session.current.value).toBeUndefined();
+    expect(session.failure.value).toBeDefined();
+    expect(await session.treeOf('blog/a', {})).toBeUndefined();
+  });
+
+  it('rebuilds the field tree of the open document, and not for an earlier open', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a');
+    const generation = session.current.value?.generation;
+    expect(session.rebuildTree?.(generation)).toBe(true);
+    await session.open('blog/locked');
+    expect(session.rebuildTree?.(generation)).toBe(false);
+  });
+
+  it('writes nothing, and reports so, with no document open', () => {
+    const { session } = sessionWith(fakeFetch());
+    expect(session.write(['data', 'title'], 'x')).toBe(false);
+  });
+
+  it('keeps nothing open when a discard comes with no document open', () => {
+    const { session } = sessionWith(fakeFetch());
+    session.discarded?.('blog/a');
+    expect(session.current.value).toBeUndefined();
+  });
+
+  it('refuses a write for an earlier open once its document was discarded and opened again', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a');
+    const earlier = session.current.value?.generation;
+    session.discarded?.('blog/a');
+    await session.open('blog/locked');
+    expect(session.write(['data', 'title'], 'x', earlier)).toBe(false);
+  });
+
+  it('is not dirty with no document open', () => {
+    const { session } = sessionWith(fakeFetch());
+    expect(session.dirty.value).toBe(false);
+  });
+});
+
+describe('createDocumentSession with a document opened from the content tree', () => {
+  it('keeps a clean pinned document when the page moves to one that does not read it', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a', { pinned: true });
+    session.pageMoved(['blog/other']);
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(session.current.value?.pinned).toBe(true);
+    expect(session.offPage.value).toBe(false);
+  });
+
+  it('keeps a pinned document with a draft without marking it off the page', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a', { pinned: true });
+    session.write(['data', 'title'], 'Edited');
+    session.pageMoved([]);
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(session.offPage.value).toBe(false);
+  });
+
+  it('closes a document once it is opened again from the page list', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a', { pinned: true });
+    await session.open('blog/a');
+    expect(session.current.value?.pinned).toBeUndefined();
+    session.pageMoved(['blog/other']);
+    expect(session.current.value).toBeUndefined();
+  });
+
+  it('keeps an open from the tree that is still waiting for its answer when the page moves', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const inner = fakeFetch();
+    const fetchImpl = vi.fn<FetchLike>(async (url, init) => {
+      if (url.startsWith('/api/documents?key=')) await gate;
+      return inner(url, init);
+    });
+    const { session } = sessionWith(fetchImpl as ReturnType<typeof fakeFetch>);
+    const opening = session.open('blog/a', { pinned: true });
+    session.pageMoved(['blog/other']);
+    release();
+    await opening;
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(session.current.value?.pinned).toBe(true);
+  });
+});
+
 describe('createDocumentSession.pageMoved', () => {
   it('closes a clean document that the new page does not read', async () => {
     const { session } = sessionWith(fakeFetch());

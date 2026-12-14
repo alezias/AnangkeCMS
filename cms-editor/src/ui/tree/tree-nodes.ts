@@ -7,6 +7,13 @@ export interface TreeItem<Self> {
   readonly id: string;
   readonly label: string;
   readonly children?: readonly Self[];
+  /** A parent whose children are not known yet (they are read when it opens). It is a parent with no rows until then. */
+  readonly expandable?: boolean;
+}
+
+/** True for an item that has, or may have, children: it gets an expansion state and `aria-expanded`. */
+export function isParent(item: TreeItem<unknown>): boolean {
+  return (item.children?.length ?? 0) > 0 || item.expandable === true;
 }
 
 /** One visible row. `level`, `posInSet` and `setSize` are the values the ARIA attributes show. */
@@ -50,7 +57,7 @@ export function visibleNodes<T extends TreeItem<T>>(
   ): void => {
     list.forEach((item, index) => {
       const children = item.children ?? [];
-      const hasChildren = children.length > 0;
+      const hasChildren = isParent(item);
       nodes.push({
         id: item.id,
         parentId,

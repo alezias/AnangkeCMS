@@ -1,6 +1,7 @@
 // The keyboard of the tree view (W3C APG tree view pattern): a pure reducer over the visible rows, and the typeahead match.
 // The reducer keeps no state. The view holds the focus and the expansion, and the typeahead buffer with its timeout.
 // Selection is a separate id from focus.
+import { foldText } from '../../model/fold-text.ts';
 import type { TreeNode } from './tree-nodes.ts';
 
 export interface TreeKeyState {
@@ -131,11 +132,6 @@ export function reduceTreeKey(
       };
     }
   }
-}
-
-/** Case- and accent-insensitive form of a label or a typed text: 'Ábaco' and 'abaco' are the same. */
-function foldText(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
 /**

@@ -13,9 +13,17 @@ import { createExpandState, type ExpandState } from './expand-state.ts';
 import { dataOf, isMarkdown } from './field-values.ts';
 import type { FieldPath } from './paths.ts';
 
+/** How a document is opened. `pinned` is for a document opened from the content tree, which is not tied to the page: a page
+ *  move does not close it, and it is not marked as off the page. */
+interface OpenOptions {
+  readonly pinned?: boolean;
+}
+
 /** The document the form shows: its key, its format and its field tree (built from the value it was opened with). */
 export interface OpenDocument {
   readonly key: string;
+  /** True when the document was opened from the content tree (see `OpenOptions`). */
+  readonly pinned?: boolean;
   /** Counts the opens of the session: each open is a new generation, even of the same key. */
   readonly generation: number;
   readonly format: DocumentBody['format'];
@@ -52,13 +60,13 @@ export interface DocumentSession {
   /** True while the open document has a draft. Read from the draft, so a save or a discard changes it. */
   readonly dirty: ReadonlySignal<boolean>;
   /** Opens a document, and reads the schema the first time. */
-  open(key: string): Promise<void>;
+  open(key: string, options?: OpenOptions): Promise<void>;
   /** Closes the open document. Its draft is kept. An open still waiting for its answer is dropped. */
   close(): void;
   /** The frame showed another page, whose render read these documents. The open document stays when it is one of them. When
    *  it is not, it closes if it has no draft, and stays marked `offPage` if it has one. A document opened from the
-   *  content tree must stay open: that opener will have to skip this call for the documents it pins. The read set is
-   *  taken from every successful render; only a render of another page (`moved`, the default) closes or drops anything. */
+   *  content tree (`pinned`) stays open and is never marked. The read set is taken from every successful render; only a
+   *  render of another page (`moved`, the default) closes or drops anything. */
   pageMoved(documents: readonly string[], moved?: boolean): void;
   /** Rebuilds the open document's field tree from its draft, after a JSON-box commit changed a field's kind. With
    *  `generation`, the tree is rebuilt only while that open is still the open document. Returns whether it was rebuilt. */
@@ -100,10 +108,17 @@ export function createDocumentSession(
   const pageDocuments = signal<readonly string[] | undefined>(undefined);
   /** The key of an open still waiting for its answer, or undefined. */
   let pendingKey: string | undefined;
+  /** Whether the open still waiting for its answer was opened from the content tree. */
+  let pendingPinned = false;
   const offPage = computed(() => {
     const open = current.value;
     const read = pageDocuments.value;
-    return open !== undefined && read !== undefined && !read.includes(open.key);
+    return (
+      open !== undefined &&
+      open.pinned !== true &&
+      read !== undefined &&
+      !read.includes(open.key)
+    );
   });
   const dirty = computed(() => {
     const open = current.value;
@@ -159,6 +174,7 @@ export function createDocumentSession(
       // An open still waiting for its answer is dropped when the new page does not read it, unless it has a draft.
       if (
         pendingKey !== undefined &&
+        !pendingPinned &&
         !documents.includes(pendingKey) &&
         !hasDraft(pendingKey)
       ) {
@@ -166,7 +182,8 @@ export function createDocumentSession(
         pendingKey = undefined;
       }
       const open = current.peek();
-      if (open === undefined || documents.includes(open.key)) return;
+      if (open === undefined || open.pinned === true) return;
+      if (documents.includes(open.key)) return;
       // A form with a draft stays, marked off the page; a clean one closes. Another open in flight is not dropped by this.
       if (!hasDraft(open.key)) current.value = undefined;
     },
@@ -187,9 +204,11 @@ export function createDocumentSession(
       };
     },
 
-    async open(key) {
+    async open(key, options) {
+      const pinned = options?.pinned === true;
       const seq = ++openSeq;
       pendingKey = key;
+      pendingPinned = pinned;
       const schema = await entriesOf();
       if (seq !== openSeq) return;
       if (!schema.ok) {
@@ -227,6 +246,7 @@ export function createDocumentSession(
         generation: ++openCount,
         format: doc.format,
         tree,
+        ...(pinned ? { pinned: true } : {}),
         ...(changedDrafts.has(doc.key) ? { restoredChanged: true } : {}),
         ...(doc.error === undefined ? {} : { unreadable: doc.error.message }),
       };

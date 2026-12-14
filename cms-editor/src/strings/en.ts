@@ -8,6 +8,25 @@ export const en: Strings = {
   documentsHeading: 'Documents on this page',
   noDocuments: 'This page reads no documents.',
   readsWholeCollection: (collection) => `This page reads every ${collection}.`,
+  contentHeading: 'All content',
+  contentSearchLabel: 'Search content',
+  contentLoading: 'Loading…',
+  contentSearching: 'Searching the collections…',
+  contentEmpty: 'No documents in this collection yet.',
+  contentSchemaFailed: 'Could not load the collections of this site.',
+  contentLoadFailed: (collection) =>
+    `Could not load the documents of ${collection}.`,
+  contentMatches: (count) => {
+    const one = new Intl.PluralRules('en').select(count) === 'one';
+    return one
+      ? `${numberOf(count)} document matches.`
+      : `${numberOf(count)} documents match.`;
+  },
+  contentNoMatches: (query) => `No documents match "${query}".`,
+  badgeUnsaved: 'Unsaved',
+  badgeError: 'Error',
+  badgeReadOnly: 'Read-only',
+  badgeBuildTime: 'Build-time',
   breadcrumbLabel: 'Breadcrumb',
   breadcrumbPage: 'Page',
   breadcrumbItem: (position) => `Item ${position}`,

@@ -24,7 +24,82 @@ describe('sidePanelDocuments', () => {
   });
 });
 
+describe('SidePanel with the content tree', () => {
+  const content = {
+    readSchema: vi.fn(async () => ({
+      ok: false as const,
+      failure: { kind: 'network' as const, status: 0, text: 'offline' },
+    })),
+    listCollection: vi.fn(async () => ({
+      ok: false as const,
+      failure: { kind: 'network' as const, status: 0, text: 'offline' },
+    })),
+    errored: [],
+    onOpen: vi.fn(),
+  };
+
+  it('shows the content tree under the page list, collapsed, after the page list', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['blog/a']}
+        dirtyDocuments={['blog/a']}
+        strings={en}
+        onOpen={vi.fn()}
+        content={content}
+      />,
+      root,
+    );
+    const toggle = root.querySelector('.content-tree-toggle');
+    expect(toggle?.textContent).toBe('All content');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('aside > ul')).not.toBeNull();
+    expect(
+      root.querySelector('.content-tree')?.previousElementSibling?.tagName,
+    ).toBe('UL');
+    expect(root.querySelector('h2')?.textContent).toBe(
+      'Documents on this page',
+    );
+  });
+
+  it('shows no content tree when the panel is given none', () => {
+    const root = document.createElement('div');
+    render(<SidePanel documents={[]} strings={en} onOpen={vi.fn()} />, root);
+    expect(root.querySelector('.content-tree')).toBeNull();
+  });
+});
+
 describe('SidePanel', () => {
+  it('gives the heading a tab index of -1, and offers Discard for a dirty document only with a handler', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['blog/a']}
+        dirtyDocuments={['blog/a']}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(root.querySelector('h2')?.getAttribute('tabindex')).toBe('-1');
+    expect(
+      [...root.querySelectorAll('button')].map((button) => button.textContent),
+    ).toStrictEqual(['blog/a']);
+    render(
+      <SidePanel
+        documents={['blog/a']}
+        dirtyDocuments={['blog/a']}
+        strings={en}
+        onOpen={vi.fn()}
+        onDiscardDraft={vi.fn()}
+      />,
+      root,
+    );
+    expect(
+      [...root.querySelectorAll('button')].map((button) => button.textContent),
+    ).toStrictEqual(['blog/a', 'Discard']);
+  });
+
   it('says the page reads no documents when the render read none', () => {
     const root = document.createElement('div');
     render(<SidePanel documents={[]} strings={en} onOpen={vi.fn()} />, root);

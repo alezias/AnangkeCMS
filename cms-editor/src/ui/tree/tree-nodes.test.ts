@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ancestorIds, type TreeItem, visibleNodes } from './tree-nodes.ts';
+import {
+  ancestorIds,
+  isParent,
+  type TreeItem,
+  visibleNodes,
+} from './tree-nodes.ts';
 
 type Item = TreeItem<Item>;
 
@@ -22,6 +27,51 @@ function sampleTree(): Item[] {
     { id: 'c', label: 'Charlie', children: [{ id: 'c1', label: 'Cherry' }] },
   ];
 }
+
+describe('expandable parents', () => {
+  it('is a parent with children, or with its own flag, and a leaf otherwise', () => {
+    expect(
+      isParent({ id: 'x', label: 'X', children: [{ id: 'y', label: 'Y' }] }),
+    ).toBe(true);
+    expect(isParent({ id: 'x', label: 'X', expandable: true })).toBe(true);
+    expect(isParent({ id: 'x', label: 'X', children: [] })).toBe(false);
+    expect(isParent({ id: 'x', label: 'X', expandable: false })).toBe(false);
+    expect(isParent({ id: 'x', label: 'X' })).toBe(false);
+  });
+
+  it('adds no row under an expandable parent that is open and has no children yet', () => {
+    const items: Item[] = [{ id: 'lazy', label: 'Lazy', expandable: true }];
+    expect(
+      visibleNodes(items, new Set(['lazy'])).map((node) => node.id),
+    ).toStrictEqual(['lazy']);
+  });
+
+  it('shows an expandable parent with no rows, and its rows once it is open', () => {
+    const items: Item[] = [{ id: 'lazy', label: 'Lazy', expandable: true }];
+    expect(visibleNodes(items, new Set())).toStrictEqual([
+      {
+        id: 'lazy',
+        parentId: undefined,
+        hasChildren: true,
+        label: 'Lazy',
+        level: 1,
+        posInSet: 1,
+        setSize: 1,
+      },
+    ]);
+    const withRows: Item[] = [
+      {
+        id: 'lazy',
+        label: 'Lazy',
+        expandable: true,
+        children: [{ id: 'k', label: 'Kiwi' }],
+      },
+    ];
+    expect(
+      visibleNodes(withRows, new Set(['lazy'])).map((node) => node.id),
+    ).toStrictEqual(['lazy', 'k']);
+  });
+});
 
 describe('ancestorIds', () => {
   it('lists the ancestors nearest first, and none for a root', () => {
