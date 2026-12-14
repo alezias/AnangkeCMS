@@ -3,7 +3,7 @@
 // made since the snapshot `S`, the `cms/work` HEAD that a publish squashed. The publish click closes the gate at once,
 // before it waits for the repo lock. A save or a poll tick checks the gate before it takes the lock and again after it, so
 // one that queued on the lock while the click arrived sees the closed gate. The publish refuses those saves and asserts that
-// `cms/work` is still at `S` around the push. A later design could accept them and re-apply them onto `C`.
+// `cms/work` is still at `S` around the push. A later change could accept them and re-apply them onto `C`.
 import { type ApiError, apiError } from 'cms-contract';
 import type { RepoTx } from '../git/ops.ts';
 import { WORK_REF } from '../git/repo.ts';

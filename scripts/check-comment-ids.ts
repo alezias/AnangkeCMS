@@ -1,6 +1,10 @@
-// Finds forbidden internal references in source comments.
+// Finds forbidden internal references in source comments: task and design ids, internal document names, provenance
+// notes and internal decision labels. A decision label whose number is one of the decisions in docs/decisions.md is
+// allowed. Tracked files outside docs/, tests, fixtures and sample-site content are scanned, with string-aware
+// readers for JavaScript/TypeScript, Astro script and template blocks, CSS, YAML block scalars and root Markdown HTML
+// comments.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
@@ -23,9 +27,16 @@ interface CommentRange {
   readonly text: string;
 }
 
+interface Match {
+  readonly match: string;
+  readonly index: number;
+}
+
 const CODE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
 const JSON_EXTENSIONS = new Set(['.json', '.jsonc']);
-const HASH_EXTENSIONS = new Set(['.yml', '.yaml', '.toml', '.sh', '.env']);
+const YAML_EXTENSIONS = new Set(['.yml', '.yaml']);
+const HASH_EXTENSIONS = new Set(['.toml', '.sh', '.env']);
+const MARKDOWN_EXTENSIONS = new Set(['.md', '.mdx']);
 const HASH_FILES = new Set([
   '.gitignore',
   '.npmrc',
@@ -52,12 +63,13 @@ const NAMED_PATTERNS: readonly RegExp[] = [
   /\bIMPLEMENTATION-RECOMMENDATIONS\b/,
   /\b(?:Codex|Claude)\b/,
   /\bamended(?:\s+on)?\s+\d{4}-\d{2}-\d{2}\b/i,
-  /\b(?:D|R|U|A)\d{1,2}\b/,
+  /\b(?:R|U|A)\d{1,2}\b/,
   /\bF(?!2\b)\d{1,2}\b/,
 ];
 
+const DECISION_LABEL = /\bD(\d{1,2})\b/g;
 const TASK_CANDIDATE =
-  /(?<![\w./-])([0-3]\.\d{1,2})([a-z])?(?:-[0-9A-Za-z]+)?(?![\w]|\.\d|:(?=\d))/g;
+  /(?<![\w.-])([0-3]\.\d{1,2})([a-z])?(?:-[0-9A-Za-z]+)?(?![\w]|\.\d|:(?=\d))/g;
 const REFERENCE_WORDS =
   /\b(?:WORKPLAN|tasks?|steps?|design|phase|items?|review|gaps?|open from|moved to|spike decision)\s*$/i;
 const UNIT_WORDS = /^\s*(?:MiB|GiB|KiB|MB|GB|KB|ms|px|s|m|%|bytes?)\b/i;
@@ -67,6 +79,20 @@ function lineOf(text: string, offset: number): number {
   let line = 1;
   for (let i = 0; i < offset; i++) if (text.charCodeAt(i) === 10) line++;
   return line;
+}
+
+function skipQuoted(text: string, start: number, quote: string): number {
+  let i = start + 1;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '\\') {
+      i += 2;
+      continue;
+    }
+    i++;
+    if (ch === quote) break;
+  }
+  return i;
 }
 
 function astComments(path: string, text: string): CommentRange[] {
@@ -137,11 +163,126 @@ function scannerComments(text: string): CommentRange[] {
   return comments;
 }
 
-function blockComments(text: string): CommentRange[] {
+function cssComments(text: string): CommentRange[] {
   const comments: CommentRange[] = [];
-  const re = /\/\*[\s\S]*?\*\//g;
-  for (const match of text.matchAll(re)) {
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'") {
+      i = skipQuoted(text, i, ch);
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      const close = text.indexOf('*/', i + 2);
+      const end = close === -1 ? text.length : close + 2;
+      comments.push({
+        start: i,
+        end,
+        line: lineOf(text, i),
+        text: text.slice(i, end),
+      });
+      i = end;
+      continue;
+    }
+    i++;
+  }
+  return comments;
+}
+
+function hashIndex(lineText: string): number {
+  let quote: string | undefined;
+  let escaped = false;
+  for (let j = 0; j < lineText.length; j++) {
+    const ch = lineText[j];
+    if (quote !== undefined) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = undefined;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '#' && (j === 0 || /\s/.test(lineText[j - 1] ?? ''))) {
+      return j;
+    }
+  }
+  return -1;
+}
+
+function hashComments(text: string): CommentRange[] {
+  const comments: CommentRange[] = [];
+  let offset = 0;
+  for (const lineText of text.split('\n')) {
+    const index = hashIndex(lineText);
+    if (index !== -1) {
+      const start = offset + index;
+      comments.push({
+        start,
+        end: offset + lineText.length,
+        line: lineOf(text, start),
+        text: lineText.slice(index),
+      });
+    }
+    offset += lineText.length + 1;
+  }
+  return comments;
+}
+
+function yamlComments(text: string): CommentRange[] {
+  const comments: CommentRange[] = [];
+  let offset = 0;
+  let blockIndent: number | null = null;
+  for (const lineText of text.split('\n')) {
+    const indent = /^[ \t]*/.exec(lineText)?.[0].length ?? 0;
+    if (blockIndent !== null) {
+      if (lineText.trim() === '' || indent > blockIndent) {
+        offset += lineText.length + 1;
+        continue;
+      }
+      blockIndent = null;
+    }
+    const index = hashIndex(lineText);
+    if (index !== -1) {
+      const start = offset + index;
+      comments.push({
+        start,
+        end: offset + lineText.length,
+        line: lineOf(text, start),
+        text: lineText.slice(index),
+      });
+    }
+    const codePart = index === -1 ? lineText : lineText.slice(0, index);
+    if (/(?:^|[\s:-])[|>][+-]?\d?\s*$/.test(codePart)) blockIndent = indent;
+    offset += lineText.length + 1;
+  }
+  return comments;
+}
+
+function markdownComments(text: string): CommentRange[] {
+  const fenceRanges: Array<readonly [number, number]> = [];
+  let inFence = false;
+  let fenceStart = 0;
+  let offset = 0;
+  for (const lineText of text.split('\n')) {
+    const fence = /^\s*(`{3,}|~{3,})/.exec(lineText);
+    if (fence !== null) {
+      if (!inFence) {
+        inFence = true;
+        fenceStart = offset;
+      } else {
+        inFence = false;
+        fenceRanges.push([fenceStart, offset + lineText.length]);
+      }
+    }
+    offset += lineText.length + 1;
+  }
+  if (inFence) fenceRanges.push([fenceStart, text.length]);
+  const comments: CommentRange[] = [];
+  for (const match of text.matchAll(/<!--[\s\S]*?-->/g)) {
     const start = match.index ?? 0;
+    if (fenceRanges.some(([from, to]) => start >= from && start < to)) continue;
     comments.push({
       start,
       end: start + match[0].length,
@@ -152,43 +293,28 @@ function blockComments(text: string): CommentRange[] {
   return comments;
 }
 
-function hashComments(text: string): CommentRange[] {
-  const comments: CommentRange[] = [];
-  let offset = 0;
-  for (const lineText of text.split('\n')) {
-    let quote: string | undefined;
-    let escaped = false;
-    for (let j = 0; j < lineText.length; j++) {
-      const ch = lineText[j];
-      if (quote !== undefined) {
-        if (escaped) escaped = false;
-        else if (ch === '\\') escaped = true;
-        else if (ch === quote) quote = undefined;
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        quote = ch;
-        continue;
-      }
-      if (ch === '#' && (j === 0 || /\s/.test(lineText[j - 1] ?? ''))) {
-        const start = offset + j;
-        comments.push({
-          start,
-          end: offset + lineText.length,
-          line: lineOf(text, start),
-          text: lineText.slice(j),
-        });
-        break;
-      }
+function findTagEnd(text: string, start: number): number {
+  let quote: string | undefined;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (quote !== undefined) {
+      if (ch === '\\') i++;
+      else if (ch === quote) quote = undefined;
+      continue;
     }
-    offset += lineText.length + 1;
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '>') return i;
   }
-  return comments;
+  return text.length - 1;
 }
 
 function astroComments(text: string): CommentRange[] {
   const comments: CommentRange[] = [];
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  let templateStart = 0;
   if (frontmatter !== null && frontmatter[1] !== undefined) {
     const base = frontmatter.index + frontmatter[0].indexOf(frontmatter[1]);
     for (const comment of astComments('x.ts', frontmatter[1])) {
@@ -199,19 +325,68 @@ function astroComments(text: string): CommentRange[] {
         line: lineOf(text, base + comment.start),
       });
     }
+    templateStart = frontmatter.index + frontmatter[0].length;
   }
-  for (const comment of blockComments(text)) {
-    if (frontmatter !== null && comment.start < frontmatter[0].length) continue;
-    comments.push(comment);
-  }
-  for (const match of text.matchAll(/<!--[\s\S]*?-->/g)) {
-    const start = match.index ?? 0;
-    comments.push({
-      start,
-      end: start + match[0].length,
-      line: lineOf(text, start),
-      text: match[0],
-    });
+  let i = templateStart;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'" || ch === '`') {
+      i = skipQuoted(text, i, ch);
+      continue;
+    }
+    if (text.startsWith('<!--', i)) {
+      const close = text.indexOf('-->', i + 4);
+      const end = close === -1 ? text.length : close + 3;
+      comments.push({
+        start: i,
+        end,
+        line: lineOf(text, i),
+        text: text.slice(i, end),
+      });
+      i = end;
+      continue;
+    }
+    const script = /^<script\b/i.exec(text.slice(i, i + 7));
+    if (script !== null) {
+      const tagEnd = findTagEnd(text, i + 7);
+      const contentStart = tagEnd + 1;
+      const rest = text.slice(contentStart);
+      const close = /<\/script\s*>/i.exec(rest);
+      const contentEnd =
+        close === null ? text.length : contentStart + close.index;
+      const content = text.slice(contentStart, contentEnd);
+      for (const comment of astComments('x.ts', content)) {
+        comments.push({
+          ...comment,
+          start: contentStart + comment.start,
+          end: contentStart + comment.end,
+          line: lineOf(text, contentStart + comment.start),
+        });
+      }
+      i = close === null ? text.length : contentEnd + close[0].length;
+      continue;
+    }
+    const style = /^<style\b/i.exec(text.slice(i, i + 7));
+    if (style !== null) {
+      const tagEnd = findTagEnd(text, i + 6);
+      const contentStart = tagEnd + 1;
+      const rest = text.slice(contentStart);
+      const close = /<\/style\s*>/i.exec(rest);
+      const contentEnd =
+        close === null ? text.length : contentStart + close.index;
+      const content = text.slice(contentStart, contentEnd);
+      for (const comment of cssComments(content)) {
+        comments.push({
+          ...comment,
+          start: contentStart + comment.start,
+          end: contentStart + comment.end,
+          line: lineOf(text, contentStart + comment.start),
+        });
+      }
+      i = close === null ? text.length : contentEnd + close[0].length;
+      continue;
+    }
+    i++;
   }
   return comments.sort((a, b) => a.start - b.start);
 }
@@ -221,7 +396,9 @@ function commentsOf(path: string, text: string): CommentRange[] {
   if (CODE_EXTENSIONS.has(ext)) return astComments(path, text);
   if (JSON_EXTENSIONS.has(ext)) return scannerComments(text);
   if (ext === '.astro') return astroComments(text);
-  if (ext === '.css') return blockComments(text);
+  if (ext === '.css') return cssComments(text);
+  if (YAML_EXTENSIONS.has(ext)) return yamlComments(text);
+  if (MARKDOWN_EXTENSIONS.has(ext)) return markdownComments(text);
   if (
     HASH_EXTENSIONS.has(ext) ||
     HASH_FILES.has(path) ||
@@ -240,8 +417,8 @@ function insideParens(comment: string, index: number): boolean {
   return open > closeBefore && closeAfter !== -1;
 }
 
-function taskIdsIn(comment: string): string[] {
-  const found: string[] = [];
+function taskIdsIn(comment: string): Match[] {
+  const found: Match[] = [];
   for (const match of comment.matchAll(TASK_CANDIDATE)) {
     const token = match[0];
     const suffix = match[2];
@@ -252,21 +429,24 @@ function taskIdsIn(comment: string): string[] {
       index + token.length + 24,
     );
     if (UNIT_WORDS.test(after)) continue;
-    if (SECTION_WORDS.test(before)) continue;
+    if (suffix === undefined && SECTION_WORDS.test(before)) continue;
     if (suffix === 'x' && /^\s/.test(after)) continue;
     if (suffix !== undefined) {
-      found.push(token);
+      found.push({ match: token, index });
       continue;
     }
     if (insideParens(comment, index) || REFERENCE_WORDS.test(before)) {
-      found.push(token);
+      found.push({ match: token, index });
     }
   }
   return found;
 }
 
-function matchesIn(comment: string): string[] {
-  const found: string[] = [];
+function matchesIn(
+  comment: string,
+  allowedDecisions: ReadonlySet<number>,
+): Match[] {
+  const found: Match[] = [];
   for (const pattern of NAMED_PATTERNS) {
     for (const match of comment.matchAll(
       new RegExp(
@@ -274,11 +454,25 @@ function matchesIn(comment: string): string[] {
         pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`,
       ),
     )) {
-      found.push(match[0]);
+      found.push({ match: match[0], index: match.index ?? 0 });
+    }
+  }
+  for (const match of comment.matchAll(DECISION_LABEL)) {
+    const number = Number(match[1]);
+    if (!allowedDecisions.has(number)) {
+      found.push({ match: match[0], index: match.index ?? 0 });
     }
   }
   found.push(...taskIdsIn(comment));
   return found;
+}
+
+export function decisionNumbersIn(markdown: string): ReadonlySet<number> {
+  const numbers = new Set<number>();
+  for (const match of markdown.matchAll(/^(\d+)\.\s/gm)) {
+    numbers.add(Number(match[1]));
+  }
+  return numbers;
 }
 
 export function isScannedPath(path: string): boolean {
@@ -304,17 +498,23 @@ export function isScannedPath(path: string): boolean {
   );
 }
 
-export function findViolations(files: readonly TextFile[]): Violation[] {
+export function findViolations(
+  files: readonly TextFile[],
+  allowedDecisions: ReadonlySet<number> = new Set<number>(),
+): Violation[] {
   const violations: Violation[] = [];
   for (const file of files) {
     if (!isScannedPath(file.path)) continue;
     if (BINARY_EXTENSIONS.test(file.path)) continue;
     for (const comment of commentsOf(file.path, file.text)) {
-      const seen = new Set<string>();
-      for (const match of matchesIn(comment.text)) {
-        if (seen.has(match)) continue;
-        seen.add(match);
-        violations.push({ path: file.path, line: comment.line, match });
+      for (const match of matchesIn(comment.text, allowedDecisions)) {
+        const newlines =
+          comment.text.slice(0, match.index).split('\n').length - 1;
+        violations.push({
+          path: file.path,
+          line: comment.line + newlines,
+          match: match.match,
+        });
       }
     }
   }
@@ -345,7 +545,11 @@ export function trackedTextFiles(
 }
 
 function main(root: string = resolve(import.meta.dirname, '..')): number {
-  const violations = findViolations(trackedTextFiles(root));
+  const decisionsPath = resolve(root, 'docs/decisions.md');
+  const allowedDecisions = existsSync(decisionsPath)
+    ? decisionNumbersIn(readFileSync(decisionsPath, 'utf8'))
+    : new Set<number>();
+  const violations = findViolations(trackedTextFiles(root), allowedDecisions);
   for (const violation of violations) {
     console.log(
       `${violation.path}:${violation.line}: forbidden reference: ${violation.match}`,

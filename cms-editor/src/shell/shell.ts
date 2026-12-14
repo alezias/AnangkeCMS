@@ -1,6 +1,6 @@
 // The shell: the one place that decides what the editor shows. It polls GET /api/status
-// and opens the frame only when the preview node is `ready` (it answers 401 on the first load: the frame never
-// asks for a page the node cannot serve). It asks for the preview URL just before it loads the frame (a token lives 60 s),
+// and opens the frame only when the preview node is `ready` (waiting for ready avoids the 401 on the first load: the
+// frame never asks for a page the node cannot serve). It asks for the preview URL just before it loads the frame (a token lives 60 s),
 // reads the bridge's messages from the frame's own origin, and runs the 5 s check. The view is a signal; the
 // components only render it. The DOM is passed in: `frameWindow` and `win` are the frame's window and the page's messages.
 import { computed, type ReadonlySignal, signal } from '@preact/signals';

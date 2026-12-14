@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  decisionNumbersIn,
   findViolations,
   isScannedPath,
   type TextFile,
@@ -45,6 +46,15 @@ describe('findViolations', () => {
     const text = '// fine\n// bad (2.10f)\n// fine\n';
     expect(findViolations([{ path: 'src/a.ts', text }])).toStrictEqual([
       { path: 'src/a.ts', line: 2, match: '2.10f' },
+    ]);
+  });
+
+  it('reports every task id on a line, including after a period or slash', () => {
+    const text = '// section 3.10h.\n// Tasks 3.10g/3.10h\n';
+    expect(findViolations([{ path: 'src/a.ts', text }])).toStrictEqual([
+      { path: 'src/a.ts', line: 1, match: '3.10h' },
+      { path: 'src/a.ts', line: 2, match: '3.10g' },
+      { path: 'src/a.ts', line: 2, match: '3.10h' },
     ]);
   });
 
@@ -106,10 +116,63 @@ describe('findViolations', () => {
     ).toStrictEqual(['WORKPLAN', 'PHASE-2-DESIGN']);
   });
 
-  it('ignores a hash inside a quoted string', () => {
+  it('reads Astro script comments and root Markdown HTML comments', () => {
     expect(
-      violationsOf('config.yml', 'url: "https://example.com/#WORKPLAN"'),
+      violationsOf(
+        'page.astro',
+        '---\nconst a = 1;\n---\n<script>\n// WORKPLAN\n</script>\n<!-- PHASE-2-DESIGN 5.9 -->',
+      ),
+    ).toStrictEqual(['WORKPLAN', 'PHASE-2-DESIGN']);
+    expect(
+      violationsOf('README.md', 'text\n<!-- WORKPLAN -->\n'),
+    ).toStrictEqual(['WORKPLAN']);
+    expect(
+      violationsOf('README.md', '```md\n<!-- WORKPLAN -->\n```\n'),
     ).toStrictEqual([]);
+  });
+
+  it('ignores comment delimiters inside CSS strings', () => {
+    expect(
+      violationsOf(
+        'src/a.css',
+        '.a { content: "/* WORKPLAN */"; }\n/* PHASE-2-DESIGN 5.9 */',
+      ),
+    ).toStrictEqual(['PHASE-2-DESIGN']);
+  });
+
+  it('ignores hashes inside YAML block scalars and quoted strings', () => {
+    expect(
+      violationsOf(
+        'config.yml',
+        'description: |\n  # WORKPLAN\n  line\n# PHASE-2-DESIGN 5.9\n',
+      ),
+    ).toStrictEqual(['PHASE-2-DESIGN']);
+    expect(
+      violationsOf(
+        'config.yml',
+        'url: "https://example.com/#WORKPLAN"\nnote: >\n  # WORKPLAN\n',
+      ),
+    ).toStrictEqual([]);
+  });
+
+  it('ignores comment delimiters inside Astro strings', () => {
+    expect(
+      violationsOf(
+        'page.astro',
+        '---\nconst a = \'<!-- WORKPLAN -->\';\n---\n<p>{ "/* WORKPLAN */" }</p>\n<script>\nconst s = "// WORKPLAN";\nconst c = \'<!-- PHASE-2-DESIGN 5.9 -->\';\n</script>',
+      ),
+    ).toStrictEqual([]);
+  });
+
+  it('allows decision labels only for numbers in docs/decisions.md', () => {
+    const allowed = decisionNumbersIn('1. **A decision.**\n14. **Another.**\n');
+    expect([...allowed]).toStrictEqual([1, 14]);
+    expect(
+      findViolations([{ path: 'src/a.ts', text: '// D1 and D14' }], allowed),
+    ).toStrictEqual([]);
+    expect(
+      findViolations([{ path: 'src/a.ts', text: '// D14 and D99' }], allowed),
+    ).toStrictEqual([{ path: 'src/a.ts', line: 1, match: 'D99' }]);
   });
 
   it('does not flag its own source file', () => {
