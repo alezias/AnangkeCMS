@@ -95,6 +95,25 @@ const rowOf = (root: HTMLElement, id: string) =>
 const searchOf = (root: HTMLElement) =>
   must(root.querySelector<HTMLInputElement>('input[type="search"]'));
 
+/** A collection's answer with these documents. */
+function answerOf(documents: DocumentListItem[]): ApiResult<DocumentListBody> {
+  return { ok: true, body: { documents } };
+}
+
+/** The text of each paragraph of the section, in order. */
+function paragraphsOf(root: HTMLElement): (string | null)[] {
+  return [...root.querySelectorAll('#content-tree-body p')].map(
+    (paragraph) => paragraph.textContent,
+  );
+}
+
+/** Escape pressed in the search box. */
+function escapeIn(root: HTMLElement): void {
+  searchOf(root).dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+}
+
 function typeIntoSearch(root: HTMLElement, text: string): void {
   const input = searchOf(root);
   input.value = text;
@@ -216,7 +235,7 @@ describe('ContentTree', () => {
     const { root } = mount({}, { blog: [item('blog/a', 'Alpha')] });
     toggleOf(root).click();
     await flush();
-    typeIntoSearch(root, 'zzz');
+    typeIntoSearch(root, ' zzz ');
     await flush();
     expect(must(root.querySelector('[role="status"]')).textContent).toBe(
       'No documents match "zzz".',
@@ -255,6 +274,356 @@ describe('ContentTree', () => {
     await flush();
     expect(readSchema).toHaveBeenCalledTimes(2);
     expect(rowOf(root, 'collection:blog')).not.toBeNull();
+  });
+
+  it('opens the folder of a search match, and lets a click or a key close and open it again', async () => {
+    const { root } = mount(
+      {},
+      {
+        blog: [item('blog/2025/abaco', 'Ábaco'), item('blog/b', 'Bravo')],
+      },
+    );
+    toggleOf(root).click();
+    await flush();
+    typeIntoSearch(root, 'abaco');
+    await flush();
+    const folder = must(rowOf(root, 'folder:blog/2025'));
+    expect(folder.getAttribute('aria-expanded')).toBe('true');
+    expect(rowOf(root, 'document:blog/2025/abaco')).not.toBeNull();
+
+    // A click closes the folder. The search does not open it again while the query stays the same.
+    folder.click();
+    await flush();
+    expect(rowOf(root, 'folder:blog/2025')?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+    expect(rowOf(root, 'document:blog/2025/abaco')).toBeNull();
+
+    // A click opens it again.
+    must(rowOf(root, 'folder:blog/2025')).click();
+    await flush();
+    expect(rowOf(root, 'folder:blog/2025')?.getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    expect(rowOf(root, 'document:blog/2025/abaco')).not.toBeNull();
+
+    // ArrowLeft on the open folder closes it; ArrowRight opens it again.
+    must(rowOf(root, 'folder:blog/2025')).focus();
+    await flush();
+    must(rowOf(root, 'folder:blog/2025')).dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
+    );
+    await flush();
+    expect(rowOf(root, 'folder:blog/2025')?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+    expect(rowOf(root, 'document:blog/2025/abaco')).toBeNull();
+    must(rowOf(root, 'folder:blog/2025')).dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    );
+    await flush();
+    expect(rowOf(root, 'folder:blog/2025')?.getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    expect(rowOf(root, 'document:blog/2025/abaco')).not.toBeNull();
+  });
+
+  it('reads the schema once, reads a collection once, and closing the section hides it', async () => {
+    const { root, readSchema, listCollection } = mount(
+      {},
+      { blog: [item('blog/a', 'Alpha')] },
+    );
+    const body = must(root.querySelector('#content-tree-body'));
+    toggleOf(root).click();
+    await flush();
+    expect(body.hasAttribute('hidden')).toBe(false);
+    must(rowOf(root, 'collection:blog')).click();
+    await flush();
+    must(rowOf(root, 'collection:blog')).click();
+    await flush();
+    must(rowOf(root, 'collection:blog')).click();
+    await flush();
+    expect(listCollection).toHaveBeenCalledTimes(1);
+    toggleOf(root).click();
+    await flush();
+    expect(toggleOf(root).getAttribute('aria-expanded')).toBe('false');
+    expect(body.hasAttribute('hidden')).toBe(true);
+    toggleOf(root).click();
+    await flush();
+    expect(readSchema).toHaveBeenCalledTimes(1);
+    expect(rowOf(root, 'document:blog/a')).not.toBeNull();
+  });
+
+  it('keeps every row the user closes during a search closed', async () => {
+    const { root } = mount(
+      {},
+      {
+        blog: [
+          item('blog/2025/alpha', 'Alpha'),
+          item('blog/2024/alpha-two', 'Alpha two'),
+        ],
+      },
+    );
+    toggleOf(root).click();
+    await flush();
+    typeIntoSearch(root, 'alpha');
+    await flush();
+    must(rowOf(root, 'folder:blog/2025')).click();
+    await flush();
+    must(rowOf(root, 'folder:blog/2024')).click();
+    await flush();
+    expect(rowOf(root, 'folder:blog/2025')?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+    expect(rowOf(root, 'folder:blog/2024')?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+    expect(rowOf(root, 'document:blog/2025/alpha')).toBeNull();
+    expect(rowOf(root, 'document:blog/2024/alpha-two')).toBeNull();
+  });
+
+  it('treats a query of spaces as no search', async () => {
+    const { root, listCollection } = mount(
+      {},
+      { blog: [item('blog/a', 'Alpha')] },
+    );
+    toggleOf(root).click();
+    await flush();
+    typeIntoSearch(root, '   ');
+    await flush();
+    expect(must(root.querySelector('[role="status"]')).textContent).toBe('');
+    expect(rowOf(root, 'collection:blog')?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+    expect(listCollection).not.toHaveBeenCalled();
+  });
+
+  it('says the schema is loading until it arrives', async () => {
+    const { root, readSchema } = mount();
+    let answer: (value: ApiResult<SchemaBody>) => void = () => undefined;
+    readSchema.mockImplementationOnce(
+      () =>
+        new Promise<ApiResult<SchemaBody>>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    toggleOf(root).click();
+    await flush();
+    expect(paragraphsOf(root)).toContain('Loading…');
+    answer({ ok: true, body: { collections: [{ name: 'blog' }] } });
+    await flush();
+    expect(paragraphsOf(root)).not.toContain('Loading…');
+    expect(rowOf(root, 'collection:blog')).not.toBeNull();
+  });
+
+  it('says a search is still reading the collections, then how many documents match', async () => {
+    let finishFaq: (answer: ApiResult<DocumentListBody>) => void = () =>
+      undefined;
+    const { root } = mount({
+      listCollection: (name: string) =>
+        name === 'faq'
+          ? new Promise<ApiResult<DocumentListBody>>((resolve) => {
+              finishFaq = resolve;
+            })
+          : Promise.resolve(answerOf([item('blog/a', 'Ábaco')])),
+    });
+    toggleOf(root).click();
+    await flush();
+    typeIntoSearch(root, 'abaco');
+    await flush();
+    expect(must(root.querySelector('[role="status"]')).textContent).toBe(
+      'Searching the collections…',
+    );
+    finishFaq(answerOf([]));
+    await flush();
+    expect(must(root.querySelector('[role="status"]')).textContent).toBe(
+      '1 document matches.',
+    );
+  });
+
+  it('names a collection that failed during a search, and not once the search is cleared', async () => {
+    const { root } = mount({}, { blog: 'fail', faq: [] });
+    toggleOf(root).click();
+    await flush();
+    typeIntoSearch(root, 'x');
+    await flush();
+    expect(must(root.querySelector('[role="alert"]')).textContent).toBe(
+      'Could not load the documents of blog. Try again',
+    );
+    escapeIn(root);
+    await flush();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('shows the loading row of a collection that is being read', async () => {
+    const { root } = mount({
+      listCollection: () =>
+        new Promise<ApiResult<DocumentListBody>>(() => undefined),
+    });
+    toggleOf(root).click();
+    await flush();
+    must(rowOf(root, 'collection:blog')).click();
+    await flush();
+    expect(must(rowOf(root, 'status:blog')).textContent).toBe('Loading…');
+  });
+
+  it('reads a collection again from Try again, and shows its documents once the read works', async () => {
+    const listCollection = vi.fn(
+      async (): Promise<ApiResult<DocumentListBody>> =>
+        answerOf([item('blog/a', 'Alpha')]),
+    );
+    listCollection.mockResolvedValueOnce(FAILURE);
+    const { root } = mount({ listCollection });
+    toggleOf(root).click();
+    await flush();
+    must(rowOf(root, 'collection:blog')).click();
+    await flush();
+    must(
+      root.querySelector<HTMLButtonElement>('[role="alert"] button'),
+    ).click();
+    await flush();
+    expect(listCollection).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect(rowOf(root, 'document:blog/a')).not.toBeNull();
+  });
+
+  it('shows each badge only for its own state, with the key beside the title', async () => {
+    const { root } = mount(
+      { dirty: ['blog/a'], errored: ['blog/d'] },
+      {
+        blog: [
+          item('blog/a', 'Alpha'),
+          item('blog/b', 'Bravo', { buildTime: true }),
+          item('blog/c', 'Charlie', { editable: false }),
+          item('blog/d', 'Delta'),
+          item('blog/e', 'Echo', { error: true }),
+        ],
+      },
+    );
+    toggleOf(root).click();
+    await flush();
+    must(rowOf(root, 'collection:blog')).click();
+    await flush();
+    const badgesOf = (key: string) =>
+      [
+        ...must(rowOf(root, `document:${key}`)).querySelectorAll(
+          '[data-badge]',
+        ),
+      ].map((badge) => badge.textContent);
+    expect(badgesOf('blog/a')).toStrictEqual(['Unsaved']);
+    expect(badgesOf('blog/b')).toStrictEqual(['Build-time']);
+    expect(badgesOf('blog/c')).toStrictEqual(['Read-only']);
+    expect(badgesOf('blog/d')).toStrictEqual(['Error']);
+    expect(badgesOf('blog/e')).toStrictEqual(['Error']);
+    // The collection's own row has no key; its documents are rows of their own, below it.
+    expect(
+      rowOf(root, 'collection:blog')?.querySelector(
+        ':scope > .tree-row .tree-key',
+      ),
+    ).toBeNull();
+    const alpha = must(rowOf(root, 'document:blog/a'));
+    expect(alpha.querySelector('.tree-key')?.textContent).toBe('blog/a');
+    expect(alpha.querySelector('[data-badge="unsaved"]')?.className).toBe(
+      'tree-badge is-unsaved',
+    );
+  });
+
+  it('opens a document from its row with Enter, and a collection row opens nothing', async () => {
+    const onOpen = vi.fn();
+    const { root } = mount({ onOpen }, { blog: [item('blog/a', 'Alpha')] });
+    toggleOf(root).click();
+    await flush();
+    const blogRow = must(rowOf(root, 'collection:blog'));
+    blogRow.focus();
+    blogRow.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    await flush();
+    expect(onOpen).not.toHaveBeenCalled();
+    const docRow = must(rowOf(root, 'document:blog/a'));
+    docRow.focus();
+    await flush();
+    docRow.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith('blog/a');
+  });
+
+  it('clears the search with Escape only when there is a query, and leaves other keys alone', async () => {
+    const { root } = mount({}, { blog: [item('blog/a', 'Alpha')] });
+    toggleOf(root).click();
+    await flush();
+    typeIntoSearch(root, 'abc');
+    await flush();
+    const enter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    searchOf(root).dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(false);
+    expect(searchOf(root).value).toBe('abc');
+    const escapeKey = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    searchOf(root).dispatchEvent(escapeKey);
+    expect(escapeKey.defaultPrevented).toBe(true);
+    await flush();
+    expect(searchOf(root).value).toBe('');
+    const idle = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    searchOf(root).dispatchEvent(idle);
+    expect(idle.defaultPrevented).toBe(false);
+  });
+
+  it('keeps a row the user closes during a search closed, and a new query opens its matches again', async () => {
+    const { root } = mount({}, { blog: [item('blog/2025/abaco', 'Ábaco')] });
+    toggleOf(root).click();
+    await flush();
+    typeIntoSearch(root, 'abaco');
+    await flush();
+    must(rowOf(root, 'folder:blog/2025')).click();
+    await flush();
+    expect(rowOf(root, 'folder:blog/2025')?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+    expect(rowOf(root, 'document:blog/2025/abaco')).toBeNull();
+    typeIntoSearch(root, 'abac');
+    await flush();
+    expect(rowOf(root, 'folder:blog/2025')?.getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    expect(rowOf(root, 'document:blog/2025/abaco')).not.toBeNull();
+  });
+
+  it('clearing the search gives back the rows the user had open before it', async () => {
+    const { root } = mount(
+      {},
+      { blog: [item('blog/2025/abaco', 'Ábaco'), item('blog/b', 'Bravo')] },
+    );
+    toggleOf(root).click();
+    await flush();
+    must(rowOf(root, 'collection:blog')).click();
+    await flush();
+    typeIntoSearch(root, 'abaco');
+    await flush();
+    expect(rowOf(root, 'document:blog/2025/abaco')).not.toBeNull();
+    escapeIn(root);
+    await flush();
+    expect(rowOf(root, 'collection:blog')?.getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    expect(rowOf(root, 'folder:blog/2025')?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+    expect(rowOf(root, 'document:blog/2025/abaco')).toBeNull();
+    expect(rowOf(root, 'document:blog/b')).not.toBeNull();
   });
 
   it('says a collection with no documents is empty', async () => {

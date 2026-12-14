@@ -15,7 +15,7 @@ import type { FieldPath } from './paths.ts';
 
 /** How a document is opened. `pinned` is for a document opened from the content tree, which is not tied to the page: a page
  *  move does not close it, and it is not marked as off the page. */
-export interface OpenOptions {
+interface OpenOptions {
   readonly pinned?: boolean;
 }
 

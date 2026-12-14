@@ -189,6 +189,112 @@ async function mounted(
   return { root, state, session };
 }
 
+/** Lets the effects run and their answers render: Preact runs an effect after a frame, so two frames pass first. */
+async function settle(): Promise<void> {
+  for (let frame = 0; frame < 2; frame += 1) {
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
+  }
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+/** The App with the content tree on: a `blog` collection of one document, `blog/a`. `ready` is the draft restoration's state. */
+function mountedWithTree(view: ShellView, ready?: boolean) {
+  const { shell } = shellWith(view);
+  const session = sessionStub();
+  const root = document.createElement('div');
+  render(
+    <App
+      shell={shell}
+      session={session}
+      services={servicesStub()}
+      strings={en}
+      siteName={signal('Acme')}
+      contentTree={{
+        readSchema: async () => ({
+          ok: true,
+          body: { collections: [{ name: 'blog' }] },
+        }),
+        listCollection: async () => listOf('blog/a'),
+      }}
+      {...(ready === undefined
+        ? {}
+        : {
+            restoration: {
+              ready: signal(ready),
+              pending: signal(false),
+              errors: signal([]),
+              missing: signal([]),
+              restore: vi.fn(async () => undefined),
+              discard: vi.fn(),
+            },
+          })}
+    />,
+    root,
+  );
+  return { root, session, shell };
+}
+
+/** Opens the content tree and the collection `blog` in it. */
+async function openBlogInTree(root: HTMLElement): Promise<void> {
+  must(root.querySelector<HTMLButtonElement>('.content-tree-toggle')).click();
+  await settle();
+  must(
+    root.querySelector<HTMLElement>('[data-tree-id="collection:blog"]'),
+  ).click();
+  await settle();
+}
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error('not found');
+  return value;
+}
+
+describe('App with the content tree', () => {
+  it('opens a document from its row pinned, and shows its draft errors on the row', async () => {
+    const { root, session, shell } = mountedWithTree({
+      ...EMPTY,
+      draftErrors: [{ key: 'blog/a', path: [], message: 'bad' }],
+    });
+    await openBlogInTree(root);
+    const row = must(
+      root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
+    );
+    expect(row.querySelector('[data-badge="error"]')?.textContent).toBe(
+      'Error',
+    );
+    row.click();
+    await settle();
+    expect(session.open).toHaveBeenCalledWith('blog/a', { pinned: true });
+    expect(shell.noteOpened).not.toHaveBeenCalled();
+  });
+
+  it('waits for the draft restoration before a tree row opens its document', async () => {
+    const waiting = mountedWithTree(EMPTY, false);
+    await openBlogInTree(waiting.root);
+    must(
+      waiting.root.querySelector<HTMLElement>(
+        '[data-tree-id="document:blog/a"]',
+      ),
+    ).click();
+    await settle();
+    expect(waiting.session.open).not.toHaveBeenCalled();
+
+    const restored = mountedWithTree(EMPTY, true);
+    await openBlogInTree(restored.root);
+    must(
+      restored.root.querySelector<HTMLElement>(
+        '[data-tree-id="document:blog/a"]',
+      ),
+    ).click();
+    await settle();
+    expect(restored.session.open).toHaveBeenCalledWith('blog/a', {
+      pinned: true,
+    });
+  });
+});
+
 describe('App', () => {
   it('hides the persistence warning and missing section when storage is kept and no drafts are missing', () => {
     const { shell } = shellWith(EMPTY);

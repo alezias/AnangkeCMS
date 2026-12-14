@@ -181,9 +181,7 @@ describe('contentTreeOf', () => {
   });
 
   it('keeps a collection whose list failed as a parent with no rows', () => {
-    const lists = new Map<string, ListState>([
-      ['blog', { kind: 'failed', text: 'offline' }],
-    ]);
+    const lists = new Map<string, ListState>([['blog', { kind: 'failed' }]]);
     const model = contentTreeOf(['blog'], lists, '', TEXTS);
     expect(model.roots[0]).toStrictEqual({
       id: collectionIdOf('blog'),
@@ -236,7 +234,7 @@ describe('contentTreeOf', () => {
   it('keeps a collection that is still loading while a query runs, and drops one whose list failed', () => {
     const lists = new Map<string, ListState>([
       ['blog', { kind: 'loading' }],
-      ['faq', { kind: 'failed', text: 'offline' }],
+      ['faq', { kind: 'failed' }],
     ]);
     const model = contentTreeOf(['blog', 'faq'], lists, 'x', TEXTS);
     expect(model.roots.map((root) => root.id)).toStrictEqual([

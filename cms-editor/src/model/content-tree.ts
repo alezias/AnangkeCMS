@@ -5,26 +5,35 @@
 import type { DocumentListItem, SchemaBody } from 'cms-contract';
 import { foldText } from './fold-text.ts';
 
-export type ContentKind = 'collection' | 'folder' | 'document' | 'status';
+type ContentKind = 'collection' | 'folder' | 'document' | 'status';
 
-/** One row of the content tree. It has the shape a tree view takes (id, label, children, expandable). */
-export interface ContentNode {
+/** The parts every row has. It has the shape a tree view takes (id, label, children, expandable). */
+interface RowBase {
   readonly id: string;
-  readonly kind: ContentKind;
   readonly label: string;
-  /** The document's key, on a document row. */
-  readonly key?: string;
-  /** The document's list item (its flags and title), on a document row. */
-  readonly item?: DocumentListItem;
   readonly children?: readonly ContentNode[];
   readonly expandable?: boolean;
 }
 
-/** A collection's documents as the view holds them: not asked yet or still coming, read, or failed with the reason. */
+/** A document's row: its key, and its list item (its flags and title). */
+interface DocumentNode extends RowBase {
+  readonly kind: 'document';
+  readonly key: string;
+  readonly item: DocumentListItem;
+}
+
+/** A collection, a folder, or the row that says why one has no rows. */
+interface OtherNode extends RowBase {
+  readonly kind: Exclude<ContentKind, 'document'>;
+}
+
+export type ContentNode = DocumentNode | OtherNode;
+
+/** A collection's documents as the view holds them: not asked yet or still coming, read, or failed. */
 export type ListState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'ready'; readonly documents: readonly DocumentListItem[] }
-  | { readonly kind: 'failed'; readonly text: string };
+  | { readonly kind: 'failed' };
 
 /** The texts of the rows that say why a collection has no document rows. */
 export interface ContentTexts {

@@ -43,6 +43,22 @@ type SchemaState =
 
 const NO_COLLECTIONS: readonly string[] = [];
 
+/** The rows a user opened (true) or closed (false) during one search query. */
+interface SearchChanges {
+  readonly query: string;
+  readonly changes: ReadonlyMap<string, boolean>;
+}
+
+const NO_CHANGES: ReadonlyMap<string, boolean> = new Map();
+
+/** The changes made for this query: none for another query, so a new query starts from the default. */
+function changesOf(
+  state: SearchChanges,
+  query: string,
+): ReadonlyMap<string, boolean> {
+  return state.query === query ? state.changes : NO_CHANGES;
+}
+
 function withList(
   lists: ReadonlyMap<string, ListState>,
   name: string,
@@ -79,6 +95,11 @@ export function ContentTree({
     () => new Set(),
   );
   const [query, setQuery] = useState('');
+  // The rows the user opened or closed while the search `query` ran (true: open), so each query starts from the default.
+  const [searchChanges, setSearchChanges] = useState<SearchChanges>({
+    query: '',
+    changes: NO_CHANGES,
+  });
   const searching = query.trim() !== '';
   const collections =
     schema.kind === 'ready' ? schema.collections : NO_COLLECTIONS;
@@ -91,6 +112,31 @@ export function ContentTree({
       }),
     [collections, lists, query, strings],
   );
+
+  // While a search runs, every row that holds a match is open, as the search draws it. A row the user opens or closes
+  // during the search is kept here, for this query only: a new query starts from the default again, and clearing the search
+  // gives back the rows the user had open before it.
+  const searchExpanded = useMemo(() => {
+    const changes = changesOf(searchChanges, query);
+    const shown = new Set<string>();
+    for (const id of model.parents) {
+      if (changes.get(id) ?? true) shown.add(id);
+    }
+    return shown;
+  }, [model.parents, query, searchChanges]);
+
+  function changeExpanded(next: ReadonlySet<string>): void {
+    if (!searching) {
+      setExpanded(next);
+      return;
+    }
+    const changes = new Map(changesOf(searchChanges, query));
+    for (const id of new Set([...searchExpanded, ...next])) {
+      if (searchExpanded.has(id) !== next.has(id))
+        changes.set(id, next.has(id));
+    }
+    setSearchChanges({ query, changes });
+  }
 
   useEffect(() => {
     if (!open || schema.kind !== 'idle') return;
@@ -118,7 +164,7 @@ export function ContentTree({
             name,
             answer.ok
               ? { kind: 'ready', documents: answer.body.documents }
-              : { kind: 'failed', text: answer.failure.text },
+              : { kind: 'failed' },
           ),
         );
       });
@@ -134,7 +180,7 @@ export function ContentTree({
           name,
           answer.ok
             ? { kind: 'ready', documents: answer.body.documents }
-            : { kind: 'failed', text: answer.failure.text },
+            : { kind: 'failed' },
         ),
       );
     });
@@ -159,7 +205,7 @@ export function ContentTree({
   else if (searching) live = strings.contentMatches(model.documents);
 
   function renderLabel(node: ContentNode): JSX.Element | string {
-    if (node.kind !== 'document' || node.key === undefined) return node.label;
+    if (node.kind !== 'document') return node.label;
     const { key, item } = node;
     // A row is a few elements, not more: a folder of a thousand documents is drawn in one step.
     return (
@@ -167,18 +213,17 @@ export function ContentTree({
         {node.label}
         <span class="tree-key">{key}</span>
         {dirtyKeys.has(key) && badge('unsaved', strings.badgeUnsaved)}
-        {(item?.error === true || erroredKeys.has(key)) &&
+        {(item.error === true || erroredKeys.has(key)) &&
           badge('error', strings.badgeError)}
-        {item?.editable === false && badge('read-only', strings.badgeReadOnly)}
-        {item?.buildTime === true &&
-          badge('build-time', strings.badgeBuildTime)}
+        {item.editable === false && badge('read-only', strings.badgeReadOnly)}
+        {item.buildTime === true && badge('build-time', strings.badgeBuildTime)}
       </>
     );
   }
 
   function selectRow(id: string): void {
     const node = model.nodes.get(id);
-    if (node?.kind === 'document' && node.key !== undefined) onOpen(node.key);
+    if (node !== undefined && node.kind === 'document') onOpen(node.key);
   }
 
   return (
@@ -234,10 +279,8 @@ export function ContentTree({
           aria-label={strings.contentHeading}
           items={model.roots}
           renderLabel={renderLabel}
-          expanded={searching ? model.parents : expanded}
-          onExpandedChange={(next) => {
-            if (!searching) setExpanded(next);
-          }}
+          expanded={searching ? searchExpanded : expanded}
+          onExpandedChange={changeExpanded}
           selectedId={selectedId}
           onSelect={selectRow}
         />

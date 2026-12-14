@@ -107,7 +107,7 @@ function timedOpening(
 }
 
 describe('the content tree with a fixture of 1,000 documents (Chromium)', () => {
-  it('draws the 1,000 documents of a collection within the budget, once its folders are open', async () => {
+  it('measures, after a warm-up draw, the time from a click that reopens the collection until its 1,000 document rows are in the DOM (median of five, under 50 ms)', async () => {
     const { context, page } = await openTree();
     try {
       await page.getByRole('button', { name: 'All content' }).click();
