@@ -58,7 +58,7 @@ The CMS writes its log as JSON lines in the same terminal. The first start also 
 The walk-through for your own site, from `npm ci` to the first page, is in [run the CMS on your own site](own-site.md). It covers the packages, the preview site config, `cms.config.ts`, git sign-in and the first start. What a site must satisfy is in the [configuration reference](configuration.md).
 
 - **Same site.** The editor and the preview must be on the same site: `cms.localhost` and `preview.localhost` as the demo uses, or two subdomains of one domain. The preview cookie and the image thumbnails are sent across the two origins, and a setup that puts them on different sites breaks both.
-- **Render isolation.** A site's code never runs in the CMS process: preview rendering runs in a separate process. In `fresh` mode each render gets a new child process; in `shared` mode one child is reused between renders; `auto` picks between them, and switches a site to `fresh` when a later render reads fewer documents. The mode is chosen per site, and the status bar shows the mode in use. See [decisions](decisions.md), item 17.
+- **Render isolation.** A site's code never runs in the CMS process: preview rendering runs in a separate process. In `fresh` mode each render gets a new child process; in `shared` mode one child is reused between renders; `auto` picks between them, and switches a site to `fresh` when a later render of a path reads fewer documents than its first render. The mode is chosen per site, and the status bar shows the mode in use. See [decisions](decisions.md), item 17.
 
 ## 6. Known issues
 

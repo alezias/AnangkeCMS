@@ -23,7 +23,7 @@ const fail = (fix: string): CheckResult => ({ level: 'fail', fix });
 const skip = (reason: string): CheckResult => ({ level: 'skip', reason });
 const warn = (fix: string): CheckResult => ({ level: 'warn', fix });
 
-/** The ports the run guide (RUN-CMS-SERVER.md, section 2) names for cms-server and the preview node. */
+/** The ports the run guide (docs/own-site.md) names for cms-server and the preview node. */
 export const DEFAULT_PORTS = { cms: 4400, preview: 4401 } as const;
 const DEFAULT_HOSTS = ['cms.localhost', 'preview.localhost'] as const;
 const REMOTE_TIMEOUT_MS = 15_000;

@@ -22,10 +22,10 @@ From the root of this repository:
 
 ```sh
 npm ci
-npm run site:deps -- <path to the site folder>
+npm run site:deps -- "../my-site"
 ```
 
-`<path to the site folder>` is the folder that holds your site's `package.json`. The path is relative to this repository's root or absolute, so a site next to this repository is `../my-site`. Keep that checkout on the same commit as the branch the CMS clones.
+`"../my-site"` and `my-site` are examples. Replace `my-site` with your site's name (steps 3 and 4 use it), and `"../my-site"` with the quoted path of the folder that holds your site's `package.json`. The path is relative to this repository's root or absolute. Keep that checkout on the same commit as the branch the CMS clones.
 
 `npm ci` installs the workspace from the lockfile. `npm run site:deps` reads your site's `package.json` and installs, in one `npm install --no-save` at the root, every package the site names and the workspace lacks. You do not install your site on its own: the build resolves the site's imports from this workspace.
 
@@ -49,7 +49,7 @@ Check: the last line says `Installed` or `Nothing to install.`, and the command 
 
 ## 3. Create the preview site config
 
-The preview renderer needs one config per site. Create `preview-render-server/sites/<name>.config.ts`, where `<name>` is the `site` you choose in step 4:
+The preview renderer needs one config per site. Create `preview-render-server/sites/my-site.config.ts`, where `my-site` is the `site` you choose in step 4:
 
 ```ts
 import type { SiteConfig } from '../src/types.ts';
@@ -71,7 +71,7 @@ export default {
 Check: this prints the object you wrote.
 
 ```sh
-node -e "import('./preview-render-server/sites/<name>.config.ts').then((m) => console.log(m.default))"
+node -e "import('./preview-render-server/sites/my-site.config.ts').then((m) => console.log(m.default))"
 ```
 
 ## 4. Write `cms.config.ts`
@@ -80,9 +80,9 @@ Create `cms.config.ts` at the root of this repository. The file is gitignored; i
 
 ```ts
 export default {
-  site: '<name>',
+  site: 'my-site',
   remote: 'git@github.com:OWNER/REPO.git',
-  previewSiteConfig: 'preview-render-server/sites/<name>.config.ts',
+  previewSiteConfig: 'preview-render-server/sites/my-site.config.ts',
   origins: {
     cms: 'http://cms.localhost:4400',
     preview: 'http://preview.localhost:4401',
@@ -123,9 +123,9 @@ ssh -T git@github.com
 git ls-remote git@github.com:OWNER/REPO.git
 ```
 
-`ssh -T` prints a line that starts with `Hi <your account>! You've successfully authenticated`, then says that GitHub does not provide shell access. That is the expected answer: GitHub offers no shell over that connection. `git ls-remote` prints the refs of your site's repository.
+`ssh -T` prints a line that starts with `Hi <your account>! You've successfully authenticated`, then says that GitHub does not provide shell access. That is the expected answer: GitHub offers no shell over that connection. `git ls-remote` takes the exact `remote` written in `cms.config.ts`, and prints the refs of your site's repository.
 
-- **An `https://` remote:** run `git ls-remote` alone. It must print the refs without asking for a password.
+- **An `https://` remote:** skip `ssh -T` and run `git ls-remote` with that URL, for example `git ls-remote https://github.com/OWNER/REPO.git`. It must print the refs without asking for a password.
 - **A failed sign-in:** load the SSH key in the agent with no passphrase prompt, or fix the credential helper, then run the checks again. The CMS reports a failed sign-in as `Git could not sign in to <remote>. Check the machine's git credential helper or SSH key.`
 - **The account must be able to push** to `branch`.
 
@@ -144,16 +144,18 @@ npm start
 ok   node
 ok   git
 ok   cms.localhost
+ok   preview.localhost
 ok   port 4400 (cms)
 ok   port 4401 (preview)
 ok   config in workspace
 ok   remote
 skip site packages: no clone yet: it is made on the first start
+8 ok, 0 warn, 0 fail, 1 skip
 ```
 
-A `WARN` does not stop the start. `site packages` is skipped before the first start because there is no clone yet; run `doctor` again after the first start to check your site's packages.
+A `WARN` does not stop the start. `site packages` is skipped before the first start because there is no clone yet.
 
-`npm start` builds the editor, then starts the CMS. Its JSON lines include `"message":"cms started"` with the two origins. The first build starts once the CMS listens.
+`npm start` builds the editor, then starts the CMS. Its JSON lines include `"message":"cms started"` with the two origins. The CMS clones your site before it listens; the first build starts once it listens.
 
 Open exactly this address in Chrome, Edge or Brave:
 
@@ -163,13 +165,13 @@ http://cms.localhost:4400/
 
 Do not open `localhost` or `127.0.0.1`: the editor frames only `origins.cms` and refuses saves from another origin, so it shows a message instead of the preview. To show another page, follow the site's links in the preview.
 
-Check: the editor opens, the status bar shows `Building the site` while the build runs and then `No build running`, and the preview shows your site's page.
+Check: the editor opens, the status bar shows `Building the site` while the build runs and then `No build running`, and the preview shows your site's page. Then stop the CMS with Ctrl+C, run `npm run doctor` again to check the clone's packages, and start the CMS again. The port checks pass only while the CMS is stopped.
 
 ## What you should see
 
 - The status bar shows `Building the site` while a build runs, then `No build running`. It also shows the saved changes, the sync, and `Preview mode: shared`, `Preview mode: fresh` or `Preview mode: auto, checking`.
 - The side panel lists "Documents on this page": the documents that the previewed page reads.
-- The first build clones your site and builds it once; it can take a few minutes. Later builds are faster.
+- The start clones your site before the server listens. The first build compiles a temporary worktree of that clone once; it can take a few minutes. Later builds are faster.
 - A save is a commit on the clone's `cms/work` branch. Nothing reaches your site until you press Publish.
 - If the first load answers 401, reload the page. This is a known issue.
 
@@ -177,7 +179,7 @@ Check: the editor opens, the status bar shows `Building the site` while the buil
 
 - The status bar shows `Build failed: <first line>`. The console's `Build finished` line has `"ok":false` and the same `error`.
 - The full output is in `.cms/<site>/logs/<bundleId>.log`, one file per build. The `Build finished` line names the bundle; or open the newest file in that folder.
-- **A missing package:** the log names the import. If the site's `package.json` does not list it, add it there. Then run `npm run site:deps -- <site folder>` again and start the CMS again.
+- **A missing package:** the log names the import. If the site's `package.json` does not list it, add it there. Stop the CMS with Ctrl+C, run `npm run site:deps -- "../my-site"` again, then start the CMS again.
 - **`documents.json not written: <cause>`:** a `buildTimeFields` entry names a file your site does not have. Remove the entry or fix its path.
 - **`ui hint "<key>" matches no field`:** a warning, not a failure.
 
@@ -209,7 +211,7 @@ AstroWind is an Astro template with a `post` collection loaded by a glob from `s
 
    ```sh
    npm ci
-   npm run site:deps -- ../astrowind
+   npm run site:deps -- "../astrowind"
    ```
 
 3. Create `preview-render-server/sites/astrowind.config.ts` with the file from step 3.

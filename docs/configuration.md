@@ -10,6 +10,8 @@ The file's default export is the config. Unknown keys are an error, so a typo fa
 
 The file must sit inside the workspace (the repo root does). The clone of the site is made under the config's folder, and `astro` must resolve from there: a config outside the workspace stops the start with `dependencies-missing`. The root `npm start` builds the editor first; `npm start -w cms-server` and `dev:remote` do not, and refuse to start without `cms-editor/dist/`.
 
+Another config file: from `cms-server`, run `node src/main.ts path/to/cms.config.ts`. The path is relative to `cms-server`. Do not add `-- ../cms.config.ts` to `npm start`: the config would be given twice, and the start refuses the second argument.
+
 | Field | Required | Default | Meaning |
 | --- | --- | --- | --- |
 | `site` | yes | | Lower-case letters, digits and hyphens. It names the folder `.cms/<site>/`. |
@@ -28,7 +30,7 @@ The file must sit inside the workspace (the repo root does). The clone of the si
 
 The server runs git without prompts (`GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, an empty `GIT_ASKPASS`). Sign-in must already work on the machine:
 
-- **HTTPS:** the credential helper (for example Git Credential Manager) must already hold a token for the remote. Check first with `git ls-remote <remote>`. If it asks for a password, fix the helper before you start.
+- **HTTPS:** the credential helper (for example Git Credential Manager) must already hold a token for the remote. Check first with `git ls-remote` on that remote. If it asks for a password, fix the helper before you start.
 - **SSH:** the key must be loaded in the SSH agent with no passphrase prompt. The server uses `ssh -o BatchMode=yes`, unless `GIT_SSH_COMMAND` is set in the environment. Check with `ssh -T git@github.com` (or your host).
 
 The account must be able to push to the branch. For a GitHub remote, a failed sign-in is reported as: `Git could not sign in to <remote>. Check the machine's git credential helper or SSH key.`
@@ -46,6 +48,7 @@ Before a publish pushes, it may build the candidate commit.
 - **Log:** one JSON line per event. `info` goes to stdout, `warn` and `error` to stderr. There is no log file: redirect the output if you want one (for example `npm start > cms.log 2>&1`).
 - **Build logs:** `.cms/<site>/logs/<bundleId>.log`, one per build.
 - **Why a build failed:** `/api/status` (`build.error`) and the `Build finished` line of the log name the first error. The full output is in the build log above.
+- **Secrets:** `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` (64 hex digits each) come from the environment when set. Otherwise they are created once in `.cms/<site>/secrets.json`, so a restart keeps the sessions.
 - **`.cms/<site>/`:** in the folder of `cms.config.ts` (the repo root), gitignored.
   - `repo/`: the clone. Saves are commits on the `cms/work` branch here, not yet published.
   - `worktrees/`: the build worktrees.
