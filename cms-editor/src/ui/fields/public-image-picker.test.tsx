@@ -1,0 +1,590 @@
+// @vitest-environment happy-dom
+
+import type { PublicMediaFile } from 'cms-contract';
+import { render } from 'preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ApiResult } from '../../api/api.ts';
+import { en } from '../../strings/en.ts';
+import {
+  PublicImagePicker,
+  type PublicImagePickerProps,
+} from './public-image-picker.tsx';
+
+const PREVIEW = 'http://preview.localhost:4401';
+
+type Answer = ApiResult<{
+  files: readonly PublicMediaFile[];
+  truncated: boolean;
+}>;
+
+/** `count` files, /images/img-001.png and on. */
+function filesOf(count: number): PublicMediaFile[] {
+  return Array.from({ length: count }, (_, n) => ({
+    path: `/images/img-${String(n + 1).padStart(3, '0')}.png`,
+    size: n + 1,
+  }));
+}
+
+const okWith = (files: PublicMediaFile[], truncated = false): Answer => ({
+  ok: true,
+  body: { files, truncated },
+});
+
+const roots: HTMLElement[] = [];
+
+/** Renders the picker with the answers of the listing, in order. */
+function mount(
+  answers: Answer[],
+  overrides: Partial<PublicImagePickerProps> = {},
+): { root: HTMLElement; list: ReturnType<typeof vi.fn> } {
+  const list = vi.fn(() => Promise.resolve(answers.shift() as Answer));
+  const root = document.createElement('div');
+  document.body.append(root);
+  roots.push(root);
+  render(
+    <PublicImagePicker
+      current=""
+      previewOrigin={PREVIEW}
+      services={{
+        uploadImage: () => Promise.reject(new Error('not used')),
+        listCollection: () => Promise.reject(new Error('not used')),
+        listPublicImages: list,
+      }}
+      strings={en}
+      onChoose={() => undefined}
+      onClose={() => undefined}
+      {...overrides}
+    />,
+    root,
+  );
+  return { root, list };
+}
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+function button(root: ParentNode, name: string): HTMLButtonElement {
+  const found = [...root.querySelectorAll('button')].find(
+    (item) => item.textContent === name,
+  );
+  if (found === undefined) throw new Error(`no button ${name}`);
+  return found;
+}
+
+const names = (root: ParentNode) =>
+  [...root.querySelectorAll('.picker-name')].map((item) => item.textContent);
+
+/** The names of the images that carry the Selected mark. */
+const markedNames = (root: ParentNode) =>
+  [...root.querySelectorAll('.picker-mark')].map(
+    (mark) => mark.closest('label')?.querySelector('.picker-name')?.textContent,
+  );
+
+function pick(root: ParentNode, name: string): void {
+  const radio = [
+    ...root.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
+  ].find((item) => item.closest('label')?.textContent?.includes(name));
+  if (radio === undefined) throw new Error(`no image ${name}`);
+  radio.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function search(root: ParentNode, text: string): void {
+  const input = root.querySelector<HTMLInputElement>('input[type="search"]');
+  if (input === null) throw new Error('no search');
+  input.value = text;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+let showModal: ReturnType<typeof vi.fn<() => void>>;
+beforeEach(() => {
+  showModal = vi.fn<() => void>(function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  });
+  HTMLDialogElement.prototype.showModal = showModal;
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+});
+
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    render(null, root);
+    root.remove();
+  }
+});
+
+describe('PublicImagePicker: the dialog', () => {
+  it('opens as a native modal dialog, named by its title, with the search box first', async () => {
+    const { root } = mount([okWith(filesOf(2))]);
+    await settled();
+    const dialog = root.querySelector('dialog');
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(dialog?.getAttribute('aria-labelledby')).toBe('picker-title');
+    expect(dialog?.getAttribute('role')).toBeNull();
+    expect(dialog?.getAttribute('aria-modal')).toBeNull();
+    expect(root.querySelector('#picker-title')?.textContent).toBe(
+      'Choose an image',
+    );
+    const field = dialog?.querySelector('input');
+    expect(field?.getAttribute('type')).toBe('search');
+    expect(field?.getAttribute('aria-label')).toBe('Search images');
+    expect(field?.hasAttribute('autofocus')).toBe(true);
+  });
+
+  it('tells its owner when it closes, by any way', async () => {
+    const onClose = vi.fn();
+    const { root } = mount([okWith(filesOf(1))], { onClose });
+    await settled();
+    root.querySelector('dialog')?.dispatchEvent(new Event('close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels with a method=dialog form button', async () => {
+    const { root } = mount([okWith(filesOf(1))]);
+    await settled();
+    const cancel = button(root, 'Cancel');
+    expect(cancel.getAttribute('type')).toBe('submit');
+    expect(cancel.closest('form')?.getAttribute('method')).toBe('dialog');
+  });
+});
+
+describe('PublicImagePicker: the listing', () => {
+  it('says it is loading, then shows the grid', async () => {
+    const { root } = mount([okWith(filesOf(2))]);
+    expect(root.querySelector('[role="status"]')?.textContent).toBe(
+      'Loading images…',
+    );
+    await settled();
+    expect(root.textContent).not.toContain('Loading images…');
+    expect(names(root)).toStrictEqual(['img-001.png', 'img-002.png']);
+    expect(
+      root.querySelector('[role="radiogroup"]')?.getAttribute('aria-label'),
+    ).toBe('Images in the public folder');
+    expect(root.querySelector('.picker-count')?.textContent).toBe(
+      'Showing 1 to 2 of 2',
+    );
+  });
+
+  it('draws each image as a lazy thumbnail from the preview, with its name as the caption', async () => {
+    const { root } = mount([okWith([{ path: '/images/b%20c.png', size: 1 }])]);
+    await settled();
+    const image = root.querySelector('img');
+    expect(image?.getAttribute('src')).toBe(`${PREVIEW}/images/b%20c.png`);
+    expect(image?.getAttribute('alt')).toBe('');
+    expect(image?.getAttribute('loading')).toBe('lazy');
+    expect(image?.getAttribute('decoding')).toBe('async');
+    expect(names(root)).toStrictEqual(['b c.png']);
+    expect(
+      root.querySelector('input[type="radio"]')?.getAttribute('value'),
+    ).toBe('/images/b%20c.png');
+  });
+
+  it('draws no thumbnail while the preview is not known', async () => {
+    const { root } = mount([okWith(filesOf(1))], { previewOrigin: undefined });
+    await settled();
+    expect(root.querySelector('img')).toBeNull();
+    expect(names(root)).toStrictEqual(['img-001.png']);
+  });
+
+  it('shows a failure, and reads the listing again on Try again', async () => {
+    const { root, list } = mount([
+      { ok: false, failure: { kind: 'network', status: 0, text: 'offline' } },
+      okWith(filesOf(1)),
+    ]);
+    await settled();
+    expect(root.querySelector('[role="alert"]')?.textContent).toBe(
+      'The images could not be loaded: offline',
+    );
+    expect(root.querySelector('.picker-grid')).toBeNull();
+    button(root, 'Try again').click();
+    await settled();
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect(names(root)).toStrictEqual(['img-001.png']);
+  });
+
+  it('says so when the public folder has no images', async () => {
+    const { root } = mount([okWith([])]);
+    await settled();
+    expect(root.querySelector('dialog p')?.textContent).toBe(
+      'There are no images in the public folder.',
+    );
+    expect(root.querySelector('.picker-grid')).toBeNull();
+    expect(root.querySelector('.picker-pages')).toBeNull();
+  });
+
+  it('says the list is cut when the server truncated it, and only then', async () => {
+    const { root } = mount([okWith(filesOf(3), true)]);
+    await settled();
+    expect(root.querySelector('.note')?.textContent).toBe(
+      'The list stops at 3 images, so some images are not shown.',
+    );
+    const whole = mount([okWith(filesOf(3))]);
+    await settled();
+    expect(whole.root.querySelector('.note')).toBeNull();
+  });
+});
+
+describe('PublicImagePicker: search and pages', () => {
+  it('filters as the user types, and says when nothing matches', async () => {
+    const { root } = mount([
+      okWith([
+        { path: '/images/cat.png', size: 1 },
+        { path: '/images/dog.png', size: 1 },
+      ]),
+    ]);
+    await settled();
+    search(root, 'CAT');
+    await settled();
+    expect(names(root)).toStrictEqual(['cat.png']);
+    expect(root.querySelector('.picker-count')?.textContent).toBe(
+      'Showing 1 to 1 of 1',
+    );
+    search(root, ' fish ');
+    await settled();
+    expect(root.querySelector('[role="status"]')?.textContent).toBe(
+      'No images match "fish".',
+    );
+    expect(root.querySelector('.picker-grid')).toBeNull();
+  });
+
+  it('pages 24 at a time, with Previous off on the first page and Next off on the last', async () => {
+    const { root } = mount([okWith(filesOf(30))]);
+    await settled();
+    expect(names(root)).toHaveLength(24);
+    expect(root.querySelector('.picker-count')?.textContent).toBe(
+      'Showing 1 to 24 of 30',
+    );
+    expect(root.querySelector('.picker-pages span')?.textContent).toBe(
+      'Page 1 of 2',
+    );
+    expect(button(root, 'Previous page').disabled).toBe(true);
+    expect(button(root, 'Next page').disabled).toBe(false);
+    button(root, 'Next page').click();
+    await settled();
+    expect(names(root)).toStrictEqual(
+      filesOf(30)
+        .slice(24)
+        .map((file) => file.path.slice(8)),
+    );
+    expect(root.querySelector('.picker-count')?.textContent).toBe(
+      'Showing 25 to 30 of 30',
+    );
+    expect(root.querySelector('.picker-pages span')?.textContent).toBe(
+      'Page 2 of 2',
+    );
+    expect(button(root, 'Next page').disabled).toBe(true);
+    button(root, 'Previous page').click();
+    await settled();
+    expect(root.querySelector('.picker-pages span')?.textContent).toBe(
+      'Page 1 of 2',
+    );
+  });
+
+  it('goes back to the first page when the search changes', async () => {
+    const { root } = mount([okWith(filesOf(30))]);
+    await settled();
+    button(root, 'Next page').click();
+    await settled();
+    search(root, 'img');
+    await settled();
+    expect(root.querySelector('.picker-pages span')?.textContent).toBe(
+      'Page 1 of 2',
+    );
+  });
+});
+
+describe('PublicImagePicker: a choice that leaves the screen', () => {
+  it('shows the pending file name beside the confirm button, and nothing when none is chosen', async () => {
+    const { root } = mount([okWith(filesOf(2))]);
+    await settled();
+    expect(root.querySelector('.picker-pending')).toBeNull();
+    pick(root, 'img-002.png');
+    await settled();
+    expect(root.querySelector('.picker-pending')?.textContent).toBe(
+      'Selected: img-002.png',
+    );
+    expect(root.querySelector('.picker-pending')?.getAttribute('role')).toBe(
+      'status',
+    );
+  });
+
+  it('drops the choice when a search leaves it off the page, and disables the confirm button', async () => {
+    const onChoose = vi.fn();
+    const { root } = mount([okWith(filesOf(5))], { onChoose });
+    await settled();
+    pick(root, 'img-005.png');
+    await settled();
+    await search(root, 'img-001');
+    expect(names(root)).toStrictEqual(['img-001.png']);
+    expect(root.querySelector('.picker-pending')).toBeNull();
+    expect(button(root, 'Use this image').disabled).toBe(true);
+    // The choice does not come back when the search is cleared.
+    await search(root, '');
+    expect(root.querySelector('.picker-mark')).toBeNull();
+    expect(button(root, 'Use this image').disabled).toBe(true);
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it('keeps the choice when a search still shows it', async () => {
+    const { root } = mount([okWith(filesOf(5))]);
+    await settled();
+    pick(root, 'img-002.png');
+    await settled();
+    await search(root, 'img-00');
+    expect(markedNames(root)).toStrictEqual(['img-002.png']);
+    expect(button(root, 'Use this image').disabled).toBe(false);
+    expect(root.querySelector('.picker-pending')?.textContent).toBe(
+      'Selected: img-002.png',
+    );
+  });
+
+  it('drops the choice when a search finds nothing, and when the search is typed back', async () => {
+    const { root } = mount([okWith(filesOf(3))]);
+    await settled();
+    pick(root, 'img-002.png');
+    await settled();
+    await search(root, 'zzz');
+    expect(root.querySelector('.picker-grid')).toBeNull();
+    expect(button(root, 'Use this image').disabled).toBe(true);
+    expect(root.querySelector('.picker-pending')).toBeNull();
+    await search(root, 'img');
+    expect(root.querySelector('.picker-mark')).toBeNull();
+    expect(button(root, 'Use this image').disabled).toBe(true);
+  });
+
+  it('drops the choice when the page changes, in both directions', async () => {
+    const { root } = mount([okWith(filesOf(30))]);
+    await settled();
+    pick(root, 'img-001.png');
+    await settled();
+    button(root, 'Next page').click();
+    await settled();
+    expect(root.querySelector('.picker-pending')).toBeNull();
+    expect(button(root, 'Use this image').disabled).toBe(true);
+    pick(root, 'img-025.png');
+    await settled();
+    button(root, 'Previous page').click();
+    await settled();
+    expect(root.querySelector('.picker-pending')).toBeNull();
+    expect(button(root, 'Use this image').disabled).toBe(true);
+    expect(root.querySelector('.picker-mark')).toBeNull();
+  });
+});
+
+describe('PublicImagePicker: a search typed while the listing loads', () => {
+  it('does not select the current image when the search excludes it, nor change the page', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    let resolve: (answer: Answer) => void = () => undefined;
+    const list = vi.fn(
+      () =>
+        new Promise<Answer>((done) => {
+          resolve = done;
+        }),
+    );
+    render(
+      <PublicImagePicker
+        current="/images/img-040.png"
+        previewOrigin={PREVIEW}
+        services={{
+          uploadImage: () => Promise.reject(new Error('not used')),
+          listCollection: () => Promise.reject(new Error('not used')),
+          listPublicImages: list,
+        }}
+        strings={en}
+        onChoose={() => undefined}
+        onClose={() => undefined}
+      />,
+      root,
+    );
+    await settled();
+    await search(root, 'img-00');
+    resolve(okWith(filesOf(60)));
+    await settled();
+    expect(root.querySelector('.picker-pages span')?.textContent).toBe(
+      'Page 1 of 1',
+    );
+    expect(markedNames(root)).toStrictEqual([]);
+    expect(root.querySelector('.picker-pending')).toBeNull();
+    expect(button(root, 'Use this image').disabled).toBe(true);
+  });
+
+  it('leaves a search with no result without a choice', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    let resolve: (answer: Answer) => void = () => undefined;
+    render(
+      <PublicImagePicker
+        current="/images/img-002.png"
+        previewOrigin={PREVIEW}
+        services={{
+          uploadImage: () => Promise.reject(new Error('not used')),
+          listCollection: () => Promise.reject(new Error('not used')),
+          listPublicImages: () =>
+            new Promise<Answer>((done) => {
+              resolve = done;
+            }),
+        }}
+        strings={en}
+        onChoose={() => undefined}
+        onClose={() => undefined}
+      />,
+      root,
+    );
+    await settled();
+    await search(root, 'zzz');
+    resolve(okWith(filesOf(3)));
+    await settled();
+    expect(root.querySelector('.picker-grid')).toBeNull();
+    expect(button(root, 'Use this image').disabled).toBe(true);
+    expect(root.querySelector('.picker-pending')).toBeNull();
+  });
+
+  it('selects the current image when the search shows it on the first page, and keeps the page', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    let resolve: (answer: Answer) => void = () => undefined;
+    render(
+      <PublicImagePicker
+        current="/images/img-002.png"
+        previewOrigin={PREVIEW}
+        services={{
+          uploadImage: () => Promise.reject(new Error('not used')),
+          listCollection: () => Promise.reject(new Error('not used')),
+          listPublicImages: () =>
+            new Promise<Answer>((done) => {
+              resolve = done;
+            }),
+        }}
+        strings={en}
+        onChoose={() => undefined}
+        onClose={() => undefined}
+      />,
+      root,
+    );
+    await settled();
+    await search(root, 'img-00');
+    resolve(okWith(filesOf(60)));
+    await settled();
+    expect(markedNames(root)).toStrictEqual(['img-002.png']);
+    expect(button(root, 'Use this image').disabled).toBe(false);
+    expect(root.querySelector('.picker-pages span')?.textContent).toBe(
+      'Page 1 of 1',
+    );
+  });
+
+  it('does not select a current image that the search shows only on a later page', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    let resolve: (answer: Answer) => void = () => undefined;
+    render(
+      <PublicImagePicker
+        current="/images/img-030.png"
+        previewOrigin={PREVIEW}
+        services={{
+          uploadImage: () => Promise.reject(new Error('not used')),
+          listCollection: () => Promise.reject(new Error('not used')),
+          listPublicImages: () =>
+            new Promise<Answer>((done) => {
+              resolve = done;
+            }),
+        }}
+        strings={en}
+        onChoose={() => undefined}
+        onClose={() => undefined}
+      />,
+      root,
+    );
+    await settled();
+    await search(root, 'img');
+    resolve(okWith(filesOf(60)));
+    await settled();
+    expect(root.querySelector('.picker-pages span')?.textContent).toBe(
+      'Page 1 of 3',
+    );
+    expect(markedNames(root)).toStrictEqual([]);
+    expect(button(root, 'Use this image').disabled).toBe(true);
+  });
+});
+
+describe('PublicImagePicker: the choice', () => {
+  it('starts with nothing chosen, and Use this image off', async () => {
+    const { root } = mount([okWith(filesOf(2))]);
+    await settled();
+    expect(button(root, 'Use this image').disabled).toBe(true);
+    expect(root.querySelector('.picker-mark')).toBeNull();
+    expect(
+      [...root.querySelectorAll<HTMLInputElement>('input[type="radio"]')].some(
+        (radio) => radio.checked,
+      ),
+    ).toBe(false);
+  });
+
+  it('marks the chosen image with the word Selected and a check, and moves it', async () => {
+    const { root } = mount([okWith(filesOf(2))]);
+    await settled();
+    pick(root, 'img-002.png');
+    await settled();
+    expect(
+      [...root.querySelectorAll('.picker-mark')].map(
+        (mark) => mark.textContent,
+      ),
+    ).toStrictEqual(['✓ Selected']);
+    expect(markedNames(root)).toStrictEqual(['img-002.png']);
+    expect(button(root, 'Use this image').disabled).toBe(false);
+    pick(root, 'img-001.png');
+    await settled();
+    expect(markedNames(root)).toStrictEqual(['img-001.png']);
+  });
+
+  it('gives the chosen path to its owner and closes the dialog', async () => {
+    const onChoose = vi.fn();
+    const onClose = vi.fn();
+    const { root } = mount([okWith(filesOf(2))], { onChoose, onClose });
+    await settled();
+    pick(root, 'img-002.png');
+    await settled();
+    button(root, 'Use this image').click();
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith('/images/img-002.png');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('dialog')?.hasAttribute('open')).toBe(false);
+  });
+
+  it('starts with the current image selected, on its page', async () => {
+    const { root } = mount([okWith(filesOf(60))], {
+      current: '/images/img-030.png',
+    });
+    await settled();
+    expect(root.querySelector('.picker-pages span')?.textContent).toBe(
+      'Page 2 of 3',
+    );
+    expect(markedNames(root)).toStrictEqual(['img-030.png']);
+    expect(button(root, 'Use this image').disabled).toBe(false);
+  });
+
+  it('starts with nothing selected when the current value is not listed', async () => {
+    const { root } = mount([okWith(filesOf(2))], {
+      current: '/images/gone.png',
+    });
+    await settled();
+    expect(root.querySelector('.picker-mark')).toBeNull();
+    expect(root.querySelector('.picker-pages span')?.textContent).toBe(
+      'Page 1 of 1',
+    );
+  });
+
+  it('does nothing when the choose button is pressed with no selection', async () => {
+    const onChoose = vi.fn();
+    const { root } = mount([okWith(filesOf(1))], { onChoose });
+    await settled();
+    const choose = button(root, 'Use this image');
+    choose.disabled = false;
+    choose.click();
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+});

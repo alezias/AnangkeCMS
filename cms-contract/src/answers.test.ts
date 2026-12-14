@@ -7,6 +7,7 @@ import {
   mediaAnswerSchema,
   overlayAnswerSchema,
   previewUrlAnswerSchema,
+  publicMediaAnswerSchema,
   publishAnswerSchema,
   saveAnswerSchema,
   schemaAnswerSchema,
@@ -679,5 +680,36 @@ describe('the render isolation fields (3.0d)', () => {
       delete body[missing];
       expect(diagnosticsAnswerSchema.safeParse(body).success).toBe(false);
     }
+  });
+});
+
+describe('publicMediaAnswerSchema', () => {
+  const body = {
+    files: [{ path: '/images/a%20b.png', size: 12 }],
+    truncated: false,
+  };
+
+  it('reads the listing of a site', () => {
+    expect(publicMediaAnswerSchema.parse(body)).toStrictEqual(body);
+    expect(
+      publicMediaAnswerSchema.parse({ files: [], truncated: true }),
+    ).toStrictEqual({ files: [], truncated: true });
+  });
+
+  it.each([
+    ['no truncated flag', { files: [] }],
+    ['a file with no size', { files: [{ path: '/a.png' }], truncated: false }],
+    [
+      'a negative size',
+      { files: [{ path: '/a.png', size: -1 }], truncated: false },
+    ],
+    [
+      'a fractional size',
+      { files: [{ path: '/a.png', size: 1.5 }], truncated: false },
+    ],
+    ['a file with no path', { files: [{ size: 1 }], truncated: false }],
+    ['a truncated that is a string', { files: [], truncated: 'no' }],
+  ])('refuses %s', (_name, value) => {
+    expect(publicMediaAnswerSchema.safeParse(value).success).toBe(false);
   });
 });

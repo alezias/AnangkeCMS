@@ -14,6 +14,45 @@ describe('en', () => {
     );
   });
 
+  it('has the texts of the public image widget, exactly', () => {
+    expect(en.chooseImage).toBe('Choose image');
+    expect(en.useWebAddress).toBe('Use a web address');
+    expect(en.clearPublicImage).toBe('Clear');
+    expect(en.copyPath).toBe('Copy path');
+    expect(en.pathCopied).toBe('Path copied');
+    expect(en.pathCopyFailed).toBe(
+      'The path could not be copied. Select it and copy it yourself.',
+    );
+    expect(en.externalImage).toBe('External image');
+    expect(en.openExternal).toBe('Open');
+    expect(en.openExternalNamed('cdn.example.com')).toBe(
+      'Open the image on cdn.example.com in a new tab',
+    );
+    expect(en.webAddressLabel).toBe('Web address');
+    expect(en.useAddress).toBe('Use this address');
+    expect(en.cancel).toBe('Cancel');
+    expect(en.pickerTitle).toBe('Choose an image');
+    expect(en.searchImages).toBe('Search images');
+    expect(en.imagesLoading).toBe('Loading images…');
+    expect(en.imagesFailed('gone')).toBe(
+      'The images could not be loaded: gone',
+    );
+    expect(en.tryAgain).toBe('Try again');
+    expect(en.noPublicImages).toBe('There are no images in the public folder.');
+    expect(en.noMatchingImages('cat')).toBe('No images match "cat".');
+    expect(en.listTruncated(5000)).toBe(
+      'The list stops at 5000 images, so some images are not shown.',
+    );
+    expect(en.imageListLabel).toBe('Images in the public folder');
+    expect(en.selectedImage).toBe('Selected');
+    expect(en.showingRange(1, 24, 30)).toBe('Showing 1 to 24 of 30');
+    expect(en.previousPage).toBe('Previous page');
+    expect(en.nextPage).toBe('Next page');
+    expect(en.pageOfPages(2, 3)).toBe('Page 2 of 3');
+    expect(en.useThisImage).toBe('Use this image');
+    expect(en.pendingImage('a.png')).toBe('Selected: a.png');
+  });
+
   it('has the text of the form and the field notes, exactly', () => {
     expect(en.editingDocument('blog/a')).toBe('Editing blog/a');
     expect(en.noDocumentOpen).toBe(

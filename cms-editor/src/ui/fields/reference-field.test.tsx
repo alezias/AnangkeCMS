@@ -55,6 +55,7 @@ function propsOf(
     dateTime: false,
     collection: 'authors',
     thumbnail: undefined,
+    previewOrigin: undefined,
     strings: en,
     onChange: () => undefined,
     ...overrides,
@@ -67,6 +68,7 @@ function servicesWith(
 ): FieldServices {
   return {
     uploadImage: () => Promise.reject(new Error('not used')),
+    listPublicImages: () => Promise.reject(new Error('not used')),
     listCollection: list,
   };
 }
