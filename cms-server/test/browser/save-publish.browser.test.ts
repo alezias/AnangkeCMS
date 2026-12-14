@@ -1,4 +1,4 @@
-import { type Browser, chromium, type Page } from 'playwright';
+import { type Browser, chromium, type Page, type Route } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { git } from '../helpers/git.ts';
 import { withRig } from './rig.ts';
@@ -43,6 +43,13 @@ async function openDocument(page: Page, key: string) {
     .getByRole('button', { name: key, exact: true })
     .click();
   await page.getByRole('heading', { name: `Editing ${key}` }).waitFor();
+}
+
+/** The CMS's own answer to the page's request. Node does not resolve `cms.localhost`, so the fetch goes to 127.0.0.1, which the CMS accepts as a Host. */
+function cmsAnswer(route: Route) {
+  const url = new URL(route.request().url());
+  url.hostname = '127.0.0.1';
+  return route.fetch({ url: url.toString() });
 }
 
 function field(page: Page, label: RegExp) {
@@ -156,6 +163,53 @@ describe('editor save and publish', () => {
         expect(
           await page.getByRole('button', { name: 'Discard mine' }).count(),
         ).toBe(1);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it('shows Saved, then the preview update line while the save build runs (3.10e)', async () => {
+    await withRig(bundle, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browser.newContext();
+      try {
+        const page = await context.newPage();
+        await openPost(page, cmsOrigin, previewOrigin);
+        await openDocument(page, post);
+        await field(page, /^Title/).fill('Built browser title');
+        // The rig runs with --bundle, so no builder runs: the save's answer asks for a build, and the status reports one
+        // running until this test lets it end. Everything else is the real server.
+        let building = false;
+        await page.route('**/api/changes', async (route) => {
+          if (route.request().method() !== 'PUT') return route.continue();
+          const response = await cmsAnswer(route);
+          const body: Record<string, unknown> = await response.json();
+          building = true;
+          await route.fulfill({
+            status: response.status(),
+            json: { ...body, rebuild: true },
+          });
+        });
+        await page.route('**/api/status', async (route) => {
+          const response = await cmsAnswer(route);
+          const body: Record<string, unknown> = await response.json();
+          if (building)
+            body.build = { state: 'building', error: null, failedCommit: null };
+          await route.fulfill({ status: response.status(), json: body });
+        });
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page
+          .getByRole('button', { name: 'Saved', exact: true })
+          .waitFor();
+        await page
+          .getByText('Saved. The preview is updating.', { exact: true })
+          .waitFor();
+        building = false;
+        await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
+        await page.waitForFunction(
+          () =>
+            document.querySelector('[aria-live="polite"]')?.textContent === '',
+        );
       } finally {
         await context.close();
       }
