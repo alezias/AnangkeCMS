@@ -114,6 +114,11 @@ describe('actionStates: the live line', () => {
       'saving',
     ],
     [
+      'a publish is pressed after a save asked for a build, before the status shows it',
+      { publish: 'running', building: false, updating: true },
+      'waiting',
+    ],
+    [
       'a publish is pressed during a build',
       { publish: 'running', building: true },
       'waiting',

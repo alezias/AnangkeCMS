@@ -546,6 +546,7 @@ describe('App', () => {
     ['done', 'idle', true, true, en.savedUpdatingLine, true],
     ['idle', 'running', false, false, en.publishingLine, false],
     ['idle', 'running', false, true, en.waitingForPreview, true],
+    ['idle', 'running', true, false, en.waitingForPreview, true],
   ])(
     'has one live line for save %s, publish %s, updating %s, building %s: %s',
     (save, publish, updating, building, text, shown) => {

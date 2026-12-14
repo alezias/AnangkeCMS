@@ -52,10 +52,12 @@ function buttonOf(phase: ActionPhase): ButtonState {
   }
 }
 
-/** The line: a publish waiting for a build says so; otherwise a request in flight, then a save whose build is still running,
- *  then a save that finished. A publish that is not waiting, and a build that is not one of a save's, shows no line. */
+/** The line: a publish waits while a build runs or a save's build is still expected (the status may not show it yet);
+ *  otherwise a request in flight, then a save whose build is still running, then a save that finished. A build that is not one
+ *  of a save's shows no line. */
 function lineOf({ save, publish, building, updating }: ActionInput): LiveLine {
-  if (publish === 'running') return building ? 'waiting' : 'publishing';
+  if (publish === 'running')
+    return building || updating ? 'waiting' : 'publishing';
   if (save === 'running') return 'saving';
   if (updating) return 'savedUpdating';
   if (save === 'done') return 'saved';

@@ -159,6 +159,8 @@ export function createShell(deps: ShellDeps): Shell {
   const view = signal<ShellView>(initial);
   /** A save of this page asked for a build that no status read has yet found finished (3.10e). */
   let rebuildAsked = false;
+  /** Reads the status now, and drops the reads still in flight: set when the status poll starts (3.10e). */
+  let restartStatusReads: (() => void) | undefined;
   /** The image state of the page the frame is on, from its newest answer (3.5d). */
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
   /** The documents the page's newest render read, and the ones opened from its side panel: what its render failure refuses. */
@@ -380,7 +382,8 @@ export function createShell(deps: ShellDeps): Shell {
     if (view.value.originOnly) return;
     const node = body.node;
     nodeReady = node?.state === 'ready';
-    // The server starts a save's build before it answers the save, so a read after the answer shows it running (3.10e).
+    // Only a read that started after the save reaches here (status.ts restart). The server starts a save's build before it
+    // answers the save, so such a read that finds no build running means none runs: the notice ends (3.10e).
     if (body.build?.state !== 'building') rebuildAsked = false;
     update({
       status: statusViewOf(body, strings, timeZone),
@@ -423,6 +426,8 @@ export function createShell(deps: ShellDeps): Shell {
     buildAsked() {
       rebuildAsked = true;
       update({ updating: true });
+      // A status read that started before this save may still answer with no build: the reads from now on are the ones that count.
+      restartStatusReads?.();
     },
     documentEdited(key) {
       if (saveErrors.delete(key)) update({ draftErrors: errorsShown() });
@@ -432,13 +437,14 @@ export function createShell(deps: ShellDeps): Shell {
     },
     start() {
       win.addEventListener('message', onMessage);
-      const stopPoll = startStatusPolling({
+      const poll = startStatusPolling({
         fetchImpl,
         schedule,
         onBody: onStatusBody,
       });
+      restartStatusReads = poll.restart;
       return () => {
-        stopPoll();
+        poll.stop();
         watch.answered();
         win.removeEventListener('message', onMessage);
       };
