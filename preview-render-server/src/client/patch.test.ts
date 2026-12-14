@@ -196,6 +196,21 @@ describe('outside the regions', () => {
     expect(document.querySelector('header')!.textContent).toBe('one');
   });
 
+  it('morphs the body when only a URL that holds the text of a carousel class changed', () => {
+    const render = (name: string) =>
+      page(
+        '<title>t</title>',
+        `<a href="/images/${name}.png">link</a>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(render('astro-swiper-123456789'));
+    expect(patcher.patch(render('astro-swiper-987654321')).changed).toEqual([
+      'body',
+    ]);
+    expect(document.querySelector('a')!.getAttribute('href')).toBe(
+      '/images/astro-swiper-987654321.png',
+    );
+  });
+
   it('only a generated carousel class is ignored: a class the site chose counts as a change', () => {
     const render = (id: string) =>
       page(
