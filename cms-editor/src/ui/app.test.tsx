@@ -2,6 +2,7 @@
 import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
+import type { ActionPhase } from '../model/action-states.ts';
 import type {
   DocumentSession,
   OpenDocument,
@@ -51,6 +52,63 @@ function shellWith(view: ShellView) {
     uploadImage: vi.fn(),
   };
   return { shell, state };
+}
+
+/** Whether a button refuses a press: `disabled`, or `aria-disabled` on the Save and Publish buttons (3.10e). */
+function blocked(button: HTMLButtonElement): boolean {
+  return button.disabled || button.getAttribute('aria-disabled') === 'true';
+}
+
+/** The App with the save phases and the build given: returns its Save and Publish buttons and every live region (3.10e). */
+function actionsOf(
+  phases: { save?: ActionPhase; publish?: ActionPhase },
+  build: { updating?: boolean; building?: boolean } = {},
+) {
+  const { shell } = shellWith({
+    ...EMPTY,
+    updating: build.updating ?? false,
+    status: {
+      saved: undefined,
+      build: undefined,
+      sync: undefined,
+      isolation: undefined,
+      building: build.building ?? false,
+    },
+  });
+  const base = createSaveWorkflow({
+    fetchImpl: async () => Response.json({}),
+    store: createDraftStore(),
+    ready: signal(true),
+    persist: vi.fn(),
+    refresh: vi.fn(async () => undefined),
+  });
+  const workflow = {
+    ...base,
+    canSave: signal(false),
+    canPublish: signal(false),
+    saveState: signal<ActionPhase>(phases.save ?? 'idle'),
+    publishState: signal<ActionPhase>(phases.publish ?? 'idle'),
+  };
+  const root = document.createElement('div');
+  render(
+    <App
+      shell={shell}
+      session={sessionStub()}
+      services={servicesStub()}
+      workflow={workflow}
+      siteName={signal('site')}
+      strings={en}
+    />,
+    root,
+  );
+  const buttons = root.querySelectorAll<HTMLButtonElement>(
+    '.save-actions > button',
+  );
+  return {
+    save: buttons[0],
+    publish: buttons[1],
+    live: [...root.querySelectorAll<HTMLElement>('[aria-live]')],
+  };
 }
 
 /** The requests of the form's widgets, each answered with a network failure: no test here makes one. */
@@ -408,12 +466,7 @@ describe('App', () => {
         'section[aria-label="Save and publish"] button',
       ),
     ];
-    expect(buttons.map((button) => button.disabled)).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ]);
+    expect(buttons.map(blocked)).toEqual([false, false, false, false]);
     for (const button of buttons) button.click();
     expect(save).toHaveBeenCalledOnce();
     expect(publish).toHaveBeenCalledOnce();
@@ -455,9 +508,55 @@ describe('App', () => {
         ...root.querySelectorAll<HTMLButtonElement>(
           'section[aria-label="Save and publish"] button',
         ),
-      ].map((button) => button.disabled),
+      ].map(blocked),
     ).toEqual([true, true, true, true]);
   });
+  it.each<[ActionPhase, string]>([
+    ['idle', en.save],
+    ['running', en.saving],
+    ['done', en.saved],
+    ['error', en.save],
+  ])('labels Save in the %s phase as %s', (phase, text) => {
+    expect(actionsOf({ save: phase }).save?.textContent).toBe(text);
+  });
+  it.each<[ActionPhase, string]>([
+    ['idle', en.publish],
+    ['running', en.publishing],
+    ['done', en.published],
+    ['error', en.publish],
+  ])('labels Publish in the %s phase as %s', (phase, text) => {
+    expect(actionsOf({ publish: phase }).publish?.textContent).toBe(text);
+  });
+  it('marks a busy Save with a decorative mark and aria-busy, and keeps it focusable', () => {
+    const { save, publish } = actionsOf({ save: 'running' });
+    expect(
+      save?.querySelector('.progress-mark')?.getAttribute('aria-hidden'),
+    ).toBe('true');
+    expect(save?.getAttribute('aria-busy')).toBe('true');
+    expect(save?.getAttribute('aria-disabled')).toBe('true');
+    expect(save?.disabled).toBe(false);
+    expect(publish?.querySelector('.progress-mark')).toBeNull();
+    expect(publish?.hasAttribute('aria-busy')).toBe(false);
+  });
+  it.each<[ActionPhase, ActionPhase, boolean, boolean, string, boolean]>([
+    // The save phase, the publish phase, whether a save's build is still running, whether a build runs now.
+    ['idle', 'idle', false, false, '', false],
+    ['running', 'idle', false, false, en.savingLine, false],
+    ['done', 'idle', false, false, en.savedLine, false],
+    ['done', 'idle', true, true, en.savedUpdatingLine, true],
+    ['idle', 'running', false, false, en.publishingLine, false],
+    ['idle', 'running', false, true, en.waitingForPreview, true],
+  ])(
+    'has one live line for save %s, publish %s, updating %s, building %s: %s',
+    (save, publish, updating, building, text, shown) => {
+      const { live } = actionsOf({ save, publish }, { updating, building });
+      expect(live).toHaveLength(1);
+      expect(live[0]?.textContent).toBe(text);
+      expect(live[0]?.className).toBe(
+        shown ? 'action-line' : 'action-line visually-hidden',
+      );
+    },
+  );
   it('takes save controls and the draft warning from the strings supplied to it', () => {
     const { shell } = shellWith(EMPTY);
     const workflow = createSaveWorkflow({

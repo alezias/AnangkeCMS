@@ -96,6 +96,45 @@ main {
   color: #fff;
 }
 
+/* The mark of a busy button: a ring that turns while the request runs, and stands still under reduced motion (3.10e). */
+.progress-mark {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.45em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -0.05em;
+  animation: progress-turn 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-mark {
+    animation: none;
+  }
+}
+
+@keyframes progress-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* The line under Save and Publish: it is read out at each change, and shown only when it says what the preview does (3.10e). */
+.action-line {
+  margin: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 aside {
   min-width: 0;
 }
@@ -175,11 +214,12 @@ button {
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled, [aria-disabled='true']) {
   border-color: CanvasText;
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }

@@ -72,6 +72,7 @@ if (root) {
     },
     onInvalid: (errors) => shell.saveRefused(errors),
     onAccepted: (documents) => shell.saveAccepted(documents),
+    onRebuildAsked: () => shell.buildAsked(),
     ready: computed(
       () =>
         shell.view.value.frameText === undefined &&
