@@ -8,7 +8,6 @@ import { Idiomorph } from 'idiomorph';
 
 const REGION_ATTR = 'data-preview-region';
 const ISLAND = 'ASTRO-ISLAND';
-const CAROUSEL = 'ASTRO-SWIPER';
 // Elements the render does not contain but the live page needs: the build's
 // bundled scripts, styles and stylesheets.
 const KEEP = new Set(['SCRIPT', 'STYLE', 'LINK']);
@@ -41,8 +40,7 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
   // markup back without setting it up again, so a carousel is never morphed: it stays when its render is the same,
   // and is replaced by a fresh element (which sets itself up) when it is not, or when it was not built here.
   const carouselMarkup = new WeakMap<Element, string>();
-  const staleCarousels: Array<[live: Element, html: string, markup: string]> =
-    [];
+  const staleCarousels = new Map<Element, Element>();
 
   const liveScripts = () =>
     new Set(
@@ -74,11 +72,14 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
         return false;
       }
       // Idiomorph may pair nodes by id whatever their tag names, so this reads the old node's tag.
-      if ((oldNode as Element).tagName === CAROUSEL) {
-        const html = (newNode as Element).outerHTML;
-        const markup = withoutRandomClasses(html);
-        if (carouselMarkup.get(oldNode as Element) !== markup)
-          staleCarousels.push([oldNode as Element, html, markup]);
+      if ((oldNode as Element).tagName === 'ASTRO-SWIPER') {
+        const probe = (newNode as Element).cloneNode(true) as Element;
+        cutGeneratedClass(probe);
+        const markup = probe.outerHTML;
+        if (carouselMarkup.get(oldNode as Element) !== markup) {
+          carouselMarkup.set(newNode as Element, markup);
+          staleCarousels.set(oldNode as Element, newNode as Element);
+        }
         return false;
       }
       return true;
@@ -108,7 +109,7 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
       // Cleared first, so a patch that throws leaves no baseline: the next render is compared with the live page.
       const previous = lastOutside;
       lastOutside = undefined;
-      staleCarousels.length = 0;
+      staleCarousels.clear();
       const next = new win.DOMParser().parseFromString(html, 'text/html');
       const changed: string[] = [];
 
@@ -176,15 +177,10 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
         changed.push('body');
       }
 
-      // A carousel a morph left alone and that is out of date gets a fresh element.
-      for (const [live, html, markup] of staleCarousels) {
-        // Built from markup, not cloned: a custom element reads its attributes and children in its constructor,
-        // which runs for a clone before they are copied but, for parsed markup, when it is connected.
-        const copy = new win.DOMParser().parseFromString(html, 'text/html').body
-          .children[0] as Element;
-        carouselMarkup.set(copy, markup);
-        live.replaceWith(copy);
-      }
+      // A carousel a morph left alone and that is out of date is replaced by the render's element. That element comes
+      // from parsed markup and sets itself up when it is connected, with its attributes and children in place; a clone
+      // would be built before they are copied.
+      for (const [live, copy] of staleCarousels) live.replaceWith(copy);
       lastOutside = outside;
 
       // Every script left in the queues is absent from the new render.
@@ -247,13 +243,15 @@ function syncIslandAttributes(live: Element, next: Element): void {
 }
 
 /** The `astro-swiper` component names its carousel with a new class on every render, `astro-swiper-` and nine
- *  characters of `[0-9a-z]`. Two renders of the same page would never be equal with it, so the name is cut to its
- *  prefix, in a `class` or `data-uniqueclass` attribute (`ass="`) only: the same text in a link or in content is not
- *  touched. A class a site chose itself (`uniqueClass`) is not in that form and still counts as a change. */
-function withoutRandomClasses(markup: string): string {
-  return markup.replace(
-    /(ass="[^"]*)astro-swiper-[\da-z]{9}\b/g,
-    '$1astro-swiper',
+ *  characters of `[0-9a-z]`, in its `class` and `data-uniqueclass` attributes. Two renders of the same page would
+ *  never be equal with it, so a carousel element loses that name (and the attribute that repeats it). Text, links and
+ *  every other element are not touched, and a class a site chose itself (`uniqueClass`) is not in that form and
+ *  still counts as a change. */
+function cutGeneratedClass(carousel: Element): void {
+  carousel.removeAttribute('data-uniqueclass');
+  carousel.className = carousel.className.replace(
+    /astro-swiper-[\da-z]{9}\b/g,
+    '',
   );
 }
 
@@ -267,7 +265,8 @@ function bodyOutsideRegions(body: HTMLElement): string {
     copy.querySelectorAll('script, style, link'),
   ))
     element.remove();
-  return withoutRandomClasses(copy.innerHTML);
+  copy.querySelectorAll('ASTRO-SWIPER').forEach(cutGeneratedClass);
+  return copy.innerHTML;
 }
 
 /** The attribute that identifies a `<meta>` tag. */

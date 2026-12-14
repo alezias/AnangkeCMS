@@ -168,11 +168,11 @@ describe('outside the regions', () => {
     const render = (id: string, text: string) =>
       page(
         '<title>t</title>',
-        `<div class="swiper astro-swiper-${id}">slides</div>${region('a', `<p>${text}</p>`)}`,
+        `<astro-swiper class="swiper astro-swiper-${id}" data-uniqueclass="astro-swiper-${id}">slides</astro-swiper>${region('a', `<p>${text}</p>`)}`,
       );
     load(
       '<title>t</title>',
-      '<div class="swiper astro-swiper-aaaaaaa01">slides</div>',
+      '<astro-swiper class="swiper astro-swiper-aaaaaaa01" data-uniqueclass="astro-swiper-aaaaaaa01">slides</astro-swiper>',
     );
     patcher.patch(render('bbbbbbb02', 'x'));
     expect(patcher.patch(render('ccccccc03', 'y')).changed).toEqual([
@@ -211,11 +211,38 @@ describe('outside the regions', () => {
     );
   });
 
+  it('morphs the body when only text that holds a generated class changed', () => {
+    const render = (name: string) =>
+      page(
+        '<title>t</title>',
+        `<p>class="${name}"</p><pre>&lt;div class="${name}"&gt;</pre>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(render('astro-swiper-123456789'));
+    expect(patcher.patch(render('astro-swiper-987654321')).changed).toEqual([
+      'body',
+    ]);
+    expect(document.querySelector('p')!.textContent).toBe(
+      'class="astro-swiper-987654321"',
+    );
+  });
+
+  it('cuts every generated class of a carousel element', () => {
+    const render = (a: string, b: string) =>
+      page(
+        '<title>t</title>',
+        `<astro-swiper class="swiper astro-swiper-${a} astro-swiper-${b}" data-uniqueclass="astro-swiper-${a}">s</astro-swiper>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(render('aaaaaaaa1', 'bbbbbbbb2'));
+    const built = document.querySelector('astro-swiper');
+    patcher.patch(render('cccccccc3', 'dddddddd4'));
+    expect(document.querySelector('astro-swiper')).toBe(built);
+  });
+
   it('only a generated carousel class is ignored: a class the site chose counts as a change', () => {
     const render = (id: string) =>
       page(
         '<title>t</title>',
-        `<div class="swiper ${id}">slides</div>${region('a', '<p>x</p>')}`,
+        `<astro-swiper class="swiper ${id}" data-uniqueclass="${id}">slides</astro-swiper>${region('a', '<p>x</p>')}`,
       );
     patcher.patch(render('astro-swiper-aaaaaaaa1'));
     expect(patcher.patch(render('astro-swiper-bbbbbbbb2')).changed).toEqual([]);
