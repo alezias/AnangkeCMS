@@ -8,9 +8,12 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { schemaJsonSchema } from 'preview-contract';
+import { readOptionalFile } from '../cms-server/src/bundle/read.ts';
 import { loadConfig } from '../cms-server/src/config/load.ts';
 import type { CmsConfig } from '../cms-server/src/config/schema.ts';
 import { checkAstroResolves } from '../cms-server/src/preview/dependencies.ts';
+import { decodeState } from '../cms-server/src/preview/state.ts';
 
 /** The result of a check: `ok`, or the text that says how to fix it. */
 export type CheckResult =
@@ -185,6 +188,92 @@ export function checkSitePackages(
       );
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The `body` setting of a site config file: its default export's `body` when it is an object, else undefined. */
+export async function readSiteBody(
+  file: string,
+  load: (file: string) => Promise<unknown> = (target) =>
+    import(pathToFileURL(target).href),
+): Promise<Record<string, unknown> | undefined> {
+  const loaded = await load(file);
+  const config: unknown = isRecord(loaded)
+    ? Reflect.get(loaded, 'default')
+    : undefined;
+  const body: unknown = isRecord(config)
+    ? Reflect.get(config, 'body')
+    : undefined;
+  return isRecord(body) ? body : undefined;
+}
+
+/** 8. Every key of the site config's `body` setting is a collection of the last bundle's schema.json. */
+export function checkBodyKeys(
+  body: Readonly<Record<string, unknown>> | undefined,
+  collections: Iterable<string>,
+): CheckResult {
+  if (body === undefined) return OK;
+  const known = new Set(collections);
+  const unknown = Object.keys(body).filter((name) => !known.has(name));
+  return unknown.length === 0
+    ? OK
+    : fail(
+        `The site config's body names collections the last bundle does not have: ${unknown.join(', ')}. Remove those names from body or rebuild the preview after adding the collections.`,
+      );
+}
+
+/** The collection names of the last bundle's schema.json, or undefined when no bundle has been built yet. */
+export async function lastBundleCollections(
+  cmsDir: string,
+  site: string,
+): Promise<string[] | null | undefined> {
+  const siteDir = join(cmsDir, site);
+  const stateFile = join(siteDir, 'state.json');
+  if (!existsSync(stateFile)) return undefined;
+  const state = decodeState(readFileSync(stateFile, 'utf8'));
+  const bundleId = state?.current?.bundleId ?? state?.lastGood?.bundleId;
+  if (bundleId === undefined) return undefined;
+  const schema = await readOptionalFile(
+    join(siteDir, 'bundles', bundleId, 'manifest'),
+    'schema.json',
+    schemaJsonSchema,
+  );
+  return schema === null ? null : Object.keys(schema);
+}
+
+/** The site config's `body` keys against the collection names of the last bundle's schema.json. */
+export async function checkSiteBody(
+  configPath: string,
+  config: Pick<CmsConfig, 'site' | 'previewSiteConfig'>,
+): Promise<CheckResult> {
+  let collections: string[] | null | undefined;
+  try {
+    collections = await lastBundleCollections(
+      join(dirname(configPath), '.cms'),
+      config.site,
+    );
+  } catch (error) {
+    return fail(
+      `The last bundle's schema.json could not be read: ${(error as Error).message}. Rebuild the preview.`,
+    );
+  }
+  if (collections === undefined) {
+    return skip('no bundle yet: it is made on the first build');
+  }
+  if (collections === null) {
+    return skip('the last bundle has no schema.json');
+  }
+  const siteConfigPath = resolve(dirname(configPath), config.previewSiteConfig);
+  let body: Record<string, unknown> | undefined;
+  try {
+    body = await readSiteBody(siteConfigPath);
+  } catch (error) {
+    return fail(`${siteConfigPath} did not load: ${(error as Error).message}`);
+  }
+  return checkBodyKeys(body, collections);
+}
+
 /** True when `name` resolves from `folder` upward, by its entry or by its package.json. */
 export function resolvesFrom(folder: string, name: string): boolean {
   const require = createRequire(join(folder, 'package.json'));
@@ -287,11 +376,13 @@ export async function main(argv: string[], root: string): Promise<number> {
           )
         : skip('no clone yet: it is made on the first start'),
     ]);
+    results.push(['body hints', await checkSiteBody(configPath, config)]);
   } else {
     const reason = 'no config to read';
     results.push(['config in workspace', skip(reason)]);
     results.push(['remote', skip(reason)]);
     results.push(['site packages', skip(reason)]);
+    results.push(['body hints', skip(reason)]);
   }
 
   const { lines, exitCode } = summarize(results);

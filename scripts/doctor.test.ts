@@ -3,17 +3,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  checkBodyKeys,
   checkConfigInWorkspace,
   checkGit,
   checkHost,
   checkNode,
   checkPort,
   checkRemote,
+  checkSiteBody,
   checkSitePackages,
   DEFAULT_PORTS,
   hostsOf,
+  lastBundleCollections,
   portsOf,
   type RunCommand,
+  readSiteBody,
   resolvesFrom,
   summarize,
 } from './doctor.ts';
@@ -203,5 +207,258 @@ describe('summarize with a skip', () => {
     expect(out.exitCode).toBe(0);
     expect(out.lines[0]).toBe('skip remote: no config');
     expect(out.lines.at(-1)).toContain('1 skip');
+  });
+});
+
+describe('checkBodyKeys', () => {
+  it('passes when the site config has no body setting', () => {
+    expect(checkBodyKeys(undefined, ['posts'])).toEqual({ level: 'ok' });
+  });
+  it('passes when every body key is a collection', () => {
+    expect(
+      checkBodyKeys({ posts: 'hidden', authors: 'shown' }, [
+        'posts',
+        'authors',
+      ]),
+    ).toEqual({ level: 'ok' });
+  });
+  it('fails naming only the unknown collections in order', () => {
+    expect(
+      checkBodyKeys({ missing: 'hidden', posts: 'shown', other: 'hidden' }, [
+        'posts',
+      ]),
+    ).toEqual({
+      level: 'fail',
+      fix: "The site config's body names collections the last bundle does not have: missing, other. Remove those names from body or rebuild the preview after adding the collections.",
+    });
+  });
+  it('treats prototype keys as ordinary user keys', () => {
+    const body = Object.fromEntries([
+      ['__proto__', 'hidden'],
+      ['constructor', 'shown'],
+      ['toString', 'hidden'],
+    ]);
+    expect(checkBodyKeys(body, ['posts'])).toEqual({
+      level: 'fail',
+      fix: "The site config's body names collections the last bundle does not have: __proto__, constructor, toString. Remove those names from body or rebuild the preview after adding the collections.",
+    });
+    expect(
+      checkBodyKeys(body, ['__proto__', 'constructor', 'toString']),
+    ).toEqual({ level: 'ok' });
+  });
+});
+
+describe('readSiteBody', () => {
+  it('reads body from the default export of a real site config file', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'doctor-body-'));
+    try {
+      const file = join(dir, 'site.config.mjs');
+      writeFileSync(
+        file,
+        "export default { body: { posts: 'hidden', authors: 'shown' } };\n",
+      );
+      expect(await readSiteBody(file)).toEqual({
+        posts: 'hidden',
+        authors: 'shown',
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it('returns undefined when body is missing or not an object', async () => {
+    const load = async (value: unknown): Promise<unknown> => value;
+    expect(
+      await readSiteBody('x', () => load({ default: {} })),
+    ).toBeUndefined();
+    expect(
+      await readSiteBody('x', () =>
+        load({ default: { body: { posts: 'hidden' } } }),
+      ),
+    ).toEqual({ posts: 'hidden' });
+    expect(
+      await readSiteBody('x', () => load({ default: { body: ['posts'] } })),
+    ).toBeUndefined();
+    expect(
+      await readSiteBody('x', () => load({ default: { body: null } })),
+    ).toBeUndefined();
+    expect(await readSiteBody('x', () => load({}))).toBeUndefined();
+  });
+});
+
+function writeBundle(
+  root: string,
+  site: string,
+  bundleId: string,
+  schema: string,
+): void {
+  const manifest = join(root, '.cms', site, 'bundles', bundleId, 'manifest');
+  mkdirSync(manifest, { recursive: true });
+  writeFileSync(join(manifest, 'schema.json'), schema);
+}
+
+function writeState(
+  root: string,
+  site: string,
+  current: string | null,
+  lastGood: string | null = current,
+): void {
+  const dir = join(root, '.cms', site);
+  mkdirSync(dir, { recursive: true });
+  const entry = (bundleId: string) => ({
+    bundleId,
+    baseCommit: 'c'.repeat(40),
+  });
+  writeFileSync(
+    join(dir, 'state.json'),
+    JSON.stringify({
+      current: current === null ? null : entry(current),
+      lastGood: lastGood === null ? null : entry(lastGood),
+      protocolAttempts: {},
+    }),
+  );
+}
+
+describe('lastBundleCollections', () => {
+  it('reads the collection names from the current bundle schema.json', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-schema-'));
+    try {
+      writeBundle(
+        root,
+        'demo',
+        'b1',
+        '{"posts":{"loader":{"kind":"glob","pattern":"*.md"}},"authors":{}}',
+      );
+      writeState(root, 'demo', 'b1');
+      expect(await lastBundleCollections(join(root, '.cms'), 'demo')).toEqual([
+        'posts',
+        'authors',
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('falls back to lastGood when current is null', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-schema-'));
+    try {
+      writeBundle(root, 'demo', 'b2', '{"pages":{}}');
+      writeState(root, 'demo', null, 'b2');
+      expect(await lastBundleCollections(join(root, '.cms'), 'demo')).toEqual([
+        'pages',
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('is undefined without a state, and null when the bundle has no schema.json', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-schema-'));
+    try {
+      expect(
+        await lastBundleCollections(join(root, '.cms'), 'demo'),
+      ).toBeUndefined();
+      writeState(root, 'demo', 'b1');
+      mkdirSync(join(root, '.cms', 'demo', 'bundles', 'b1', 'manifest'), {
+        recursive: true,
+      });
+      expect(
+        await lastBundleCollections(join(root, '.cms'), 'demo'),
+      ).toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('checkSiteBody', () => {
+  it('passes when the body keys match the last bundle', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-body-'));
+    try {
+      writeBundle(root, 'demo', 'b1', '{"posts":{}}');
+      writeState(root, 'demo', 'b1');
+      writeFileSync(
+        join(root, 'site.config.mjs'),
+        "export default { body: { posts: 'hidden' } };\n",
+      );
+      expect(
+        await checkSiteBody(join(root, 'cms.config.ts'), {
+          site: 'demo',
+          previewSiteConfig: 'site.config.mjs',
+        }),
+      ).toEqual({ level: 'ok' });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('fails naming an unknown body key', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-body-'));
+    try {
+      writeBundle(root, 'demo', 'b1', '{"posts":{}}');
+      writeState(root, 'demo', 'b1');
+      writeFileSync(
+        join(root, 'site.config.mjs'),
+        "export default { body: { missing: 'shown' } };\n",
+      );
+      expect(
+        await checkSiteBody(join(root, 'cms.config.ts'), {
+          site: 'demo',
+          previewSiteConfig: 'site.config.mjs',
+        }),
+      ).toEqual({
+        level: 'fail',
+        fix: "The site config's body names collections the last bundle does not have: missing. Remove those names from body or rebuild the preview after adding the collections.",
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('skips when there is no bundle yet', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-body-'));
+    try {
+      expect(
+        await checkSiteBody(join(root, 'cms.config.ts'), {
+          site: 'demo',
+          previewSiteConfig: 'site.config.mjs',
+        }),
+      ).toEqual({
+        level: 'skip',
+        reason: 'no bundle yet: it is made on the first build',
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('skips when the last bundle has no schema.json', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-body-'));
+    try {
+      writeState(root, 'demo', 'b1');
+      mkdirSync(join(root, '.cms', 'demo', 'bundles', 'b1', 'manifest'), {
+        recursive: true,
+      });
+      expect(
+        await checkSiteBody(join(root, 'cms.config.ts'), {
+          site: 'demo',
+          previewSiteConfig: 'site.config.mjs',
+        }),
+      ).toEqual({
+        level: 'skip',
+        reason: 'the last bundle has no schema.json',
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('fails when the site config does not load', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-body-'));
+    try {
+      writeBundle(root, 'demo', 'b1', '{"posts":{}}');
+      writeState(root, 'demo', 'b1');
+      const result = await checkSiteBody(join(root, 'cms.config.ts'), {
+        site: 'demo',
+        previewSiteConfig: 'missing.config.mjs',
+      });
+      expect(result).toMatchObject({ level: 'fail' });
+      expect(JSON.stringify(result)).toContain('missing.config.mjs');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
