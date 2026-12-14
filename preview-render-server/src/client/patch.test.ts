@@ -140,6 +140,57 @@ describe('outside the regions', () => {
     expect(document.querySelector('link[href="/_astro/x.css"]')).not.toBeNull();
   });
 
+  it('keeps markup a script rewrote when a later render has the same markup outside the regions', () => {
+    const render = (text: string) =>
+      page(
+        '<title>t</title>',
+        `<header><a href="/">Home</a></header>${region('a', `<p>${text}</p>`)}<footer>foot</footer>`,
+      );
+    patcher.patch(render('x'));
+    const footer = document.querySelector('footer')!;
+    footer.className = 'script-added';
+    expect(patcher.patch(render('y')).changed).toEqual(['region:a']);
+    expect(footer.className).toBe('script-added');
+  });
+
+  it('still morphs the body when a later render changes outside the regions', () => {
+    const render = (head: string) =>
+      page(
+        '<title>t</title>',
+        `<header>${head}</header>${region('a', '<p>x</p>')}<footer>foot</footer>`,
+      );
+    patcher.patch(render('one'));
+    expect(patcher.patch(render('two')).changed).toEqual(['body']);
+    expect(document.querySelector('header')!.textContent).toBe('two');
+  });
+
+  it('does not count the random class of a carousel as a change outside the regions', () => {
+    const render = (id: string, text: string) =>
+      page(
+        '<title>t</title>',
+        `<div class="swiper astro-swiper-${id}">slides</div>${region('a', `<p>${text}</p>`)}`,
+      );
+    load(
+      '<title>t</title>',
+      '<div class="swiper astro-swiper-aaa1">slides</div>',
+    );
+    patcher.patch(render('bbb2', 'x'));
+    expect(patcher.patch(render('ccc3', 'y')).changed).toEqual(['region:a']);
+  });
+
+  it('compares with the live page again after a reset', () => {
+    const render = (text: string) =>
+      page(
+        '<title>t</title>',
+        `<header><a href="/">Home</a></header>${region('a', '<p>x</p>')}<footer>${text}</footer>`,
+      );
+    patcher.patch(render('foot'));
+    patcher.reset();
+    document.querySelector('footer')!.textContent = 'rewritten';
+    expect(patcher.patch(render('foot')).changed).toEqual(['body']);
+    expect(document.querySelector('footer')!.textContent).toBe('foot');
+  });
+
   it('does not morph the body when only a region changed', () => {
     const { changed } = patcher.patch(
       page(

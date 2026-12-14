@@ -30,6 +30,11 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
   const doc = win.document;
   // Inline scripts the bridge itself ran, by content, so each runs once.
   const ran = new Set<string>();
+  // The markup outside the regions (see `bodyOutsideRegions`) of the render patched last. Once a page has taken a
+  // render, a later render is compared with this one, not with the live page: scripts rewrite the live page (a
+  // carousel adds wrappers and classes), so it never equals a fresh render, and morphing it back would undo the
+  // script's work and make it start again on every keystroke.
+  let lastOutside: string | undefined;
 
   const liveScripts = () =>
     new Set(
@@ -78,7 +83,10 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
   };
 
   return {
-    reset: () => ran.clear(),
+    reset: () => {
+      ran.clear();
+      lastOutside = undefined;
+    },
 
     patch(html) {
       const next = new win.DOMParser().parseFromString(html, 'text/html');
@@ -141,11 +149,14 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
       if (patchHead(doc, next)) changed.push('head');
 
       // Anything outside the regions: morph the whole body.
-      if (bodyOutsideRegions(doc.body) !== bodyOutsideRegions(next.body)) {
+      const outside = bodyOutsideRegions(next.body);
+      if (outside !== (lastOutside ?? bodyOutsideRegions(doc.body))) {
         void morph(doc.body, next.body.innerHTML);
         finishAnimations(doc.body);
         changed.push('body');
       }
+
+      lastOutside = outside;
 
       // Every script left in the queues is absent from the new render.
       for (const scripts of dynamic.values()) {
@@ -209,6 +220,16 @@ function syncIslandAttributes(live: Element, next: Element): void {
 /** The body's markup with regions emptied and the build's scripts, styles and
  *  links left out, to tell whether anything outside the regions changed. */
 function bodyOutsideRegions(body: HTMLElement): string {
+  return withoutRandomClasses(outsideRegionsMarkup(body));
+}
+
+/** The `astro-swiper` component names its carousel with a new random class on every render. Two renders of the
+ *  same page would never be equal with it, so the name is cut to its prefix. */
+function withoutRandomClasses(markup: string): string {
+  return markup.replace(/astro-swiper-[0-9a-z]+/g, 'astro-swiper');
+}
+
+function outsideRegionsMarkup(body: HTMLElement): string {
   const copy = body.cloneNode(true) as HTMLElement;
   for (const region of Array.from(copy.querySelectorAll(`[${REGION_ATTR}]`)))
     region.innerHTML = '';

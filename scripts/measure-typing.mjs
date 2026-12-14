@@ -1,8 +1,9 @@
-// Typing lag on the 44-block page (landing/long, shared mode), for comparing runs by hand. Not a gate.
+// Typing lag on the 44-block page (landing/long, shared mode). Gates the budget: the median of the five p95s must be at most 250 ms.
 // Runs the browser test test/browser/typing-lag.browser.test.ts five times, one vitest run each (as
 // `npm run test:browser -w cms-server -- <file>`), reads the TYPING_LAG line each run prints, and prints a table of
-// run, mode, median ms and p95 ms, then the median of the medians and the median of the p95s. The test gates only the
-// mode, so the p95 is reported, not checked. Exits 1 if a run fails (its first failure line is printed), else 0.
+// run, mode, median ms and p95 ms, then the median of the medians and the median of the p95s. The browser test gates only
+// the mode; the budget is checked here. Exits 1 if a run fails (its first failure line is printed) or the median of the
+// p95s is over the budget, else 0.
 // Needs the editor built first (`npm run build -w cms-editor`) and Chrome at CHROME_PATH or its default path.
 //   npm run measure:typing
 import { spawnSync } from 'node:child_process';
@@ -11,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RUNS = 5;
+/** The budget for the median of the five p95s, in ms (keystroke to patched preview). */
+const P95_BUDGET_MS = 250;
 const COMMAND =
   'npm run test:browser -w cms-server -- test/browser/typing-lag.browser.test.ts';
 const LINE = /TYPING_LAG mode=(\S+) median_ms=(\S+) p95_ms=(\S+)/;
@@ -76,4 +79,10 @@ if (measured.length === 0) {
     `summary (${measured.length} of ${RUNS} runs): median of medians ${medians.toFixed(2)} ms, median of p95s ${p95s.toFixed(2)} ms`,
   );
 }
-process.exitCode = measured.length === RUNS ? 0 : 1;
+const overBudget =
+  measured.length > 0 &&
+  median(measured.map((result) => result.p95)) > P95_BUDGET_MS;
+if (overBudget) {
+  console.error(`p95 over the ${P95_BUDGET_MS} ms budget`);
+}
+process.exitCode = measured.length === RUNS && !overBudget ? 0 : 1;
