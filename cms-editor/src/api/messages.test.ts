@@ -65,22 +65,13 @@ describe('renderFailedMessage', () => {
 });
 
 describe('saveMessages', () => {
-  it('says the save was made, when nothing else came back', () => {
+  it('adds no message for a save with no warning, rebuild or not: the button and its line say it', () => {
     expect(
       saveMessages({ revisions: {}, warnings: [], rebuild: false }),
-    ).toEqual([{ level: 'ok', text: 'Saved.' }]);
-  });
-
-  it('leaves the document key out of a message that names no document', () => {
-    expect(
-      saveMessages({ revisions: {}, warnings: [], rebuild: false }),
-    ).toStrictEqual([{ level: 'ok', text: 'Saved.' }]);
-  });
-
-  it('says the change applies after a rebuild', () => {
+    ).toStrictEqual([]);
     expect(
       saveMessages({ revisions: {}, warnings: [], rebuild: true }),
-    ).toEqual([{ level: 'ok', text: 'Saved. Applies after rebuild.' }]);
+    ).toStrictEqual([]);
   });
 
   it('shows a known warning with its path, next to its document', () => {
@@ -93,7 +84,6 @@ describe('saveMessages', () => {
         rebuild: false,
       }),
     ).toEqual([
-      { level: 'ok', text: 'Saved.' },
       {
         level: 'warning',
         text: 'image: An image this document uses is not in the public folder',
@@ -103,7 +93,7 @@ describe('saveMessages', () => {
   });
 
   it('joins a numeric path with dots', () => {
-    const [, warning] = saveMessages({
+    const [warning] = saveMessages({
       revisions: {},
       warnings: [
         {
@@ -131,10 +121,7 @@ describe('saveMessages', () => {
         warnings: [{ key: 'blog/b', path: [], code }],
         rebuild: false,
       }),
-    ).toEqual([
-      { level: 'ok', text: 'Saved.' },
-      { level: 'warning', text, field: 'blog/b' },
-    ]);
+    ).toEqual([{ level: 'warning', text, field: 'blog/b' }]);
   });
 });
 
@@ -488,7 +475,7 @@ describe('publishFailureMessages', () => {
     [
       503,
       { error: 'build-in-progress', message: 'Rebuilding' },
-      'The preview is still being rebuilt, so nothing was published. Try again once the build is done.',
+      'The preview is still updating, so nothing was published. Try again once the update is done.',
     ],
     [
       503,

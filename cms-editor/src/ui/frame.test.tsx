@@ -18,6 +18,7 @@ const EMPTY: ShellView = {
   draftErrors: [],
   placeholder: undefined,
   status: undefined,
+  updating: false,
   message: undefined,
 };
 
@@ -28,6 +29,7 @@ function mount(view: ShellView) {
     renderFailed: signal<readonly string[]>([]),
     saveRefused: vi.fn(),
     saveAccepted: vi.fn(),
+    buildAsked: vi.fn(),
     documentEdited: vi.fn(),
     draftDiscarded: vi.fn(),
     noteOpened: vi.fn(),

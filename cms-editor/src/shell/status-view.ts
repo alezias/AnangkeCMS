@@ -13,6 +13,8 @@ export interface StatusView {
   readonly build: string | undefined;
   readonly sync: string | undefined;
   readonly isolation: string | undefined;
+  /** Whether the status reports a build running: the Save and Publish buttons read it (3.10e). */
+  readonly building: boolean;
 }
 
 /** The first line of a text from the server, trimmed; '' when there is no line. A build's error is a long text, and the bar shows one line. */
@@ -76,5 +78,6 @@ export function statusViewOf(
       renderMode === undefined
         ? undefined
         : strings.isolation(strings.isolationModes[renderMode]),
+    building: build?.state === 'building',
   };
 }

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { STATUS_POLL_MS } from '../api/status.ts';
 import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { en } from '../strings/en.ts';
 import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
@@ -171,8 +172,46 @@ describe('the shell and the node', () => {
       draftErrors: [],
       placeholder: undefined,
       status: undefined,
+      updating: false,
       message: undefined,
     });
+  });
+
+  it('keeps updating from a save that asked for a build until a read finds no build running (3.10e)', async () => {
+    const building = {
+      build: { state: 'building', error: null, failedCommit: null },
+    };
+    const idle = { build: { state: 'idle', error: null, failedCommit: null } };
+    const h = harness({ status: statusBody('ready', idle) });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.status).toBeDefined());
+    expect(h.shell.view.value.updating).toBe(false);
+    // The server starts a save's build before it answers the save, so the read the save starts finds it running.
+    h.setStatus(statusBody('ready', building));
+    h.shell.buildAsked();
+    expect(h.shell.view.value.updating).toBe(true);
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.status?.building).toBe(true),
+    );
+    expect(h.shell.view.value.updating).toBe(true);
+    h.setStatus(statusBody('ready', idle));
+    h.fireTimers();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.status?.building).toBe(false),
+    );
+    expect(h.shell.view.value.updating).toBe(false);
+  });
+
+  it('clears updating at the first read when the build already ended', async () => {
+    const h = harness({
+      status: statusBody('ready', {
+        build: { state: 'idle', error: null, failedCommit: null },
+      }),
+    });
+    h.shell.buildAsked();
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.status).toBeDefined());
+    expect(h.shell.view.value.updating).toBe(false);
   });
 
   it('does not ask for a page while the node is starting, and says so', async () => {
@@ -254,6 +293,7 @@ describe('the shell and the node', () => {
       build: undefined,
       sync: undefined,
       isolation: 'Preview mode: fresh',
+      building: false,
     });
   });
 
@@ -1346,5 +1386,96 @@ describe('scheduleTimeout', () => {
     cancel();
     await new Promise((resolve) => setTimeout(resolve, 5));
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe('the shell and a save build (3.10e)', () => {
+  /** The status reads, each held until the test answers it, with the reads' timers recorded. */
+  function heldStatus() {
+    const reads: ((body: unknown) => void)[] = [];
+    const timers: { run: () => void; ms: number }[] = [];
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (url !== '/api/status')
+        return {
+          ok: false,
+          status: 404,
+          json: async () => ({}),
+          text: async () => '{}',
+        };
+      return new Promise<{
+        ok: boolean;
+        status: number;
+        json: () => Promise<unknown>;
+        text: () => Promise<string>;
+      }>((resolve) => {
+        reads.push((body) =>
+          resolve({
+            ok: true,
+            status: 200,
+            json: async () => body,
+            text: async () => JSON.stringify(body),
+          }),
+        );
+      });
+    });
+    const shell = createShell({
+      fetchImpl,
+      strings: en,
+      timeZone: 'UTC',
+      frameWindow: () => undefined,
+      win: { addEventListener() {}, removeEventListener() {} },
+      schedule: (run, ms) => {
+        timers.push({ run, ms });
+        return () => undefined;
+      },
+    });
+    return { shell, reads, timers, fetchImpl };
+  }
+  const building = {
+    build: { state: 'building', error: null, failedCommit: null },
+  };
+  const idle = { build: { state: 'idle', error: null, failedCommit: null } };
+
+  it('ignores an idle read held from before the save, and ends the notice at the first idle read after it', async () => {
+    const { shell, reads, timers } = heldStatus();
+    shell.start();
+    await vi.waitFor(() => expect(reads).toHaveLength(1));
+    shell.buildAsked();
+    expect(shell.view.value.updating).toBe(true);
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+
+    // The read held from before the save answers idle: it is not applied, so the notice stays.
+    reads[0]?.(statusBody('starting', idle));
+    await settle();
+    expect(shell.view.value.status).toBeUndefined();
+    expect(shell.view.value.updating).toBe(true);
+
+    // The read after the save finds the build running.
+    reads[1]?.(statusBody('starting', building));
+    await vi.waitFor(() =>
+      expect(shell.view.value.status?.building).toBe(true),
+    );
+    expect(shell.view.value.updating).toBe(true);
+
+    // The next read, on the busy interval, finds nothing running: the notice ends.
+    expect(timers.at(-1)?.ms).toBe(STATUS_POLL_MS);
+    timers.at(-1)?.run();
+    await vi.waitFor(() => expect(reads).toHaveLength(3));
+    reads[2]?.(statusBody('starting', idle));
+    await vi.waitFor(() => expect(shell.view.value.updating).toBe(false));
+    expect(shell.view.value.status?.building).toBe(false);
+  });
+
+  it('ends the notice at the first read after the save, when a fast build has already ended', async () => {
+    const { shell, reads } = heldStatus();
+    shell.start();
+    await vi.waitFor(() => expect(reads).toHaveLength(1));
+    reads[0]?.(statusBody('starting', idle));
+    await vi.waitFor(() => expect(shell.view.value.status).toBeDefined());
+    shell.buildAsked();
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+    expect(shell.view.value.updating).toBe(true);
+    reads[1]?.(statusBody('starting', idle));
+    await vi.waitFor(() => expect(shell.view.value.updating).toBe(false));
   });
 });

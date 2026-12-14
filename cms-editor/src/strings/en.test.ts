@@ -100,6 +100,17 @@ describe('en', () => {
     expect(en.savePublishLabel).toBe('Save and publish');
     expect(en.save).toBe('Save');
     expect(en.publish).toBe('Publish');
+    expect(en.saving).toBe('Saving');
+    expect(en.saved).toBe('Saved');
+    expect(en.publishing).toBe('Publishing');
+    expect(en.published).toBe('Published');
+    expect(en.savingLine).toBe('Saving…');
+    expect(en.savedLine).toBe('Saved.');
+    expect(en.savedUpdatingLine).toBe('Saved. The preview is updating.');
+    expect(en.publishingLine).toBe('Publishing…');
+    expect(en.waitingForPreview).toBe(
+      'Waiting for the preview to finish updating…',
+    );
     expect(en.changesetHeading).toBe('Saved changes');
     expect(en.keepMine).toBe('Keep mine');
     expect(en.discardMine).toBe('Discard mine');
@@ -124,7 +135,7 @@ describe('en', () => {
       'Open the editor on origins.cms. This address is another origin, where the preview and saving do not work.',
     );
     expect(en.previewMismatch).toBe(
-      'The preview bundle speaks another protocol version: rebuild the site, or update the editor.',
+      'The preview bundle speaks another protocol version: update the preview, or update the editor.',
     );
     expect(en.renderTimeout).toBe(
       'The render ran too long and was stopped. Reload the preview to try again.',

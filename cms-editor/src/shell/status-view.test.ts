@@ -70,7 +70,20 @@ describe('statusViewOf', () => {
       build: 'No build running',
       sync: 'Synced at 10:05:09',
       isolation: 'Preview mode: shared',
+      building: false,
     });
+  });
+
+  it('reports a build that is running, and only that state', () => {
+    const building = (state: 'building' | 'failed') =>
+      statusViewOf(
+        { build: { state, error: null, failedCommit: null } },
+        en,
+        UTC,
+      ).building;
+    expect(building('building')).toBe(true);
+    expect(building('failed')).toBe(false);
+    expect(statusViewOf({}, en, UTC).building).toBe(false);
   });
 
   it('shows the first line of a failed build, and of a failed sync', () => {
@@ -88,6 +101,7 @@ describe('statusViewOf', () => {
       build: 'Build failed: Error: x is not a function',
       sync: 'Sync failed: git fetch failed',
       isolation: undefined,
+      building: false,
     });
   });
 
@@ -103,6 +117,7 @@ describe('statusViewOf', () => {
       build: undefined,
       sync: undefined,
       isolation: undefined,
+      building: false,
     });
     expect(statusViewOf({ changesetSize: 0 }, en, UTC).saved).toBe(
       'No documents changed',

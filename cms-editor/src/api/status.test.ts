@@ -178,7 +178,7 @@ describe('startStatusPolling', () => {
   it('reads the status at once and reports it', async () => {
     const fetchImpl = fetchAnswering(statusAnswer('idle'));
     const onChange = vi.fn<(status: PublishStatus) => void>();
-    const stop = startStatusPolling({
+    const poll = startStatusPolling({
       fetchImpl,
       onChange,
       schedule: manualSchedule().schedule,
@@ -190,7 +190,7 @@ describe('startStatusPolling', () => {
       error: null,
       upstreamBuildFailed: null,
     });
-    stop();
+    poll.stop();
   });
 
   it('reads again while a publish runs, and reports a read only when it changed', async () => {
@@ -420,13 +420,13 @@ describe('startStatusPolling', () => {
 
   it('stop cancels the read that waits to run', async () => {
     const { schedule, runs } = manualSchedule();
-    const stop = startStatusPolling({
+    const poll = startStatusPolling({
       fetchImpl: fetchAnswering(statusAnswer('publishing')),
       onChange: vi.fn(),
       schedule,
     });
     await flush();
-    stop();
+    poll.stop();
     expect(runs[0]?.cancelled).toBe(true);
   });
 
@@ -434,7 +434,7 @@ describe('startStatusPolling', () => {
     const { schedule } = manualSchedule();
     const onChange = vi.fn<(status: PublishStatus) => void>();
     let finish: (answer: Answer) => void = () => {};
-    const stop = startStatusPolling({
+    const poll = startStatusPolling({
       fetchImpl: vi.fn<FetchLike>(
         () =>
           new Promise<Answer>((resolve) => {
@@ -444,7 +444,7 @@ describe('startStatusPolling', () => {
       onChange,
       schedule,
     });
-    stop();
+    poll.stop();
     finish(statusAnswer('publishing'));
     await flush();
     expect(onChange).not.toHaveBeenCalled();
@@ -454,7 +454,7 @@ describe('startStatusPolling', () => {
   it('hands the whole answer of every read to onBody, changed or not, and needs no onChange', async () => {
     const { schedule, runs } = manualSchedule();
     const onBody = vi.fn<(body: StatusAnswerBody) => void>();
-    const stop = startStatusPolling({
+    const poll = startStatusPolling({
       fetchImpl: fetchAnswering(statusAnswer('idle'), statusAnswer('idle')),
       onBody,
       schedule,
@@ -468,19 +468,19 @@ describe('startStatusPolling', () => {
     runs[0]?.run();
     await flush();
     expect(onBody).toHaveBeenCalledTimes(2);
-    stop();
+    poll.stop();
   });
 
   it('does not call onBody for a read that failed', async () => {
     const onBody = vi.fn<(body: StatusAnswerBody) => void>();
-    const stop = startStatusPolling({
+    const poll = startStatusPolling({
       fetchImpl: fetchAnswering(answerWith({ error: 'x' }, 500)),
       onBody,
       schedule: manualSchedule().schedule,
     });
     await flush();
     expect(onBody).not.toHaveBeenCalled();
-    stop();
+    poll.stop();
   });
 });
 
@@ -510,13 +510,73 @@ describe('withoutFailedPublish', () => {
 describe('startStatusPolling default busy state', () => {
   it('waits the idle interval after a first read that fails, unless the caller says the state was busy', async () => {
     const { schedule, runs } = manualSchedule();
-    const stop = startStatusPolling({
+    const poll = startStatusPolling({
       fetchImpl: fetchAnswering(answerWith({ error: 'x' }, 500)),
       onChange: vi.fn(),
       schedule,
     });
     await flush();
     expect(runs.map((run) => run.ms)).toStrictEqual([STATUS_IDLE_POLL_MS]);
-    stop();
+    poll.stop();
+  });
+});
+
+describe('startStatusPolling restart (3.10e)', () => {
+  it('drops a read that started before the restart, and only the newest read schedules the next one', async () => {
+    const { schedule, runs } = manualSchedule();
+    const onBody = vi.fn<(body: StatusAnswerBody) => void>();
+    const waiting: ((answer: Answer) => void)[] = [];
+    const fetchImpl = vi.fn<FetchLike>(
+      () =>
+        new Promise<Answer>((resolve) => {
+          waiting.push(resolve);
+        }),
+    );
+    const poll = startStatusPolling({ fetchImpl, onBody, schedule });
+    expect(waiting).toHaveLength(1);
+    poll.restart();
+    expect(waiting).toHaveLength(2);
+
+    // The read held from before the restart answers idle: it is not applied, and it schedules nothing.
+    waiting[0]?.(statusAnswer('idle'));
+    await flush();
+    expect(onBody).not.toHaveBeenCalled();
+    expect(runs).toHaveLength(0);
+
+    // The restarted read answers with a publish running: applied, and the next read waits the busy interval.
+    waiting[1]?.(statusAnswer('publishing'));
+    await flush();
+    expect(onBody).toHaveBeenCalledOnce();
+    expect(runs.map((run) => run.ms)).toStrictEqual([STATUS_POLL_MS]);
+    poll.stop();
+  });
+
+  it('cancels the read that waits to run, and reads at once', async () => {
+    const { schedule, runs } = manualSchedule();
+    const fetchImpl = fetchAnswering(
+      statusAnswer('idle'),
+      statusAnswer('idle'),
+      statusAnswer('idle'),
+    );
+    const poll = startStatusPolling({ fetchImpl, schedule });
+    await flush();
+    expect(runs).toHaveLength(1);
+    poll.restart();
+    expect(runs[0]?.cancelled).toBe(true);
+    await flush();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(runs).toHaveLength(2);
+    poll.stop();
+  });
+
+  it('does nothing once stopped', async () => {
+    const { schedule } = manualSchedule();
+    const fetchImpl = fetchAnswering(statusAnswer('idle'));
+    const poll = startStatusPolling({ fetchImpl, schedule });
+    await flush();
+    poll.stop();
+    poll.restart();
+    await flush();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

@@ -51,13 +51,10 @@ const ISSUE_TEXT = new Map<string, string>([
   ['staged-image-missing', 'The uploaded image is gone. Upload it again.'],
 ]);
 
-/** The messages of a saved answer: the save itself, then each warning (warnings never block a save), next to its document. */
+/** The messages of a saved answer: each warning (warnings never block a save), next to its document. The save itself is the
+ *  Save button's state and the live line under it, which say whether a build follows (3.10e). */
 export function saveMessages(body: SaveBody): Message[] {
-  const saved = at(
-    'ok',
-    body.rebuild ? 'Saved. Applies after rebuild.' : 'Saved.',
-  );
-  const warnings = body.warnings.map((warning) =>
+  return body.warnings.map((warning) =>
     at(
       'warning',
       withPath(
@@ -67,7 +64,6 @@ export function saveMessages(body: SaveBody): Message[] {
       warning.key,
     ),
   );
-  return [saved, ...warnings];
 }
 
 /** The refusal of a dirty document of a page whose render failed (3.5d): Save waits until the page renders again. */
@@ -288,7 +284,7 @@ function codedPublishMessages(failure: CodedFailure): Message[] {
       return [
         at(
           'error',
-          'The preview is still being rebuilt, so nothing was published. Try again once the build is done.',
+          'The preview is still updating, so nothing was published. Try again once the update is done.',
         ),
       ];
     case 'upstream-changed':

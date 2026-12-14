@@ -2,7 +2,9 @@
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
 import type { ReadonlySignal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
 import { changeMessage } from '../api/messages.ts';
+import { actionStates, type LiveLine } from '../model/action-states.ts';
 import type { DocumentSession } from '../model/document-session.ts';
 import type { DraftStore } from '../model/draft-store.ts';
 import type { DraftPersister } from '../model/persist.ts';
@@ -41,6 +43,8 @@ export function App({
   persistence,
   drafts,
 }: AppProps) {
+  // The Save and Publish confirmations have timers: the teardown of the App clears them (3.10e).
+  useEffect(() => () => workflow?.dispose(), [workflow]);
   const view = shell.view.value;
   if (view.originOnly)
     return (
@@ -48,6 +52,36 @@ export function App({
         <p role="alert">{strings.notCmsOrigin}</p>
       </main>
     );
+  // The Save and Publish buttons and their one live line (3.10e): the phases and the preview's build decide them.
+  const actions = actionStates({
+    save: workflow?.saveState.value ?? 'idle',
+    publish: workflow?.publishState.value ?? 'idle',
+    building: view.status?.building ?? false,
+    updating: view.updating,
+  });
+  const labels = {
+    save: {
+      idle: strings.save,
+      running: strings.saving,
+      done: strings.saved,
+    },
+    publish: {
+      idle: strings.publish,
+      running: strings.publishing,
+      done: strings.published,
+    },
+  };
+  const lines: Record<LiveLine, string> = {
+    none: '',
+    saving: strings.savingLine,
+    saved: strings.savedLine,
+    savedUpdating: strings.savedUpdatingLine,
+    publishing: strings.publishingLine,
+    waiting: strings.waitingForPreview,
+  };
+  // The line that tells what the preview is doing stays on screen. The others only read out: the button shows the same words.
+  const lineShown =
+    actions.line === 'savedUpdating' || actions.line === 'waiting';
   return (
     <main>
       <div className="editor-pane">
@@ -105,22 +139,39 @@ export function App({
         )}
         {workflow !== undefined && (
           <section aria-label={strings.savePublishLabel}>
+            {/* aria-disabled, not disabled: a busy button keeps the focus the user put on it (3.10e). The handlers refuse a call that is not allowed. */}
             <div className="save-actions">
               <button
                 type="button"
-                disabled={!workflow.canSave.value}
+                aria-disabled={!workflow.canSave.value}
+                aria-busy={actions.save.busy || undefined}
                 onClick={() => void workflow.save()}
               >
-                {strings.save}
+                {actions.save.busy && (
+                  <span className="progress-mark" aria-hidden="true" />
+                )}
+                {labels.save[actions.save.label]}
               </button>
               <button
                 type="button"
-                disabled={!workflow.canPublish.value}
+                aria-disabled={!workflow.canPublish.value}
+                aria-busy={actions.publish.busy || undefined}
                 onClick={() => void workflow.publish()}
               >
-                {strings.publish}
+                {actions.publish.busy && (
+                  <span className="progress-mark" aria-hidden="true" />
+                )}
+                {labels.publish[actions.publish.label]}
               </button>
             </div>
+            <p
+              aria-live="polite"
+              className={
+                lineShown ? 'action-line' : 'action-line visually-hidden'
+              }
+            >
+              {lines[actions.line]}
+            </p>
             {workflow.messages.value.map((message, index) => (
               <p
                 key={`${index}:${message.text}`}

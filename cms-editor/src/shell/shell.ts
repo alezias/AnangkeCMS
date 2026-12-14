@@ -53,6 +53,8 @@ export interface ShellView {
   /** The status bar's text while the last render showed a placeholder for an empty or unresolved image (3.4f), else undefined. */
   readonly placeholder: string | undefined;
   readonly status: StatusView | undefined;
+  /** True from a save of this page that asked for a build, until a status read finds no build running (3.10e). */
+  readonly updating: boolean;
   readonly message: ShellMessage | undefined;
 }
 
@@ -110,6 +112,8 @@ export interface Shell {
   saveRefused(errors: readonly FieldError[]): void;
   /** A Save was accepted for these documents: their refusal, if any, is gone (3.5d). */
   saveAccepted(documents: readonly string[]): void;
+  /** A Save was accepted and asked for a build: `updating` stays until a status read finds none running (3.10e). */
+  buildAsked(): void;
   /** A field of this document was edited: its Save refusal stands no longer, until it is saved again (3.5d). */
   documentEdited(key: string): void;
   /** A draft of this document was discarded: its Save refusal, if any, goes with the edit it refused (3.5h). */
@@ -149,9 +153,14 @@ export function createShell(deps: ShellDeps): Shell {
     draftErrors: [],
     placeholder: undefined,
     status: undefined,
+    updating: false,
     message: undefined,
   };
   const view = signal<ShellView>(initial);
+  /** A save of this page asked for a build that no status read has yet found finished (3.10e). */
+  let rebuildAsked = false;
+  /** Reads the status now, and drops the reads still in flight: set when the status poll starts (3.10e). */
+  let restartStatusReads: (() => void) | undefined;
   /** The image state of the page the frame is on, from its newest answer (3.5d). */
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
   /** The documents the page's newest render read, and the ones opened from its side panel: what its render failure refuses. */
@@ -373,8 +382,12 @@ export function createShell(deps: ShellDeps): Shell {
     if (view.value.originOnly) return;
     const node = body.node;
     nodeReady = node?.state === 'ready';
+    // Only a read that started after the save reaches here (status.ts restart). The server starts a save's build before it
+    // answers the save, so such a read that finds no build running means none runs: the notice ends (3.10e).
+    if (body.build?.state !== 'building') rebuildAsked = false;
     update({
       status: statusViewOf(body, strings, timeZone),
+      updating: rebuildAsked,
       frameText: nodeReady ? undefined : nodeTextOf(strings, node),
     });
     if (!nodeReady) {
@@ -410,6 +423,12 @@ export function createShell(deps: ShellDeps): Shell {
       for (const key of documents) saveErrors.delete(key);
       update({ draftErrors: errorsShown() });
     },
+    buildAsked() {
+      rebuildAsked = true;
+      update({ updating: true });
+      // A status read that started before this save may still answer with no build: the reads from now on are the ones that count.
+      restartStatusReads?.();
+    },
     documentEdited(key) {
       if (saveErrors.delete(key)) update({ draftErrors: errorsShown() });
     },
@@ -418,13 +437,14 @@ export function createShell(deps: ShellDeps): Shell {
     },
     start() {
       win.addEventListener('message', onMessage);
-      const stopPoll = startStatusPolling({
+      const poll = startStatusPolling({
         fetchImpl,
         schedule,
         onBody: onStatusBody,
       });
+      restartStatusReads = poll.restart;
       return () => {
-        stopPoll();
+        poll.stop();
         watch.answered();
         win.removeEventListener('message', onMessage);
       };

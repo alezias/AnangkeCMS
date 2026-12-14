@@ -105,12 +105,21 @@ function scheduleTimeout(run: () => void, ms: number): () => void {
   return () => clearTimeout(handle);
 }
 
+/** What `startStatusPolling` returns: `stop` ends the reads, and `restart` reads at once and drops the reads still in flight. */
+export interface StatusPoll {
+  readonly stop: () => void;
+  readonly restart: () => void;
+}
+
 /**
  * Starts reading `GET /api/status`. The first read happens at once, and the next one comes after `intervalMs` while something
- * runs and after `idleIntervalMs` while nothing does. Returns `stop`, which ends the reads and cancels the one waiting to run.
- * A read that fails keeps the last state: a publish that was running keeps being polled at its interval.
+ * runs and after `idleIntervalMs` while nothing does. `stop` ends the reads and cancels the one waiting to run. A read that
+ * fails keeps the last state: a publish that was running keeps being polled at its interval.
+ *
+ * `restart` reads at once and drops every read that started before it: a read answered after a save asked for a build may
+ * still say that nothing runs, so its answer is not applied (3.10e). Only the newest read schedules the next one.
  */
-export function startStatusPolling(options: StatusPollOptions): () => void {
+export function startStatusPolling(options: StatusPollOptions): StatusPoll {
   const {
     fetchImpl,
     onChange,
@@ -127,13 +136,18 @@ export function startStatusPolling(options: StatusPollOptions): () => void {
   let cancelNext: (() => void) | undefined;
   /** The last status reported, as text, so an unchanged answer is not reported again. */
   let reported: string | undefined;
+  /** How many reads have started. Each read takes the next number. */
+  let started = 0;
+  /** The reads numbered at or below this one started before the last restart: their answers are not applied. */
+  let floor = 0;
 
   /** Reads the status, reports it when it changed, and schedules the next read at the interval for what the read found. */
   async function poll(): Promise<void> {
+    const mine = ++started;
     // A read that rejects (its body could not be read) is a failed read: the last state stands and the next read is still scheduled.
     const answer = await getStatus(fetchImpl).catch(() => undefined);
     if (stopped) return;
-    if (answer?.ok) {
+    if (mine > floor && answer?.ok) {
       const status = publishStatusOf(answer.body);
       const text = JSON.stringify(status);
       busy = status.state === 'publishing' || previewChanging(status);
@@ -144,6 +158,8 @@ export function startStatusPolling(options: StatusPollOptions): () => void {
         onChange?.(status);
       }
     }
+    // A newer read has started (a restart): it schedules the next one, so this chain stops here.
+    if (mine !== started) return;
     cancelNext = schedule(
       () => void poll(),
       busy ? intervalMs : idleIntervalMs,
@@ -151,8 +167,17 @@ export function startStatusPolling(options: StatusPollOptions): () => void {
   }
 
   void poll();
-  return () => {
-    stopped = true;
-    cancelNext?.();
+  return {
+    stop() {
+      stopped = true;
+      cancelNext?.();
+    },
+    restart() {
+      if (stopped) return;
+      floor = started;
+      cancelNext?.();
+      cancelNext = undefined;
+      void poll();
+    },
   };
 }
