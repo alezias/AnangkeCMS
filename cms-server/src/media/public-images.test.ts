@@ -1,6 +1,6 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
 import {
   folderSegmentsOf,
@@ -8,8 +8,31 @@ import {
   PUBLIC_IMAGE_CAP,
 } from './public-images.ts';
 
+// A hook that a test sets to change what lstat or readdir answers; the default is the real function.
+const hooks = vi.hoisted(() => ({
+  lstat: undefined as ((path: string) => unknown) | undefined,
+  readdirs: [] as string[],
+}));
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...actual,
+    lstat: (path: string, ...rest: unknown[]) => {
+      const answer = hooks.lstat?.(path);
+      if (answer !== undefined) return answer;
+      return (actual.lstat as (...args: unknown[]) => unknown)(path, ...rest);
+    },
+    readdir: (path: string, ...rest: unknown[]) => {
+      hooks.readdirs.push(String(path));
+      return (actual.readdir as (...args: unknown[]) => unknown)(path, ...rest);
+    },
+  };
+});
+
 let site: string;
 beforeEach(async () => {
+  hooks.lstat = undefined;
+  hooks.readdirs = [];
   site = await makeTestRoot();
 });
 afterEach(async () => {
@@ -30,7 +53,11 @@ async function link(
   type: 'dir' | 'file',
 ): Promise<boolean> {
   try {
-    await symlink(target, join(site, at), type);
+    await symlink(
+      target,
+      join(site, at),
+      type === 'dir' && process.platform === 'win32' ? 'junction' : type,
+    );
     return true;
   } catch {
     return false;
@@ -44,8 +71,6 @@ describe('folderSegmentsOf', () => {
     ['images', ['images']],
     ['images/', ['images']],
     ['images/./photos', ['images', 'photos']],
-    ['a/../b', ['b']],
-    ['images\\photos', ['images', 'photos']],
     ['a//b', ['a', 'b']],
   ])('allows %j as %j', (folder, expected) => {
     expect(folderSegmentsOf(folder)).toStrictEqual(expected);
@@ -55,7 +80,11 @@ describe('folderSegmentsOf', () => {
     '..',
     '../x',
     'a/../../x',
+    'a/../b',
+    'a/b/..',
     '..\\x',
+    'a\\b',
+    'images\\',
     '/images',
     '\\images',
     'C:/images',
@@ -65,7 +94,8 @@ describe('folderSegmentsOf', () => {
     expect(folderSegmentsOf(folder)).toBeUndefined();
   });
 
-  it('does not take a name that only holds two dots for a climb', () => {
+  it('does not take a name that only holds dots for a climb', () => {
+    expect(folderSegmentsOf('...')).toStrictEqual(['...']);
     expect(folderSegmentsOf('..a')).toStrictEqual(['..a']);
     expect(folderSegmentsOf('a..')).toStrictEqual(['a..']);
   });
@@ -180,9 +210,7 @@ describe('listPublicImages', () => {
     expect(
       (await listPublicImages(site, 'images'))?.files.map((f) => f.path),
     ).toStrictEqual(['/images/a.png']);
-    expect(
-      (await listPublicImages(site, 'images\\'))?.files.map((f) => f.path),
-    ).toStrictEqual(['/images/a.png']);
+    expect(await listPublicImages(site, 'images\\')).toBeUndefined();
   });
 
   it('answers an empty listing for a folder that does not exist', async () => {
@@ -193,7 +221,15 @@ describe('listPublicImages', () => {
     });
   });
 
-  it.each(['..', '../src', 'images/../..', '..\\src', '/etc', 'C:\\x'])(
+  it.each([
+    '..',
+    '../src',
+    'images/../..',
+    'images/../x',
+    '..\\src',
+    '/etc',
+    'C:\\x',
+  ])(
     'refuses the folder %j and reads nothing outside public',
     async (folder) => {
       await put('public/images/a.png');
@@ -223,14 +259,116 @@ describe('listPublicImages', () => {
     );
   });
 
-  it('refuses a sub-folder that is a symlink out of public', async () => {
+  it('refuses a sub-folder that is a link, even when it stays inside public', async () => {
     await put('outside/secret.png');
-    if (!(await link(join(site, 'outside'), 'public-link', 'dir'))) return;
-    await mkdir(join(site, 'public'), { recursive: true });
-    expect(await link(join(site, 'outside'), 'public/escape', 'dir')).toBe(
+    await put('public/real/a.png');
+    if (!(await link(join(site, 'outside'), 'public/escape', 'dir'))) return;
+    expect(await link(join(site, 'public/real'), 'public/alias', 'dir')).toBe(
       true,
     );
     expect(await listPublicImages(site, 'escape')).toBeUndefined();
+    // The default walk skips the alias, so the alias must not list its target either.
+    expect(await listPublicImages(site, 'alias')).toBeUndefined();
+    expect(
+      await listPublicImages(site, 'real/..'.replace('/..', '')),
+    ).toStrictEqual({
+      files: [{ path: '/real/a.png', size: 3 }],
+      truncated: false,
+    });
+  });
+
+  it('refuses a link anywhere in the requested folder, not only the last part', async () => {
+    await put('public/real/deep/a.png');
+    if (!(await link(join(site, 'public/real'), 'public/alias', 'dir'))) return;
+    expect(await listPublicImages(site, 'alias/deep')).toBeUndefined();
+  });
+
+  it('refuses a public folder that is itself a link', async () => {
+    await put('elsewhere/a.png');
+    if (!(await link(join(site, 'elsewhere'), 'public', 'dir'))) return;
+    expect(await listPublicImages(site)).toBeUndefined();
+    expect(await listPublicImages(site, 'x')).toBeUndefined();
+  });
+
+  it('answers nothing for a public that is a file, and an empty listing for a folder that is a file', async () => {
+    await put('public');
+    expect(await listPublicImages(site)).toBeUndefined();
+    await removeTestRoot(site);
+    site = await makeTestRoot();
+    await put('public/a.png');
+    expect(await listPublicImages(site, 'a.png')).toStrictEqual({
+      files: [],
+      truncated: false,
+    });
+  });
+
+  it('skips a file that disappears between the read of the folder and its lstat', async () => {
+    await put('public/a.png');
+    await put('public/gone.png');
+    await put('public/z.png');
+    hooks.lstat = (path) =>
+      path.endsWith('gone.png')
+        ? Promise.reject(new Error('ENOENT'))
+        : undefined;
+    expect(
+      (await listPublicImages(site))?.files.map((f) => f.path),
+    ).toStrictEqual(['/a.png', '/z.png']);
+  });
+
+  it('skips a file that has become a folder, and does not count it against the cap', async () => {
+    await put('public/a.png');
+    await put('public/b.png');
+    await put('public/c.png');
+    hooks.lstat = (path) =>
+      path.endsWith('b.png')
+        ? Promise.resolve({
+            isFile: () => false,
+            isDirectory: () => true,
+            isSymbolicLink: () => false,
+            size: 99,
+          })
+        : undefined;
+    const listing = await listPublicImages(site, '', 2);
+    expect(listing?.files.map((f) => f.path)).toStrictEqual([
+      '/a.png',
+      '/c.png',
+    ]);
+    expect(listing?.truncated).toBe(false);
+  });
+
+  it('looks at no more than sixteen files at once', async () => {
+    for (let n = 0; n < 40; n++)
+      await put(`public/${String(n).padStart(2, '0')}.png`);
+    const real =
+      await vi.importActual<typeof import('node:fs/promises')>(
+        'node:fs/promises',
+      );
+    let running = 0;
+    let most = 0;
+    hooks.lstat = (path) => {
+      if (!path.endsWith('.png') || path.endsWith('public')) return undefined;
+      running += 1;
+      most = Math.max(most, running);
+      return real.lstat(path).finally(() => {
+        running -= 1;
+      });
+    };
+    expect((await listPublicImages(site))?.files).toHaveLength(40);
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(16);
+  });
+
+  it('reads no folder after the cap is reached', async () => {
+    await put('public/a.png');
+    await put('public/b.png');
+    await put('public/c/x.png');
+    await put('public/d/y.png');
+    const listing = await listPublicImages(site, '', 1);
+    expect(listing?.files.map((f) => f.path)).toStrictEqual(['/a.png']);
+    expect(listing?.truncated).toBe(true);
+    expect(
+      hooks.readdirs.map((path) => path.replaceAll('\\', '/')),
+    ).toStrictEqual([expect.stringMatching(/\/public$/)]);
   });
 
   it.skipIf(process.platform === 'win32')(

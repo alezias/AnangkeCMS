@@ -17,7 +17,7 @@ export function registerPublicMediaRoutes(app: Hono, siteFolder: string): void {
       return errorJson(
         c,
         apiError('invalid-path', {
-          message: 'The folder must be inside the public folder',
+          message: 'The folder is not inside the public folder',
         }),
       );
     return c.json(listing);

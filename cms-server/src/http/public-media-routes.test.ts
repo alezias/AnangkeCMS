@@ -61,7 +61,7 @@ describe('GET /api/media/public', () => {
       expect(response.status).toBe(400);
       expect(await response.json()).toStrictEqual({
         error: 'invalid-path',
-        message: 'The folder must be inside the public folder',
+        message: 'The folder is not inside the public folder',
       });
     },
   );

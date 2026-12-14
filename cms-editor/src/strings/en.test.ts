@@ -50,6 +50,7 @@ describe('en', () => {
     expect(en.nextPage).toBe('Next page');
     expect(en.pageOfPages(2, 3)).toBe('Page 2 of 3');
     expect(en.useThisImage).toBe('Use this image');
+    expect(en.pendingImage('a.png')).toBe('Selected: a.png');
   });
 
   it('has the text of the form and the field notes, exactly', () => {

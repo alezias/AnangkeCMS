@@ -129,6 +129,7 @@ export const en: Strings = {
   nextPage: 'Next page',
   pageOfPages: (page, pages) => `Page ${page} of ${pages}`,
   useThisImage: 'Use this image',
+  pendingImage: (name) => `Selected: ${name}`,
   imageFileMissing: 'file not found',
   imageUploadFailed: (text) => `The image was not uploaded: ${text}`,
   choicesFailed: (text) => `The choices could not be loaded: ${text}`,

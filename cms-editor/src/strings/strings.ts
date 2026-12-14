@@ -133,6 +133,8 @@ export interface Strings {
   readonly nextPage: string;
   readonly pageOfPages: (page: number, pages: number) => string;
   readonly useThisImage: string;
+  /** Beside the confirm button: the file the button would use. */
+  readonly pendingImage: (name: string) => string;
   /** Shown under an image field whose thumbnail does not load (3.5i). It is a hint: it does not block Save. */
   readonly imageFileMissing: string;
   /** Shown under an image field whose upload failed; the failure's text is the argument. */

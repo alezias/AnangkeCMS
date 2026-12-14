@@ -9,36 +9,60 @@ export const PAGE_SIZE = 24;
  *  file already holds (kept as it is, with no thumbnail and no link). */
 export type PublicImageKind = 'empty' | 'local' | 'external' | 'other';
 
-/** The kind of a value. A path starts with one `/` (`//host/x` is another site's address); an external address is `https://`. */
+/** Whether the text holds a control character (U+0000 to U+001F, U+007F). */
+function hasControl(text: string): boolean {
+  for (const character of text) {
+    const code = character.codePointAt(0) ?? 0;
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+/** The kind of a value. A local path starts with one `/` (`//host/x` is another site's address), holds no backslash, no
+ *  control character and no `..` segment, even percent-encoded; an external address is a valid `https://` one. */
 export function kindOf(value: string): PublicImageKind {
   if (value === '') return 'empty';
-  if (/^\/(?!\/)/.test(value)) return 'local';
+  if (isLocalPath(value)) return 'local';
   return hostOf(value) === undefined ? 'other' : 'external';
 }
 
-/** The host of an `https://` address, or undefined when the text is not one. */
+/** Whether the value is a safe path of the site's `public/` folder, one the preview can be asked for. */
+function isLocalPath(value: string): boolean {
+  if (!/^\/(?!\/)/.test(value) || value.includes('\\')) return false;
+  if (hasControl(value)) return false;
+  const path = value.split(/[?#]/, 1)[0] ?? '';
+  return !path
+    .split('/')
+    .some((part) => decoded(part).split('/').includes('..'));
+}
+
+/** The host of a valid `https://` address, from the parsed URL, or undefined when the text is not one. A text with
+ *  whitespace or a control character, a user name or a password, or no host is not one. */
 export function hostOf(value: string): string | undefined {
+  if (hasControl(value) || /\s/.test(value)) return undefined;
   // `https:///a.png` would read as the host `a.png`, so a host must start right after the slashes.
   if (!/^https:\/\/(?![/?#\\])/i.test(value)) return undefined;
   try {
-    const { host } = new URL(value);
-    return host === '' ? undefined : host;
+    const url = new URL(value);
+    if (url.protocol !== 'https:') return undefined;
+    if (url.username !== '' || url.password !== '') return undefined;
+    return url.host === '' ? undefined : url.host;
   } catch {
     return undefined;
   }
 }
 
-/** A typed web address: accepted (the text the user typed, trimmed) or refused. Only `https://` is accepted, so `http:`,
- *  `javascript:`, `data:` and a text with no scheme are refused. */
+/** A typed web address: accepted (in its normalized form, `new URL(text).href`) or refused. Only `https://` is
+ *  accepted, so `http:`, `javascript:`, `data:` and a text with no scheme are refused. */
 export type WebAddress =
   | { readonly ok: true; readonly value: string }
   | { readonly ok: false };
 
-/** Reads a typed web address. */
+/** Reads a typed web address. The text is trimmed first; the address itself holds no whitespace. */
 export function webAddressOf(text: string): WebAddress {
   const value = text.trim();
-  if (/\s/.test(value) || hostOf(value) === undefined) return { ok: false };
-  return { ok: true, value };
+  if (hostOf(value) === undefined) return { ok: false };
+  return { ok: true, value: new URL(value).href };
 }
 
 /** The text percent-decoded; text that is not valid percent-encoding stays as it is. */

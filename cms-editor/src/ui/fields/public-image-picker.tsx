@@ -109,8 +109,13 @@ export function PublicImagePicker({
         value={query}
         autofocus
         onInput={(event) => {
-          setQuery(event.currentTarget.value);
+          const text = event.currentTarget.value;
+          setQuery(text);
           setPage(0);
+          // A choice that the new search leaves off the first page is not on screen, so it is dropped.
+          const first = pageOf(matchingFiles(files, text), 0);
+          if (!first.some((file) => file.path === selected))
+            setSelected(undefined);
         }}
       />
       {listing.state === 'loading' && (
@@ -172,7 +177,10 @@ export function PublicImagePicker({
             <button
               type="button"
               disabled={here === 0}
-              onClick={() => setPage(here - 1)}
+              onClick={() => {
+                setPage(here - 1);
+                setSelected(undefined);
+              }}
             >
               {strings.previousPage}
             </button>
@@ -180,7 +188,10 @@ export function PublicImagePicker({
             <button
               type="button"
               disabled={here === pages - 1}
-              onClick={() => setPage(here + 1)}
+              onClick={() => {
+                setPage(here + 1);
+                setSelected(undefined);
+              }}
             >
               {strings.nextPage}
             </button>
@@ -191,6 +202,11 @@ export function PublicImagePicker({
         <p class="note">{strings.listTruncated(files.length)}</p>
       )}
       <form method="dialog" class="picker-actions">
+        {selected !== undefined && (
+          <span class="picker-pending" role="status">
+            {strings.pendingImage(fileNameOf(selected))}
+          </span>
+        )}
         <button type="submit">{strings.cancel}</button>
         <button
           type="button"

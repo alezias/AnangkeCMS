@@ -322,6 +322,25 @@ footer p[data-level="ok"] {
   margin: 0;
 }
 
+.field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.field,
+.field > *,
+.field .external,
+.field .value,
+.field .actions,
+.field .address {
+  min-width: 0;
+}
+
+.field .external .host,
+.field .external a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .field .external .badge {
   padding: 0 0.4rem;
   border: 1px solid color-mix(in srgb, CanvasText 40%, transparent);
@@ -585,4 +604,11 @@ dialog.picker p {
     min-height: 24rem;
     overflow: auto;
   }
+}
+
+.picker-pending {
+  min-width: 0;
+  margin-inline-end: auto;
+  overflow-wrap: anywhere;
+  font-size: 0.85em;
 }

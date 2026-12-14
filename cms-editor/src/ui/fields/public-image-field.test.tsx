@@ -203,6 +203,28 @@ describe('PublicImageField: an external address', () => {
     expect(root.querySelector('.value .path')?.textContent).toBe(address);
   });
 
+  it('never draws an image for an external value, whatever thumbnail it is given', () => {
+    const root = mount(
+      propsOf({ value: address, thumbnail: `${PREVIEW}${address}` }),
+    );
+    expect(root.querySelector('img')).toBeNull();
+    expect(root.querySelector('.hint')).toBeNull();
+  });
+
+  it.each([
+    'https://user:pw@cdn.example.com/a.png',
+    'https://cdn.example.com/a b.png',
+    'http://cdn.example.com/a.png',
+    '//cdn.example.com/a.png',
+    '/images/../a.png',
+  ])('never draws an image for %j, whatever thumbnail it is given', (value) => {
+    const root = mount(
+      propsOf({ value, thumbnail: `${PREVIEW}/images/a.png` }),
+    );
+    expect(root.querySelector('img')).toBeNull();
+    expect(root.querySelector('.badge')).toBeNull();
+  });
+
   it.each([
     'http://cdn.example.com/a.png',
     '//cdn.example.com/a.png',
@@ -321,6 +343,17 @@ describe('PublicImageField: Use a web address', () => {
     expect(root.querySelector('.error')).toBeNull();
   });
 
+  it('saves the normalized form of an address, with the scheme and host in lower case', async () => {
+    const onChange = vi.fn();
+    const root = mount(propsOf({ onChange }));
+    await type(await open(root), 'HTTPS://CDN.Example.COM/A.png');
+    button(root, 'Use this address').click();
+    await settled();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      'https://cdn.example.com/A.png',
+    );
+  });
+
   it('writes the address when Enter is pressed in the input', async () => {
     const onChange = vi.fn();
     const root = mount(propsOf({ onChange }));
@@ -361,6 +394,11 @@ describe('PublicImageField: Use a web address', () => {
     'data:image/png;base64,AAAA',
     'cdn.example.com/a.png',
     '/images/a.png',
+    'https://user:secret@example.com/a.png',
+    'https://example.com/a\u0000.png',
+    'https://example.com/a\u007f.png',
+    'https://exa mple.com/a.png',
+    'https://example.com/a\tb.png',
     '',
   ])('refuses %j with a plain message and writes nothing', async (text) => {
     const onChange = vi.fn();

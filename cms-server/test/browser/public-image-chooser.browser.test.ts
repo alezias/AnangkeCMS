@@ -1,6 +1,7 @@
 // Browser (WORKPLAN 3.10f). Chromium opens the editor at /editor/ on cms.localhost and edits the banner block of
 // landing/product, whose image is a public-image field. It chooses a sample public image in the picker, saves, and the
-// preview shows the image; Escape closes the picker and puts focus back on its button; an https address saves with no
+// preview shows the image; a keyboard walk (Tab, the arrow keys, Space, Enter) chooses an image and never submits the
+// document; the page does not widen at 320 px for a 200-character host; Escape closes the picker and puts focus back on its button; an https address saves with no
 // thumbnail and an external badge; http:, javascript: and data: are refused with a plain message. The texts are the
 // English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import {
@@ -114,7 +115,7 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         await image.getByRole('button', { name: 'Choose image' }).click();
         const picker = page.getByRole('dialog', { name: 'Choose an image' });
         await picker.waitFor();
-        // The search box has focus; a search narrows the grid to one image, and the arrow keys and Enter are the radio group's.
+        // The search box has focus; a search narrows the grid to one image, which a click selects. The keyboard walk is below.
         await browserExpect(picker.getByRole('searchbox')).toBeFocused();
         await picker.getByRole('searchbox').fill('banner-art');
         const tile = picker.getByRole('radio', { name: /banner-art\.png/ });
@@ -146,6 +147,115 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         await save(page);
         await preview().first().waitFor({ timeout: 30_000 });
         expect(pageErrors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it('walks the picker with the keyboard, and Enter on the confirm button never submits the document', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const image = await openBannerImage(page, cmsOrigin, previewOrigin);
+        const puts: string[] = [];
+        page.on('request', (request) => {
+          if (request.method() === 'PUT') puts.push(request.url());
+        });
+        await image.getByRole('button', { name: 'Choose image' }).focus();
+        await page.keyboard.press('Enter');
+        const picker = page.getByRole('dialog', { name: 'Choose an image' });
+        await picker.waitFor();
+        const radios = picker.getByRole('radio');
+        await radios.first().waitFor();
+        const values = await radios.evaluateAll((items) =>
+          items.map((item) => (item as HTMLInputElement).value),
+        );
+        expect(values.length).toBeGreaterThan(3);
+        const checkedValue = () =>
+          picker
+            .locator('input[type="radio"]:checked')
+            .evaluateAll((items) =>
+              items.map((item) => (item as HTMLInputElement).value),
+            );
+        const focusedValue = () =>
+          page.evaluate(
+            () => (document.activeElement as HTMLInputElement).value,
+          );
+
+        // Enter in the search box submits nothing, and Tab goes into the grid, onto the first tile, with nothing chosen yet.
+        await page.keyboard.press('Enter');
+        expect(puts).toEqual([]);
+        await browserExpect(picker).toBeVisible();
+        await page.keyboard.press('Tab');
+        expect(await focusedValue()).toBe(values[0]);
+        expect(await checkedValue()).toEqual([]);
+        // Space chooses the focused tile; the arrow keys move the choice, and the checked radio follows the focus.
+        await page.keyboard.press('Space');
+        expect(await checkedValue()).toEqual([values[0]]);
+        await page.keyboard.press('ArrowRight');
+        expect(await focusedValue()).toBe(values[1]);
+        expect(await checkedValue()).toEqual([values[1]]);
+        await page.keyboard.press('ArrowDown');
+        expect(await checkedValue()).toEqual([values[2]]);
+        await page.keyboard.press('ArrowLeft');
+        expect(await checkedValue()).toEqual([values[1]]);
+        await page.keyboard.press('ArrowUp');
+        expect(await checkedValue()).toEqual([values[0]]);
+        await page.keyboard.press('ArrowRight');
+        await browserExpect(picker.locator('.picker-pending')).toHaveText(
+          `Selected: ${decodeURIComponent(values[1]?.slice(values[1].lastIndexOf('/') + 1) ?? '')}`,
+        );
+
+        // Enter on the confirm button commits the choice, closes the picker and sends no save.
+        await picker.getByRole('button', { name: 'Use this image' }).focus();
+        await page.keyboard.press('Enter');
+        await picker.waitFor({ state: 'hidden' });
+        await browserExpect(image.locator('.value .path')).toHaveText(
+          values[1] ?? '',
+        );
+        await browserExpect(
+          image.getByRole('button', { name: 'Choose image' }),
+        ).toBeFocused();
+        expect(puts).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it('does not widen the page at 320 px for a host of 200 characters, with the picker closed or open', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        await page.setViewportSize({ width: 320, height: 800 });
+        const image = await openBannerImage(page, cmsOrigin, previewOrigin);
+        const host = `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.example.com`;
+        expect(host.length).toBeGreaterThanOrEqual(200);
+        await image.getByRole('button', { name: 'Use a web address' }).click();
+        await image.getByLabel('Web address').fill(`https://${host}/a.png`);
+        await image.getByRole('button', { name: 'Use this address' }).click();
+        await browserExpect(image.locator('.host')).toHaveText(host);
+        const widths = () =>
+          page.evaluate(() => ({
+            scroll: document.documentElement.scrollWidth,
+            view: document.documentElement.clientWidth,
+          }));
+        const closed = await widths();
+        expect(closed.scroll).toBeLessThanOrEqual(closed.view);
+        expect(closed.view).toBe(320);
+
+        await image.getByRole('button', { name: 'Choose image' }).click();
+        const picker = page.getByRole('dialog', { name: 'Choose an image' });
+        await picker.getByRole('radio').first().waitFor();
+        const open = await widths();
+        expect(open.scroll).toBeLessThanOrEqual(open.view);
+        const box = await picker.boundingBox();
+        expect(
+          (box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= 320,
+        ).toBe(true);
       } finally {
         await context.close();
       }

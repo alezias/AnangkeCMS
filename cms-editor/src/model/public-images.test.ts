@@ -26,6 +26,19 @@ describe('kindOf', () => {
     ['https://', 'other'],
     ['https:/cdn.example.com/a.png', 'other'],
     [' /images/a.png', 'other'],
+    ['/images/../a.png', 'other'],
+    ['/../a.png', 'other'],
+    ['/images/%2e%2e/a.png', 'other'],
+    ['/images/%2E%2e/a.png', 'other'],
+    ['/images/..%2fa.png', 'other'],
+    ['/images/a..b/c.png', 'local'],
+    ['/images/a.png?x=../y', 'local'],
+    ['/images\\a.png', 'other'],
+    ['/images/a\u0000.png', 'other'],
+    ['/images/a\u001f.png', 'other'],
+    ['/images/a\u007f.png', 'other'],
+    ['https://user:pw@cdn.example.com/a.png', 'other'],
+    ['https://cdn.example.com/a b.png', 'other'],
   ])('reads %j as %s', (value, kind) => {
     expect(kindOf(value)).toBe(kind);
   });
@@ -58,14 +71,20 @@ describe('hostOf', () => {
 });
 
 describe('webAddressOf', () => {
-  it('accepts an https address as typed, trimmed', () => {
+  it('accepts an https address in its normalized form, trimmed', () => {
     expect(webAddressOf('  https://cdn.example.com/a%20b  ')).toStrictEqual({
       ok: true,
       value: 'https://cdn.example.com/a%20b',
     });
     expect(webAddressOf('https://example.com')).toStrictEqual({
       ok: true,
-      value: 'https://example.com',
+      value: 'https://example.com/',
+    });
+    expect(
+      webAddressOf('HTTPS://CDN.Example.COM:443/A/b.png?Q=1#F'),
+    ).toStrictEqual({
+      ok: true,
+      value: 'https://cdn.example.com/A/b.png?Q=1#F',
     });
   });
 
@@ -84,6 +103,15 @@ describe('webAddressOf', () => {
     'https://exa mple.com/a.png',
     'https://example.com/a b.png',
     'https:example.com',
+    'https://user@example.com/a.png',
+    'https://user:secret@example.com/a.png',
+    'https://:secret@example.com/a.png',
+    'https://example.com/a\u0000.png',
+    'https://example.com/a\u001f.png',
+    'https://example.com/a\u007f.png',
+    'https://exa\tmple.com/a.png',
+    'https://example.com/a\n.png',
+    'https://example.com/a\u00a0b.png',
   ])('refuses %j', (text) => {
     expect(webAddressOf(text)).toStrictEqual({ ok: false });
   });

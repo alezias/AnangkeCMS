@@ -17,7 +17,7 @@ import { withRig } from './rig.ts';
 const BUNDLE = inject('bundleDir');
 const POST = 'blog/blog-1';
 const AUTHOR = 'authors/ana-torres';
-const MISSING_ON_DISK = '/images/blog-3.jpg';
+const MISSING = '/images/no-such-file.png';
 const VALID = '/images/blog-2.jpg';
 /** A 1 by 1 PNG: the smallest image the upload takes. */
 const PNG = Buffer.from(
@@ -115,32 +115,44 @@ describe('the missing-file hint of an image field at /editor/ on the CMS origin'
         await page.goto(`${cmsOrigin}/editor/`);
         await statusLine(page, /^Rendered \/ in /).waitFor();
         await goTo(page, previewOrigin, '/blog/blog-1');
+        // The stored document holds a path that is not in the listing of public/ and not on disk. The editor reads the
+        // document through the API, so the answer is rewritten to hold it, as a file edited by hand would.
+        // (The test runner cannot resolve cms.localhost, so the page reads the answer, and the route serves the changed copy.)
+        const stored = await page.evaluate(async (key) => {
+          const answer = await fetch(
+            `/api/documents?key=${encodeURIComponent(key)}`,
+          );
+          return (await answer.json()) as {
+            value: { data?: { image?: string }; image?: string };
+          };
+        }, POST);
+        const fields = stored.value.data ?? stored.value;
+        fields.image = MISSING;
+        await context.route(
+          (url) =>
+            url.pathname === '/api/documents' &&
+            url.searchParams.get('key') === POST,
+          (route) => route.fulfill({ json: stored }),
+        );
         await openDocument(page, POST);
 
-        // The post's image is /images/blog-1.jpg, which exists: its thumbnail loads and no hint shows.
+        // The stored path shows as read-only text, its thumbnail fails, and the hint says so; the picker does not list it.
         const image = fieldOf(page, /^Image/);
-        await browserExpect(image.locator('.value .path')).toHaveText(
-          '/images/blog-1.jpg',
-        );
-        await browserExpect(image.locator('p.hint')).toHaveCount(0);
-
-        // A local path is never typed: a chosen image whose file fails to load (the request is aborted, as a deleted file
-        // would be) shows the hint under the field.
-        await context.route(
-          (url) => url.pathname === MISSING_ON_DISK,
-          (route) => route.abort(),
-        );
-        await chooseImage(
-          image.getByRole('button', { name: 'Choose image' }),
-          MISSING_ON_DISK,
-        );
+        await browserExpect(image.locator('.value .path')).toHaveText(MISSING);
         await browserExpect(image.locator('p.hint')).toHaveText(
           'file not found',
           { timeout: 30_000 },
         );
+        await image.getByRole('button', { name: 'Choose image' }).click();
+        const picker = page.getByRole('dialog', { name: 'Choose an image' });
+        await picker.getByRole('radio').first().waitFor();
+        await browserExpect(
+          picker.locator(`input[type="radio"][value="${MISSING}"]`),
+        ).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await picker.waitFor({ state: 'hidden' });
 
         // A valid path: the hint goes, and the new file loads.
-        await context.unroute((url) => url.pathname === MISSING_ON_DISK);
         await chooseImage(
           image.getByRole('button', { name: 'Choose image' }),
           VALID,

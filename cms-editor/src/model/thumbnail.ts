@@ -2,6 +2,7 @@
 // An image field also shows a staged upload: the CMS serves it at `<cms origin>/media/staging/<name>` (cms-server media.ts).
 // Any other value has no thumbnail.
 import type { FieldNode } from 'cms-contract';
+import { kindOf } from './public-images.ts';
 
 /** A staged upload's address: an origin, then `/media/staging/` and one file name, with no query or fragment. */
 const STAGED_URL = /^https?:\/\/[^/?#]+\/media\/staging\/[^/?#]+$/;
@@ -17,7 +18,9 @@ export function thumbnailAddressOf(
     node.kind === 'image' ||
     (node.kind === 'string' && node.publicImage === true);
   if (!isImage) return undefined;
-  if (STAGED_URL.test(value)) return value;
-  if (previewOrigin === undefined || !value.startsWith('/')) return undefined;
+  // Only an image() field holds a staged upload; a public image never shows one, and never an address of another site.
+  if (node.kind === 'image' && STAGED_URL.test(value)) return value;
+  if (previewOrigin === undefined || kindOf(value) !== 'local')
+    return undefined;
   return `${previewOrigin}${value}`;
 }

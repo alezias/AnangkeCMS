@@ -23,7 +23,9 @@ export function PublicImageField(props: FieldProps) {
   const { strings } = props;
   const text = typeof props.value === 'string' ? props.value : '';
   const kind = kindOf(text);
-  const thumbnailHint = useThumbnailHint(props.thumbnail);
+  // Only a local path of the site is drawn; an external address never is, whatever the props say.
+  const thumbnail = kind === 'local' ? props.thumbnail : undefined;
+  const thumbnailHint = useThumbnailHint(thumbnail);
   const [picking, setPicking] = useState(false);
   const [typing, setTyping] = useState(false);
   const [address, setAddress] = useState('');
@@ -53,10 +55,10 @@ export function PublicImageField(props: FieldProps) {
       error={refused ? strings.webAddressRefused : props.error}
       hint={thumbnailHint.missing ? strings.imageFileMissing : undefined}
     >
-      {props.thumbnail !== undefined && (
+      {thumbnail !== undefined && (
         <img
           class="thumbnail"
-          src={props.thumbnail}
+          src={thumbnail}
           alt={strings.thumbnailOf(text)}
           width={64}
           height={64}
