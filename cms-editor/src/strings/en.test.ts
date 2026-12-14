@@ -56,6 +56,17 @@ describe('en', () => {
     expect(en.savePublishLabel).toBe('Save and publish');
     expect(en.save).toBe('Save');
     expect(en.publish).toBe('Publish');
+    expect(en.saving).toBe('Saving');
+    expect(en.saved).toBe('Saved');
+    expect(en.publishing).toBe('Publishing');
+    expect(en.published).toBe('Published');
+    expect(en.savingLine).toBe('Saving…');
+    expect(en.savedLine).toBe('Saved.');
+    expect(en.savedUpdatingLine).toBe('Saved. The preview is updating.');
+    expect(en.publishingLine).toBe('Publishing…');
+    expect(en.waitingForPreview).toBe(
+      'Waiting for the preview to finish updating…',
+    );
     expect(en.changesetHeading).toBe('Saved changes');
     expect(en.keepMine).toBe('Keep mine');
     expect(en.discardMine).toBe('Discard mine');

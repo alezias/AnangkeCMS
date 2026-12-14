@@ -20,6 +20,7 @@ const EMPTY: ShellView = {
   draftErrors: [],
   placeholder: undefined,
   status: undefined,
+  updating: false,
   message: undefined,
 };
 
@@ -35,6 +36,7 @@ describe('StatusBar', () => {
             build: undefined,
             sync: undefined,
             isolation: undefined,
+            building: false,
           },
           placeholder: 'image missing, placeholder shown',
         }}
@@ -58,6 +60,7 @@ describe('StatusBar', () => {
             build: undefined,
             sync: 'Synced at 10:05:09',
             isolation: 'Preview mode: shared',
+            building: false,
           },
         }}
         {...REPORT}

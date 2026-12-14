@@ -17,6 +17,17 @@ export interface Strings {
   readonly savePublishLabel: string;
   readonly save: string;
   readonly publish: string;
+  /** The labels of a button in progress and of one that finished (3.10e). */
+  readonly saving: string;
+  readonly saved: string;
+  readonly publishing: string;
+  readonly published: string;
+  /** The line under the buttons, read out when it changes (3.10e). */
+  readonly savingLine: string;
+  readonly savedLine: string;
+  readonly savedUpdatingLine: string;
+  readonly publishingLine: string;
+  readonly waitingForPreview: string;
   readonly changesetHeading: string;
   readonly keepMine: string;
   readonly discardMine: string;

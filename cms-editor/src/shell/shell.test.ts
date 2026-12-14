@@ -171,8 +171,46 @@ describe('the shell and the node', () => {
       draftErrors: [],
       placeholder: undefined,
       status: undefined,
+      updating: false,
       message: undefined,
     });
+  });
+
+  it('keeps updating from a save that asked for a build until a read finds no build running (3.10e)', async () => {
+    const building = {
+      build: { state: 'building', error: null, failedCommit: null },
+    };
+    const idle = { build: { state: 'idle', error: null, failedCommit: null } };
+    const h = harness({ status: statusBody('ready', idle) });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.status).toBeDefined());
+    expect(h.shell.view.value.updating).toBe(false);
+    h.shell.buildAsked();
+    expect(h.shell.view.value.updating).toBe(true);
+    h.setStatus(statusBody('ready', building));
+    h.fireTimers();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.status?.building).toBe(true),
+    );
+    expect(h.shell.view.value.updating).toBe(true);
+    h.setStatus(statusBody('ready', idle));
+    h.fireTimers();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.status?.building).toBe(false),
+    );
+    expect(h.shell.view.value.updating).toBe(false);
+  });
+
+  it('clears updating at the first read when the build already ended', async () => {
+    const h = harness({
+      status: statusBody('ready', {
+        build: { state: 'idle', error: null, failedCommit: null },
+      }),
+    });
+    h.shell.buildAsked();
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.status).toBeDefined());
+    expect(h.shell.view.value.updating).toBe(false);
   });
 
   it('does not ask for a page while the node is starting, and says so', async () => {
@@ -254,6 +292,7 @@ describe('the shell and the node', () => {
       build: undefined,
       sync: undefined,
       isolation: 'Preview mode: fresh',
+      building: false,
     });
   });
 

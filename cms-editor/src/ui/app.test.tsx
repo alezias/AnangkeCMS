@@ -27,6 +27,7 @@ const EMPTY: ShellView = {
   draftErrors: [],
   placeholder: undefined,
   status: undefined,
+  updating: false,
   message: undefined,
 };
 
@@ -38,6 +39,7 @@ function shellWith(view: ShellView) {
     renderFailed: signal<readonly string[]>([]),
     saveRefused: vi.fn(),
     saveAccepted: vi.fn(),
+    buildAsked: vi.fn(),
     documentEdited: vi.fn(),
     draftDiscarded: vi.fn(),
     noteOpened: vi.fn(),
@@ -502,6 +504,7 @@ describe('App', () => {
         build: undefined,
         sync: undefined,
         isolation: undefined,
+        building: false,
       },
     });
     expect(root.querySelector('h1')?.textContent).toBe('Editor');
