@@ -227,7 +227,7 @@ export function checkBodyKeys(
 export async function lastBundleCollections(
   cmsDir: string,
   site: string,
-): Promise<string[] | undefined> {
+): Promise<string[] | null | undefined> {
   const siteDir = join(cmsDir, site);
   const stateFile = join(siteDir, 'state.json');
   if (!existsSync(stateFile)) return undefined;
@@ -239,15 +239,15 @@ export async function lastBundleCollections(
     'schema.json',
     schemaJsonSchema,
   );
-  return schema === null ? undefined : Object.keys(schema);
+  return schema === null ? null : Object.keys(schema);
 }
 
-/** 8. The site config's `body` keys against the collection names of the last bundle's schema.json. */
+/** The site config's `body` keys against the collection names of the last bundle's schema.json. */
 export async function checkSiteBody(
   configPath: string,
   config: Pick<CmsConfig, 'site' | 'previewSiteConfig'>,
 ): Promise<CheckResult> {
-  let collections: string[] | undefined;
+  let collections: string[] | null | undefined;
   try {
     collections = await lastBundleCollections(
       join(dirname(configPath), '.cms'),
@@ -260,6 +260,9 @@ export async function checkSiteBody(
   }
   if (collections === undefined) {
     return skip('no bundle yet: it is made on the first build');
+  }
+  if (collections === null) {
+    return skip('the last bundle has no schema.json');
   }
   const siteConfigPath = resolve(dirname(configPath), config.previewSiteConfig);
   let body: Record<string, unknown> | undefined;

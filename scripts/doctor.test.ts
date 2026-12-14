@@ -349,16 +349,19 @@ describe('lastBundleCollections', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
-  it('is undefined when there is no state or no schema.json', async () => {
+  it('is undefined without a state, and null when the bundle has no schema.json', async () => {
     const root = mkdtempSync(join(tmpdir(), 'doctor-schema-'));
     try {
       expect(
         await lastBundleCollections(join(root, '.cms'), 'demo'),
       ).toBeUndefined();
       writeState(root, 'demo', 'b1');
+      mkdirSync(join(root, '.cms', 'demo', 'bundles', 'b1', 'manifest'), {
+        recursive: true,
+      });
       expect(
         await lastBundleCollections(join(root, '.cms'), 'demo'),
-      ).toBeUndefined();
+      ).toBeNull();
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -418,6 +421,26 @@ describe('checkSiteBody', () => {
       ).toEqual({
         level: 'skip',
         reason: 'no bundle yet: it is made on the first build',
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('skips when the last bundle has no schema.json', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-body-'));
+    try {
+      writeState(root, 'demo', 'b1');
+      mkdirSync(join(root, '.cms', 'demo', 'bundles', 'b1', 'manifest'), {
+        recursive: true,
+      });
+      expect(
+        await checkSiteBody(join(root, 'cms.config.ts'), {
+          site: 'demo',
+          previewSiteConfig: 'site.config.mjs',
+        }),
+      ).toEqual({
+        level: 'skip',
+        reason: 'the last bundle has no schema.json',
       });
     } finally {
       rmSync(root, { recursive: true, force: true });
