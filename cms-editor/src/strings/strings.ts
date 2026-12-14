@@ -14,6 +14,14 @@ export interface Strings {
   readonly previewTitle: string;
   readonly documentsHeading: string;
   readonly noDocuments: string;
+  /** The note under the side panel's heading when the page reads every document of a collection. */
+  readonly readsWholeCollection: (collection: string) => string;
+  /** The breadcrumb line above the form: its label, the page's word, and the name of a list item (3.10i). */
+  readonly breadcrumbLabel: string;
+  readonly breadcrumbPage: string;
+  readonly breadcrumbItem: (position: number) => string;
+  /** The step of a field whose key is the empty text. */
+  readonly breadcrumbEmptyName: string;
   readonly savePublishLabel: string;
   readonly save: string;
   readonly publish: string;

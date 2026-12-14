@@ -100,4 +100,32 @@ describe('SidePanel', () => {
     expect(onDiscardDraft).toHaveBeenCalledExactlyOnceWith('blog/b');
     expect(items[0]?.querySelectorAll('button')).toHaveLength(1);
   });
+
+  it('says under the heading which collection the page reads whole, one line each', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['post/a', 'post/b', 'author/ana', 'author/bo']}
+        wholeCollections={['post', 'author']}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    const notes = [...root.querySelectorAll('p.note')];
+    expect(notes.map((note) => note.textContent)).toStrictEqual([
+      'This page reads every post.',
+      'This page reads every author.',
+    ]);
+    expect(root.querySelector('h2')?.nextElementSibling).toBe(notes[0]);
+  });
+
+  it('has no note when the page reads no collection whole', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel documents={['post/a']} strings={en} onOpen={vi.fn()} />,
+      root,
+    );
+    expect(root.querySelector('p.note')).toBeNull();
+  });
 });

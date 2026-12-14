@@ -481,7 +481,8 @@ function FieldView({
           // The row's key as it is now. A row keeps its key when it moves, so a write made later finds the row by it.
           const rowKey = keys[index] ?? -1;
           return (
-            <div key={rowKey}>
+            // The row carries the marker, so focus on its Move and Remove buttons still reports `Item n` (3.10i).
+            <div key={rowKey} data-field-path={pathKeyOf([...path, index])}>
               <FieldView
                 id={idOfRow(id, index)}
                 path={[...path, index]}

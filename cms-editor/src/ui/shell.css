@@ -670,6 +670,45 @@ dialog.picker p {
   font-size: 0.85em;
 }
 
+/* The breadcrumb line above the form (3.10i): quiet, one wrapping row, a thin separator between the steps. */
+.breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.breadcrumbs li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.breadcrumbs li + li::before {
+  /* The alternative text after the slash keeps the separator out of the reading. */
+  content: "›" / "";
+  padding: 0 0.375rem;
+  opacity: 0.6;
+}
+
+.breadcrumbs li[aria-current] {
+  font-weight: 600;
+}
+
+.breadcrumbs button {
+  all: unset;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.breadcrumbs button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* The documents heading takes focus when the form closes under it (3.10h). */
 aside h2:focus-visible {
   outline: 2px solid currentColor;
