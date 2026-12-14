@@ -507,6 +507,54 @@ describe('createDocumentSession.rebuildTree', () => {
   });
 });
 
+describe('createDocumentSession with a document opened from the content tree', () => {
+  it('keeps a clean pinned document when the page moves to one that does not read it', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a', { pinned: true });
+    session.pageMoved(['blog/other']);
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(session.current.value?.pinned).toBe(true);
+    expect(session.offPage.value).toBe(false);
+  });
+
+  it('keeps a pinned document with a draft without marking it off the page', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a', { pinned: true });
+    session.write(['data', 'title'], 'Edited');
+    session.pageMoved([]);
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(session.offPage.value).toBe(false);
+  });
+
+  it('closes a document once it is opened again from the page list', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a', { pinned: true });
+    await session.open('blog/a');
+    expect(session.current.value?.pinned).toBeUndefined();
+    session.pageMoved(['blog/other']);
+    expect(session.current.value).toBeUndefined();
+  });
+
+  it('keeps an open from the tree that is still waiting for its answer when the page moves', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const inner = fakeFetch();
+    const fetchImpl = vi.fn<FetchLike>(async (url, init) => {
+      if (url.startsWith('/api/documents?key=')) await gate;
+      return inner(url, init);
+    });
+    const { session } = sessionWith(fetchImpl as ReturnType<typeof fakeFetch>);
+    const opening = session.open('blog/a', { pinned: true });
+    session.pageMoved(['blog/other']);
+    release();
+    await opening;
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(session.current.value?.pinned).toBe(true);
+  });
+});
+
 describe('createDocumentSession.pageMoved', () => {
   it('closes a clean document that the new page does not read', async () => {
     const { session } = sessionWith(fakeFetch());

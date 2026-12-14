@@ -2,6 +2,7 @@
 // drafts of the page even when a failed render read none. A document is opened in the form by its button, and a dirty
 // draft can be discarded here.
 import type { Strings } from '../strings/strings.ts';
+import { ContentTree, type ContentTreeProps } from './content-tree.tsx';
 
 export interface SidePanelProps {
   readonly documents: readonly string[];
@@ -14,6 +15,8 @@ export interface SidePanelProps {
   readonly onOpen: (key: string) => void;
   /** Discards the draft of a dirty document. */
   readonly onDiscardDraft?: (key: string) => void;
+  /** The content tree under the page's documents ("All content"). Without it the panel has the page's list only. */
+  readonly content?: Omit<ContentTreeProps, 'strings' | 'dirty'> | undefined;
 }
 
 /** The keys the side panel lists: the render's reads in their order, then each dirty document the render did not read. */
@@ -38,6 +41,7 @@ export function SidePanel({
   strings,
   onOpen,
   onDiscardDraft,
+  content,
 }: SidePanelProps) {
   const dirty = new Set(dirtyDocuments);
   const listed = sidePanelDocuments(documents, dirtyDocuments);
@@ -68,6 +72,9 @@ export function SidePanel({
             </li>
           ))}
         </ul>
+      )}
+      {content !== undefined && (
+        <ContentTree {...content} strings={strings} dirty={dirtyDocuments} />
       )}
     </aside>
   );

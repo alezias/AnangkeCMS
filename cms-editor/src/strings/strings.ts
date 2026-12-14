@@ -16,6 +16,21 @@ export interface Strings {
   readonly noDocuments: string;
   /** The note under the side panel's heading when the page reads every document of a collection. */
   readonly readsWholeCollection: (collection: string) => string;
+  /** The side panel's second section: every collection, folder and document, collapsed at first. */
+  readonly contentHeading: string;
+  readonly contentSearchLabel: string;
+  readonly contentLoading: string;
+  readonly contentSearching: string;
+  readonly contentEmpty: string;
+  readonly contentSchemaFailed: string;
+  readonly contentLoadFailed: (collection: string) => string;
+  /** The live line under the search: how many documents match, or that none does. */
+  readonly contentMatches: (count: number) => string;
+  readonly contentNoMatches: (query: string) => string;
+  readonly badgeUnsaved: string;
+  readonly badgeError: string;
+  readonly badgeReadOnly: string;
+  readonly badgeBuildTime: string;
   /** The breadcrumb line above the form: its label, the page's word, and the name of a list item. */
   readonly breadcrumbLabel: string;
   readonly breadcrumbPage: string;

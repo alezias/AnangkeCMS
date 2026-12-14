@@ -2,7 +2,7 @@
 // into data-site (cms-server/src/editor/dist.ts). Excluded from mutation testing: the browser tests drive it.
 import { computed, signal } from '@preact/signals';
 import { render } from 'preact';
-import { getCollection, getPublicImages } from './api/api.ts';
+import { getCollection, getPublicImages, getSchema } from './api/api.ts';
 import { createDocumentSession } from './model/document-session.ts';
 import { createDraftStore } from './model/draft-store.ts';
 import { dataOf, isMarkdown } from './model/field-values.ts';
@@ -111,6 +111,10 @@ if (root) {
       drafts={drafts}
       session={session}
       services={services}
+      contentTree={{
+        readSchema: () => getSchema(window.fetch.bind(window)),
+        listCollection: services.listCollection,
+      }}
       strings={en}
       siteName={signal(site)}
     />,

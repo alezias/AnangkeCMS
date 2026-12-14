@@ -14,6 +14,7 @@ import { wholeCollectionsOf } from '../model/whole-collections.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
+import type { ContentTreeProps } from './content-tree.tsx';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 import { Frame } from './frame.tsx';
@@ -32,6 +33,11 @@ export interface AppProps {
   readonly persistence?: DraftPersister['status'];
   /** The drafts of the documents: the side panel lists the dirty ones even when the render failed. */
   readonly drafts?: Pick<DraftStore, 'dirtyKeysChanged' | 'discard'>;
+  /** The reads of the content tree ("All content"). Without them the side panel lists the page's documents only. */
+  readonly contentTree?: Pick<
+    ContentTreeProps,
+    'readSchema' | 'listCollection'
+  >;
 }
 
 export function App({
@@ -44,6 +50,7 @@ export function App({
   restoration,
   persistence,
   drafts,
+  contentTree,
 }: AppProps) {
   // The Save and Publish confirmations have timers: the teardown of the App clears them.
   useEffect(() => () => workflow?.dispose(), [workflow]);
@@ -258,6 +265,20 @@ export function App({
           dirtyDocuments={drafts?.dirtyKeysChanged().value ?? []}
           wholeCollections={wholeCollections}
           strings={strings}
+          content={
+            contentTree === undefined
+              ? undefined
+              : {
+                  ...contentTree,
+                  openKey: session.current.value?.key,
+                  errored: view.draftErrors.map((error) => error.key),
+                  // A document opened from the tree is pinned: a page move does not close it.
+                  onOpen: (key) => {
+                    if (restoration === undefined || restoration.ready.value)
+                      void session.open(key, { pinned: true });
+                  },
+                }
+          }
           onOpen={(key) => {
             if (restoration === undefined || restoration.ready.value) {
               shell.noteOpened(key);

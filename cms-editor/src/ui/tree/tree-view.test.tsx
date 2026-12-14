@@ -326,9 +326,11 @@ function tabStops(): string[] {
     .map((el) => el.dataset.treeId ?? '');
 }
 
-/** A blur on a row, as the browser sends it when focus moves to `next` (null: to nothing in particular). */
+/** A focus-out from a row, as the browser sends it (it bubbles to the tree) when focus moves to `next` (null: to nothing in particular). */
 function blurRow(id: string, next: Element | null): void {
-  itemById(id).dispatchEvent(new FocusEvent('blur', { relatedTarget: next }));
+  itemById(id).dispatchEvent(
+    new FocusEvent('focusout', { relatedTarget: next, bubbles: true }),
+  );
 }
 
 describe('TreeView: the tab stop on entry', () => {

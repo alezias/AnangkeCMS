@@ -12,7 +12,12 @@ import {
   type TreeKeyState,
   typeahead,
 } from './tree-keys.ts';
-import { ancestorIds, type TreeItem, visibleNodes } from './tree-nodes.ts';
+import {
+  ancestorIds,
+  isParent,
+  type TreeItem,
+  visibleNodes,
+} from './tree-nodes.ts';
 
 /** How long a typed text waits for its next character before it starts over (the 500 ms of most listboxes). */
 const TYPEAHEAD_MS = 500;
@@ -105,8 +110,8 @@ export function TreeView<T extends TreeItem<T>>({
   }
 
   /**
-   * A key on a treeitem. A tree key or a typed letter stops here, whether or not it found a row: the parent treeitem it
-   * bubbles to must not act on it again (nor add it to the typeahead buffer a second time).
+   * A key in the tree. A tree key or a typed letter stops here, whether or not it found a row: an ancestor listener must
+   * not act on it again (nor add it to the typeahead buffer a second time).
    */
   function onKeyDown(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -143,10 +148,33 @@ export function TreeView<T extends TreeItem<T>>({
     onSelect?.(id);
   }
 
+  /** The id of the row an event came from: the nearest treeitem, which is the row itself for an event on it. */
+  function rowIdOf(target: EventTarget | null): string | undefined {
+    if (!(target instanceof Element)) return undefined;
+    return target.closest<HTMLElement>('[role="treeitem"]')?.dataset.treeId;
+  }
+
+  // One listener of each kind on the tree, not one per row: a list of a thousand documents then adds no listeners.
+  function onTreeClick(event: MouseEvent): void {
+    const id = rowIdOf(event.target);
+    if (id !== undefined) onRowClick(event, id);
+  }
+
+  function onTreeFocusIn(event: FocusEvent): void {
+    const id = rowIdOf(event.target);
+    if (id === undefined) return;
+    setInside(true);
+    setFocusedId(id);
+  }
+
+  function onTreeFocusOut(event: FocusEvent): void {
+    if (leavesTree(event.relatedTarget)) setInside(false);
+  }
+
   function renderItems(list: readonly T[], level: number): JSX.Element[] {
     return list.map((item, index) => {
       const children = item.children ?? [];
-      const hasChildren = children.length > 0;
+      const hasChildren = isParent(item);
       const open = hasChildren && expanded.has(item.id);
       const selected = item.id === selectedId;
       const toggle = hasChildren
@@ -166,15 +194,6 @@ export function TreeView<T extends TreeItem<T>>({
           aria-expanded={hasChildren ? open : undefined}
           aria-selected={selected ? 'true' : 'false'}
           tabIndex={item.id === tabStop ? 0 : -1}
-          onKeyDown={onKeyDown}
-          onClick={(event) => onRowClick(event, item.id)}
-          onFocus={() => {
-            setInside(true);
-            setFocusedId(item.id);
-          }}
-          onBlur={(event) => {
-            if (leavesTree(event.relatedTarget)) setInside(false);
-          }}
         >
           <div
             class={selected ? 'tree-row is-selected' : 'tree-row'}
@@ -196,7 +215,16 @@ export function TreeView<T extends TreeItem<T>>({
   }
 
   return (
-    <div ref={treeEl} class="tree" role="tree" aria-label={ariaLabel}>
+    <div
+      ref={treeEl}
+      class="tree"
+      role="tree"
+      aria-label={ariaLabel}
+      onKeyDown={onKeyDown}
+      onClick={onTreeClick}
+      onFocusIn={onTreeFocusIn}
+      onFocusOut={onTreeFocusOut}
+    >
       {renderItems(items, 1)}
     </div>
   );

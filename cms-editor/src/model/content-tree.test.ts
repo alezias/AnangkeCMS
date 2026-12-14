@@ -1,0 +1,261 @@
+import type { DocumentListItem, SchemaBody } from 'cms-contract';
+import { describe, expect, it } from 'vitest';
+import {
+  type ContentNode,
+  collectionIdOf,
+  collectionNamesOf,
+  contentTreeOf,
+  documentIdOf,
+  type ListState,
+  matchesDocument,
+} from './content-tree.ts';
+
+const TEXTS = { loading: 'Loading…', empty: 'Nothing yet.' };
+
+function item(
+  key: string,
+  title: string,
+  extra: Partial<DocumentListItem> = {},
+): DocumentListItem {
+  return {
+    key,
+    revision: 'r1',
+    format: 'md',
+    editable: true,
+    buildTime: false,
+    title,
+    ...extra,
+  };
+}
+
+function ready(...documents: DocumentListItem[]): ListState {
+  return { kind: 'ready', documents };
+}
+
+/** The labels of a row list, in order. */
+function labelsOf(nodes: readonly ContentNode[]): string[] {
+  return nodes.map((node) => node.label);
+}
+
+describe('collectionNamesOf', () => {
+  it('lists the schema collections, then the data folders', () => {
+    const schema: SchemaBody = {
+      collections: [{ name: 'blog' }, { name: 'faq' }],
+      dataCollections: ['data:src/config'],
+    };
+    expect(collectionNamesOf(schema)).toStrictEqual([
+      'blog',
+      'faq',
+      'data:src/config',
+    ]);
+  });
+
+  it('lists only the schema collections of an answer without data folders', () => {
+    expect(
+      collectionNamesOf({ collections: [{ name: 'blog' }] }),
+    ).toStrictEqual(['blog']);
+  });
+});
+
+describe('matchesDocument', () => {
+  it('matches the title and the key, without case or accents', () => {
+    const post = item('blog/2025/abaco', 'Ábaco');
+    expect(matchesDocument(post, 'abaco')).toBe(true);
+    expect(matchesDocument(post, '2025/aba')).toBe(true);
+    expect(matchesDocument(post, 'abacus')).toBe(false);
+  });
+});
+
+describe('contentTreeOf', () => {
+  it('shows each collection as a parent that says it is loading, until its list is read', () => {
+    const model = contentTreeOf(['blog'], new Map(), '', TEXTS);
+    expect(model.roots).toHaveLength(1);
+    const [blog] = model.roots;
+    expect(blog).toMatchObject({
+      id: collectionIdOf('blog'),
+      kind: 'collection',
+      label: 'blog',
+      expandable: true,
+    });
+    expect(blog?.children).toStrictEqual([
+      { id: 'status:blog', kind: 'status', label: 'Loading…' },
+    ]);
+    expect(model.documents).toBe(0);
+    expect([...model.parents]).toStrictEqual([collectionIdOf('blog')]);
+  });
+
+  it('lists the folders of a collection before its documents, each group in order', () => {
+    const lists = new Map<string, ListState>([
+      [
+        'blog',
+        ready(
+          item('blog/b', 'Bravo'),
+          item('blog/2025/post', 'Post'),
+          item('blog/2025/old/x', 'Old'),
+          item('blog/a', 'Alpha'),
+          item('blog/2024/z', 'Zulu'),
+        ),
+      ],
+    ]);
+    const [blog] = contentTreeOf(['blog'], lists, '', TEXTS).roots;
+    expect(labelsOf(blog?.children ?? [])).toStrictEqual([
+      '2024',
+      '2025',
+      'Alpha',
+      'Bravo',
+    ]);
+    const [, twentyFive] = blog?.children ?? [];
+    expect(twentyFive).toMatchObject({
+      id: 'folder:blog/2025',
+      kind: 'folder',
+      label: '2025',
+    });
+    expect(labelsOf(twentyFive?.children ?? [])).toStrictEqual(['old', 'Post']);
+    expect(twentyFive?.children?.[0]).toMatchObject({
+      id: 'folder:blog/2025/old',
+      kind: 'folder',
+    });
+    expect(twentyFive?.children?.[0]?.children).toStrictEqual([
+      {
+        id: documentIdOf('blog/2025/old/x'),
+        kind: 'document',
+        label: 'Old',
+        key: 'blog/2025/old/x',
+        item: item('blog/2025/old/x', 'Old'),
+      },
+    ]);
+  });
+
+  it('shows the file name of a document with no title', () => {
+    const lists = new Map<string, ListState>([
+      ['blog', ready(item('blog/2025/untitled', ''))],
+    ]);
+    const [blog] = contentTreeOf(['blog'], lists, '', TEXTS).roots;
+    const [folder] = blog?.children ?? [];
+    expect(folder?.children?.[0]?.label).toBe('untitled');
+  });
+
+  it('reads a data folder document by the part of its key after the folder', () => {
+    const lists = new Map<string, ListState>([
+      [
+        'data:src/config',
+        ready(item('data:src/config/menu.json', 'menu.json')),
+      ],
+      ['data:', ready(item('data:site.json', 'site.json'))],
+    ]);
+    const roots = contentTreeOf(
+      ['data:src/config', 'data:'],
+      lists,
+      '',
+      TEXTS,
+    ).roots;
+    expect(roots.map((root) => root.children)).toStrictEqual([
+      [
+        {
+          id: documentIdOf('data:src/config/menu.json'),
+          kind: 'document',
+          label: 'menu.json',
+          key: 'data:src/config/menu.json',
+          item: item('data:src/config/menu.json', 'menu.json'),
+        },
+      ],
+      [
+        {
+          id: documentIdOf('data:site.json'),
+          kind: 'document',
+          label: 'site.json',
+          key: 'data:site.json',
+          item: item('data:site.json', 'site.json'),
+        },
+      ],
+    ]);
+  });
+
+  it('says a collection with no documents is empty', () => {
+    const lists = new Map<string, ListState>([['faq', ready()]]);
+    const [faq] = contentTreeOf(['faq'], lists, '', TEXTS).roots;
+    expect(faq?.children).toStrictEqual([
+      { id: 'status:faq', kind: 'status', label: 'Nothing yet.' },
+    ]);
+    expect(contentTreeOf(['faq'], lists, '', TEXTS).documents).toBe(0);
+  });
+
+  it('keeps a collection whose list failed as a parent with no rows', () => {
+    const lists = new Map<string, ListState>([
+      ['blog', { kind: 'failed', text: 'offline' }],
+    ]);
+    const model = contentTreeOf(['blog'], lists, '', TEXTS);
+    expect(model.roots[0]).toStrictEqual({
+      id: collectionIdOf('blog'),
+      kind: 'collection',
+      label: 'blog',
+      expandable: true,
+      children: [],
+    });
+    expect(model.parents.has(collectionIdOf('blog'))).toBe(false);
+  });
+
+  it('finds a nested document by its title, with its folders open and the other collections left out', () => {
+    const lists = new Map<string, ListState>([
+      [
+        'blog',
+        ready(item('blog/2025/old/abaco', 'Ábaco'), item('blog/a', 'Alpha')),
+      ],
+      ['faq', ready(item('faq/q', 'Question'))],
+    ]);
+    const model = contentTreeOf(['blog', 'faq'], lists, ' abaco ', TEXTS);
+    expect(model.documents).toBe(1);
+    expect(labelsOf(model.roots)).toStrictEqual(['blog']);
+    expect([...model.parents].sort()).toStrictEqual([
+      collectionIdOf('blog'),
+      'folder:blog/2025',
+      'folder:blog/2025/old',
+    ]);
+    expect(model.nodes.get(documentIdOf('blog/2025/old/abaco'))?.label).toBe(
+      'Ábaco',
+    );
+  });
+
+  it('finds a document by its key', () => {
+    const lists = new Map<string, ListState>([
+      ['blog', ready(item('blog/2025/old/x', 'Plain'), item('blog/b', 'B'))],
+    ]);
+    expect(contentTreeOf(['blog'], lists, 'old/x', TEXTS).documents).toBe(1);
+  });
+
+  it('counts every document when no query runs, and shows them all', () => {
+    const lists = new Map<string, ListState>([
+      ['blog', ready(item('blog/a', 'A'), item('blog/b', 'B'))],
+      ['faq', ready(item('faq/q', 'Q'))],
+    ]);
+    const model = contentTreeOf(['blog', 'faq'], lists, '  ', TEXTS);
+    expect(model.documents).toBe(3);
+    expect(model.roots).toHaveLength(2);
+  });
+
+  it('keeps a collection that is still loading while a query runs, and drops one whose list failed', () => {
+    const lists = new Map<string, ListState>([
+      ['blog', { kind: 'loading' }],
+      ['faq', { kind: 'failed', text: 'offline' }],
+    ]);
+    const model = contentTreeOf(['blog', 'faq'], lists, 'x', TEXTS);
+    expect(model.roots.map((root) => root.id)).toStrictEqual([
+      collectionIdOf('blog'),
+    ]);
+    expect(model.roots[0]?.children).toStrictEqual([
+      { id: 'status:blog', kind: 'status', label: 'Loading…' },
+    ]);
+  });
+
+  it('indexes every row by its id', () => {
+    const lists = new Map<string, ListState>([
+      ['blog', ready(item('blog/2025/a', 'A'))],
+    ]);
+    const model = contentTreeOf(['blog'], lists, '', TEXTS);
+    expect([...model.nodes.keys()]).toStrictEqual([
+      collectionIdOf('blog'),
+      'folder:blog/2025',
+      documentIdOf('blog/2025/a'),
+    ]);
+  });
+});

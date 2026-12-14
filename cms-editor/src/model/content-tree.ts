@@ -1,0 +1,209 @@
+// The rows of the content tree (the side panel's "All content"): the collections of the bundle, the folders and documents
+// inside each, and the search over them. Pure: the view reads the schema and each collection's list, and passes them in.
+// A folder comes from a key: `blog/2025/post` is a document `post` in the folder `2025` of `blog`. Folders are listed before
+// the documents of their level, each group in key order.
+import type { DocumentListItem, SchemaBody } from 'cms-contract';
+import { foldText } from './fold-text.ts';
+
+export type ContentKind = 'collection' | 'folder' | 'document' | 'status';
+
+/** One row of the content tree. It has the shape a tree view takes (id, label, children, expandable). */
+export interface ContentNode {
+  readonly id: string;
+  readonly kind: ContentKind;
+  readonly label: string;
+  /** The document's key, on a document row. */
+  readonly key?: string;
+  /** The document's list item (its flags and title), on a document row. */
+  readonly item?: DocumentListItem;
+  readonly children?: readonly ContentNode[];
+  readonly expandable?: boolean;
+}
+
+/** A collection's documents as the view holds them: not asked yet or still coming, read, or failed with the reason. */
+export type ListState =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'ready'; readonly documents: readonly DocumentListItem[] }
+  | { readonly kind: 'failed'; readonly text: string };
+
+/** The texts of the rows that say why a collection has no document rows. */
+export interface ContentTexts {
+  readonly loading: string;
+  readonly empty: string;
+}
+
+export interface ContentTreeModel {
+  readonly roots: readonly ContentNode[];
+  /** Every row by its id: the view finds the row a selection names. */
+  readonly nodes: ReadonlyMap<string, ContentNode>;
+  /** The documents shown: every document of the loaded collections, or the ones that match the query. */
+  readonly documents: number;
+  /** The parents with rows in this tree. A search opens all of them, so each match shows with its ancestors. */
+  readonly parents: ReadonlySet<string>;
+}
+
+/** The id of a collection's row. */
+export function collectionIdOf(name: string): string {
+  return `collection:${name}`;
+}
+
+/** The id of a document's row: its key. */
+export function documentIdOf(key: string): string {
+  return `document:${key}`;
+}
+
+/** The collections the tree lists, in the order the schema gives them and then the `data:` folders. */
+export function collectionNamesOf(schema: SchemaBody): readonly string[] {
+  return [
+    ...schema.collections.map((entry) => entry.name),
+    ...(schema.dataCollections ?? []),
+  ];
+}
+
+/** Whether a document matches a search (its title or its key, folded). `needle` is already folded. */
+export function matchesDocument(
+  item: DocumentListItem,
+  needle: string,
+): boolean {
+  return (
+    foldText(item.title).includes(needle) || foldText(item.key).includes(needle)
+  );
+}
+
+/** The key without its collection: a `data:` folder's name is the key's own part, so `data:src/config/menu.json` is `menu.json`. */
+function remainderOf(collection: string, key: string): string {
+  const prefixed = `${collection}/`;
+  return key.startsWith(prefixed)
+    ? key.slice(prefixed.length)
+    : key.slice(collection.length);
+}
+
+interface Branch {
+  readonly path: string;
+  readonly folders: Map<string, Branch>;
+  readonly documents: {
+    readonly name: string;
+    readonly item: DocumentListItem;
+  }[];
+}
+
+function branchAt(path: string): Branch {
+  return { path, folders: new Map(), documents: [] };
+}
+
+function compareText(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+/** The rows under a collection's branch: its folders in name order, then its documents in key order. */
+function rowsOf(collection: string, branch: Branch): ContentNode[] {
+  const folders = [...branch.folders.entries()]
+    .sort(([a], [b]) => compareText(a, b))
+    .map(
+      ([name, folder]): ContentNode => ({
+        id: `folder:${collection}/${folder.path}`,
+        kind: 'folder',
+        label: name,
+        children: rowsOf(collection, folder),
+      }),
+    );
+  const documents = [...branch.documents]
+    .sort((a, b) => compareText(a.item.key, b.item.key))
+    .map(({ name, item }): ContentNode => documentNode(item, name));
+  return [...folders, ...documents];
+}
+
+function documentNode(item: DocumentListItem, name: string): ContentNode {
+  return {
+    id: documentIdOf(item.key),
+    kind: 'document',
+    label: item.title.trim() === '' ? name : item.title,
+    key: item.key,
+    item,
+  };
+}
+
+/** The folder and document rows of one collection's documents. */
+function rowsOfDocuments(
+  collection: string,
+  documents: readonly DocumentListItem[],
+): ContentNode[] {
+  const root = branchAt('');
+  for (const item of documents) {
+    const segments = remainderOf(collection, item.key).split('/');
+    const name = segments.pop() ?? item.key;
+    let at = root;
+    for (const segment of segments) {
+      let next = at.folders.get(segment);
+      if (next === undefined) {
+        next = branchAt(at.path === '' ? segment : `${at.path}/${segment}`);
+        at.folders.set(segment, next);
+      }
+      at = next;
+    }
+    at.documents.push({ name, item });
+  }
+  return rowsOf(collection, root);
+}
+
+function statusNode(collection: string, text: string): ContentNode {
+  return { id: `status:${collection}`, kind: 'status', label: text };
+}
+
+/**
+ * The tree for the collections, given what each list holds. A collection that is not read yet, or still loading, is a parent
+ * whose only row says so. While a query runs, a collection with no match is left out, and a collection whose list failed
+ * is left out too (the view reports the failure itself).
+ */
+export function contentTreeOf(
+  collections: readonly string[],
+  lists: ReadonlyMap<string, ListState>,
+  query: string,
+  texts: ContentTexts,
+): ContentTreeModel {
+  const needle = foldText(query.trim());
+  const searching = needle !== '';
+  let documents = 0;
+  const roots: ContentNode[] = [];
+  for (const name of collections) {
+    const list = lists.get(name);
+    if (list?.kind === 'failed' && searching) continue;
+    let children: readonly ContentNode[];
+    if (list === undefined || list.kind === 'loading') {
+      children = [statusNode(name, texts.loading)];
+    } else if (list.kind === 'failed') {
+      children = [];
+    } else {
+      const shown = searching
+        ? list.documents.filter((item) => matchesDocument(item, needle))
+        : list.documents;
+      if (searching && shown.length === 0) continue;
+      documents += shown.length;
+      children =
+        shown.length === 0
+          ? [statusNode(name, texts.empty)]
+          : rowsOfDocuments(name, shown);
+    }
+    roots.push({
+      id: collectionIdOf(name),
+      kind: 'collection',
+      label: name,
+      expandable: true,
+      children,
+    });
+  }
+  const nodes = new Map<string, ContentNode>();
+  const parents = new Set<string>();
+  const index = (list: readonly ContentNode[]): void => {
+    for (const node of list) {
+      nodes.set(node.id, node);
+      if (node.children !== undefined && node.children.length > 0) {
+        parents.add(node.id);
+        index(node.children);
+      }
+    }
+  };
+  index(roots);
+  return { roots, nodes, documents, parents };
+}
