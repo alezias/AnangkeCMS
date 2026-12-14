@@ -43,7 +43,9 @@ export function SidePanel({
   const listed = sidePanelDocuments(documents, dirtyDocuments);
   return (
     <aside aria-labelledby="documents-heading">
-      <h2 id="documents-heading">{strings.documentsHeading}</h2>
+      <h2 id="documents-heading" tabIndex={-1}>
+        {strings.documentsHeading}
+      </h2>
       {wholeCollections.map((collection) => (
         <p class="note" key={collection}>
           {strings.readsWholeCollection(collection)}

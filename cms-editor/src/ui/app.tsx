@@ -2,7 +2,7 @@
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
 import type { ReadonlySignal } from '@preact/signals';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { changeMessage } from '../api/messages.ts';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import type { DocumentSession } from '../model/document-session.ts';
@@ -47,6 +47,16 @@ export function App({
 }: AppProps) {
   // The Save and Publish confirmations have timers: the teardown of the App clears them (3.10e).
   useEffect(() => () => workflow?.dispose(), [workflow]);
+  // When the form closes while focus is inside it, focus goes to the documents heading instead of being lost (3.10h).
+  const focusInForm = useRef(false);
+  const formOpen = session.current.value !== undefined;
+  useEffect(() => {
+    if (formOpen) return;
+    const active = document.activeElement;
+    if (focusInForm.current && (active === null || active === document.body))
+      document.getElementById('documents-heading')?.focus();
+    focusInForm.current = false;
+  }, [formOpen]);
   const view = shell.view.value;
   // The collections the page's reads cover whole (3.10i). An answer for reads that are gone is dropped.
   // The summary is kept with the read set it was computed for: until the lists of a new page's reads have answered, the old
@@ -107,7 +117,14 @@ export function App({
     actions.line === 'savedUpdating' || actions.line === 'waiting';
   return (
     <main>
-      <div className="editor-pane">
+      <div
+        className="editor-pane"
+        onFocusIn={(event) => {
+          focusInForm.current =
+            event.target instanceof Element &&
+            event.target.closest('section.form') !== null;
+        }}
+      >
         <h1>{strings.appTitle}</h1>
         <p data-testid="site-name">{siteName}</p>
         {persistence !== undefined && persistence.value !== 'kept' && (

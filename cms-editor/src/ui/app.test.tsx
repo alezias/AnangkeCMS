@@ -158,7 +158,11 @@ function sessionStub() {
     value: signal<unknown>(undefined),
     failure: signal<string | undefined>(undefined),
     expand: createExpandState(),
+    offPage: signal(false),
+    dirty: signal(false),
     open: vi.fn(async () => undefined),
+    close: vi.fn(),
+    pageMoved: vi.fn(),
     write: vi.fn(),
     treeOf: async () => undefined,
   };
@@ -1033,5 +1037,73 @@ describe('App', () => {
     held.at(-1)?.(listOf('author/ana', 'author/bo'));
     await settle();
     expect(notesOf(root)).toStrictEqual(['This page reads every author.']);
+  });
+
+  describe('when the form closes (3.10h)', () => {
+    const OPEN: OpenDocument = {
+      key: 'blog/a',
+      generation: 1,
+      format: 'json',
+      tree: { fields: [] },
+    };
+
+    /** An App on the page, with a session whose close empties the form, as the real one does. */
+    function attached(offPage: boolean) {
+      const current = signal<OpenDocument | undefined>(OPEN);
+      const session: DocumentSession = {
+        ...sessionStub(),
+        current,
+        offPage: signal(offPage),
+        close: vi.fn(() => {
+          current.value = undefined;
+        }),
+      };
+      const { shell } = shellWith(EMPTY);
+      const root = document.createElement('div');
+      render(
+        <App
+          shell={shell}
+          session={session}
+          services={servicesStub()}
+          strings={en}
+          siteName={signal('site')}
+        />,
+        root,
+      );
+      // Connected for focus, but without the frame: happy-dom cannot load an iframe.
+      root.querySelector('iframe')?.remove();
+      document.body.append(root);
+      return { root, session, current };
+    }
+
+    it('moves focus to the documents heading when focus was inside the form', async () => {
+      const { root, session } = attached(true);
+      const close = [...root.querySelectorAll('section.form button')].find(
+        (button) => button.textContent === en.closeDocument,
+      ) as HTMLButtonElement;
+      close.focus();
+      await act(() => close.click());
+      expect(session.close).toHaveBeenCalledOnce();
+      expect(root.querySelector('section.form h2')).toBeNull();
+      expect(document.activeElement).toBe(
+        root.querySelector('#documents-heading'),
+      );
+      root.remove();
+    });
+
+    it('leaves focus where it is when it was outside the form', async () => {
+      const { root, current } = attached(false);
+      const outside = root.querySelector('aside h2') as HTMLElement;
+      const button = document.createElement('button');
+      document.body.append(button);
+      button.focus();
+      await act(() => {
+        current.value = undefined;
+      });
+      expect(document.activeElement).toBe(button);
+      expect(document.activeElement).not.toBe(outside);
+      button.remove();
+      root.remove();
+    });
   });
 });
