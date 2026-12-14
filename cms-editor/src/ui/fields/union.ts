@@ -1,9 +1,8 @@
 // The blocks of a union (PHASE-3-DESIGN 5.2, WORKPLAN 3.4c). A union is a list of blocks: each block is an object whose
 // discriminator names its branch. A block's type is set when the block is added, and is not changed after that (remove
 // and add instead). Pure: the form shows the branch a block names; a value that names none is edited as json (5.3).
-import type { FieldNode } from 'cms-contract';
+import { type FieldNode, isRefusedKey } from 'cms-contract';
 import { isEmptyValue, isMissingRequired } from '../../model/field-values.ts';
-import { isRefusedKey } from '../../model/paths.ts';
 import { initialValue } from './initial-value.ts';
 
 /** A union node of the field tree. */

@@ -334,12 +334,11 @@ describe('createDocumentSession.open', () => {
     expect(session.current.value?.tree.readOnly).toBe('format');
   });
 
-  it('gives the build-time note of a field the schema lists as built', async () => {
+  it('gives a document with a build-time field the note of the whole document', async () => {
     const { session } = sessionWith(fakeFetch());
     await session.open('blog/built');
-    expect(session.current.value?.tree.fields[0]?.note).toBe(
-      'applies-after-rebuild',
-    );
+    expect(session.current.value?.tree.note).toBe('some');
+    expect(session.current.value?.tree.fields[0]?.note).toBeUndefined();
   });
 
   it('keeps the last open when an earlier open answers last', async () => {

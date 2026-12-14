@@ -2,6 +2,9 @@
 // and the document's record to the nodes the form renders. The view renders these nodes and never reads JSON Schema.
 // The entry is `unknown`, because /api/schema answers it so: every key is checked before it is used, and a shape this
 // module does not know becomes a `json` node (the fallback of 5.3), never an error. Schema types are type-only imports.
+import { buildTimeReadPath, buildTimeValueAt } from './build-time-paths.ts';
+import { isRefusedKey } from './refused-keys.ts';
+
 /** The part of a document's record the tree reads: the format, whether the CMS writes it, and its build-time fields. The
  *  shape of preview-contract's DocumentRecord, which this browser-safe leaf does not import. */
 interface TreeRecord {
@@ -10,12 +13,12 @@ interface TreeRecord {
   readonly buildTimeFields?: readonly string[];
 }
 
-/** A note the form shows beside a field: a build-time field (D1), the body of an MDX document, or a value that does not
- *  match its node, which is then edited as json (5.3). */
-type FieldNote =
-  | 'applies-after-rebuild'
-  | 'body-preview-after-save'
-  | 'value-mismatch';
+/** A note the form shows beside a field: the body of an MDX document, or a value that does not match its node, which is
+ *  then edited as json (5.3). */
+type FieldNote = 'body-preview-after-save' | 'value-mismatch';
+
+/** The note of a document read at build time: the whole file, or some fields only, as Save detects a change (3.10d). */
+type BuildNote = 'whole' | 'some';
 
 /** Why a whole document is read-only: its collection is listed as read-only, or its format is not written (D13). */
 type ReadOnlyReason = 'collection' | 'format';
@@ -86,6 +89,8 @@ export interface FieldTree {
   readonly fields: readonly FieldNode[];
   /** The body of a Markdown or MDX document: one more `markdown` node, outside its data. */
   readonly body?: FieldNode;
+  /** The note of a document with a field read at build time: the form shows it once, above its fields (3.10d). */
+  readonly note?: BuildNote;
   /** Set when the whole document is read-only: every widget is disabled and the reason is shown. */
   readonly readOnly?: ReadOnlyReason;
 }
@@ -102,6 +107,9 @@ interface FieldTreeInput {
   /** The document's data, when the caller has it. The line-break rule of string fields reads it, and so does the inference of a
    *  document with no schema entry (3.10b). */
   readonly value?: unknown;
+  /** The whole value Save compares, when it is not `value`: a Markdown or MDX document's value is `{ data, body }`, while its
+   *  tree is built from `data`. The build-time note reads a listed path here (3.10d). */
+  readonly saveValue?: unknown;
   /** The value the form shows, when it is not the one the tree is inferred from: a document with no schema entry is typed by
    *  its saved `value`, and a field whose shown value is of another kind is edited as json, so the form shows what a save sends
    *  (3.10b). */
@@ -110,8 +118,6 @@ interface FieldTreeInput {
 
 type Obj = Readonly<Record<string, unknown>>;
 
-/** The `buildTimeFields` entry that covers the whole file (D1). */
-const WHOLE_FILE = '*';
 /** The only `$ref` form that is followed: a name in the root's `$defs`. */
 const DEFS = '#/$defs/';
 const LINE_BREAK = /[\r\n]/;
@@ -141,12 +147,21 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
           ctx,
           new Set(),
         );
-  const body = bodyOf(record.format, ctx);
+  const body = bodyOf(record.format);
   const readOnly = readOnlyOf(record.editable, entry);
+  const note = documentNote(
+    ctx.buildTime,
+    input.saveValue ?? value,
+    // The branch a union shows comes from the draft (3.10d); `shown` and `value` are the data, without Markdown's `data`.
+    input.shown ?? value,
+    root,
+    savePrefixOf(record.format),
+    readOnly !== undefined,
+  );
   return {
-    fields:
-      root?.kind === 'group' ? root.fields : [jsonNode('', 'Document', ctx)],
+    fields: root?.kind === 'group' ? root.fields : [jsonNode('', 'Document')],
     ...(body === undefined ? {} : { body }),
+    ...(note === undefined ? {} : { note }),
     ...(readOnly === undefined ? {} : { readOnly }),
   };
 }
@@ -236,7 +251,6 @@ function inferNode(
     path: slot.path,
     label: slot.label,
     hidden: false,
-    ...noteField(noteOf(slot.path, ctx)),
     ...(slot.key === undefined ? {} : { key: slot.key }),
     inferred: true,
   };
@@ -308,20 +322,14 @@ function readOnlyOf(
 }
 
 /** The body node of a Markdown or MDX document. The MDX form says its preview comes after a save. */
-function bodyOf(
-  format: TreeRecord['format'],
-  ctx: Context,
-): FieldNode | undefined {
+function bodyOf(format: TreeRecord['format']): FieldNode | undefined {
   if (format !== 'md' && format !== 'mdx') return undefined;
-  const note =
-    noteOf('body', ctx) ??
-    (format === 'mdx' ? 'body-preview-after-save' : undefined);
   return {
     kind: 'markdown',
     path: 'body',
     label: 'Body',
     hidden: false,
-    ...noteField(note),
+    ...noteField(format === 'mdx' ? 'body-preview-after-save' : undefined),
   };
 }
 
@@ -359,18 +367,17 @@ function nodeOf(
   ctx: Context,
   refs: ReadonlySet<string>,
 ): FieldNode {
-  if (!isObject(node)) return jsonNode(slot.path, slot.label, ctx);
+  if (!isObject(node)) return jsonNode(slot.path, slot.label);
   const ref = refOf(node);
   // A `$ref` already followed on this path is a cycle: the recursive part is the json fallback.
   const target =
     ref !== undefined && refs.has(ref) ? undefined : resolve(node, ctx.root);
-  if (target === undefined) return jsonNode(slot.path, slot.label, ctx);
+  if (target === undefined) return jsonNode(slot.path, slot.label);
   const ui = uiOf(target, ctx.root);
   const base: FieldBase = {
     path: slot.path,
     label: typeof ui.label === 'string' ? ui.label : slot.label,
     hidden: ui.hidden === true,
-    ...noteField(noteOf(slot.path, ctx)),
   };
   return shape(
     target,
@@ -736,36 +743,80 @@ const JSON_TYPES: readonly JsonType[] = [
 ];
 
 /** The node of a field that is not understood: a json editor for that field alone (PHASE-3-DESIGN 5.3). */
-function jsonNode(path: string, label: string, ctx: Context): FieldNode {
-  return {
-    kind: 'json',
-    path,
-    label,
-    hidden: false,
-    ...noteField(noteOf(path, ctx)),
-  };
+function jsonNode(path: string, label: string): FieldNode {
+  return { kind: 'json', path, label, hidden: false };
 }
 
-/** The note of a field read at build time, if it is one. */
-function noteOf(path: string, ctx: Context): FieldNote | undefined {
-  return isBuildTime(path, ctx.buildTime) ? 'applies-after-rebuild' : undefined;
+/** The note of a document with a field Save could report a change at: the whole file, or some fields only. The note
+ *  appears when the document already holds a listed value (read from `saveValue`, the saved baseline), or the listed field
+ *  is an editable field reached through plain groups and the active branch of a union (read from `branchValue`, the draft
+ *  the form shows). A path inside a list is read at its list, so a change anywhere in the list counts. Adding a listed key
+ *  inside a JSON control, an unknown object under "Other fields" or the whole-file JSON fallback may start an update
+ *  without showing this note; the note is advisory, and the save still starts the update (3.10d). */
+function documentNote(
+  buildTime: readonly string[],
+  saveValue: unknown,
+  branchValue: unknown,
+  root: FieldNode | undefined,
+  prefix: string,
+  readOnly: boolean,
+): BuildNote | undefined {
+  if (buildTime.includes('*')) return 'whole';
+  const fires = buildTime.some((path) => {
+    // An item path is read at its list, which a save compares as a whole (3.10d).
+    if (buildTimeValueAt(saveValue, path) !== undefined) return true;
+    const read = buildTimeReadPath(path);
+    return (
+      !read.whole && editableAt(read.path, branchValue, root, prefix, readOnly)
+    );
+  });
+  return fires ? 'some' : undefined;
 }
 
-/** Whether a field is read at build time: the whole file is listed, or the field is listed, lies under a listed field,
- *  or holds one. The whole document's node (path '') is one when any field is listed. */
-function isBuildTime(path: string, listed: readonly string[]): boolean {
-  if (listed.includes(WHOLE_FILE)) return true;
-  if (path === '') return listed.length > 0;
-  return listed.some((field) => within(field, path) || within(path, field));
+/** Whether the form can edit the field a listed path names: the path walks the fields the form shows (a plain group's own,
+ *  or the branch of a union its shown value names), and each is shown and writable: not hidden (through hidden ancestors
+ *  too), no key the editor refuses, and not a read-only document. It does not model the json controls: adding a listed key
+ *  inside a JSON field, an unknown object under "Other fields" or the whole-file JSON fallback may start an update without
+ *  showing the note. The form creates the containers a field needs, so a parent that has no value is no obstacle (3.10d). */
+function editableAt(
+  path: string,
+  branchValue: unknown,
+  root: FieldNode | undefined,
+  prefix: string,
+  readOnly: boolean,
+): boolean {
+  if (readOnly) return false;
+  // A Markdown document's data sits under `data` in the value Save compares; the tree's own paths start below it.
+  if (!path.startsWith(prefix)) return false;
+  let node: FieldNode | undefined = root;
+  for (const key of path.slice(prefix.length).split('.')) {
+    const fields = fieldsNamed(node, branchValue);
+    if (fields === undefined) return false;
+    const child = fields.find((field) => field.key === key);
+    if (child === undefined || child.hidden || isRefusedKey(key)) return false;
+    node = child;
+  }
+  return true;
 }
 
-/** Whether `child` is `parent` or lies under it: `a.b` under `a`, and `a[].b` under `a[]` or `a`. */
-function within(child: string, parent: string): boolean {
-  return (
-    child === parent ||
-    child.startsWith(`${parent}.`) ||
-    child.startsWith(`${parent}[]`)
-  );
+/** The fields a listed path may name at this node: a group's own, or those of the union branch the shown value names. A
+ *  union whose shown value names no branch is edited as json, so it names no field (3.10d). */
+function fieldsNamed(
+  node: FieldNode | undefined,
+  branchValue: unknown,
+): readonly FieldNode[] | undefined {
+  if (node?.kind === 'group') return node.fields;
+  if (node?.kind !== 'union') return undefined;
+  const value = buildTimeValueAt(branchValue, node.path);
+  if (!isObject(value) || !Object.hasOwn(value, node.discriminator))
+    return undefined;
+  const type = value[node.discriminator];
+  return node.branches.find((branch) => branch.type === type)?.fields;
+}
+
+/** The prefix of the tree's paths in the value Save compares: a Markdown or MDX document's data sits under `data`. */
+function savePrefixOf(format: TreeRecord['format']): string {
+  return format === 'md' || format === 'mdx' ? 'data.' : '';
 }
 
 /** The note as an optional property, so that a field with no note has no `note` key at all. */

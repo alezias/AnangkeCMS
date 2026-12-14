@@ -397,6 +397,25 @@ function fakeFetch(): FetchLike {
         buildTimeFields: ['title'],
         value: { title: 'B' },
       },
+      'blog/whole': {
+        key: 'blog/whole',
+        format: 'json',
+        editable: true,
+        revision: 'r14',
+        buildTime: false,
+        buildTimeFields: ['*'],
+        value: { title: 'W', description: 'a' },
+      },
+      'blog/mdx-built': {
+        key: 'blog/mdx-built',
+        format: 'mdx',
+        editable: true,
+        revision: 'r15',
+        buildTime: false,
+        // The value Save compares for a Markdown document is `{ data, body }`, so a frontmatter field is `data.title`.
+        buildTimeFields: ['data.title'],
+        value: { data: { title: 'T' }, body: 'Text' },
+      },
       'blog/unwritable': {
         key: 'blog/unwritable',
         format: 'json',
@@ -1228,12 +1247,14 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
     expect(relative.root.querySelector('img.thumbnail')).toBeNull();
   });
 
-  it('gives the note of a build-time field and of an MDX body, and no note to a plain field', async () => {
+  it('gives the note of a build-time field above the form, and of an MDX body on the body', async () => {
     const built = await formOf('blog/built');
+    expect(built.root.querySelector('p[role="note"]')?.textContent).toBe(
+      en.appliesAfterRebuildSome,
+    );
     expect(
-      controlOf(built.root, 'Title').closest('.field')?.querySelector('.note')
-        ?.textContent,
-    ).toBe(en.appliesAfterRebuild);
+      controlOf(built.root, 'Title').closest('.field')?.querySelector('.note'),
+    ).toBeNull();
     const mdx = await formOf('blog/mdx');
     expect(
       mdx.root
@@ -1244,6 +1265,31 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
     expect(
       controlOf(mdx.root, 'Title').closest('.field')?.querySelector('.note'),
     ).toBeNull();
+  });
+
+  it('gives an MDX document with a build-time field both the document note and the body note', async () => {
+    const { root } = await formOf('blog/mdx-built');
+    expect(
+      [...root.querySelectorAll('p[role="note"]')].map(
+        (note) => note.textContent,
+      ),
+    ).toStrictEqual([en.appliesAfterRebuildSome]);
+    expect(
+      root
+        .querySelector('[id="body-field"]')
+        ?.closest('.field')
+        ?.querySelector('.note')?.textContent,
+    ).toBe(en.bodyPreviewAfterSave);
+  });
+
+  it('shows the note of a file read as a whole once, above the form, and none on its fields', async () => {
+    const { root } = await formOf('blog/whole');
+    expect(
+      [...root.querySelectorAll('p[role="note"]')].map(
+        (note) => note.textContent,
+      ),
+    ).toStrictEqual([en.appliesAfterRebuild]);
+    expect(root.querySelector('.field .note')).toBeNull();
   });
 
   it('marks the json text invalid while it does not parse, and shows what was typed', async () => {
@@ -1365,14 +1411,15 @@ function storedOf(session: DocumentSession, key: string): unknown {
 }
 
 describe('DocumentForm: groups and lists, their notes, ids and rows (3.4b review)', () => {
-  it('marks a required group with the required word, and notes its build-time field', async () => {
+  it('marks a required group with the required word, and shows the build-time note above the form', async () => {
     const { root } = await formOf('shapes/a');
     expect(
       groupOf(root, 'Settings').querySelector('summary')?.textContent,
     ).toBe(`Settings ${en.requiredMark}`);
-    expect(groupOf(root, 'Settings').querySelector('p.note')?.textContent).toBe(
-      en.appliesAfterRebuild,
+    expect(root.querySelector('p[role="note"]')?.textContent).toBe(
+      en.appliesAfterRebuildSome,
     );
+    expect(groupOf(root, 'Settings').querySelector('p.note')).toBeNull();
     expect(groupOf(root, 'Settings').querySelector('p.error')).toBeNull();
   });
 
@@ -1417,14 +1464,15 @@ describe('DocumentForm: groups and lists, their notes, ids and rows (3.4b review
     );
   });
 
-  it('marks a required list with the required word, and shows its note and a 422 under it', async () => {
+  it('marks a required list with the required word, shows the note above the form and a 422 under it', async () => {
     const { root } = await formOf('shapes/a');
     expect(listOf(root, 'Entries').querySelector('legend')?.textContent).toBe(
       `Entries ${en.requiredMark}`,
     );
-    expect(listOf(root, 'Entries').querySelector('p.note')?.textContent).toBe(
-      en.appliesAfterRebuild,
+    expect(root.querySelector('p[role="note"]')?.textContent).toBe(
+      en.appliesAfterRebuildSome,
     );
+    expect(listOf(root, 'Entries').querySelector('p.note')).toBeNull();
     const refused = await formOf('shapes/a', [
       { key: 'shapes/a', path: ['entries'], message: 'List wrong' },
     ]);
@@ -2080,12 +2128,16 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
     expect((controlOf(root, 'Name') as HTMLInputElement).value).toBe('Bob');
   });
 
-  it('shows the note of a block inside its block, when its list is read at build time', async () => {
+  it('shows the note of a list read at build time once, above the form, and not inside its blocks', async () => {
     const { root } = await formOf('shapes/built');
+    expect(root.querySelector('p[role="note"]')?.textContent).toBe(
+      en.appliesAfterRebuildSome,
+    );
+    expect(listOf(root, 'Variants').querySelector('p.note')).toBeNull();
     const block = blockOf(root, 'text');
     expect(
-      [...block.children].find((child) => child.matches('p.note'))?.textContent,
-    ).toBe(en.appliesAfterRebuild);
+      [...block.children].find((child) => child.matches('p.note')),
+    ).toBeUndefined();
   });
 
   it('shows a union field with no value as an empty json field, with no note', async () => {

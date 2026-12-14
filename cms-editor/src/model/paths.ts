@@ -3,19 +3,9 @@
 // (docs/development/implementation.md, 1): a refused key never reaches the prototype,
 // and a lookup sees own properties only.
 
+import { isRefusedKey } from 'cms-contract';
+
 export type FieldPath = readonly (string | number)[];
-
-/** Keys refused in any path. Assigning through them would change a prototype or call an Object.prototype member. */
-const REFUSED_KEYS: ReadonlySet<string> = new Set([
-  '__proto__',
-  'constructor',
-  'toString',
-]);
-
-/** Whether a key is refused in any path. A field with such a key is shown read-only, since the editor cannot write it (3.4a review). */
-export function isRefusedKey(name: string): boolean {
-  return REFUSED_KEYS.has(name);
-}
 
 const isNode = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
@@ -25,7 +15,7 @@ export function getPath(root: unknown, path: FieldPath): unknown {
   let node: unknown = root;
   for (const key of path) {
     const name = String(key);
-    if (!isNode(node) || REFUSED_KEYS.has(name) || !Object.hasOwn(node, name))
+    if (!isNode(node) || isRefusedKey(name) || !Object.hasOwn(node, name))
       return undefined;
     node = node[name];
   }
@@ -43,7 +33,7 @@ export function setPath(
 ): unknown {
   for (const key of path) {
     const name = String(key);
-    if (REFUSED_KEYS.has(name)) throw new Error(`refused path key "${name}"`);
+    if (isRefusedKey(name)) throw new Error(`refused path key "${name}"`);
   }
   return setAt(root, path, value);
 }

@@ -230,6 +230,8 @@ function treeFrom(
       isMarkdown(doc.format),
       entries.has(doc.key.split('/')[0] ?? '') ? shown : doc.value,
     ),
+    // The note above the form reads the whole value Save compares, which for a Markdown document is `{ data, body }` (3.10d).
+    saveValue: doc.value,
     shown: dataOf(isMarkdown(doc.format), shown),
   });
 }

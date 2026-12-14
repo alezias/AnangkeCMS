@@ -1,6 +1,5 @@
 // The value a new row or a new block starts from, by the kind of its node (WORKPLAN 3.4b, 3.4c, 3.4e). Pure.
-import type { FieldNode, JsonType } from 'cms-contract';
-import { isRefusedKey } from '../../model/paths.ts';
+import { type FieldNode, isRefusedKey, type JsonType } from 'cms-contract';
 
 /** The value a new row of this node starts from: empty for text and dates, zero, false, the first option of an enum, and
  *  for a json field the empty value of its JSON type (3.4e). */

@@ -65,7 +65,12 @@ describe('en', () => {
     expect(en.readOnlyFormat).toBe(
       'The editor does not write this file format, so the document cannot be changed here.',
     );
-    expect(en.appliesAfterRebuild).toBe('Applies after the site is rebuilt.');
+    expect(en.appliesAfterRebuild).toBe(
+      'Shows in the preview after an update that starts when you save.',
+    );
+    expect(en.appliesAfterRebuildSome).toBe(
+      'Changes to some fields of this document show in the preview after an update that starts when you save.',
+    );
     expect(en.bodyPreviewAfterSave).toBe('The body is previewed after a save.');
     expect(en.valueMismatch).toBe(
       'This value does not fit the field its schema describes, so it is edited as JSON.',
