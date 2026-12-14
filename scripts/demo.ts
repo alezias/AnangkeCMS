@@ -1,4 +1,4 @@
-// `npm run demo` (WORKPLAN 3.8b, PHASE-3-DESIGN 9.1): the first run of the CMS on the sample site, in one command. It runs
+// `npm run demo`: the first run of the CMS on the sample site, in one command. It runs
 // `doctor`, makes the local bare remote from sample-site and writes cms.config.ts for it (each only when it is missing, so a
 // second run reuses them and the clone), builds the editor, starts cms-server and prints the editor's URL. Every outside call
 // is a field of DemoDeps; the real ones are the default, so the tests drive each step. Usage: npm run demo
@@ -29,7 +29,7 @@ export interface CmsHandle {
 
 /** Every outside call of the demo. `realDemoDeps` holds the real ones. */
 export interface DemoDeps {
-  /** Runs `doctor` (3.8a) and returns its exit code. */
+  /** Runs `doctor` and returns its exit code. */
   doctor(): number;
   /** Makes the bare remote from the site's folder when it is missing (dev-remote.ts). */
   seedRemote(remoteDir: string, siteDir: string): void;

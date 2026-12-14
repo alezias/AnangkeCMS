@@ -1,4 +1,4 @@
-// Worktrees for task branches (WORKPLAN 2.1n). Run from the repo root:
+// Worktrees for task branches. Run from the repo root:
 //   npm run worktree -- new <id> <slug> [--own-install]   add task/<id>-<slug> from main, then link
 //   npm run worktree -- link [<dir>] [--replace]           build or refresh node_modules junctions
 //                                                          (--replace: first remove the folder's own node_modules)

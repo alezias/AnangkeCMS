@@ -10,7 +10,7 @@ export default {
   vitest: { ...base.vitest, configFile: 'tooling/vitest/vitest.mutation.renderer.config.ts' },
   incrementalFile: 'reports/stryker-triage-renderer.json',
   reporters: ['clear-text', 'progress', 'json'],
-  // The JSON report is judged by scripts/lib/stryker-reports.ts (WORKPLAN 2.1l), so Stryker never fails on the score.
+  // The JSON report is judged by scripts/lib/stryker-reports.ts, so Stryker never fails on the score.
   jsonReporter: { fileName: 'reports/mutation/triage-renderer.json' },
   thresholds: { ...base.thresholds, break: null },
 };

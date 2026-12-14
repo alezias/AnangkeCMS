@@ -1,4 +1,4 @@
-# Dependency updates (WORKPLAN 2.1o). A pull request from here is a normal branch: CI runs on it
+# Dependency updates. A pull request from here is a normal branch: CI runs on it
 # and it merges when `fast`, `e2e` and `mutation-diff` are green.
 version: 2
 updates:

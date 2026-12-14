@@ -1,4 +1,4 @@
-// The render pool under load, for the 3.0d gates (WORKPLAN 3.0d, PHASE-3-DESIGN 6.3): runs the real pool (real worker
+// The render pool under load, for the gates: runs the real pool (real worker
 // threads over a built site) in this process, as the preview node does, and prints one JSON line.
 //   node scripts/measure-render-pool.mjs trace <site> [fresh|shared|auto]   keystroke to preview: an edit every 150 ms for 10 s
 //   node scripts/measure-render-pool.mjs churn <site> [cycles]              worker cycles: a render per cycle, each in a fresh worker

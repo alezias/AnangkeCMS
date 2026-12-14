@@ -1,13 +1,13 @@
 // Runs Stryker on an export of HEAD, in a folder with no git repository above it, so no git call
-// made by a test or a mutant can reach the main checkout (WORKPLAN-PHASE-2 2.1h, action plan 3 and 4).
+// made by a test or a mutant can reach the main checkout.
 // Usage, from the repo root:
 //   node scripts/stryker-run.mjs tooling/stryker/<config> --mutate <files> [other Stryker options]
 //   node scripts/stryker-run.mjs tooling/stryker/stryker.config.json --full [other Stryker options]
-// --full is the whole-repo run (WORKPLAN-PHASE-2 2.1h, the lead's full run); it needs tooling/stryker/stryker.config.json and no --mutate.
+// --full is the whole-repo run; it needs tooling/stryker/stryker.config.json and no --mutate.
 // Refuses a dirty tree and a run without --mutate or --full. Runs are always --force. Before and after the run
 // it compares the main checkout's branch, HEAD, refs, local config and root node_modules; if any
 // changed, nothing is copied back. Results go to reports/stryker-runs/<stamp>/, or to AVC_STRYKER_OUT
-// (a folder under reports/) when set: scripts/stryker-changed.ts sets it per group (WORKPLAN 2.1l).
+// (a folder under reports/) when set: scripts/stryker-changed.ts sets it per group.
 import { spawn, spawnSync } from 'node:child_process';
 import {
   cpSync,

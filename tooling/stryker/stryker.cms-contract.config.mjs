@@ -10,10 +10,10 @@ export default {
   vitest: { ...base.vitest, configFile: 'tooling/vitest/vitest.mutation.cms-contract.config.ts' },
   incrementalFile: 'reports/stryker-triage-cms-contract.json',
   reporters: ['clear-text', 'progress', 'json'],
-  // The JSON report is judged by scripts/lib/stryker-reports.ts (WORKPLAN 2.1l), so Stryker never fails on the score.
+  // The JSON report is judged by scripts/lib/stryker-reports.ts, so Stryker never fails on the score.
   jsonReporter: { fileName: 'reports/mutation/triage-cms-contract.json' },
   thresholds: { ...base.thresholds, break: null },
   // Static mutants are tested, not ignored. cms-contract's answers.ts is module-level zod schemas, so with the base
-  // `ignoreStatic: true` Stryker marked its 51 mutants `Ignored` and the file scored nothing (CI run 44446210093, WORKPLAN 2.1l).
+  // `ignoreStatic: true` Stryker marked its 51 mutants `Ignored` and the file scored nothing.
   ignoreStatic: false,
 };

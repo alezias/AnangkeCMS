@@ -1,5 +1,5 @@
-# Weekly unit run and the start e2e test on macOS (WORKPLAN 2.14g). Not a required check: a red run here is the signal.
-# The steps mirror windows.yml (2.1p) on macos-latest. The e2e step runs the one start test under cms-server's e2e
+# Weekly unit run and the start e2e test on macOS. Not a required check: a red run here is the signal.
+# The steps mirror windows.yml on macos-latest. The e2e step runs the one start test under cms-server's e2e
 # config (vitest.e2e.config.ts, as `npm run test:e2e -w cms-server` does in ci.yml). It runs even when the unit step fails.
 name: macos
 

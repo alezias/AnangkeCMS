@@ -1,4 +1,4 @@
-// Helpers of the cms-server measurements (WORKPLAN 2.13a, 2.13e). Not a gate. measure-cms-memory.mjs and
+// Helpers of the cms-server measurements. Not a gate. measure-cms-memory.mjs and
 // measure-cms-publish.mjs start cms-server, read its status and read the memory of its process through these.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -150,7 +150,7 @@ export function privateBytes(pid) {
 
 /**
  * The commit charge of a process: on Windows PrivateMemorySize64, the private memory it has committed, which the OS does
- * not trim the way it trims the working set. Null where it is not measured (the R8 budget is then not checked).
+ * not trim the way it trims the working set. Null where it is not measured (the budget is then not checked).
  */
 export function commitBytes(pid) {
   if (process.platform !== 'win32') return null;
@@ -238,7 +238,7 @@ export async function ask(url, init) {
   return text;
 }
 
-/** Stops cms-server by closing its stdin (2.1i), and kills it when it does not exit in 10 s. */
+/** Stops cms-server by closing its stdin, and kills it when it does not exit in 10 s. */
 export async function stop(server) {
   if (server.exitCode !== null) return;
   server.stdin.end();
@@ -251,7 +251,7 @@ export async function stop(server) {
  * Starts cms-server from the CMS config `configFile` (and `extra` arguments) in its folder. The preview node is a child
  * of cms-server and inherits PREVIEW_INSECURE: it serves without the gate and without secrets. That is for this local
  * measurement only (as local-insecure.env says for npm run start:sample). stdio is piped: the node exits when its stdin
- * closes (2.1i), so the pipe stays open.
+ * closes, so the pipe stays open.
  */
 export function startCms(configFile, extra = []) {
   let output = '';

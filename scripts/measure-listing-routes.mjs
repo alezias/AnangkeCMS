@@ -1,5 +1,5 @@
-// Listing-route tripwire for the D7 cache decision (WORKPLAN task 1.8a item 5).
-// Not a gate: run it by hand before phase 3 and whenever posts per tag grow.
+// Listing-route tripwire for the cache decision.
+// Not a gate: run it by hand before a release and whenever posts per tag grow.
 // Copies sample-site to a folder under preview-render-server/.build, writes generated
 // posts there (`--posts=N`, default 200), builds and starts the preview server
 // on the copy, then renders /blog/page/2 and /tags/design after warm-up. Prints the median render (the
@@ -112,7 +112,7 @@ async function renderOnce(baseUrl, pathname) {
 }
 
 // The copy and the build output sit in preview-render-server/.build (gitignored), not in /tmp: a bundle
-// resolves packages from the workspace's node_modules (WORKPLAN 2.0d), so a copy outside the repo would
+// resolves packages from the workspace's node_modules, so a copy outside the repo would
 // not find them. The copy has no node_modules of its own. A junction at the work folder's root serves
 // both: Node looks up parent folders (no admin rights needed on Windows).
 const buildRoot = path.join(SERVER_DIR, '.build');
@@ -170,7 +170,7 @@ try {
       PORT: String(port),
       PREVIEW_INSECURE: '1',
     },
-    stdio: ['pipe', 'pipe', 'pipe'], // the node exits when its stdin closes (2.1i): keep the pipe open
+    stdio: ['pipe', 'pipe', 'pipe'], // the node exits when its stdin closes: keep the pipe open
   });
   server.stdout.on('data', (chunk) => (output += chunk));
   server.stderr.on('data', (chunk) => (output += chunk));
@@ -182,7 +182,7 @@ try {
 
   const rows = [];
   for (const pathname of PAGES) {
-    await renderOnce(baseUrl, pathname); // first render is untimed (cold paths, 20 ms in D7)
+    await renderOnce(baseUrl, pathname); // first render is untimed (cold paths, 20 ms)
     const samples = [];
     for (let i = 0; i < RENDERS; i++)
       samples.push(await renderOnce(baseUrl, pathname));

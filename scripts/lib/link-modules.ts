@@ -1,4 +1,4 @@
-// Builds a worktree's node_modules from junctions to the main checkout's (WORKPLAN 2.1n).
+// Builds a worktree's node_modules from junctions to the main checkout's.
 // Third-party packages are shared, nothing is copied or installed. Workspace packages
 // (links in main that point into main) become junctions to the worktree's own folders, so
 // a worktree imports its own source. Junctions need no admin rights or Developer Mode on Windows.

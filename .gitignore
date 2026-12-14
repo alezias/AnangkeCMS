@@ -12,10 +12,10 @@ reports/
 .cms/
 .test-tmp/
 
-# the local dev remote (a bare repo seeded from sample-site) and the config that points at it (WORKPLAN 2.1i)
+# the local dev remote (a bare repo seeded from sample-site) and the config that points at it
 .dev/
 cms.config.ts
-# written and deleted by measure:cms-memory (2.13e) and measure:cms-publish (2.13a)
+# written and deleted by measure:cms-memory and measure:cms-publish
 cms-memory.config.ts
 cms-publish-measure.config.ts
 

@@ -1,4 +1,4 @@
-// Reads the per-group Stryker reports and writes the verdict (WORKPLAN 2.1l). Shared by
+// Reads the per-group Stryker reports and writes the verdict. Shared by
 // scripts/stryker-changed.ts (plans, runs, judges) and scripts/stryker-summary.ts (judges a finished run).
 import {
   appendFileSync,

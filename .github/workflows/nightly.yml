@@ -1,4 +1,4 @@
-# Nightly measurements (WORKPLAN 2.1p): the memory of one preview process and the listing-route tripwire, as
+# Nightly measurements: the memory of one preview process and the listing-route tripwire, as
 # their scripts print them, kept 90 days. Not a gate: the job is continue-on-error. Parsing the printed numbers
 # into JSON is a later step, once a few nights show which numbers matter.
 name: nightly measurements

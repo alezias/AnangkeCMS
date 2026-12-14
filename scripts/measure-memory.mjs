@@ -1,9 +1,9 @@
 // Memory of the preview node and its render children, for comparing runs by hand. Not a gate.
 // Builds a site with PREVIEW_DEV=1, starts the node in its own process under one render isolation mode and reports, at three
-// points, the commit charge of the node, of each child process it forked (the render pool, WORKPLAN 3.0d), and their sum:
+// points, the commit charge of the node, of each child process it forked (the render pool), and their sum:
 // idle (listening, no request), after warm-up (POST /__preview/warm; under `fresh` the spares have loaded and warmed), and
 // after 50 renders (50 saves), and with `--idle-minutes N` once the editing session has ended (the dormant node: no child). The children of a used worker end at once, so the node's own growth since idle is what stays
-// behind. Also rss from /__dev/memory, as in the figures of SYSTEM-DESIGN.md.
+// behind. Also rss from /__dev/memory, as in the recorded figures.
 //   node scripts/measure-memory.mjs [--site sample|astrowind] [--mode fresh,shared,auto] [--spares 0|1|2] [--renders 50]
 // `sample` (the default) is sites/sample-site.config.ts and renders landing/home-v2 with an edit each time, as the budget
 // test does. `astrowind` is a built copy of the user's test repo in .cms/astrowind (docs/development/quality-tooling.md) and
@@ -203,7 +203,7 @@ async function runMode(mode, buildDir, env) {
         PORT: String(port),
         PREVIEW_INSECURE: '1',
       },
-      stdio: ['pipe', 'pipe', 'pipe'], // the node exits when its stdin closes (2.1i): keep the pipe open
+      stdio: ['pipe', 'pipe', 'pipe'], // the node exits when its stdin closes: keep the pipe open
     },
   );
   server.stdout.on('data', (chunk) => (output += chunk));

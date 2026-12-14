@@ -1,6 +1,6 @@
-// `npm run site:deps -- <site folder>` (WORKPLAN 3.8b, PHASE-3-DESIGN 9.2): installs in one command the packages that a site
+// `npm run site:deps -- <site folder>`: installs in one command the packages that a site
 // names (its dependencies and devDependencies) and the workspace lacks. The workspace holds the packages a site imports
-// (D23 option A), so the install runs at the repo root with --no-save: it leaves package.json alone, and `npm ci` removes
+// (option A), so the install runs at the repo root with --no-save: it leaves package.json alone, and `npm ci` removes
 // the packages it added. Relative paths are read from the repo root, where npm runs. Usage: npm run site:deps -- <folder>
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';

@@ -182,7 +182,7 @@ const partnersCollection = defineCollection({
 });
 
 // Stats: many entries in ONE YAML file. "updated" is a plain z.date() on
-// purpose (D13: does the overlay's ISO string need reviving?).
+// purpose (does the overlay's ISO string need reviving?).
 const statsCollection = defineCollection({
   loader: file("src/content/stats.yaml"),
   schema: z.object({
@@ -327,7 +327,7 @@ const pagesCollection = defineCollection({
   }),
 });
 
-// Test-only (browser suite, task 1.8a item 3): one entry rendered at
+// Test-only (browser suite): one entry rendered at
 // /fixtures/define-vars. Not sample content.
 const fixturesCollection = defineCollection({
   loader: glob({ pattern: "**/*.json", base: "src/content/fixtures" }),

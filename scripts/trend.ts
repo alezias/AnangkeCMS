@@ -1,4 +1,4 @@
-// Prints the trend of whole-repo mutation runs (WORKPLAN 2.1p): one row per run, with its overall score,
+// Prints the trend of whole-repo mutation runs: one row per run, with its overall score,
 // and the files under 80. Each argument is a folder that holds a summary.json written by
 // `stryker-summary.ts --full` (the `mutation-baseline` artifact of mutation-full.yml). Rows keep the order given,
 // so pass the folders oldest first. Usage: node scripts/trend.ts <folder>...

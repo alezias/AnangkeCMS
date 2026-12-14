@@ -1,8 +1,8 @@
-// Memory of the cms-server process alone (WORKPLAN 2.13e, budget R8). Builds the sample-site bundle, seeds a local bare
+// Memory of the cms-server process alone. Builds the sample-site bundle, seeds a local bare
 // repo from sample-site, starts cms-server on that bundle with --bundle (no builder) and reports the memory of its
 // process at three points: at rest after 60 s, after WARM_SAVES single-document saves (the warm-up), and after SAVES
 // saves. Each save is followed by GET /api/changes and GET /api/status. The preview node is a child process and is not
-// counted. The budget (decision R8, metric changed 2026-11-25 from rss to commit charge, user-approved): the run fails
+// counted. The budget (metric changed 2026-11-25 from rss to commit charge): the run fails
 // when the commit charge of cms-server grows by more than GROWTH_LIMIT_MB from the warm-up to SAVES saves (a leak), or is
 // over CEILING_MB at SAVES saves (a backstop). Commit charge is read from outside the process (commitBytes), on Windows
 // only; elsewhere it is not measured and the budget is not checked. rss (the working set, which Windows trims under
@@ -42,7 +42,7 @@ const DOCUMENT = 'landing/home-v2';
 const REST_MS = 60_000;
 const WARM_SAVES = 10;
 const SAVES = 50;
-// The R8 budget (2026-11-25): commit charge growth from the warm-up to SAVES saves, and the commit charge ceiling at SAVES.
+// The budget (2026-11-25): commit charge growth from the warm-up to SAVES saves, and the commit charge ceiling at SAVES.
 const GROWTH_LIMIT_MB = 30;
 const CEILING_MB = 450;
 
@@ -152,7 +152,7 @@ try {
       (row.private / MB).toFixed(1).padStart(12),
     );
   }
-  // The R8 budget. Not checked where commit charge is not measured.
+  // The budget. Not checked where commit charge is not measured.
   if (warm.commit === null) {
     console.log(
       'commit charge is not measured here; the R8 budget is not checked',

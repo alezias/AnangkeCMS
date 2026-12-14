@@ -1,4 +1,4 @@
-# Whole-repo mutation run (WORKPLAN 2.1l and 2.1s), nightly and by hand. One shard per Stryker group; each shard runs every
+# Whole-repo mutation run, nightly and by hand. One shard per Stryker group; each shard runs every
 # file of its group with that group's config (scripts/lib/stryker-plan.ts). The merge job judges the whole run: it
 # fails under the overall floor of 75 and lists the files under 80. Its summary.json is the per-file baseline.
 name: mutation-full
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   # The nightly run is skipped when nothing outside docs/ changed on main since the last green run of this
-  # workflow (WORKPLAN 2.1s). A run by hand always runs.
+  # workflow. A run by hand always runs.
   gate:
     name: is there anything new to mutate
     runs-on: ubuntu-latest
@@ -100,7 +100,7 @@ jobs:
     if: always() && needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # actions: read lets the trend step download the last runs' baselines (WORKPLAN 2.1p).
+    # actions: read lets the trend step download the last runs' baselines.
     permissions:
       contents: read
       actions: read
