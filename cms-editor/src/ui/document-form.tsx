@@ -2,7 +2,12 @@
 // "Other fields" as json. The form holds no value: it reads the draft through the session and writes back through it. A 422
 // marks the fields it names; an empty required field is marked before any round trip.
 
-import type { FieldNode, FieldSegment, FieldTree } from 'cms-contract';
+import {
+  type FieldNode,
+  type FieldSegment,
+  type FieldTree,
+  isRefusedKey,
+} from 'cms-contract';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import type { DocumentSession } from '../model/document-session.ts';
@@ -29,12 +34,7 @@ import {
   isImageMarked,
   NO_IMAGE_STATE,
 } from '../model/image-marks.ts';
-import {
-  type FieldPath,
-  getPath,
-  isRefusedKey,
-  setPath,
-} from '../model/paths.ts';
+import { type FieldPath, getPath, setPath } from '../model/paths.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import type { Strings } from '../strings/strings.ts';
 import type { FieldProps, FieldServices } from './fields/field-props.ts';

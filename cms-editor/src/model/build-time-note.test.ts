@@ -1,0 +1,164 @@
+// The build-time note agrees with what the form can write and Save detects (WORKPLAN 3.10d): each case edits the document
+// with the editor's own setPath, then asks the server's `touches` whether a save would start the update the note promises.
+// Tests may import the server's pure save rule; the editor itself never does.
+import { fieldTree } from 'cms-contract';
+import { describe, expect, it } from 'vitest';
+import { touches } from '../../../cms-server/src/save/rebuild.ts';
+import { setPath } from './paths.ts';
+
+const KEY = 'data:src/config/config.json';
+
+/** The note of a json document with these build-time fields. */
+function noteOf(
+  entry: unknown,
+  value: unknown,
+  fields: readonly string[],
+): string | undefined {
+  return fieldTree({
+    document: { format: 'json', buildTimeFields: fields },
+    entry,
+    value,
+  }).note;
+}
+
+/** Whether a save of `value` with `path` set to `next` asks for a rebuild. */
+function rebuildsAfter(
+  value: unknown,
+  path: readonly (string | number)[],
+  next: unknown,
+  fields: readonly string[],
+): boolean {
+  const after = setPath(value, path, next);
+  return touches(
+    { document: KEY, deleted: false, data: after },
+    [...fields],
+    new Map([[KEY, value]]),
+  );
+}
+
+describe('the build-time note and a real edit (3.10d)', () => {
+  it('notes a field inside a missing optional group, which the form creates', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        settings: {
+          type: 'object',
+          properties: { title: { type: 'string' } },
+        },
+      },
+    };
+    expect(noteOf({ schema }, {}, ['settings.title'])).toBe('some');
+    expect(
+      rebuildsAfter({}, ['settings', 'title'], 'x', ['settings.title']),
+    ).toBe(true);
+  });
+
+  it('notes an absent leaf under a present group', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        settings: {
+          type: 'object',
+          properties: { title: { type: 'string' } },
+        },
+      },
+    };
+    expect(noteOf({ schema }, { settings: {} }, ['settings.title'])).toBe(
+      'some',
+    );
+    expect(
+      rebuildsAfter({ settings: {} }, ['settings', 'title'], 'x', [
+        'settings.title',
+      ]),
+    ).toBe(true);
+  });
+
+  it('notes a visible required leaf with no value', () => {
+    const schema = {
+      type: 'object',
+      required: ['title'],
+      properties: { title: { type: 'string' } },
+    };
+    expect(noteOf({ schema }, {}, ['title'])).toBe('some');
+    expect(rebuildsAfter({}, ['title'], 'x', ['title'])).toBe(true);
+  });
+
+  it('gives no note for a refused key, which the editor cannot write', () => {
+    const schema = {
+      type: 'object',
+      properties: { constructor: { type: 'string' } },
+    };
+    expect(noteOf({ schema }, {}, ['constructor'])).toBeUndefined();
+    expect(() => setPath({}, ['constructor'], 'x')).toThrow(
+      'refused path key "constructor"',
+    );
+    expect(
+      touches(
+        { document: KEY, deleted: false, data: {} },
+        ['constructor'],
+        new Map([[KEY, {}]]),
+      ),
+    ).toBe(false);
+  });
+
+  it('gives no note for a field under a hidden group, which the form does not show', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        settings: {
+          type: 'object',
+          ui: { hidden: true },
+          properties: { title: { type: 'string' } },
+        },
+      },
+    };
+    const tree = fieldTree({
+      document: { format: 'json', buildTimeFields: ['settings.title'] },
+      entry: { schema },
+      value: {},
+    });
+    expect(tree.note).toBeUndefined();
+    expect(tree.fields[0]?.hidden).toBe(true);
+  });
+
+  it('notes and detects a map key that looks like an index', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        settings: {
+          type: 'object',
+          properties: {
+            '0': {
+              type: 'object',
+              properties: { title: { type: 'string' } },
+            },
+          },
+        },
+      },
+    };
+    const value = { settings: { '0': {} } };
+    expect(noteOf({ schema }, value, ['settings.0.title'])).toBe('some');
+    expect(
+      rebuildsAfter(value, ['settings', '0', 'title'], 'x', [
+        'settings.0.title',
+      ]),
+    ).toBe(true);
+  });
+
+  it('gives no note for an item path, and a row edit does not count', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        blocks: {
+          type: 'array',
+          items: { type: 'object', properties: { title: { type: 'string' } } },
+        },
+      },
+    };
+    const value = { blocks: [] };
+    expect(noteOf({ schema }, value, ['blocks[].title'])).toBeUndefined();
+    expect(
+      rebuildsAfter(value, ['blocks', 0, 'title'], 'x', ['blocks[].title']),
+    ).toBe(false);
+  });
+});

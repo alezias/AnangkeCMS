@@ -3,6 +3,7 @@
 // The entry is `unknown`, because /api/schema answers it so: every key is checked before it is used, and a shape this
 // module does not know becomes a `json` node (the fallback of 5.3), never an error. Schema types are type-only imports.
 import { buildTimeValueAt } from './build-time-paths.ts';
+import { isRefusedKey } from './refused-keys.ts';
 
 /** The part of a document's record the tree reads: the format, whether the CMS writes it, and its build-time fields. The
  *  shape of preview-contract's DocumentRecord, which this browser-safe leaf does not import. */
@@ -153,6 +154,7 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
     input.saveValue ?? value,
     root,
     savePrefixOf(record.format),
+    readOnly !== undefined,
   );
   return {
     fields: root?.kind === 'group' ? root.fields : [jsonNode('', 'Document')],
@@ -749,65 +751,38 @@ function documentNote(
   saveValue: unknown,
   root: FieldNode | undefined,
   prefix: string,
+  readOnly: boolean,
 ): BuildNote | undefined {
   if (buildTime.includes('*')) return 'whole';
-  const fires = buildTime.some((path) =>
-    canReportChange(path, saveValue, root, prefix),
+  const fires = buildTime.some(
+    (path) =>
+      buildTimeValueAt(saveValue, path) !== undefined ||
+      editableAt(path, root, prefix, readOnly),
   );
   return fires ? 'some' : undefined;
 }
 
-/** Whether a save could report a change at this listed path: the document has a value there, or the form can add the
- *  optional field it names, which a save would see as a new value (3.10d). */
-function canReportChange(
+/** Whether the form can edit the node a listed path names: the path walks the group nodes of the tree (never a list's
+ *  item, a union's branch or a json node), and every node on it is shown and writable: not hidden (through hidden
+ *  ancestors too), no key the editor refuses, and not a read-only document. The form creates the containers a field
+ *  needs, so a parent that has no value in the document is no obstacle (3.10d). */
+function editableAt(
   path: string,
-  saveValue: unknown,
   root: FieldNode | undefined,
   prefix: string,
+  readOnly: boolean,
 ): boolean {
-  return (
-    buildTimeValueAt(saveValue, path) !== undefined ||
-    canAddField(path, saveValue, root, prefix)
-  );
-}
-
-/** Whether the form can add the field a listed path names: Save finds no value at the path, its parent is a plain object in
- *  the value, and the path ends at an optional field of that parent's group node. Adding it is a change Save sees. */
-function canAddField(
-  path: string,
-  saveValue: unknown,
-  root: FieldNode | undefined,
-  prefix: string,
-): boolean {
+  if (readOnly) return false;
   // A Markdown document's data sits under `data` in the value Save compares; the tree's own paths start below it.
   if (!path.startsWith(prefix)) return false;
-  const segments = path.slice(prefix.length).split('.');
-  const key = segments.pop();
-  if (key === undefined) return false;
-  const parent = nodeAt(root, segments);
-  const field =
-    parent?.kind === 'group'
-      ? parent.fields.find((child) => child.key === key)
-      : undefined;
-  if (field === undefined || field.required === true || field.hidden)
-    return false;
-  const dot = path.lastIndexOf('.');
-  const container =
-    dot === -1 ? saveValue : buildTimeValueAt(saveValue, path.slice(0, dot));
-  return isObject(container);
-}
-
-/** The node at these keys from the root: a field's own keys, never a path read back from its dotted text. */
-function nodeAt(
-  root: FieldNode | undefined,
-  segments: readonly string[],
-): FieldNode | undefined {
-  let node = root;
-  for (const key of segments) {
-    if (node?.kind !== 'group') return undefined;
-    node = node.fields.find((field) => field.key === key);
+  let node: FieldNode | undefined = root;
+  for (const key of path.slice(prefix.length).split('.')) {
+    if (node?.kind !== 'group') return false;
+    const child = node.fields.find((field) => field.key === key);
+    if (child === undefined || child.hidden || isRefusedKey(key)) return false;
+    node = child;
   }
-  return node;
+  return true;
 }
 
 /** The prefix of the tree's paths in the value Save compares: a Markdown or MDX document's data sits under `data`. */

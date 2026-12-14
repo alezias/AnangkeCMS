@@ -949,7 +949,7 @@ describe('fieldTree: build-time fields (D1)', () => {
     expect(tree.note).toBe('some');
   });
 
-  it('gives the note for an absent optional field the form can add', () => {
+  it('gives the note for a field the form can add, creating a missing parent', () => {
     const schema = {
       type: 'object',
       required: ['title'],
@@ -965,39 +965,66 @@ describe('fieldTree: build-time fields (D1)', () => {
     const top = fieldTree({
       document: { format: 'json', buildTimeFields: ['subtitle'] },
       entry: { schema },
-      value: { title: 't', settings: { name: 'Bob' } },
+      value: { title: 't' },
     });
     expect(top.note).toBe('some');
-    const nested = fieldTree({
+    // A missing optional group still shows its fields, and a write there creates the group (setPath, 3.10d).
+    const missingGroup = fieldTree({
       document: { format: 'json', buildTimeFields: ['settings.name'] },
       entry: { schema },
-      value: { title: 't', settings: {} },
+      value: { title: 't' },
     });
-    expect(nested.note).toBe('some');
+    expect(missingGroup.note).toBe('some');
+    // A required field with no value can be filled and saved.
+    const missingRequired = fieldTree({
+      document: { format: 'json', buildTimeFields: ['title'] },
+      entry: { schema },
+      value: {},
+    });
+    expect(missingRequired.note).toBe('some');
   });
 
-  it('gives no note for an absent field whose parent has no value, is required, or is hidden', () => {
+  it('gives no note for a field the form does not show or cannot write', () => {
     const schema = {
       type: 'object',
-      required: ['title'],
       properties: {
         title: { type: 'string' },
-        subtitle: { type: 'string' },
         secret: { type: 'string', ui: { hidden: true } },
-        settings: {
+        constructor: { type: 'string' },
+        hiddenGroup: {
           type: 'object',
+          ui: { hidden: true },
           properties: { name: { type: 'string' } },
         },
       },
     };
-    for (const path of ['settings.name', 'title', 'secret', 'unknown']) {
+    for (const path of ['secret', 'constructor', 'nope']) {
       const tree = fieldTree({
         document: { format: 'json', buildTimeFields: [path] },
         entry: { schema },
-        value: { settings: undefined },
+        value: {},
       });
       expect(tree.note).toBeUndefined();
     }
+    // A hidden ancestor hides the field too, and a read-only document offers no write at all.
+    expect(
+      fieldTree({
+        document: { format: 'json', buildTimeFields: ['hiddenGroup.name'] },
+        entry: { schema },
+        value: {},
+      }).note,
+    ).toBeUndefined();
+    expect(
+      fieldTree({
+        document: {
+          format: 'toml',
+          editable: false,
+          buildTimeFields: ['title'],
+        },
+        entry: { schema },
+        value: {},
+      }).note,
+    ).toBeUndefined();
   });
 
   it('gives the note for a required field that has a value, or one the tree does not know', () => {
