@@ -1,0 +1,207 @@
+// The picker of the public image widget (WORKPLAN 3.10f): a native modal dialog with a search box and a paged grid of the
+// images of the site's `public/` folder. The grid is a radio group, so the arrow keys move through it with no script; the
+// choice is made with "Use this image". The dialog's own behaviour gives the rest: focus moves in, Escape closes it and
+// focus returns to the button that opened it. The thumbnails are read from the preview, which the editor's CSP allows.
+import type { PublicMediaFile } from 'cms-contract';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import {
+  fileNameOf,
+  matchingFiles,
+  PAGE_SIZE,
+  pageCountOf,
+  pageOf,
+  pageOfIndex,
+} from '../../model/public-images.ts';
+import type { FieldProps } from './field-props.ts';
+
+/** What the picker shows while it loads the listing, and after. */
+type Listing =
+  | { readonly state: 'loading' }
+  | { readonly state: 'failed'; readonly text: string }
+  | {
+      readonly state: 'ready';
+      readonly files: readonly PublicMediaFile[];
+      readonly truncated: boolean;
+    };
+
+export interface PublicImagePickerProps {
+  /** The path the field holds now: it starts selected, when the listing has it. */
+  readonly current: string;
+  readonly previewOrigin: string | undefined;
+  readonly services: FieldProps['services'];
+  readonly strings: FieldProps['strings'];
+  /** The user chose an image: its path as the site serves it. */
+  readonly onChoose: (path: string) => void;
+  /** The dialog closed, by any way. */
+  readonly onClose: () => void;
+}
+
+export function PublicImagePicker({
+  current,
+  previewOrigin,
+  services,
+  strings,
+  onChoose,
+  onClose,
+}: PublicImagePickerProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [listing, setListing] = useState<Listing>({ state: 'loading' });
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState<string | undefined>(undefined);
+  // A new number runs the load again ("Try again").
+  const [attempt, setAttempt] = useState(0);
+
+  // The dialog opens as a modal when it is first drawn. The browser closes it with Escape and puts focus back.
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    setListing({ state: 'loading' });
+    void services.listPublicImages().then((answer) => {
+      if (!live) return;
+      if (!answer.ok) {
+        setListing({ state: 'failed', text: answer.failure.text });
+        return;
+      }
+      const { files, truncated } = answer.body;
+      const index = files.findIndex((file) => file.path === current);
+      if (index !== -1) {
+        setSelected(current);
+        setPage(pageOfIndex(index));
+      }
+      setListing({ state: 'ready', files, truncated });
+    });
+    return () => {
+      live = false;
+    };
+    // The listing is read again on a retry only; `current` and `services` do not change while the dialog is open.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  }, [attempt]);
+
+  const files = listing.state === 'ready' ? listing.files : [];
+  const found = matchingFiles(files, query);
+  const pages = pageCountOf(found.length);
+  const shown = pageOf(found, page);
+  const here = Math.min(page, pages - 1);
+  const first = here * PAGE_SIZE;
+
+  const choose = () => {
+    if (selected === undefined) return;
+    onChoose(selected);
+    dialog.current?.close();
+  };
+
+  return (
+    <dialog
+      ref={dialog}
+      class="picker"
+      aria-labelledby="picker-title"
+      onClose={onClose}
+    >
+      <h1 id="picker-title">{strings.pickerTitle}</h1>
+      <input
+        type="search"
+        class="picker-search"
+        aria-label={strings.searchImages}
+        placeholder={strings.searchImages}
+        value={query}
+        // biome-ignore lint/a11y/noAutofocus: the dialog's first control takes focus when it opens
+        autofocus
+        onInput={(event) => {
+          setQuery(event.currentTarget.value);
+          setPage(0);
+        }}
+      />
+      {listing.state === 'loading' && (
+        <p role="status">{strings.imagesLoading}</p>
+      )}
+      {listing.state === 'failed' && (
+        <div class="picker-failed">
+          <p role="alert">{strings.imagesFailed(listing.text)}</p>
+          <button type="button" onClick={() => setAttempt(attempt + 1)}>
+            {strings.tryAgain}
+          </button>
+        </div>
+      )}
+      {listing.state === 'ready' && files.length === 0 && (
+        <p>{strings.noPublicImages}</p>
+      )}
+      {listing.state === 'ready' && files.length > 0 && found.length === 0 && (
+        <p role="status">{strings.noMatchingImages(query.trim())}</p>
+      )}
+      {found.length > 0 && (
+        <>
+          <p class="picker-count" role="status">
+            {strings.showingRange(
+              first + 1,
+              first + shown.length,
+              found.length,
+            )}
+          </p>
+          <div
+            class="picker-grid"
+            role="radiogroup"
+            aria-label={strings.imageListLabel}
+          >
+            {shown.map((file) => (
+              <label key={file.path} class="picker-item">
+                <input
+                  type="radio"
+                  name="public-image"
+                  value={file.path}
+                  checked={selected === file.path}
+                  onChange={() => setSelected(file.path)}
+                />
+                {previewOrigin !== undefined && (
+                  <img
+                    src={`${previewOrigin}${file.path}`}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                  />
+                )}
+                <span class="picker-name">{fileNameOf(file.path)}</span>
+                {selected === file.path && (
+                  <span class="picker-mark">✓ {strings.selectedImage}</span>
+                )}
+              </label>
+            ))}
+          </div>
+          <nav class="picker-pages">
+            <button
+              type="button"
+              disabled={here === 0}
+              onClick={() => setPage(here - 1)}
+            >
+              {strings.previousPage}
+            </button>
+            <span>{strings.pageOfPages(here + 1, pages)}</span>
+            <button
+              type="button"
+              disabled={here === pages - 1}
+              onClick={() => setPage(here + 1)}
+            >
+              {strings.nextPage}
+            </button>
+          </nav>
+        </>
+      )}
+      {listing.state === 'ready' && listing.truncated && (
+        <p class="note">{strings.listTruncated(files.length)}</p>
+      )}
+      <form method="dialog" class="picker-actions">
+        <button type="submit">{strings.cancel}</button>
+        <button
+          type="button"
+          disabled={selected === undefined}
+          onClick={choose}
+        >
+          {strings.useThisImage}
+        </button>
+      </form>
+    </dialog>
+  );
+}

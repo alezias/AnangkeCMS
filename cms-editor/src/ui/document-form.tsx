@@ -610,6 +610,7 @@ function FieldView({
     dateTime: node.kind === 'date' && node.dateTime === true,
     collection: node.kind === 'reference' ? node.collection : undefined,
     thumbnail: thumbnailAddressOf(node, value, previewOrigin),
+    previewOrigin,
     services,
     strings,
     onChange: refused

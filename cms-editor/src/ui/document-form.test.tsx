@@ -21,6 +21,7 @@ function servicesStub(): FieldServices {
   };
   return {
     uploadImage: () => Promise.resolve(failure),
+    listPublicImages: () => Promise.reject(new Error('not used')),
     listCollection: () => Promise.resolve(failure),
   };
 }
@@ -1141,27 +1142,24 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
       { key: 'blog/a', path: ['date'], message: 'Dt' },
     ];
     const { root } = await formOf('blog/a', errors);
-    for (const label of [
-      'Nickname',
-      'Description',
-      'Image',
-      'Notes',
-      'Count',
-      'Date',
-    ])
+    for (const label of ['Nickname', 'Description', 'Notes', 'Count', 'Date'])
       expect(controlOf(root, label).getAttribute('aria-invalid')).toBe('true');
+    // The public image widget has buttons and no text control: its error is the text under it.
+    const image = [...root.querySelectorAll('.field')].find(
+      (item) =>
+        item.querySelector('.label')?.firstChild?.textContent === 'Image',
+    );
+    expect(image?.querySelector('.error')?.textContent).toBe('I');
     for (const label of ['Title', 'Day'])
       expect(controlOf(root, label).getAttribute('aria-invalid')).toBeNull();
   });
 
-  it('writes the edits of a text area, a public image and a Markdown field to their fields', async () => {
+  it('writes the edits of a text area and a Markdown field to their fields', async () => {
     const { root, session } = await formOf('blog/a');
     typeInto(controlOf(root, 'Description'), 'new text');
-    typeInto(controlOf(root, 'Image'), '/images/b.png');
     typeInto(controlOf(root, 'Notes'), '# head');
     expect(session.value.value).toMatchObject({
       description: 'new text',
-      image: '/images/b.png',
       notes: '# head',
     });
   });
@@ -1331,7 +1329,7 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
 
   it('marks no widget invalid when it has no error', async () => {
     const { root } = await formOf('blog/a');
-    for (const label of ['Description', 'Image', 'Notes', 'Count'])
+    for (const label of ['Description', 'Notes', 'Count'])
       expect(controlOf(root, label).getAttribute('aria-invalid')).toBeNull();
   });
 });

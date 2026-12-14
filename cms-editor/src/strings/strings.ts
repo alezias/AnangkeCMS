@@ -101,6 +101,38 @@ export interface Strings {
   /** The image widget: the button that clears the field, and the note while an upload runs. */
   readonly clearImage: string;
   readonly uploadingImage: string;
+  /** The public image widget (3.10f): its buttons, the path's copy button, and the notes around them. */
+  readonly chooseImage: string;
+  readonly useWebAddress: string;
+  readonly clearPublicImage: string;
+  readonly copyPath: string;
+  readonly pathCopied: string;
+  readonly pathCopyFailed: string;
+  readonly externalImage: string;
+  readonly openExternal: string;
+  /** The accessible name of the Open link: names the host the link goes to. */
+  readonly openExternalNamed: (host: string) => string;
+  /** The web address form: its label, its buttons, and the one message for every address that is not `https://`. */
+  readonly webAddressLabel: string;
+  readonly useAddress: string;
+  readonly cancel: string;
+  readonly webAddressRefused: string;
+  /** The picker dialog: its title, search, states, grid and pages. */
+  readonly pickerTitle: string;
+  readonly searchImages: string;
+  readonly imagesLoading: string;
+  readonly imagesFailed: (text: string) => string;
+  readonly tryAgain: string;
+  readonly noPublicImages: string;
+  readonly noMatchingImages: (query: string) => string;
+  readonly listTruncated: (count: number) => string;
+  readonly imageListLabel: string;
+  readonly selectedImage: string;
+  readonly showingRange: (from: number, to: number, total: number) => string;
+  readonly previousPage: string;
+  readonly nextPage: string;
+  readonly pageOfPages: (page: number, pages: number) => string;
+  readonly useThisImage: string;
   /** Shown under an image field whose thumbnail does not load (3.5i). It is a hint: it does not block Save. */
   readonly imageFileMissing: string;
   /** Shown under an image field whose upload failed; the failure's text is the argument. */

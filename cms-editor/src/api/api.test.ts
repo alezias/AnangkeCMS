@@ -6,6 +6,7 @@ import {
   getDocument,
   getOverlay,
   getPreviewUrl,
+  getPublicImages,
   getSchema,
   getStatus,
   publishChanges,
@@ -793,6 +794,47 @@ describe('getCollection', () => {
       expect(answer.failure.code).toBe('unknown-collection');
       expect(answer.failure.text).toBe('The bundle has no collection "x".');
     }
+  });
+});
+
+describe('getPublicImages', () => {
+  it('reads the listing of the public folder', async () => {
+    const fetchImpl = fetchAnswering(
+      Response.json({
+        files: [{ path: '/images/a%20b.png', size: 12 }],
+        truncated: true,
+      }),
+    );
+    const answer = await getPublicImages(fetchImpl);
+    expect(fetchImpl).toHaveBeenCalledWith('/api/media/public');
+    expect(answer).toEqual({
+      ok: true,
+      body: {
+        files: [{ path: '/images/a%20b.png', size: 12 }],
+        truncated: true,
+      },
+    });
+  });
+
+  it('reports an answer with the wrong shape', async () => {
+    expect(
+      await getPublicImages(fetchAnswering(Response.json({ files: [] }))),
+    ).toEqual({ ok: false, failure: SHAPE });
+  });
+
+  it('reports the failure of a refused request, with its code', async () => {
+    const answer = await getPublicImages(
+      fetchAnswering(
+        Response.json(
+          { error: 'invalid-path', message: 'no' },
+          { status: 400 },
+        ),
+      ),
+    );
+    expect(answer).toMatchObject({
+      ok: false,
+      failure: { kind: 'http', status: 400, code: 'invalid-path', text: 'no' },
+    });
   });
 });
 
