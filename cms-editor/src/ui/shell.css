@@ -218,10 +218,27 @@ button:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: CanvasText;
 }
 
-button:disabled,
-button[aria-disabled="true"] {
+/* A real disabled control is dimmed by opacity. Save and Publish are aria-disabled instead, so they keep their focus; opacity
+   would dim their focus ring and a busy label with them. An aria-disabled button is dimmed by its colours, and a busy one keeps
+   its colours, so the label and the ring stay at full contrast (3.10e). */
+button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+button[aria-disabled="true"]:not([aria-busy="true"]) {
+  color: color-mix(in srgb, CanvasText 55%, Canvas);
+}
+
+.save-actions
+  > button:first-child[aria-disabled="true"]:not([aria-busy="true"]) {
+  background: color-mix(in srgb, var(--accent) 30%, Canvas);
+  border-color: color-mix(in srgb, var(--accent) 30%, Canvas);
+  color: CanvasText;
 }
 
 button:focus-visible,
