@@ -89,6 +89,7 @@ function harness(
     replies?: (url: string) => Reply;
     frameMissing?: boolean;
     drafts?: DraftStore;
+    pageChanged?: (documents: readonly string[]) => void;
   } = {},
 ): Harness {
   let status: unknown = options.status ?? statusBody('starting');
@@ -123,6 +124,9 @@ function harness(
     },
     schedule,
     ...(options.drafts === undefined ? {} : { drafts: options.drafts }),
+    ...(options.pageChanged === undefined
+      ? {}
+      : { pageChanged: options.pageChanged }),
   };
   const shell = createShell(deps);
   return {
@@ -1477,5 +1481,52 @@ describe('the shell and a save build (3.10e)', () => {
     expect(shell.view.value.updating).toBe(true);
     reads[1]?.(statusBody('starting', idle));
     await vi.waitFor(() => expect(shell.view.value.updating).toBe(false));
+  });
+});
+
+describe('the shell and a page change (3.10h)', () => {
+  const rendered = (path: string, documents: string[]) => ({
+    type: 'preview:rendered',
+    path,
+    documents,
+    limits: [],
+    renderMs: 1,
+  });
+
+  async function started() {
+    const pageChanged = vi.fn();
+    const h = harness({ status: statusBody('ready'), pageChanged });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const send = (data: unknown) =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    return { h, pageChanged, send };
+  }
+
+  it('reports the documents of a render of another page, and not the first render or a render of the same page', async () => {
+    const { pageChanged, send } = await started();
+    send(rendered('/', ['blog/a']));
+    expect(pageChanged).not.toHaveBeenCalled();
+    send(rendered('/', ['blog/a', 'blog/b']));
+    expect(pageChanged).not.toHaveBeenCalled();
+    send(rendered('/about', ['pages/about']));
+    expect(pageChanged).toHaveBeenCalledTimes(1);
+    expect(pageChanged).toHaveBeenCalledWith(['pages/about']);
+  });
+
+  it('reports a page with no documents read', async () => {
+    const { pageChanged, send } = await started();
+    send(rendered('/', ['blog/a']));
+    send(rendered('/empty', []));
+    expect(pageChanged).toHaveBeenCalledWith([]);
+  });
+
+  it('reports nothing for a failed render, and keeps the page of the last successful one', async () => {
+    const { pageChanged, send } = await started();
+    send(rendered('/', ['blog/a']));
+    send({ type: 'preview:error', path: '/about', status: 500, message: 'x' });
+    expect(pageChanged).not.toHaveBeenCalled();
+    send(rendered('/', ['blog/a']));
+    expect(pageChanged).not.toHaveBeenCalled();
   });
 });

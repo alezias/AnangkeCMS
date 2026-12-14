@@ -95,6 +95,8 @@ export interface ShellDeps {
   readonly schedule: (run: () => void, ms: number) => () => void;
   /** The drafts that go to the preview on top of the overlay. Undefined: none. */
   readonly drafts?: Pick<DraftStore, 'entries'>;
+  /** Called after a successful render of a page other than the last one rendered, with the documents it read (3.10h). */
+  readonly pageChanged?: (documents: readonly string[]) => void;
 }
 
 /** The drafts of a shell without any: no entry, so the overlay goes unchanged. */
@@ -161,6 +163,8 @@ export function createShell(deps: ShellDeps): Shell {
   let rebuildAsked = false;
   /** Reads the status now, and drops the reads still in flight: set when the status poll starts (3.10e). */
   let restartStatusReads: (() => void) | undefined;
+  /** The page of the newest successful render; undefined before the first. A failed render does not set it (3.10h). */
+  let renderedPath: string | undefined;
   /** The image state of the page the frame is on, from its newest answer (3.5d). */
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
   /** The documents the page's newest render read, and the ones opened from its side panel: what its render failure refuses. */
@@ -252,6 +256,9 @@ export function createShell(deps: ShellDeps): Shell {
         }
         readsOfPage = event.documents;
         renderErrors = [];
+        if (renderedPath !== undefined && renderedPath !== event.path)
+          deps.pageChanged?.(event.documents);
+        renderedPath = event.path;
         imageState.value = event.limits.some(isImagePlaceholderLimit)
           ? {
               kind: 'placeholder',

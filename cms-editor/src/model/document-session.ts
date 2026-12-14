@@ -46,8 +46,16 @@ export interface DocumentSession {
    *  form marks. Any other document gets a tree built from the draft (a restored one included); its record is read once.
    *  Undefined when the schema or the document cannot be read (3.10a). */
   treeOf(key: string, draft: unknown): Promise<CheckedTree | undefined>;
+  /** True while the open document is not on the page the frame shows, but is kept open because it has a draft (3.10h). */
+  readonly offPage: ReadonlySignal<boolean>;
   /** Opens a document, and reads the schema the first time. */
   open(key: string): Promise<void>;
+  /** Closes the open document. Its draft is kept. An open still waiting for its answer is dropped. */
+  close(): void;
+  /** The frame showed another page, whose render read these documents. The open document stays when it is one of them. When
+   *  it is not, it closes if it has no draft, and stays marked `offPage` if it has one (3.10h). A document opened from the
+   *  content tree (3.11d) must stay open: that opener will have to skip this call for the documents it pins. */
+  pageMoved(documents: readonly string[]): void;
   /** Writes a value at a path of the open document's draft (a path of the stored value), then calls `changed`. With
    *  `generation`, the write is made only while that open is still the open document: a write started for an earlier open
    *  is dropped. Returns whether the write was made. */
@@ -81,6 +89,7 @@ export function createDocumentSession(
   const { fetchImpl, store, changed } = deps;
   const current = signal<OpenDocument | undefined>(undefined);
   const failure = signal<string | undefined>(undefined);
+  const offPage = signal(false);
   const expand = createExpandState();
   /** The schema entries by collection name, once they are read. */
   let collections: ReadonlyMap<string, unknown> | undefined;
@@ -116,6 +125,19 @@ export function createDocumentSession(
     value,
     failure,
     expand,
+    offPage,
+    close() {
+      openSeq++;
+      offPage.value = false;
+      current.value = undefined;
+    },
+    pageMoved(documents) {
+      const open = current.peek();
+      if (open === undefined) return;
+      if (documents.includes(open.key)) offPage.value = false;
+      else if (store.entry(open.key)?.peek().dirty) offPage.value = true;
+      else this.close();
+    },
     async treeOf(key, draft) {
       const open = current.peek();
       if (open?.key === key)
@@ -181,6 +203,7 @@ export function createDocumentSession(
         ...(doc.error === undefined ? {} : { unreadable: doc.error.message }),
       };
       if (current.peek()?.key !== next.key) expand.reset();
+      offPage.value = false;
       current.value = next;
     },
 

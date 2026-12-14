@@ -142,6 +142,15 @@ export function DocumentForm({
         <p role="alert">{strings.documentFailed(failure)}</p>
       )}
       <h2>{strings.editingDocument(open.key)}</h2>
+      {session.offPage.value && (
+        <div class="off-page">
+          <h3>{strings.notOnThisPage}</h3>
+          <p>{strings.notOnThisPageHint}</p>
+          <button type="button" onClick={() => session.close()}>
+            {strings.closeDocument}
+          </button>
+        </div>
+      )}
       {open.restoredChanged && <p role="alert">{strings.draftChanged}</p>}
       {open.unreadable !== undefined && (
         <p role="alert">{strings.documentUnreadable(open.unreadable)}</p>
