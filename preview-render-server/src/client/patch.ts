@@ -73,7 +73,7 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
         syncIslandAttributes(oldNode as Element, newNode as Element);
         return false;
       }
-      // A morph only pairs elements with the same tag name.
+      // Idiomorph may pair nodes by id whatever their tag names, so this reads the old node's tag.
       if ((oldNode as Element).tagName === CAROUSEL) {
         const html = (newNode as Element).outerHTML;
         const markup = withoutRandomClasses(html);
@@ -252,18 +252,15 @@ function syncIslandAttributes(live: Element, next: Element): void {
   }
 }
 
-/** The body's markup with regions emptied and the build's scripts, styles and
- *  links left out, to tell whether anything outside the regions changed. */
 /** The `astro-swiper` component names its carousel with a new class on every render, `astro-swiper-` and nine
  *  characters of `[0-9a-z]`. Two renders of the same page would never be equal with it, so the name is cut to its
  *  prefix. A class a site chose itself (`uniqueClass`) is not in that form and still counts as a change. */
 function withoutRandomClasses(markup: string): string {
-  return markup.replace(
-    /astro-swiper-[\da-z]{9}(?![\da-z])/g,
-    'astro-swiper',
-  );
+  return markup.replace(/astro-swiper-[\da-z]{9}(?![\da-z])/g, 'astro-swiper');
 }
 
+/** The body's markup with regions emptied and the build's scripts, styles and
+ *  links left out, to tell whether anything outside the regions changed. */
 function bodyOutsideRegions(body: HTMLElement): string {
   const copy = body.cloneNode(true) as HTMLElement;
   for (const region of Array.from(copy.querySelectorAll(`[${REGION_ATTR}]`)))
