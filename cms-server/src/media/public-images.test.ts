@@ -356,6 +356,22 @@ describe('listPublicImages', () => {
     expect(most).toBeLessThanOrEqual(16);
   });
 
+  it('stops at the first extra image, even in a later folder, and reads no folder after it', async () => {
+    await put('public/a.png');
+    await put('public/b/x.png');
+    await put('public/c/y.png');
+    await put('public/d/z.png');
+    const listing = await listPublicImages(site, '', 1);
+    expect(listing?.files.map((f) => f.path)).toStrictEqual(['/a.png']);
+    expect(listing?.truncated).toBe(true);
+    // The folder with the extra image is read in full; the folders after it are not read.
+    expect(
+      hooks.readdirs.map((path) =>
+        path.replaceAll('\\', '/').replace(/^.*\/public/, 'public'),
+      ),
+    ).toStrictEqual(['public', 'public/b']);
+  });
+
   it('reads no folder after the cap is reached', async () => {
     await put('public/a.png');
     await put('public/b.png');

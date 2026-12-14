@@ -372,6 +372,146 @@ describe('PublicImagePicker: a choice that leaves the screen', () => {
   });
 });
 
+describe('PublicImagePicker: a search typed while the listing loads', () => {
+  it('does not select the current image when the search excludes it, nor change the page', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    let resolve: (answer: Answer) => void = () => undefined;
+    const list = vi.fn(
+      () =>
+        new Promise<Answer>((done) => {
+          resolve = done;
+        }),
+    );
+    render(
+      <PublicImagePicker
+        current="/images/img-040.png"
+        previewOrigin={PREVIEW}
+        services={{
+          uploadImage: () => Promise.reject(new Error('not used')),
+          listCollection: () => Promise.reject(new Error('not used')),
+          listPublicImages: list,
+        }}
+        strings={en}
+        onChoose={() => undefined}
+        onClose={() => undefined}
+      />,
+      root,
+    );
+    await settled();
+    await search(root, 'img-00');
+    resolve(okWith(filesOf(60)));
+    await settled();
+    expect(root.querySelector('.picker-pages span')?.textContent).toBe(
+      'Page 1 of 1',
+    );
+    expect(markedNames(root)).toStrictEqual([]);
+    expect(root.querySelector('.picker-pending')).toBeNull();
+    expect(button(root, 'Use this image').disabled).toBe(true);
+  });
+
+  it('leaves a search with no result without a choice', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    let resolve: (answer: Answer) => void = () => undefined;
+    render(
+      <PublicImagePicker
+        current="/images/img-002.png"
+        previewOrigin={PREVIEW}
+        services={{
+          uploadImage: () => Promise.reject(new Error('not used')),
+          listCollection: () => Promise.reject(new Error('not used')),
+          listPublicImages: () =>
+            new Promise<Answer>((done) => {
+              resolve = done;
+            }),
+        }}
+        strings={en}
+        onChoose={() => undefined}
+        onClose={() => undefined}
+      />,
+      root,
+    );
+    await settled();
+    await search(root, 'zzz');
+    resolve(okWith(filesOf(3)));
+    await settled();
+    expect(root.querySelector('.picker-grid')).toBeNull();
+    expect(button(root, 'Use this image').disabled).toBe(true);
+    expect(root.querySelector('.picker-pending')).toBeNull();
+  });
+
+  it('selects the current image when the search shows it on the first page, and keeps the page', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    let resolve: (answer: Answer) => void = () => undefined;
+    render(
+      <PublicImagePicker
+        current="/images/img-002.png"
+        previewOrigin={PREVIEW}
+        services={{
+          uploadImage: () => Promise.reject(new Error('not used')),
+          listCollection: () => Promise.reject(new Error('not used')),
+          listPublicImages: () =>
+            new Promise<Answer>((done) => {
+              resolve = done;
+            }),
+        }}
+        strings={en}
+        onChoose={() => undefined}
+        onClose={() => undefined}
+      />,
+      root,
+    );
+    await settled();
+    await search(root, 'img-00');
+    resolve(okWith(filesOf(60)));
+    await settled();
+    expect(markedNames(root)).toStrictEqual(['img-002.png']);
+    expect(button(root, 'Use this image').disabled).toBe(false);
+    expect(root.querySelector('.picker-pages span')?.textContent).toBe(
+      'Page 1 of 1',
+    );
+  });
+
+  it('does not select a current image that the search shows only on a later page', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    let resolve: (answer: Answer) => void = () => undefined;
+    render(
+      <PublicImagePicker
+        current="/images/img-030.png"
+        previewOrigin={PREVIEW}
+        services={{
+          uploadImage: () => Promise.reject(new Error('not used')),
+          listCollection: () => Promise.reject(new Error('not used')),
+          listPublicImages: () =>
+            new Promise<Answer>((done) => {
+              resolve = done;
+            }),
+        }}
+        strings={en}
+        onChoose={() => undefined}
+        onClose={() => undefined}
+      />,
+      root,
+    );
+    await settled();
+    await search(root, 'img');
+    resolve(okWith(filesOf(60)));
+    await settled();
+    expect(root.querySelector('.picker-pages span')?.textContent).toBe(
+      'Page 1 of 3',
+    );
+    expect(markedNames(root)).toStrictEqual([]);
+    expect(button(root, 'Use this image').disabled).toBe(true);
+  });
+});
+
 describe('PublicImagePicker: the choice', () => {
   it('starts with nothing chosen, and Use this image off', async () => {
     const { root } = mount([okWith(filesOf(2))]);

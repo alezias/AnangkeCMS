@@ -51,6 +51,9 @@ export function PublicImagePicker({
   const [selected, setSelected] = useState<string | undefined>(undefined);
   // A new number runs the load again ("Try again").
   const [attempt, setAttempt] = useState(0);
+  // The latest search, for the answer of a listing that arrives after the user has typed.
+  const queryNow = useRef('');
+  queryNow.current = query;
 
   // The dialog opens as a modal when it is first drawn. The browser closes it with Escape and puts focus back.
   useEffect(() => {
@@ -67,10 +70,15 @@ export function PublicImagePicker({
         return;
       }
       const { files, truncated } = answer.body;
-      const index = files.findIndex((file) => file.path === current);
-      if (index !== -1) {
+      // The user may have typed a search while the listing loaded: the current image is selected only when that search
+      // shows it on its first page, and an active search keeps its page. With no search, the page of the image opens.
+      const searching = queryNow.current.trim() !== '';
+      const index = matchingFiles(files, queryNow.current).findIndex(
+        (file) => file.path === current,
+      );
+      if (index !== -1 && (!searching || index < PAGE_SIZE)) {
         setSelected(current);
-        setPage(pageOfIndex(index));
+        if (!searching) setPage(pageOfIndex(index));
       }
       setListing({ state: 'ready', files, truncated });
     });

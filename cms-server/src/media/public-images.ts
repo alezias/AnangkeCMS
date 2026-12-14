@@ -2,7 +2,8 @@
 // the working copy, never a bundle field, so a pull is seen at once. The walk never follows a symlink or a junction: not
 // in the tree, not as `public/` itself, and not as a component of the requested sub-folder, each of which is checked with
 // `lstat`. A sub-folder with a `..` segment or a backslash is refused as it is written, not normalized. The output is
-// capped, the walk stops reading folders once the cap is reached, and a file that vanishes or changes type while the
+// capped, the walk stops at the first eligible image after the cap (which makes `truncated` exact; each folder it visits is
+// still read and sorted in full), and a file that vanishes or changes type while the
 // walk runs is skipped.
 import { lstat, readdir, realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
