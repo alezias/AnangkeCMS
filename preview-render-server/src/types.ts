@@ -32,7 +32,8 @@ export interface SiteConfig {
   regions: Record<string, RegionConfig>;
   /** UI hints for the CMS forms, keyed `'<collection>.<path>'`. A path is dot-separated and `[]` marks array items
    *  (`landing.blocks[].title`); a path through a union applies to every branch that has the field. A hint whose
-   *  path matches no field fails the build. */
+   *  path matches no field is logged as a warning (`ui hint "<key>" matches no field, so it is not applied`), and
+   *  the build goes on. */
   uiHints?: Record<string, UiHint>;
   /** Fields that build code reads (SYSTEM-DESIGN.md D1): document key to field
    *  paths, `['*']` for the whole file. Adds to what the import scan finds and
