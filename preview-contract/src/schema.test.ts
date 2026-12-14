@@ -49,6 +49,23 @@ describe('schemaJsonSchema', () => {
     expect(schemaJsonSchema.parse(schemaJson)).toStrictEqual(schemaJson);
   });
 
+  it.each(['shown', 'hidden'])(
+    'keeps the body hint %s, which an older bundle lacks',
+    (body) => {
+      const schemaJson = { pages: { schema: { type: 'object' }, body } };
+      expect(schemaJsonSchema.parse(schemaJson)).toStrictEqual(schemaJson);
+      expect(schemaJsonSchema.parse({ pages: {} })).toStrictEqual({
+        pages: {},
+      });
+    },
+  );
+
+  it('refuses a body hint that is neither shown nor hidden', () => {
+    expect(() =>
+      schemaJsonSchema.parse({ pages: { body: 'maybe' } }),
+    ).toThrow();
+  });
+
   it('keeps a collection named __proto__ as an ordinary key', () => {
     const body = JSON.parse(
       '{"__proto__": {"loader": {"kind": "file", "pattern": "authors.json"}}}',

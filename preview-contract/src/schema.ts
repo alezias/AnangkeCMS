@@ -28,6 +28,9 @@ export const collectionSchemaJson = z.strictObject({
   schema: objectOf('"schema" must be an object').optional(),
   error: z.string().optional(),
   readOnly: z.boolean().optional(),
+  /** Whether the page shows the collection's Markdown body, as the site config's `body` says (3.10g). Additive: a bundle
+   *  built before it has none. */
+  body: z.enum(['shown', 'hidden']).optional(),
 });
 
 /** One collection of schema.json, as the parsed value gives it. */

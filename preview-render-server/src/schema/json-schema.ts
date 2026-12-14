@@ -1,5 +1,6 @@
 import { z } from 'astro/zod';
 import { errorMessage } from '../error-message.ts';
+import type { BodyHint } from '../types.ts';
 import type { CollectionInfo, LoaderInfo } from './stubs-flavor1.ts';
 
 /** One collection in schema.json. `schema` is absent when the collection has
@@ -10,6 +11,8 @@ export interface CollectionSchema {
   error?: string;
   /** Set only for a collection named in `readOnlyCollections` (WORKPLAN 2.0j). */
   readOnly?: boolean;
+  /** Whether the page shows the collection's Markdown body (the site config's `body`): the editor's form reads it. Absent: no hint. */
+  body?: BodyHint;
 }
 
 /** Shapes schema.json: a JSON Schema per collection, `image()` and

@@ -2,7 +2,7 @@
 // names. The keys come from the site config, so every lookup uses a Map or Object.hasOwn, and the result is built with
 // Object.fromEntries. A Zod cycle is exported as `$ref`. A hint can name a `$ref` field itself, but a path that goes on
 // past one is not followed: it matches nothing, and the build warns with the key (3.5d).
-import type { UiHint } from '../types.ts';
+import type { BodyHint, UiHint } from '../types.ts';
 import type { CollectionSchema } from './json-schema.ts';
 
 /** A JSON Schema node. Its keywords are unknown until each one is checked. */
@@ -141,4 +141,26 @@ function isNullNode(value: unknown): boolean {
 /** Whether a value is a plain JSON object (not null, not an array). */
 function isNode(value: unknown): value is SchemaNode {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Copies each collection's body hint onto its schema entry as `body`. A name that is no collection of the build is passed to
+ * `warn` and not applied, so the build goes on. The collections are not changed; the result is new. The names come from the site
+ * config, so the lookup uses a Map and the result is built with Object.fromEntries.
+ */
+export function applyBodyHints(
+  collections: Readonly<Record<string, CollectionSchema>>,
+  hints: Readonly<Record<string, BodyHint>>,
+  warn: (message: string) => void = console.warn,
+): Record<string, CollectionSchema> {
+  const result = new Map<string, CollectionSchema>(Object.entries(collections));
+  for (const [name, hint] of Object.entries(hints)) {
+    const entry = result.get(name);
+    if (entry === undefined) {
+      warn(`body hint "${name}" matches no collection, so it is not applied`);
+      continue;
+    }
+    result.set(name, { ...entry, body: hint });
+  }
+  return Object.fromEntries(result);
 }

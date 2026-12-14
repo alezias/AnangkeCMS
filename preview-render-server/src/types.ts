@@ -24,6 +24,9 @@ export interface UiHint {
   hidden?: boolean;
 }
 
+/** What a site says about a collection's Markdown body: the page `shown`s it, or never shows it (`hidden`). */
+export type BodyHint = 'shown' | 'hidden';
+
 export interface SiteConfig {
   /** Site folder, relative to the config file. */
   root: string;
@@ -35,6 +38,10 @@ export interface SiteConfig {
    *  path matches no field is logged as a warning (`ui hint "<key>" matches no field, so it is not applied`), and
    *  the build goes on. */
   uiHints?: Record<string, UiHint>;
+  /** Whether the pages of a collection show the body of its Markdown and MDX documents, keyed by collection name. The editor
+   *  shows a `hidden` body collapsed under a note (and not at all when it is empty), and offers an empty body of any other
+   *  collection as an 'Add body text' button. A name that is no collection is logged as a warning, and the build goes on. */
+  body?: Record<string, BodyHint>;
   /** Fields that build code reads (SYSTEM-DESIGN.md D1): document key to field
    *  paths, `['*']` for the whole file. Adds to what the import scan finds and
    *  covers files read with `fs` or dynamic imports, which it can't see. */

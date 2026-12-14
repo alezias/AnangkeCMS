@@ -27,7 +27,7 @@ import {
   schemaStubs,
 } from './schema/config-bundle.ts';
 import { shapeSchemas } from './schema/json-schema.ts';
-import { applyUiHints } from './schema/ui-hints.ts';
+import { applyBodyHints, applyUiHints } from './schema/ui-hints.ts';
 import type { ResolvedSiteConfig } from './types.ts';
 
 export const VIRTUAL_ID = 'virtual:preview-site';
@@ -198,6 +198,12 @@ export default function previewRenderServer(
         schemaManifest = applyUiHints(
           schemaManifest ?? {},
           site.uiHints ?? {},
+          (message) => logger.warn(message),
+        );
+        // The body hints (3.10g) go onto the collection entries they name; a name that is no collection is a warning.
+        schemaManifest = applyBodyHints(
+          schemaManifest,
+          site.body ?? {},
           (message) => logger.warn(message),
         );
       },

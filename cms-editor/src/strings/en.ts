@@ -93,6 +93,8 @@ export const en: Strings = {
   appliesAfterRebuildSome:
     'Changes to some fields of this document show in the preview after an update that starts when you save.',
   bodyPreviewAfterSave: 'The body is previewed after a save.',
+  addBodyText: 'Add body text',
+  bodyNotShown: 'This page does not show this text',
   valueMismatch:
     'This value does not fit the field its schema describes, so it is edited as JSON.',
   requiredField: 'This field is required.',

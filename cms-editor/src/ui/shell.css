@@ -670,6 +670,32 @@ dialog.picker p {
   font-size: 0.85em;
 }
 
+/* The body of a document whose page never shows it (3.10g): its text stays, under a note the author can open. */
+.body-collapsed {
+  margin-block: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+
+.body-collapsed > summary {
+  cursor: pointer;
+  color: color-mix(in srgb, CanvasText 70%, transparent);
+}
+
+.body-collapsed > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.body-collapsed[open] > summary {
+  margin-bottom: 0.5rem;
+}
+
+.body-add {
+  margin-block: 0.75rem;
+}
+
 /* The breadcrumb line above the form (3.10i): quiet, one wrapping row, a thin separator between the steps. */
 .breadcrumbs ol {
   display: flex;

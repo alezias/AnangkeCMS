@@ -10,6 +10,7 @@ import {
 } from 'cms-contract';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
+import { bodyViewOf } from '../model/body-view.ts';
 import type { DocumentSession } from '../model/document-session.ts';
 import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
 import {
@@ -37,6 +38,7 @@ import {
 import { type FieldPath, getPath, setPath } from '../model/paths.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import type { Strings } from '../strings/strings.ts';
+import { BodyGate } from './body-gate.tsx';
 import type { FieldProps, FieldServices } from './fields/field-props.ts';
 import { initialValue } from './fields/initial-value.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
@@ -101,7 +103,7 @@ export function DocumentForm({
   const value = session.value.value;
   const markdown = isMarkdown(open.format);
   const { tree } = open;
-  // A document with one field of the whole file (path '') is edited as one json field: no body, no other fields.
+  // A document with one field of the whole file (path '') is edited as one json field (a Markdown document's frontmatter), with no other fields; its body keeps its own field.
   const whole = tree.fields.length === 1 && tree.fields[0]?.key === undefined;
   const disabled = tree.readOnly !== undefined || open.unreadable !== undefined;
   const readOnly =
@@ -116,7 +118,9 @@ export function DocumentForm({
   const buildNote = buildNoteText(tree.note, strings);
   /** The value at a top-level field's key (the whole value for the whole file). Keys are looked up, never walked into (3.5d). */
   const valueAt = (key: string | undefined): unknown =>
-    key === undefined ? value : getPath(dataOf(markdown, value), [key]);
+    key === undefined
+      ? dataOf(markdown, value)
+      : getPath(dataOf(markdown, value), [key]);
   /** The value at a path of the draft now: a write reads it, so writes made before a render build on each other. */
   const storedAt = (path: FieldPath) => (): unknown =>
     getPath(session.value.peek(), path);
@@ -189,22 +193,30 @@ export function DocumentForm({
               readStored={storedAt(fieldPathOf(markdown, node.key))}
             />
           ))}
-        {tree.body !== undefined && !whole && (
-          <FieldView
-            key="body"
-            id={idOfBody()}
-            path={[]}
-            expand={expand}
-            node={tree.body}
-            value={getPath(value, ['body'])}
-            messages={undefined}
+        {tree.body !== undefined && (
+          <BodyGate
+            view={bodyViewOf(tree.bodyHint, getPath(value, ['body']))}
             disabled={disabled}
-            previewOrigin={previewOrigin}
-            services={services}
             strings={strings}
-            onChange={(next) => session.write(['body'], next, open.generation)}
-            readStored={storedAt(['body'])}
-          />
+          >
+            <FieldView
+              key="body"
+              id={idOfBody()}
+              path={[]}
+              expand={expand}
+              node={tree.body}
+              value={getPath(value, ['body'])}
+              messages={undefined}
+              disabled={disabled}
+              previewOrigin={previewOrigin}
+              services={services}
+              strings={strings}
+              onChange={(next) =>
+                session.write(['body'], next, open.generation)
+              }
+              readStored={storedAt(['body'])}
+            />
+          </BodyGate>
         )}
         {others.length > 0 && (
           <fieldset>

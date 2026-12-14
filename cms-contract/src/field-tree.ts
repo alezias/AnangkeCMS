@@ -89,6 +89,8 @@ export interface FieldTree {
   readonly fields: readonly FieldNode[];
   /** The body of a Markdown or MDX document: one more `markdown` node, outside its data. */
   readonly body?: FieldNode;
+  /** What the site says about the body (its config's `body`): the page shows it, or never does. Absent: no hint (3.10g). */
+  readonly bodyHint?: 'shown' | 'hidden';
   /** The note of a document with a field read at build time: the form shows it once, above its fields (3.10d). */
   readonly note?: BuildNote;
   /** Set when the whole document is read-only: every widget is disabled and the reason is shown. */
@@ -148,6 +150,7 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
           new Set(),
         );
   const body = bodyOf(record.format);
+  const bodyHint = body === undefined ? undefined : bodyHintOf(entry);
   const readOnly = readOnlyOf(record.editable, entry);
   const note = documentNote(
     ctx.buildTime,
@@ -161,6 +164,7 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
   return {
     fields: root?.kind === 'group' ? root.fields : [jsonNode('', 'Document')],
     ...(body === undefined ? {} : { body }),
+    ...(bodyHint === undefined ? {} : { bodyHint }),
     ...(note === undefined ? {} : { note }),
     ...(readOnly === undefined ? {} : { readOnly }),
   };
@@ -310,6 +314,13 @@ function schemaOf(entry: unknown): Obj | undefined {
   if (!isObject(entry)) return undefined;
   const schema: unknown = entry.schema;
   return isObject(schema) ? schema : undefined;
+}
+
+/** The body hint of an entry: its `body` when it is one of the two values, else none (a value of a newer writer is no hint). */
+function bodyHintOf(entry: unknown): 'shown' | 'hidden' | undefined {
+  if (!isObject(entry)) return undefined;
+  const hint: unknown = entry.body;
+  return hint === 'shown' || hint === 'hidden' ? hint : undefined;
 }
 
 /** Why the document is read-only, if it is: its collection is listed as read-only, else its format is not written. */

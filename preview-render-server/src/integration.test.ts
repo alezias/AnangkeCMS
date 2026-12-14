@@ -1090,6 +1090,27 @@ describe('previewRenderServer setup', () => {
     expect(updateConfig).toHaveBeenCalled();
   });
 
+  it('writes a body hint into the collection entry of schema.json, and warns with the name of one that is no collection', async () => {
+    const out = outputs();
+    const { hooks, warn, updateConfig } = await runSetup({
+      ...site,
+      ...out,
+      root: path.join(fixtures, 'schema-site'),
+      regions: {},
+      body: { posts: 'hidden', missing: 'shown' },
+    });
+    hooks['astro:build:done']!({ logger: { warn: vi.fn() } });
+    const schema = JSON.parse(
+      fs.readFileSync(path.join(out.manifestDir, 'schema.json'), 'utf8'),
+    ) as Record<string, { body?: string }>;
+    expect(schema.posts?.body).toBe('hidden');
+    expect(schema.authors).not.toHaveProperty('body');
+    expect(warn.mock.calls).toStrictEqual([
+      ['body hint "missing" matches no collection, so it is not applied'],
+    ]);
+    expect(updateConfig).toHaveBeenCalled();
+  });
+
   it('warns with the key, and builds on, when a UI hint is set on a site without a content config', async () => {
     const { warn, updateConfig } = await runSetup({
       ...site,

@@ -466,6 +466,81 @@ describe('planWrite: glob collections', () => {
     ]);
   });
 
+  it.each([
+    [
+      'a body with CRLF and a trailing newline',
+      'Line one\r\nLine two\n\nEnd\r\n',
+    ],
+    ['an empty body, as a page that never shows its body leaves it', ''],
+    ['a body of one line break', '\n'],
+  ])(
+    'writes %s back byte for byte when only a frontmatter field changes',
+    async (_name, body) => {
+      const ctx = ctxOf(
+        { 'src/content/home/-index.md': `---\ntitle: Hi\n---\n${body}` },
+        [
+          docOf({
+            key: 'home/-index',
+            file: 'src/content/home/-index.md',
+            format: 'md',
+          }),
+        ],
+        { home: globLoader('**/-*.md', 'src/content/home') },
+      );
+      const ops = await planWrite(
+        [
+          {
+            op: 'update',
+            key: 'home/-index',
+            value: { data: { title: 'Yo' }, body },
+          },
+        ],
+        ctx,
+      );
+      expect(ops).toEqual([
+        {
+          op: 'write',
+          path: 'src/content/home/-index.md',
+          text: `---\ntitle: Yo\n---\n${body}`,
+        },
+      ]);
+    },
+  );
+
+  it.each([
+    ['md', '\n'],
+    ['md', '\r\n'],
+    ['mdx', '\n'],
+    ['mdx', '\r\n'],
+  ] as const)(
+    'adds a body to a .%s file that ends at its closing fence, on its own line (%j)',
+    async (ext, eol) => {
+      const path = `src/content/home/-index.${ext}`;
+      const ctx = ctxOf(
+        { [path]: `---${eol}title: Hi${eol}---` },
+        [docOf({ key: 'home/-index', file: path, format: ext })],
+        { home: globLoader('**/-*.{md,mdx}', 'src/content/home') },
+      );
+      const ops = await planWrite(
+        [
+          {
+            op: 'update',
+            key: 'home/-index',
+            value: { data: { title: 'Hi' }, body: 'First paragraph' },
+          },
+        ],
+        ctx,
+      );
+      expect(ops).toEqual([
+        {
+          op: 'write',
+          path,
+          text: `---${eol}title: Hi${eol}---${eol}First paragraph`,
+        },
+      ]);
+    },
+  );
+
   it('refuses a delete of a document whose file is missing (file-missing)', async () => {
     const ctx = ctxOf(
       {},
