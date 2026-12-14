@@ -211,6 +211,19 @@ describe('outside the regions', () => {
     );
   });
 
+  it('morphs the body when only a URL of an element that holds a generated class changed', () => {
+    const render = (name: string) =>
+      page(
+        '<title>t</title>',
+        `<a class="swiper astro-swiper-${name}" href="/images/astro-swiper-${name}.png">link</a>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(render('123456789'));
+    expect(patcher.patch(render('987654321')).changed).toEqual(['body']);
+    expect(document.querySelector('a')!.getAttribute('href')).toBe(
+      '/images/astro-swiper-987654321.png',
+    );
+  });
+
   it('morphs the body when only text that holds a generated class changed', () => {
     const render = (name: string) =>
       page(
