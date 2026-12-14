@@ -7,7 +7,7 @@ import {
   requiredUncheckedMessage,
 } from '../api/messages.ts';
 import { createDraftStore } from './draft-store.ts';
-import { createSaveWorkflow } from './save-workflow.ts';
+import { CONFIRM_MS, createSaveWorkflow } from './save-workflow.ts';
 
 describe('save workflow', () => {
   it('keeps Save disabled for a clean store even when the preview is ready', () => {
@@ -93,7 +93,6 @@ describe('save workflow', () => {
     );
     expect(workflow.messages.value).toEqual([
       renderFailedMessage('landing/product'),
-      { level: 'ok', text: 'Saved.' },
     ]);
     expect(store.dirtyKeys()).toEqual(['landing/product']);
   });
@@ -118,7 +117,7 @@ describe('save workflow', () => {
       refresh: vi.fn(async () => undefined),
     });
     await workflow.save();
-    expect(workflow.messages.value).toEqual([{ level: 'ok', text: 'Saved.' }]);
+    expect(workflow.messages.value).toEqual([]);
     expect(store.dirtyKeys()).toEqual([]);
   });
   it('tells the form which documents a save was accepted for, and not a refused one (3.5d)', async () => {
@@ -742,7 +741,7 @@ describe('save workflow', () => {
     });
     expect(persist).toHaveBeenCalledExactlyOnceWith('blog/a');
     expect(refresh).toHaveBeenCalledOnce();
-    expect(workflow.messages.value).toEqual([{ level: 'ok', text: 'Saved.' }]);
+    expect(workflow.messages.value).toEqual([]);
   });
 
   it('keeps drafts on failure and reports a publish answer', async () => {
@@ -866,10 +865,7 @@ describe('save workflow: required fields (3.10a)', () => {
         changes: [{ document: 'blog/b', baseRevision: 'r2', data: 2 }],
       }),
     );
-    expect(workflow.messages.value).toEqual([
-      requiredEmptyMessage('blog/a'),
-      { level: 'ok', text: 'Saved.' },
-    ]);
+    expect(workflow.messages.value).toEqual([requiredEmptyMessage('blog/a')]);
     expect(store.dirtyKeys()).toEqual(['blog/a']);
   });
   it('sends nothing and says why when the only dirty document leaves a required field empty', async () => {
@@ -989,5 +985,242 @@ describe('save workflow: the check and the request see one value (3.10a)', () =>
     expect(workflow.messages.value).toEqual([
       requiredUncheckedMessage('blog/a'),
     ]);
+  });
+});
+
+describe('save and publish states (3.10e)', () => {
+  /** A schedule that keeps its timers, so a test fires each one itself. */
+  function timers() {
+    const pending: { run: () => void; ms: number; stopped: boolean }[] = [];
+    const schedule = (run: () => void, ms: number) => {
+      const timer = { run, ms, stopped: false };
+      pending.push(timer);
+      return () => {
+        timer.stopped = true;
+      };
+    };
+    return { pending, schedule };
+  }
+  const emptyChanges = () =>
+    Response.json({ documents: [], createdRecords: [], fileErrors: [] });
+  /** The answer of a PUT or POST waits for the test; a GET is answered at once. */
+  function answering() {
+    const waiting: ((response: Response) => void)[] = [];
+    const fetchImpl = vi.fn<FetchLike>((_url, init) =>
+      init === undefined
+        ? Promise.resolve(emptyChanges())
+        : new Promise<Response>((resolve) => waiting.push(resolve)),
+    );
+    return {
+      fetchImpl,
+      answer: (response: Response) => waiting.shift()?.(response),
+    };
+  }
+  function dirtyStore() {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: 1 });
+    store.set('blog/a', [], 2);
+    return store;
+  }
+  const SAVED = { revisions: { 'blog/a': 'r2' }, warnings: [], rebuild: false };
+
+  it('starts idle, shows Saving while the save is in flight, and Saved after it', async () => {
+    const { pending, schedule } = timers();
+    const { fetchImpl, answer } = answering();
+    const workflow = createSaveWorkflow({
+      store: dirtyStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      schedule,
+    });
+    expect(workflow.saveState.value).toBe('idle');
+    expect(workflow.publishState.value).toBe('idle');
+    const saving = workflow.save();
+    expect(workflow.saveState.value).toBe('running');
+    answer(Response.json(SAVED));
+    await saving;
+    expect(workflow.saveState.value).toBe('done');
+    expect(pending.map((timer) => timer.ms)).toStrictEqual([CONFIRM_MS]);
+    pending[0]?.run();
+    expect(workflow.saveState.value).toBe('idle');
+  });
+
+  it('ends the confirmation at once on an edit, and the timer then changes nothing', async () => {
+    const { pending, schedule } = timers();
+    const { fetchImpl, answer } = answering();
+    const store = dirtyStore();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      schedule,
+    });
+    const saving = workflow.save();
+    answer(Response.json(SAVED));
+    await saving;
+    workflow.changed();
+    expect(workflow.saveState.value).toBe('idle');
+    expect(pending[0]?.stopped).toBe(true);
+    pending[0]?.run();
+    expect(workflow.saveState.value).toBe('idle');
+  });
+
+  it('keeps a new save in flight when an older confirmation timer fires', async () => {
+    const { pending, schedule } = timers();
+    const { fetchImpl, answer } = answering();
+    const store = dirtyStore();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      schedule,
+    });
+    const first = workflow.save();
+    answer(Response.json(SAVED));
+    await first;
+    store.set('blog/a', [], 3);
+    workflow.changed();
+    const second = workflow.save();
+    expect(workflow.saveState.value).toBe('running');
+    pending[0]?.run();
+    expect(workflow.saveState.value).toBe('running');
+    answer(Response.json({ ...SAVED, revisions: { 'blog/a': 'r3' } }));
+    await second;
+    expect(workflow.saveState.value).toBe('done');
+  });
+
+  it('returns a refused save to idle, with its message and no confirmation', async () => {
+    const { pending, schedule } = timers();
+    const { fetchImpl, answer } = answering();
+    const workflow = createSaveWorkflow({
+      store: dirtyStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      schedule,
+    });
+    const saving = workflow.save();
+    answer(new Response('offline', { status: 503 }));
+    await saving;
+    expect(workflow.saveState.value).toBe('error');
+    expect(workflow.messages.value).toEqual([
+      {
+        level: 'error',
+        text: 'The save did not happen (503): offline',
+      },
+    ]);
+    expect(pending).toStrictEqual([]);
+  });
+
+  it('returns a save that sent nothing to idle, because a required field is empty', async () => {
+    const fetchImpl = vi.fn<FetchLike>();
+    const workflow = createSaveWorkflow({
+      store: dirtyStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      requiredEmpty: async () => true,
+    });
+    await workflow.save();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(workflow.saveState.value).toBe('error');
+  });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])(
+    'tells the shell a build was asked when the answer says rebuild %s',
+    async (rebuild, calls) => {
+      const { fetchImpl, answer } = answering();
+      const onRebuildAsked = vi.fn();
+      const workflow = createSaveWorkflow({
+        store: dirtyStore(),
+        ready: signal(true),
+        fetchImpl,
+        persist: vi.fn(),
+        refresh: vi.fn(async () => undefined),
+        onRebuildAsked,
+        schedule: timers().schedule,
+      });
+      const saving = workflow.save();
+      answer(Response.json({ ...SAVED, rebuild }));
+      await saving;
+      expect(onRebuildAsked.mock.calls).toHaveLength(calls);
+    },
+  );
+
+  it('shows Publishing while the publish is in flight, and Published after it', async () => {
+    const { pending, schedule } = timers();
+    const { fetchImpl, answer } = answering();
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      schedule,
+    });
+    const publishing = workflow.publish();
+    expect(workflow.publishState.value).toBe('running');
+    answer(
+      Response.json({ commit: 'abcdef012345', overwritten: [], renamed: [] }),
+    );
+    await publishing;
+    expect(workflow.publishState.value).toBe('done');
+    expect(pending.map((timer) => timer.ms)).toStrictEqual([CONFIRM_MS]);
+    pending[0]?.run();
+    expect(workflow.publishState.value).toBe('idle');
+  });
+
+  it('returns a refused publish to idle, with its message and no confirmation', async () => {
+    const { pending, schedule } = timers();
+    const { fetchImpl, answer } = answering();
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      schedule,
+    });
+    const publishing = workflow.publish();
+    answer(new Response('offline', { status: 503 }));
+    await publishing;
+    expect(workflow.publishState.value).toBe('error');
+    expect(workflow.messages.value[0]?.level).toBe('error');
+    expect(pending).toStrictEqual([]);
+  });
+
+  it('confirms with the real timer when no schedule is given', async () => {
+    vi.useFakeTimers();
+    try {
+      const { fetchImpl, answer } = answering();
+      const workflow = createSaveWorkflow({
+        store: dirtyStore(),
+        ready: signal(true),
+        fetchImpl,
+        persist: vi.fn(),
+        refresh: vi.fn(async () => undefined),
+      });
+      const saving = workflow.save();
+      answer(Response.json(SAVED));
+      await saving;
+      expect(workflow.saveState.value).toBe('done');
+      vi.advanceTimersByTime(CONFIRM_MS - 1);
+      expect(workflow.saveState.value).toBe('done');
+      vi.advanceTimersByTime(1);
+      expect(workflow.saveState.value).toBe('idle');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

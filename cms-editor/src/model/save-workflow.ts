@@ -1,4 +1,9 @@
-import { computed, type ReadonlySignal, signal } from '@preact/signals';
+import {
+  computed,
+  type ReadonlySignal,
+  type Signal,
+  signal,
+} from '@preact/signals';
 import type { ChangedDocument, ConflictingDocument } from 'cms-contract';
 import type { FieldError } from 'preview-protocol';
 import {
@@ -18,12 +23,20 @@ import {
   requiredUncheckedMessage,
   saveMessages,
 } from '../api/messages.ts';
+import type { ActionPhase } from './action-states.ts';
 import type { DraftEntry, DraftStore } from './draft-store.ts';
+
+/** How long a finished Save or Publish keeps its past-tense label before its button is idle again (3.10e). */
+export const CONFIRM_MS = 2500;
 
 export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
   readonly canSave: ReadonlySignal<boolean>;
   readonly canPublish: ReadonlySignal<boolean>;
+  /** Where the last Save is: in flight, finished (its confirmation shows), refused, or idle (3.10e). */
+  readonly saveState: ReadonlySignal<ActionPhase>;
+  /** Where the last Publish is, with the same phases (3.10e). */
+  readonly publishState: ReadonlySignal<ActionPhase>;
   readonly messages: ReadonlySignal<readonly Message[]>;
   readonly changes: ReadonlySignal<readonly ChangedDocument[]>;
   readonly conflicts: ReadonlySignal<readonly ConflictingDocument[]>;
@@ -45,6 +58,12 @@ function stillSubmitted(
 ): boolean {
   const entry = submitted.get(document);
   return entry !== undefined && store.entry(document)?.peek() === entry;
+}
+
+/** The real timer: `setTimeout`, cancelled with `clearTimeout`. */
+function scheduleTimeout(run: () => void, ms: number): () => void {
+  const handle = setTimeout(run, ms);
+  return () => clearTimeout(handle);
 }
 
 export function createSaveWorkflow(deps: {
@@ -69,8 +88,15 @@ export function createSaveWorkflow(deps: {
   readonly resolved?: (key: string) => void;
   /** A conflicted draft was discarded: called when the discard commits, so writes made before it are dropped (3.5h). */
   readonly discarded?: (key: string) => void;
+  /** A save was accepted and asked for a build (3.10e). */
+  readonly onRebuildAsked?: () => void;
+  /** Runs `run` after `ms` and returns a function that cancels it. The default is `setTimeout`. */
+  readonly schedule?: (run: () => void, ms: number) => () => void;
 }): SaveWorkflow {
+  const schedule = deps.schedule ?? scheduleTimeout;
   const busy = signal(false);
+  const saveState = signal<ActionPhase>('idle');
+  const publishState = signal<ActionPhase>('idle');
   const messages = signal<readonly Message[]>([]);
   const changes = signal<readonly ChangedDocument[]>([]);
   const conflicts = signal<readonly ConflictingDocument[]>([]);
@@ -85,8 +111,30 @@ export function createSaveWorkflow(deps: {
     if (answer.ok) changes.value = answer.body.documents;
     else messages.value = failureMessages(answer.failure);
   }
+  /** A finished request keeps its past-tense label for CONFIRM_MS, then its button is idle. A new request or an edit ends it sooner. */
+  function confirmation(state: Signal<ActionPhase>) {
+    let stop: (() => void) | undefined;
+    return {
+      show() {
+        stop?.();
+        state.value = 'done';
+        stop = schedule(() => {
+          if (state.peek() === 'done') state.value = 'idle';
+        }, CONFIRM_MS);
+      },
+      end() {
+        stop?.();
+        stop = undefined;
+        if (state.peek() === 'done') state.value = 'idle';
+      },
+    };
+  }
+  const saveConfirmation = confirmation(saveState);
+  const publishConfirmation = confirmation(publishState);
   const version = signal(0);
   const changed = () => {
+    // An edit after a save puts Save back: there is something new to save (3.10e).
+    saveConfirmation.end();
     version.value += 1;
   };
   const canSave = computed(() => {
@@ -112,6 +160,8 @@ export function createSaveWorkflow(deps: {
     busy,
     canSave,
     canPublish,
+    saveState,
+    publishState,
     messages,
     changes,
     conflicts,
@@ -150,6 +200,7 @@ export function createSaveWorkflow(deps: {
     async save() {
       if (!canSave.peek()) return;
       busy.value = true;
+      saveState.value = 'running';
       try {
         const failed = new Set(deps.renderFailed?.peek() ?? []);
         const dirty = [...deps.store.entries()].filter(
@@ -232,26 +283,33 @@ export function createSaveWorkflow(deps: {
         }
         deps.onAccepted?.(changes.map((change) => change.document));
         changed();
+        saveConfirmation.show();
+        if (answer.body.rebuild) deps.onRebuildAsked?.();
         await deps.refresh();
         await refreshChanges();
       } finally {
         busy.value = false;
+        // A Save that did not finish (refused, failed, or with nothing to send) is an error: its button is idle again (3.10e).
+        if (saveState.peek() === 'running') saveState.value = 'error';
       }
     },
     async publish() {
       if (!canPublish.peek()) return;
       busy.value = true;
+      publishState.value = 'running';
       try {
         const answer = await publishChanges(deps.fetchImpl);
         messages.value = answer.ok
           ? publishMessages(answer.body)
           : publishFailureMessages(answer.failure);
         if (answer.ok) {
+          publishConfirmation.show();
           await deps.refresh();
           await refreshChanges();
         }
       } finally {
         busy.value = false;
+        if (publishState.peek() === 'running') publishState.value = 'error';
       }
     },
   };
