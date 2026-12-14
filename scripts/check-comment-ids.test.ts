@@ -170,6 +170,27 @@ describe('findViolations', () => {
     ).toStrictEqual([]);
   });
 
+  it('scans dotfiles by name at any depth', () => {
+    expect(violationsOf('sample-site/.gitignore', '# WORKPLAN')).toStrictEqual([
+      'WORKPLAN',
+    ]);
+    expect(violationsOf('.gitignore', '# WORKPLAN')).toStrictEqual([
+      'WORKPLAN',
+    ]);
+  });
+
+  it('does not open a quote for an apostrophe inside a plain word', () => {
+    expect(violationsOf('ci.yml', "a: it's # WORKPLAN")).toStrictEqual([
+      'WORKPLAN',
+    ]);
+    expect(violationsOf('ci.yml', "- name: Don't panic # 3.10h")).toStrictEqual(
+      ['3.10h'],
+    );
+    expect(violationsOf('.env', 'KEY=1 # WORKPLAN')).toStrictEqual([
+      'WORKPLAN',
+    ]);
+  });
+
   it('ignores comment delimiters inside Astro strings', () => {
     expect(
       violationsOf(

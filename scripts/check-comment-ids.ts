@@ -5,7 +5,7 @@
 // comments.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { extname, resolve } from 'node:path';
+import { basename, extname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
@@ -201,7 +201,11 @@ function hashIndex(lineText: string): number {
       else if (ch === quote) quote = undefined;
       continue;
     }
-    if (ch === '"' || ch === "'") {
+    // A quote opens a string only at the start of a token, so an apostrophe inside a plain word is not one.
+    if (
+      (ch === '"' || ch === "'") &&
+      (j === 0 || /[\s[{,:=(]/.test(lineText[j - 1] ?? ''))
+    ) {
       quote = ch;
       continue;
     }
@@ -433,7 +437,7 @@ function commentsOf(path: string, text: string): CommentRange[] {
   if (MARKDOWN_EXTENSIONS.has(ext)) return markdownComments(text);
   if (
     HASH_EXTENSIONS.has(ext) ||
-    HASH_FILES.has(path) ||
+    HASH_FILES.has(basename(path)) ||
     path.startsWith('.githooks/')
   ) {
     return hashComments(text);
