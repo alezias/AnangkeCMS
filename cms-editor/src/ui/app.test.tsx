@@ -589,7 +589,7 @@ describe('App', () => {
     await workflow.publish();
     expect(workflow.publishState.value).toBe('done');
     const root = document.createElement('div');
-    act(() => {
+    await act(async () => {
       render(
         <App
           shell={shell}
@@ -602,7 +602,7 @@ describe('App', () => {
         root,
       );
     });
-    act(() => {
+    await act(async () => {
       render(null, root);
     });
     expect(timers.map((timer) => timer.stopped)).toStrictEqual([true]);
