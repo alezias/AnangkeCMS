@@ -4,7 +4,12 @@ import type { DocumentListBody } from 'cms-contract';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ApiResult, FetchLike } from '../api/api.ts';
+import {
+  type ApiResult,
+  type FetchLike,
+  getCollection,
+  getSchema,
+} from '../api/api.ts';
 import type { ActionPhase } from '../model/action-states.ts';
 import {
   createDocumentSession,
@@ -14,7 +19,15 @@ import {
 import { createDraftStore } from '../model/draft-store.ts';
 import { createExpandState } from '../model/expand-state.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
-import { createDraftPersister } from '../model/persist.ts';
+import {
+  createDraftPersister,
+  type DraftStorage,
+  readStoredDrafts,
+} from '../model/persist.ts';
+import {
+  createDraftRestoration,
+  type DraftRestoration,
+} from '../model/restore-drafts.ts';
 import { createSaveWorkflow } from '../model/save-workflow.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
@@ -1668,5 +1681,339 @@ describe('App', () => {
       button.remove();
       root.remove();
     });
+  });
+});
+
+/** The schema of the fake server: one `blog` collection of Markdown files, each its own file. */
+const BLOG_SCHEMA = {
+  collections: [
+    {
+      name: 'blog',
+      loader: { kind: 'glob', pattern: '**/*.md' },
+      schema: { type: 'object', properties: { title: { type: 'string' } } },
+    },
+  ],
+};
+
+/** The fake server's documents at the start of a test: one saved post. */
+function serverDocs(): Record<
+  string,
+  { revision: string | null; value: unknown }
+> {
+  return {
+    'blog/a': {
+      revision: 'r1',
+      value: { data: { title: 'Hello' }, body: 'Text' },
+    },
+  };
+}
+
+function savedAnswer(): Response {
+  return Response.json({ revisions: {}, warnings: [], rebuild: false });
+}
+
+/** The editor's API: the schema, the documents by key and by collection, and the answer to each save. */
+function serverOf(
+  docs: Record<string, { revision: string | null; value: unknown }>,
+  save: (body: unknown) => Response,
+): ReturnType<typeof vi.fn<FetchLike>> {
+  return vi.fn<FetchLike>(async (url, init) => {
+    if (init !== undefined) return save(JSON.parse(String(init.body)));
+    if (url === '/api/schema') return Response.json(BLOG_SCHEMA);
+    if (url === '/api/changes')
+      return Response.json({
+        documents: [],
+        createdRecords: [],
+        fileErrors: [],
+      });
+    const query = new URL(url, 'http://cms.test').searchParams;
+    const key = query.get('key');
+    if (key !== null) {
+      const doc = Object.hasOwn(docs, key) ? docs[key] : undefined;
+      if (doc === undefined)
+        return Response.json(
+          { error: 'unknown-document', message: 'Unknown document' },
+          { status: 404 },
+        );
+      return Response.json({
+        key,
+        format: 'md',
+        editable: true,
+        revision: doc.revision,
+        buildTime: false,
+        value: doc.value,
+      });
+    }
+    const prefix = `${query.get('collection') ?? ''}/`;
+    return Response.json({
+      documents: Object.keys(docs)
+        .filter((key) => key.startsWith(prefix))
+        .map((key) => ({
+          key,
+          revision: docs[key]?.revision ?? null,
+          format: 'md',
+          editable: true,
+          buildTime: false,
+          title: key,
+        })),
+    });
+  });
+}
+
+/** Browser storage for the drafts, in memory. */
+function memoryStorage(): DraftStorage {
+  const items = new Map<string, string>();
+  return {
+    get length() {
+      return items.size;
+    },
+    key: (index) => [...items.keys()][index] ?? null,
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => {
+      items.set(key, value);
+    },
+    removeItem: (key) => {
+      items.delete(key);
+    },
+  };
+}
+
+interface MountedApp {
+  readonly root: HTMLElement;
+  readonly session: DocumentSession;
+  readonly restoration?: DraftRestoration | undefined;
+  /** Writes the drafts waiting for storage now. */
+  readonly flush: () => void;
+}
+
+/**
+ * The App wired as the entry point wires it: one draft store, the save workflow and the document session that share it,
+ * draft restoration and persistence when `storage` is given, and the content tree reads the fake server.
+ */
+function mountedApp(
+  fetchImpl: FetchLike,
+  options: { readonly storage?: DraftStorage } = {},
+): MountedApp {
+  const { shell } = shellWith(EMPTY);
+  const drafts = createDraftStore();
+  // The entry point always has storage and a restoration, even with no stored draft.
+  const storage = options.storage ?? memoryStorage();
+  const persister = createDraftPersister('sample-site', { storage });
+  const persistDraft = (key: string) => {
+    const entry = drafts.entry(key)?.peek();
+    if (entry?.dirty) persister.schedule(key, entry);
+    else persister.remove(key);
+  };
+  const restoration = createDraftRestoration({
+    fetchImpl,
+    store: drafts,
+    drafts: readStoredDrafts('sample-site', storage),
+    remove: (key) => persister.remove(key),
+    changed: () => {
+      shell.draftsChanged();
+      workflow.changed();
+    },
+    conflict: () => undefined,
+  });
+  const workflow = createSaveWorkflow({
+    store: drafts,
+    ready: signal(true),
+    ...(restoration === undefined ? {} : { restored: restoration.ready }),
+    fetchImpl,
+    persist: persistDraft,
+    refresh: shell.refreshOverlay,
+    resolved: (key) => session.resolved?.(key),
+    discarded: (key) => session.discarded?.(key),
+    removed: (key) => session.removed(key),
+  });
+  const session = createDocumentSession({
+    fetchImpl,
+    store: drafts,
+    changed: () => {
+      shell.draftsChanged();
+      workflow.changed();
+    },
+    persistDraft,
+    removing: workflow.removing,
+  });
+  const root = document.createElement('div');
+  document.body.append(root);
+  render(
+    <App
+      shell={shell}
+      session={session}
+      workflow={workflow}
+      drafts={drafts}
+      {...(restoration === undefined ? {} : { restoration })}
+      services={servicesStub()}
+      strings={en}
+      siteName={signal('sample-site')}
+      contentTree={{
+        readSchema: () => getSchema(fetchImpl),
+        listCollection: (collection) => getCollection(fetchImpl, collection),
+      }}
+    />,
+    root,
+  );
+  return {
+    root,
+    session,
+    restoration,
+    flush: () => persister?.flush(),
+  };
+}
+
+/** The heading that names the open document, or undefined when no form is open. */
+function editingOf(root: HTMLElement): string | undefined {
+  return [...root.querySelectorAll('h2')]
+    .map((heading) => heading.textContent ?? '')
+    .find((text) => text.startsWith('Editing '));
+}
+
+/** The inputs of the open form. */
+function formInputs(root: HTMLElement): HTMLInputElement[] {
+  return [...root.querySelectorAll<HTMLInputElement>('section.form input')];
+}
+
+/** The button whose text is `text`, or undefined. */
+function buttonWith(
+  root: HTMLElement,
+  text: string,
+): HTMLButtonElement | undefined {
+  return [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+    (button) => button.textContent === text,
+  );
+}
+
+/** Deletes the open document from its form: Delete, then the confirmation. */
+async function deleteFromForm(root: HTMLElement): Promise<void> {
+  // A refused delete keeps its confirmation on the form: it is then asked for again without the Delete button.
+  if (buttonWith(root, en.confirmDeleteAction) === undefined) {
+    must(root.querySelector<HTMLButtonElement>('.form-delete button')).click();
+    await settle();
+  }
+  must(buttonWith(root, en.confirmDeleteAction)).click();
+  await settle();
+}
+
+describe('the new-document paths through the real session and workflow', () => {
+  it('opens a new draft from the side panel after another document was opened', async () => {
+    const app = mountedApp(serverOf(serverDocs(), () => savedAnswer()));
+    await openBlogInTree(app.root);
+    await createFromTree(app.root, 'New post');
+    expect(editingOf(app.root)).toBe('Editing blog/new-post');
+    must(
+      app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
+    ).click();
+    await settle();
+    expect(editingOf(app.root)).toBe('Editing blog/a');
+    must(
+      app.root.querySelector<HTMLButtonElement>(
+        '[data-key="blog/new-post"] button',
+      ),
+    ).click();
+    await settle();
+    expect(editingOf(app.root)).toBe('Editing blog/new-post');
+    expect(formInputs(app.root).map((input) => input.value)).toContain(
+      'New post',
+    );
+  });
+
+  it('offers keep and discard after a delete is answered with a conflict, and a retry after keep sends the current revision', async () => {
+    const sent: unknown[] = [];
+    const app = mountedApp(
+      serverOf(serverDocs(), (body) => {
+        sent.push(body);
+        return sent.length === 1
+          ? Response.json(
+              {
+                error: 'conflict',
+                documents: [
+                  {
+                    key: 'blog/a',
+                    revision: 'r9',
+                    value: { data: { title: 'Theirs' }, body: 'Text' },
+                  },
+                ],
+              },
+              { status: 409 },
+            )
+          : savedAnswer();
+      }),
+    );
+    await openBlogInTree(app.root);
+    must(
+      app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
+    ).click();
+    await settle();
+    await deleteFromForm(app.root);
+    expect(buttonWith(app.root, en.keepMine)).toBeDefined();
+    expect(buttonWith(app.root, en.discardMine)).toBeDefined();
+    must(buttonWith(app.root, en.keepMine)).click();
+    await settle();
+    await deleteFromForm(app.root);
+    expect(sent).toStrictEqual([
+      { changes: [{ document: 'blog/a', baseRevision: 'r1', deleted: true }] },
+      { changes: [{ document: 'blog/a', baseRevision: 'r9', deleted: true }] },
+    ]);
+  });
+
+  it('opens a new draft that a reload restored from storage, as an editable document', async () => {
+    const storage = memoryStorage();
+    const before = mountedApp(
+      serverOf(serverDocs(), () => savedAnswer()),
+      {
+        storage,
+      },
+    );
+    await openBlogInTree(before.root);
+    await createFromTree(before.root, 'New post');
+    before.session.write(['data', 'title'], 'Edited');
+    before.flush();
+
+    const after = mountedApp(
+      serverOf(serverDocs(), () => savedAnswer()),
+      {
+        storage,
+      },
+    );
+    await after.restoration?.restore();
+    await settle();
+    expect(after.root.textContent).not.toContain(en.missingDrafts);
+    must(
+      after.root.querySelector<HTMLButtonElement>(
+        '[data-key="blog/new-post"] button',
+      ),
+    ).click();
+    await settle();
+    expect(editingOf(after.root)).toBe('Editing blog/new-post');
+    expect(formInputs(after.root).map((input) => input.value)).toContain(
+      'Edited',
+    );
+    expect(formInputs(after.root).some((input) => input.disabled)).toBe(false);
+  });
+
+  it('closes the form of a document deleted under its draft when its conflict is discarded, and no later edit throws', async () => {
+    const app = mountedApp(
+      serverOf(serverDocs(), () =>
+        Response.json(
+          { error: 'conflict', documents: [{ key: 'blog/a', revision: null }] },
+          { status: 409 },
+        ),
+      ),
+    );
+    await openBlogInTree(app.root);
+    must(
+      app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
+    ).click();
+    await settle();
+    app.session.write(['data', 'title'], 'Edited');
+    must(buttonWith(app.root, en.save)).click();
+    await settle();
+    must(buttonWith(app.root, en.discardMine)).click();
+    await settle();
+    expect(editingOf(app.root)).toBeUndefined();
+    expect(() => app.session.write(['data', 'title'], 'Later')).not.toThrow();
+    expect(app.session.write(['data', 'title'], 'Later')).toBe(false);
   });
 });

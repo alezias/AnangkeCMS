@@ -151,14 +151,25 @@ export function createDocumentSession(
     const open = current.value;
     return open !== undefined && deps.removing?.value === open.key;
   });
-  /** The answer of a document this session created that the server does not have yet, while its draft is unsaved. */
+  /**
+   * The answer for a document the server does not have yet: an unsaved draft, whether this session created it or a reload
+   * restored it. Its record is the one create made, or one built from the schema, with the format a save creates it in.
+   * Undefined for any other document.
+   */
   const unsavedAnswerOf = (
     key: string,
+    entries: ReadonlyMap<string, SchemaEntry>,
   ): ApiResult<DocumentBody> | undefined => {
-    const doc = records.get(key);
-    if (doc === undefined || store.entry(key)?.peek().baseRevision !== null)
-      return undefined;
-    return { ok: true, body: doc };
+    if (store.entry(key)?.peek().baseRevision !== null) return undefined;
+    const known = records.get(key);
+    if (known !== undefined) return { ok: true, body: known };
+    const entry = entries.get(key.split('/')[0] ?? '');
+    const format = entry === undefined ? undefined : createFormatOf(entry);
+    if (!entriesOwnFiles(entry) || format === undefined) return undefined;
+    return {
+      ok: true,
+      body: { key, revision: null, format, editable: true, buildTime: false },
+    };
   };
   const hasDraft = (key: string): boolean =>
     store.entry(key)?.peek().dirty === true;
@@ -229,7 +240,9 @@ export function createDocumentSession(
       if (!schema.ok) return undefined;
       let doc = records.get(key);
       if (doc === undefined) {
-        const answer = await getDocument(fetchImpl, key);
+        const answer =
+          unsavedAnswerOf(key, schema.entries) ??
+          (await getDocument(fetchImpl, key));
         if (!answer.ok) return undefined;
         doc = answer.body;
         records.set(key, doc);
@@ -254,7 +267,8 @@ export function createDocumentSession(
         return;
       }
       const answer =
-        unsavedAnswerOf(key) ?? (await getDocument(fetchImpl, key));
+        unsavedAnswerOf(key, schema.entries) ??
+        (await getDocument(fetchImpl, key));
       if (seq !== openSeq) return;
       pendingKey = undefined;
       if (!answer.ok) {
@@ -386,8 +400,10 @@ export function createDocumentSession(
     discarded(key) {
       const open = current.peek();
       if (open?.key !== key) return;
-      // A document the server does not have yet has no saved value to return to: its discard forgets it, so its form closes.
-      if (store.entry(key)?.peek().baseRevision === null) {
+      // A document with no draft left, or whose base is no saved value (a new document, or one deleted under its draft),
+      // has nothing for the form to edit: its form closes. The discard may already have forgotten the draft.
+      const base = store.entry(key)?.peek().baseRevision;
+      if (base === undefined || base === null) {
         current.value = undefined;
         return;
       }
