@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   isDraftMessage,
+  isEditClicksMessage,
+  isEditorMessage,
   isImagePlaceholderLimit,
   isPageMessage,
+  isScrollToMessage,
   PROTOCOL_VERSION,
   protocolMismatch,
 } from './index.ts';
@@ -242,6 +245,182 @@ describe('isPageMessage', () => {
     ['an unknown type', { type: 'pageNavigation', path: '/' }],
   ])('rejects %s', (_, data) => {
     expect(isPageMessage(data)).toBe(false);
+  });
+});
+
+describe('the editor-side messages', () => {
+  it('accepts a click-toggle and a scroll request, and rejects near misses', () => {
+    expect(isEditClicksMessage({ type: 'preview:edit-clicks', on: true })).toBe(
+      true,
+    );
+    expect(
+      isEditClicksMessage({ type: 'preview:edit-clicks', on: false }),
+    ).toBe(true);
+    expect(
+      isEditClicksMessage({ type: 'preview:edit-clicks', on: 'yes' }),
+    ).toBe(false);
+    expect(
+      isEditClicksMessage({ type: 'preview:draft', documents: {}, media: {} }),
+    ).toBe(false);
+    expect(
+      isScrollToMessage({
+        type: 'preview:scroll-to',
+        requestId: 3,
+        document: 'blog/blog-1',
+        path: ['title'],
+      }),
+    ).toBe(true);
+    expect(
+      isScrollToMessage({
+        type: 'preview:scroll-to',
+        requestId: 3,
+        document: 'landing/product',
+        path: ['blocks', 2, 'title'],
+      }),
+    ).toBe(true);
+    expect(
+      isScrollToMessage({
+        type: 'preview:scroll-to',
+        requestId: '3',
+        document: 'blog/blog-1',
+        path: ['title'],
+      }),
+    ).toBe(false);
+    expect(
+      isScrollToMessage({
+        type: 'preview:scroll-to',
+        requestId: 3,
+        document: 'blog/blog-1',
+        path: 'title',
+      }),
+    ).toBe(false);
+    expect(
+      isScrollToMessage({
+        type: 'preview:scroll-to',
+        requestId: 3,
+        document: 'blog/blog-1',
+        path: [{ key: 'title' }],
+      }),
+    ).toBe(false);
+  });
+
+  it('isEditorMessage accepts the draft, the toggle and the scroll request', () => {
+    expect(
+      isEditorMessage({ type: 'preview:draft', documents: {}, media: {} }),
+    ).toBe(true);
+    expect(isEditorMessage({ type: 'preview:edit-clicks', on: true })).toBe(
+      true,
+    );
+    expect(
+      isEditorMessage({
+        type: 'preview:scroll-to',
+        requestId: 1,
+        document: 'a/b',
+        path: ['x'],
+      }),
+    ).toBe(true);
+    expect(isEditorMessage({ type: 'preview:ready', path: '/' })).toBe(false);
+  });
+});
+
+describe('the click-to-field page messages', () => {
+  it.each([
+    {
+      type: 'preview:click',
+      text: 'Read More',
+      tag: 'A',
+    },
+    {
+      type: 'preview:click',
+      document: 'blog/blog-1',
+      path: ['title'],
+      text: 'A title',
+      tag: 'H2',
+    },
+    {
+      type: 'preview:scroll-result',
+      requestId: 3,
+      found: 'yes',
+    },
+    {
+      type: 'preview:scroll-result',
+      requestId: 3,
+      found: 'hidden',
+    },
+    {
+      type: 'preview:scroll-result',
+      requestId: 3,
+      found: 'no',
+    },
+    {
+      type: 'preview:shown',
+      path: '/blog/blog-1',
+      documents: {
+        'blog/blog-1': { body: [['title'], ['body']], head: [['meta_title']] },
+      },
+      complete: true,
+    },
+  ])('accepts $type', (message) => {
+    expect(isPageMessage(message)).toBe(true);
+  });
+
+  it.each([
+    [{ type: 'preview:click', text: 'x', tag: 4 }],
+    [{ type: 'preview:click', document: 1, text: 'x', tag: 'A' }],
+    [
+      {
+        type: 'preview:click',
+        document: 'a/b',
+        path: [null],
+        text: 'x',
+        tag: 'A',
+      },
+    ],
+    [{ type: 'preview:scroll-result', requestId: 3, found: 'maybe' }],
+    [{ type: 'preview:scroll-result', requestId: '3', found: 'yes' }],
+    [
+      {
+        type: 'preview:shown',
+        path: '/',
+        documents: { 'a/b': { body: ['title'], head: [] } },
+        complete: true,
+      },
+    ],
+    [{ type: 'preview:shown', path: '/', documents: {}, complete: 'yes' }],
+  ])('rejects %j', (message) => {
+    expect(isPageMessage(message)).toBe(false);
+  });
+
+  it('accepts a rendered answer with collections, and one without', () => {
+    expect(
+      isPageMessage({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: ['blog/a'],
+        limits: [],
+        collections: ['blog'],
+        renderMs: 1,
+      }),
+    ).toBe(true);
+    expect(
+      isPageMessage({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: [],
+        limits: [],
+        renderMs: 1,
+      }),
+    ).toBe(true);
+    expect(
+      isPageMessage({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: [],
+        limits: [],
+        collections: [1],
+        renderMs: 1,
+      }),
+    ).toBe(false);
   });
 });
 

@@ -83,6 +83,48 @@ describe('image placeholders', () => {
   });
 });
 
+describe('a probe render', () => {
+  it('sets a probe state on the overlay and answers the token map', async () => {
+    const deps = makeDeps({
+      renderPage: vi.fn(async () => {
+        const context = currentOverlay()!;
+        expect(context.probeState).toBeDefined();
+        expect(context.probeState?.entries).toBeInstanceOf(Map);
+        return page;
+      }),
+    });
+    const response = await handleRender(
+      post({ documents: {}, probe: true }),
+      deps,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.probe).toEqual({ tokens: {}, capped: false });
+  });
+
+  it('a normal render answers no probe, and no collections beyond the empty list', async () => {
+    const response = await handleRender(post({ documents: {} }), makeDeps());
+    const body = await response.json();
+    expect(body.probe).toBeUndefined();
+    expect(body.collections).toEqual([]);
+  });
+
+  it('answers the whole-collection reads, not the documents or data files', async () => {
+    const deps = makeDeps({
+      renderPage: vi.fn(async () => {
+        const context = currentOverlay()!;
+        context.reads.add('blog');
+        context.reads.add('blog/a');
+        context.reads.add('data:src/config/menu.json');
+        return page;
+      }),
+    });
+    const response = await handleRender(post({ documents: {} }), deps);
+    const body = await response.json();
+    expect(body.collections).toEqual(['blog']);
+  });
+});
+
 describe('handleRender', () => {
   it('answers html, head, documents, limits and timings', async () => {
     const deps = makeDeps({

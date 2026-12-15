@@ -3,6 +3,7 @@
 // Every `/__preview/` answer carries `x-avc-render-mode` once the mode is known, so cms-server can show it.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ReloadMarks } from '../reload/marks.ts';
+import { parseEnvelope } from '../render/envelope.ts';
 import { MAX_BODY_BYTES } from '../render/handlers.ts';
 import { rejectCrossSite, rejectUnlessContentType } from '../request-guard.ts';
 import { errorResponse, PoolError } from './errors.ts';
@@ -13,6 +14,17 @@ export const MODE_HEADER = 'x-avc-render-mode';
 const FRAME_HEADER = 'x-preview-frame';
 /** The warm spares the pool keeps, after the memory cap: it goes with the mode, once the mode is known. */
 export const SPARES_HEADER = 'x-avc-render-spares';
+
+/** Whether the render request body is a probe render: its validated envelope carries `probe: true`. A body that is not
+ *  JSON, or whose envelope does not parse, is not a probe (the render route answers it 400/422, which the marks ignore). */
+function isProbeBody(body: string): boolean {
+  try {
+    const parsed = parseEnvelope(JSON.parse(body));
+    return parsed.ok && parsed.probe === true;
+  } catch {
+    return false;
+  }
+}
 
 /** The request headers the site's render route reads: all a worker is given of the request. */
 const FORWARDED = ['host', 'content-type', 'sec-fetch-site'] as const;
@@ -122,11 +134,16 @@ async function serveRender(
   // The frame that asked, and the ticket of this request as it is accepted: a completion of an older request keeps nothing.
   const frame = req.headers[FRAME_HEADER];
   const frameId = typeof frame === 'string' ? frame : '';
-  const ticket = reload?.begin({
-    cookie: req.headers.cookie,
-    frame: frameId,
-    path: page,
-  });
+  // Isolation follows the validated body, not a header: a probe body without the header must still skip the marks.
+  const probe = isProbeBody(body);
+  // A probe render never touches the reload marks: its token-bearing HTML must not replace the kept render.
+  const ticket = probe
+    ? undefined
+    : reload?.begin({
+        cookie: req.headers.cookie,
+        frame: frameId,
+        path: page,
+      });
   try {
     const answer = await pool.render({
       page,
@@ -135,16 +152,17 @@ async function serveRender(
       body,
     });
     // A page the site marks to reload gets its mode in the answer (reload/marks.ts); any other answer goes as it is.
-    const reply =
-      reload?.mark({
-        ticket,
-        cookie: req.headers.cookie,
-        frame: frameId,
-        path: page,
-        request: body,
-        status: answer.status,
-        body: answer.body,
-      }) ?? answer.body;
+    const reply = probe
+      ? answer.body
+      : (reload?.mark({
+          ticket,
+          cookie: req.headers.cookie,
+          frame: frameId,
+          path: page,
+          request: body,
+          status: answer.status,
+          body: answer.body,
+        }) ?? answer.body);
     advertise(pool, res, answer.mode);
     res.writeHead(answer.status, {
       ...answer.headers,

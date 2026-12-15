@@ -1,0 +1,340 @@
+// The overlay's probe render: replaces every mappable value of a document with
+// a token, so the bridge can locate where each field appears in the page's
+// HTML. The kinds come from the editor's field tree (cms-contract), exactly as
+// the save's public-image check reads them, so the probe and the form agree.
+// A token carries no content, only an id; the probe HTML is never shown,
+// patched or cached as the page.
+import type { ImageMetadata } from 'astro';
+import { type FieldNode, fieldTree } from 'cms-contract';
+import type { FieldPath, ProbeKind, ProbeToken } from 'preview-protocol';
+import { probeToken } from 'preview-protocol';
+
+/** The most tokens one probe allocates. Past it the probe is capped and the
+ *  rest of the values are left alone. */
+export const PROBE_TOKEN_CAP = 5000;
+
+/** Marks a probe-tagged ImageMetadata, so the image service passes it through
+ *  unchanged instead of optimizing it. */
+const PROBE_TAG = Symbol.for('preview-render-server.probe');
+
+/** Marks an entry the probe replaced, so the content API's `render` runs the
+ *  probed body through the markdown pipeline (which reads `entry.body`) instead
+ *  of the built renderer, which would show the saved body. */
+export const PROBED = Symbol.for('preview-render-server.probed');
+
+/** ImageMetadata the probe tagged: its `src` carries the token as a fragment. */
+export type TaggedProbeImage = ImageMetadata & { [PROBE_TAG]: true };
+
+/** Whether a value is a probe-tagged image. */
+export function isProbeMetadata(value: unknown): value is TaggedProbeImage {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    (value as Record<symbol, unknown>)[PROBE_TAG] === true
+  );
+}
+
+/** The state of one probe render: the tokens it allocated and the cap flag. */
+export interface ProbeState {
+  /** Token to the document and field path it stands for. */
+  readonly entries: Map<string, ProbeToken>;
+  capped: boolean;
+  next: number;
+}
+
+export function createProbe(): ProbeState {
+  return { entries: new Map(), capped: false, next: 1 };
+}
+
+/** The probe's answer, as the render route sends it. */
+export function probeResult(probe: ProbeState): {
+  tokens: Record<string, ProbeToken>;
+  capped: boolean;
+} {
+  return { tokens: Object.fromEntries(probe.entries), capped: probe.capped };
+}
+
+/** One document the probe walks: its parsed data and body, the schema.json
+ *  entry that names the kinds, and the document key the tokens name. */
+export interface ProbeInput {
+  data: unknown;
+  body: string | undefined;
+  /** The collection's schema.json entry (ui hints included), or undefined. */
+  entry: unknown;
+  format: 'json' | 'md' | 'mdx';
+  document: string;
+}
+
+type Obj = Record<string, unknown>;
+
+/** A string that is a URL the probe keeps whole: an absolute URL (a scheme) or
+ *  a site-absolute path. The token is appended as a fragment, so `new URL()`
+ *  and path checks still work on the probe value. */
+const ABSOLUTE_URL = /^[a-z][a-z0-9+.-]*:/i;
+
+function isUrlLike(text: string): boolean {
+  return text.startsWith('/') || ABSOLUTE_URL.test(text);
+}
+
+function isObject(value: unknown): value is Obj {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isImageMetadata(value: unknown): value is ImageMetadata {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { src?: unknown }).src === 'string'
+  );
+}
+
+/** The next id and its token, or undefined past the cap (which is then set). */
+function nextToken(
+  probe: ProbeState,
+): { id: number; token: string } | undefined {
+  if (probe.next > PROBE_TOKEN_CAP) {
+    probe.capped = true;
+    return undefined;
+  }
+  const id = probe.next;
+  probe.next += 1;
+  return { id, token: probeToken(id) };
+}
+
+/** Allocates one token for a field and records its document, path and kind. */
+function allocate(
+  probe: ProbeState,
+  document: string,
+  path: FieldPath,
+  kind: ProbeKind,
+): string | undefined {
+  const allocated = nextToken(probe);
+  if (allocated === undefined) return undefined;
+  probe.entries.set(allocated.token, { document, path, kind });
+  return allocated.token;
+}
+
+/** Block markers a Markdown line may start with; the token goes after them, so
+ *  a list, quote or heading keeps its kind (a token before `1. ` would turn it
+ *  into a paragraph). */
+const TASK_MARKER = /^[-*+][ \t]+\[[ xX]\][ \t]+/;
+const HEADING_MARKER = /^#{1,6}[ \t]+/;
+const QUOTE_MARKER = /^>[ \t]?/;
+const LIST_MARKER = /^(?:[-*+]|\d+[.)])[ \t]+/;
+const TABLE_CELL_MARKER = /^\|[ \t]*/;
+const IMPORT_EXPORT = /^(?:import|export)\b/;
+
+/** Whether `line` is a table delimiter row (only `|`, `-`, `:`, spaces; at least one `-` and `|`). */
+function isTableDelimiterLine(line: string): boolean {
+  return line.includes('|') && line.includes('-') && /^[\s|:-]+$/.test(line);
+}
+
+/** Whether `line` is skipped when choosing the token's target line: blank,
+ *  MDX import/export, a line opening with JSX or HTML, indented code, or a
+ *  table delimiter row. */
+function isSkippedLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (trimmed === '') return true;
+  if (IMPORT_EXPORT.test(trimmed)) return true;
+  if (trimmed.startsWith('<')) return true;
+  if (/^(?: {4}|\t)/.test(line)) return true;
+  return isTableDelimiterLine(trimmed);
+}
+
+interface Fence {
+  readonly char: string;
+  readonly length: number;
+}
+
+function fenceOpener(line: string): Fence | undefined {
+  const match = /^\s*(`{3,}|~{3,})/.exec(line);
+  if (match === null) return undefined;
+  const run = match[1] as string;
+  return { char: run[0] as string, length: run.length };
+}
+
+function closesFence(line: string, fence: Fence): boolean {
+  const trimmed = line.trim();
+  return (
+    trimmed.length >= fence.length &&
+    [...trimmed].every((char) => char === fence.char)
+  );
+}
+
+/** How many leading characters of `line` are block markers (task box, heading,
+ *  quote, list, table cell), consuming nested markers like `> - `. */
+function markerLength(line: string): number {
+  let at = 0;
+  for (;;) {
+    const rest = line.slice(at);
+    const match =
+      TASK_MARKER.exec(rest) ??
+      HEADING_MARKER.exec(rest) ??
+      QUOTE_MARKER.exec(rest) ??
+      LIST_MARKER.exec(rest) ??
+      TABLE_CELL_MARKER.exec(rest);
+    if (match === null) return at;
+    at += match[0].length;
+  }
+}
+
+/** The first line of `body` that is plain Markdown content (not skipped, not
+ *  inside a fence), and its block markers' length; undefined when the body has
+ *  no such line (then the body is not mappable). */
+function bodyTarget(
+  body: string,
+): { index: number; markers: number } | undefined {
+  const lines = body.split(/\r?\n/);
+  let fence: Fence | undefined;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] as string;
+    if (fence !== undefined) {
+      if (closesFence(line, fence)) fence = undefined;
+      continue;
+    }
+    const opener = fenceOpener(line);
+    if (opener !== undefined) {
+      fence = opener;
+      continue;
+    }
+    if (isSkippedLine(line)) continue;
+    return { index: i, markers: markerLength(line) };
+  }
+  return undefined;
+}
+
+/** `body` with `token` inserted as text at its target line, after the line's
+ *  block markers, leaving the element structure of the rendered Markdown. */
+function insertToken(
+  body: string,
+  target: { index: number; markers: number },
+  token: string,
+): string {
+  const newline = body.includes('\r\n') ? '\r\n' : '\n';
+  const lines = body.split(/\r?\n/);
+  const line = lines[target.index] as string;
+  const rest = line.slice(target.markers);
+  lines[target.index] =
+    line.slice(0, target.markers) + token + (rest === '' ? '' : ` ${rest}`);
+  return lines.join(newline);
+}
+
+/** `source` with a token from `allocateToken` inserted at its first content line;
+ *  a source with no such line is returned unchanged (and no token is allocated). */
+function probedMarkdown(
+  source: string,
+  allocateToken: () => string | undefined,
+): string {
+  const target = bodyTarget(source);
+  if (target === undefined) return source;
+  const token = allocateToken();
+  return token === undefined ? source : insertToken(source, target, token);
+}
+
+/** The body with its token inserted into the first content line (no extra
+ *  element is added). */
+function probedBody(probe: ProbeState, body: string, document: string): string {
+  return probedMarkdown(body, () =>
+    allocate(probe, document, ['body'], 'markdown'),
+  );
+}
+
+/** Replaces the mappable values of `value`, walking `fields` (a group's own, or
+ *  a union branch's). Keys the fields do not name ("Other fields") stay. */
+function replaceFields(
+  probe: ProbeState,
+  fields: readonly FieldNode[],
+  value: Obj,
+  path: FieldPath,
+  document: string,
+): Obj {
+  return Object.fromEntries(
+    Object.entries(value).map(([key, child]) => {
+      const field = fields.find((node) => node.key === key);
+      return field === undefined
+        ? [key, child]
+        : [key, walk(probe, field, child, [...path, key], document)];
+    }),
+  );
+}
+
+/** One value of a document, replaced by its kind. Lists and groups recurse;
+ *  hidden fields (a union's discriminator) and non-mappable kinds stay. */
+function walk(
+  probe: ProbeState,
+  node: FieldNode,
+  value: unknown,
+  path: FieldPath,
+  document: string,
+): unknown {
+  if (node.hidden) return value;
+  switch (node.kind) {
+    case 'string':
+    case 'text': {
+      if (typeof value !== 'string' || value === '') return value;
+      const kind: ProbeKind =
+        node.kind === 'string' && node.publicImage === true
+          ? 'image'
+          : isUrlLike(value)
+            ? 'link'
+            : 'string';
+      const token = allocate(probe, document, path, kind);
+      if (token === undefined) return value;
+      return isUrlLike(value) ? `${value}#${token}` : `${value} ${token}`;
+    }
+    case 'markdown': {
+      if (typeof value !== 'string') return value;
+      return probedMarkdown(value, () =>
+        allocate(probe, document, path, 'markdown'),
+      );
+    }
+    case 'image': {
+      if (!isImageMetadata(value)) return value;
+      const token = allocate(probe, document, path, 'image');
+      if (token === undefined) return value;
+      return { ...value, src: `${value.src}#${token}`, [PROBE_TAG]: true };
+    }
+    case 'list': {
+      if (!Array.isArray(value)) return value;
+      return value.map((item, index) =>
+        walk(probe, node.item, item, [...path, index], document),
+      );
+    }
+    case 'group': {
+      if (!isObject(value)) return value;
+      return replaceFields(probe, node.fields, value, path, document);
+    }
+    case 'union': {
+      if (!isObject(value)) return value;
+      const type = value[node.discriminator];
+      const branch = node.branches.find((item) => item.type === type);
+      return branch === undefined
+        ? value
+        : replaceFields(probe, branch.fields, value, path, document);
+    }
+    default:
+      return value;
+  }
+}
+
+/** The document's data and body with every mappable value replaced. The field
+ *  tree is built without a value, so an image field keeps its kind even though
+ *  its parsed value is an ImageMetadata, and a string keeps its kind whether or
+ *  not it holds a line break (the replacement is the same either way). */
+export function replaceEntry(
+  probe: ProbeState,
+  input: ProbeInput,
+): { data: unknown; body: string | undefined } {
+  const tree = fieldTree({
+    document: { format: input.format },
+    entry: input.entry,
+  });
+  const data = isObject(input.data)
+    ? replaceFields(probe, tree.fields, input.data, [], input.document)
+    : input.data;
+  const body =
+    input.body === undefined
+      ? undefined
+      : probedBody(probe, input.body, input.document);
+  return { data, body };
+}

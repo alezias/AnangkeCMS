@@ -4,6 +4,7 @@
 // what it answers. DOM reads of the preview go through the custom commands.
 import {
   type DraftMessage,
+  type EditClicksMessage,
   isPageMessage,
   type MediaInfo,
   type PageMessage,
@@ -42,6 +43,8 @@ export interface Preview {
     documents: Record<string, unknown>,
     media?: Record<string, MediaInfo>,
   ): void;
+  /** Turns edit-clicks on or off in the preview bridge. */
+  editClicks(on: boolean): void;
   /** Runs an expression in the preview frame and returns its value. */
   eval<T>(expression: string): Promise<T>;
   /** Waits until the preview has sent a message of this type after `since` (a count). */
@@ -86,6 +89,13 @@ export async function openPreview(path: string): Promise<Preview> {
         protocol: PROTOCOL_VERSION,
         documents,
         media,
+      };
+      iframe.contentWindow?.postMessage(message, origin);
+    },
+    editClicks(on) {
+      const message: EditClicksMessage = {
+        type: 'preview:edit-clicks',
+        on,
       };
       iframe.contentWindow?.postMessage(message, origin);
     },

@@ -34,6 +34,7 @@ export default {
     // The images of a services block are public paths too: each item of the `images` list. `[]` marks the list items.
     'landing.blocks[].items[].images[]': { widget: 'public-image' },
     'landing.blocks[].title': { label: 'Heading' },
+    'fixtures.entries[].image': { widget: 'public-image' },
   },
 
   // The homepage collection's page never shows the Markdown body of its document: the form folds an existing body away

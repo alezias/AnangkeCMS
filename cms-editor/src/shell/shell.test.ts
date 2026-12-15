@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PROTOCOL_VERSION } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { STATUS_POLL_MS } from '../api/status.ts';
 import { createDocumentSession } from '../model/document-session.ts';
@@ -441,13 +442,13 @@ describe('the shell and the node', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/', protocol: 2 },
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
     h.fireTimers();
     expect(h.frame.postMessage).toHaveBeenCalledExactlyOnceWith(
       {
         type: 'preview:draft',
-        protocol: 2,
+        protocol: PROTOCOL_VERSION,
         documents: { 'blog/a': { title: 'Saved' } },
         media: {},
         draftId: 1,
@@ -491,7 +492,12 @@ describe('the pause before a draft', () => {
     site: 'demo',
     previewOrigin: ORIGIN,
     renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
-    versions: { avc: '0.1.0', protocol: 2, astro: null, node: '26.0.0' },
+    versions: {
+      avc: '0.1.0',
+      protocol: PROTOCOL_VERSION,
+      astro: null,
+      node: '26.0.0',
+    },
   };
 
   /** A started shell whose /api/site answer marks `reloadPaths`, settled so the read has answered. */
@@ -523,7 +529,11 @@ describe('the pause before a draft', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/landing/home-v2', protocol: 2 },
+      data: {
+        type: 'preview:ready',
+        path: '/landing/home-v2',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.timers[before]?.ms).toBe(RELOAD_PAUSE_MS);
   });
@@ -534,7 +544,11 @@ describe('the pause before a draft', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/blog', protocol: 2 },
+      data: {
+        type: 'preview:ready',
+        path: '/blog',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.timers[before]?.ms).toBe(DRAFT_PAUSE_MS);
   });
@@ -548,7 +562,11 @@ describe('the pause before a draft', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/landing/home-v2', protocol: 2 },
+      data: {
+        type: 'preview:ready',
+        path: '/landing/home-v2',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.timers[before]?.ms).toBe(DRAFT_PAUSE_MS);
   });
@@ -562,7 +580,11 @@ describe('the shell and the frame', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/blog', protocol: 2 },
+      data: {
+        type: 'preview:ready',
+        path: '/blog',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.shell.view.value.path).toBe('/blog');
     expect(h.shell.view.value.message).toStrictEqual({
@@ -835,7 +857,7 @@ describe('the shell and the frame', () => {
       h.deliver({
         source: h.frame,
         origin: ORIGIN,
-        data: { type: 'preview:ready', path, protocol: 2 },
+        data: { type: 'preview:ready', path, protocol: PROTOCOL_VERSION },
       });
     h.deliver({
       source: h.frame,
@@ -905,19 +927,31 @@ describe('the shell and the frame', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/early', protocol: 2 },
+      data: {
+        type: 'preview:ready',
+        path: '/early',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.shell.view.value.path).toBeUndefined();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     h.deliver({
       source: {},
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/evil', protocol: 2 },
+      data: {
+        type: 'preview:ready',
+        path: '/evil',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     h.deliver({
       source: h.frame,
       origin: 'http://evil.localhost',
-      data: { type: 'preview:ready', path: '/evil', protocol: 2 },
+      data: {
+        type: 'preview:ready',
+        path: '/evil',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.shell.view.value.path).toBeUndefined();
   });
@@ -971,13 +1005,13 @@ describe('the shell and the frame', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/', protocol: 2 },
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
     h.fireTimers();
     expect(h.frame.postMessage).toHaveBeenLastCalledWith(
       {
         type: 'preview:draft',
-        protocol: 2,
+        protocol: PROTOCOL_VERSION,
         documents: { 'blog/a': { title: 'Saved' } },
         media: {},
         draftId: 1,
@@ -990,7 +1024,7 @@ describe('the shell and the frame', () => {
     expect(h.frame.postMessage).toHaveBeenLastCalledWith(
       {
         type: 'preview:draft',
-        protocol: 2,
+        protocol: PROTOCOL_VERSION,
         documents: { 'blog/a': { title: 'Draft' } },
         media: {},
         draftId: 2,
@@ -1033,7 +1067,7 @@ describe('the shell and the frame', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/', protocol: 2 },
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
     h.fireTimers();
     const answer = await h.shell.uploadImage(
@@ -1046,7 +1080,7 @@ describe('the shell and the frame', () => {
     expect(h.frame.postMessage).toHaveBeenLastCalledWith(
       {
         type: 'preview:draft',
-        protocol: 2,
+        protocol: PROTOCOL_VERSION,
         documents: { 'authors/ana': { avatar: STAGED } },
         media: {
           [STAGED]: {
@@ -1085,7 +1119,7 @@ describe('the shell and the frame', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/', protocol: 2 },
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
     h.fireTimers();
     const answer = await h.shell.uploadImage(
@@ -1102,7 +1136,7 @@ describe('the shell and the frame', () => {
     expect(h.frame.postMessage).toHaveBeenLastCalledWith(
       {
         type: 'preview:draft',
-        protocol: 2,
+        protocol: PROTOCOL_VERSION,
         documents: {
           'authors/ana': {
             avatar: 'http://cms.localhost:4400/media/staging/x.png',
@@ -1202,7 +1236,7 @@ describe('the shell and the frame', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/', protocol: 2 },
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
     const shown = h.shell.view.value.message;
     h.deliver({
@@ -1254,7 +1288,7 @@ describe('the shell and the browser check (9.4)', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/', protocol: 2 },
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
     const created = h.timers.length;
     h.shell.frameLoaded();
@@ -1290,7 +1324,7 @@ describe('the shell and the browser check (9.4)', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/', protocol: 2 },
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
     expect(h.shell.view.value.unanswered).toBe(false);
   });
@@ -1303,7 +1337,7 @@ describe('the shell and the browser check (9.4)', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/', protocol: 2 },
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
     h.fireTimers();
     expect(h.shell.view.value.unanswered).toBe(false);
@@ -1345,7 +1379,7 @@ describe('the shell and the browser check (9.4)', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/', protocol: 2 },
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
     await vi.waitFor(() =>
       expect(
@@ -1362,7 +1396,11 @@ describe('the shell and the browser check (9.4)', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/blog', protocol: 2 },
+      data: {
+        type: 'preview:ready',
+        path: '/blog',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     h.shell.reload();
     await vi.waitFor(() =>
@@ -1435,7 +1473,11 @@ describe('the shell stops', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/late', protocol: 2 },
+      data: {
+        type: 'preview:ready',
+        path: '/late',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.shell.view.value.path).toBeUndefined();
   });
@@ -1609,7 +1651,7 @@ describe('the shell and a page change', () => {
 
   it('reports nothing for an answer to an older draft', async () => {
     const { h, pageRendered, send } = await started();
-    send({ type: 'preview:ready', path: '/', protocol: 2 });
+    send({ type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION });
     h.fireTimers();
     h.shell.draftsChanged();
     h.fireTimers();

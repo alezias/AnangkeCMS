@@ -58,7 +58,8 @@ describe('run() with the real parts', () => {
       readJson(path.join(BUNDLE, 'manifest', 'schema.json')) as object,
     ).sort();
     const cmsPort = await freePort();
-    const previewPort = await freePort();
+    let previewPort = await freePort();
+    while (previewPort === cmsPort) previewPort = await freePort();
     const cmsOrigin = `http://127.0.0.1:${cmsPort}`;
     const previewOrigin = `http://127.0.0.1:${previewPort}`;
     const config: CmsConfig = parseConfig({
@@ -194,7 +195,8 @@ describe('run() with the real parts', () => {
     const root = await makeTestRoot();
     const configPath = path.join(root, 'cms.config.ts');
     const cmsPort = await freePort();
-    const previewPort = await freePort();
+    let previewPort = await freePort();
+    while (previewPort === cmsPort) previewPort = await freePort();
     const cmsOrigin = `http://127.0.0.1:${cmsPort}`;
     const config: CmsConfig = parseConfig({
       site: 'sample-site',
@@ -301,7 +303,8 @@ describe('run() with the real parts', () => {
       readJson(path.join(BUNDLE, 'manifest', 'bundle.json')),
     );
     const cmsPort = await freePort();
-    const previewPort = await freePort();
+    let previewPort = await freePort();
+    while (previewPort === cmsPort) previewPort = await freePort();
     const cmsOrigin = `http://127.0.0.1:${cmsPort}`;
     const previewOrigin = `http://127.0.0.1:${previewPort}`;
     const config: CmsConfig = parseConfig({

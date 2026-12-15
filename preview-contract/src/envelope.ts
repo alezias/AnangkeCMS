@@ -25,6 +25,10 @@ const IMAGE_FORMATS = new Set([
 export interface RenderRequest {
   documents: Record<string, unknown>;
   media: Record<string, MediaInfo>;
+  /** Set on a probe render: the overlay replaces mappable values with tokens. */
+  probe?: true;
+  /** Reserved (optional) for the base-URL pass-through; not read yet. */
+  base?: string;
 }
 
 /** Either the parsed request, or the one-line message that names the failing part. */
@@ -66,6 +70,8 @@ export const renderRequestSchema = z.object(
   {
     documents: objectOf('"documents" must be an object'),
     media: objectOf('"media" must be an object').optional(),
+    probe: z.literal(true).optional(),
+    base: z.string().optional(),
   },
   { error: 'Body must be a JSON object with "documents"' },
 );
@@ -103,5 +109,7 @@ export function parseRenderRequest(body: unknown): RenderRequestResult {
     ok: true,
     documents: parsed.data.documents,
     media: Object.fromEntries(media),
+    ...(parsed.data.probe === true ? { probe: true as const } : {}),
+    ...(parsed.data.base === undefined ? {} : { base: parsed.data.base }),
   };
 }

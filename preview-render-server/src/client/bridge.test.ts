@@ -103,6 +103,7 @@ const rendered = (body: string, extra: Partial<RenderResponse> = {}) =>
     html: `<!DOCTYPE html><html><head><title>Saved</title></head><body>${body}</body></html>`,
     head: { meta: [] },
     documents: ['blog/blog-1'],
+    collections: [],
     limits: [],
     placeholders: [],
     renderMs: 4.2,
@@ -538,6 +539,7 @@ describe('on a draft', () => {
       path: '/blog/blog-1',
       documents: ['blog/blog-1'],
       limits: ['code-language:cpp'],
+      collections: [],
       renderMs: 4.2,
     });
   });

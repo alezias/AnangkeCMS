@@ -1,0 +1,15 @@
+---
+// Test-only (browser suite): a page whose branch hides an empty string field.
+import Base from "@/layouts/Base.astro";
+import { getEntry } from "astro:content";
+
+const entry = await getEntry("fixtures", "define-vars");
+const text = entry?.data.empty ?? "";
+---
+
+<Base title="Empty string fixture">
+  <section class="container" id="empty-slot">
+    {text && <p id="empty-text">{text}</p>}
+    <p id="always-text">{text || "empty"}</p>
+  </section>
+</Base>

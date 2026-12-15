@@ -127,6 +127,11 @@ export function createPreviewController(
         sendLater();
         return { kind: 'ready', path: data.path };
       }
+      // Click, scroll-result and shown carry no draftId, path, status, message or
+      // errors; the click-to-field UI handles them, not this controller.
+      if (data.type !== 'preview:rendered' && data.type !== 'preview:error') {
+        return undefined;
+      }
       const current = isCurrent(data.draftId);
       if (data.type === 'preview:rendered') {
         return {

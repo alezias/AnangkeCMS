@@ -28,6 +28,23 @@ describe('parseEnvelope', () => {
     });
   });
 
+  it('accepts a probe flag and a base, and leaves them out when absent', () => {
+    expect(
+      parseEnvelope({ documents: {}, probe: true, base: '/docs/' }),
+    ).toEqual({
+      ok: true,
+      documents: {},
+      media: {},
+      probe: true,
+      base: '/docs/',
+    });
+    expect(parseEnvelope({ documents: {} })).toEqual({
+      ok: true,
+      documents: {},
+      media: {},
+    });
+  });
+
   it('names the part that failed', () => {
     expect(message('text')).toMatch(/JSON object/);
     expect(message([])).toMatch(/JSON object/);

@@ -1,12 +1,27 @@
 // The postMessage protocol between an editor (parent window) and the bridge
-// (preview-render-server/src/client/bridge.ts, inside the previewed page), v2,
+// (preview-render-server/src/client/bridge.ts, inside the previewed page), v3,
 // and the shapes of the render route's answers.
 // Any editor that speaks it can drive the preview. No dependencies.
 
 /** Bumped when a message changes shape. Carried by `preview:ready` and
  *  `preview:draft`; the render route's answers don't carry it (the route and
  *  the bridge ship in the same bundle). */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
+
+/** A path into a document's value, from the root: object keys and list indexes
+ *  in turn. The shape the field tree's own paths carry, over postMessage. */
+export type FieldPath = (string | number)[];
+
+/** The number a number field's probe id is added to, so a probe's number token
+ *  is a plain number that no real value collides with. Shared by the overlay
+ *  (which writes it) and the bridge (which reads it). */
+export const PROBE_NUMBER_BASE = 900000000;
+
+/** The token of one probe id: `xcms` + base-36 id + `x`, lowercase ASCII
+ *  alphanumeric (the bridge matches it case-insensitively). */
+export function probeToken(id: number): string {
+  return `xcms${id.toString(36)}x`;
+}
 
 /** What a render could not show. Add new
  *  values here so the render route and the editor agree on them. */
@@ -34,12 +49,38 @@ export interface ImagePlaceholder {
   src: string;
 }
 
+/** How a probe-placed field renders, so the bridge can validate a locator
+ *  against the field's current value before using it. `string` covers the string
+ *  and text kinds; `image` covers the `image()` kind and public-image strings;
+ *  `markdown` the body and markdown fields; image and markdown rely on the tag
+ *  check alone. */
+export type ProbeKind = 'string' | 'number' | 'link' | 'image' | 'markdown';
+
+/** One mappable field the probe render replaced: the token it put in the page's
+ *  HTML, and the document and field path it stands for. The token carries no
+ *  content, only the id. */
+export interface ProbeToken {
+  document: string;
+  path: FieldPath;
+  kind: ProbeKind;
+}
+
+/** The probe render's answer: every token the overlay allocated, and whether the
+ *  5,000-token cap was reached (then the map is incomplete). */
+export interface ProbeResult {
+  tokens: Record<string, ProbeToken>;
+  capped: boolean;
+}
+
 /** 200 answer of POST /__preview/render. */
 export interface RenderResponse {
   html: string;
   head: RenderedHead;
   /** Keys of the documents the page read. */
   documents: string[];
+  /** The whole-collection reads of the render (a collection name, no "/" or
+   *  "data:"): the reads `documents` already expanded into their entries. */
+  collections: string[];
   limits: Limit[];
   /** The image placeholders of the render, once per `src`: an empty image of either kind, and an unresolved path of an
    *  `image()` field. Each limit is the bare `image-placeholder`. */
@@ -48,6 +89,9 @@ export interface RenderResponse {
   /** For a page the site marks to reload: `reload` when the frame must load the page again, `same` when it already shows
    *  this render. Absent for a page that is patched. */
   mode?: 'reload' | 'same';
+  /** Present on a probe render: the token map the bridge uses to locate fields. The `html` of a probe render is never
+   *  patched into the page, and the bridge ignores its `head`. */
+  probe?: ProbeResult;
 }
 
 /** Why a field failed. `invalid`: the schema rejected the value.
@@ -90,6 +134,52 @@ export interface DraftMessage {
   draftId?: number;
 }
 
+/** editor -> page: turns the click-to-field mapping on and off. Off at each
+ *  page load; the editor re-sends its state after each `preview:ready`. */
+export interface EditClicksMessage {
+  type: 'preview:edit-clicks';
+  on: boolean;
+}
+
+/** editor -> page: scrolls the field of a document into view. */
+export interface ScrollToMessage {
+  type: 'preview:scroll-to';
+  requestId: number;
+  document: string;
+  path: FieldPath;
+}
+
+/** What the editor may send the page. */
+export type EditorMessage = DraftMessage | EditClicksMessage | ScrollToMessage;
+
+/** page -> editor: a click on a located (or unlocated) element, with edit-clicks on. */
+export interface ClickMessage {
+  type: 'preview:click';
+  /** Present when the map resolved the click to a document and field. */
+  document?: string;
+  path?: FieldPath;
+  /** Always present, for the editor's fallback. */
+  text: string;
+  tag: string;
+}
+
+/** page -> editor: the answer to a `preview:scroll-to`. */
+export interface ScrollResultMessage {
+  type: 'preview:scroll-result';
+  requestId: number;
+  found: 'yes' | 'hidden' | 'no';
+}
+
+/** page -> editor: the fields a probe render found, per document. */
+export interface ShownMessage {
+  type: 'preview:shown';
+  path: string;
+  /** Document key to the field paths the probe located in the body and in the head (metadata). */
+  documents: Record<string, { body: FieldPath[]; head: FieldPath[] }>;
+  /** False when the probe failed, timed out or was capped. */
+  complete: boolean;
+}
+
 /** page -> editor */
 export type PageMessage =
   | { type: 'preview:ready'; path: string; protocol: number }
@@ -102,6 +192,8 @@ export type PageMessage =
       placeholders?: ImagePlaceholder[];
       /** The id of the draft this render answers. Absent from a bundle built before it existed. */
       draftId?: number;
+      /** The whole-collection reads of the render (a collection name, without "/" or "data:"). The editor lists them. */
+      collections?: string[];
       renderMs: number;
     }
   | {
@@ -112,7 +204,10 @@ export type PageMessage =
       errors?: FieldError[];
       /** The id of the draft this failure answers. Absent from a bundle built before it existed. */
       draftId?: number;
-    };
+    }
+  | ClickMessage
+  | ScrollResultMessage
+  | ShownMessage;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -128,14 +223,50 @@ export function isDraftMessage(data: unknown): data is DraftMessage {
   );
 }
 
+/** Whether a value is a field path: an array of object keys and list indexes. */
+function isFieldPath(value: unknown): value is FieldPath {
+  return (
+    Array.isArray(value) &&
+    value.every((part) => typeof part === 'string' || typeof part === 'number')
+  );
+}
+
+/** Runtime check for the click-toggle the editor sends. */
+export function isEditClicksMessage(data: unknown): data is EditClicksMessage {
+  return (
+    isObject(data) &&
+    data.type === 'preview:edit-clicks' &&
+    typeof data.on === 'boolean'
+  );
+}
+
+/** Runtime check for the scroll request the editor sends. */
+export function isScrollToMessage(data: unknown): data is ScrollToMessage {
+  return (
+    isObject(data) &&
+    data.type === 'preview:scroll-to' &&
+    typeof data.requestId === 'number' &&
+    typeof data.document === 'string' &&
+    isFieldPath(data.path)
+  );
+}
+
+/** Runtime check for any message the editor sends the bridge. */
+export function isEditorMessage(data: unknown): data is EditorMessage {
+  return (
+    isDraftMessage(data) || isEditClicksMessage(data) || isScrollToMessage(data)
+  );
+}
+
 /** Runtime check for what the editor receives from the bridge. */
 export function isPageMessage(data: unknown): data is PageMessage {
-  if (!isObject(data) || typeof data.path !== 'string') return false;
+  if (!isObject(data)) return false;
   switch (data.type) {
     case 'preview:ready':
-      return true;
+      return typeof data.path === 'string';
     case 'preview:rendered':
       return (
+        typeof data.path === 'string' &&
         Array.isArray(data.documents) &&
         // Each limit is a string: the editor reads them as strings, and a null one would throw in the shell.
         Array.isArray(data.limits) &&
@@ -147,14 +278,44 @@ export function isPageMessage(data: unknown): data is PageMessage {
               (item) => isObject(item) && typeof item.src === 'string',
             ))) &&
         (data.draftId === undefined || typeof data.draftId === 'number') &&
+        (data.collections === undefined ||
+          (Array.isArray(data.collections) &&
+            data.collections.every((name) => typeof name === 'string'))) &&
         typeof data.renderMs === 'number'
       );
     case 'preview:error':
       return (
+        typeof data.path === 'string' &&
         typeof data.status === 'number' &&
         typeof data.message === 'string' &&
         (data.errors === undefined || Array.isArray(data.errors)) &&
         (data.draftId === undefined || typeof data.draftId === 'number')
+      );
+    case 'preview:click':
+      return (
+        typeof data.text === 'string' &&
+        typeof data.tag === 'string' &&
+        (data.document === undefined || typeof data.document === 'string') &&
+        (data.path === undefined || isFieldPath(data.path))
+      );
+    case 'preview:scroll-result':
+      return (
+        typeof data.requestId === 'number' &&
+        (data.found === 'yes' || data.found === 'hidden' || data.found === 'no')
+      );
+    case 'preview:shown':
+      return (
+        typeof data.path === 'string' &&
+        isObject(data.documents) &&
+        Object.values(data.documents).every(
+          (entry) =>
+            isObject(entry) &&
+            Array.isArray(entry.body) &&
+            entry.body.every(isFieldPath) &&
+            Array.isArray(entry.head) &&
+            entry.head.every(isFieldPath),
+        ) &&
+        typeof data.complete === 'boolean'
       );
     default:
       return false;

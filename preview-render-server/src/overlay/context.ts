@@ -3,6 +3,7 @@
 // other's drafts.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ImagePlaceholder } from 'preview-protocol';
+import type { ProbeState } from './probe.ts';
 
 /** What the editor or the CMS app knows about an image that the bundle
  *  doesn't contain: where it is, and its measures. */
@@ -29,6 +30,10 @@ export interface OverlayContext {
   /** Parsed drafts by document key, so one render parses each once. Only a render shows a placeholder for an empty or
    *  unresolved image; a save's check refuses it. */
   parsed: Map<string, unknown>;
+  /** The probe render's token state, present only on a probe render. */
+  probeState?: ProbeState;
+  /** Probed entries by document key, so a document read twice keeps its tokens. */
+  probed: Map<string, unknown>;
   imagePlaceholders: boolean;
   /** The image placeholders of the render: the `src` each one received (`""` for an empty image), once per value. */
   placeholders: ImagePlaceholder[];
@@ -40,6 +45,7 @@ export function createOverlayContext(
   input: {
     documents?: Record<string, unknown>;
     media?: MediaMap;
+    probeState?: ProbeState;
     imagePlaceholders?: boolean;
   } = {},
 ): OverlayContext {
@@ -49,6 +55,8 @@ export function createOverlayContext(
     reads: new Set(),
     limits: new Set(),
     parsed: new Map(),
+    ...(input.probeState === undefined ? {} : { probeState: input.probeState }),
+    probed: new Map(),
     imagePlaceholders: input.imagePlaceholders ?? false,
     placeholders: [],
   };

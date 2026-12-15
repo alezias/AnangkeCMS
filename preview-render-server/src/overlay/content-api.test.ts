@@ -13,6 +13,7 @@ import { createOverlayContext, runWithOverlay } from './context.ts';
 import { DraftError } from './errors.ts';
 import { isMediaMetadata } from './media.ts';
 import { placeholderOf } from './placeholder.ts';
+import { createProbe, probeResult } from './probe.ts';
 
 // -- A fake `astro:content` over in-memory built data ------------------------
 const built = {
@@ -1438,4 +1439,69 @@ describe('images in drafts: refs that are names of Object.prototype', () => {
       });
     },
   );
+});
+
+describe('a probe render', () => {
+  const probeApi = createContentApi({
+    real,
+    collections,
+    images,
+    hooks,
+    emptyContent: () => 'empty-content',
+    renderMarkdown: async (entry: { body?: string }) => ({
+      Content: `probed:${entry.body ?? ''}`,
+      headings: [],
+      remarkPluginFrontmatter: {},
+    }),
+    schemaOf: (collection) =>
+      collection === 'blog'
+        ? {
+            schema: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                tags: { type: 'array', items: { type: 'string' } },
+              },
+            },
+          }
+        : undefined,
+  });
+
+  it('replaces a built entry and renders its probed body through the pipeline', async () => {
+    const context = createOverlayContext({ probeState: createProbe() });
+    const rendered = await runWithOverlay(context, async () => {
+      const entry = await probeApi.getEntry('blog', 'hello');
+      expect(entry.data.title).toBe('Hello xcms1x');
+      expect(entry.body).toBe('xcms2x Saved body');
+      return probeApi.render(entry);
+    });
+    expect(rendered.Content).toBe('probed:xcms2x Saved body');
+  });
+
+  it('leaves a body with no plain Markdown line unmarked: no body token', async () => {
+    const probe = createProbe();
+    const context = createOverlayContext({
+      probeState: probe,
+      documents: {
+        'blog/hello': { data: { title: 'Hello' }, body: '<Foo />' },
+      },
+    });
+    const entry = await runWithOverlay(context, () =>
+      probeApi.getEntry('blog', 'hello'),
+    );
+    expect(entry.body).toBe('<Foo />');
+    expect(
+      Object.values(probeResult(probe).tokens).some(
+        (token) => token.path[0] === 'body',
+      ),
+    ).toBe(false);
+  });
+
+  it('passes a key the collection lacks through as undefined, as a normal render does', async () => {
+    const context = createOverlayContext({ probeState: createProbe() });
+    const value = await runWithOverlay(context, () =>
+      probeApi.getEntry('blog', 'missing'),
+    );
+    expect(value).toBeUndefined();
+  });
 });

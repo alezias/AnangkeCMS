@@ -8,6 +8,7 @@ import {
   bundleJsonSchema,
   type RenderIsolationSettings,
 } from 'preview-contract';
+import { PROTOCOL_VERSION } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 import { FIXTURE_BUNDLE } from '../test/helpers/bundle.ts';
@@ -322,12 +323,12 @@ describe('run', () => {
             site: 'sample-site',
             previewOrigin: PREVIEW_ORIGIN,
             renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
-            versions: expect.objectContaining({ protocol: 2 }),
+            versions: expect.objectContaining({ protocol: PROTOCOL_VERSION }),
             reloadPaths: [],
           },
           diagnostics: {
             site: 'sample-site',
-            versions: expect.objectContaining({ protocol: 2 }),
+            versions: expect.objectContaining({ protocol: PROTOCOL_VERSION }),
             renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
             remote: 'C:/remotes/sample-site.git',
             siteFolder: configDir,

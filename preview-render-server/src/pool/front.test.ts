@@ -168,6 +168,77 @@ describe('POST /__preview/render of a page that reloads', () => {
     expect(response.status).toBe(422);
     expect(await response.text()).toBe('{"errors":[]}');
   });
+
+  it('a probe request leaves the kept render alone: the reload serves the draft, never the probe HTML', async () => {
+    const answerOf = (html: string, probe: boolean) =>
+      Promise.resolve({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: new TextEncoder().encode(
+          JSON.stringify({
+            html,
+            head: { meta: [] },
+            documents: [],
+            limits: [],
+            placeholders: [],
+            renderMs: 1,
+            ...(probe ? { probe: { tokens: {}, capped: false } } : {}),
+          }),
+        ),
+        mode: 'fresh' as const,
+      });
+    const pool = fakePool({
+      render: (job) =>
+        job.body.includes('"probe":true')
+          ? answerOf('<body>probe-token</body>', true)
+          : answerOf('<body>draft</body>', false),
+    });
+    const marks = reload();
+    const base = await start(pool, undefined, marks);
+    const post = (probe: boolean) =>
+      fetch(`${base}/__preview/render?path=%2Flanding%2Fhome-v2`, {
+        method: 'POST',
+        headers: {
+          ...JSON_HEADERS,
+          cookie: '__Host-preview=token',
+          'x-preview-frame': 'frame-1',
+        },
+        // The probe is named by the body alone, not by a header.
+        body: probe
+          ? '{"documents":{"landing/home-v2":{}},"media":{},"probe":true}'
+          : '{"documents":{"landing/home-v2":{}},"media":{}}',
+      });
+
+    // The draft render is kept and asks the frame to reload.
+    const draft = await (await post(false)).json();
+    expect(draft.mode).toBe('reload');
+
+    // The probe render is answered as-is (no mode) and must not replace the kept render.
+    const probeAnswer = await (await post(true)).json();
+    expect(probeAnswer.mode).toBeUndefined();
+    expect(probeAnswer.probe).toEqual({ tokens: {}, capped: false });
+
+    // The reload that follows serves the draft, never the probe token.
+    const captured: string[] = [];
+    const res = {
+      writeHead: () => res,
+      end: (text: string) => {
+        captured.push(text);
+      },
+    } as unknown as ServerResponse;
+    expect(
+      marks.serve(
+        {
+          method: 'GET',
+          url: '/landing/home-v2?__frame=frame-1',
+          headers: { cookie: '__Host-preview=token' },
+        },
+        res,
+      ),
+    ).toBe(true);
+    expect(captured.join('')).toContain('draft');
+    expect(captured.join('')).not.toContain('probe-token');
+  });
 });
 
 describe('POST /__preview/render', () => {
