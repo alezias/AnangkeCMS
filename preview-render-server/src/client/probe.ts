@@ -50,6 +50,16 @@ export interface ProbeBridge {
   reset(): void;
 }
 
+/** Whether two locators point at the same tag, attribute and index chain. */
+export function sameLocator(a: Locator, b: Locator): boolean {
+  return (
+    a.tagName === b.tagName &&
+    a.attribute === b.attribute &&
+    a.indexes.length === b.indexes.length &&
+    a.indexes.every((value, index) => value === b.indexes[index])
+  );
+}
+
 export function startProbe(deps: {
   win: Window & typeof globalThis;
   send: (message: PageMessage) => void;
@@ -82,12 +92,6 @@ export function startProbe(deps: {
 
   const elementKey = (tagName: string, indexes: number[]): string =>
     `${tagName}:${indexes.join('.')}`;
-
-  const sameLocator = (a: Locator, b: Locator): boolean =>
-    a.tagName === b.tagName &&
-    a.attribute === b.attribute &&
-    a.indexes.length === b.indexes.length &&
-    a.indexes.every((value, index) => value === b.indexes[index]);
 
   const rebuildIndex = (): void => {
     byLocator = new Map();

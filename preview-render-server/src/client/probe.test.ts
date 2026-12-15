@@ -3,7 +3,7 @@
 import type { PageMessage, ProbeToken } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProbeBridge } from './probe.ts';
-import { startProbe } from './probe.ts';
+import { sameLocator, startProbe } from './probe.ts';
 
 interface IdleCall {
   cb: () => void;
@@ -3682,5 +3682,255 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     h.idle();
     await flush();
     expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps an earlier locator for a token when a later locator fails validation', async () => {
+    const answer = answerFor(
+      '<main><p>xcms1x Hello</p><p>xcms1x Hello</p></main>',
+      {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      },
+    );
+    const h = await armed({ 'blog/a': { title: 'Hello' } }, answer);
+    document.body.innerHTML =
+      '<main><p id="first">Hello</p><p id="second">Wrong</p></main>';
+    click(document.getElementById('second')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Wrong', tag: 'P' },
+    ]);
+    click(document.getElementById('first')!);
+    expect(clicksOf(h)[1]).toEqual({
+      type: 'preview:click',
+      document: 'blog/a',
+      path: ['title'],
+      text: 'Hello',
+      tag: 'P',
+    });
+    document.getElementById('second')!.textContent = 'Hello';
+    click(document.getElementById('second')!);
+    expect(clicksOf(h)[2]).toEqual({
+      type: 'preview:click',
+      text: 'Hello',
+      tag: 'P',
+    });
+
+    const base = { tagName: 'DIV', attribute: 'title', indexes: [0, 1] };
+    expect(sameLocator(base, base)).toBe(true);
+    expect(sameLocator(base, { ...base, tagName: 'SPAN' })).toBe(false);
+    expect(sameLocator(base, { ...base, attribute: 'alt' })).toBe(false);
+    expect(sameLocator(base, { ...base, indexes: [0, 2] })).toBe(false);
+    expect(sameLocator(base, { ...base, indexes: [1, 1] })).toBe(false);
+    expect(
+      sameLocator(
+        { tagName: 'DIV', indexes: [0] },
+        { tagName: 'DIV', indexes: [0, 1] },
+      ),
+    ).toBe(false);
+  });
+
+  it('retries when the invalidating re-probe answers without a probe field', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(
+        Response.json({
+          html: '<html><head></head><body></body></html>',
+          head: { meta: [] },
+          documents: ['blog/a'],
+          collections: [],
+          limits: [],
+          placeholders: [],
+          renderMs: 1,
+        }),
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(
+      h.sent.filter((m) => m.type === 'preview:shown').at(-1),
+    ).toMatchObject({ complete: false });
+    h.fetch.mockImplementation(() => Promise.resolve(probeAnswer()));
+    await vi.advanceTimersByTimeAsync(4999);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('rejects invalid array path parts even with own or proxy properties', async () => {
+    const neg = Object.assign(['a'], {
+      '-1': 'Hello',
+      '0.5': 'Hello',
+    });
+    const edge = new Proxy(['a'], {
+      get(target, property, receiver) {
+        if (property === '1' || property === '2') return 'Hello';
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    const h = await armed(
+      { 'blog/a': { neg, edge } },
+      answerFor(
+        '<main><p>xcms1x Hello</p><p>xcms2x Hello</p><p>xcms3x Hello</p></main>',
+        {
+          xcms1x: { document: 'blog/a', path: ['neg', -1], kind: 'string' },
+          xcms2x: {
+            document: 'blog/a',
+            path: ['neg', 0.5],
+            kind: 'string',
+          },
+          xcms3x: { document: 'blog/a', path: ['edge', 1], kind: 'string' },
+        },
+      ),
+    );
+    document.body.innerHTML =
+      '<main><p>Hello</p><p>Hello</p><p>Hello</p></main>';
+    for (const paragraph of Array.from(document.querySelectorAll('p'))) {
+      click(paragraph);
+    }
+    expect(clicksOf(h)).toHaveLength(3);
+    for (const message of clicksOf(h)) {
+      expect(message).not.toHaveProperty('document');
+      expect(message).not.toHaveProperty('path');
+    }
+  });
+
+  it('keeps locators when a top-level markdown key changes', async () => {
+    const answer = answerFor('<h1>xcms1x Hello</h1>', {
+      xcms1x: {
+        document: 'blog/a',
+        path: ['extra', 'nested'],
+        kind: 'string',
+      },
+    });
+    const h = await armed(
+      {
+        'blog/a': {
+          data: {},
+          body: 'Body',
+          extra: { nested: 'A' },
+        },
+      },
+      answer,
+    );
+    h.fetch.mockImplementation(() => Promise.resolve(answer()));
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'blog/a': {
+          data: {},
+          body: 'Body',
+          extra: { nested: 'B' },
+        },
+      },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps locators when markdown data changes to a non-record', async () => {
+    const answer = answerFor('<h1>xcms1x Hello</h1>', {
+      xcms1x: { document: 'blog/a', path: ['data'], kind: 'string' },
+    });
+    const h = await armed(
+      {
+        'blog/a': { data: { title: 'Hello' }, body: 'Body' },
+      },
+      answer,
+    );
+    h.fetch.mockImplementation(() => Promise.resolve(answer()));
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { data: 'Changed', body: 'Body' } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidates a number field change even with string values', async () => {
+    const answer = answerFor('<span>xcms1x</span>', {
+      xcms1x: { document: 'blog/a', path: ['price'], kind: 'number' },
+    });
+    const h = await armed({ 'blog/a': { price: 'A' } }, answer);
+    h.fetch.mockImplementation(() => Promise.resolve(answer()));
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { price: 'B' } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears structuralPending after the structural timer fires while probing', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Edited', tags: ['a', 'b'] } },
+      media: {},
+    });
+    expect(vi.getTimerCount()).toBe(1);
+    h.probe.reset();
+    release(new Response('nope', { status: 500 }));
+    await flush();
+  });
+
+  it('cancels a pending structural timer when the page changes during a probe', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/b': { title: 'Hello' } },
+      media: {},
+    });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/b': { title: 'Hello', tags: ['a'] } },
+      media: {},
+    });
+    expect(vi.getTimerCount()).toBe(2);
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/b': { title: 'Hello', tags: ['a'] } },
+      media: {},
+    });
+    expect(vi.getTimerCount()).toBe(1);
+    h.probe.reset();
+    release(new Response('nope', { status: 500 }));
+    await flush();
   });
 });

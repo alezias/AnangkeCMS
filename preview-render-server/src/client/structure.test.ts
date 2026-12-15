@@ -140,6 +140,12 @@ describe('structuralChange', () => {
       true,
     ],
     [
+      'swapped undefined and null list items',
+      [undefined, null],
+      [null, undefined],
+      false,
+    ],
+    [
       'reordered objects with different key order',
       [{ a: 1, b: 2 }, { c: 3 }],
       [{ b: 2, a: 1 }, { c: 3 }],
