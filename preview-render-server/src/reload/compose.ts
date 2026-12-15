@@ -5,15 +5,19 @@
 const BODY_OPEN = /<body\b[^>]*>/i;
 const BODY = /<body\b[^>]*>([\s\S]*)<\/body>/i;
 const TITLE = /<title\b[^>]*>[\s\S]*?<\/title>/i;
-/** A script element: its whole text, and the attributes of its opening tag. */
-const SCRIPT = /<script\b([^>]*)>[\s\S]*?<\/script>/gi;
+/**
+ * One token of a body, in order: a comment, a start tag, or a script element with its attributes and raw text. A comment
+ * and a tag are matched whole, so markup inside them (a commented script, a quoted attribute value) is never read as a
+ * script. Only the script elements are used.
+ */
+const TOKEN =
+  /<!--[\s\S]*?-->|<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\s*>|<[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>/gi;
 /** An attribute of an opening tag, in any quoting: double, single, or none. */
 const SRC = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
 const TYPE = /\stype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
-/** The types a script runs with. A data block (JSON, a template) does not run; the render writes its own. */
-const RUNNING_TYPES = new Set([
+/** The types of a classic script. */
+const CLASSIC_TYPES = new Set([
   '',
-  'module',
   'text/javascript',
   'application/javascript',
 ]);
@@ -23,26 +27,47 @@ interface Script {
   readonly text: string;
   /** Its source, when it has one. */
   readonly src: string | undefined;
-  /** Its type, when it has one. */
-  readonly type: string | undefined;
+  /** How it runs: classic or module. Undefined for a script that does not run (a data block). */
+  readonly kind: 'classic' | 'module' | undefined;
+  /** Its raw text. */
+  readonly body: string;
 }
 
 function valueIn(match: RegExpExecArray | null): string | undefined {
   return match === null ? undefined : (match[1] ?? match[2] ?? match[3]);
 }
 
+function kindOf(type: string | undefined): 'classic' | 'module' | undefined {
+  const lower = (type ?? '').toLowerCase();
+  if (lower === 'module') return 'module';
+  return CLASSIC_TYPES.has(lower) ? 'classic' : undefined;
+}
+
 /** The script elements of a body, in order. */
 function scriptsIn(body: string): Script[] {
-  return [...body.matchAll(SCRIPT)].map(([text, attributes = '']) => ({
-    text,
-    src: valueIn(SRC.exec(attributes)),
-    type: valueIn(TYPE.exec(attributes)),
-  }));
+  const scripts: Script[] = [];
+  for (const [text, attributes, raw = ''] of body.matchAll(TOKEN)) {
+    // A comment or another tag: skipped whole.
+    if (attributes === undefined) continue;
+    scripts.push({
+      text,
+      src: valueIn(SRC.exec(attributes)),
+      kind: kindOf(valueIn(TYPE.exec(attributes))),
+      body: raw,
+    });
+  }
+  return scripts;
+}
+
+/** What an inline script runs: its kind and its code, not its attributes, so `type="text/javascript"` and no type match. */
+function codeOf({ kind, body }: Script): string {
+  return `${kind}\n${body.trim()}`;
 }
 
 /** The document a reload serves, or undefined when either document has no body (so there is nothing to compose). A built
- *  script is left out when the render has it: the same source, or for an inline script the same text. A built inline
- *  script the render does not write stays, since only the built page runs it (a processed component script). */
+ *  script is left out when the render has it: the same source, or an inline script with the same kind and code. A built
+ *  inline script the render does not write stays, since only the built page runs it (a processed component script). A
+ *  data block is left out; the render writes its own. */
 export function composeReloadPage(
   built: string,
   rendered: string,
@@ -59,17 +84,16 @@ export function composeReloadPage(
   const renderedSources = new Set(
     renderedScripts.flatMap(({ src }) => (src === undefined ? [] : [src])),
   );
-  const renderedInline = new Set(
+  const renderedCode = new Set(
     renderedScripts
-      .filter(({ src }) => src === undefined)
-      .map(({ text }) => text),
+      .filter((script) => script.src === undefined && script.kind !== undefined)
+      .map(codeOf),
   );
   const scripts = scriptsIn(builtBody[1] ?? '')
-    .filter(({ text, src, type }) =>
-      src === undefined
-        ? RUNNING_TYPES.has((type ?? '').toLowerCase()) &&
-          !renderedInline.has(text)
-        : !renderedSources.has(src),
+    .filter((script) =>
+      script.src === undefined
+        ? script.kind !== undefined && !renderedCode.has(codeOf(script))
+        : !renderedSources.has(script.src),
     )
     .map(({ text }) => text)
     .join('');

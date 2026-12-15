@@ -128,6 +128,59 @@ describe('composeReloadPage', () => {
     },
   );
 
+  it('runs an inline classic script once when the render writes it with other attributes', () => {
+    const built =
+      '<html><head></head><body><script type="text/javascript">window.count++</script></body></html>';
+    const rendered =
+      '<html><head></head><body><script>window.count++</script></body></html>';
+    expect(
+      composeReloadPage(built, rendered)?.match(/window\.count\+\+/g),
+    ).toHaveLength(1);
+  });
+
+  it('runs an inline module script once whatever its attribute order and whitespace', () => {
+    const built =
+      '<html><head></head><body><script id="x" type="module">\n  run()\n</script></body></html>';
+    const rendered =
+      '<html><head></head><body><script type="module" id="y">run()</script></body></html>';
+    expect(composeReloadPage(built, rendered)?.match(/run\(\)/g)).toHaveLength(
+      1,
+    );
+  });
+
+  it('keeps a built inline script whose kind differs from the render copy', () => {
+    const built =
+      '<html><head></head><body><script>run()</script></body></html>';
+    const rendered =
+      '<html><head></head><body><script type="module">run()</script></body></html>';
+    expect(composeReloadPage(built, rendered)?.match(/run\(\)/g)).toHaveLength(
+      2,
+    );
+  });
+
+  it('does not read a script inside an HTML comment in the built body', () => {
+    const built =
+      '<html><head></head><body><!-- <script>window.count++</script> --></body></html>';
+    expect(composeReloadPage(built, '<body></body>')).not.toContain(
+      'window.count++',
+    );
+  });
+
+  it('does not read a script inside a quoted attribute value in the built body', () => {
+    const built =
+      '<html><head></head><body><div title="<script>window.count++</script>"></div></body></html>';
+    expect(composeReloadPage(built, '<body></body>')).not.toContain(
+      'window.count++',
+    );
+  });
+
+  it('does not take a commented copy in the render for a copy that runs', () => {
+    const built = '<html><head></head><body><script>x()</script></body></html>';
+    const rendered =
+      '<html><head></head><body><!-- <script>x()</script> --></body></html>';
+    expect(composeReloadPage(built, rendered)?.match(/x\(\)/g)).toHaveLength(2);
+  });
+
   it('keeps the built scripts that run, and leaves out a data block', () => {
     const built =
       '<html><head></head><body><script src="/a.js" defer></script><script>x</script><script type="application/json">{}</script></body></html>';
