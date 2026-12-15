@@ -51,6 +51,7 @@ export async function startBridge(
   // The origin of the editor that last spoke to us; answers go there.
   let editorOrigin = win.location.origin;
   let requestCount = 0;
+  let bundleId = '';
   const frame = frameId(win);
 
   const currentPath = () =>
@@ -76,7 +77,7 @@ export async function startBridge(
   let probePromise: Promise<ProbeBridge> | undefined;
   const withProbe = (use: (probe: ProbeBridge) => void) => {
     probePromise ??= import('./probe.ts').then((module) =>
-      module.startProbe({ win, send, currentPath, frame }),
+      module.startProbe({ win, send, currentPath, frame, bundleId }),
     );
     void probePromise.then(use);
   };
@@ -240,12 +241,15 @@ export async function startBridge(
     win.removeEventListener('message', onMessage);
     doc.removeEventListener('astro:page-load', onNavigated);
   };
-  const editorOrigins = await fetchEditorOrigins(fetchImpl);
-  if (editorOrigins === null) {
+  const config = await import('./config.ts').then((module) =>
+    module.fetchConfig(fetchImpl),
+  );
+  if (config === null) {
     stop();
     return null;
   }
-  for (const origin of editorOrigins) allowed.add(origin);
+  bundleId = config.bundleId ?? '';
+  for (const origin of config.editorOrigins) allowed.add(origin);
   configured = true;
   // One `ready` for the start, and one for each navigation before this point.
   for (let owed = 0; owed <= readiesOwed; owed++) announce();
@@ -302,65 +306,6 @@ function frameId(win: Window): string {
     ).join('');
   if (owned) win.name = NAME_PREFIX + id;
   return id;
-}
-
-/**
- * The editor origins from `GET /__preview/config`. Any failure (a network
- * error, a status other than 200, JSON that is not `{ editorOrigins: string[] }`)
- * logs once and gives null: the bridge fails closed. An entry that is not an
- * exact http or https origin is dropped; `'*'` never passes.
- */
-async function fetchEditorOrigins(
-  fetchImpl: typeof fetch,
-): Promise<string[] | null> {
-  try {
-    const response = await fetchImpl('/__preview/config', {
-      cache: 'no-store',
-      credentials: 'same-origin',
-    });
-    if (response.status !== 200) {
-      throw new Error(`/__preview/config answered ${response.status}`);
-    }
-    const body: unknown = await response.json();
-    if (!isConfig(body)) {
-      throw new Error('/__preview/config is not { editorOrigins: string[] }');
-    }
-    return body.editorOrigins.filter(isExactOrigin);
-  } catch (error) {
-    console.error(
-      '[preview-bridge] no editor origins; the bridge stays off',
-      error,
-    );
-    return null;
-  }
-}
-
-function isConfig(value: unknown): value is { editorOrigins: string[] } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'editorOrigins' in value &&
-    isStringArray(value.editorOrigins)
-  );
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return (
-    Array.isArray(value) && value.every((item) => typeof item === 'string')
-  );
-}
-
-/** True for an http or https origin written exactly as `URL` would print it, such as `https://a.example:8443`. */
-function isExactOrigin(text: string): boolean {
-  try {
-    const url = new URL(text);
-    return (
-      (url.protocol === 'http:' || url.protocol === 'https:') &&
-      url.origin === text
-    );
-  } catch {
-    return false;
-  }
 }
 
 /** The decoded name of one `name=value` pair, or the raw text if it is malformed. */

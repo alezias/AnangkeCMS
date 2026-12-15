@@ -65,8 +65,12 @@ export function startProbe(deps: {
   send: (message: PageMessage) => void;
   currentPath: () => string;
   frame: string;
+  /** The bundle the page was built from, when known: a new bundle is a new page for the probe. */
+  bundleId?: string | (() => string | null);
 }): ProbeBridge {
-  const { win, send, currentPath, frame } = deps;
+  const { win, send, currentPath, frame, bundleId = '' } = deps;
+  const readBundleId =
+    typeof bundleId === 'function' ? bundleId : () => bundleId;
   const doc = win.document;
 
   let editClicks = false;
@@ -643,7 +647,7 @@ export function startProbe(deps: {
         if (probing) probeSeq += 1;
       }
       overlay = { documents: draft.documents, media: draft.media };
-      const nextKey = `${path}|${[...readDocuments].sort().join(',')}`;
+      const nextKey = `${readBundleId() ?? ''}|${path}|${[...readDocuments].sort().join(',')}`;
       currentKey = nextKey;
       if (previousKey !== nextKey) {
         // A new page: its probe covers every document, so a pending re-probe

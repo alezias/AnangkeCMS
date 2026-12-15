@@ -21,7 +21,13 @@ interface Harness {
 
 const probes: ProbeBridge[] = [];
 
-function setup({ noIdle = false } = {}): Harness {
+function setup({
+  noIdle = false,
+  bundleId = () => null,
+}: {
+  noIdle?: boolean;
+  bundleId?: () => string | null;
+} = {}): Harness {
   const idleCallbacks: IdleCall[] = [];
   const win = window as Window & typeof globalThis;
   const idleHost = win as unknown as {
@@ -46,6 +52,7 @@ function setup({ noIdle = false } = {}): Harness {
     send: (message) => sent.push(message),
     currentPath: () => '/blog/a',
     frame: '0123456789abcdef0123456789abcdef',
+    bundleId,
   });
   probes.push(probe);
   return {
@@ -189,6 +196,40 @@ describe('startProbe: a probe render', () => {
     harness.probe.rendered('/blog/a', ['blog/a'], draft);
     harness.idle();
     expect(harness.fetch).toHaveBeenCalledOnce();
+  });
+
+  it('probes once when the bundle changes with the same path and read documents', async () => {
+    let bundle = 'bundle-one';
+    harness = setup({ bundleId: () => bundle });
+    harness.fetch.mockImplementation(async () => probeAnswer());
+    const draft = { documents: { 'blog/a': {} }, media: {} };
+    harness.probe.rendered('/blog/a', ['blog/a'], draft);
+    harness.idle();
+    await vi.waitFor(() =>
+      expect(
+        harness?.sent.filter((message) => message.type === 'preview:shown'),
+      ).toHaveLength(1),
+    );
+    expect(harness.fetch).toHaveBeenCalledOnce();
+
+    harness.probe.rendered('/blog/a', ['blog/a'], draft);
+    expect(harness.idleCallbacks).toHaveLength(0);
+
+    bundle = 'bundle-two';
+    harness.probe.rendered('/blog/a', ['blog/a'], draft);
+    expect(harness.idleCallbacks).toHaveLength(1);
+    harness.idle();
+    await vi.waitFor(() =>
+      expect(
+        harness?.sent.filter((message) => message.type === 'preview:shown'),
+      ).toHaveLength(2),
+    );
+    expect(harness.fetch).toHaveBeenCalledTimes(2);
+    expect(harness.idleCallbacks).toHaveLength(0);
+
+    harness.probe.rendered('/blog/a', ['blog/a'], draft);
+    expect(harness.idleCallbacks).toHaveLength(0);
+    expect(harness.fetch).toHaveBeenCalledTimes(2);
   });
 
   it('discards a stale probe and runs the newer page probe', async () => {
