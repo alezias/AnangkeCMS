@@ -14,6 +14,8 @@ export function FieldFrame({
   label,
   required,
   pathKey,
+  previewPathKey,
+  preview,
   note,
   hint,
   error,
@@ -24,6 +26,7 @@ export function FieldFrame({
     <div
       class="field"
       data-field-path={pathKey}
+      data-preview-path={previewPathKey}
       data-invalid={error === undefined ? undefined : 'true'}
     >
       <label htmlFor={id}>
@@ -33,6 +36,33 @@ export function FieldFrame({
         </span>
       </label>
       {children}
+      {preview?.mark === 'not-shown' && (
+        <p class="note field-mark">{strings.notShownOnPage}</p>
+      )}
+      {preview?.mark === 'metadata' && (
+        <p class="note field-mark">{strings.usedInMetadata}</p>
+      )}
+      {preview?.hasBody === true && (
+        <div class="field-preview">
+          <button
+            type="button"
+            data-preview-action="show"
+            onClick={preview.onShow}
+          >
+            {strings.showInPreview}
+          </button>
+          {preview.result === 'hidden' && (
+            <p class="note" role="status">
+              {strings.hiddenOnPage}
+            </p>
+          )}
+          {preview.result === 'no' && (
+            <p class="note" role="status">
+              {strings.notFoundOnPage}
+            </p>
+          )}
+        </div>
+      )}
       {note !== undefined && <p class="note">{note}</p>}
       {hint !== undefined && <p class="hint">{hint}</p>}
       {error !== undefined && (

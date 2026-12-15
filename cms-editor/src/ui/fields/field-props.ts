@@ -6,6 +6,8 @@ import type {
   PublicMediaBody,
 } from 'cms-contract';
 import type { ApiResult } from '../../api/api.ts';
+import type { FieldMark } from '../../model/field-map.ts';
+import type { ScrollOutcome } from '../../preview/controller.ts';
 import type { Strings } from '../../strings/strings.ts';
 
 /** The requests a widget makes to the CMS. The page passes the real ones; the tests pass fakes. */
@@ -20,6 +22,15 @@ export interface FieldServices {
   ) => Promise<ApiResult<DocumentListBody>>;
 }
 
+/** What the preview map says about one field row: its mark, whether the page body has a locator for it, and the answer to
+ *  the last scroll request. */
+export interface FieldPreview {
+  readonly mark: FieldMark | undefined;
+  readonly hasBody: boolean;
+  readonly result: ScrollOutcome | undefined;
+  readonly onShow: () => void;
+}
+
 /** What a widget shows and does for one field. The form fills it from the node, the draft value and the messages; a widget
  *  writes back through `onChange` and never holds the draft itself. */
 export interface FieldProps {
@@ -28,6 +39,10 @@ export interface FieldProps {
   /** The field's place in the document as the key of the form's open state (`pathKeyOf`): the json fallback marks its control
    *  with it, so `reveal` can tell which path a json text stands for. */
   readonly pathKey?: string;
+  /** The field's path as the preview map writes it (the body's is `["body"]`), for focus-to-scroll. */
+  readonly previewPathKey?: string;
+  /** The preview map's facts about this row; undefined for a row the form renders without it. */
+  readonly preview?: FieldPreview;
   readonly label: string;
   /** The field's value in the draft; undefined when the document has none. */
   readonly value: unknown;

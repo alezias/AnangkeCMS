@@ -122,6 +122,18 @@ export interface Strings {
   readonly addBodyText: string;
   /** The note over a body the site's page never shows. */
   readonly bodyNotShown: string;
+  /** The Show in preview button of a field row, its answers, and the marks about what the page shows. */
+  readonly showInPreview: string;
+  readonly notShownOnPage: string;
+  readonly usedInMetadata: string;
+  readonly hiddenOnPage: string;
+  readonly notFoundOnPage: string;
+  /** Click-to-field's text fallback: no field matches, several fields match, and one match in the list. */
+  readonly clickNoMatch: (text: string) => string;
+  readonly clickMatches: (text: string) => string;
+  readonly clickMatchesLabel: string;
+  readonly clickMatch: (document: string, field: string) => string;
+  readonly fieldPathLabel: (labels: readonly string[]) => string;
   /** The note of a field whose value does not fit its kind. */
   readonly valueMismatch: string;
   readonly requiredField: string;

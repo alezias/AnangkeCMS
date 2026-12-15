@@ -337,6 +337,35 @@ footer p[data-level="ok"] {
   color: color-mix(in srgb, CanvasText 60%, transparent);
 }
 
+.field .field-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+}
+
+.field .field-preview button {
+  min-height: 1.75rem;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.85em;
+}
+
+.click-matches {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.click-matches p {
+  margin: 0;
+}
+
+.click-matches ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
 .field .hint {
   margin: 0;
   font-size: 0.85em;

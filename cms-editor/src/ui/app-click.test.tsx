@@ -1,0 +1,287 @@
+// @vitest-environment happy-dom
+// Click-to-field in the App: a mapped click opens its document and reveals the path; the text fallback opens one match,
+// lists several matches, and says so when none matches.
+import { signal } from '@preact/signals';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import type { ClickMessage } from 'preview-protocol';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { FetchLike } from '../api/api.ts';
+import { createDocumentSession } from '../model/document-session.ts';
+import { createDraftStore } from '../model/draft-store.ts';
+import type { ShownFields } from '../model/field-map.ts';
+import { NO_IMAGE_STATE } from '../model/image-marks.ts';
+import type { Shell, ShellView } from '../shell/shell.ts';
+import { en } from '../strings/en.ts';
+import { App } from './app.tsx';
+import type { FieldServices } from './fields/field-props.ts';
+
+const VIEW: ShellView = {
+  originOnly: false,
+  frameSrc: undefined,
+  frameText: undefined,
+  unanswered: false,
+  path: '/blog',
+  documents: [],
+  lastValid: false,
+  draftErrors: [],
+  placeholder: undefined,
+  status: undefined,
+  updating: false,
+  message: undefined,
+};
+
+interface FakeDocument {
+  readonly format: 'json' | 'md';
+  readonly value: unknown;
+}
+
+function serverFetch(documents: Record<string, FakeDocument>): FetchLike {
+  return async (url) => {
+    if (url === '/api/schema')
+      return Response.json({
+        collections: [
+          {
+            name: 'pages',
+            schema: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                shared: { type: 'string' },
+              },
+            },
+          },
+        ],
+      });
+    const key = decodeURIComponent(url.split('key=')[1] ?? '');
+    const doc = documents[key];
+    if (doc === undefined)
+      return Response.json(
+        { error: 'unknown-document', message: 'Unknown document' },
+        { status: 404 },
+      );
+    return Response.json({
+      key,
+      file: `src/content/${key}.json`,
+      format: doc.format,
+      editable: true,
+      buildTime: false,
+      revision: `r-${key}`,
+      value: doc.value,
+    });
+  };
+}
+
+const SERVICES: FieldServices = {
+  uploadImage: () => Promise.reject(new Error('not used')),
+  listPublicImages: () => Promise.reject(new Error('not used')),
+  listCollection: () =>
+    Promise.resolve({
+      ok: false,
+      failure: { kind: 'network', status: 0, text: 'no' },
+    }),
+};
+
+const roots: HTMLElement[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    render(null, root);
+    root.remove();
+  }
+});
+
+function mount(
+  documents: Record<string, FakeDocument>,
+  listed: readonly string[],
+) {
+  const view = signal<ShellView>({ ...VIEW, documents: listed });
+  const click = signal<ClickMessage | undefined>(undefined);
+  const noteOpened = vi.fn();
+  const shell: Shell = {
+    view,
+    imageState: signal(NO_IMAGE_STATE),
+    shown: signal<ShownFields | undefined>(undefined),
+    click,
+    scrollTo: vi.fn(async () => 'yes' as const),
+    renderFailed: signal<readonly string[]>([]),
+    saveRefused: vi.fn(),
+    saveAccepted: vi.fn(),
+    buildAsked: vi.fn(),
+    documentEdited: vi.fn(),
+    draftDiscarded: vi.fn(),
+    noteOpened,
+    start: () => () => undefined,
+    frameLoaded: vi.fn(),
+    reload: vi.fn(),
+    draftsChanged: vi.fn(),
+    refreshOverlay: vi.fn(async () => undefined),
+    uploadImage: vi.fn(),
+  };
+  const session = createDocumentSession({
+    fetchImpl: serverFetch(documents),
+    store: createDraftStore(),
+    changed: vi.fn(),
+  });
+  const root = document.createElement('div');
+  document.body.append(root);
+  roots.push(root);
+  render(
+    <App
+      shell={shell}
+      session={session}
+      services={SERVICES}
+      strings={en}
+      siteName={signal('Site')}
+    />,
+    root,
+  );
+  return { root, session, click, noteOpened };
+}
+
+async function clickOn(
+  click: ReturnType<typeof signal<ClickMessage | undefined>>,
+  message: ClickMessage,
+) {
+  await act(async () => {
+    click.value = message;
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+describe('App click-to-field', () => {
+  it('opens the document of a mapped click and reveals the field', async () => {
+    const { session, click, noteOpened } = mount(
+      {
+        'pages/one': {
+          format: 'json',
+          value: { title: 'Hello', shared: 'Same' },
+        },
+      },
+      ['pages/one'],
+    );
+    await clickOn(click, {
+      type: 'preview:click',
+      document: 'pages/one',
+      path: ['title'],
+      text: 'Hello',
+      tag: 'H1',
+    });
+    await vi.waitFor(() =>
+      expect(session.current.value?.key).toBe('pages/one'),
+    );
+    expect(noteOpened).toHaveBeenCalledWith('pages/one');
+    expect(document.activeElement?.id).toBe('field-title');
+  });
+
+  it('reveals the Markdown body for a mapped click on the body path', async () => {
+    const { session, click } = mount(
+      {
+        'pages/md': {
+          format: 'md',
+          value: { data: { title: 'Markdown', shared: '' }, body: 'Text' },
+        },
+      },
+      ['pages/md'],
+    );
+    await clickOn(click, {
+      type: 'preview:click',
+      document: 'pages/md',
+      path: ['body'],
+      text: 'Text',
+      tag: 'P',
+    });
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('body-field'),
+    );
+    expect(session.current.value?.key).toBe('pages/md');
+  });
+
+  it('opens a single text match and focuses its field', async () => {
+    const { session, click } = mount(
+      {
+        'pages/one': {
+          format: 'json',
+          value: { title: 'Unique title', shared: 'Same' },
+        },
+      },
+      ['pages/one'],
+    );
+    await clickOn(click, {
+      type: 'preview:click',
+      text: 'Unique title',
+      tag: 'H1',
+    });
+    await vi.waitFor(() =>
+      expect(session.current.value?.key).toBe('pages/one'),
+    );
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('field-title'),
+    );
+  });
+
+  it('lists several text matches and opens the one clicked', async () => {
+    const { root, session, click } = mount(
+      {
+        'pages/one': {
+          format: 'json',
+          value: { title: 'One', shared: 'Repeated' },
+        },
+        'pages/two': {
+          format: 'json',
+          value: { title: 'Two', shared: 'Repeated too' },
+        },
+      },
+      ['pages/one', 'pages/two'],
+    );
+    await clickOn(click, {
+      type: 'preview:click',
+      text: 'Repeated',
+      tag: 'P',
+    });
+    await vi.waitFor(() =>
+      expect(
+        root.querySelectorAll('section.click-matches button'),
+      ).toHaveLength(2),
+    );
+    expect(
+      [...root.querySelectorAll('section.click-matches button')].map(
+        (button) => button.textContent,
+      ),
+    ).toStrictEqual(['pages/one: shared', 'pages/two: shared']);
+    const first = root.querySelector<HTMLButtonElement>(
+      'section.click-matches button',
+    );
+    if (first === null) throw new Error('no match button');
+    await act(async () => {
+      first.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('field-shared'),
+    );
+    expect(session.current.value?.key).toBe('pages/one');
+    expect(root.querySelector('section.click-matches')).toBeNull();
+  });
+
+  it('says so when no field matches the clicked text', async () => {
+    const { root, click } = mount(
+      {
+        'pages/one': {
+          format: 'json',
+          value: { title: 'One', shared: 'Same' },
+        },
+      },
+      ['pages/one'],
+    );
+    await clickOn(click, {
+      type: 'preview:click',
+      text: 'Nothing here',
+      tag: 'P',
+    });
+    await vi.waitFor(() =>
+      expect(root.querySelector('.click-matches')?.textContent).toBe(
+        en.clickNoMatch('Nothing here'),
+      ),
+    );
+  });
+});

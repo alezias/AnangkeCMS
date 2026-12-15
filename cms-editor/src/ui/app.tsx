@@ -2,11 +2,19 @@
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
 import type { ReadonlySignal } from '@preact/signals';
+import type { FieldSegment } from 'cms-contract';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { changeMessage } from '../api/messages.ts';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
+import { fieldCrumbsOf } from '../model/breadcrumbs.ts';
 import type { DocumentSession } from '../model/document-session.ts';
 import type { DraftStore } from '../model/draft-store.ts';
+import { sameFieldPath } from '../model/field-map.ts';
+import {
+  type SearchableDocument,
+  type TextFieldMatch,
+  textMatchesOf,
+} from '../model/field-text-match.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
 import type { SaveWorkflow } from '../model/save-workflow.ts';
@@ -20,6 +28,16 @@ import type { FieldServices } from './fields/field-props.ts';
 import { Frame } from './frame.tsx';
 import { SidePanel } from './side-panel.tsx';
 import { StatusBar } from './status-bar.tsx';
+
+type RevealChoice = 'detect' | 'body' | 'field';
+
+type ClickResult =
+  | { readonly kind: 'none'; readonly text: string }
+  | {
+      readonly kind: 'matches';
+      readonly text: string;
+      readonly matches: readonly TextFieldMatch[];
+    };
 
 export interface AppProps {
   readonly shell: Shell;
@@ -65,6 +83,77 @@ export function App({
     focusInForm.current = false;
   }, [formOpen]);
   const view = shell.view.value;
+  const click = shell.click.value;
+  const [clickResult, setClickResult] = useState<ClickResult | undefined>(
+    undefined,
+  );
+  const clickSeq = useRef(0);
+  const canOpen = (): boolean =>
+    restoration === undefined || restoration.ready.peek();
+  /** Opens a document from a click in the preview and reveals its field; a Markdown body has its own reveal request. */
+  async function openAndReveal(
+    documentKey: string,
+    path: readonly FieldSegment[],
+    reveal: RevealChoice,
+  ): Promise<void> {
+    if (!canOpen()) return;
+    shell.noteOpened(documentKey);
+    await session.open(documentKey);
+    const open = session.current.peek();
+    if (open?.key !== documentKey) return;
+    if (reveal === 'body') {
+      session.expand.revealBody();
+      return;
+    }
+    if (reveal === 'field') {
+      session.expand.reveal([...path]);
+      return;
+    }
+    const body =
+      open.tree.body !== undefined &&
+      sameFieldPath(path, ['body']) &&
+      !open.tree.fields.some((node) => node.key === 'body' && !node.hidden);
+    if (body) session.expand.revealBody();
+    else session.expand.reveal([...path]);
+  }
+  // A click in the preview: a mapped field opens its document and reveals the path; otherwise the clicked text is searched
+  // over the page's documents, and one match opens, several are listed and none says so.
+  useEffect(() => {
+    if (click === undefined) return;
+    const seq = ++clickSeq.current;
+    setClickResult(undefined);
+    if (click.document !== undefined && click.path !== undefined) {
+      void openAndReveal(click.document, click.path, 'detect');
+      return;
+    }
+    const documents = view.documents;
+    void (async () => {
+      if (!canOpen()) return;
+      const read = await Promise.all(
+        documents.map((key) => session.searchable(key)),
+      );
+      if (clickSeq.current !== seq) return;
+      const found = read.filter(
+        (doc): doc is SearchableDocument => doc !== undefined,
+      );
+      const matches = textMatchesOf(found, click.text);
+      const only = matches.length === 1 ? matches[0] : undefined;
+      if (only !== undefined) {
+        await openAndReveal(
+          only.document,
+          only.path,
+          only.body ? 'body' : 'field',
+        );
+        return;
+      }
+      if (clickSeq.current !== seq) return;
+      setClickResult(
+        matches.length === 0
+          ? { kind: 'none', text: click.text }
+          : { kind: 'matches', text: click.text, matches },
+      );
+    })();
+  }, [click]);
   // The collections the page's reads cover whole. An answer for reads that are gone is dropped.
   // The summary is kept with the read set it was computed for: until the lists of a new page's reads have answered, the old
   // page's note is not shown.
@@ -314,6 +403,40 @@ export function App({
           }}
         />
         <Breadcrumbs session={session} page={view.path} strings={strings} />
+        {clickResult?.kind === 'none' && (
+          <p class="click-matches" role="status">
+            {strings.clickNoMatch(clickResult.text)}
+          </p>
+        )}
+        {clickResult?.kind === 'matches' && (
+          <section class="click-matches" aria-label={strings.clickMatchesLabel}>
+            <p>{strings.clickMatches(clickResult.text)}</p>
+            <ul>
+              {clickResult.matches.map((match) => (
+                <li key={`${match.document}:${JSON.stringify(match.path)}`}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClickResult(undefined);
+                      void openAndReveal(
+                        match.document,
+                        match.path,
+                        match.body ? 'body' : 'field',
+                      );
+                    }}
+                  >
+                    {strings.clickMatch(
+                      match.document,
+                      strings.fieldPathLabel(
+                        fieldLabelsOf(match.path, strings),
+                      ),
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <DocumentForm
           session={session}
           onRemove={
@@ -323,6 +446,8 @@ export function App({
           }
           errors={view.draftErrors}
           images={shell.imageState.value}
+          shown={shell.shown.value}
+          onScrollTo={(document, path) => shell.scrollTo(document, path)}
           previewOrigin={originOf(view.frameSrc)}
           services={services}
           strings={strings}
@@ -336,6 +461,17 @@ export function App({
       />
     </main>
   );
+}
+
+/** The breadcrumb labels of a field path, for a match of the text fallback. */
+function fieldLabelsOf(
+  path: readonly FieldSegment[],
+  strings: Strings,
+): readonly string[] {
+  return fieldCrumbsOf(path, {
+    item: strings.breadcrumbItem,
+    emptyName: strings.breadcrumbEmptyName,
+  }).map((crumb) => crumb.label);
 }
 
 /** The origin of the frame's URL, which is the preview's. Undefined before the URL is known, or when it is not a URL. */

@@ -74,6 +74,16 @@ describe('en', () => {
     expect(en.bodyPreviewAfterSave).toBe('The body is previewed after a save.');
     expect(en.addBodyText).toBe('Add body text');
     expect(en.bodyNotShown).toBe('This page does not show this text');
+    expect(en.showInPreview).toBe('Show in preview');
+    expect(en.notShownOnPage).toBe('Not shown on this page');
+    expect(en.usedInMetadata).toBe('used in page metadata');
+    expect(en.hiddenOnPage).toBe('hidden on this page');
+    expect(en.notFoundOnPage).toBe('not found on this page');
+    expect(en.clickNoMatch('Hello')).toBe('No field matches "Hello".');
+    expect(en.clickMatches('Hello')).toBe('Several fields match "Hello":');
+    expect(en.clickMatchesLabel).toBe('Matching fields');
+    expect(en.clickMatch('blog/a', 'title')).toBe('blog/a: title');
+    expect(en.fieldPathLabel(['a', 'Item 1'])).toBe('a › Item 1');
     expect(en.valueMismatch).toBe(
       'This value does not fit the field its schema describes, so it is edited as JSON.',
     );
