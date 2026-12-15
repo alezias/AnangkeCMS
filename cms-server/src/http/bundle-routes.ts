@@ -28,7 +28,7 @@ import { GitError } from '../git/exec.ts';
 import type { StatusSource } from '../preview/status.ts';
 import { errorJson } from './errors.ts';
 
-/** Registers the bundle routes on `app`. All of them read the bundle through one store; the documents are read from `workingCopy`, the site folder of the working copy. `repo`, when given, lets `GET /api/documents?key=` find a document that a save created. `status`, when given, adds the preview status to GET /api/status. */
+/** Registers the bundle routes on `app`. All of them read the bundle through one store; the documents are read from `workingCopy`, the site folder of the working copy. `repo`, when given, lets `GET /api/documents` find the documents that a save created, and leaves out the ones a save deleted. `status`, when given, adds the preview status to GET /api/status. */
 export function registerBundleRoutes(
   app: Hono,
   source: BundleSource,
@@ -143,7 +143,18 @@ async function documentsAnswer(
   }
   // One memo for the request: a file shared by several entries is read once.
   const reads: FileReads = new Map();
-  const matching = [...bundle.documents.values()].filter(
+  let listed: DocumentEntry[];
+  try {
+    listed = await listedDocumentsOf(bundle, workingCopy, repo);
+  } catch (error: unknown) {
+    // The changes could not be read, so the list cannot tell which documents the saves created or deleted.
+    if (!(error instanceof GitError)) throw error;
+    return errorJson(
+      c,
+      apiError('changes-unavailable', { message: error.message }),
+    );
+  }
+  const matching = listed.filter(
     (doc) => collectionOfDocument(doc.key) === collection,
   );
   // A `data:` collection is not in schema.json, so it exists only through its documents.
@@ -159,6 +170,44 @@ async function documentsAnswer(
     matching.map((doc) => listItem(workingCopy, doc, reads)),
   );
   return c.json({ documents } satisfies { documents: DocumentListItem[] });
+}
+
+/**
+ * The documents a collection list is read from: the bundle's, less the ones the changeset deletes, then the ones the saves
+ * created (the changeset's createdRecords, one per key). Without a repo there is no changeset, so the bundle's documents
+ * alone.
+ */
+async function listedDocumentsOf(
+  bundle: Bundle,
+  workingCopy: string,
+  repo: ChangesetRepo | undefined,
+): Promise<DocumentEntry[]> {
+  if (repo === undefined) return [...bundle.documents.values()];
+  const { documents, createdRecords } = await changesetOf({
+    bundle,
+    repo,
+    siteFolder: workingCopy,
+  });
+  const deleted = new Set(
+    documents
+      .filter((document) => document.status === 'deleted')
+      .map((document) => document.key),
+  );
+  return [...bundle.documents.values(), ...firstPerKey(createdRecords)].filter(
+    (doc) => !deleted.has(doc.key),
+  );
+}
+
+/**
+ * The first record of each key, in the order the changed files come. Two changed files can name one key (the same
+ * frontmatter slug), and the key route answers with the first record, so the list shows that one record too.
+ */
+function firstPerKey(records: readonly DocumentEntry[]): DocumentEntry[] {
+  const first = new Map<string, DocumentEntry>();
+  for (const record of records) {
+    if (!first.has(record.key)) first.set(record.key, record);
+  }
+  return [...first.values()];
 }
 
 /** The collection a document is listed under: its schema collection, or the folder of a `data:` document. */
