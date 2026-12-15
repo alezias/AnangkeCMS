@@ -198,6 +198,51 @@ describe('click-to-field', () => {
     }
   });
 
+  it('leaves an empty string field unmarked and keeps the probe element tree', async () => {
+    const path = '/fixtures/empty-string';
+    preview = await openPreview(path);
+    preview.post({});
+    const shown = await firstShown(preview);
+    expect(shown.complete).toBe(true);
+    const paths = shown.documents['fixtures/define-vars']?.body ?? [];
+    expect(paths.some((fieldPath) => fieldPath.join('.') === 'empty')).toBe(
+      false,
+    );
+    const analysis = JSON.parse(
+      await preview.eval<string>(`(async () => {
+        const path = ${JSON.stringify(path)};
+        const frame = window.name.replace(/^avc-frame:/, '');
+        const response = await fetch('/__preview/render?path=' + encodeURIComponent(path), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Preview-Frame': frame,
+          },
+          body: JSON.stringify({ documents: {}, media: {}, probe: true }),
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+        const probe = await response.json();
+        const probeDoc = new DOMParser().parseFromString(probe.html, 'text/html');
+        const tags = (root) => [...root.querySelectorAll('*')].map((element) => element.tagName);
+        return JSON.stringify({
+          probeTags: tags(probeDoc.body),
+          liveTags: tags(document.body),
+          hiddenBranch: document.getElementById('empty-text') === null,
+          probeHasToken: probe.html.includes('xcms'),
+        });
+      })()`),
+    ) as {
+      probeTags: string[];
+      liveTags: string[];
+      hiddenBranch: boolean;
+      probeHasToken: boolean;
+    };
+    expect(analysis.hiddenBranch).toBe(true);
+    expect(analysis.probeHasToken).toBe(false);
+    expect(analysis.probeTags).toEqual(analysis.liveTags);
+  });
+
   const PATH = '/fixtures/cross-doc';
   const TOGGLE = {
     'blog/blog-1': {

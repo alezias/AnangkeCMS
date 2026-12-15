@@ -191,6 +191,29 @@ describe('replaceEntry by kind', () => {
     expect((cover as { src: string }).src).toBe('/_image/cover.png#xcms1x');
   });
 
+  it('leaves an empty string field unmapped', () => {
+    const probe = createProbe();
+    const result = replaceEntry(probe, {
+      data: { title: '', note: 'Kept' },
+      body: undefined,
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            note: { type: 'string' },
+          },
+        },
+      },
+      format: 'json',
+      document: 'a/b',
+    });
+    expect(result.data).toEqual({ title: '', note: 'Kept xcms1x' });
+    expect(probeResult(probe).tokens).toEqual({
+      xcms1x: { document: 'a/b', path: ['note'], kind: 'string' },
+    });
+  });
+
   it('leaves integer and fractional numbers unmapped', () => {
     const probe = createProbe();
     const result = replaceEntry(probe, {

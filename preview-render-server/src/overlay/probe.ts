@@ -271,7 +271,7 @@ function walk(
   switch (node.kind) {
     case 'string':
     case 'text': {
-      if (typeof value !== 'string') return value;
+      if (typeof value !== 'string' || value === '') return value;
       const kind: ProbeKind =
         node.kind === 'string' && node.publicImage === true
           ? 'image'
