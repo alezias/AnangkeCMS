@@ -252,7 +252,15 @@ export const overlayAnswerSchema = z.object({
   media: z.record(z.string(), mediaInfoSchema),
 });
 
-export type OverlayBody = z.infer<typeof overlayAnswerSchema>;
+// The overlay answer mirrors preview-contract's RenderRequest, so it carries the request's additive flags. `probe` and
+// `base` are named explicitly (not inferred from the schema): the overlay never sends them, and zod's `.optional()`
+// infers `?: T | undefined`, which exactOptionalPropertyTypes reads as wider than the request's `?: T`.
+export type OverlayBody = {
+  documents: Record<string, unknown>;
+  media: Record<string, z.infer<typeof mediaInfoSchema>>;
+  probe?: true;
+  base?: string;
+};
 
 // GET /api/preview-url: the iframe URL with a fresh token, and the preview origin.
 export const previewUrlAnswerSchema = z.object({
