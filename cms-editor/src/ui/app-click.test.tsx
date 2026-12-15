@@ -102,6 +102,8 @@ function mount(
     imageState: signal(NO_IMAGE_STATE),
     shown: signal<ShownFields | undefined>(undefined),
     click,
+    clickToField: signal(false),
+    setClickToField: vi.fn(),
     scrollTo: vi.fn(async () => 'yes' as const),
     renderFailed: signal<readonly string[]>([]),
     saveRefused: vi.fn(),

@@ -83,6 +83,8 @@ export interface Strings {
   /** The message: the frame loaded and the node is ready, but no `preview:ready` came. */
   readonly previewUnanswered: string;
   readonly reloadPreview: string;
+  /** The preview tool toggle that turns click-to-field on and off. */
+  readonly clickToField: string;
   /** Shown alone on any origin but origins.cms (the note). */
   readonly notCmsOrigin: string;
   readonly previewMismatch: string;

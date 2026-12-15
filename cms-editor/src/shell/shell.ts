@@ -110,7 +110,8 @@ export interface ShellDeps {
     documents: readonly string[],
     changed: boolean,
   ) => void;
-  /** Whether click-to-field is on: after each ready the page gets `preview:edit-clicks { on: true }`. Defaults to true. */
+  /** Whether click-to-field is on: after each ready the page gets `preview:edit-clicks { on: true }`. Defaults to false,
+   *  so links in the preview navigate until the user turns edit clicks on. */
   readonly clickToField?: boolean;
 }
 
@@ -127,6 +128,10 @@ export interface Shell {
   readonly shown: ReadonlySignal<ShownFields | undefined>;
   /** The last click in the preview, for click-to-field. Each click is a new object. */
   readonly click: ReadonlySignal<ClickMessage | undefined>;
+  /** Whether click-to-field is on: the preview's clicks report fields instead of navigating. */
+  readonly clickToField: ReadonlySignal<boolean>;
+  /** Turns click-to-field on or off and tells the preview. */
+  setClickToField(on: boolean): void;
   /** The documents Save refuses while the page's newest answer is a render failure. */
   readonly renderFailed: ReadonlySignal<readonly string[]>;
   /** Asks the page to scroll to a field. Resolves with the page's answer, or `'no'` when the request cannot be sent. */
@@ -195,6 +200,8 @@ export function createShell(deps: ShellDeps): Shell {
   const shown = signal<ShownFields | undefined>(undefined);
   /** The last click in the preview. */
   const click = signal<ClickMessage | undefined>(undefined);
+  /** Whether click-to-field is on. */
+  const clickToField = signal(deps.clickToField ?? false);
   /** The answers each sent scroll request waits for. */
   const pendingScrolls = new Map<number, (found: ScrollOutcome) => void>();
   /** Resolves every pending scroll request, for a page that moved on without answering. */
@@ -259,7 +266,7 @@ export function createShell(deps: ShellDeps): Shell {
     // A page marked to reload gets a longer pause before the draft is sent, so typing ends in one reload.
     pauseMs: (path) =>
       isMarkedPage(path, reloadPaths) ? RELOAD_PAUSE_MS : DRAFT_PAUSE_MS,
-    editClicks: deps.clickToField ?? true,
+    editClicks: deps.clickToField ?? false,
   });
 
   /** Puts a bridge event on the view. A `superseded` render (409) is not shown: a newer render took its place. */
@@ -492,7 +499,12 @@ export function createShell(deps: ShellDeps): Shell {
     imageState,
     shown,
     click,
+    clickToField,
     renderFailed,
+    setClickToField(on) {
+      clickToField.value = on;
+      controller.setEditClicks(on);
+    },
     scrollTo(document, path) {
       if (frameWindow() === undefined || previewOrigin === undefined)
         return Promise.resolve('no');

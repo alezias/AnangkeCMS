@@ -382,6 +382,34 @@ describe('createPreviewController', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it('turns edit-clicks on and off at once only after a matching ready', () => {
+    const timer = fakeTimer();
+    const post = vi.fn<(message: EditorMessage) => void>();
+    const controller = createPreviewController({
+      post,
+      schedule: timer.schedule,
+    });
+    controller.setEditClicks(true);
+    expect(post).not.toHaveBeenCalled();
+    controller.handle({
+      type: 'preview:ready',
+      path: '/blog',
+      protocol: PROTOCOL_VERSION,
+    });
+    expect(post).toHaveBeenCalledExactlyOnceWith({
+      type: 'preview:edit-clicks',
+      on: true,
+    });
+    controller.setEditClicks(false);
+    expect(post).toHaveBeenLastCalledWith({
+      type: 'preview:edit-clicks',
+      on: false,
+    });
+    controller.handle({ type: 'preview:ready', path: '/blog', protocol: 1 });
+    controller.setEditClicks(true);
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
   it('turns a click, a scroll answer and a shown answer into events', () => {
     const { controller } = setup();
     expect(

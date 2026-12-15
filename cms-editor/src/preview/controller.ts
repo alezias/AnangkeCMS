@@ -91,6 +91,8 @@ export interface PreviewControllerOptions {
 export interface PreviewController {
   /** Sets the envelope to send. The send waits for the pause; a newer envelope replaces this one. */
   setEnvelope(envelope: Envelope): void;
+  /** Turns edit clicks on or off and tells the ready page now. */
+  setEditClicks(on: boolean): void;
   /** Asks the page to scroll to a field and returns the request id, or undefined when the page cannot be sent to. */
   scrollTo(
     document: string,
@@ -103,16 +105,14 @@ export interface PreviewController {
 export function createPreviewController(
   options: PreviewControllerOptions,
 ): PreviewController {
-  const {
-    post,
-    schedule,
-    pauseMs = DRAFT_PAUSE_MS,
-    editClicks = false,
-  } = options;
+  const { post, schedule, pauseMs = DRAFT_PAUSE_MS } = options;
+  let editClicks = options.editClicks ?? false;
   let envelope: Envelope = { documents: {}, media: {} };
   let cancelSend: (() => void) | undefined;
   /** Set by a page whose protocol does not match: nothing is sent to it. */
   let mismatched = false;
+  /** Set once a ready matched the protocol: edit-clicks can be sent to the page now. */
+  let announced = false;
   /** The id of the newest draft sent: a counter for this editor session. Undefined after a ready, until the next send. */
   let draftCounter = 0;
   let latest: number | undefined;
@@ -166,6 +166,10 @@ export function createPreviewController(
       envelope = { documents: { ...next.documents }, media: { ...next.media } };
       sendLater();
     },
+    setEditClicks(on) {
+      editClicks = on;
+      if (announced && !mismatched) post({ type: 'preview:edit-clicks', on });
+    },
     scrollTo(document, path) {
       if (mismatched) return undefined;
       const requestId = ++scrollCounter;
@@ -181,7 +185,11 @@ export function createPreviewController(
         // The page (re)loaded: its answers to the old drafts are not current, and it gets the overlay again, so its
         // first render learns its documents.
         latest = undefined;
-        if (mismatch !== null) return { kind: 'mismatch', path: data.path };
+        if (mismatch !== null) {
+          announced = false;
+          return { kind: 'mismatch', path: data.path };
+        }
+        announced = true;
         // The bridge starts with edit clicks off at each page load: send the state again after every ready.
         if (editClicks) post({ type: 'preview:edit-clicks', on: true });
         sendLater();

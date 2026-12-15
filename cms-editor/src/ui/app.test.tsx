@@ -60,6 +60,8 @@ function shellWith(view: ShellView) {
     imageState: signal(NO_IMAGE_STATE),
     shown: shownState,
     click: clickState,
+    clickToField: signal(false),
+    setClickToField: vi.fn(),
     scrollTo: vi.fn(async () => 'yes' as const),
     renderFailed: signal<readonly string[]>([]),
     saveRefused: vi.fn(),
@@ -895,7 +897,12 @@ describe('App', () => {
     );
     expect(
       [...root.querySelectorAll('button')].map((button) => button.textContent),
-    ).toEqual([en.copyDraft, en.discardDraft, en.reloadPreview]);
+    ).toEqual([
+      en.copyDraft,
+      en.discardDraft,
+      en.reloadPreview,
+      en.clickToField,
+    ]);
     const button = [...root.querySelectorAll('button')].find(
       (item) => item.textContent === en.discardDraft,
     );

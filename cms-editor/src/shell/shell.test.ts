@@ -449,19 +449,16 @@ describe('the shell and the node', () => {
       data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
     h.fireTimers();
-    expect(h.frame.postMessage.mock.calls).toStrictEqual([
-      [{ type: 'preview:edit-clicks', on: true }, ORIGIN],
-      [
-        {
-          type: 'preview:draft',
-          protocol: PROTOCOL_VERSION,
-          documents: { 'blog/a': { title: 'Saved' } },
-          media: {},
-          draftId: 1,
-        },
-        ORIGIN,
-      ],
-    ]);
+    expect(h.frame.postMessage).toHaveBeenCalledExactlyOnceWith(
+      {
+        type: 'preview:draft',
+        protocol: PROTOCOL_VERSION,
+        documents: { 'blog/a': { title: 'Saved' } },
+        media: {},
+        draftId: 1,
+      },
+      ORIGIN,
+    );
   });
 
   it('posts nothing before the URL names an origin', async () => {
@@ -493,21 +490,25 @@ describe('the shell and the node', () => {
     expect(h.frame.postMessage).not.toHaveBeenCalled();
   });
 
-  it('sends edit-clicks after each ready, unless click-to-field is off', async () => {
-    const on = harness({ status: statusBody('ready') });
-    on.shell.start();
-    await vi.waitFor(() => expect(on.shell.view.value.frameSrc).toBeDefined());
-    on.deliver({
-      source: on.frame,
+  it('sends edit-clicks after each ready while click-to-field is on, and turns it on and off at once', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    expect(h.shell.clickToField.value).toBe(false);
+    h.deliver({
+      source: h.frame,
       origin: ORIGIN,
       data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
-    expect(on.frame.postMessage).toHaveBeenCalledExactlyOnceWith(
+    expect(h.frame.postMessage).not.toHaveBeenCalled();
+    h.shell.setClickToField(true);
+    expect(h.shell.clickToField.value).toBe(true);
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
       { type: 'preview:edit-clicks', on: true },
       ORIGIN,
     );
-    on.deliver({
-      source: on.frame,
+    h.deliver({
+      source: h.frame,
       origin: ORIGIN,
       data: {
         type: 'preview:ready',
@@ -515,17 +516,44 @@ describe('the shell and the node', () => {
         protocol: PROTOCOL_VERSION,
       },
     });
-    expect(on.frame.postMessage).toHaveBeenCalledTimes(2);
+    expect(h.frame.postMessage).toHaveBeenCalledTimes(2);
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      { type: 'preview:edit-clicks', on: true },
+      ORIGIN,
+    );
+    h.shell.setClickToField(false);
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      { type: 'preview:edit-clicks', on: false },
+      ORIGIN,
+    );
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:ready',
+        path: '/faq',
+        protocol: PROTOCOL_VERSION,
+      },
+    });
+    expect(h.frame.postMessage).toHaveBeenCalledTimes(3);
 
-    const off = harness({ status: statusBody('ready'), clickToField: false });
-    off.shell.start();
-    await vi.waitFor(() => expect(off.shell.view.value.frameSrc).toBeDefined());
-    off.deliver({
-      source: off.frame,
+    const startedOn = harness({
+      status: statusBody('ready'),
+      clickToField: true,
+    });
+    startedOn.shell.start();
+    await vi.waitFor(() =>
+      expect(startedOn.shell.view.value.frameSrc).toBeDefined(),
+    );
+    startedOn.deliver({
+      source: startedOn.frame,
       origin: ORIGIN,
       data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
-    expect(off.frame.postMessage).not.toHaveBeenCalled();
+    expect(startedOn.frame.postMessage).toHaveBeenCalledExactlyOnceWith(
+      { type: 'preview:edit-clicks', on: true },
+      ORIGIN,
+    );
   });
 
   it('keeps the shown field map of the current page, and clears it on a ready or a mismatch', async () => {
