@@ -1,5 +1,7 @@
-// Browser. After edits to a page with Swiper carousels, each carousel is initialised again: the landing page reloads
-// after an edit (reload mode), and its scripts build the carousels on every load.
+// Browser. Patch mode, on an unmarked page with Swiper carousels (the homepage). After edits to its banner title, each
+// carousel stays initialised and as it was, and the wrappers keep the nodes the first patch built: a morph must not leave a
+// carousel as the server rendered it, without its script's wrappers. The landing page is marked to reload, so its
+// carousels are checked after reloads in reload-mode.browser.test.ts instead.
 import { chromium } from 'playwright';
 import { expect, inject, it } from 'vitest';
 import { withRig } from './rig.ts';
@@ -10,7 +12,7 @@ interface CarouselState {
   readonly bullets: number;
 }
 
-it('carousels stay initialised after edits', async () => {
+it('the carousels of an unmarked page stay initialised after edits, and keep their nodes', async () => {
   await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
     const browser = await chromium.launch({
       headless: true,
@@ -29,18 +31,12 @@ it('carousels stay initialised after edits', async () => {
         .frames()
         .find((item) => item.url().startsWith(previewOrigin));
       if (frame === undefined) throw new Error('no preview frame');
-      await frame.evaluate(() => location.assign('/landing/home-v2'));
-      await frame.waitForURL('**/landing/home-v2');
       await page
-        .locator('footer p[data-level="ok"]')
-        .filter({ hasText: /^Rendered \/landing\/home-v2 in / })
-        .waitFor();
-      await page
-        .locator('aside li', { hasText: 'landing/home-v2' })
+        .locator('aside li', { hasText: 'homepage/-index' })
         .getByRole('button')
         .click();
       await page
-        .getByRole('heading', { name: 'Editing landing/home-v2' })
+        .getByRole('heading', { name: 'Editing homepage/-index' })
         .waitFor();
       const carousels = (): Promise<CarouselState[]> =>
         frame.evaluate(() =>
@@ -60,7 +56,7 @@ it('carousels stay initialised after edits', async () => {
         { timeout: 30_000 },
       );
       const before = await carousels();
-      expect(before.length).toBeGreaterThanOrEqual(3);
+      expect(before.length).toBeGreaterThanOrEqual(1);
       const input = page
         .locator('section.form .field')
         .filter({ has: page.locator('.label', { hasText: /^Title/ }) })
@@ -69,24 +65,35 @@ it('carousels stay initialised after edits', async () => {
       await input.focus();
       await input.press('End');
       let expected = await input.inputValue();
+      // The first patch of a load builds each carousel again; the later ones must keep the elements it built.
+      const kept = async (): Promise<boolean[]> =>
+        frame.evaluate(() =>
+          Array.from(document.querySelectorAll('astro-swiper'), (swiper) =>
+            swiper.hasAttribute('data-kept'),
+          ),
+        );
       for (const character of 'abc') {
         expected += character;
         await input.press(character);
         await frame.waitForFunction(
-          (value) => document.title.trim() === value,
+          (value) =>
+            document.querySelector('h1')?.textContent?.trim() === value,
           expected,
           { timeout: 30_000 },
         );
-        // The page reloads after an edit: wait until its carousels are built again.
-        await frame.waitForFunction(
-          () =>
-            document.querySelectorAll('.swiper').length > 0 &&
-            document.querySelectorAll('.swiper:not(.swiper-initialized)')
-              .length === 0,
-          undefined,
-          { timeout: 30_000 },
-        );
+        // Let a following body morph and the carousel scripts settle.
+        await frame.waitForTimeout(500);
         expect(await carousels()).toEqual(before);
+        if (character === 'a') {
+          await frame.evaluate(() => {
+            for (const swiper of document.querySelectorAll('astro-swiper'))
+              swiper.setAttribute('data-kept', '1');
+          });
+        } else {
+          const nodes = await kept();
+          expect(nodes.length).toBeGreaterThanOrEqual(1);
+          expect(nodes).not.toContain(false);
+        }
       }
     } finally {
       await browser.close();

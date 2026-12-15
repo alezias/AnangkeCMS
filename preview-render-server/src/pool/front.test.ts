@@ -537,3 +537,77 @@ describe('handlePoolRoute: what it leaves to the adapter', () => {
     expect(pool.jobs).toEqual([]);
   });
 });
+
+describe('POST /__preview/render: the newest accepted request wins', () => {
+  it('lets no completion of an older request replace the kept render, even when it finishes last', async () => {
+    let finishA!: (answer: RenderAnswer) => void;
+    const heldA = new Promise<RenderAnswer>((resolve) => {
+      finishA = resolve;
+    });
+    const answerOf = (html: string): RenderAnswer => ({
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+      body: new TextEncoder().encode(
+        JSON.stringify({
+          html,
+          head: { meta: [] },
+          documents: [],
+          limits: [],
+          placeholders: [],
+          renderMs: 1,
+        }),
+      ),
+      mode: 'fresh',
+    });
+    const pool = fakePool({
+      render: (job) =>
+        job.body.includes('draft-a')
+          ? heldA
+          : Promise.resolve(answerOf('<body><h1>B</h1></body>')),
+    });
+    const reload = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => '<html><head></head><body></body></html>',
+    });
+    const base = await start(pool, undefined, reload);
+    const post = (draft: string) =>
+      fetch(`${base}/__preview/render?path=%2Flanding%2Fhome-v2`, {
+        method: 'POST',
+        headers: {
+          ...JSON_HEADERS,
+          cookie: '__Host-preview=token',
+          'x-preview-frame': 'frame-1',
+        },
+        body: `{"documents":{"landing/home-v2":{"title":"${draft}"}},"media":{}}`,
+      });
+    // A is accepted and held; B is accepted, and finishes first.
+    const pendingA = post('draft-a');
+    while (pool.jobs.length < 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    const answerB = await (await post('draft-b')).json();
+    expect(answerB.mode).toBe('reload');
+    finishA(answerOf('<body><h1>A</h1></body>'));
+    const answerA = await (await pendingA).json();
+    expect(answerA.mode).toBe('same');
+    const captured: string[] = [];
+    const res = {
+      writeHead: () => res,
+      end: (text: string) => {
+        captured.push(text);
+      },
+    } as unknown as ServerResponse;
+    expect(
+      reload.serve(
+        {
+          method: 'GET',
+          url: '/landing/home-v2?__frame=frame-1',
+          headers: { cookie: '__Host-preview=token' },
+        },
+        res,
+      ),
+    ).toBe(true);
+    expect(captured.join('')).toContain('<h1>B</h1>');
+    expect(captured.join('')).not.toContain('<h1>A</h1>');
+  });
+});

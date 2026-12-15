@@ -5,9 +5,10 @@
 const BODY_OPEN = /<body\b[^>]*>/i;
 const BODY = /<body\b[^>]*>([\s\S]*)<\/body>/i;
 const TITLE = /<title\b[^>]*>[\s\S]*?<\/title>/i;
-const SCRIPT_WITH_SOURCE = /<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>/gi;
+const SCRIPT_WITH_SOURCE = /<script\b[^>]*\bsrc="([^"]*)"[^>]*><\/script>/gi;
 
-/** The document a reload serves, or undefined when either document has no body (so there is nothing to compose). */
+/** The document a reload serves, or undefined when either document has no body (so there is nothing to compose). A built
+ *  script with a source the render already has is left out: the render's copy runs, once. */
 export function composeReloadPage(
   built: string,
   rendered: string,
@@ -20,7 +21,13 @@ export function composeReloadPage(
   }
   const title = TITLE.exec(rendered)?.[0];
   const head = built.slice(0, open.index);
+  const renderedSources = new Set(
+    [...(renderedBody[1] ?? '').matchAll(SCRIPT_WITH_SOURCE)].map(
+      ([, src]) => src,
+    ),
+  );
   const scripts = [...(builtBody[1] ?? '').matchAll(SCRIPT_WITH_SOURCE)]
+    .filter(([, src]) => !renderedSources.has(src))
     .map(([script]) => script)
     .join('');
   // A replacer function, so a `$` in the title is text and not a pattern.

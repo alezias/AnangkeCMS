@@ -42,7 +42,7 @@ export default {
 
   // Pages whose scripts build their DOM (the carousels of the landing page). The preview reloads them after an edit
   // instead of patching the page, so every script runs as on a normal load.
-  reload: ['/', '/landing/home-v2'],
+  reload: ['/landing/home-v2'],
 
   port: 4401,
 } satisfies SiteConfig;

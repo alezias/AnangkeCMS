@@ -25,8 +25,12 @@ interface ReloadMarksOptions {
 }
 
 interface RenderMarkInput {
+  /** What `begin` returned for this request: undefined when the page is not marked. */
+  readonly ticket: number | undefined;
   /** The request's Cookie header, if any. */
   readonly cookie: string | undefined;
+  /** The frame that asked (its X-Preview-Frame header), or '' when it sent none. */
+  readonly frame: string;
   /** The `path` query of the render request. */
   readonly path: string;
   /** The render request's JSON body: the overlay's `{ documents, media }`. */
@@ -36,8 +40,18 @@ interface RenderMarkInput {
   readonly body: Uint8Array;
 }
 
+interface BeginInput {
+  readonly cookie: string | undefined;
+  readonly frame: string;
+  readonly path: string;
+}
+
 export interface ReloadMarks {
-  /** The render answer with its `mode` when the page is marked; any other answer as it is. */
+  /** Takes a ticket for a render request as it is accepted, so that a later completion can tell whether it is the newest of
+   *  its frame and page. Undefined for a page that is not marked. */
+  begin(input: BeginInput): number | undefined;
+  /** The render answer with its `mode` when the page is marked; any other answer as it is. A completion that is not the
+   *  newest accepted request of its frame and page is answered `same` and keeps nothing. */
   mark(input: RenderMarkInput): Uint8Array;
   /** Answers a GET of a marked page that has a kept render, and returns true. Otherwise writes nothing and returns false. */
   serve(
@@ -47,7 +61,7 @@ export interface ReloadMarks {
 }
 
 interface Entry {
-  /** The newest render of the page for this session: its HTML, its overlay (as overlayOf keys it) and when it was kept. */
+  /** The newest render of the page for this session and frame: its HTML, its overlay (as overlayOf keys it) and when it was kept. */
   kept?: {
     readonly html: string;
     readonly overlay: string;
@@ -55,6 +69,8 @@ interface Entry {
   };
   /** The overlay of the render the frame loaded last, or undefined while the frame shows the built page. */
   served?: string | undefined;
+  /** The ticket of the newest accepted render request for this session, frame and page. */
+  latest?: number;
 }
 
 export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
@@ -62,6 +78,7 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
   const now = options.now ?? Date.now;
   const keptMs = options.keptMs ?? KEPT_MS;
   const entries = new Map<string, Entry>();
+  let sequence = 0;
 
   const remember = (key: string, entry: Entry): void => {
     entries.delete(key);
@@ -74,14 +91,31 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
   };
 
   return {
-    mark({ cookie, path, request, status, body }) {
+    begin({ cookie, frame, path }) {
       const target = locate(path);
-      if (status !== 200 || target === undefined) return body;
-      if (!marked.has(target.pathname)) return body;
+      if (target === undefined || !marked.has(target.pathname))
+        return undefined;
+      const key = keyOf(cookie, frameOf(frame), target.location);
+      const entry = entries.get(key) ?? {};
+      sequence += 1;
+      entry.latest = sequence;
+      remember(key, entry);
+      return sequence;
+    },
+
+    mark({ ticket, cookie, frame, path, request, status, body }) {
+      const target = locate(path);
+      if (ticket === undefined || status !== 200 || target === undefined) {
+        return body;
+      }
       const rendered = parseRender(body);
       if (rendered === undefined) return body;
-      const key = keyOf(cookie, target.location);
-      const entry = entries.get(key) ?? {};
+      const key = keyOf(cookie, frameOf(frame), target.location);
+      const entry = entries.get(key);
+      // A render that is not the newest accepted request of its frame and page keeps nothing: the frame shows what it has.
+      if (entry === undefined || entry.latest !== ticket) {
+        return answerOf(rendered, 'same');
+      }
       const overlay = overlayOf(request);
       // The overlay decides, not the HTML: a render is not the same text twice (a carousel names itself with a random
       // class). Before any reload, an empty overlay means the built page, which is the saved content.
@@ -91,18 +125,14 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
           : overlay.key === entry.served;
       entry.kept = { html: rendered.html, overlay: overlay.key, at: now() };
       remember(key, entry);
-      const answer: RenderResponse = {
-        ...rendered,
-        mode: same ? 'same' : 'reload',
-      };
-      return new TextEncoder().encode(JSON.stringify(answer));
+      return answerOf(rendered, same ? 'same' : 'reload');
     },
 
     serve(req, res) {
       if (req.method !== 'GET') return false;
       const target = locate(req.url ?? '/');
       if (target === undefined || !marked.has(target.pathname)) return false;
-      const key = keyOf(req.headers.cookie, target.location);
+      const key = keyOf(req.headers.cookie, target.frame, target.location);
       const entry = entries.get(key);
       if (entry?.kept !== undefined && now() - entry.kept.at < keptMs) {
         const built = options.builtPage(target.pathname);
@@ -128,24 +158,55 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
   };
 }
 
-/** The path and the query of a request target, as the key of a page; undefined for a target URL cannot parse. */
+/** The query parameter a reloading frame carries on its page's URL: its own id (see client/bridge.ts). */
+const FRAME_PARAM = '__frame';
+
+/** The path and the query of a request target, without the frame parameter, and the frame it names (validated); undefined
+ *  for a target URL cannot parse. */
 function locate(
   target: string,
-): { pathname: string; location: string } | undefined {
+): { pathname: string; location: string; frame: string } | undefined {
   try {
     const url = new URL(target, 'http://localhost');
-    return { pathname: url.pathname, location: url.pathname + url.search };
+    const frame = frameOf(url.searchParams.get(FRAME_PARAM));
+    url.searchParams.delete(FRAME_PARAM);
+    return {
+      pathname: url.pathname,
+      location: url.pathname + url.search,
+      frame,
+    };
   } catch {
     return undefined;
   }
 }
 
-/** The key of a page for one preview session: the hash of the preview cookie (of nothing, when there is none). */
-function keyOf(cookie: string | undefined, location: string): string {
+/** A frame id as the bridge makes it: a short run of letters, digits, `-` and `_`. Anything else is no id: ''. */
+function frameOf(value: string | null | undefined): string {
+  return value !== null && value !== undefined && /^[\w-]{1,64}$/.test(value)
+    ? value
+    : '';
+}
+
+/** The key of a page for one preview session and one frame: the hash of the preview cookie (of nothing, when there is
+ *  none), the frame id ('' for none), and the path with its query. */
+function keyOf(
+  cookie: string | undefined,
+  frame: string,
+  location: string,
+): string {
   const session = createHash('sha256')
     .update(previewCookie(cookie) ?? '')
     .digest('hex');
-  return `${session} ${location}`;
+  return `${session} ${frame} ${location}`;
+}
+
+/** The render answer with its mode. */
+function answerOf(
+  rendered: RenderResponse,
+  mode: 'reload' | 'same',
+): Uint8Array {
+  const answer: RenderResponse = { ...rendered, mode };
+  return new TextEncoder().encode(JSON.stringify(answer));
 }
 
 function previewCookie(header: string | undefined): string | undefined {

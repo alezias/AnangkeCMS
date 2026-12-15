@@ -80,8 +80,15 @@ describe('createFrontServer with reload pages', () => {
       builtPage: (pathname) =>
         pathname === '/landing/home-v2' ? BUILT : undefined,
     });
-    reload.mark({
+    const ticket = reload.begin({
       cookie: TOKEN,
+      frame: '',
+      path: '/landing/home-v2',
+    });
+    reload.mark({
+      ticket,
+      cookie: TOKEN,
+      frame: '',
       path: '/landing/home-v2',
       request: '{"documents":{"landing/home-v2":{}},"media":{}}',
       status: 200,

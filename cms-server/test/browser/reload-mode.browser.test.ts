@@ -164,37 +164,62 @@ it('a page that is not marked is patched in place, and is not loaded again', asy
   });
 }, 120_000);
 
-it('the page at / is loaded again from the render, so a click on its links still swaps the page after the reload', async () => {
+it('after a reload, a link on the landing page that goes to / swaps the page: the client router still works', async () => {
   await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
     const browser = await launch();
     try {
-      const { frame } = await open(browser, cmsOrigin, previewOrigin, '/');
-      await frame.evaluate(() => location.reload());
-      await frame.waitForFunction(
-        () => document.readyState === 'complete',
-        undefined,
-        {
-          timeout: 30_000,
-        },
+      const { page, frame } = await open(
+        browser,
+        cmsOrigin,
+        previewOrigin,
+        LANDING,
+        CAROUSEL_LABEL,
       );
-      await frame.waitForFunction(
-        () => document.querySelector('a[href="/contact"]') !== null,
-        undefined,
-        { timeout: 30_000 },
-      );
+      await carouselsBuilt(frame);
       await frame.evaluate(() => {
-        (window as unknown as { swapped: boolean }).swapped = false;
-        document.addEventListener('astro:before-swap', () => {
-          (window as unknown as { swapped: boolean }).swapped = true;
-        });
+        (window as unknown as { marker: string }).marker = 'before the edit';
       });
-      await frame.locator('a[href="/contact"]').first().click();
+      const input = titleInput(page);
+      await input.focus();
+      await input.press('End');
+      await input.press('x');
+      // The edit reloads the landing page: wait for the new document, with its carousels built.
       await frame.waitForFunction(
-        () => (window as unknown as { swapped?: boolean }).swapped === true,
+        () => (window as unknown as { marker?: string }).marker === undefined,
         undefined,
         { timeout: 30_000 },
       );
-      expect(new URL(frame.url()).pathname).toBe('/contact');
+      await carouselsBuilt(frame);
+      await frame.evaluate(() => {
+        const log = { swaps: [] as string[] };
+        (window as unknown as { swaps: string[] }).swaps = log.swaps;
+        document.addEventListener('astro:before-swap', () =>
+          log.swaps.push('before-swap'),
+        );
+        document.addEventListener('astro:page-load', () =>
+          log.swaps.push('page-load'),
+        );
+      });
+      await frame.locator('a[href="/"]').first().click();
+      await frame.waitForFunction(
+        () =>
+          (window as unknown as { swaps: string[] }).swaps.includes(
+            'page-load',
+          ),
+        undefined,
+        { timeout: 30_000 },
+      );
+      expect(
+        await frame.evaluate(
+          () => (window as unknown as { swaps: string[] }).swaps,
+        ),
+      ).toEqual(['before-swap', 'page-load']);
+      expect(new URL(frame.url()).pathname).toBe('/');
+      expect(
+        await frame.evaluate(
+          () => document.querySelector('a[href="/contact"]') !== null,
+        ),
+      ).toBe(true);
     } finally {
       await browser.close();
     }

@@ -56,6 +56,23 @@ function getRequest(url: string, cookie?: string) {
   };
 }
 
+/** Marks a render request as the server does: takes its ticket when it is accepted, then marks its answer. */
+function markAs(
+  marks: ReloadMarks,
+  input: {
+    cookie: string | undefined;
+    frame?: string;
+    path: string;
+    request: string;
+    status: number;
+    body: Uint8Array;
+  },
+): Uint8Array {
+  const frame = input.frame ?? '';
+  const ticket = marks.begin({ cookie: input.cookie, frame, path: input.path });
+  return marks.mark({ ...input, frame, ticket });
+}
+
 /** Marks a render of `path` for `cookie`, with the overlay `request`, and returns the answer as an object. */
 function render(
   marks: ReloadMarks,
@@ -65,7 +82,7 @@ function render(
   cookie: string | undefined = COOKIE_A,
 ): Record<string, unknown> {
   return renderOf(
-    marks.mark({
+    markAs(marks, {
       cookie,
       path,
       request,
@@ -83,7 +100,7 @@ describe('createReloadMarks: mark', () => {
     });
     const body = answerBody('<html><body>x</body></html>');
     expect(
-      marks.mark({
+      markAs(marks, {
         cookie: COOKIE_A,
         path: '/contact',
         request: OVERLAY_DRAFT,
@@ -100,7 +117,7 @@ describe('createReloadMarks: mark', () => {
     });
     const body = answerBody('<html><body>x</body></html>');
     expect(
-      marks.mark({
+      markAs(marks, {
         cookie: COOKIE_A,
         path: '/landing/home-v2',
         request: OVERLAY_DRAFT,
@@ -122,7 +139,7 @@ describe('createReloadMarks: mark', () => {
     });
     const body = new TextEncoder().encode('{"html":3}');
     expect(
-      marks.mark({
+      markAs(marks, {
         cookie: COOKIE_A,
         path: '/landing/home-v2',
         request: OVERLAY_DRAFT,
@@ -225,7 +242,7 @@ describe('createReloadMarks: mark', () => {
       paths: ['/landing/home-v2'],
       builtPage: () => BUILT,
     });
-    const body = marks.mark({
+    const body = markAs(marks, {
       cookie: COOKIE_A,
       path: '/landing/home-v2',
       request: OVERLAY_DRAFT,
@@ -275,7 +292,7 @@ describe('createReloadMarks: mark', () => {
     });
     const body = answerBody('<body>x</body>');
     expect(
-      marks.mark({
+      markAs(marks, {
         cookie: COOKIE_A,
         path: 'http://[',
         request: OVERLAY_DRAFT,
@@ -283,6 +300,173 @@ describe('createReloadMarks: mark', () => {
         body,
       }),
     ).toBe(body);
+  });
+});
+
+describe('createReloadMarks: ordering and frames', () => {
+  const PAGE = '/landing/home-v2';
+
+  it('keeps the newest accepted request: a completion of an older one writes nothing', () => {
+    const marks = createReloadMarks({ paths: [PAGE], builtPage: () => BUILT });
+    // A is accepted first and held; B is accepted, then finishes first.
+    const ticketA = marks.begin({ cookie: COOKIE_A, frame: 'f1', path: PAGE });
+    const ticketB = marks.begin({ cookie: COOKIE_A, frame: 'f1', path: PAGE });
+    const answerB = marks.mark({
+      ticket: ticketB,
+      cookie: COOKIE_A,
+      frame: 'f1',
+      path: PAGE,
+      request: OVERLAY_OTHER,
+      status: 200,
+      body: answerBody('<body><h1>B</h1></body>'),
+    });
+    expect(renderOf(answerB).mode).toBe('reload');
+    // A finishes last: it is answered `same` and the kept render stays B.
+    const answerA = marks.mark({
+      ticket: ticketA,
+      cookie: COOKIE_A,
+      frame: 'f1',
+      path: PAGE,
+      request: OVERLAY_DRAFT,
+      status: 200,
+      body: answerBody('<body><h1>A</h1></body>'),
+    });
+    expect(renderOf(answerA).mode).toBe('same');
+    const { res, captured } = fakeResponse();
+    expect(marks.serve(getRequest(`${PAGE}?__frame=f1`, COOKIE_A), res)).toBe(
+      true,
+    );
+    expect(captured.body).toContain('<h1>B</h1>');
+    expect(captured.body).not.toContain('<h1>A</h1>');
+  });
+
+  it('answers a completion of an older request `same` even when the page is not yet kept', () => {
+    const marks = createReloadMarks({ paths: [PAGE], builtPage: () => BUILT });
+    const ticketA = marks.begin({ cookie: COOKIE_A, frame: '', path: PAGE });
+    marks.begin({ cookie: COOKIE_A, frame: '', path: PAGE });
+    const answerA = marks.mark({
+      ticket: ticketA,
+      cookie: COOKIE_A,
+      frame: '',
+      path: PAGE,
+      request: OVERLAY_DRAFT,
+      status: 200,
+      body: answerBody('<body><h1>A</h1></body>'),
+    });
+    expect(renderOf(answerA).mode).toBe('same');
+    const { res } = fakeResponse();
+    expect(marks.serve(getRequest(PAGE, COOKIE_A), res)).toBe(false);
+  });
+
+  it('takes no ticket for a page that is not marked', () => {
+    const marks = createReloadMarks({ paths: [PAGE], builtPage: () => BUILT });
+    expect(
+      marks.begin({ cookie: COOKIE_A, frame: 'f1', path: '/contact' }),
+    ).toBe(undefined);
+  });
+
+  it('keeps each frame of a session apart: its own render, and its own same answer', () => {
+    const marks = createReloadMarks({ paths: [PAGE], builtPage: () => BUILT });
+    markAs(marks, {
+      cookie: COOKIE_A,
+      frame: 'one',
+      path: PAGE,
+      request: OVERLAY_DRAFT,
+      status: 200,
+      body: answerBody('<body><h1>one</h1></body>'),
+    });
+    markAs(marks, {
+      cookie: COOKIE_A,
+      frame: 'two',
+      path: PAGE,
+      request: OVERLAY_OTHER,
+      status: 200,
+      body: answerBody('<body><h1>two</h1></body>'),
+    });
+    const one = fakeResponse();
+    marks.serve(getRequest(`${PAGE}?__frame=one`, COOKIE_A), one.res);
+    expect(one.captured.body).toContain('<h1>one</h1>');
+    const two = fakeResponse();
+    marks.serve(getRequest(`${PAGE}?__frame=two`, COOKIE_A), two.res);
+    expect(two.captured.body).toContain('<h1>two</h1>');
+    // Each frame has loaded its own overlay: the same overlay is `same` in its own frame only.
+    const sameInOne = markAs(marks, {
+      cookie: COOKIE_A,
+      frame: 'one',
+      path: PAGE,
+      request: OVERLAY_DRAFT,
+      status: 200,
+      body: answerBody('<body><h1>one</h1></body>'),
+    });
+    expect(renderOf(sameInOne).mode).toBe('same');
+    const reloadInTwo = markAs(marks, {
+      cookie: COOKIE_A,
+      frame: 'two',
+      path: PAGE,
+      request: OVERLAY_DRAFT,
+      status: 200,
+      body: answerBody('<body><h1>one</h1></body>'),
+    });
+    expect(renderOf(reloadInTwo).mode).toBe('reload');
+  });
+
+  it('serves a frame its kept render on each of its reloads, and no other frame', () => {
+    const marks = createReloadMarks({ paths: [PAGE], builtPage: () => BUILT });
+    markAs(marks, {
+      cookie: COOKIE_A,
+      frame: 'one',
+      path: PAGE,
+      request: OVERLAY_DRAFT,
+      status: 200,
+      body: answerBody('<body><h1>one</h1></body>'),
+    });
+    for (let reload = 0; reload < 2; reload++) {
+      const { res, captured } = fakeResponse();
+      expect(
+        marks.serve(getRequest(`${PAGE}?__frame=one`, COOKIE_A), res),
+      ).toBe(true);
+      expect(captured.body).toContain('<h1>one</h1>');
+    }
+    const other = fakeResponse();
+    expect(
+      marks.serve(getRequest(`${PAGE}?__frame=three`, COOKIE_A), other.res),
+    ).toBe(false);
+  });
+
+  it('reads the frame from the URL without it in the page location, and keeps the other query', () => {
+    const marks = createReloadMarks({ paths: [PAGE], builtPage: () => BUILT });
+    markAs(marks, {
+      cookie: COOKIE_A,
+      frame: 'one',
+      path: `${PAGE}?x=1`,
+      request: OVERLAY_DRAFT,
+      status: 200,
+      body: answerBody('<body><h1>one</h1></body>'),
+    });
+    const { res } = fakeResponse();
+    expect(
+      marks.serve(getRequest(`${PAGE}?__frame=one&x=1`, COOKIE_A), res),
+    ).toBe(true);
+  });
+
+  it('keys a malformed frame id as no id, so that such a request still works', () => {
+    const marks = createReloadMarks({ paths: [PAGE], builtPage: () => BUILT });
+    markAs(marks, {
+      cookie: COOKIE_A,
+      frame: 'not a valid id!',
+      path: PAGE,
+      request: OVERLAY_DRAFT,
+      status: 200,
+      body: answerBody('<body><h1>none</h1></body>'),
+    });
+    const { res, captured } = fakeResponse();
+    expect(
+      marks.serve(
+        getRequest(`${PAGE}?__frame=not%20a%20valid%20id!`, COOKIE_A),
+        res,
+      ),
+    ).toBe(true);
+    expect(captured.body).toContain('<h1>none</h1>');
   });
 });
 

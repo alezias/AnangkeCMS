@@ -50,11 +50,12 @@ export async function startBridge(
   // The origin of the editor that last spoke to us; answers go there.
   let editorOrigin = win.location.origin;
   let requestCount = 0;
-  // The pending reload of a page that reloads (see onDraft).
-  let reloadTimer = 0;
+  const frame = frameId(win);
 
   const currentPath = () =>
     pathWithoutPreviewToken(win.location.pathname + win.location.search);
+  // The frame's own URL carries no preview parameter: a reload of this frame adds its id back (see onDraft).
+  win.history.replaceState(null, '', currentPath());
   const send = (
     message: PageMessage,
     targets: Iterable<string> = [editorOrigin],
@@ -98,7 +99,10 @@ export async function startBridge(
         `/__preview/render?path=${encodeURIComponent(path)}`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Preview-Frame': frame,
+          },
           body: JSON.stringify({
             documents: message.documents,
             media: message.media,
@@ -119,11 +123,19 @@ export async function startBridge(
       }
       const rendered = JSON.parse(text) as RenderResponse;
       if (rendered.mode !== undefined) {
-        // A page that reloads is never patched. A changed render loads the page again after a pause; each draft
-        // restarts the pause, so a run of drafts ends in one reload. The browser keeps the scroll position across it.
-        clearTimeout(reloadTimer);
+        // A page that reloads is never patched. A changed render loads the page again after a pause. A newer draft
+        // (or a navigation, or stop) moves requestCount on, so this reload does nothing once it is out of date.
         if (rendered.mode === 'reload') {
-          reloadTimer = win.setTimeout(() => win.location.reload(), 600);
+          win.setTimeout(() => {
+            if (id !== requestCount) return;
+            const url = currentPath();
+            win.history.replaceState(
+              null,
+              '',
+              `${url}${url.includes('?') ? '&' : '?'}__frame=${frame}`,
+            );
+            win.location.reload();
+          }, 600);
         }
       } else if (
         hasPatched ||
@@ -200,6 +212,7 @@ export async function startBridge(
   win.addEventListener('message', onMessage);
   doc.addEventListener('astro:page-load', onNavigated);
   const stop = () => {
+    requestCount++; // a reload still pending is out of date
     win.removeEventListener('message', onMessage);
     doc.removeEventListener('astro:page-load', onNavigated);
   };
@@ -216,24 +229,51 @@ export async function startBridge(
 }
 
 /**
- * The path with its `preview_token` parameters removed: the token that the node
- * exchanges for a cookie must never reach a postMessage. The other parameters
- * keep their order and their encoding, and a site's own `token` parameter stays.
- * A path without a preview token comes back unchanged, empty `?` and empty parts
- * included.
+ * The path with its `preview_token` and `__frame` parameters removed: the token
+ * that the node exchanges for a cookie must never reach a postMessage, and the
+ * frame id is for the node only. The other parameters keep their order and their
+ * encoding, and a site's own `token` parameter stays. A path without those comes
+ * back unchanged, empty `?` and empty parts included.
  */
 export function pathWithoutPreviewToken(path: string): string {
   const cut = path.indexOf('?');
   if (cut < 0) return path;
   const parts = path.slice(cut + 1).split('&');
-  if (!parts.some((part) => queryName(part) === PREVIEW_TOKEN)) return path;
+  if (!parts.some((part) => PREVIEW_PARAMS.includes(queryName(part)))) {
+    return path;
+  }
   const kept = parts.filter(
-    (part) => part !== '' && queryName(part) !== PREVIEW_TOKEN,
+    (part) => part !== '' && !PREVIEW_PARAMS.includes(queryName(part)),
   );
   return path.slice(0, cut) + (kept.length > 0 ? `?${kept.join('&')}` : '');
 }
 
-const PREVIEW_TOKEN = 'preview_token';
+const PREVIEW_PARAMS = ['preview_token', '__frame'];
+
+/** The sessionStorage key of the frame id. */
+const FRAME_KEY = 'avc-preview-frame';
+
+/**
+ * The id of this frame: 128 random bits, in hex. It is kept in the frame's
+ * sessionStorage, so the frame keeps it through its reloads and a second tab
+ * gets its own. Without sessionStorage each bridge start has a new id, which
+ * costs one extra reload at worst.
+ */
+function frameId(win: Window): string {
+  const fresh = () =>
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('');
+  try {
+    const stored = win.sessionStorage.getItem(FRAME_KEY);
+    if (stored !== null) return stored;
+    const made = fresh();
+    win.sessionStorage.setItem(FRAME_KEY, made);
+    return made;
+  } catch {
+    return fresh();
+  }
+}
 
 /**
  * The editor origins from `GET /__preview/config`. Any failure (a network

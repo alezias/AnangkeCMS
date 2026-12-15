@@ -79,6 +79,16 @@ describe('composeReloadPage', () => {
     ).toBe('<HTML><BODY>b</body></HTML>');
   });
 
+  it('runs a script that both bodies have once: the render has it, so the built copy is left out', () => {
+    const built =
+      '<html><head></head><body><p>x</p><script src="/widget.js"></script><script type="module" src="/_astro/Swiper.js"></script></body></html>';
+    const rendered =
+      '<html><head></head><body><h1>Draft</h1><script src="/widget.js"></script></body></html>';
+    expect(composeReloadPage(built, rendered)).toBe(
+      '<html><head></head><body><h1>Draft</h1><script src="/widget.js"></script><script type="module" src="/_astro/Swiper.js"></script></body></html>',
+    );
+  });
+
   it('keeps only the built scripts that have a source', () => {
     const built =
       '<html><head></head><body><script src="/a.js" defer></script><script>x</script></body></html>';
