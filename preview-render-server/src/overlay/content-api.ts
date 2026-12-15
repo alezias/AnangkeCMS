@@ -15,7 +15,7 @@ import { DraftError } from './errors.ts';
 import { DATA_PREFIX, entryKey, splitKey } from './keys.ts';
 import { mediaMetadata } from './media.ts';
 import { addPlaceholder, placeholderOf } from './placeholder.ts';
-import { replaceEntry } from './probe.ts';
+import { PROBED, replaceEntry } from './probe.ts';
 import { emptyPublicImages } from './public-images.ts';
 
 /** Marks entries built from a draft; `render()` needs to tell them apart. */
@@ -355,7 +355,7 @@ export function createContentApi(deps: ContentApiDeps) {
       format: formatOf(entry.filePath ?? ''),
       document: key,
     });
-    const out = { ...entry, data: replaced.data };
+    const out = { ...entry, data: replaced.data, [PROBED]: true };
     if (replaced.body !== undefined) out.body = replaced.body;
     context.probed.set(key, out);
     return out;
@@ -363,6 +363,17 @@ export function createContentApi(deps: ContentApiDeps) {
 
   async function render(entry: Loose) {
     const draft: DraftInfo | undefined = entry?.[DRAFT];
+    // A probe render of a built entry shows the probed body through the
+    // markdown pipeline; the built renderer would show the saved body, and the
+    // body's token would never appear. An MDX body is an accepted miss.
+    if (draft === undefined && entry?.[PROBED]) {
+      if (deps.renderMarkdown) return deps.renderMarkdown(entry);
+      return {
+        Content: deps.emptyContent(),
+        headings: [],
+        remarkPluginFrontmatter: {},
+      };
+    }
     if (!draft) return real.render(entry);
     if (draft.extension === 'mdx') {
       // MDX bodies aren't compiled at run time. Show the saved body.

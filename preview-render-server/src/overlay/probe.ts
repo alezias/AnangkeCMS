@@ -17,6 +17,11 @@ export const PROBE_TOKEN_CAP = 5000;
  *  unchanged instead of optimizing it. */
 export const PROBE_TAG = Symbol.for('preview-render-server.probe');
 
+/** Marks an entry the probe replaced, so the content API's `render` runs the
+ *  probed body through the markdown pipeline (which reads `entry.body`) instead
+ *  of the built renderer, which would show the saved body. */
+export const PROBED = Symbol.for('preview-render-server.probed');
+
 /** ImageMetadata the probe tagged: its `src` carries the token as a fragment. */
 export type TaggedProbeImage = ImageMetadata & { [PROBE_TAG]: true };
 

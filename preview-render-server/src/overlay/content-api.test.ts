@@ -13,6 +13,7 @@ import { createOverlayContext, runWithOverlay } from './context.ts';
 import { DraftError } from './errors.ts';
 import { isMediaMetadata } from './media.ts';
 import { placeholderOf } from './placeholder.ts';
+import { createProbe } from './probe.ts';
 
 // -- A fake `astro:content` over in-memory built data ------------------------
 const built = {
@@ -1438,4 +1439,42 @@ describe('images in drafts: refs that are names of Object.prototype', () => {
       });
     },
   );
+});
+
+describe('a probe render', () => {
+  const probeApi = createContentApi({
+    real,
+    collections,
+    images,
+    hooks,
+    emptyContent: () => 'empty-content',
+    renderMarkdown: async (entry: { body?: string }) => ({
+      Content: `probed:${entry.body ?? ''}`,
+      headings: [],
+      remarkPluginFrontmatter: {},
+    }),
+    schemaOf: (collection) =>
+      collection === 'blog'
+        ? {
+            schema: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                tags: { type: 'array', items: { type: 'string' } },
+              },
+            },
+          }
+        : undefined,
+  });
+
+  it('replaces a built entry and renders its probed body through the pipeline', async () => {
+    const context = createOverlayContext({ probeState: createProbe() });
+    const rendered = await runWithOverlay(context, async () => {
+      const entry = await probeApi.getEntry('blog', 'hello');
+      expect(entry.data.title).toBe('xcms1x Hello');
+      expect(entry.body).toBe('xcms2x\n\nSaved body');
+      return probeApi.render(entry);
+    });
+    expect(rendered.Content).toBe('probed:xcms2x\n\nSaved body');
+  });
 });

@@ -26,7 +26,7 @@ const bodyPaths = (
 ): FieldPath[] | undefined => shown.documents[document]?.body;
 
 describe('click-to-field', () => {
-  it('locates a title, a body paragraph and an image on a post page', async () => {
+  it('locates a title, a body paragraph, an image and a link on a post page', async () => {
     preview = await openPreview('/blog/blog-1');
     preview.post({});
     const shown = await firstShown(preview);
@@ -35,24 +35,29 @@ describe('click-to-field', () => {
     const body = bodyPaths(shown, 'blog/blog-1');
     expect(body).toBeDefined();
     // The title renders in the h1; the body renders through the markdown
-    // pipeline; the cover (an image() field) renders as an <img>.
+    // pipeline; the cover (an image() field) renders as an <img>; the tags
+    // render as links.
     expect(body).toEqual(
-      expect.arrayContaining([['title'], ['body'], ['cover']]),
+      expect.arrayContaining([['title'], ['body'], ['cover'], ['tags', 0]]),
     );
     // The author entry is read and rendered: its name is a located string.
-    const author = bodyPaths(shown, 'authors/ana-torres');
-    expect(author).toEqual(expect.arrayContaining([['name']]));
+    expect(bodyPaths(shown, 'authors/ana-torres')).toEqual(
+      expect.arrayContaining([['name']]),
+    );
   });
 
-  it('reports a post body on the listing page, complete with no body locator for a field it does not render', async () => {
+  it('reports a post the listing page does not render with no locator, complete', async () => {
     preview = await openPreview('/blog');
     preview.post({});
     const shown = await firstShown(preview);
 
     expect(shown.complete).toBe(true);
-    // The listing page renders every post as a plainified summary, so its
-    // fields (title, image) are located; the probe still completes.
-    const listing = bodyPaths(shown, 'blog/blog-1');
-    expect(listing).toEqual(expect.arrayContaining([['title']]));
+    // blog-1 is the oldest of five posts; the listing page paginates to four,
+    // so it is read but never rendered: it has no body locator at all.
+    expect(bodyPaths(shown, 'blog/blog-1')).toBeUndefined();
+    // The newest post is the featured one: its title is located.
+    expect(bodyPaths(shown, 'blog/blog-5')).toEqual(
+      expect.arrayContaining([['title']]),
+    );
   });
 });

@@ -132,6 +132,22 @@ describe('startProbe: a probe render', () => {
     );
   });
 
+  it('never patches the probe HTML into the page', async () => {
+    harness = setup();
+    document.body.innerHTML = '<main><p>live</p></main>';
+    harness.fetch.mockResolvedValue(probeAnswer());
+    harness.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    harness.idle();
+    await vi.waitFor(() =>
+      expect(harness?.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    // The probe HTML (which carries the token) never reaches the live page.
+    expect(document.body.innerHTML).toBe('<main><p>live</p></main>');
+  });
+
   it('does not probe again for the same path and read documents', async () => {
     harness = setup();
     harness.fetch.mockResolvedValue(probeAnswer());
