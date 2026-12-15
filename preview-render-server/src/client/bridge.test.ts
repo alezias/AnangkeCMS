@@ -891,6 +891,31 @@ describe('a reload out of date, and the frame id', () => {
     }
   });
 
+  it('keeps the id a reload names when the frame has no storage', async () => {
+    const named = '0123456789abcdef0123456789abcdef';
+    const getItem = vi
+      .spyOn(Storage.prototype, 'getItem')
+      .mockImplementation(() => {
+        throw new Error('storage is denied');
+      });
+    try {
+      bridge = await setup(PAGE, [], {
+        pathname: '/blog/blog-1',
+        search: `?__frame=${named}`,
+      });
+      bridge.fetch.mockResolvedValue(rendered(blocks('<p>draft</p>')));
+      bridge.post(draft({ 'blog/blog-1': {} }));
+      await vi.waitFor(() => expect(bridge.renders()).toHaveLength(1));
+      const headers = bridge.renders()[0]?.[1]?.headers as Record<
+        string,
+        string
+      >;
+      expect(headers['X-Preview-Frame']).toBe(named);
+    } finally {
+      getItem.mockRestore();
+    }
+  });
+
   it('puts the frame id on the page URL for a reload, and takes it off again when the frame starts', async () => {
     bridge = await setup(PAGE, [], {
       pathname: '/blog/blog-1',

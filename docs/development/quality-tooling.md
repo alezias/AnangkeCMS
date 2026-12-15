@@ -108,7 +108,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
   a limit:
   - *Bridge size* (`src/client/bridge-size.test.ts`, a unit test): the bridge
     is bundled and gzipped; it must stay under its byte budget (measured
-    6568 B, budget 6600 B: 6600 is 3.2c reload mode plus the frame id, raised
+    6598 B, budget 6600 B: 6600 is 3.2c reload mode plus the frame id, raised
     from 6400), because it ships into every preview page.
   - *Render latency* (e2e, `test/e2e/budgets.e2e.test.ts`): after
     warmup, median render under 30 ms and p95 under 50 ms, for an HTML page and
@@ -285,7 +285,7 @@ commit message.
   `src/dev/memory-route.ts` and `src/client/bridge.ts` (both loaded through
   `new URL(...)` in `integration.ts`) show as orphans. They are not dead code.
 - **Budget failures:** the assertion prints the measured value next to its
-  bound, for example `bridge is 6568 bytes gzipped, budget 6600`. Latency and
+  bound, for example `bridge is 6598 bytes gzipped, budget 6600`. Latency and
   memory numbers can be noisy on a busy machine, so re-run once before
   digging. A real regression repeats.
 - **Memory test:** it judges `heapUsed` growth, not RSS growth. RSS only has a

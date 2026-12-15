@@ -254,12 +254,14 @@ const PREVIEW_PARAMS = ['preview_token', '__frame'];
 const FRAME_KEY = 'avc-preview-frame';
 
 /**
- * The id of this frame: 128 random bits, in hex. It is kept in the frame's
- * sessionStorage, so the frame keeps it through its reloads and a second tab
- * gets its own. Without sessionStorage each bridge start has a new id, which
- * costs one extra reload at worst.
+ * The id of this frame: 128 random bits, in hex. A reload names the id in its
+ * URL, so the frame keeps it even without sessionStorage. Otherwise the id is
+ * kept in the frame's sessionStorage, so the frame keeps it through its reloads
+ * and a second tab gets its own.
  */
 function frameId(win: Window): string {
+  const named = new URLSearchParams(win.location.search).get('__frame');
+  if (named) return named;
   const fresh = () =>
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
       byte.toString(16).padStart(2, '0'),

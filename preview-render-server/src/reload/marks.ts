@@ -90,6 +90,16 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
     }
   };
 
+  /** Forgets the overlay that each frame of the session shows of the page at this location. */
+  const forgetServed = (cookie: string | undefined, location: string): void => {
+    const session = sessionOf(cookie);
+    for (const [key, entry] of entries) {
+      if (key.startsWith(`${session} `) && key.endsWith(` ${location}`)) {
+        entry.served = undefined;
+      }
+    }
+  };
+
   return {
     begin({ cookie, frame, path }) {
       const target = locate(path);
@@ -132,6 +142,11 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
       if (req.method !== 'GET') return false;
       const target = locate(req.url ?? '/');
       if (target === undefined || !marked.has(target.pathname)) return false;
+      // A GET without a frame id is a page load, not a reload: the page it loads is the built one, so what the
+      // session's frames show of it is forgotten, and the next render of the same draft asks for a reload.
+      if (target.frame === '') {
+        forgetServed(req.headers.cookie, target.location);
+      }
       const key = keyOf(req.headers.cookie, target.frame, target.location);
       const entry = entries.get(key);
       if (entry?.kept !== undefined && now() - entry.kept.at < keptMs) {
@@ -194,10 +209,14 @@ function keyOf(
   frame: string,
   location: string,
 ): string {
-  const session = createHash('sha256')
+  return `${sessionOf(cookie)} ${frame} ${location}`;
+}
+
+/** The session of a request: the hash of its preview cookie's value, of nothing when there is none. */
+function sessionOf(cookie: string | undefined): string {
+  return createHash('sha256')
     .update(previewCookie(cookie) ?? '')
     .digest('hex');
-  return `${session} ${frame} ${location}`;
 }
 
 /** The render answer with its mode. */

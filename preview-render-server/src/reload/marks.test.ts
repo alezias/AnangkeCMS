@@ -471,6 +471,36 @@ describe('createReloadMarks: ordering and frames', () => {
 });
 
 describe('createReloadMarks: serve', () => {
+  it('a page load without a frame id forgets the overlay each frame shows, so the same draft asks for a reload', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    const draft = {
+      cookie: COOKIE_A,
+      path: '/landing/home-v2',
+      request: OVERLAY_DRAFT,
+      status: 200,
+      body: answerBody('<body><h1>Draft</h1></body>'),
+    };
+    expect(renderOf(markAs(marks, { ...draft, frame: 'f1' })).mode).toBe(
+      'reload',
+    );
+    const { res, captured } = fakeResponse();
+    expect(
+      marks.serve(getRequest('/landing/home-v2?__frame=f1', COOKIE_A), res),
+    ).toBe(true);
+    expect(captured.body).toContain('<h1>Draft</h1>');
+    // The frame goes to the page without its id: the built file answers, so the frame shows the saved content.
+    expect(
+      marks.serve(getRequest('/landing/home-v2', COOKIE_A), fakeResponse().res),
+    ).toBe(false);
+    // The same draft again: the frame no longer shows it, so it must reload.
+    expect(renderOf(markAs(marks, { ...draft, frame: 'f1' })).mode).toBe(
+      'reload',
+    );
+  });
+
   it('serves the kept render composed with the built page, with no-store', () => {
     const marks = createReloadMarks({
       paths: ['/landing/home-v2'],
