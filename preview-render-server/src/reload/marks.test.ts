@@ -132,6 +132,31 @@ describe('createReloadMarks: mark', () => {
     expect(captured.status).toBeUndefined();
   });
 
+  it('answers a render without a mode when the page has no built page to compose, so the frame patches it', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => undefined,
+    });
+    const answer = renderOf(
+      markAs(marks, {
+        cookie: COOKIE_A,
+        frame: 'f1',
+        path: '/landing/home-v2',
+        request: OVERLAY_DRAFT,
+        status: 200,
+        body: answerBody('<body><h1>Draft</h1></body>'),
+      }),
+    );
+    expect(answer.mode).toBeUndefined();
+    expect(answer.html).toContain('<h1>Draft</h1>');
+    expect(
+      marks.serve(
+        getRequest('/landing/home-v2?__frame=f1', COOKIE_A),
+        fakeResponse().res,
+      ),
+    ).toBe(false);
+  });
+
   it('leaves an answer that is not a render as it is', () => {
     const marks = createReloadMarks({
       paths: ['/landing/home-v2'],
@@ -689,22 +714,19 @@ describe('createReloadMarks: serve', () => {
     );
   });
 
-  it('serves nothing when the build has no page to compose with, and keeps the render for later', () => {
+  it('answers a render without a mode while the build has no page to compose with, and reloads once it has one', () => {
     let built: string | undefined;
     const marks = createReloadMarks({
       paths: ['/landing/home-v2'],
       builtPage: () => built,
     });
-    render(marks, '/landing/home-v2', '<body>x</body>', OVERLAY_DRAFT);
-    const first = fakeResponse();
     expect(
-      marks.serve(getRequest('/landing/home-v2', COOKIE_A), first.res),
-    ).toBe(false);
+      render(marks, '/landing/home-v2', '<body>x</body>', OVERLAY_DRAFT).mode,
+    ).toBeUndefined();
     built = BUILT;
-    const second = fakeResponse();
     expect(
-      marks.serve(getRequest('/landing/home-v2', COOKIE_A), second.res),
-    ).toBe(true);
+      render(marks, '/landing/home-v2', '<body>x</body>', OVERLAY_DRAFT).mode,
+    ).toBe('reload');
   });
 
   it('forgets what the frame showed once the kept render has gone, so an equal draft reloads', () => {

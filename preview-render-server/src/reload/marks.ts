@@ -120,6 +120,15 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
       }
       const rendered = parseRender(body);
       if (rendered === undefined) return body;
+      // A page with no built page to compose cannot be reloaded: the frame would show the saved page again. Such a
+      // render is answered without a mode, so the frame patches it, as it does for a page that is not marked.
+      const built = options.builtPage(target.pathname);
+      if (
+        built === undefined ||
+        composeReloadPage(built, rendered.html) === undefined
+      ) {
+        return body;
+      }
       const key = keyOf(cookie, frameOf(frame), target.location);
       const entry = entries.get(key);
       // A render that is not the newest accepted request of its frame and page keeps nothing: the frame shows what it has.
