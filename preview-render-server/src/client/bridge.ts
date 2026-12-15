@@ -54,8 +54,16 @@ export async function startBridge(
 
   const currentPath = () =>
     pathWithoutPreviewToken(win.location.pathname + win.location.search);
-  // The frame's own URL carries no preview parameter: a reload of this frame adds its id back (see onDraft).
-  win.history.replaceState(null, '', currentPath());
+  // The frame's own URL carries no preview parameter: a reload of this frame adds its id back (see onDraft). Only a URL
+  // that carries one is rewritten; the router state and the fragment stay.
+  const stripped = currentPath();
+  if (stripped !== win.location.pathname + win.location.search) {
+    win.history.replaceState(
+      win.history.state,
+      '',
+      stripped + win.location.hash,
+    );
+  }
   const send = (
     message: PageMessage,
     targets: Iterable<string> = [editorOrigin],
@@ -130,9 +138,9 @@ export async function startBridge(
             if (id !== requestCount) return;
             const url = currentPath();
             win.history.replaceState(
-              null,
+              win.history.state,
               '',
-              `${url}${url.includes('?') ? '&' : '?'}__frame=${frame}`,
+              `${url}${url.includes('?') ? '&' : '?'}__frame=${frame}${win.location.hash}`,
             );
             win.location.reload();
           }, 600);
@@ -250,31 +258,34 @@ export function pathWithoutPreviewToken(path: string): string {
 
 const PREVIEW_PARAMS = ['preview_token', '__frame'];
 
-/** The sessionStorage key of the frame id. */
-const FRAME_KEY = 'avc-preview-frame';
+/** The shape of a frame id: 128 random bits, in hex. */
+const FRAME_ID = /^[0-9a-f]{32}$/;
+
+/** The prefix of a window name that this bridge owns; the frame id follows it. */
+const NAME_PREFIX = 'avc-frame:';
 
 /**
- * The id of this frame: 128 random bits, in hex. A reload names the id in its
- * URL, so the frame keeps it even without sessionStorage. Otherwise the id is
- * kept in the frame's sessionStorage, so the frame keeps it through its reloads
- * and a second tab gets its own.
+ * The id of this frame. It lives in the window's name, which belongs to this
+ * frame's browsing context: two frames of one tab have their own, and the name
+ * stays through the frame's reloads. A reload also names the id in its URL,
+ * which holds it where the name is not kept. The site may use the name too: a
+ * name it set is left alone, and then the id comes from the URL or is new for
+ * each start. sessionStorage is not used, since the frames of one origin in a
+ * tab share it.
  */
 function frameId(win: Window): string {
+  const owned = win.name === '' || win.name.startsWith(NAME_PREFIX);
   const named = new URLSearchParams(win.location.search).get('__frame');
-  if (named) return named;
-  const fresh = () =>
+  const kept = [owned ? win.name.slice(NAME_PREFIX.length) : null, named].find(
+    (value) => FRAME_ID.test(String(value)),
+  );
+  const id =
+    kept ??
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
       byte.toString(16).padStart(2, '0'),
     ).join('');
-  try {
-    const stored = win.sessionStorage.getItem(FRAME_KEY);
-    if (stored !== null) return stored;
-    const made = fresh();
-    win.sessionStorage.setItem(FRAME_KEY, made);
-    return made;
-  } catch {
-    return fresh();
-  }
+  if (owned) win.name = NAME_PREFIX + id;
+  return id;
 }
 
 /**

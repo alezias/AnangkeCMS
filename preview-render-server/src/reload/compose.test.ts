@@ -23,7 +23,7 @@ describe('composeReloadPage', () => {
         '<!DOCTYPE html><html lang="en"><head><title>Draft title</title>',
         '<link rel="stylesheet" href="/_astro/a.css"><script type="module" src="/_astro/page.js"></script>',
         '</head><body class="home"><h1>Draft</h1><div class="swiper"></div>',
-        '<script type="module" src="/_astro/Swiper.js"></script><script type="module" src="/_astro/ClientRouter.js"></script>',
+        '<script type="module" src="/_astro/Swiper.js"></script><script>inline()</script><script type="module" src="/_astro/ClientRouter.js"></script>',
         '</body></html>',
       ].join(''),
     );
@@ -44,8 +44,28 @@ describe('composeReloadPage', () => {
     );
   });
 
-  it('drops inline scripts of the built body, which the render writes again', () => {
-    expect(composeReloadPage(BUILT, RENDERED)).not.toContain('inline()');
+  it('keeps a built inline script the render does not write, since only the built page runs it', () => {
+    expect(composeReloadPage(BUILT, RENDERED)).toContain(
+      '<script>inline()</script>',
+    );
+  });
+
+  it('drops a built inline script the render writes too, so it runs once', () => {
+    const rendered = RENDERED.replace(
+      '</body>',
+      '<script>inline()</script></body>',
+    );
+    expect(
+      composeReloadPage(BUILT, rendered).match(/inline\(\)/g),
+    ).toHaveLength(1);
+  });
+
+  it('drops a built data block, which the render writes itself', () => {
+    const built =
+      '<html><head></head><body><script type="application/json" id="d">{"v":"saved"}</script></body></html>';
+    expect(composeReloadPage(built, '<body><p>x</p></body>')).not.toContain(
+      'saved',
+    );
   });
 
   it('keeps what follows the built body, such as the end of the document', () => {
@@ -89,11 +109,30 @@ describe('composeReloadPage', () => {
     );
   });
 
-  it('keeps only the built scripts that have a source', () => {
+  it.each([
+    ['double-quoted', '<script src="/widget.js"></script>'],
+    ['single-quoted', "<script src='/widget.js'></script>"],
+    ['unquoted', '<script src=/widget.js></script>'],
+    [
+      'with other attributes',
+      '<script defer src="/widget.js" data-x></script>',
+    ],
+  ])(
+    'runs a script once when the built body writes its source %s and the render single-quotes it',
+    (_form, built) => {
+      const page = composeReloadPage(
+        `<html><head></head><body>${built}</body></html>`,
+        "<html><head></head><body><h1>Draft</h1><script src='/widget.js'></script></body></html>",
+      );
+      expect(page?.match(/widget\.js/g)).toHaveLength(1);
+    },
+  );
+
+  it('keeps the built scripts that run, and leaves out a data block', () => {
     const built =
-      '<html><head></head><body><script src="/a.js" defer></script><script>x</script></body></html>';
+      '<html><head></head><body><script src="/a.js" defer></script><script>x</script><script type="application/json">{}</script></body></html>';
     expect(composeReloadPage(built, '<body></body>')).toBe(
-      '<html><head></head><body><script src="/a.js" defer></script></body></html>',
+      '<html><head></head><body><script src="/a.js" defer></script><script>x</script></body></html>',
     );
   });
 });

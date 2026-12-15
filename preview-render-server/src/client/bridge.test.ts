@@ -21,9 +21,13 @@ const PAGE =
 async function setup(
   html = PAGE,
   config: string[] | Response | Error | Promise<Response> = [],
-  location = { pathname: '/blog/blog-1', search: '' },
+  location: { pathname: string; search: string; hash?: string } = {
+    pathname: '/blog/blog-1',
+    search: '',
+  },
   debug?: boolean,
   debugFlag?: boolean,
+  extra: { name?: string; state?: unknown } = {},
 ) {
   document.head.innerHTML = '<title>Saved</title>';
   document.body.innerHTML = html;
@@ -36,20 +40,30 @@ async function setup(
       Array.isArray(config) ? Response.json({ editorOrigins: config }) : config,
     );
   const reload = vi.fn();
-  const loc = { origin: ORIGIN, ...location, reload };
-  // replaceState moves the fake location, as the browser does for the same URL.
-  const replaceState = vi.fn((_state: unknown, _title: string, url: string) => {
-    const cut = url.indexOf('?');
-    loc.pathname = cut < 0 ? url : url.slice(0, cut);
-    loc.search = cut < 0 ? '' : url.slice(cut);
+  const loc = { origin: ORIGIN, hash: '', ...location, reload };
+  let routerState: unknown = extra.state ?? null;
+  // replaceState moves the fake location and keeps the state, as the browser does for the same URL.
+  const replaceState = vi.fn((state: unknown, _title: string, url: string) => {
+    routerState = state;
+    const hashAt = url.indexOf('#');
+    const target = hashAt < 0 ? url : url.slice(0, hashAt);
+    loc.hash = hashAt < 0 ? '' : url.slice(hashAt);
+    const cut = target.indexOf('?');
+    loc.pathname = cut < 0 ? target : target.slice(0, cut);
+    loc.search = cut < 0 ? '' : target.slice(cut);
   });
   const win = Object.assign(new EventTarget(), {
     parent,
     document,
     DOMParser: window.DOMParser,
     location: loc,
-    history: { replaceState },
-    sessionStorage: window.sessionStorage,
+    history: {
+      get state() {
+        return routerState;
+      },
+      replaceState,
+    },
+    name: extra.name ?? '',
     setTimeout: window.setTimeout.bind(window),
     __PREVIEW_BRIDGE_DEBUG__: debugFlag,
   }) as unknown as Window & typeof globalThis;
@@ -511,7 +525,7 @@ describe('on a draft', () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Preview-Frame': window.sessionStorage.getItem('avc-preview-frame'),
+          'X-Preview-Frame': bridge.win.name.replace('avc-frame:', ''),
         },
         body: JSON.stringify({ documents, media }),
         cache: 'no-store',
@@ -838,12 +852,12 @@ describe('a page that reloads', () => {
 
 describe('a reload out of date, and the frame id', () => {
   const pause = (ms = 700) => new Promise((resolve) => setTimeout(resolve, ms));
-  const FRAME_KEY = 'avc-preview-frame';
-  const frameOf = () => window.sessionStorage.getItem(FRAME_KEY);
-
-  beforeEach(() => {
-    window.sessionStorage.clear();
-  });
+  const ID = '0123456789abcdef0123456789abcdef';
+  const frameOf = () => bridge.win.name.replace('avc-frame:', '');
+  const headerOf = (b: Awaited<ReturnType<typeof setup>>) =>
+    (b.renders()[0]?.[1]?.headers as Record<string, string> | undefined)?.[
+      'X-Preview-Frame'
+    ];
 
   it('sends the frame id with each render, and the same id on a later start in the same frame', async () => {
     bridge = await setup();
@@ -857,63 +871,139 @@ describe('a reload out of date, and the frame id', () => {
       'X-Preview-Frame': id,
     });
     bridge.stop?.();
-    bridge = await setup();
+    bridge = await setup(PAGE, [], undefined, undefined, undefined, {
+      name: `avc-frame:${id}`,
+    });
     expect(frameOf()).toBe(id);
   });
 
-  it('gives a frame with its own storage an id of its own', async () => {
+  it('keeps a window name the site set, and takes the reload id from the URL', async () => {
+    bridge = await setup(
+      PAGE,
+      [],
+      { pathname: '/blog/blog-1', search: `?__frame=${ID}` },
+      undefined,
+      undefined,
+      { name: 'site-menu' },
+    );
+    bridge.fetch.mockResolvedValue(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.renders()).toHaveLength(1));
+    expect(bridge.win.name).toBe('site-menu');
+    expect(headerOf(bridge)).toBe(ID);
+  });
+
+  it('keeps a window name the site sets after start, and the preview still renders', async () => {
     bridge = await setup();
-    const first = frameOf();
-    window.sessionStorage.clear();
+    const id = frameOf();
+    bridge.win.name = 'site-data';
+    bridge.fetch.mockResolvedValue(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.renders()).toHaveLength(1));
+    expect(bridge.win.name).toBe('site-data');
+    expect(headerOf(bridge)).toBe(id);
+  });
+
+  it('gives two frames of one tab their own ids', async () => {
+    const first = await setup();
+    const second = await setup();
+    expect(first.win.name).toMatch(/^avc-frame:[0-9a-f]{32}$/);
+    expect(second.win.name).toMatch(/^avc-frame:[0-9a-f]{32}$/);
+    expect(second.win.name).not.toBe(first.win.name);
+  });
+
+  it('gives a render an id when the frame has no name and its URL names none', async () => {
     bridge = await setup();
+    bridge.fetch.mockResolvedValue(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.renders()).toHaveLength(1));
+    expect(headerOf(bridge)).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('keeps one id over several reload cycles when the frame name is not kept', async () => {
+    let search = `?__frame=${ID}`;
+    for (let cycle = 0; cycle < 3; cycle++) {
+      bridge = await setup(
+        PAGE,
+        [],
+        { pathname: '/blog/blog-1', search },
+        undefined,
+        undefined,
+        { name: '' },
+      );
+      bridge.fetch.mockResolvedValue(
+        rendered(blocks('<p>r</p>'), { mode: 'reload' }),
+      );
+      bridge.post(draft({ 'blog/blog-1': {} }));
+      await vi.waitFor(() => expect(bridge.reload).toHaveBeenCalledOnce(), {
+        timeout: 2000,
+      });
+      expect(headerOf(bridge)).toBe(ID);
+      search = new URL(
+        String(bridge.replaceState.mock.lastCall?.[2]),
+        'http://localhost',
+      ).search;
+      bridge.stop?.();
+    }
+  });
+
+  it('ignores a reload id that is not a frame id, and makes a new one', async () => {
+    bridge = await setup(PAGE, [], {
+      pathname: '/blog/blog-1',
+      search: '?__frame=not-a-frame-id',
+    });
+    bridge.fetch.mockResolvedValue(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.renders()).toHaveLength(1));
+    expect(headerOf(bridge)).toMatch(/^[0-9a-f]{32}$/);
     expect(frameOf()).toMatch(/^[0-9a-f]{32}$/);
-    expect(frameOf()).not.toBe(first);
   });
 
-  it('gives each start an id when the frame has no storage, so a render still carries one', async () => {
-    const getItem = vi
-      .spyOn(Storage.prototype, 'getItem')
-      .mockImplementation(() => {
-        throw new Error('storage is denied');
-      });
-    try {
-      bridge = await setup();
-      bridge.fetch.mockResolvedValue(rendered(blocks('<p>draft</p>')));
-      bridge.post(draft({ 'blog/blog-1': {} }));
-      await vi.waitFor(() => expect(bridge.renders()).toHaveLength(1));
-      const headers = bridge.renders()[0]?.[1]?.headers as Record<
-        string,
-        string
-      >;
-      expect(headers['X-Preview-Frame']).toMatch(/^[0-9a-f]{32}$/);
-    } finally {
-      getItem.mockRestore();
-    }
-  });
-
-  it('keeps the id a reload names when the frame has no storage', async () => {
-    const named = '0123456789abcdef0123456789abcdef';
-    const getItem = vi
-      .spyOn(Storage.prototype, 'getItem')
-      .mockImplementation(() => {
-        throw new Error('storage is denied');
-      });
-    try {
-      bridge = await setup(PAGE, [], {
+  it('keeps the fragment and the router state when the frame starts and when it reloads', async () => {
+    const router = { page: 'blog' };
+    bridge = await setup(
+      PAGE,
+      [],
+      {
         pathname: '/blog/blog-1',
-        search: `?__frame=${named}`,
-      });
-      bridge.fetch.mockResolvedValue(rendered(blocks('<p>draft</p>')));
-      bridge.post(draft({ 'blog/blog-1': {} }));
-      await vi.waitFor(() => expect(bridge.renders()).toHaveLength(1));
-      const headers = bridge.renders()[0]?.[1]?.headers as Record<
-        string,
-        string
-      >;
-      expect(headers['X-Preview-Frame']).toBe(named);
-    } finally {
-      getItem.mockRestore();
-    }
+        search: `?locale=en&__frame=${ID}`,
+        hash: '#comments',
+      },
+      undefined,
+      undefined,
+      { state: router },
+    );
+    expect(bridge.replaceState).toHaveBeenLastCalledWith(
+      router,
+      '',
+      '/blog/blog-1?locale=en#comments',
+    );
+    bridge.fetch.mockResolvedValue(
+      rendered(blocks('<p>r</p>'), { mode: 'reload' }),
+    );
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.reload).toHaveBeenCalledOnce(), {
+      timeout: 2000,
+    });
+    expect(bridge.replaceState).toHaveBeenLastCalledWith(
+      router,
+      '',
+      `/blog/blog-1?locale=en&__frame=${ID}#comments`,
+    );
+  });
+
+  it('writes no URL for a page without preview parameters, so its fragment and state stay', async () => {
+    const router = { page: 'about' };
+    bridge = await setup(
+      PAGE,
+      [],
+      { pathname: '/about', search: '', hash: '#team' },
+      undefined,
+      undefined,
+      { state: router },
+    );
+    expect(bridge.replaceState).not.toHaveBeenCalled();
+    expect(bridge.win.location.hash).toBe('#team');
   });
 
   it('puts the frame id on the page URL for a reload, and takes it off again when the frame starts', async () => {
