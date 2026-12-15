@@ -8,6 +8,7 @@ import {
   matchesValue,
   matchText,
   resolveLocator,
+  samePath,
   visibleAncestor,
 } from './locate.ts';
 
@@ -120,6 +121,92 @@ describe('buildLocators', () => {
       { indexes: [1], tagName: 'P' },
     ]);
   });
+
+  it('records the first text of a repeated token and no text for an empty one', () => {
+    const located = buildLocators(
+      window,
+      '<body><p>xcms1x first</p><p>xcms1x second</p><img src="/x#xcms2x"></body>',
+      tokens,
+    );
+    expect(located.get('xcms1x')).toEqual({
+      locators: [
+        { indexes: [0], tagName: 'P' },
+        { indexes: [1], tagName: 'P' },
+      ],
+      head: false,
+      text: 'first',
+    });
+    expect(located.get('xcms2x')).toEqual({
+      locators: [{ indexes: [2], tagName: 'IMG' }],
+      head: false,
+    });
+  });
+
+  it('finds tokens in every locator attribute and in data-* attributes, but not in other attributes or comments', () => {
+    const all: Record<string, ProbeToken> = {};
+    const attrs = [
+      'src',
+      'srcset',
+      'href',
+      'alt',
+      'title',
+      'aria-label',
+      'value',
+      'content',
+      'data-x',
+    ];
+    attrs.forEach((_name, index) => {
+      all[`xcms${index + 1}x`] = token([`field${index + 1}`]);
+    });
+    all.xcms10x = token(['class-token']);
+    all.xcms11x = token(['comment-token']);
+    const located = buildLocators(
+      window,
+      '<body><!-- xcms11x comment --><div src="xcms1x" srcset="xcms2x" href="xcms3x" alt="xcms4x" title="xcms5x" aria-label="xcms6x" value="xcms7x" content="xcms8x" data-x="xcms9x" class="xcms10x"></div></body>',
+      all,
+    );
+    for (let index = 1; index <= 9; index++) {
+      expect(located.get(`xcms${index}x`)?.locators).toEqual([
+        { indexes: [0], tagName: 'DIV' },
+      ]);
+    }
+    expect(located.get('xcms10x')).toEqual({ locators: [], head: false });
+    expect(located.get('xcms11x')).toEqual({ locators: [], head: false });
+  });
+
+  it('matches tokens case-insensitively and ignores unknown and low number strings', () => {
+    const located = buildLocators(
+      window,
+      '<body><p>XCMSAX Hello XCMS8X 123456789 899999999 900000009</p></body>',
+      { xcmsax: token(['title']), xcms7x: token(['missing']) },
+    );
+    expect(located.get('xcmsax')).toEqual({
+      locators: [{ indexes: [0], tagName: 'P' }],
+      head: false,
+      text: 'Hello 123456789 899999999',
+    });
+    expect(located.get('xcms7x')).toEqual({ locators: [], head: false });
+  });
+
+  it('locates a token directly in the body with an empty index chain', () => {
+    const located = buildLocators(window, '<body>xcms1x Bare text</body>', {
+      xcms1x: token(['title']),
+    });
+    expect(located.get('xcms1x')).toEqual({
+      locators: [{ indexes: [], tagName: 'BODY' }],
+      head: false,
+      text: 'Bare text',
+    });
+  });
+
+  it('marks a token in a head data-* attribute as metadata', () => {
+    const located = buildLocators(
+      window,
+      '<html><head><meta data-x="xcms1x"></head><body></body></html>',
+      { xcms1x: token(['meta']) },
+    );
+    expect(located.get('xcms1x')).toEqual({ locators: [], head: true });
+  });
 });
 
 describe('resolveLocator', () => {
@@ -135,6 +222,15 @@ describe('resolveLocator', () => {
       resolveLocator(document, { indexes: [0, 3], tagName: 'H1' }),
     ).toBeUndefined();
   });
+
+  it('resolves the body itself from an empty chain', () => {
+    expect(resolveLocator(document, { indexes: [], tagName: 'BODY' })).toBe(
+      document.body,
+    );
+    expect(
+      resolveLocator(document, { indexes: [], tagName: 'DIV' }),
+    ).toBeUndefined();
+  });
 });
 
 describe('matchText', () => {
@@ -145,9 +241,24 @@ describe('matchText', () => {
     expect(matches.map((element) => element.tagName)).toEqual(['SPAN', 'P']);
   });
 
+  it('returns one match, collapsing whitespace but keeping case', () => {
+    document.body.innerHTML = '<main><p>  Hello\n  world  </p></main>';
+    expect(matchText(document, 'Hello world').map((el) => el.tagName)).toEqual([
+      'P',
+    ]);
+    expect(matchText(document, 'hello world')).toEqual([]);
+  });
+
   it('returns none when nothing matches', () => {
     document.body.innerHTML = '<p>Not it</p>';
     expect(matchText(document, 'Hello')).toEqual([]);
+  });
+
+  it('folds a missing text content as empty', () => {
+    document.body.innerHTML = '<p>x</p>';
+    const paragraph = document.querySelector('p')!;
+    Object.defineProperty(paragraph, 'textContent', { value: null });
+    expect(matchText(document, '')).toEqual([paragraph]);
   });
 });
 
@@ -189,6 +300,59 @@ describe('matchesValue', () => {
     expect(matchesValue(base, 'link', '/blog/contact#section')).toBe(true);
   });
 
+  it('rejects non-string, empty and whitespace-only string values', () => {
+    document.body.innerHTML = '<p>Hello world</p>';
+    const element = document.querySelector('p')!;
+    expect(matchesValue(element, 'string', null)).toBe(false);
+    expect(matchesValue(element, 'string', 42)).toBe(false);
+    expect(matchesValue(element, 'string', '')).toBe(false);
+    expect(matchesValue(element, 'string', '   \n\t ')).toBe(false);
+  });
+
+  it('treats a missing text content as empty text', () => {
+    const element = document.createElement('p');
+    Object.defineProperty(element, 'textContent', { value: null });
+    expect(matchesValue(element, 'string', 'Hello')).toBe(false);
+    expect(matchesValue(element, 'number', 10)).toBe(false);
+  });
+
+  it('uses the whole value at exactly 40 characters and the first 40 beyond that', () => {
+    const forty = '1234567890123456789012345678901234567890';
+    const beyond = `${forty}EXTRA`;
+    document.body.innerHTML = `<p>${forty} changed</p>`;
+    const element = document.querySelector('p')!;
+    expect(matchesValue(element, 'string', forty)).toBe(true);
+    expect(matchesValue(element, 'string', beyond)).toBe(true);
+    document.body.innerHTML = `<p>${forty.slice(0, 39)}</p>`;
+    expect(matchesValue(document.querySelector('p')!, 'string', forty)).toBe(
+      false,
+    );
+  });
+
+  it('matches numbers only for finite numbers, including zero', () => {
+    document.body.innerHTML = '<span>count 0 Infinity NaN</span>';
+    const element = document.querySelector('span')!;
+    expect(matchesValue(element, 'number', 0)).toBe(true);
+    expect(matchesValue(element, 'number', '0')).toBe(false);
+    expect(matchesValue(element, 'number', Number.NaN)).toBe(false);
+    expect(matchesValue(element, 'number', Number.POSITIVE_INFINITY)).toBe(
+      false,
+    );
+  });
+
+  it('rejects non-string, empty and href-less links', () => {
+    document.body.innerHTML =
+      '<a href="/blog/contact#token">Contact</a><p>x</p>';
+    const link = document.querySelector('a')!;
+    expect(matchesValue(link, 'link', null)).toBe(false);
+    expect(matchesValue(link, 'link', '#section')).toBe(false);
+    expect(matchesValue(link, 'link', '')).toBe(false);
+    expect(matchesValue(document.querySelector('p')!, 'link', '/contact')).toBe(
+      false,
+    );
+    expect(matchesValue(link, 'link', '/BLOG/Contact')).toBe(true);
+  });
+
   it('relies on the tag check alone for images and Markdown', () => {
     document.body.innerHTML = '<img src="/changed.png"><p>Changed text</p>';
     expect(matchesValue(document.querySelector('img')!, 'image', '')).toBe(
@@ -197,6 +361,9 @@ describe('matchesValue', () => {
     expect(
       matchesValue(document.querySelector('p')!, 'markdown', 'Original'),
     ).toBe(true);
+    expect(matchesValue(document.querySelector('img')!, 'image', null)).toBe(
+      true,
+    );
   });
 });
 
@@ -230,6 +397,58 @@ describe('isHidden', () => {
       style.remove();
     }
   });
+
+  it('sees visibility:hidden and the hidden attribute on an ancestor', () => {
+    document.body.innerHTML =
+      '<div style="visibility:hidden"><span id="in-vis">x</span></div>' +
+      '<div hidden><span id="in-hidden">y</span></div>';
+    expect(isHidden(document.getElementById('in-vis')!)).toBe(true);
+    expect(isHidden(document.getElementById('in-hidden')!)).toBe(true);
+  });
+
+  it('sees no client rects and a zero-size box as hidden', () => {
+    document.body.innerHTML = '<div id="box">x</div>';
+    const box = document.getElementById('box')!;
+    Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    expect(isHidden(box)).toBe(true);
+
+    Element.prototype.getClientRects = () =>
+      [{ width: 10, height: 10 }] as unknown as DOMRectList;
+    Element.prototype.getBoundingClientRect = () =>
+      ({ width: 0, height: 0 }) as DOMRect;
+    expect(isHidden(box)).toBe(true);
+
+    Element.prototype.getBoundingClientRect = () =>
+      ({ width: 0, height: 10 }) as DOMRect;
+    expect(isHidden(box)).toBe(false);
+    Element.prototype.getBoundingClientRect = () =>
+      ({ width: 10, height: 0 }) as DOMRect;
+    expect(isHidden(box)).toBe(false);
+  });
+
+  it('handles closed, open and summary-less details elements', () => {
+    document.body.innerHTML =
+      '<details id="closed"><summary id="summary">Summary</summary><p id="inside">Closed body</p></details>' +
+      '<details id="open" open><summary>Summary</summary><p id="open-inside">Open body</p></details>' +
+      '<details id="bare"><span id="bare-inside">x</span></details>' +
+      '<details id="nested"><summary><span id="summary-span">S</span></summary><p id="outside">P</p></details>';
+    expect(isHidden(document.getElementById('closed')!)).toBe(false);
+    expect(isHidden(document.getElementById('summary')!)).toBe(false);
+    expect(isHidden(document.getElementById('inside')!)).toBe(true);
+    expect(isHidden(document.getElementById('open-inside')!)).toBe(false);
+    expect(isHidden(document.getElementById('bare')!)).toBe(false);
+    expect(isHidden(document.getElementById('bare-inside')!)).toBe(true);
+    expect(isHidden(document.getElementById('summary-span')!)).toBe(false);
+    expect(isHidden(document.getElementById('outside')!)).toBe(true);
+  });
+
+  it('works when the document has no default view for computed styles', () => {
+    const parsed = new DOMParser().parseFromString(
+      '<body><div>ok</div></body>',
+      'text/html',
+    );
+    expect(isHidden(parsed.querySelector('div')!)).toBe(false);
+  });
 });
 
 describe('visibleAncestor', () => {
@@ -238,5 +457,24 @@ describe('visibleAncestor', () => {
       '<div id="panel"><div style="display:none"><span id="leaf">x</span></div></div>';
     const leaf = document.getElementById('leaf')!;
     expect(visibleAncestor(leaf).id).toBe('panel');
+  });
+
+  it('returns the element itself when it is visible', () => {
+    document.body.innerHTML = '<div id="panel"><span id="leaf">x</span></div>';
+    const leaf = document.getElementById('leaf')!;
+    expect(visibleAncestor(leaf)).toBe(leaf);
+  });
+});
+
+describe('samePath', () => {
+  it.each([
+    [['title'], ['title'], true],
+    [['blocks', 0, 'title'], ['blocks', 0, 'title'], true],
+    [['title'], ['name'], false],
+    [['blocks', 0], ['blocks', 1], false],
+    [['title'], ['title', 'extra'], false],
+    [[0], ['0'], false],
+  ])('%j and %j is %s', (a, b, expected) => {
+    expect(samePath(a, b)).toBe(expected);
   });
 });

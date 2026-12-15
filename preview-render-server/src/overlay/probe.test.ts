@@ -54,6 +54,19 @@ const data = () => ({
   extra: { anything: 'here' },
 });
 
+const readEntry = (
+  probe: ReturnType<typeof createProbe>,
+  value: unknown,
+  body: string | undefined,
+) =>
+  replaceEntry(probe, {
+    data: value,
+    body,
+    entry,
+    format: 'md',
+    document: 'blog/a',
+  });
+
 describe('probeToken', () => {
   it.each([
     [1, 'xcms1x'],
@@ -321,13 +334,7 @@ describe('replaceEntry by kind', () => {
 
   it('records the kind of each token for validation on use', () => {
     const probe = createProbe();
-    replaceEntry(probe, {
-      data: data(),
-      body: 'Body.',
-      entry,
-      format: 'md',
-      document: 'blog/a',
-    });
+    readEntry(probe, data(), 'Body.');
     const tokens = probeResult(probe).tokens;
     expect(tokens.xcms1x).toEqual({
       document: 'blog/a',
@@ -372,6 +379,174 @@ describe('replaceEntry by kind', () => {
       kind: 'markdown',
     });
   });
+
+  it('appends the token to a public-image URL string and keeps its image kind', () => {
+    const probe = createProbe();
+    const result = readEntry(
+      probe,
+      { imageUrl: 'https://example.com/a.png' },
+      undefined,
+    );
+    expect((result.data as { imageUrl: string }).imageUrl).toBe(
+      'https://example.com/a.png#xcms1x',
+    );
+    expect(probeResult(probe).tokens.xcms1x).toEqual({
+      document: 'blog/a',
+      path: ['imageUrl'],
+      kind: 'image',
+    });
+  });
+
+  it('replaces the fields of the matching union branch and keeps the discriminator', () => {
+    const probe = createProbe();
+    const unionSchema = {
+      schema: {
+        type: 'object',
+        properties: {
+          blocks: {
+            type: 'array',
+            items: {
+              oneOf: [
+                {
+                  type: 'object',
+                  properties: {
+                    type: { const: 'text' },
+                    title: { type: 'string' },
+                  },
+                },
+                {
+                  type: 'object',
+                  properties: {
+                    type: { const: 'count' },
+                    count: { type: 'number' },
+                  },
+                },
+              ],
+              cmsDiscriminator: 'type',
+            },
+          },
+        },
+      },
+    };
+    const result = replaceEntry(probe, {
+      data: {
+        blocks: [
+          { type: 'text', title: 'A' },
+          { type: 'count', count: 2 },
+          { type: 'unknown', extra: 'keep' },
+        ],
+      },
+      body: undefined,
+      entry: unionSchema,
+      format: 'json',
+      document: 'page/a',
+    });
+    expect(result.data).toEqual({
+      blocks: [
+        { type: 'text', title: 'xcms1x A' },
+        { type: 'count', count: PROBE_NUMBER_BASE + 2 },
+        { type: 'unknown', extra: 'keep' },
+      ],
+    });
+    expect(probeResult(probe).tokens).toMatchObject({
+      xcms1x: { path: ['blocks', 0, 'title'], kind: 'string' },
+      xcms2x: { path: ['blocks', 1, 'count'], kind: 'number' },
+    });
+  });
+
+  it('leaves malformed values and fields of the wrong type unchanged', () => {
+    const probe = createProbe();
+    const result = replaceEntry(probe, {
+      data: {
+        title: 1,
+        note: false,
+        md: 2,
+        cover: { width: 10 },
+        price: 'ten',
+        ratio: 1.5,
+        list: 'not a list',
+        group: [1, 2],
+        union: 'not an object',
+        secret: 'hidden',
+      },
+      body: undefined,
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            note: { type: 'string', ui: { widget: 'textarea' } },
+            md: { type: 'string', ui: { widget: 'markdown' } },
+            cover: { type: 'string', cms: 'image' },
+            price: { type: 'number' },
+            ratio: { type: 'number' },
+            list: { type: 'array', items: { type: 'string' } },
+            group: {
+              type: 'object',
+              properties: { title: { type: 'string' } },
+            },
+            union: {
+              oneOf: [
+                {
+                  type: 'object',
+                  properties: {
+                    type: { const: 'a' },
+                    title: { type: 'string' },
+                  },
+                },
+              ],
+              cmsDiscriminator: 'type',
+            },
+            secret: { type: 'string', ui: { hidden: true } },
+          },
+        },
+      },
+      format: 'json',
+      document: 'page/a',
+    });
+    expect(result.data).toEqual({
+      title: 1,
+      note: false,
+      md: 2,
+      cover: { width: 10 },
+      price: 'ten',
+      ratio: 1.5,
+      list: 'not a list',
+      group: [1, 2],
+      union: 'not an object',
+      secret: 'hidden',
+    });
+    expect(probeResult(probe)).toEqual({ tokens: {}, capped: false });
+    expect(
+      replaceEntry(probe, {
+        data: { cover: null },
+        body: undefined,
+        entry,
+        format: 'json',
+        document: 'page/a',
+      }).data,
+    ).toEqual({ cover: null });
+  });
+
+  it('leaves a non-object data value alone and records no tokens', () => {
+    const probe = createProbe();
+    expect(
+      replaceEntry(probe, {
+        data: ['raw', 1],
+        body: undefined,
+        entry,
+        format: 'json',
+        document: 'page/a',
+      }),
+    ).toEqual({ data: ['raw', 1], body: undefined });
+    expect(probeResult(probe)).toEqual({ tokens: {}, capped: false });
+  });
+
+  it('recognizes only tagged probe images', () => {
+    expect(isProbeMetadata(null)).toBe(false);
+    expect(isProbeMetadata('image')).toBe(false);
+    expect(isProbeMetadata({ src: '/a.png' })).toBe(false);
+  });
 });
 
 describe('the body token in Markdown', () => {
@@ -390,17 +565,34 @@ describe('the body token in Markdown', () => {
   it.each([
     ['a paragraph', 'Some text.\n\nMore.', 'xcms1x Some text.\n\nMore.'],
     ['a heading', '## A heading\n\nText.', '## xcms1x A heading\n\nText.'],
+    ['a six-hash heading', '###### Deep', '###### xcms1x Deep'],
     ['an ordered list', '1. first\n2. second', '1. xcms1x first\n2. second'],
+    ['a paren ordered list', '1) first', '1) xcms1x first'],
     ['a quote', '> A quote\n\nText.', '> xcms1x A quote\n\nText.'],
+    ['a quote without a space', '>Quote', '>xcms1x Quote'],
     ['a bullet list', '- item', '- xcms1x item'],
+    ['a star bullet list', '* item', '* xcms1x item'],
+    ['a plus bullet list', '+ item', '+ xcms1x item'],
     ['a task box', '- [ ] task', '- [ ] xcms1x task'],
+    ['a checked task box', '* [x] task', '* [x] xcms1x task'],
+    ['an uppercase task box', '+ [X] task', '+ [X] xcms1x task'],
     ['a nested quote list', '> - item', '> - xcms1x item'],
+    ['a nested quote ordered list', '> 1. item', '> 1. xcms1x item'],
+    ['a table cell', '| cell |', '| xcms1x cell |'],
   ])('puts the token after the markers of %s', (_label, body, expected) => {
     expect(probedBody(body)).toBe(expected);
   });
 
-  it('skips blank lines', () => {
+  it('keeps CRLF line endings and puts the token on a marker-only line', () => {
+    expect(probedBody('Some text.\r\n\r\nMore.')).toBe(
+      'xcms1x Some text.\r\n\r\nMore.',
+    );
+    expect(probedBody('## ')).toBe('## xcms1x');
+  });
+
+  it('skips blank lines and whitespace-only lines', () => {
     expect(probedBody('\n\nText.')).toBe('\n\nxcms1x Text.');
+    expect(probedBody('   \n\t\nText.')).toBe('   \n\t\nxcms1x Text.');
   });
 
   it('skips a fenced code block', () => {
@@ -409,15 +601,43 @@ describe('the body token in Markdown', () => {
     );
   });
 
+  it.each([
+    ['tilde fence', '~~~\ncode\n~~~\nText.', '~~~\ncode\n~~~\nxcms1x Text.'],
+    [
+      'indented fence',
+      '  ```\ncode\n  ```\nText.',
+      '  ```\ncode\n  ```\nxcms1x Text.',
+    ],
+    [
+      'a shorter closer does not close',
+      '````\ncode\n```\nstill code\n````\nText.',
+      '````\ncode\n```\nstill code\n````\nxcms1x Text.',
+    ],
+    [
+      'a different fence character does not close',
+      '```\ncode\n~~~\nstill\n```\nText.',
+      '```\ncode\n~~~\nstill\n```\nxcms1x Text.',
+    ],
+  ])('skips a fenced block with %s', (_label, body, expected) => {
+    expect(probedBody(body)).toBe(expected);
+  });
+
   it('skips a table delimiter row', () => {
     expect(probedBody('| --- | --- |\n\nText.')).toBe(
       '| --- | --- |\n\nxcms1x Text.',
     );
   });
 
+  it('does not skip a table line that is not a delimiter row', () => {
+    expect(probedBody('| - x\nText.')).toBe('| - xcms1x x\nText.');
+  });
+
   it('skips indented code', () => {
     expect(probedBody('    const code = 1;\n\nText.')).toBe(
       '    const code = 1;\n\nxcms1x Text.',
+    );
+    expect(probedBody('\tconst code = 1;\n\nText.')).toBe(
+      '\tconst code = 1;\n\nxcms1x Text.',
     );
   });
 
@@ -425,6 +645,42 @@ describe('the body token in Markdown', () => {
     expect(probedBody("import Foo from './Foo'\n\n## Heading\n\nText.")).toBe(
       "import Foo from './Foo'\n\n## xcms1x Heading\n\nText.",
     );
+    expect(probedBody('export const x = 1\n\nText.')).toBe(
+      'export const x = 1\n\nxcms1x Text.',
+    );
+    expect(probedBody('important words\n\nText.')).toBe(
+      'xcms1x important words\n\nText.',
+    );
+  });
+
+  it('skips JSX and HTML lines', () => {
+    expect(probedBody('<div>html</div>\n\nText.')).toBe(
+      '<div>html</div>\n\nxcms1x Text.',
+    );
+    expect(probedBody('  <Foo />\n\nText.')).toBe('  <Foo />\n\nxcms1x Text.');
+  });
+
+  it('keeps frontmatter data out of the body token', () => {
+    const probe = createProbe();
+    const result = readEntry(probe, { title: 'In front' }, 'Body text.');
+    expect(result.data).toEqual({ title: 'xcms1x In front' });
+    expect(result.body).toBe('xcms2x Body text.');
+  });
+
+  it.each([
+    ['an empty body', ''],
+    ['only blank lines', '\n  \n'],
+    [
+      'only skipped lines',
+      "import X from './X'\nexport const a = 1\n<script />\n```\ncode\n```\n| --- |\n    code",
+    ],
+    ['an unclosed fence', '```\ncode'],
+  ])('allocates no body token for %s', (_label, body) => {
+    const probe = createProbe();
+    const result = readEntry(probe, {}, body);
+    expect(result.body).toBe(body);
+    expect(probeResult(probe).tokens).toEqual({});
+    expect(probeResult(probe).capped).toBe(false);
   });
 
   const tagsOf = (html: string) =>
@@ -474,5 +730,44 @@ describe('the token cap', () => {
     expect(
       (result.data as Record<string, unknown>)[`f${PROBE_TOKEN_CAP}`],
     ).toBe(`value ${PROBE_TOKEN_CAP}`);
+  });
+
+  it('leaves every kind, the markdown body and the image untouched past the cap', () => {
+    const probe = createProbe();
+    probe.next = PROBE_TOKEN_CAP + 1;
+    const result = readEntry(
+      probe,
+      {
+        title: 'Hello',
+        md: 'Some text',
+        cover: IMAGE,
+        price: 10,
+      },
+      'Body text.',
+    );
+    expect(result.data).toEqual({
+      title: 'Hello',
+      md: 'Some text',
+      cover: IMAGE,
+      price: 10,
+    });
+    expect(isProbeMetadata((result.data as { cover: unknown }).cover)).toBe(
+      false,
+    );
+    expect(result.body).toBe('Body text.');
+    expect(probeResult(probe)).toEqual({ tokens: {}, capped: true });
+  });
+
+  it('still allocates the last token at the cap and marks only the next one', () => {
+    const probe = createProbe();
+    probe.next = PROBE_TOKEN_CAP;
+    const first = readEntry(probe, { title: 'Last' }, undefined);
+    expect(first.data).toEqual({
+      title: `xcms${PROBE_TOKEN_CAP.toString(36)}x Last`,
+    });
+    expect(probeResult(probe).capped).toBe(false);
+    const past = readEntry(probe, { title: 'Past' }, undefined);
+    expect(past.data).toEqual({ title: 'Past' });
+    expect(probeResult(probe).capped).toBe(true);
   });
 });

@@ -1,26 +1,43 @@
 // @vitest-environment happy-dom
 
-import type { PageMessage } from 'preview-protocol';
+import type { PageMessage, ProbeToken } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProbeBridge } from './probe.ts';
 import { startProbe } from './probe.ts';
+
+interface IdleCall {
+  cb: () => void;
+  options?: { timeout?: number } | undefined;
+}
 
 interface Harness {
   probe: ProbeBridge;
   sent: PageMessage[];
   fetch: ReturnType<typeof vi.fn<typeof globalThis.fetch>>;
+  idleCallbacks: IdleCall[];
   idle(): void;
   win: Window & typeof globalThis;
 }
 
-function setup(): Harness {
-  const idleCallbacks: Array<() => void> = [];
-  const win = Object.assign(window, {
-    requestIdleCallback: (cb: () => void) => {
-      idleCallbacks.push(cb);
+const probes: ProbeBridge[] = [];
+
+function setup({ noIdle = false } = {}): Harness {
+  const idleCallbacks: IdleCall[] = [];
+  const win = window as Window & typeof globalThis;
+  const idleHost = win as unknown as {
+    requestIdleCallback?: (
+      cb: () => void,
+      options?: { timeout?: number },
+    ) => number;
+  };
+  if (noIdle) {
+    delete idleHost.requestIdleCallback;
+  } else {
+    idleHost.requestIdleCallback = (cb, options) => {
+      idleCallbacks.push({ cb, options });
       return idleCallbacks.length;
-    },
-  }) as Window & typeof globalThis;
+    };
+  }
   const sent: PageMessage[] = [];
   const fetch = vi.fn<typeof globalThis.fetch>();
   win.fetch = fetch;
@@ -30,34 +47,39 @@ function setup(): Harness {
     currentPath: () => '/blog/a',
     frame: '0123456789abcdef0123456789abcdef',
   });
+  probes.push(probe);
   return {
     probe,
     sent,
     fetch,
-    idle: () => idleCallbacks.shift()?.(),
+    idleCallbacks,
+    idle: () => idleCallbacks.shift()?.cb(),
     win,
   };
 }
 
-const probeAnswer = () =>
-  Response.json({
-    html: '<html><head><title>T</title></head><body><h1>xcms1x Hello</h1></body></html>',
-    head: { meta: [] },
-    documents: ['blog/a'],
-    collections: ['blog'],
-    limits: [],
-    placeholders: [],
-    renderMs: 2,
-    probe: {
-      tokens: {
-        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
-      },
-      capped: false,
+const probePayload = () => ({
+  html: '<html><head><title>T</title></head><body><h1>xcms1x Hello</h1></body></html>',
+  head: { meta: [] },
+  documents: ['blog/a'],
+  collections: ['blog'],
+  limits: [],
+  placeholders: [],
+  renderMs: 2,
+  probe: {
+    tokens: {
+      xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
     },
-  });
+    capped: false,
+  },
+});
+
+const probeAnswer = () => Response.json(probePayload());
 
 let harness: Harness | undefined;
 afterEach(() => {
+  for (const probe of probes) probe.reset();
+  probes.length = 0;
   harness = undefined;
   document.body.innerHTML = '';
 });
@@ -83,6 +105,13 @@ describe('startProbe: edit-clicks and clicks', () => {
     button.textContent = 'Read More';
     document.body.append(button);
     button.dispatchEvent(new Event('click', { bubbles: true }));
+    expect(harness.sent).toEqual([]);
+  });
+
+  it('ignores messages that are neither edit-clicks nor scroll-to', () => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:other' });
+    harness.probe.handle(null);
     expect(harness.sent).toEqual([]);
   });
 });
@@ -224,6 +253,328 @@ describe('startProbe: a probe render', () => {
     );
     const shown = harness.sent.find((m) => m.type === 'preview:shown');
     expect(shown).toMatchObject({ complete: false });
+  });
+});
+
+describe('startProbe: scheduling, request and answer paths', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const flush = async (): Promise<void> => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+
+  it('passes the 2 s idle timeout and probes nothing without requestIdleCallback', async () => {
+    const h = setup();
+    h.fetch.mockResolvedValue(probeAnswer());
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    expect(h.idleCallbacks[0]?.options).toEqual({ timeout: 2000 });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledOnce();
+
+    const noIdle = setup({ noIdle: true });
+    noIdle.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    expect(noIdle.idleCallbacks).toHaveLength(0);
+    expect(noIdle.fetch).not.toHaveBeenCalled();
+    expect(noIdle.sent).toEqual([]);
+  });
+
+  it('sends the probe request with its headers, body, cache and credentials', async () => {
+    const h = setup();
+    h.fetch.mockResolvedValue(probeAnswer());
+    const documents = { 'blog/a': { title: 'Hello' } };
+    const media = {
+      '/a.png': { url: '/a.png', width: 1, height: 2, format: 'png' },
+    };
+    h.probe.rendered('/blog/a', ['blog/a'], { documents, media });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledWith('/__preview/render?path=%2Fblog%2Fa', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Preview-Frame': '0123456789abcdef0123456789abcdef',
+      },
+      body: JSON.stringify({ documents, media, probe: true }),
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+  });
+
+  it('groups body and head tokens per document and skips unlocated tokens', async () => {
+    const h = setup();
+    h.fetch.mockResolvedValue(
+      Response.json({
+        html: '<html><head><title>xcms2x T</title></head><body><h1>xcms1x Hello</h1><p>xcms4x B</p></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a', 'blog/b'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['title'],
+              kind: 'string',
+            },
+            xcms2x: {
+              document: 'blog/a',
+              path: ['meta'],
+              kind: 'string',
+            },
+            xcms3x: {
+              document: 'blog/b',
+              path: ['missing'],
+              kind: 'string',
+            },
+            xcms4x: {
+              document: 'blog/b',
+              path: ['other'],
+              kind: 'string',
+            },
+          },
+          capped: false,
+        },
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a', 'blog/b'], {
+      documents: { 'blog/a': {}, 'blog/b': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.sent).toEqual([
+      {
+        type: 'preview:shown',
+        path: '/blog/a',
+        documents: {
+          'blog/a': { body: [['title']], head: [['meta']] },
+          'blog/b': { body: [['other']], head: [] },
+        },
+        complete: true,
+      },
+    ]);
+  });
+
+  it.each<[string, Response | Error]>([
+    [
+      'an HTTP failure',
+      new Response(JSON.stringify(probePayload()), { status: 500 }),
+    ],
+    ['malformed JSON', new Response('not json')],
+    [
+      'a missing probe field',
+      Response.json({
+        html: '',
+        head: { meta: [] },
+        documents: [],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 1,
+      }),
+    ],
+    ['a network rejection', new Error('offline')],
+  ])('answers complete: false on %s', async (_label, outcome) => {
+    const h = setup();
+    if (outcome instanceof Error) h.fetch.mockRejectedValue(outcome);
+    else h.fetch.mockResolvedValue(outcome);
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.sent).toEqual([
+      {
+        type: 'preview:shown',
+        path: '/blog/a',
+        documents: {},
+        complete: false,
+      },
+    ]);
+  });
+
+  it('clears the probing flag after a failure so the page can probe again', async () => {
+    const h = setup();
+    h.fetch.mockResolvedValueOnce(new Response('nope', { status: 500 }));
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(h.sent.at(-1)).toMatchObject({ complete: false });
+
+    h.fetch.mockResolvedValue(probeAnswer());
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.sent.at(-1)).toMatchObject({ complete: true });
+  });
+
+  it('abandons a probe after 5 s, ignores its late answer and probes again later', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(h.sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.sent).toEqual([
+      {
+        type: 'preview:shown',
+        path: '/blog/a',
+        documents: {},
+        complete: false,
+      },
+    ]);
+
+    release(probeAnswer());
+    await flush();
+    expect(h.sent).toHaveLength(1);
+
+    h.fetch.mockResolvedValue(probeAnswer());
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.sent).toHaveLength(2);
+    expect(h.sent.at(-1)).toMatchObject({ complete: true });
+  });
+
+  it('sends no shown for a timed-out probe whose page moved on', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    h.fetch.mockResolvedValue(probeAnswer());
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/b': {} },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    release(probeAnswer());
+    await flush();
+    expect(h.sent).toEqual([]);
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]).toMatchObject({ complete: true });
+  });
+
+  it('ignores a second idle probe while one is in flight', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    release(probeAnswer());
+    await flush();
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it('ignores a late rejection after the 5 s timeout', async () => {
+    const h = setup();
+    let rejectFetch: (error: Error) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((_resolve, reject) => {
+        rejectFetch = reject;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.sent).toHaveLength(1);
+    rejectFetch(new Error('late failure'));
+    await flush();
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it('does not schedule a probe when returning to the last probed page', async () => {
+    const h = setup();
+    h.fetch.mockResolvedValue(probeAnswer());
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/b': {} },
+      media: {},
+    });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    expect(h.idleCallbacks).toHaveLength(1);
   });
 });
 
@@ -458,5 +809,717 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       document: 'blog/a',
       path: ['title'],
     });
+  });
+
+  const visibleLayout = (): void => {
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
+      { width: 10, height: 10 },
+    ] as unknown as DOMRectList);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 10,
+      height: 10,
+    } as DOMRect);
+  };
+
+  const scrollSpy = (): Element[] => {
+    const scrolled: Element[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element,
+    ) {
+      scrolled.push(this);
+    });
+    return scrolled;
+  };
+
+  it('stops the default action and propagation while edit-clicks is on, and leaves them alone when off', () => {
+    const h = setup();
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    const button = document.createElement('button');
+    button.textContent = 'Read More';
+    document.body.append(button);
+    let bubbled = 0;
+    document.body.addEventListener('click', () => {
+      bubbled += 1;
+    });
+    const onEvent = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+    });
+    button.dispatchEvent(onEvent);
+    expect(onEvent.defaultPrevented).toBe(true);
+    expect(bubbled).toBe(0);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Read More', tag: 'BUTTON' },
+    ]);
+
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    const offEvent = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+    });
+    button.dispatchEvent(offEvent);
+    expect(offEvent.defaultPrevented).toBe(false);
+    expect(bubbled).toBe(1);
+    expect(clicksOf(h)).toHaveLength(1);
+  });
+
+  it('ignores repeated edit-clicks messages in the same state', () => {
+    const h = setup();
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    const button = document.createElement('button');
+    button.textContent = 'Read More';
+    document.body.append(button);
+    click(button);
+    expect(h.sent).toEqual([]);
+  });
+
+  it('finds the nearest ancestor with a locator and reports the clicked element text and tag', async () => {
+    const answer = () =>
+      Response.json({
+        html: '<html><head></head><body><a title="xcms1x Label"><span>Inner text</span></a></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['title'],
+              kind: 'string',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed({ 'blog/a': { title: 'Inner text' } }, answer);
+    document.body.innerHTML =
+      '<a title="Inner text"><span>Inner text</span></a>';
+    click(document.querySelector('span')!);
+    expect(clicksOf(h)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['title'],
+        text: 'Inner text',
+        tag: 'SPAN',
+      },
+    ]);
+  });
+
+  it('treats a missing click text content as empty', () => {
+    const h = setup();
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    const button = document.createElement('button');
+    document.body.append(button);
+    Object.defineProperty(button, 'textContent', { value: null });
+    click(button);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: '', tag: 'BUTTON' },
+    ]);
+  });
+
+  it('sends click text with whitespace collapsed and capped at 200 characters', () => {
+    const h = setup();
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    const short = document.createElement('p');
+    short.textContent = '  a\n\t b  ';
+    document.body.append(short);
+    click(short);
+    const long = document.createElement('p');
+    long.textContent = 'x'.repeat(250);
+    document.body.append(long);
+    click(long);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'a b', tag: 'P' },
+      { type: 'preview:click', text: 'x'.repeat(200), tag: 'P' },
+    ]);
+  });
+
+  it('ignores a click target that is not an element and a click outside any locator', async () => {
+    const h = setup();
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    const docEvent = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(docEvent);
+    expect(clicksOf(h)).toEqual([]);
+    expect(docEvent.defaultPrevented).toBe(false);
+
+    const h2 = await armed({ 'blog/a': { title: 'Hello' } });
+    const p = document.createElement('p');
+    p.textContent = 'Elsewhere';
+    document.body.append(p);
+    click(p);
+    expect(clicksOf(h2)).toEqual([
+      { type: 'preview:click', text: 'Elsewhere', tag: 'P' },
+    ]);
+  });
+
+  it('scroll-to finds a visible element, a hidden element and mismatch paths', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    document.body.innerHTML = '<h1>Hello</h1>';
+    visibleLayout();
+    const scrolled = scrollSpy();
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 1,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(scrolled[0]?.tagName).toBe('H1');
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 1,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 1, found: 'yes' });
+
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 2,
+      document: 'blog/b',
+      path: ['title'],
+    });
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 3,
+      document: 'blog/a',
+      path: ['other'],
+    });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 2,
+      ),
+    ).toMatchObject({ found: 'no' });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 3,
+      ),
+    ).toMatchObject({ found: 'no' });
+
+    const hiddenAnswer = () =>
+      Response.json({
+        html: '<html><head></head><body><section><div><span>xcms1x Hello</span></div></section></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['title'],
+              kind: 'string',
+            },
+          },
+          capped: false,
+        },
+      });
+    const hidden = await armed({ 'blog/a': { title: 'Hello' } }, hiddenAnswer);
+    document.body.innerHTML =
+      '<section id="panel"><div style="display:none"><span id="target">Hello</span></div></section>';
+    visibleLayout();
+    const hiddenScrolled = scrollSpy();
+    hidden.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 4,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(hiddenScrolled[0]?.id).toBe('panel');
+    expect(
+      hidden.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 4,
+      ),
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 4,
+      found: 'hidden',
+    });
+  });
+
+  it('scroll-to text fallback answers no for several matches and no matches', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    document.body.innerHTML = '<main><p>Hello</p><p>Hello</p></main>';
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 5,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 5,
+      ),
+    ).toMatchObject({ found: 'no' });
+
+    const h2 = await armed({ 'blog/a': { title: 'Hello' } });
+    document.body.innerHTML = '<main><p>Other</p></main>';
+    h2.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 6,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(
+      h2.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 6,
+      ),
+    ).toMatchObject({ found: 'no' });
+  });
+
+  it('scroll-to drops a failed locator and tries the next locator of the field', async () => {
+    const answer = () =>
+      Response.json({
+        html: '<html><head></head><body><p>xcms1x Hello</p><p>xcms1x Hello</p></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['title'],
+              kind: 'string',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed({ 'blog/a': { title: 'Hello' } }, answer);
+    document.body.innerHTML = '<main></main><p id="second">Hello</p>';
+    visibleLayout();
+    const scrolled = scrollSpy();
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 8,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(scrolled[0]?.id).toBe('second');
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 8,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 8, found: 'yes' });
+  });
+
+  it('scroll-to falls back to the text match for a link field', async () => {
+    const answer = () =>
+      Response.json({
+        html: '<html><head></head><body><a href="/contact#xcms1x">Contact</a></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['link'],
+              kind: 'link',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed({ 'blog/a': { link: '/contact' } }, answer);
+    document.body.innerHTML =
+      '<main><a id="moved" href="/site/contact">Contact</a></main>';
+    visibleLayout();
+    const scrolled = scrollSpy();
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 7,
+      document: 'blog/a',
+      path: ['link'],
+    });
+    expect(scrolled[0]?.id).toBe('moved');
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 7,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 7, found: 'yes' });
+  });
+
+  it('validates a document absent from the overlay by the tag check alone', async () => {
+    const h = await armed({});
+    document.body.innerHTML = '<h1>Hello</h1>';
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['title'],
+        text: 'Hello',
+        tag: 'H1',
+      },
+    ]);
+  });
+
+  it('reads frontmatter values from a markdown document data', async () => {
+    const h = await armed({
+      'blog/a': { data: { title: 'Hello' }, body: 'Body' },
+    });
+    document.body.innerHTML = '<h1>Hello</h1>';
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
+  });
+
+  it('validates image and markdown locators by the tag check alone', async () => {
+    const answer = () =>
+      Response.json({
+        html: '<html><head></head><body><img src="xcms1x"><div>xcms2x Content</div></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['image'],
+              kind: 'image',
+            },
+            xcms2x: {
+              document: 'blog/a',
+              path: ['body'],
+              kind: 'markdown',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed(
+      { 'blog/a': { image: '/old.png', body: 'Old body' } },
+      answer,
+    );
+    document.body.innerHTML = '<img src="/new.png"><div>Changed</div>';
+    click(document.querySelector('img')!);
+    click(document.querySelector('div')!);
+    expect(clicksOf(h)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['image'],
+        text: '',
+        tag: 'IMG',
+      },
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['body'],
+        text: 'Changed',
+        tag: 'DIV',
+      },
+    ]);
+  });
+
+  it('reads nested list paths and treats invalid or missing paths as unvalidated', async () => {
+    const paths: Array<[string, (string | number)[]]> = [
+      ['xcms1x', ['blocks', 0, 'title']],
+      ['xcms2x', ['blocks', 1, 'title']],
+      ['xcms3x', ['blocks', -1, 'title']],
+      ['xcms4x', ['blocks', 0.5, 'title']],
+      ['xcms5x', ['title', 0]],
+      ['xcms6x', ['missing']],
+      ['xcms7x', ['blocks', '0', 'title']],
+      ['xcms8x', ['toString']],
+    ];
+    const elements = paths
+      .map(([token], index) => `<p>${token} Text ${index}</p>`)
+      .join('');
+    const tokens: Record<string, ProbeToken> = {};
+    paths.forEach(([tokenName, path]) => {
+      tokens[tokenName] = { document: 'blog/a', path, kind: 'string' };
+    });
+    tokens.xcms9x = {
+      document: 'list/x',
+      path: [0],
+      kind: 'string',
+    };
+    const answer = () =>
+      Response.json({
+        html: `<html><head></head><body>${elements}<p>xcms9x Hello</p></body></html>`,
+        head: { meta: [] },
+        documents: ['blog/a', 'list/x'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: { tokens, capped: false },
+      });
+    const h = await armed(
+      {
+        'blog/a': { title: 'Root', blocks: [{ title: 'Text 0' }] },
+        'list/x': ['Hello'],
+      },
+      answer,
+    );
+    document.body.innerHTML = `${paths
+      .map((_item, index) => `<p>Text ${index}</p>`)
+      .join('')}<p>Hello</p>`;
+    for (const paragraph of Array.from(document.querySelectorAll('p'))) {
+      click(paragraph);
+    }
+    expect(clicksOf(h)).toHaveLength(9);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['blocks', 0, 'title'],
+    });
+    for (const mapped of clicksOf(h)) {
+      expect(mapped).toHaveProperty('document');
+      expect(mapped).toHaveProperty('path');
+    }
+    expect(clicksOf(h)[8]).toMatchObject({
+      document: 'list/x',
+      path: [0],
+    });
+  });
+
+  it('drops only the changed document locators and keeps another document mapped', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    document.body.innerHTML = '<h1>Hello</h1>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'blog/a': { title: 'Hello' },
+        'authors/x': { name: 'Ana' },
+      },
+      media: {},
+    });
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toHaveLength(2);
+    expect(clicksOf(h)[1]).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('cancels a pending structural re-probe when the page changes', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/b': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('coalesces a structural change during the initial probe into a new probe', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a'] } },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    h.fetch.mockResolvedValue(probeAnswer());
+    release(probeAnswer());
+    await flush();
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it('coalesces a structural change while a probe is in flight into a new probe', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['b', 'a'] } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    release(probeAnswer());
+    await flush();
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not schedule another probe for a value edit while the initial probe is in flight', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    h.idle();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello edited' } },
+      media: {},
+    });
+    release(probeAnswer());
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(h.sent).toHaveLength(1);
+    expect(h.idleCallbacks).toHaveLength(0);
+  });
+
+  it('reset removes the click listener, tokens, timers and in-flight probe', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    document.body.innerHTML = '<h1>Hello</h1>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    h.probe.reset();
+    const before = clicksOf(h).length;
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toHaveLength(before);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 10,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 10,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 10, found: 'no' });
+
+    h.fetch.mockResolvedValue(probeAnswer());
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('reset while a probe is in flight discards its answer', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    h.probe.reset();
+    release(probeAnswer());
+    await flush();
+    expect(h.sent).toEqual([]);
+    h.fetch.mockResolvedValue(probeAnswer());
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it('reset clears a newer page probe still owed by the in-flight probe', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/b': {} },
+      media: {},
+    });
+    h.probe.reset();
+    release(probeAnswer());
+    await flush();
+    expect(h.sent).toEqual([]);
+    expect(h.idleCallbacks).toHaveLength(0);
+    expect(h.fetch).toHaveBeenCalledTimes(1);
   });
 });
