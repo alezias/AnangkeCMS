@@ -24,7 +24,7 @@ import {
   samePath,
   visibleAncestor,
 } from './locate.ts';
-import { structuralChange } from './structure.ts';
+import { blockSignature, structuralChange } from './structure.ts';
 
 /** How long the bridge waits on idle before a probe, and on a probe's answer. */
 const IDLE_TIMEOUT_MS = 2000;
@@ -75,6 +75,7 @@ export function startProbe(deps: {
   let probeSeq = 0;
   let structuralPending = false;
   let structuralTimer: number | undefined;
+  let invalidatedDocuments = new Set<string>();
 
   const elementKey = (tagName: string, indexes: number[]): string =>
     `${tagName}:${indexes.join('.')}`;
@@ -89,6 +90,7 @@ export function startProbe(deps: {
     byLocator = new Map();
     if (located === undefined) return;
     for (const [token, field] of located) {
+      if (invalidatedDocuments.has(tokens?.[token]?.document ?? '')) continue;
       for (const locator of field.locators) {
         const key = elementKey(locator.tagName, locator.indexes);
         const list = byLocator.get(key) ?? [];
@@ -109,41 +111,35 @@ export function startProbe(deps: {
     rebuildIndex();
   };
 
-  const dropDocument = (document: string): void => {
-    if (tokens === undefined) return;
-    let dropped = false;
-    for (const [token, entry] of Object.entries(tokens)) {
-      if (entry.document !== document) continue;
-      delete tokens[token];
-      located?.delete(token);
-      dropped = true;
-    }
-    if (dropped) rebuildIndex();
+  const invalidateDocument = (document: string): void => {
+    invalidatedDocuments.add(document);
+    rebuildIndex();
   };
 
   const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
+  const isMarkdownDocument = (
+    value: unknown,
+  ): value is { data: Record<string, unknown>; body: string } =>
+    isRecord(value) && isRecord(value.data) && typeof value.body === 'string';
+
   /** The field's current value in the draft or overlay, not from the DOM. A
-   *  document absent from the overlay uses its built value; `found: false` then
-   *  leaves the locator to the tag check. */
+   *  document absent from the overlay has no draft value; a present document
+   *  whose field or path is missing returns an undefined value, so validation
+   *  fails rather than passes by tag only. */
   const currentValue = (
     token: ProbeToken,
   ): { found: boolean; value: unknown } => {
     if (!Object.hasOwn(overlay.documents, token.document))
       return { found: false, value: undefined };
     const document = overlay.documents[token.document];
-    const root =
-      isRecord(document) &&
-      isRecord(document.data) &&
-      typeof document.body === 'string'
-        ? document.data
-        : document;
+    const root = isMarkdownDocument(document) ? document.data : document;
     let value: unknown = root;
     for (const part of token.path) {
       if (Array.isArray(value) && typeof part === 'number') {
         if (!Number.isInteger(part) || part < 0 || part >= value.length)
-          return { found: false, value: undefined };
+          return { found: true, value: undefined };
         value = value[part];
       } else if (
         isRecord(value) &&
@@ -152,23 +148,125 @@ export function startProbe(deps: {
       ) {
         value = value[part];
       } else {
-        return { found: false, value: undefined };
+        return { found: true, value: undefined };
       }
     }
     return { found: true, value };
   };
 
   /** Whether a resolved element still shows the field's current value. Image
-   *  and Markdown fields rely on the locator's tag check alone. */
+   *  and Markdown fields rely on the locator's tag check alone; a built
+   *  document with no draft validates string against its probe text. */
   const validElement = (
     element: Element,
     token: ProbeToken,
     locator?: Locator,
+    field?: LocatedField,
   ): boolean => {
     if (token.kind === 'image' || token.kind === 'markdown') return true;
     const current = currentValue(token);
-    if (!current.found) return true;
+    if (!current.found) {
+      if (token.kind === 'string' && field?.text !== undefined)
+        return matchesValue(
+          element,
+          token.kind,
+          field.text,
+          locator?.attribute,
+        );
+      return true;
+    }
     return matchesValue(element, token.kind, current.value, locator?.attribute);
+  };
+
+  interface ValueChange {
+    path: FieldPath;
+    before: unknown;
+    after: unknown;
+  }
+
+  const collectChanges = (
+    before: unknown,
+    after: unknown,
+    path: FieldPath,
+    changes: ValueChange[],
+  ): void => {
+    if (Array.isArray(before) && Array.isArray(after)) {
+      for (let index = 0; index < before.length; index++)
+        collectChanges(before[index], after[index], [...path, index], changes);
+      return;
+    }
+    if (isRecord(before) && isRecord(after)) {
+      const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+      for (const key of keys)
+        collectChanges(
+          Object.hasOwn(before, key) ? before[key] : undefined,
+          Object.hasOwn(after, key) ? after[key] : undefined,
+          [...path, key],
+          changes,
+        );
+      return;
+    }
+    if (!Object.is(before, after)) changes.push({ path, before, after });
+  };
+
+  const tokenPathOf = (markdown: boolean, path: FieldPath): FieldPath => {
+    if (!markdown) return path;
+    if (path.length === 1 && path[0] === 'body') return path;
+    if (path[0] === 'data' && path.length > 1) return path.slice(1);
+    return path;
+  };
+
+  /** Whether a draft change invalidates the document's locators: a structural
+   *  change, an unmappable or image field change, or a Markdown block-signature
+   *  change. String, link and paragraphed Markdown edits keep them. */
+  const invalidatesDocument = (
+    document: string,
+    before: unknown,
+    after: unknown,
+  ): boolean => {
+    if (structuralChange(before, after)) return true;
+    const markdown = isMarkdownDocument(before) || isMarkdownDocument(after);
+    const changes: ValueChange[] = [];
+    collectChanges(before, after, [], changes);
+    if (changes.length === 0) return false;
+    const kinds = new Map<string, ProbeToken['kind']>();
+    for (const entry of Object.values(tokens ?? {}))
+      if (entry.document === document)
+        kinds.set(JSON.stringify(entry.path), entry.kind);
+    if (tokens === undefined) {
+      return changes.some(
+        (change) =>
+          typeof change.before !== 'string' || typeof change.after !== 'string',
+      );
+    }
+    for (const change of changes) {
+      const path = tokenPathOf(markdown, change.path);
+      const kind = kinds.get(JSON.stringify(path));
+      if (kind === undefined) {
+        if (markdown && path.length === 1 && path[0] === 'body') {
+          if (
+            blockSignature(String(change.before ?? '')) !==
+            blockSignature(String(change.after ?? ''))
+          )
+            return true;
+          continue;
+        }
+        return true;
+      }
+      if (kind === 'string' || kind === 'link') continue;
+      if (kind === 'image') return true;
+      if (kind === 'markdown') {
+        if (
+          typeof change.before !== 'string' ||
+          typeof change.after !== 'string' ||
+          blockSignature(change.before) !== blockSignature(change.after)
+        )
+          return true;
+        continue;
+      }
+      return true;
+    }
+    return false;
   };
 
   /** The chain of child-element indexes from body to an element. */
@@ -332,6 +430,7 @@ export function startProbe(deps: {
       // A probe whose page moved on while it was in flight is stale: discard it, so it never installs its locators or
       // emits a shown for the old render. The newer page's probe (recorded by `needsProbe`) still runs.
       if (id !== probeSeq || key !== currentKey) return settle(false);
+      invalidatedDocuments.clear();
       tokens = probe.tokens;
       located = buildLocators(win, answer.html, probe.tokens);
       rebuildIndex();
@@ -361,7 +460,8 @@ export function startProbe(deps: {
           const entry = tokens[token];
           if (entry === undefined) continue;
           matched = true;
-          if (validElement(node, entry, locator))
+          const field = located?.get(token);
+          if (validElement(node, entry, locator, field))
             return { document: entry.document, path: entry.path };
           dropLocator(token, locator);
         }
@@ -417,11 +517,24 @@ export function startProbe(deps: {
           continue;
         const field = located.get(token);
         if (field === undefined) continue;
+        if (invalidatedDocuments.has(entry.document)) {
+          if (
+            (entry.kind === 'string' || entry.kind === 'link') &&
+            field.text !== undefined
+          ) {
+            const matches = matchText(doc, field.text);
+            if (matches.length === 1) {
+              element = matches[0];
+              break;
+            }
+          }
+          continue;
+        }
         for (const locator of [...field.locators]) {
           const resolved = resolveLocator(doc, locator);
           if (
             resolved !== undefined &&
-            validElement(resolved, entry, locator)
+            validElement(resolved, entry, locator, field)
           ) {
             element = resolved;
             break;
@@ -477,9 +590,9 @@ export function startProbe(deps: {
         const after = Object.hasOwn(draft.documents, key)
           ? draft.documents[key]
           : undefined;
-        if (structuralChange(before, after)) changed.push(key);
+        if (invalidatesDocument(key, before, after)) changed.push(key);
       }
-      for (const key of changed) dropDocument(key);
+      for (const key of changed) invalidateDocument(key);
       if (changed.length > 0) {
         structuralPending = true;
         // An in-flight probe answers for the old structure: discard it.
@@ -518,6 +631,7 @@ export function startProbe(deps: {
       located = undefined;
       tokens = undefined;
       byLocator = new Map();
+      invalidatedDocuments = new Set();
       lastProbedKey = undefined;
       currentKey = undefined;
       needsProbe = false;

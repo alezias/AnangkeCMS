@@ -1234,7 +1234,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
   });
 
-  it('reads nested list paths and treats invalid or missing paths as unvalidated', async () => {
+  it('reads nested list paths and fails invalid or missing paths', async () => {
     const paths: Array<[string, (string | number)[]]> = [
       ['xcms1x', ['blocks', 0, 'title']],
       ['xcms2x', ['blocks', 1, 'title']],
@@ -1286,9 +1286,9 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       document: 'blog/a',
       path: ['blocks', 0, 'title'],
     });
-    for (const mapped of clicksOf(h)) {
-      expect(mapped).toHaveProperty('document');
-      expect(mapped).toHaveProperty('path');
+    for (const index of [1, 2, 3, 4, 5, 6, 7]) {
+      expect(clicksOf(h)[index]).not.toHaveProperty('document');
+      expect(clicksOf(h)[index]).not.toHaveProperty('path');
     }
     expect(clicksOf(h)[8]).toMatchObject({
       document: 'list/x',
@@ -1565,7 +1565,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
   });
 
-  it('does not schedule a re-probe for a boolean toggle with an unchanged read set today', async () => {
+  it('invalidates all the document locators on a boolean toggle and re-probes once after the pause', async () => {
     const answer = () =>
       Response.json({
         html: '<html><head></head><body><main><p>xcms1x Body text</p></main></body></html>',
@@ -1598,11 +1598,22 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       media: {},
     });
-    await vi.advanceTimersByTimeAsync(1000);
+    document.body.innerHTML = '<main><p>Promo</p><p>Body text</p></main>';
+    click(document.querySelectorAll('p')[0]!);
+    expect(clicksOf(h)[0]).toEqual({
+      type: 'preview:click',
+      text: 'Promo',
+      tag: 'P',
+    });
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(999);
     h.idle();
     await flush();
-    expect(h.idleCallbacks).toHaveLength(0);
     expect(h.fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
   });
 
   it('does not validate a missing field in the draft against a wrong same-tag element', async () => {
@@ -1761,5 +1772,233 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         found: 'yes',
       })),
     );
+  });
+
+  it('invalidates all document locators on an enum change and re-probes once', async () => {
+    const h = await armed({
+      'blog/a': { kind: 'a', title: 'Hello' },
+    });
+    h.fetch.mockImplementation(() => Promise.resolve(probeAnswer()));
+    document.body.innerHTML = '<h1>Hello</h1>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { kind: 'b', title: 'Hello' } },
+      media: {},
+    });
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Hello', tag: 'H1' },
+    ]);
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)[1]).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
+  });
+
+  it('invalidates all document locators on an image field change', async () => {
+    const answer = () =>
+      Response.json({
+        html: '<html><head></head><body><main><h1>xcms1x Hello</h1><img src="/a.png#xcms2x"></main></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+            xcms2x: { document: 'blog/a', path: ['cover'], kind: 'image' },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed(
+      { 'blog/a': { title: 'Hello', cover: '/a.png' } },
+      answer,
+    );
+    h.fetch.mockImplementation(() => Promise.resolve(probeAnswer()));
+    document.body.innerHTML = '<main><h1>Hello</h1><img src="/b.png"></main>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', cover: '/b.png' } },
+      media: {},
+    });
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Hello', tag: 'H1' },
+    ]);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not re-probe when typing inside one body paragraph', async () => {
+    const answer = () =>
+      Response.json({
+        html: '<html><head></head><body><main><p>xcms1x Body.</p></main></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: { document: 'blog/a', path: ['body'], kind: 'markdown' },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed({ 'blog/a': { data: {}, body: 'Body.' } }, answer);
+    let body = 'Body.';
+    for (let index = 0; index < 20; index++) {
+      body += String.fromCharCode(97 + (index % 26));
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': { data: {}, body } },
+        media: {},
+      });
+    }
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-probes once when a heading line is added to the body, after the last draft', async () => {
+    const answer = () =>
+      Response.json({
+        html: '<html><head></head><body><main><h1>xcms1x Hello</h1><p>xcms2x Body.</p></main></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+            xcms2x: { document: 'blog/a', path: ['body'], kind: 'markdown' },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed(
+      { 'blog/a': { data: { title: 'Hello' }, body: 'Body.' } },
+      answer,
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'blog/a': { data: { title: 'Hello' }, body: 'Body.\n\n## Heading' },
+      },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(600);
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'blog/a': { data: { title: 'Edited' }, body: 'Body.\n\n## Heading' },
+      },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(999);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('until the re-probe answers, clicks and scroll use text for strings and no for other kinds', async () => {
+    const answer = () =>
+      Response.json({
+        html: '<html><head></head><body><main><h1>xcms1x Hello</h1><img src="/cover.png#xcms2x"></main></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+            xcms2x: { document: 'blog/a', path: ['cover'], kind: 'image' },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed(
+      { 'blog/a': { featured: false, title: 'Hello', cover: '/cover.png' } },
+      answer,
+    );
+    h.fetch.mockImplementation(() => Promise.resolve(answer()));
+    document.body.innerHTML =
+      '<main><h1>Hello</h1><img src="/cover.png"></main>';
+    visibleLayout();
+    const scrolled = scrollSpy();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'blog/a': { featured: true, title: 'Hello', cover: '/cover.png' },
+      },
+      media: {},
+    });
+    click(document.querySelector('h1')!);
+    click(document.querySelector('img')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Hello', tag: 'H1' },
+      { type: 'preview:click', text: '', tag: 'IMG' },
+    ]);
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 20,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 21,
+      document: 'blog/a',
+      path: ['cover'],
+    });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 20,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 20, found: 'yes' });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 21,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 21, found: 'no' });
+    expect(scrolled[0]?.tagName).toBe('H1');
+
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    click(document.querySelector('h1')!);
+    click(document.querySelector('img')!);
+    expect(clicksOf(h).slice(2)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['title'],
+        text: 'Hello',
+        tag: 'H1',
+      },
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['cover'],
+        text: '',
+        tag: 'IMG',
+      },
+    ]);
   });
 });

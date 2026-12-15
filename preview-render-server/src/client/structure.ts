@@ -54,3 +54,85 @@ export function structuralChange(before: unknown, after: unknown): boolean {
   }
   return isEmpty(before) !== isEmpty(after);
 }
+
+const FENCE_OPENER = /^\s*(`{3,}|~{3,})/;
+const HEADING = /^(#{1,6})[ \t]+/;
+const TASK_MARKER = /^[-*+][ \t]+\[[ xX]\][ \t]+/;
+const LIST_MARKER = /^(?:[-*+]|\d+[.)])[ \t]+/;
+const ORDERED_LIST_MARKER = /^\d+[.)][ \t]+/;
+const IMPORT_EXPORT = /^(?:import|export)\b/;
+
+/** The block kinds of a Markdown source in order, for invalidation. A fence
+ *  is one block and its content is skipped; a run of plain lines is one
+ *  paragraph, so typing inside it keeps the signature. */
+export function blockSignature(source: string): string {
+  const lines = source.split(/\r?\n/);
+  const blocks: string[] = [];
+  let fence: { char: string; length: number } | undefined;
+  let paragraph = false;
+  const flush = (): void => {
+    if (paragraph) blocks.push('paragraph');
+    paragraph = false;
+  };
+  for (const line of lines) {
+    if (fence !== undefined) {
+      const current = fence;
+      const trimmed = line.trim();
+      if (
+        trimmed.length >= current.length &&
+        [...trimmed].every((char) => char === current.char)
+      )
+        fence = undefined;
+      continue;
+    }
+    const trimmed = line.trim();
+    if (trimmed === '') {
+      flush();
+      continue;
+    }
+    const opener = FENCE_OPENER.exec(line);
+    if (opener !== null) {
+      flush();
+      const run = opener[1] as string;
+      blocks.push('fence');
+      fence = { char: run[0] as string, length: run.length };
+      continue;
+    }
+    if (IMPORT_EXPORT.test(trimmed)) continue;
+    if (trimmed.startsWith('<')) {
+      flush();
+      blocks.push('html');
+      continue;
+    }
+    if (/^(?: {4}|\t)/.test(line)) {
+      flush();
+      continue;
+    }
+    if (trimmed.startsWith('|')) {
+      flush();
+      blocks.push('table');
+      continue;
+    }
+    const heading = HEADING.exec(trimmed);
+    if (heading !== null) {
+      flush();
+      blocks.push(`heading:${(heading[1] as string).length}`);
+      continue;
+    }
+    if (trimmed.startsWith('>')) {
+      flush();
+      blocks.push('quote');
+      continue;
+    }
+    if (TASK_MARKER.test(trimmed) || LIST_MARKER.test(trimmed)) {
+      flush();
+      blocks.push(
+        ORDERED_LIST_MARKER.test(trimmed) ? 'ordered-list' : 'unordered-list',
+      );
+      continue;
+    }
+    paragraph = true;
+  }
+  flush();
+  return blocks.join('|');
+}
