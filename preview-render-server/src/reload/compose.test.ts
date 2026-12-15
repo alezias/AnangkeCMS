@@ -207,6 +207,75 @@ describe('composeReloadPage', () => {
     expect(page).not.toContain('"saved"');
   });
 
+  it.each([
+    ['lower case', 'module'],
+    ['capitals', 'MODULE'],
+  ])(
+    'keeps a built module script the render does not write, with its type in %s',
+    (_case, type) => {
+      const built = `<html><head></head><body><script type="${type}">run2()</script></body></html>`;
+      expect(composeReloadPage(built, '<body></body>')).toContain(
+        `<script type="${type}">run2()</script>`,
+      );
+    },
+  );
+
+  it('keeps a built script inside an element of the built body', () => {
+    const built =
+      '<html><head></head><body><div><script>inline()</script></div></body></html>';
+    expect(composeReloadPage(built, '<body></body>')).toContain(
+      '<script>inline()</script>',
+    );
+  });
+
+  it('keeps a built script whose source the render does not have', () => {
+    const built =
+      '<html><head></head><body><script src="/a.js"></script></body></html>';
+    expect(
+      composeReloadPage(built, '<body><script src="/b.js"></script></body>'),
+    ).toContain('/a.js');
+  });
+
+  it('keeps a built inline script whose code differs from the render copy', () => {
+    const built = '<html><head></head><body><script>a()</script></body></html>';
+    expect(
+      composeReloadPage(built, '<body><script>b()</script></body>'),
+    ).toContain('a()');
+  });
+
+  it('keeps the saved define:vars script when the draft code after the values differs', () => {
+    const built =
+      '<html><head></head><body><script>(function(){const label = "saved";\nwindow.label = label;})();</script></body></html>';
+    const rendered =
+      '<html><head></head><body><script>(function(){const label = "draft";\nother();})();</script></body></html>';
+    expect(composeReloadPage(built, rendered)).toContain(
+      'window.label = label',
+    );
+  });
+
+  it('matches define:vars scripts whose code is the same after the values, whatever the spaces after it', () => {
+    const built =
+      '<html><head></head><body><script>(function(){const label = "saved";\nwindow.label = label;})();</script></body></html>';
+    const rendered =
+      '<html><head></head><body><script>(function(){const label = "draft";\nwindow.label = label;})();  </script></body></html>';
+    const page = composeReloadPage(built, rendered);
+    expect(page).toContain('"draft"');
+    expect(page).not.toContain('"saved"');
+  });
+
+  it('answers undefined when the built page has a body that is not closed', () => {
+    expect(composeReloadPage('<html><body>a', '<body>b</body>')).toBe(
+      undefined,
+    );
+  });
+
+  it('keeps an empty built inline script when the render has only an external script', () => {
+    const built = '<html><head></head><body><script></script></body></html>';
+    expect(
+      composeReloadPage(built, '<body><script src="/x.js"></script></body>'),
+    ).toContain('<script></script>');
+  });
+
   it('keeps the built scripts that run, and leaves out a data block', () => {
     const built =
       '<html><head></head><body><script src="/a.js" defer></script><script>x</script><script type="application/json">{}</script></body></html>';
