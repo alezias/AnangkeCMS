@@ -1622,4 +1622,144 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       { type: 'preview:click', text: 'Other field', tag: 'H1' },
     ]);
   });
+
+  it('validates a string field in alt against the attribute and falls back when alt changes', async () => {
+    const answer = () =>
+      Response.json({
+        html: '<html><head></head><body><img id="cover" alt="xcms1x Alt value"></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['alt'],
+              kind: 'string',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed({ 'blog/a': { alt: 'Alt value' } }, answer);
+    document.body.innerHTML = '<img id="cover" alt="Alt value">';
+    click(document.querySelector('img')!);
+    expect(clicksOf(h)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['alt'],
+        text: '',
+        tag: 'IMG',
+      },
+    ]);
+
+    document.body.innerHTML = '<img id="cover" alt="Changed alt">';
+    click(document.querySelector('img')!);
+    expect(clicksOf(h)).toHaveLength(2);
+    expect(clicksOf(h)[1]).toEqual({
+      type: 'preview:click',
+      text: '',
+      tag: 'IMG',
+    });
+  });
+
+  it('validates attribute-backed strings on click and scroll for every attribute kind', async () => {
+    const answer = () =>
+      Response.json({
+        html: [
+          '<html><head></head><body><main>',
+          '<img id="alt" alt="xcms1x Alt value">',
+          '<a id="title" title="xcms2x Title value">Different link</a>',
+          '<button id="aria" aria-label="xcms3x Aria value">Different button</button>',
+          '<input id="value" value="xcms4x Input value">',
+          '<div id="data" data-label="xcms5x Data value">Different data</div>',
+          '<div id="content" content="xcms6x Content value">Different content</div>',
+          '</main></body></html>',
+        ].join(''),
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: { document: 'blog/a', path: ['alt'], kind: 'string' },
+            xcms2x: { document: 'blog/a', path: ['title'], kind: 'string' },
+            xcms3x: { document: 'blog/a', path: ['aria'], kind: 'string' },
+            xcms4x: { document: 'blog/a', path: ['value'], kind: 'string' },
+            xcms5x: { document: 'blog/a', path: ['data'], kind: 'string' },
+            xcms6x: {
+              document: 'blog/a',
+              path: ['content'],
+              kind: 'string',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed(
+      {
+        'blog/a': {
+          alt: 'Alt value',
+          title: 'Title value',
+          aria: 'Aria value',
+          value: 'Input value',
+          data: 'Data value',
+          content: 'Content value',
+        },
+      },
+      answer,
+    );
+    document.body.innerHTML = [
+      '<main>',
+      '<img id="alt" alt="Alt value">',
+      '<a id="title" title="Title value">Different link</a>',
+      '<button id="aria" aria-label="Aria value">Different button</button>',
+      '<input id="value" value="Input value">',
+      '<div id="data" data-label="Data value">Different data</div>',
+      '<div id="content" content="Content value">Different content</div>',
+      '</main>',
+    ].join('');
+    const ids = ['alt', 'title', 'aria', 'value', 'data', 'content'];
+    for (const id of ids) click(document.getElementById(id)!);
+    expect(clicksOf(h).map((message) => message.document)).toEqual(
+      Array.from({ length: 6 }, () => 'blog/a'),
+    );
+    expect(clicksOf(h).map((message) => message.path)).toEqual([
+      ['alt'],
+      ['title'],
+      ['aria'],
+      ['value'],
+      ['data'],
+      ['content'],
+    ]);
+
+    visibleLayout();
+    const scrolled = scrollSpy();
+    ids.forEach((id, index) => {
+      const path = clicksOf(h)[index]?.path;
+      expect(path).toBeDefined();
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId: index + 1,
+        document: 'blog/a',
+        path: path as (string | number)[],
+      });
+    });
+    expect(scrolled.map((element) => element.id)).toEqual(ids);
+    expect(
+      h.sent.filter((message) => message.type === 'preview:scroll-result'),
+    ).toEqual(
+      ids.map((_id, index) => ({
+        type: 'preview:scroll-result',
+        requestId: index + 1,
+        found: 'yes',
+      })),
+    );
+  });
 });

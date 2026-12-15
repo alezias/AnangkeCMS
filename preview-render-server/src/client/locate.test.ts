@@ -68,12 +68,12 @@ describe('buildLocators', () => {
       text: 'Hello',
     });
     expect(located.get('xcms2x')).toEqual({
-      locators: [{ indexes: [0, 1], tagName: 'A' }],
+      locators: [{ indexes: [0, 1], tagName: 'A', attribute: 'href' }],
       head: false,
       text: 'Read More',
     });
     expect(located.get('xcms3x')).toEqual({
-      locators: [{ indexes: [0, 2], tagName: 'IMG' }],
+      locators: [{ indexes: [0, 2], tagName: 'IMG', attribute: 'src' }],
       head: false,
     });
     // A number token is found by its digits and resolved to its token key.
@@ -103,10 +103,10 @@ describe('buildLocators', () => {
       tokens,
     );
     expect(located.get('xcms1x')?.locators).toEqual([
-      { indexes: [0], tagName: 'DIV' },
+      { indexes: [0], tagName: 'DIV', attribute: 'data-label' },
     ]);
     expect(located.get('xcms2x')?.locators).toEqual([
-      { indexes: [0], tagName: 'DIV' },
+      { indexes: [0], tagName: 'DIV', attribute: 'title' },
     ]);
   });
 
@@ -137,7 +137,7 @@ describe('buildLocators', () => {
       text: 'first',
     });
     expect(located.get('xcms2x')).toEqual({
-      locators: [{ indexes: [2], tagName: 'IMG' }],
+      locators: [{ indexes: [2], tagName: 'IMG', attribute: 'src' }],
       head: false,
     });
   });
@@ -167,7 +167,7 @@ describe('buildLocators', () => {
     );
     for (let index = 1; index <= 9; index++) {
       expect(located.get(`xcms${index}x`)?.locators).toEqual([
-        { indexes: [0], tagName: 'DIV' },
+        { indexes: [0], tagName: 'DIV', attribute: attrs[index - 1] },
       ]);
     }
     expect(located.get('xcms10x')).toEqual({ locators: [], head: false });
@@ -307,6 +307,30 @@ describe('matchesValue', () => {
     expect(matchesValue(element, 'string', 42)).toBe(false);
     expect(matchesValue(element, 'string', '')).toBe(false);
     expect(matchesValue(element, 'string', '   \n\t ')).toBe(false);
+  });
+
+  it('validates an attribute-backed string against that attribute, not its text', () => {
+    document.body.innerHTML =
+      '<p id="alt" alt="Current  Alt" title="Other" data-label="Label">Different text</p>';
+    const element = document.getElementById('alt')!;
+    expect(matchesValue(element, 'string', 'current alt', 'alt')).toBe(true);
+    expect(matchesValue(element, 'string', 'Different text', 'alt')).toBe(
+      false,
+    );
+    expect(matchesValue(element, 'string', 'Other', 'title')).toBe(true);
+    expect(matchesValue(element, 'string', 'Label', 'data-label')).toBe(true);
+    expect(matchesValue(element, 'string', 'Missing', 'aria-label')).toBe(
+      false,
+    );
+
+    const forty = '1234567890123456789012345678901234567890';
+    document.body.innerHTML = `<p id="long" aria-label="${forty}EXTRA">Different</p>`;
+    const long = document.getElementById('long')!;
+    expect(matchesValue(long, 'string', forty, 'aria-label')).toBe(true);
+    expect(matchesValue(long, 'string', `${forty}CHANGED`, 'aria-label')).toBe(
+      true,
+    );
+    expect(matchesValue(long, 'string', 'Not there', 'aria-label')).toBe(false);
   });
 
   it('treats a missing text content as empty text', () => {

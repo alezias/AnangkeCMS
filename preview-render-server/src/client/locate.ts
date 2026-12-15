@@ -7,10 +7,12 @@ import type { FieldPath, ProbeKind, ProbeToken } from 'preview-protocol';
 import { PROBE_NUMBER_BASE, probeToken } from 'preview-protocol';
 
 /** A token the bridge must locate, by the chain of child-element indexes from
- *  body to the owning element, plus that element's tag name. */
+ *  body to the owning element, plus that element's tag name and, when the token
+ *  came from an attribute, that attribute's name. */
 export interface Locator {
   indexes: number[];
   tagName: string;
+  attribute?: string;
 }
 
 /** What the probe HTML says about one token. */
@@ -82,23 +84,28 @@ export function matchesValue(
   element: Element,
   kind: ProbeKind,
   value: unknown,
+  attribute?: string,
 ): boolean {
+  const content =
+    attribute === undefined
+      ? (element.textContent ?? '')
+      : (element.getAttribute(attribute) ?? '');
   switch (kind) {
     case 'string': {
       if (typeof value !== 'string') return false;
       const first = value.length > 40 ? value.slice(0, 40) : value;
       const needle = fold(first);
-      return needle !== '' && fold(element.textContent ?? '').includes(needle);
+      return needle !== '' && fold(content).includes(needle);
     }
     case 'number': {
       if (typeof value !== 'number' || !Number.isFinite(value)) return false;
-      return fold(element.textContent ?? '').includes(String(value));
+      return fold(content).includes(String(value));
     }
     case 'link': {
       if (typeof value !== 'string') return false;
       const target = fold(value.split('#')[0] ?? '');
       if (target === '') return false;
-      const href = element.getAttribute('href');
+      const href = element.getAttribute(attribute ?? 'href');
       if (href === null) return false;
       const current = fold(href.split('#')[0] ?? '');
       return current.endsWith(target);
@@ -146,7 +153,11 @@ export function buildLocators(
   const located = new Map<string, LocatedField>();
   const headTokens = new Set<string>();
 
-  const record = (token: string, owner: Element | null): void => {
+  const record = (
+    token: string,
+    owner: Element | null,
+    attribute?: string,
+  ): void => {
     if (owner === null) return;
     let field = located.get(token);
     if (field === undefined) {
@@ -156,6 +167,7 @@ export function buildLocators(
     field.locators.push({
       indexes: indexesOf(doc.body, owner),
       tagName: owner.tagName,
+      ...(attribute === undefined ? {} : { attribute }),
     });
     recordText(field, owner);
   };
@@ -176,14 +188,14 @@ export function buildLocators(
       if (value === null) continue;
       for (const token of tokenKeysIn(value, tokens)) {
         if (inHead) headTokens.add(token);
-        else record(token, element);
+        else record(token, element, name);
       }
     }
     for (const attribute of Array.from(element.attributes)) {
       if (!attribute.name.startsWith('data-')) continue;
       for (const token of tokenKeysIn(attribute.value, tokens)) {
         if (inHead) headTokens.add(token);
-        else record(token, element);
+        else record(token, element, attribute.name);
       }
     }
     for (const child of Array.from(element.childNodes)) visit(child, inHead);

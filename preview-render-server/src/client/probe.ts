@@ -67,7 +67,7 @@ export function startProbe(deps: {
   };
   let tokens: Record<string, ProbeToken> | undefined;
   let located: Map<string, LocatedField> | undefined;
-  let byLocator = new Map<string, { token: string; locator: Locator }>();
+  let byLocator = new Map<string, Array<{ token: string; locator: Locator }>>();
   let scheduled = false;
   let probing = false;
   let probingKey: string | undefined;
@@ -76,11 +76,12 @@ export function startProbe(deps: {
   let structuralPending = false;
   let structuralTimer: number | undefined;
 
-  const locatorKey = (locator: Locator): string =>
-    `${locator.tagName}:${locator.indexes.join('.')}`;
+  const elementKey = (tagName: string, indexes: number[]): string =>
+    `${tagName}:${indexes.join('.')}`;
 
   const sameLocator = (a: Locator, b: Locator): boolean =>
     a.tagName === b.tagName &&
+    a.attribute === b.attribute &&
     a.indexes.length === b.indexes.length &&
     a.indexes.every((value, index) => value === b.indexes[index]);
 
@@ -88,8 +89,12 @@ export function startProbe(deps: {
     byLocator = new Map();
     if (located === undefined) return;
     for (const [token, field] of located) {
-      for (const locator of field.locators)
-        byLocator.set(locatorKey(locator), { token, locator });
+      for (const locator of field.locators) {
+        const key = elementKey(locator.tagName, locator.indexes);
+        const list = byLocator.get(key) ?? [];
+        list.push({ token, locator });
+        byLocator.set(key, list);
+      }
     }
   };
 
@@ -155,11 +160,15 @@ export function startProbe(deps: {
 
   /** Whether a resolved element still shows the field's current value. Image
    *  and Markdown fields rely on the locator's tag check alone. */
-  const validElement = (element: Element, token: ProbeToken): boolean => {
+  const validElement = (
+    element: Element,
+    token: ProbeToken,
+    locator?: Locator,
+  ): boolean => {
     if (token.kind === 'image' || token.kind === 'markdown') return true;
     const current = currentValue(token);
     if (!current.found) return true;
-    return matchesValue(element, token.kind, current.value);
+    return matchesValue(element, token.kind, current.value, locator?.attribute);
   };
 
   /** The chain of child-element indexes from body to an element. */
@@ -343,19 +352,20 @@ export function startProbe(deps: {
     if (tokens === undefined) return undefined;
     let node: Element | null = element;
     while (node && node !== doc.body) {
-      const key = locatorKey({
-        indexes: indexesOf(node),
-        tagName: node.tagName,
-      });
-      const match = byLocator.get(key);
-      if (match !== undefined) {
-        const entry = tokens[match.token];
-        if (entry !== undefined) {
-          if (validElement(node, entry))
+      const candidates = byLocator.get(
+        elementKey(node.tagName, indexesOf(node)),
+      );
+      if (candidates !== undefined) {
+        let matched = false;
+        for (const { token, locator } of candidates) {
+          const entry = tokens[token];
+          if (entry === undefined) continue;
+          matched = true;
+          if (validElement(node, entry, locator))
             return { document: entry.document, path: entry.path };
-          dropLocator(match.token, match.locator);
-          return undefined;
+          dropLocator(token, locator);
         }
+        if (matched) return undefined;
       }
       node = node.parentElement;
     }
@@ -409,7 +419,10 @@ export function startProbe(deps: {
         if (field === undefined) continue;
         for (const locator of [...field.locators]) {
           const resolved = resolveLocator(doc, locator);
-          if (resolved !== undefined && validElement(resolved, entry)) {
+          if (
+            resolved !== undefined &&
+            validElement(resolved, entry, locator)
+          ) {
             element = resolved;
             break;
           }
