@@ -1,4 +1,4 @@
-import type { DraftMessage } from 'preview-protocol';
+import { PROTOCOL_VERSION, type DraftMessage } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { createPreviewController, DRAFT_PAUSE_MS } from './controller.ts';
 
@@ -53,7 +53,7 @@ describe('createPreviewController', () => {
     timer.fire();
     expect(post).toHaveBeenCalledExactlyOnceWith({
       type: 'preview:draft',
-      protocol: 2,
+      protocol: PROTOCOL_VERSION,
       documents: { 'blog/x': { title: 'T' } },
       media: {},
       draftId: 1,
@@ -71,9 +71,17 @@ describe('createPreviewController', () => {
     // Before any ready the path is empty, so the function answers its default.
     controller.setEnvelope({ documents: {}, media: {} });
     expect(timer.queued.at(-1)?.ms).toBe(120);
-    controller.handle({ type: 'preview:ready', path: '/marked', protocol: 2 });
+    controller.handle({
+      type: 'preview:ready',
+      path: '/marked',
+      protocol: PROTOCOL_VERSION,
+    });
     expect(timer.queued.at(-1)?.ms).toBe(1000);
-    controller.handle({ type: 'preview:ready', path: '/blog', protocol: 2 });
+    controller.handle({
+      type: 'preview:ready',
+      path: '/blog',
+      protocol: PROTOCOL_VERSION,
+    });
     expect(timer.queued.at(-1)?.ms).toBe(120);
   });
 
@@ -105,7 +113,11 @@ describe('createPreviewController', () => {
     timer.fire();
     expect(post).toHaveBeenCalledOnce();
     expect(
-      controller.handle({ type: 'preview:ready', path: '/blog', protocol: 2 }),
+      controller.handle({
+        type: 'preview:ready',
+        path: '/blog',
+        protocol: PROTOCOL_VERSION,
+      }),
     ).toStrictEqual({ kind: 'ready', path: '/blog' });
     timer.fire();
     expect(post).toHaveBeenCalledTimes(2);
@@ -184,7 +196,11 @@ describe('createPreviewController', () => {
     controller.setEnvelope({ documents: { a: 1 }, media: {} });
     timer.fire();
     expect(post).toHaveBeenCalledOnce();
-    controller.handle({ type: 'preview:ready', path: '/shop', protocol: 2 });
+    controller.handle({
+      type: 'preview:ready',
+      path: '/shop',
+      protocol: PROTOCOL_VERSION,
+    });
     expect(
       controller.handle({
         type: 'preview:rendered',

@@ -1,7 +1,7 @@
 {
   "bundleId": "fixture-2026-11-03",
   "siteCommit": "a0bf7e8438f4130dd891ec14a5f479a99e29580c",
-  "protocolVersion": 2,
+  "protocolVersion": 3,
   "schemaVersion": 2,
   "astroVersion": "7.4.12",
   "builtAt": "2026-11-24T11:56:31.747Z",
