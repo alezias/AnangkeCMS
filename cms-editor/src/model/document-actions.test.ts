@@ -2,6 +2,7 @@ import type { SchemaBody } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import {
   creatableCollections,
+  createFormatOf,
   entriesOwnFiles,
   formatOfPattern,
   idOfTitle,
@@ -140,5 +141,41 @@ describe('newValueOf', () => {
       data: {},
       body: '',
     });
+  });
+});
+
+describe('createFormatOf', () => {
+  it('takes the format the site config names, and else the first extension of the pattern', () => {
+    expect(
+      createFormatOf({
+        name: 'blog',
+        loader: { kind: 'glob', pattern: '**/*.{md,mdx}' },
+        newEntryFormat: 'json',
+      }),
+    ).toBe('json');
+    expect(
+      createFormatOf({
+        name: 'blog',
+        loader: { kind: 'glob', pattern: '**/*.{md,mdx}' },
+      }),
+    ).toBe('md');
+    expect(createFormatOf({ name: 'data:src' })).toBeUndefined();
+  });
+
+  it('lets a configured format make a collection creatable whose pattern names no format', () => {
+    expect(
+      creatableCollections([
+        {
+          name: 'pages',
+          loader: { kind: 'glob', pattern: '**/*.html' },
+          newEntryFormat: 'md',
+        },
+      ]),
+    ).toStrictEqual(['pages']);
+    expect(
+      creatableCollections([
+        { name: 'pages', loader: { kind: 'glob', pattern: '**/*.html' } },
+      ]),
+    ).toStrictEqual([]);
   });
 });

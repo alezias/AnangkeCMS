@@ -43,6 +43,8 @@ export interface SaveWorkflow {
   readonly messages: ReadonlySignal<readonly Message[]>;
   readonly changes: ReadonlySignal<readonly ChangedDocument[]>;
   readonly conflicts: ReadonlySignal<readonly ConflictingDocument[]>;
+  /** The key whose delete is waiting for its answer, or undefined. */
+  readonly removing: ReadonlySignal<string | undefined>;
   changed(): void;
   refreshChanges(): Promise<void>;
   addConflict(conflict: ConflictingDocument): void;
@@ -113,6 +115,8 @@ export function createSaveWorkflow(deps: {
   const messages = signal<readonly Message[]>([]);
   const changes = signal<readonly ChangedDocument[]>([]);
   const conflicts = signal<readonly ConflictingDocument[]>([]);
+  /** The key whose delete is in flight, or undefined: its open form takes no edit until the answer. */
+  const removingKey = signal<string | undefined>(undefined);
   const addConflict = (conflict: ConflictingDocument) => {
     conflicts.value = [
       ...conflicts.peek().filter((item) => item.key !== conflict.key),
@@ -182,6 +186,7 @@ export function createSaveWorkflow(deps: {
     messages,
     changes,
     conflicts,
+    removing: removingKey,
     changed,
     addConflict,
     refreshChanges,
@@ -332,8 +337,10 @@ export function createSaveWorkflow(deps: {
       const entry = deps.store.entry(key)?.peek();
       if (entry === undefined || busy.peek()) return;
       busy.value = true;
+      removingKey.value = key;
       try {
         // A document the server does not have yet has no file there: dropping its draft is the whole delete.
+        let rebuild = false;
         if (entry.baseRevision !== null) {
           const answer = await saveChanges(deps.fetchImpl, {
             changes: [
@@ -345,18 +352,27 @@ export function createSaveWorkflow(deps: {
             ],
           });
           if (!answer.ok) {
+            // A stale base is a conflict the page resolves, as a save's is: after keep or discard, the next Delete sends the current revision.
+            if (answer.failure.code === 'conflict')
+              for (const conflict of answer.failure.body.documents)
+                addConflict(conflict);
             messages.value = deleteFailureMessages(answer.failure);
             return;
           }
+          rebuild = answer.body.rebuild;
         }
         deps.store.forget(key);
         deps.persist(key);
         deps.removed?.(key);
         messages.value = [deletedMessage(key)];
         changed();
+        // A delete can start a build, as a save does. The page is told before the status is read again, so a read that
+        // started earlier does not end the update notice.
+        if (rebuild) deps.onRebuildAsked?.();
         await deps.refresh();
         await refreshChanges();
       } finally {
+        removingKey.value = undefined;
         busy.value = false;
       }
     },

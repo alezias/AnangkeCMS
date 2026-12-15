@@ -2,7 +2,7 @@
 // refused before the document opens when the collection already has a document with it (the collection is read again, so a
 // document saved since is seen). The server refuses an id that is taken too, when the new document is saved.
 import type { DocumentListBody } from 'cms-contract';
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ApiResult } from '../api/api.ts';
 import { existsText } from '../api/messages.ts';
 import { idOfTitle } from '../model/document-actions.ts';
@@ -34,6 +34,16 @@ export function ContentCreate({
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const id = idOfTitle(title);
+  // Each submission takes the next number. Cancelling or unmounting takes one more, so a list read that answers after it
+  // is dropped: it must not open a document the user has already left.
+  const submission = useRef(0);
+  // A layout effect, so its cleanup is registered before the form can take any input.
+  useLayoutEffect(
+    () => () => {
+      submission.current += 1;
+    },
+    [],
+  );
 
   async function submit(event: Event): Promise<void> {
     event.preventDefault();
@@ -44,8 +54,11 @@ export function ContentCreate({
       return;
     }
     const key = `${collection}/${id}`;
+    submission.current += 1;
+    const mine = submission.current;
     setBusy(true);
     const answer = await listCollection(collection);
+    if (mine !== submission.current) return;
     setBusy(false);
     if (!answer.ok) {
       setRefusal(strings.contentLoadFailed(collection));
@@ -56,6 +69,12 @@ export function ContentCreate({
       return;
     }
     onCreate(key, title.trim());
+  }
+
+  function cancel(): void {
+    submission.current += 1;
+    setBusy(false);
+    onCancel();
   }
 
   return (
@@ -95,7 +114,7 @@ export function ContentCreate({
       <button type="submit" aria-busy={busy || undefined}>
         {strings.createDocument}
       </button>
-      <button type="button" onClick={onCancel}>
+      <button type="button" onClick={cancel}>
         {strings.cancel}
       </button>
     </form>

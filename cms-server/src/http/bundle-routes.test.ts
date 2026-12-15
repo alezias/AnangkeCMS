@@ -141,6 +141,23 @@ describe('GET /api/status with the preview status', () => {
 });
 
 describe('GET /api/schema', () => {
+  it('names the format a collection creates when the site config names one, and no format for the others', async () => {
+    const app = createTestApp({
+      ...fakeAppDeps(),
+      bundle: directoryBundleSource(FIXTURE_BUNDLE),
+      workingCopy: sample,
+      collections: { blog: { newEntryFormat: 'json' } },
+    });
+    const body = (await (await app.request('/api/schema')).json()) as {
+      collections: Array<{ name: string; newEntryFormat?: string }>;
+    };
+    const formats = new Map(
+      body.collections.map((entry) => [entry.name, entry.newEntryFormat]),
+    );
+    expect(formats.get('blog')).toBe('json');
+    expect(formats.get('authors')).toBeUndefined();
+  });
+
   it('lists the collections of schema.json, in the file order', async () => {
     const response = await appOver(FIXTURE_BUNDLE).request('/api/schema');
     expect(response.status).toBe(200);

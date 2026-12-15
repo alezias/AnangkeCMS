@@ -31,6 +31,8 @@ export const schemaAnswerSchema = z.object({
         readOnly: z.boolean().optional(),
         // Whether the page shows the Markdown body; additive, so an answer of an older server still parses.
         body: z.enum(['shown', 'hidden']).optional(),
+        // The format a new document of this collection is written in, when the site config names one; additive.
+        newEntryFormat: z.enum(['json', 'md', 'mdx', 'yaml']).optional(),
       }),
     )
     .readonly(),

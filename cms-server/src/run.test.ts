@@ -300,6 +300,7 @@ describe('run', () => {
       });
       expect(h.deps.startServer).toHaveBeenCalledWith(
         {
+          collections: {},
           editor: {
             dist: DIST,
             siteName: 'sample-site',

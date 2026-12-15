@@ -110,7 +110,11 @@ export function DocumentForm({
   const { tree } = open;
   // A document with one field of the whole file (path '') is edited as one json field (a Markdown document's frontmatter), with no other fields; its body keeps its own field.
   const whole = tree.fields.length === 1 && tree.fields[0]?.key === undefined;
-  const disabled = tree.readOnly !== undefined || open.unreadable !== undefined;
+  // A form whose delete is waiting for its answer is read-only until the answer: an edit then would be lost with the document.
+  const disabled =
+    tree.readOnly !== undefined ||
+    open.unreadable !== undefined ||
+    session.removing.value;
   const readOnly =
     tree.readOnly === 'collection'
       ? strings.readOnlyCollection

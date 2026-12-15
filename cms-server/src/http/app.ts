@@ -1,6 +1,7 @@
 import { apiError } from 'cms-contract';
 import { Hono } from 'hono';
 import type { BundleSource } from '../bundle/source.ts';
+import type { CmsConfig } from '../config/schema.ts';
 import type { DiagnosticsInput } from '../diagnostics/report.ts';
 import type { Repo } from '../git/ops.ts';
 import type { StatusSource } from '../preview/status.ts';
@@ -50,6 +51,8 @@ export interface AppDeps {
   readonly save?: SaveRouteDeps | undefined;
   // The preview status that GET /api/status adds beside the bundle. Registered with `bundle` and `workingCopy`.
   readonly status?: StatusSource | undefined;
+  // The site config's collections: GET /api/schema names the format a configured collection creates. Registered with `bundle`.
+  readonly collections?: CmsConfig['collections'] | undefined;
   // GET /api/overlay. Registered with `bundle`, `workingCopy` and `repo`. `mediaFolder` is config.media.folder.
   readonly overlay?: Pick<OverlayRouteDeps, 'mediaFolder' | 'log'> | undefined;
   // GET /api/preview-url. Registered whenever it is given: the URL needs no bundle.
@@ -94,6 +97,7 @@ export function createApp(deps: AppDeps): Hono {
       deps.workingCopy,
       deps.repo,
       deps.status,
+      deps.collections,
     );
   if (
     deps.bundle !== undefined &&

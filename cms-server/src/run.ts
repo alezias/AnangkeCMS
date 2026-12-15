@@ -348,6 +348,7 @@ export async function run(
   // The versions GET /api/site and GET /api/diagnostics report, read once: the root package and the site's Astro.
   const versions = await readVersions(repo.siteFolder);
   const appDeps: AppDeps = {
+    collections: config.collections,
     editor: {
       dist: editorDist,
       siteName: config.site,

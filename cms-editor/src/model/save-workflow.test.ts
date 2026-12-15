@@ -1564,4 +1564,116 @@ describe('save workflow: delete, and a create whose id is taken', () => {
     ]);
     expect(workflow.conflicts.value).toStrictEqual([]);
   });
+
+  it('tells the page of a build a delete asked for, before the status is read again', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { title: 'A' } });
+    const fetchImpl = serverAnswering(
+      Response.json({ revisions: {}, warnings: [], rebuild: true }),
+    );
+    const calls: string[] = [];
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => {
+        calls.push('refresh');
+      }),
+      onRebuildAsked: () => {
+        calls.push('build');
+      },
+    });
+    await workflow.remove('blog/a');
+    expect(calls).toStrictEqual(['build', 'refresh']);
+  });
+
+  it('marks the key whose delete waits for its answer, and clears the mark when the answer comes', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { title: 'A' } });
+    const held = heldAnswer();
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : held.answer,
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const deleting = workflow.remove('blog/a');
+    expect(workflow.removing.value).toBe('blog/a');
+    held.resolve(
+      Response.json({ revisions: {}, warnings: [], rebuild: false }),
+    );
+    await deleting;
+    expect(workflow.removing.value).toBeUndefined();
+  });
+
+  it('shows a delete answered with a conflict as one to resolve, and a retry after keep sends the current revision', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { title: 'A' } });
+    const sent: unknown[] = [];
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) => {
+      if (init === undefined)
+        return Response.json({
+          documents: [],
+          createdRecords: [],
+          fileErrors: [],
+        });
+      sent.push(JSON.parse(String(init.body)));
+      return sent.length === 1
+        ? Response.json(
+            {
+              error: 'conflict',
+              documents: [
+                { key: 'blog/a', revision: 'r9', value: { title: 'Theirs' } },
+              ],
+            },
+            { status: 409 },
+          )
+        : Response.json({ revisions: {}, warnings: [], rebuild: false });
+    });
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.remove('blog/a');
+    expect(workflow.conflicts.value).toStrictEqual([
+      { key: 'blog/a', revision: 'r9', value: { title: 'Theirs' } },
+    ]);
+    expect(workflow.messages.value).toStrictEqual([
+      {
+        level: 'error',
+        text: 'Changed since you opened it. Reload to take the saved version, or keep yours.',
+        field: 'blog/a',
+      },
+    ]);
+    await workflow.resolve('blog/a', 'keep');
+    expect(workflow.conflicts.value).toStrictEqual([]);
+    await workflow.remove('blog/a');
+    expect(sent).toStrictEqual([
+      { changes: [{ document: 'blog/a', baseRevision: 'r1', deleted: true }] },
+      { changes: [{ document: 'blog/a', baseRevision: 'r9', deleted: true }] },
+    ]);
+    expect(store.entry('blog/a')).toBeUndefined();
+  });
 });
+
+/** A response the test answers when it chooses: `answer` waits for `resolve`. */
+function heldAnswer(): {
+  readonly answer: Promise<Response>;
+  readonly resolve: (response: Response) => void;
+} {
+  let resolve: (response: Response) => void = () => undefined;
+  const answer = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { answer, resolve: (response) => resolve(response) };
+}

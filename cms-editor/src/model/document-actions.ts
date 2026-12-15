@@ -73,10 +73,21 @@ export function creatableCollections(
       (entry) =>
         entriesOwnFiles(entry) &&
         entry.loader?.customId !== true &&
-        entry.loader !== undefined &&
-        formatOfPattern(entry.loader.pattern) !== undefined,
+        createFormatOf(entry) !== undefined,
     )
     .map((entry) => entry.name);
+}
+
+/**
+ * The format a new document of a collection is written in: the one the site config names (`newEntryFormat`, which the
+ * schema answer carries), else the first extension of the loader's pattern. This is the format the server writes. Undefined
+ * when neither names a format the editor can write.
+ */
+export function createFormatOf(entry: SchemaEntry): DocumentFormat | undefined {
+  if (entry.newEntryFormat !== undefined) return entry.newEntryFormat;
+  return entry.loader === undefined
+    ? undefined
+    : formatOfPattern(entry.loader.pattern);
 }
 
 /**

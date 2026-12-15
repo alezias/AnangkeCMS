@@ -19,6 +19,7 @@ import {
 } from '../bundle/read.ts';
 import type { BundleSource } from '../bundle/source.ts';
 import { type BundleStore, createBundleStore } from '../bundle/store.ts';
+import type { CmsConfig } from '../config/schema.ts';
 import { type ChangesetRepo, changesetOf } from '../documents/changeset.ts';
 import { collectionOf, dataCollectionOf } from '../documents/paths.ts';
 import type { FileReads } from '../documents/read.ts';
@@ -34,6 +35,7 @@ export function registerBundleRoutes(
   workingCopy: string,
   repo?: ChangesetRepo,
   status?: StatusSource,
+  collections: CmsConfig['collections'] = {},
 ): void {
   const store = createBundleStore(source);
 
@@ -43,6 +45,7 @@ export function registerBundleRoutes(
         collections: [...bundle.collections].map(([name, entry]) => ({
           name,
           ...entry,
+          ...newEntryFormatOf(collections, name),
         })),
         dataCollections: dataCollectionsOf(bundle),
       } satisfies SchemaBody),
@@ -93,6 +96,22 @@ export async function withBundle(
     }
     throw error;
   }
+}
+
+/**
+ * The new-document format the site config names for a collection, as a part of its schema entry. Empty when the config
+ * names none: the editor then takes the format from the loader's pattern, as the planner does.
+ */
+function newEntryFormatOf(
+  collections: CmsConfig['collections'],
+  name: string,
+): {
+  readonly newEntryFormat?: CmsConfig['collections'][string]['newEntryFormat'];
+} {
+  const format = Object.hasOwn(collections, name)
+    ? collections[name]?.newEntryFormat
+    : undefined;
+  return format === undefined ? {} : { newEntryFormat: format };
 }
 
 /** GET /api/documents: `key` (one document) wins over `collection`, which lists a collection. */

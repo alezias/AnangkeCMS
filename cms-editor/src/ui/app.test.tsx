@@ -161,6 +161,7 @@ function sessionStub() {
     expand: createExpandState(),
     offPage: signal(false),
     dirty: signal(false),
+    removing: signal(false),
     open: vi.fn(async () => undefined),
     create: vi.fn(async () => undefined),
     close: vi.fn(),
@@ -203,7 +204,7 @@ async function settle(): Promise<void> {
 }
 
 /** The App with the content tree on: a `blog` collection of one document, `blog/a`. `ready` is the draft restoration's state. */
-function mountedWithTree(view: ShellView, ready?: boolean) {
+function mountedWithTree(view: ShellView, ready?: boolean, creatable = false) {
   const { shell } = shellWith(view);
   const session = sessionStub();
   const root = document.createElement('div');
@@ -217,7 +218,13 @@ function mountedWithTree(view: ShellView, ready?: boolean) {
       contentTree={{
         readSchema: async () => ({
           ok: true,
-          body: { collections: [{ name: 'blog' }] },
+          body: {
+            collections: [
+              creatable
+                ? { name: 'blog', loader: { kind: 'glob', pattern: '**/*.md' } }
+                : { name: 'blog' },
+            ],
+          },
         }),
         listCollection: async () => listOf('blog/a'),
       }}
@@ -296,7 +303,41 @@ describe('App with the content tree', () => {
       pinned: true,
     });
   });
+
+  it('waits for the draft restoration before a new document is created', async () => {
+    const waiting = mountedWithTree(EMPTY, false, true);
+    await openBlogInTree(waiting.root);
+    await createFromTree(waiting.root, 'Notes');
+    expect(waiting.session.create).not.toHaveBeenCalled();
+
+    const restored = mountedWithTree(EMPTY, true, true);
+    await openBlogInTree(restored.root);
+    await createFromTree(restored.root, 'Notes');
+    expect(restored.session.create).toHaveBeenCalledWith('blog/notes', 'Notes');
+  });
 });
+
+/** Opens the form of a new document from the tree, types its title, and submits it. */
+async function createFromTree(root: HTMLElement, title: string): Promise<void> {
+  must(
+    [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === en.newDocument,
+    ),
+  ).click();
+  await settle();
+  const input = must(
+    root.querySelector<HTMLInputElement>(
+      'form.content-create input[type="text"]',
+    ),
+  );
+  input.value = title;
+  input.dispatchEvent(new Event('input'));
+  await settle();
+  must(
+    root.querySelector<HTMLFormElement>('form.content-create'),
+  ).dispatchEvent(new Event('submit', { cancelable: true }));
+  await settle();
+}
 
 /** A fake server for a real session: the schema of `blog`, and `blog/a` with a title. */
 const formFetch: FetchLike = async (url) => {

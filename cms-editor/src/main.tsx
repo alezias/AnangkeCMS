@@ -93,6 +93,7 @@ if (root) {
       workflow.changed();
     },
     persistDraft,
+    removing: workflow.removing,
     edited: (key) => shell.documentEdited(key),
     restoredChanged: (key, revision, value) =>
       workflow.addConflict({ key, revision, value }),

@@ -222,3 +222,55 @@ describe('ContentCreate', () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 });
+
+/** A collection read the test answers when it chooses. */
+function heldList(): {
+  readonly listCollection: () => Promise<ApiResult<DocumentListBody>>;
+  readonly answer: (documents: readonly DocumentListItem[]) => void;
+} {
+  let answer: (result: ApiResult<DocumentListBody>) => void = () => undefined;
+  const listing = new Promise<ApiResult<DocumentListBody>>((done) => {
+    answer = done;
+  });
+  return {
+    listCollection: () => listing,
+    answer: (documents) => answer({ ok: true, body: { documents } }),
+  };
+}
+
+describe('ContentCreate: a list read that answers after the form is gone', () => {
+  it('opens nothing when the form was cancelled while the list was read', async () => {
+    const held = heldList();
+    const { root, onCreate, onCancel } = mount({
+      listCollection: held.listCollection,
+    });
+    await typeTitle(root, 'Notes');
+    submit(root);
+    must(root.querySelectorAll<HTMLButtonElement>('button')[1]).click();
+    expect(onCancel).toHaveBeenCalledOnce();
+    held.answer([]);
+    await settle();
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
+  it('opens nothing when the form was unmounted while the list was read', async () => {
+    const held = heldList();
+    const { root, onCreate } = mount({ listCollection: held.listCollection });
+    await typeTitle(root, 'Notes');
+    submit(root);
+    render(null, root);
+    held.answer([]);
+    await settle();
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
+  it('still opens the document when the form was neither cancelled nor unmounted', async () => {
+    const held = heldList();
+    const { root, onCreate } = mount({ listCollection: held.listCollection });
+    await typeTitle(root, 'Notes');
+    submit(root);
+    held.answer([]);
+    await settle();
+    expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes');
+  });
+});

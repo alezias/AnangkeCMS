@@ -1,7 +1,9 @@
+import { signal } from '@preact/signals';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
 import { createDocumentSession } from './document-session.ts';
 import { createDraftStore } from './draft-store.ts';
+import { createSaveWorkflow } from './save-workflow.ts';
 
 const SCHEMA = {
   collections: [
@@ -959,5 +961,139 @@ describe('createDocumentSession: a removed or discarded document', () => {
     session.discarded?.('blog/a');
     expect(session.current.value?.key).toBe('blog/a');
     expect(session.current.value?.generation).not.toBe(generation);
+  });
+});
+
+/** A response the test answers when it chooses: `answer` waits for `resolve`. */
+function heldAnswer(): {
+  readonly answer: Promise<Response>;
+  readonly resolve: (response: Response) => void;
+} {
+  let resolve: (response: Response) => void = () => undefined;
+  const answer = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { answer, resolve: (response) => resolve(response) };
+}
+
+describe('createDocumentSession: a delete in flight', () => {
+  it('refuses an edit to the document being deleted while its answer is pending, and the answer drops only the confirmed draft', async () => {
+    const store = createDraftStore();
+    const reads = fakeFetchWithLoaders();
+    const held = heldAnswer();
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : held.answer,
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      removed: (key) => session.removed(key),
+    });
+    const session = createDocumentSession({
+      fetchImpl: vi.fn<FetchLike>(async (url) => reads(url)),
+      store,
+      changed: vi.fn(),
+      removing: workflow.removing,
+    });
+    await session.open('blog/a');
+    const deleting = workflow.remove('blog/a');
+    expect(session.removing.value).toBe(true);
+    // The edit is refused: the draft keeps the value the delete was confirmed with.
+    expect(session.write(['data', 'title'], 'Edited')).toBe(false);
+    expect(store.entry('blog/a')?.peek().value).toStrictEqual({
+      data: { title: 'Hello' },
+      body: 'Text',
+    });
+    held.resolve(
+      Response.json({ revisions: {}, warnings: [], rebuild: false }),
+    );
+    await deleting;
+    expect(store.entry('blog/a')).toBeUndefined();
+    expect(session.current.value).toBeUndefined();
+    expect(session.removing.value).toBe(false);
+  });
+});
+
+describe('createDocumentSession: opens racing a create', () => {
+  it('keeps the newer open when a create answers after it, though the create read the schema first', async () => {
+    const store = createDraftStore();
+    const base = fakeFetchWithLoaders();
+    const gate = heldAnswer();
+    let schemaReads = 0;
+    const fetchImpl = vi.fn<FetchLike>(async (url, init) => {
+      if (url !== '/api/schema') return base(url, init);
+      schemaReads += 1;
+      return schemaReads === 1 ? gate.answer : base(url, init);
+    });
+    const { session } = sessionWith(fetchImpl);
+    const creating = session.create('blog/new-post', 'New post');
+    await session.open('blog/a');
+    gate.resolve(Response.json(LOADED_SCHEMA));
+    await creating;
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(store.entry('blog/new-post')).toBeUndefined();
+  });
+});
+
+describe('createDocumentSession: a new document after another', () => {
+  it('reopens a new document from its unsaved draft, with no read of the server', async () => {
+    const fetchImpl = fakeFetchWithLoaders();
+    const { session } = sessionWith(fetchImpl);
+    await session.create('blog/new-post', 'New post');
+    await session.open('blog/a');
+    await session.open('blog/new-post');
+    expect(session.current.value).toMatchObject({
+      key: 'blog/new-post',
+      removable: true,
+    });
+    expect(session.value.value).toStrictEqual({
+      data: { title: 'New post' },
+      body: '',
+    });
+    expect(
+      fetchImpl.mock.calls.some(([url]) =>
+        String(url).includes('blog%2Fnew-post'),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('createDocumentSession.create: the configured format', () => {
+  it('creates a document in the format the site config names for its collection', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async (url) =>
+      url === '/api/schema'
+        ? Response.json({
+            collections: [
+              {
+                name: 'blog',
+                loader: {
+                  kind: 'glob',
+                  pattern: '**/*.{md,json}',
+                  base: 'src/content/blog',
+                },
+                newEntryFormat: 'json',
+                schema: {
+                  type: 'object',
+                  properties: { title: { type: 'string' } },
+                },
+              },
+            ],
+          })
+        : Response.json({}, { status: 404 }),
+    );
+    const { session, store } = sessionWith(fetchImpl);
+    await session.create('blog/new-post', 'New post');
+    expect(session.current.value).toMatchObject({
+      key: 'blog/new-post',
+      format: 'json',
+    });
+    expect(store.entry('blog/new-post')?.peek().value).toStrictEqual({
+      title: 'New post',
+    });
   });
 });

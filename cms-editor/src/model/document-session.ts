@@ -7,10 +7,15 @@ import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import type { DocumentBody, SchemaBody } from 'cms-contract';
 import { type FieldTree, fieldTree } from 'cms-contract';
 import type { DocumentRecord } from 'preview-contract';
-import { type FetchLike, getDocument, getSchema } from '../api/api.ts';
 import {
+  type ApiResult,
+  type FetchLike,
+  getDocument,
+  getSchema,
+} from '../api/api.ts';
+import {
+  createFormatOf,
   entriesOwnFiles,
-  formatOfPattern,
   newValueOf,
 } from './document-actions.ts';
 import type { DraftStore, StoredDraft } from './draft-store.ts';
@@ -59,6 +64,8 @@ export interface DocumentSession {
   readonly expand: ExpandState;
   /** The message of the last failed open, or undefined. The open document stays as it was. */
   readonly failure: ReadonlySignal<string | undefined>;
+  /** True while the open document's delete is waiting for its answer: its form takes no edit then. */
+  readonly removing: ReadonlySignal<boolean>;
   /** The field tree Save checks a draft value against, built from the document's record and the draft it is given, whether
    *  the document is open or not: the form rebuilds its own tree after a JSON-box commit, and Save checks the same tree
    *  either way. A document's record is read once. Undefined when the schema or the document cannot be read. */
@@ -104,6 +111,8 @@ export interface DocumentSessionDeps {
   /** Called after a write to the open document, with its key. */
   readonly edited?: (key: string) => void;
   readonly storedDraft?: (key: string) => StoredDraft | undefined;
+  /** The key whose delete is waiting for its answer, from the save workflow. */
+  readonly removing?: ReadonlySignal<string | undefined>;
   readonly persistDraft?: (key: string) => void;
   readonly restoredChanged?: (
     key: string,
@@ -138,6 +147,19 @@ export function createDocumentSession(
     const open = current.value;
     return open !== undefined && store.entry(open.key)?.value.dirty === true;
   });
+  const removing = computed(() => {
+    const open = current.value;
+    return open !== undefined && deps.removing?.value === open.key;
+  });
+  /** The answer of a document this session created that the server does not have yet, while its draft is unsaved. */
+  const unsavedAnswerOf = (
+    key: string,
+  ): ApiResult<DocumentBody> | undefined => {
+    const doc = records.get(key);
+    if (doc === undefined || store.entry(key)?.peek().baseRevision !== null)
+      return undefined;
+    return { ok: true, body: doc };
+  };
   const hasDraft = (key: string): boolean =>
     store.entry(key)?.peek().dirty === true;
   const expand = createExpandState();
@@ -177,6 +199,7 @@ export function createDocumentSession(
     expand,
     offPage,
     dirty,
+    removing,
     close() {
       openSeq++;
       pendingKey = undefined;
@@ -230,7 +253,8 @@ export function createDocumentSession(
         failure.value = schema.text;
         return;
       }
-      const answer = await getDocument(fetchImpl, key);
+      const answer =
+        unsavedAnswerOf(key) ?? (await getDocument(fetchImpl, key));
       if (seq !== openSeq) return;
       pendingKey = undefined;
       if (!answer.ok) {
@@ -273,17 +297,20 @@ export function createDocumentSession(
     },
 
     async create(key, title) {
+      // The open is reserved before the schema is read: an open that starts meanwhile supersedes this create.
+      const seq = ++openSeq;
+      pendingKey = key;
+      pendingPinned = true;
       const schema = await entriesOf();
+      if (seq !== openSeq) return;
+      pendingKey = undefined;
       if (!schema.ok) {
         failure.value = schema.text;
         return;
       }
       const collection = key.split('/')[0] ?? '';
       const entry = schema.entries.get(collection);
-      const format =
-        entry?.loader === undefined
-          ? undefined
-          : formatOfPattern(entry.loader.pattern);
+      const format = entry === undefined ? undefined : createFormatOf(entry);
       // A collection whose entries share a file takes no new document; the tree offers only the others.
       if (!entriesOwnFiles(entry) || format === undefined) return;
       // A draft already held for this key is shown as it is: a new draft never replaces a draft the user wrote.
@@ -309,8 +336,6 @@ export function createDocumentSession(
         value: shown,
       };
       records.set(key, doc);
-      openSeq++;
-      pendingKey = undefined;
       failure.value = undefined;
       if (current.peek()?.key !== key) expand.reset();
       current.value = {
@@ -348,6 +373,8 @@ export function createDocumentSession(
     write(path, next, generation) {
       const open = current.peek();
       if (open === undefined) return false;
+      // The form of a document being deleted takes no edit: the edit would be lost when the delete answers.
+      if (deps.removing?.peek() === open.key) return false;
       if (generation !== undefined && generation !== open.generation)
         return false;
       store.set(open.key, path, next);
