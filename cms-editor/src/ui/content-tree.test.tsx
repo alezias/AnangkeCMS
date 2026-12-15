@@ -702,3 +702,76 @@ describe('ContentTree', () => {
     );
   });
 });
+
+describe('the content tree: new documents and changed documents', () => {
+  /** A schema in which `blog` takes new files and `stats` is one file of entries. */
+  const SCHEMA_WITH_LOADERS = async (): Promise<ApiResult<SchemaBody>> => ({
+    ok: true,
+    body: {
+      collections: [
+        { name: 'blog', loader: { kind: 'glob', pattern: '**/*.md' } },
+        {
+          name: 'stats',
+          loader: { kind: 'file', pattern: 'src/stats.yaml' },
+        },
+      ],
+    },
+  });
+
+  function buttonNamed(root: HTMLElement, text: string): HTMLButtonElement {
+    return must(
+      [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) => button.textContent === text,
+      ),
+    );
+  }
+
+  it('offers New document, and lists only the collections that take new files', async () => {
+    const { root } = mount({
+      readSchema: SCHEMA_WITH_LOADERS,
+      onCreate: vi.fn(),
+    });
+    toggleOf(root).click();
+    await flush();
+    buttonNamed(root, en.newDocument).click();
+    await flush();
+    const options = [...root.querySelectorAll('select option')].map(
+      (option) => option.textContent,
+    );
+    expect(options).toStrictEqual(['blog']);
+  });
+
+  it('offers no New document when the tree has no way to open a new document', async () => {
+    const { root } = mount({ readSchema: SCHEMA_WITH_LOADERS });
+    toggleOf(root).click();
+    await flush();
+    expect(
+      [...root.querySelectorAll('button')].some(
+        (button) => button.textContent === en.newDocument,
+      ),
+    ).toBe(false);
+  });
+
+  it('reads again the collections read so far when the saved changes change, and not before', async () => {
+    const { root, props, listCollection } = mount(
+      { changes: [] },
+      { blog: [item('blog/a', 'A')] },
+    );
+    toggleOf(root).click();
+    await flush();
+    must(
+      root.querySelector<HTMLElement>(
+        '[data-tree-id="collection:blog"] > .tree-row',
+      ),
+    ).click();
+    await flush();
+    const read = listCollection.mock.calls.length;
+    render(<ContentTree {...props} changes={props.changes} />, root);
+    await flush();
+    expect(listCollection.mock.calls.length).toBe(read);
+    render(<ContentTree {...props} changes={[]} />, root);
+    await flush();
+    expect(listCollection.mock.calls.length).toBe(read + 1);
+    expect(listCollection).toHaveBeenLastCalledWith('blog');
+  });
+});

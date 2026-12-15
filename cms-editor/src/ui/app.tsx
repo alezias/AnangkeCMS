@@ -277,6 +277,8 @@ export function App({
                     if (restoration === undefined || restoration.ready.value)
                       void session.open(key, { pinned: true });
                   },
+                  onCreate: (key, title) => void session.create(key, title),
+                  changes: workflow?.changes.value,
                 }
           }
           onOpen={(key) => {
@@ -309,6 +311,11 @@ export function App({
         <Breadcrumbs session={session} page={view.path} strings={strings} />
         <DocumentForm
           session={session}
+          onRemove={
+            workflow === undefined
+              ? undefined
+              : (key) => void workflow.remove(key)
+          }
           errors={view.draftErrors}
           images={shell.imageState.value}
           previewOrigin={originOf(view.frameSrc)}

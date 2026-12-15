@@ -47,8 +47,11 @@ export interface DraftStore {
   field(documentKey: string, path: FieldPath): ReadonlySignal<unknown>;
   /** Sets the value at a field path. Throws when the document is not open. */
   set(documentKey: string, path: FieldPath, value: unknown): void;
-  /** Returns an open document to its server value (the "discard changes"). Throws when it is not open. */
+  /** Returns an open document to its server value (the "discard changes"). A document the server does not have yet (a new
+   *  one, never saved) is forgotten instead: it has no server value to return to. Throws when it is not open. */
   discard(documentKey: string): void;
+  /** Drops a document's entry, dirty or not: the document was deleted, so its draft has nothing to send. */
+  forget(documentKey: string): void;
   /** Accept a saved snapshot as the new base, preserving edits made during the request. */
   saved(documentKey: string, revision: string | null, value: unknown): void;
   /** Every open document's entry, dirty or not. */
@@ -108,6 +111,11 @@ export function createDraftStore(): DraftStore {
     existing.entry.value = entry;
   }
 
+  function forgetDocument(documentKey: string): void {
+    if (!documents.delete(documentKey)) return;
+    membership.value += 1;
+  }
+
   return {
     open(documentKey, server, stored) {
       if (stored === undefined) {
@@ -145,12 +153,18 @@ export function createDraftStore(): DraftStore {
 
     discard(documentKey) {
       const doc = openedDocument(documentKey);
+      if (doc.base.revision === null) {
+        forgetDocument(documentKey);
+        return;
+      }
       doc.entry.value = {
         baseRevision: doc.base.revision,
         value: doc.base.value,
         dirty: false,
       };
     },
+
+    forget: forgetDocument,
 
     saved(documentKey, revision, value) {
       const doc = openedDocument(documentKey);

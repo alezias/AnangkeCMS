@@ -1,0 +1,107 @@
+// The rules of creating and deleting a document from the content tree: which collections take a new document, the id a
+// title gives it, the format its file has, and the first value a new document holds. A collection's entries are files of
+// their own only in a glob loader; a file() collection's entries share their file with the rest of it, so they can be edited
+// but not created or deleted here. Pure: the session and the tree pass the schema entries in.
+import type { DocumentBody, SchemaBody } from 'cms-contract';
+import { isMarkdown } from './field-values.ts';
+
+type SchemaEntry = SchemaBody['collections'][number];
+type DocumentFormat = DocumentBody['format'];
+
+/** The formats a new file can have, by the extension its glob pattern names. The server writes the same set. */
+const FORMAT_OF_EXTENSION = new Map<string, DocumentFormat>([
+  ['json', 'json'],
+  ['md', 'md'],
+  ['mdx', 'mdx'],
+  ['yaml', 'yaml'],
+  ['yml', 'yaml'],
+  ['toml', 'toml'],
+]);
+
+/**
+ * The id a title gives a new document: its ASCII letters and digits in lower case, with each run of other characters
+ * made into one hyphen (`Crème brûlée!` is `creme-brulee`). The server saves a new file under the id only when the build
+ * would give that file the same id, and an id made of these characters is one the build keeps as it is. Empty when the
+ * title has no letter or digit in it.
+ */
+export function idOfTitle(title: string): string {
+  return title
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * The format a glob pattern's new file has: the first extension it names (`*.{md,mdx}` is md, `*.json` is json).
+ * Undefined when that extension is not one the editor can write.
+ */
+export function formatOfPattern(pattern: string): DocumentFormat | undefined {
+  const brace = /\.\{([^}]*)\}$/.exec(pattern);
+  const extension =
+    brace !== null
+      ? brace[1]?.split(',')[0]
+      : /\.([A-Za-z0-9]+)$/.exec(pattern)?.[1];
+  return extension === undefined
+    ? undefined
+    : FORMAT_OF_EXTENSION.get(extension);
+}
+
+/**
+ * Whether a collection's entries are files of their own, so that one entry can be deleted without touching another: a glob
+ * loader, and a collection that is not read-only. A collection with no entry (a `data:` folder) is not.
+ */
+export function entriesOwnFiles(entry: SchemaEntry | undefined): boolean {
+  return (
+    entry !== undefined &&
+    entry.readOnly !== true &&
+    entry.loader !== undefined &&
+    entry.loader.kind === 'glob'
+  );
+}
+
+/**
+ * The collections a new document can be created in: each entry owns its file, the file's id is not a custom one (its
+ * name is the id), and the editor knows the file's format. Keeps the schema's order.
+ */
+export function creatableCollections(
+  entries: readonly SchemaEntry[],
+): readonly string[] {
+  return entries
+    .filter(
+      (entry) =>
+        entriesOwnFiles(entry) &&
+        entry.loader?.customId !== true &&
+        entry.loader !== undefined &&
+        formatOfPattern(entry.loader.pattern) !== undefined,
+    )
+    .map((entry) => entry.name);
+}
+
+/**
+ * The first value of a new document: its `title` when the collection's schema has a `title` field, and nothing else. A
+ * Markdown document keeps its fields under `data`, with an empty body.
+ */
+export function newValueOf(
+  format: DocumentFormat,
+  title: string,
+  schema: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const fields: Record<string, unknown> = hasTitleField(schema)
+    ? { title }
+    : {};
+  return isMarkdown(format) ? { data: fields, body: '' } : fields;
+}
+
+/** Whether a JSON schema names a `title` property. */
+function hasTitleField(schema: Record<string, unknown> | undefined): boolean {
+  if (schema === undefined || !Object.hasOwn(schema, 'properties'))
+    return false;
+  const properties = schema.properties;
+  return (
+    typeof properties === 'object' &&
+    properties !== null &&
+    Object.hasOwn(properties, 'title')
+  );
+}

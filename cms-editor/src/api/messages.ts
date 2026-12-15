@@ -93,6 +93,23 @@ export function requiredUncheckedMessage(key: string): Message {
   );
 }
 
+/**
+ * The messages of a refused save. A conflict on a document the save sent as a new one (`created`, a create whose path the
+ * server already holds) is the `exists` refusal: the server answers that create with a conflict. Any other conflict is the
+ * usual one, which the page answers with its reload and keep buttons.
+ */
+export function saveFailureMessages(
+  failure: ApiFailure,
+  created: ReadonlySet<string>,
+): Message[] {
+  if (failure.code !== 'conflict') return failureMessages(failure);
+  return failure.body.documents.map((doc) =>
+    created.has(doc.key)
+      ? at('error', existsText(doc.key), doc.key)
+      : at('error', CONFLICT_TEXT, doc.key),
+  );
+}
+
 /** The messages of a failed request. A 409 `conflict` names each document, which the page answers with its reload and keep buttons. */
 export function failureMessages(failure: ApiFailure): Message[] {
   if (failure.code === undefined) return [at('error', plainText(failure))];
@@ -114,11 +131,7 @@ function codedMessages(failure: CodedFailure): Message[] {
   switch (failure.code) {
     case 'conflict':
       return failure.body.documents.map((doc) =>
-        at(
-          'error',
-          'Changed since you opened it. Reload to take the saved version, or keep yours.',
-          doc.key,
-        ),
+        at('error', CONFLICT_TEXT, doc.key),
       );
     case 'invalid':
       if (failure.body.errors.length === 0)
@@ -134,6 +147,7 @@ function codedMessages(failure: CodedFailure): Message[] {
         ),
       );
     case 'exists':
+      return [at('error', existsText(failure.body.key), failure.body.key)];
     case 'file-missing':
     case 'read-only':
     case 'unwritable':
@@ -183,9 +197,31 @@ export function failureText(what: string, failure: ApiFailure): string {
 }
 
 /** The text of a `referenced-by` refusal: the document is used by others, which change first. `again` is the action to repeat. */
+const CONFLICT_TEXT =
+  'Changed since you opened it. Reload to take the saved version, or keep yours.';
+
+/** The text of a document id that is taken: the content tree's refusal of a new document, and the server's `exists`. */
+export function existsText(key: string): string {
+  return `"${key}" already exists. Pick another title.`;
+}
+
+/** The message of a document deleted: the Save section shows it, as it shows a save's answer. */
+export function deletedMessage(key: string): Message {
+  return at('ok', `Deleted ${key}.`);
+}
+
+/** The messages of a delete that did not happen: a document other documents refer to names them, and any other failure is the save's text. */
+export function deleteFailureMessages(failure: ApiFailure): Message[] {
+  if (failure.code === 'referenced-by')
+    return [
+      at('error', referrersText(failure.body, 'delete'), failure.body.document),
+    ];
+  return failureMessages(failure);
+}
+
 function referrersText(
   body: ErrorFields<'referenced-by'>,
-  again: 'save' | 'publish',
+  again: 'save' | 'publish' | 'delete',
 ): string {
   const list = body.referrers.join(', ');
   return body.needsDeveloper

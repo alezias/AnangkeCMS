@@ -821,3 +821,143 @@ describe('createDocumentSession.pageMoved with an open in flight', () => {
     expect(session.current.value?.key).toBe('data:src/config.json');
   });
 });
+
+const LOADED_SCHEMA = {
+  collections: [
+    {
+      name: 'blog',
+      loader: {
+        kind: 'glob',
+        pattern: '**/*.{md,mdx}',
+        base: 'src/content/blog',
+      },
+      schema: {
+        type: 'object',
+        properties: { title: { type: 'string' } },
+      },
+    },
+    {
+      name: 'testimonials',
+      loader: { kind: 'file', pattern: 'src/content/testimonials.json' },
+      schema: { type: 'object' },
+    },
+    {
+      name: 'fixtures',
+      loader: { kind: 'glob', pattern: '**/*.json' },
+      readOnly: true,
+      schema: { type: 'object' },
+    },
+  ],
+};
+
+/** The fake fetch of `fakeFetch`, with a schema whose collections name their loaders. */
+function fakeFetchWithLoaders(answers: Record<string, Response> = {}) {
+  const documents = fakeFetch(answers);
+  return vi.fn<FetchLike>(async (url) =>
+    url === '/api/schema' ? Response.json(LOADED_SCHEMA) : documents(url),
+  );
+}
+
+describe('createDocumentSession: removable documents', () => {
+  it('marks a document of a collection of files of its own as removable, and one of a file() collection as not', async () => {
+    const { session } = sessionWith(
+      fakeFetchWithLoaders({
+        'testimonials/t1': Response.json({
+          key: 'testimonials/t1',
+          format: 'json',
+          editable: true,
+          revision: 'r-t',
+          buildTime: false,
+          value: { quote: 'Good' },
+        }),
+      }),
+    );
+    await session.open('blog/a');
+    expect(session.current.value?.removable).toBe(true);
+    await session.open('testimonials/t1');
+    expect(session.current.value?.removable).toBeUndefined();
+  });
+});
+
+describe('createDocumentSession.create', () => {
+  it('opens a new document of a collection of files of its own, with its title, as an unsaved draft', async () => {
+    const fetchImpl = fakeFetchWithLoaders();
+    const { session, store, changed, persistDraft } = sessionWith(fetchImpl);
+    await session.create('blog/new-post', 'New post');
+    expect(session.current.value).toMatchObject({
+      key: 'blog/new-post',
+      format: 'md',
+      pinned: true,
+      removable: true,
+    });
+    expect(store.entry('blog/new-post')?.peek()).toEqual({
+      baseRevision: null,
+      value: { data: { title: 'New post' }, body: '' },
+      dirty: true,
+    });
+    expect(session.dirty.value).toBe(true);
+    expect(persistDraft).toHaveBeenCalledWith('blog/new-post');
+    expect(changed).toHaveBeenCalled();
+    // The new document is not on the server: no document is read for it, and its tree is built from its draft.
+    expect(
+      fetchImpl.mock.calls.some(([url]) => String(url).includes('key=')),
+    ).toBe(false);
+    expect(await session.treeOf('blog/new-post', undefined)).toMatchObject({
+      format: 'md',
+      unreadable: false,
+    });
+  });
+
+  it('opens nothing for a collection of files it shares, or a read-only one', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.create('testimonials/t9', 'Nine');
+    await session.create('fixtures/f9', 'Nine');
+    expect(session.current.value).toBeUndefined();
+    expect(store.entries().size).toBe(0);
+  });
+
+  it('shows the draft already held for its key, and does not replace it', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.create('blog/new-post', 'First');
+    store.set('blog/new-post', ['data', 'title'], 'Edited');
+    await session.create('blog/new-post', 'Second');
+    expect(store.entry('blog/new-post')?.peek().value).toEqual({
+      data: { title: 'Edited' },
+      body: '',
+    });
+    expect(session.value.value).toEqual({
+      data: { title: 'Edited' },
+      body: '',
+    });
+  });
+});
+
+describe('createDocumentSession: a removed or discarded document', () => {
+  it('closes the form when the open document is removed, and keeps it open for another', async () => {
+    const { session } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    session.removed('blog/b');
+    expect(session.current.value?.key).toBe('blog/a');
+    session.removed('blog/a');
+    expect(session.current.value).toBeUndefined();
+  });
+
+  it('closes a new document when its draft is discarded, since there is no saved value to return to', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.create('blog/new-post', 'New post');
+    session.discarded?.('blog/new-post');
+    expect(session.current.value).toBeUndefined();
+    store.discard('blog/new-post');
+    expect(store.entry('blog/new-post')).toBeUndefined();
+  });
+
+  it('keeps the form of a saved document open when its draft is discarded', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    const generation = session.current.value?.generation;
+    store.set('blog/a', ['data', 'title'], 'Changed');
+    session.discarded?.('blog/a');
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(session.current.value?.generation).not.toBe(generation);
+  });
+});

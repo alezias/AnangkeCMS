@@ -8,7 +8,7 @@ import {
   type FieldTree,
   isRefusedKey,
 } from 'cms-contract';
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import { bodyViewOf } from '../model/body-view.ts';
 import type { DocumentSession } from '../model/document-session.ts';
@@ -53,6 +53,8 @@ import { targetOf } from './reveal-target.ts';
 
 export interface DocumentFormProps {
   readonly session: DocumentSession;
+  /** Deletes the open document, once the user confirms. Without it the form offers no delete. */
+  readonly onRemove?: ((key: string) => void) | undefined;
   /** The fields the last refused draft names (the shell's `draftErrors`). */
   readonly errors: readonly FieldError[];
   /** What the page's last render says about images: the image fields it marks. Undefined: none are marked. */
@@ -68,6 +70,7 @@ const NO_OPTIONS: readonly string[] = [];
 
 export function DocumentForm({
   session,
+  onRemove,
   errors,
   images = NO_IMAGE_STATE,
   previewOrigin,
@@ -90,6 +93,8 @@ export function DocumentForm({
     target?.focusOn?.focus({ preventScroll: true });
     expand.answered(requested);
   }, [requested, expand]);
+  // The key of the document whose delete is waiting for its confirmation. It names one document, so another one's form has none.
+  const [confirming, setConfirming] = useState<string | undefined>(undefined);
   if (open === undefined)
     return (
       <section class="form">
@@ -150,6 +155,25 @@ export function DocumentForm({
         <p role="alert">{strings.documentFailed(failure)}</p>
       )}
       <h2>{strings.editingDocument(open.key)}</h2>
+      {open.removable === true && onRemove !== undefined && (
+        <div class="form-delete">
+          {confirming === open.key ? (
+            <>
+              <p role="alert">{strings.confirmDelete(open.key)}</p>
+              <button type="button" onClick={() => onRemove(open.key)}>
+                {strings.confirmDeleteAction}
+              </button>
+              <button type="button" onClick={() => setConfirming(undefined)}>
+                {strings.cancel}
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => setConfirming(open.key)}>
+              {strings.deleteDocument}
+            </button>
+          )}
+        </div>
+      )}
       {session.offPage.value && (
         <div class="off-page">
           <h3>{strings.notOnThisPage}</h3>

@@ -27,6 +27,18 @@ export interface Strings {
   /** The live line under the search, for one or more matches. A search with none has its own line. */
   readonly contentMatches: (count: number) => string;
   readonly contentNoMatches: (query: string) => string;
+  /** The content tree's button that opens the form for a new document, and the form's fields and actions. */
+  readonly newDocument: string;
+  readonly newDocumentCollection: string;
+  readonly newDocumentTitle: string;
+  /** The id a typed title gives the new document. */
+  readonly newDocumentId: (id: string) => string;
+  readonly newDocumentNoId: string;
+  readonly createDocument: string;
+  /** The form's delete action, its confirmation (which names the document), and the confirmation's button. */
+  readonly deleteDocument: string;
+  readonly confirmDelete: (key: string) => string;
+  readonly confirmDeleteAction: string;
   readonly badgeUnsaved: string;
   readonly badgeError: string;
   readonly badgeReadOnly: string;

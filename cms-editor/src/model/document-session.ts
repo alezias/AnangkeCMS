@@ -4,14 +4,21 @@
 // preview.
 
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
-import type { DocumentBody } from 'cms-contract';
+import type { DocumentBody, SchemaBody } from 'cms-contract';
 import { type FieldTree, fieldTree } from 'cms-contract';
 import type { DocumentRecord } from 'preview-contract';
 import { type FetchLike, getDocument, getSchema } from '../api/api.ts';
+import {
+  entriesOwnFiles,
+  formatOfPattern,
+  newValueOf,
+} from './document-actions.ts';
 import type { DraftStore, StoredDraft } from './draft-store.ts';
 import { createExpandState, type ExpandState } from './expand-state.ts';
 import { dataOf, isMarkdown } from './field-values.ts';
 import type { FieldPath } from './paths.ts';
+
+type SchemaEntry = SchemaBody['collections'][number];
 
 /** How a document is opened. `pinned` is for a document opened from the content tree, which is not tied to the page: a page
  *  move does not close it, and it is not marked as off the page. */
@@ -31,6 +38,8 @@ export interface OpenDocument {
   /** The message of the file's parse error, when the file does not parse: the form shows it and edits nothing. */
   readonly unreadable?: string;
   readonly restoredChanged?: boolean;
+  /** True when the document's collection keeps each entry in a file of its own, so the form can delete it. */
+  readonly removable?: boolean;
 }
 
 /** What Save checks a draft against: the field tree of the document, and its format. */
@@ -61,6 +70,11 @@ export interface DocumentSession {
   readonly dirty: ReadonlySignal<boolean>;
   /** Opens a document, and reads the schema the first time. */
   open(key: string, options?: OpenOptions): Promise<void>;
+  /** Opens a new document of a collection whose entries are files of their own: its draft holds the title, and it is not
+   *  saved until the form's Save. The document is pinned, as one opened from the content tree. */
+  create(key: string, title: string): Promise<void>;
+  /** A document was deleted: its draft is gone, and the form closes when it is the open document. */
+  removed(key: string): void;
   /** Closes the open document. Its draft is kept. An open still waiting for its answer is dropped. */
   close(): void;
   /** The frame showed another page, whose render read these documents. The open document stays when it is one of them. When
@@ -128,7 +142,7 @@ export function createDocumentSession(
     store.entry(key)?.peek().dirty === true;
   const expand = createExpandState();
   /** The schema entries by collection name, once they are read. */
-  let collections: ReadonlyMap<string, unknown> | undefined;
+  let collections: ReadonlyMap<string, SchemaEntry> | undefined;
   /** The number of the newest open. An answer to an older open is dropped, so the last open the user made wins. */
   let openSeq = 0;
   /** The number of documents opened so far: the generation of the next one. */
@@ -144,7 +158,7 @@ export function createDocumentSession(
 
   /** The schema entries, read on the first call only. A failed read says why. */
   async function entriesOf(): Promise<
-    | { readonly ok: true; readonly entries: ReadonlyMap<string, unknown> }
+    | { readonly ok: true; readonly entries: ReadonlyMap<string, SchemaEntry> }
     | { readonly ok: false; readonly text: string }
   > {
     if (collections !== undefined) return { ok: true, entries: collections };
@@ -241,6 +255,9 @@ export function createDocumentSession(
       records.set(doc.key, doc);
       const tree = treeFrom(doc, schema.entries, shown);
       failure.value = undefined;
+      const removable =
+        entriesOwnFiles(schema.entries.get(doc.key.split('/')[0] ?? '')) &&
+        doc.editable;
       const next: OpenDocument = {
         key: doc.key,
         generation: ++openCount,
@@ -249,9 +266,68 @@ export function createDocumentSession(
         ...(pinned ? { pinned: true } : {}),
         ...(changedDrafts.has(doc.key) ? { restoredChanged: true } : {}),
         ...(doc.error === undefined ? {} : { unreadable: doc.error.message }),
+        ...(removable ? { removable: true } : {}),
       };
       if (current.peek()?.key !== next.key) expand.reset();
       current.value = next;
+    },
+
+    async create(key, title) {
+      const schema = await entriesOf();
+      if (!schema.ok) {
+        failure.value = schema.text;
+        return;
+      }
+      const collection = key.split('/')[0] ?? '';
+      const entry = schema.entries.get(collection);
+      const format =
+        entry?.loader === undefined
+          ? undefined
+          : formatOfPattern(entry.loader.pattern);
+      // A collection whose entries share a file takes no new document; the tree offers only the others.
+      if (!entriesOwnFiles(entry) || format === undefined) return;
+      // A draft already held for this key is shown as it is: a new draft never replaces a draft the user wrote.
+      if (store.entry(key) === undefined) {
+        store.open(
+          key,
+          { revision: null, value: undefined },
+          {
+            baseRevision: null,
+            value: newValueOf(format, title, entry?.schema),
+          },
+        );
+        deps.persistDraft?.(key);
+        changed();
+      }
+      const shown = store.entry(key)?.peek().value;
+      const doc: DocumentBody = {
+        key,
+        revision: null,
+        format,
+        editable: true,
+        buildTime: false,
+        value: shown,
+      };
+      records.set(key, doc);
+      openSeq++;
+      pendingKey = undefined;
+      failure.value = undefined;
+      if (current.peek()?.key !== key) expand.reset();
+      current.value = {
+        key,
+        generation: ++openCount,
+        format,
+        tree: treeFrom(doc, schema.entries, shown),
+        pinned: true,
+        removable: true,
+      };
+    },
+
+    removed(key) {
+      records.delete(key);
+      if (current.peek()?.key !== key) return;
+      openSeq++;
+      current.value = undefined;
     },
 
     rebuildTree(generation) {
@@ -282,8 +358,13 @@ export function createDocumentSession(
     },
     discarded(key) {
       const open = current.peek();
-      if (open?.key === key)
-        current.value = { ...open, generation: ++openCount };
+      if (open?.key !== key) return;
+      // A document the server does not have yet has no saved value to return to: its discard forgets it, so its form closes.
+      if (store.entry(key)?.peek().baseRevision === null) {
+        current.value = undefined;
+        return;
+      }
+      current.value = { ...open, generation: ++openCount };
     },
     resolved(key) {
       changedDrafts.delete(key);

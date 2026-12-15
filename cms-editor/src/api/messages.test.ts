@@ -7,11 +7,15 @@ import {
 } from './api.ts';
 import {
   changeMessage,
+  deletedMessage,
+  deleteFailureMessages,
+  existsText,
   failureMessages,
   failureText,
   publishFailureMessages,
   publishMessages,
   renderFailedMessage,
+  saveFailureMessages,
   saveMessages,
   statusMessages,
 } from './messages.ts';
@@ -236,7 +240,6 @@ describe('failureMessages', () => {
   });
 
   it.each([
-    'exists',
     'file-missing',
     'read-only',
     'unwritable',
@@ -782,5 +785,83 @@ describe('statusMessages', () => {
         node: 'ready',
       }),
     ).toEqual([]);
+  });
+});
+
+describe('the texts of a new document and of a delete', () => {
+  it('says the id is taken, in the one text the content tree and a save both show', async () => {
+    expect(existsText('blog/a')).toBe(
+      '"blog/a" already exists. Pick another title.',
+    );
+    const failure = await refusedWith(409, {
+      error: 'exists',
+      key: 'blog/a',
+      message: 'The file "src/content/blog/a.md" already exists',
+    });
+    expect(failureMessages(failure)).toStrictEqual([
+      { level: 'error', text: existsText('blog/a'), field: 'blog/a' },
+    ]);
+  });
+
+  it('answers a conflict on a create with the exists text, and any other conflict with the usual one', async () => {
+    const failure = await refusedWith(409, {
+      error: 'conflict',
+      documents: [
+        { key: 'blog/new', revision: 'r9' },
+        { key: 'blog/a', revision: 'r2' },
+      ],
+    });
+    expect(saveFailureMessages(failure, new Set(['blog/new']))).toStrictEqual([
+      { level: 'error', text: existsText('blog/new'), field: 'blog/new' },
+      {
+        level: 'error',
+        text: 'Changed since you opened it. Reload to take the saved version, or keep yours.',
+        field: 'blog/a',
+      },
+    ]);
+  });
+
+  it('answers any other refused save with the messages of a refused save', async () => {
+    const failure = await refusedWith(409, {
+      error: 'exists',
+      key: 'blog/a',
+      message: 'The file exists',
+    });
+    expect(saveFailureMessages(failure, new Set(['blog/a']))).toStrictEqual(
+      failureMessages(failure),
+    );
+  });
+
+  it('says a document was deleted', () => {
+    expect(deletedMessage('blog/a')).toStrictEqual({
+      level: 'ok',
+      text: 'Deleted blog/a.',
+    });
+  });
+
+  it('names the documents that refer to a document a delete refuses, and says to delete again', async () => {
+    const failure = await refusedWith(409, {
+      error: 'referenced-by',
+      document: 'authors/ana',
+      referrers: ['blog/a', 'blog/b'],
+    });
+    expect(deleteFailureMessages(failure)).toStrictEqual([
+      {
+        level: 'error',
+        text: 'authors/ana is used by blog/a, blog/b. Remove those references, then delete again.',
+        field: 'authors/ana',
+      },
+    ]);
+  });
+
+  it('gives any other refused delete the text of a refused save', async () => {
+    const failure = await refusedWith(422, {
+      error: 'read-only',
+      key: 'blog/a',
+      message: 'The document "blog/a" is read-only',
+    });
+    expect(deleteFailureMessages(failure)).toStrictEqual(
+      failureMessages(failure),
+    );
   });
 });

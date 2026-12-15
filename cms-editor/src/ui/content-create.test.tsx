@@ -1,0 +1,157 @@
+// @vitest-environment happy-dom
+import type { DocumentListBody, DocumentListItem } from 'cms-contract';
+import { render } from 'preact';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ApiResult } from '../api/api.ts';
+import { existsText } from '../api/messages.ts';
+import { en } from '../strings/en.ts';
+import { ContentCreate, type ContentCreateProps } from './content-create.tsx';
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error('not found');
+  return value;
+}
+
+/** Lets the answer of the collection's read, and the render it causes, happen. */
+async function settle(): Promise<void> {
+  for (let turn = 0; turn < 3; turn += 1) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+function documentOf(key: string): DocumentListItem {
+  return {
+    key,
+    revision: 'r1',
+    format: 'md',
+    editable: true,
+    buildTime: false,
+    title: key,
+  };
+}
+
+function mount(
+  overrides: Partial<ContentCreateProps> = {},
+  documents: readonly DocumentListItem[] = [],
+) {
+  const root = document.createElement('div');
+  document.body.append(root);
+  const listCollection = vi.fn(
+    async (): Promise<ApiResult<DocumentListBody>> => ({
+      ok: true,
+      body: { documents },
+    }),
+  );
+  const onCreate = vi.fn();
+  const onCancel = vi.fn();
+  const props: ContentCreateProps = {
+    strings: en,
+    collections: ['blog', 'pricing'],
+    listCollection,
+    onCreate,
+    onCancel,
+    ...overrides,
+  };
+  render(<ContentCreate {...props} />, root);
+  return { root, listCollection, onCreate, onCancel };
+}
+
+function titleInput(root: HTMLElement): HTMLInputElement {
+  return must(root.querySelector<HTMLInputElement>('input[type="text"]'));
+}
+
+async function typeTitle(root: HTMLElement, text: string): Promise<void> {
+  const input = titleInput(root);
+  input.value = text;
+  input.dispatchEvent(new Event('input'));
+  await settle();
+}
+
+function submit(root: HTMLElement): void {
+  must(root.querySelector<HTMLFormElement>('form')).dispatchEvent(
+    new Event('submit', { cancelable: true }),
+  );
+}
+
+function alertText(root: HTMLElement): string | null | undefined {
+  return root.querySelector('[role="alert"]')?.textContent;
+}
+
+describe('ContentCreate', () => {
+  it('shows the id the typed title gives', async () => {
+    const { root } = mount();
+    await typeTitle(root, 'Spring Notes');
+    expect(root.querySelector('.content-create-id')?.textContent).toBe(
+      'Id: spring-notes',
+    );
+  });
+
+  it('refuses a title that gives no id, and reads no collection', async () => {
+    const { root, listCollection, onCreate } = mount();
+    await typeTitle(root, '!!! ???');
+    submit(root);
+    await settle();
+    expect(alertText(root)).toBe(en.newDocumentNoId);
+    expect(listCollection).not.toHaveBeenCalled();
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
+  it('refuses an id that a document of the collection already has, with the text a save gives', async () => {
+    const { root, listCollection, onCreate } = mount({}, [
+      documentOf('blog/blog-1'),
+    ]);
+    await typeTitle(root, 'Blog 1');
+    submit(root);
+    await settle();
+    expect(listCollection).toHaveBeenCalledWith('blog');
+    expect(alertText(root)).toBe(existsText('blog/blog-1'));
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
+  it('opens the new document in the chosen collection, with the title trimmed', async () => {
+    const { root, onCreate } = mount();
+    const select = must(root.querySelector<HTMLSelectElement>('select'));
+    select.value = 'pricing';
+    select.dispatchEvent(new Event('change'));
+    await typeTitle(root, '  Plans  ');
+    submit(root);
+    await settle();
+    expect(onCreate).toHaveBeenCalledWith('pricing/plans', 'Plans');
+  });
+
+  it('shows the failure when the collection cannot be read, and opens nothing', async () => {
+    const { root, onCreate } = mount({
+      listCollection: async () => ({
+        ok: false,
+        failure: { kind: 'network', status: 0, text: 'offline' },
+      }),
+    });
+    await typeTitle(root, 'Notes');
+    submit(root);
+    await settle();
+    expect(alertText(root)).toBe(en.contentLoadFailed('blog'));
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
+  it('clears a refusal when the title changes', async () => {
+    const { root } = mount();
+    await typeTitle(root, '!!!');
+    submit(root);
+    await settle();
+    expect(alertText(root)).toBe(en.newDocumentNoId);
+    await typeTitle(root, 'Notes');
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('closes without a document when cancelled', () => {
+    const { root, onCancel, onCreate } = mount();
+    const buttons = root.querySelectorAll<HTMLButtonElement>('button');
+    must(buttons[1]).click();
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+});
