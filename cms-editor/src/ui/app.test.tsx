@@ -3,6 +3,7 @@ import { signal } from '@preact/signals';
 import type { DocumentListBody } from 'cms-contract';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
+import type { ClickMessage } from 'preview-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type ApiResult,
@@ -18,6 +19,7 @@ import {
 } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import { createExpandState } from '../model/expand-state.ts';
+import type { ShownFields } from '../model/field-map.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import {
   createDraftPersister,
@@ -51,9 +53,14 @@ const EMPTY: ShellView = {
 
 function shellWith(view: ShellView) {
   const state = signal(view);
+  const shownState = signal<ShownFields | undefined>(undefined);
+  const clickState = signal<ClickMessage | undefined>(undefined);
   const shell: Shell = {
     view: state,
     imageState: signal(NO_IMAGE_STATE),
+    shown: shownState,
+    click: clickState,
+    scrollTo: vi.fn(async () => 'yes' as const),
     renderFailed: signal<readonly string[]>([]),
     saveRefused: vi.fn(),
     saveAccepted: vi.fn(),

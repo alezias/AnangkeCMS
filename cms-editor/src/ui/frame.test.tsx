@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { signal } from '@preact/signals';
 import { render } from 'preact';
+import type { ClickMessage } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
+import type { ShownFields } from '../model/field-map.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
@@ -26,6 +28,9 @@ function mount(view: ShellView) {
   const shell: Shell = {
     view: signal(view),
     imageState: signal(NO_IMAGE_STATE),
+    shown: signal<ShownFields | undefined>(undefined),
+    click: signal<ClickMessage | undefined>(undefined),
+    scrollTo: vi.fn(async () => 'yes' as const),
     renderFailed: signal<readonly string[]>([]),
     saveRefused: vi.fn(),
     saveAccepted: vi.fn(),

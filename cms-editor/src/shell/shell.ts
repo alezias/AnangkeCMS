@@ -5,7 +5,11 @@
 // components only render it. The DOM is passed in: `frameWindow` and `win` are the frame's window and the page's messages.
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import type { MediaBody, OverlayBody, StatusAnswerBody } from 'cms-contract';
-import { type FieldError, isImagePlaceholderLimit } from 'preview-protocol';
+import {
+  type ClickMessage,
+  type FieldError,
+  isImagePlaceholderLimit,
+} from 'preview-protocol';
 import {
   type ApiResult,
   type FetchLike,
@@ -16,6 +20,7 @@ import {
 } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
 import type { DraftStore } from '../model/draft-store.ts';
+import { type ShownFields, shownFieldsOf } from '../model/field-map.ts';
 import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
@@ -23,6 +28,7 @@ import {
   createPreviewController,
   DRAFT_PAUSE_MS,
   type PreviewEvent,
+  type ScrollOutcome,
 } from '../preview/controller.ts';
 import { isMarkedPage, RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
 import type { Strings } from '../strings/strings.ts';
@@ -104,6 +110,8 @@ export interface ShellDeps {
     documents: readonly string[],
     changed: boolean,
   ) => void;
+  /** Whether click-to-field is on: after each ready the page gets `preview:edit-clicks { on: true }`. Defaults to true. */
+  readonly clickToField?: boolean;
 }
 
 /** The drafts of a shell without any: no entry, so the overlay goes unchanged. */
@@ -115,8 +123,17 @@ export interface Shell {
   readonly view: ReadonlySignal<ShellView>;
   /** The image state of the page the frame is on: its newest render's placeholders, or its render failure. */
   readonly imageState: ReadonlySignal<ImageState>;
+  /** The fields the page's last probe located, per document: the form's Show in preview buttons and marks. */
+  readonly shown: ReadonlySignal<ShownFields | undefined>;
+  /** The last click in the preview, for click-to-field. Each click is a new object. */
+  readonly click: ReadonlySignal<ClickMessage | undefined>;
   /** The documents Save refuses while the page's newest answer is a render failure. */
   readonly renderFailed: ReadonlySignal<readonly string[]>;
+  /** Asks the page to scroll to a field. Resolves with the page's answer, or `'no'` when the request cannot be sent. */
+  scrollTo(
+    document: string,
+    path: readonly (string | number)[],
+  ): Promise<ScrollOutcome>;
   /** The save's 422 names fields: they are marked on the form, as a refused draft's are. */
   saveRefused(errors: readonly FieldError[]): void;
   /** A Save was accepted for these documents: their refusal, if any, is gone. */
@@ -174,6 +191,17 @@ export function createShell(deps: ShellDeps): Shell {
   let renderedPath: string | undefined;
   /** The image state of the page the frame is on, from its newest answer. */
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
+  /** The fields the page's last probe located; undefined before the first answer of the current page. */
+  const shown = signal<ShownFields | undefined>(undefined);
+  /** The last click in the preview. */
+  const click = signal<ClickMessage | undefined>(undefined);
+  /** The answers each sent scroll request waits for. */
+  const pendingScrolls = new Map<number, (found: ScrollOutcome) => void>();
+  /** Resolves every pending scroll request, for a page that moved on without answering. */
+  const settleScrolls = (found: ScrollOutcome): void => {
+    for (const resolve of pendingScrolls.values()) resolve(found);
+    pendingScrolls.clear();
+  };
   /** The documents the page's newest render read, and the ones opened from its side panel: what its render failure refuses. */
   let readsOfPage: readonly string[] = [];
   const openedFromPage = new Set<string>();
@@ -231,6 +259,7 @@ export function createShell(deps: ShellDeps): Shell {
     // A page marked to reload gets a longer pause before the draft is sent, so typing ends in one reload.
     pauseMs: (path) =>
       isMarkedPage(path, reloadPaths) ? RELOAD_PAUSE_MS : DRAFT_PAUSE_MS,
+    editClicks: deps.clickToField ?? true,
   });
 
   /** Puts a bridge event on the view. A `superseded` render (409) is not shown: a newer render took its place. */
@@ -239,6 +268,9 @@ export function createShell(deps: ShellDeps): Shell {
       case 'ready':
         answered = true;
         watch.answered();
+        // A new page load clears the probe's field map until its next probe answers, and ends waits of a page that moved on.
+        shown.value = undefined;
+        settleScrolls('no');
         // A ready for the page the frame is on keeps its render failure and documents until its new answer arrives;
         // a ready for another page starts it fresh.
         if (event.path !== path) {
@@ -259,8 +291,34 @@ export function createShell(deps: ShellDeps): Shell {
       case 'mismatch':
         answered = true;
         watch.answered();
+        shown.value = undefined;
+        settleScrolls('no');
         update({ message: { level: 'error', text: strings.previewMismatch } });
         return;
+      case 'shown':
+        if (event.path !== path) return;
+        shown.value = shownFieldsOf(
+          event.path,
+          event.documents,
+          event.complete,
+        );
+        return;
+      case 'click':
+        click.value = {
+          type: 'preview:click',
+          ...(event.document === undefined ? {} : { document: event.document }),
+          ...(event.path === undefined ? {} : { path: event.path }),
+          text: event.text,
+          tag: event.tag,
+        };
+        return;
+      case 'scroll-result': {
+        const resolve = pendingScrolls.get(event.requestId);
+        if (resolve === undefined) return;
+        pendingScrolls.delete(event.requestId);
+        resolve(event.found);
+        return;
+      }
       case 'rendered':
         // Only the newest draft's answer is the preview's state; an older one only updates the document list.
         if (!event.current) {
@@ -432,7 +490,18 @@ export function createShell(deps: ShellDeps): Shell {
   return {
     view,
     imageState,
+    shown,
+    click,
     renderFailed,
+    scrollTo(document, path) {
+      if (frameWindow() === undefined || previewOrigin === undefined)
+        return Promise.resolve('no');
+      const requestId = controller.scrollTo(document, path);
+      if (requestId === undefined) return Promise.resolve('no');
+      return new Promise<ScrollOutcome>((resolve) => {
+        pendingScrolls.set(requestId, resolve);
+      });
+    },
     noteOpened(key) {
       openedFromPage.add(key);
       const state = imageState.peek();

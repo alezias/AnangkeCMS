@@ -1,4 +1,4 @@
-import { type DraftMessage, PROTOCOL_VERSION } from 'preview-protocol';
+import { type EditorMessage, PROTOCOL_VERSION } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { createPreviewController, DRAFT_PAUSE_MS } from './controller.ts';
 
@@ -31,7 +31,7 @@ function fakeTimer() {
 
 function setup(pauseMs?: number) {
   const timer = fakeTimer();
-  const post = vi.fn<(message: DraftMessage) => void>();
+  const post = vi.fn<(message: EditorMessage) => void>();
   const controller = createPreviewController(
     pauseMs === undefined
       ? { post, schedule: timer.schedule }
@@ -62,7 +62,7 @@ describe('createPreviewController', () => {
 
   it('uses a pause that depends on the page path, set by the last ready', () => {
     const timer = fakeTimer();
-    const post = vi.fn<(message: DraftMessage) => void>();
+    const post = vi.fn<(message: EditorMessage) => void>();
     const controller = createPreviewController({
       post,
       schedule: timer.schedule,
@@ -95,7 +95,10 @@ describe('createPreviewController', () => {
     ]);
     timer.fire();
     expect(post).toHaveBeenCalledOnce();
-    expect(post.mock.calls[0]?.[0].documents).toStrictEqual({ a: 2 });
+    expect(post.mock.calls[0]?.[0]).toMatchObject({
+      type: 'preview:draft',
+      documents: { a: 2 },
+    });
   });
 
   it('sends a copy, so a later change to the envelope object does not reach the frame', () => {
@@ -104,7 +107,10 @@ describe('createPreviewController', () => {
     controller.setEnvelope({ documents, media: {} });
     documents.b = 2;
     timer.fire();
-    expect(post.mock.calls[0]?.[0].documents).toStrictEqual({ a: 1 });
+    expect(post.mock.calls[0]?.[0]).toMatchObject({
+      type: 'preview:draft',
+      documents: { a: 1 },
+    });
   });
 
   it('sends the envelope again after a ready, so the page learns its documents', () => {
@@ -141,9 +147,11 @@ describe('createPreviewController', () => {
     timer.fire();
     controller.setEnvelope({ documents: { a: 2 }, media: {} });
     timer.fire();
-    expect(post.mock.calls.map((call) => call[0].draftId)).toStrictEqual([
-      1, 2,
-    ]);
+    expect(
+      post.mock.calls.map(([message]) =>
+        message?.type === 'preview:draft' ? message.draftId : undefined,
+      ),
+    ).toStrictEqual([1, 2]);
     const older = controller.handle({
       type: 'preview:rendered',
       path: '/blog',
@@ -332,6 +340,122 @@ describe('createPreviewController', () => {
     expect(controller.handle({ type: 'preview:ready' })).toBeUndefined();
     expect(timer.queued).toStrictEqual([]);
   });
+
+  it('sends edit-clicks after each ready when click-to-field is on, and not after a mismatch', () => {
+    const timer = fakeTimer();
+    const post = vi.fn<(message: EditorMessage) => void>();
+    const controller = createPreviewController({
+      post,
+      schedule: timer.schedule,
+      editClicks: true,
+    });
+    controller.handle({
+      type: 'preview:ready',
+      path: '/blog',
+      protocol: PROTOCOL_VERSION,
+    });
+    expect(post).toHaveBeenCalledExactlyOnceWith({
+      type: 'preview:edit-clicks',
+      on: true,
+    });
+    controller.handle({
+      type: 'preview:ready',
+      path: '/blog',
+      protocol: PROTOCOL_VERSION,
+    });
+    expect(post).toHaveBeenCalledTimes(2);
+    controller.handle({
+      type: 'preview:ready',
+      path: '/blog',
+      protocol: 1,
+    });
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends no edit-clicks while click-to-field is off', () => {
+    const { post, controller } = setup();
+    controller.handle({
+      type: 'preview:ready',
+      path: '/blog',
+      protocol: PROTOCOL_VERSION,
+    });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('turns a click, a scroll answer and a shown answer into events', () => {
+    const { controller } = setup();
+    expect(
+      controller.handle({
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['title'],
+        text: 'Title',
+        tag: 'H1',
+      }),
+    ).toStrictEqual({
+      kind: 'click',
+      document: 'blog/a',
+      path: ['title'],
+      text: 'Title',
+      tag: 'H1',
+    });
+    expect(
+      controller.handle({ type: 'preview:click', text: 'Read More', tag: 'A' }),
+    ).toStrictEqual({
+      kind: 'click',
+      text: 'Read More',
+      tag: 'A',
+    });
+    expect(
+      controller.handle({
+        type: 'preview:scroll-result',
+        requestId: 3,
+        found: 'hidden',
+      }),
+    ).toStrictEqual({ kind: 'scroll-result', requestId: 3, found: 'hidden' });
+    expect(
+      controller.handle({
+        type: 'preview:shown',
+        path: '/blog',
+        documents: { 'blog/a': { body: [['title']], head: [] } },
+        complete: true,
+      }),
+    ).toStrictEqual({
+      kind: 'shown',
+      path: '/blog',
+      documents: { 'blog/a': { body: [['title']], head: [] } },
+      complete: true,
+    });
+  });
+
+  it('numbers scroll requests from one counter and copies each path', () => {
+    const { post, controller } = setup();
+    const path = ['items', 0];
+    expect(controller.scrollTo('blog/a', path)).toBe(1);
+    path.push('title');
+    expect(controller.scrollTo('blog/b', [])).toBe(2);
+    expect(post.mock.calls.map(([message]) => message)).toStrictEqual([
+      {
+        type: 'preview:scroll-to',
+        requestId: 1,
+        document: 'blog/a',
+        path: ['items', 0],
+      },
+      {
+        type: 'preview:scroll-to',
+        requestId: 2,
+        document: 'blog/b',
+        path: [],
+      },
+    ]);
+  });
+
+  it('sends no scroll request to a page whose protocol does not match', () => {
+    const { post, controller } = setup();
+    controller.handle({ type: 'preview:ready', path: '/blog', protocol: 1 });
+    expect(controller.scrollTo('blog/a', ['title'])).toBeUndefined();
+    expect(post).not.toHaveBeenCalled();
+  });
 });
 
 describe('the media of the envelope', () => {
@@ -351,8 +475,11 @@ describe('the media of the envelope', () => {
       format: 'png',
     };
     timer.fire();
-    expect(post.mock.calls[0]?.[0].media).toStrictEqual({
-      '/img/a.png': { url: '/img/a.png', width: 2, height: 3, format: 'png' },
+    expect(post.mock.calls[0]?.[0]).toMatchObject({
+      type: 'preview:draft',
+      media: {
+        '/img/a.png': { url: '/img/a.png', width: 2, height: 3, format: 'png' },
+      },
     });
   });
 });

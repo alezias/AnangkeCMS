@@ -5,17 +5,24 @@
 // It turns each page message into an event for the shell, and drops a message whose protocol does not match. The
 // module names no DOM type: the shell checks the origin and the source, and passes `post` in.
 import {
-  type DraftMessage,
+  type ClickMessage,
+  type EditorMessage,
   type FieldError,
+  type FieldPath,
   isPageMessage,
   type Limit,
   type MediaInfo,
   PROTOCOL_VERSION,
   protocolMismatch,
+  type ScrollResultMessage,
+  type ShownMessage,
 } from 'preview-protocol';
 
 /** The pause after the last change, before the overlay is sent. */
 export const DRAFT_PAUSE_MS = 120;
+
+/** What the page answered to a `preview:scroll-to`. */
+export type ScrollOutcome = ScrollResultMessage['found'];
 
 /** The envelope the bridge renders with: the documents (a null value is a deletion) and the media, as the editor sends them. */
 interface Envelope {
@@ -47,21 +54,48 @@ export type PreviewEvent =
       /** Whether the answer is to the newest draft. */
       readonly current: boolean;
     }
-  | { readonly kind: 'mismatch'; readonly path: string };
+  | { readonly kind: 'mismatch'; readonly path: string }
+  | {
+      readonly kind: 'click';
+      readonly document?: string;
+      readonly path?: FieldPath;
+      readonly text: string;
+      readonly tag: string;
+    }
+  | {
+      readonly kind: 'scroll-result';
+      readonly requestId: number;
+      readonly found: ScrollOutcome;
+    }
+  | {
+      readonly kind: 'shown';
+      readonly path: string;
+      readonly documents: ShownMessage['documents'];
+      readonly complete: boolean;
+    };
 
 export interface PreviewControllerOptions {
-  /** Posts the draft to the frame. The shell checks the origin before it posts. */
-  readonly post: (message: DraftMessage) => void;
+  /** Posts a draft, edit-clicks or scroll-to message to the frame. The shell checks the origin before it posts. */
+  readonly post: (message: EditorMessage) => void;
   /** Runs `run` after `ms` and returns a function that cancels it. */
   readonly schedule: (run: () => void, ms: number) => () => void;
   /** The pause before a send. A number is a fixed pause; a function chooses it from the current page path, so the
    *  shell can use a longer pause on a page marked to reload. Defaults to DRAFT_PAUSE_MS. */
   readonly pauseMs?: number | ((path: string) => number);
+  /** Whether click-to-field is on: after each ready that matches the protocol, the page gets `preview:edit-clicks`
+   *  `{ on: true }`. The bridge turns edit clicks off at each page load, so the editor sends its state again.
+   *  Defaults to false; the shell passes the editor's state. */
+  readonly editClicks?: boolean;
 }
 
 export interface PreviewController {
   /** Sets the envelope to send. The send waits for the pause; a newer envelope replaces this one. */
   setEnvelope(envelope: Envelope): void;
+  /** Asks the page to scroll to a field and returns the request id, or undefined when the page cannot be sent to. */
+  scrollTo(
+    document: string,
+    path: readonly (string | number)[],
+  ): number | undefined;
   /** Reads one message from the frame. Returns its event, or undefined for a message that is not the protocol's. */
   handle(data: unknown): PreviewEvent | undefined;
 }
@@ -69,7 +103,12 @@ export interface PreviewController {
 export function createPreviewController(
   options: PreviewControllerOptions,
 ): PreviewController {
-  const { post, schedule, pauseMs = DRAFT_PAUSE_MS } = options;
+  const {
+    post,
+    schedule,
+    pauseMs = DRAFT_PAUSE_MS,
+    editClicks = false,
+  } = options;
   let envelope: Envelope = { documents: {}, media: {} };
   let cancelSend: (() => void) | undefined;
   /** Set by a page whose protocol does not match: nothing is sent to it. */
@@ -77,6 +116,8 @@ export function createPreviewController(
   /** The id of the newest draft sent: a counter for this editor session. Undefined after a ready, until the next send. */
   let draftCounter = 0;
   let latest: number | undefined;
+  /** The id of the newest scroll request; a counter for this editor session. */
+  let scrollCounter = 0;
   /** The path the page last announced, for a pause that depends on it. Empty before the first ready. */
   let currentPath = '';
 
@@ -109,10 +150,27 @@ export function createPreviewController(
     return draftId === undefined || draftId === latest;
   }
 
+  /** A click event with its optional document and path copied, so later changes to the message cannot alter it. */
+  function clickEventOf(data: ClickMessage): PreviewEvent {
+    return {
+      kind: 'click',
+      ...(data.document === undefined ? {} : { document: data.document }),
+      ...(data.path === undefined ? {} : { path: [...data.path] }),
+      text: data.text,
+      tag: data.tag,
+    };
+  }
+
   return {
     setEnvelope(next) {
       envelope = { documents: { ...next.documents }, media: { ...next.media } };
       sendLater();
+    },
+    scrollTo(document, path) {
+      if (mismatched) return undefined;
+      const requestId = ++scrollCounter;
+      post({ type: 'preview:scroll-to', requestId, document, path: [...path] });
+      return requestId;
     },
     handle(data) {
       if (!isPageMessage(data)) return undefined;
@@ -124,13 +182,28 @@ export function createPreviewController(
         // first render learns its documents.
         latest = undefined;
         if (mismatch !== null) return { kind: 'mismatch', path: data.path };
+        // The bridge starts with edit clicks off at each page load: send the state again after every ready.
+        if (editClicks) post({ type: 'preview:edit-clicks', on: true });
         sendLater();
         return { kind: 'ready', path: data.path };
       }
-      // Click, scroll-result and shown carry no draftId, path, status, message or
-      // errors; the click-to-field UI handles them, not this controller.
-      if (data.type !== 'preview:rendered' && data.type !== 'preview:error') {
-        return undefined;
+      if (data.type === 'preview:click') {
+        return clickEventOf(data);
+      }
+      if (data.type === 'preview:scroll-result') {
+        return {
+          kind: 'scroll-result',
+          requestId: data.requestId,
+          found: data.found,
+        };
+      }
+      if (data.type === 'preview:shown') {
+        return {
+          kind: 'shown',
+          path: data.path,
+          documents: data.documents,
+          complete: data.complete,
+        };
       }
       const current = isCurrent(data.draftId);
       if (data.type === 'preview:rendered') {
