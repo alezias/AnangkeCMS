@@ -195,3 +195,22 @@ describe('formatOfPattern and the title field, at their edges', () => {
     },
   );
 });
+
+describe('the formats a new document can be created in', () => {
+  it('offers no collection whose new files the server cannot write, such as TOML', () => {
+    expect(
+      creatableCollections([
+        { name: 'config', loader: { kind: 'glob', pattern: '**/*.toml' } },
+      ]),
+    ).toStrictEqual([]);
+  });
+
+  it('gives no format to a new file the server cannot write', () => {
+    expect(
+      createFormatOf({
+        name: 'config',
+        loader: { kind: 'glob', pattern: '**/*.toml' },
+      }),
+    ).toBeUndefined();
+  });
+});

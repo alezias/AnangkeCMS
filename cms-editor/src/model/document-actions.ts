@@ -8,6 +8,17 @@ import { isMarkdown } from './field-values.ts';
 type SchemaEntry = SchemaBody['collections'][number];
 type DocumentFormat = DocumentBody['format'];
 
+/**
+ * The formats a new document can be created in: the ones the server has a codec to write (cms-server's codec table). TOML
+ * and any other format have none, so a create in them is refused, and the collection is not offered.
+ */
+const CREATABLE_FORMATS: ReadonlySet<DocumentFormat> = new Set<DocumentFormat>([
+  'json',
+  'md',
+  'mdx',
+  'yaml',
+]);
+
 /** The formats a new file can have, by the extension its glob pattern names. The server writes the same set. */
 const FORMAT_OF_EXTENSION = new Map<string, DocumentFormat>([
   ['json', 'json'],
@@ -84,10 +95,14 @@ export function creatableCollections(
  * when neither names a format the editor can write.
  */
 export function createFormatOf(entry: SchemaEntry): DocumentFormat | undefined {
-  if (entry.newEntryFormat !== undefined) return entry.newEntryFormat;
-  return entry.loader === undefined
-    ? undefined
-    : formatOfPattern(entry.loader.pattern);
+  const format =
+    entry.newEntryFormat ??
+    (entry.loader === undefined
+      ? undefined
+      : formatOfPattern(entry.loader.pattern));
+  return format !== undefined && CREATABLE_FORMATS.has(format)
+    ? format
+    : undefined;
 }
 
 /**

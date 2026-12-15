@@ -1313,3 +1313,82 @@ describe('createDocumentSession.create: its guards', () => {
     expect(session.current.value).toBeUndefined();
   });
 });
+
+describe('createDocumentSession: an open document whose draft the store no longer holds', () => {
+  it('reads it as clean and without a value, and still rebuilds its tree', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    const generation = session.current.value?.generation;
+    store.forget('blog/a');
+    expect(session.dirty.value).toBe(false);
+    expect(session.value.value).toBeUndefined();
+    expect(session.rebuildTree?.(generation)).toBe(true);
+  });
+});
+
+describe('createDocumentSession: a pending open and the page that moves', () => {
+  it('keeps a pending open of a document the moved-to page reads', async () => {
+    const hold = heldAnswer();
+    const { session } = sessionWith(
+      fetchHolding({ 'blog/built': hold.answer }),
+    );
+    const opening = session.open('blog/built');
+    session.pageMoved(['blog/built']);
+    hold.resolve(Response.json(DOCUMENTS['blog/built']));
+    await opening;
+    expect(session.current.value?.key).toBe('blog/built');
+  });
+});
+
+describe('createDocumentSession: the formats the server cannot write', () => {
+  it('opens no draft in a collection whose new files the server cannot write', async () => {
+    const schema = {
+      collections: [
+        {
+          name: 'config',
+          loader: { kind: 'glob', pattern: '**/*.toml', base: 'src/config' },
+          schema: { type: 'object' },
+        },
+      ],
+    };
+    const { session, store } = sessionWith(fetchWithSchema(schema));
+    await session.create('config/site', 'Site');
+    expect(session.current.value).toBeUndefined();
+    expect(store.entries().size).toBe(0);
+  });
+});
+
+describe('createDocumentSession: a delete while another document is opening', () => {
+  it('shows a document opened while a delete of another document completes, without a later open', async () => {
+    const deleteAnswer = heldAnswer();
+    const readB = heldAnswer();
+    const store = createDraftStore();
+    const session = createDocumentSession({
+      fetchImpl: fetchHolding({ 'blog/built': readB.answer }),
+      store,
+      changed: vi.fn(),
+    });
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(async (_url, init) =>
+        init === undefined
+          ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+          : deleteAnswer.answer,
+      ),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      removed: (key) => session.removed(key),
+    });
+    await session.open('blog/a');
+    const deleting = workflow.remove('blog/a');
+    const opening = session.open('blog/built');
+    deleteAnswer.resolve(
+      Response.json({ revisions: {}, warnings: [], rebuild: false }),
+    );
+    await deleting;
+    readB.resolve(Response.json(DOCUMENTS['blog/built']));
+    await opening;
+    expect(session.current.value?.key).toBe('blog/built');
+  });
+});

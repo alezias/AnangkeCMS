@@ -374,9 +374,12 @@ export function createDocumentSession(
 
     removed(key) {
       records.delete(key);
-      if (current.peek()?.key !== key) return;
-      openSeq++;
-      current.value = undefined;
+      // Only an open of this document is cancelled: an open of another document still in flight is not superseded.
+      if (pendingKey === key) {
+        openSeq++;
+        pendingKey = undefined;
+      }
+      if (current.peek()?.key === key) current.value = undefined;
     },
 
     rebuildTree(generation) {
