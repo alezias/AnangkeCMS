@@ -1157,6 +1157,8 @@ describe('createDocumentSession: opens racing a create or a removal', () => {
     const { session } = sessionWith(fetchImpl);
     await session.create('blog/warm', 'Warm');
     const openingA = session.open('blog/built');
+    // The older open reaches its held read before the create starts.
+    await new Promise((done) => setTimeout(done, 0));
     await session.create('blog/new-post', 'New post');
     const openingB = session.open('blog/a');
     holdB.resolve(Response.json(DOCUMENTS['blog/a']));

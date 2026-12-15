@@ -2125,7 +2125,10 @@ describe('a new document superseded by another open, through the App', () => {
 describe('the App without a save workflow, and without a restoration', () => {
   it('unmounts without a save workflow', async () => {
     const app = mountedWithTree(EMPTY);
-    expect(() => render(null, app.root)).not.toThrow();
+    // The effects run after a frame: the unmount is after them, so their cleanup is registered.
+    await settle();
+    // Replacing the root unmounts the App; render(null) keeps it.
+    expect(() => render(<div />, app.root)).not.toThrow();
   });
 
   it('offers no Delete on a form of an App without a save workflow', async () => {
