@@ -174,7 +174,8 @@ async function documentsAnswer(
 
 /**
  * The documents a collection list is read from: the bundle's, less the ones the changeset deletes, then the ones the saves
- * created (the changeset's createdRecords). Without a repo there is no changeset, so the bundle's documents alone.
+ * created (the changeset's createdRecords, one per key). Without a repo there is no changeset, so the bundle's documents
+ * alone.
  */
 async function listedDocumentsOf(
   bundle: Bundle,
@@ -192,9 +193,21 @@ async function listedDocumentsOf(
       .filter((document) => document.status === 'deleted')
       .map((document) => document.key),
   );
-  return [...bundle.documents.values(), ...createdRecords].filter(
+  return [...bundle.documents.values(), ...firstPerKey(createdRecords)].filter(
     (doc) => !deleted.has(doc.key),
   );
+}
+
+/**
+ * The first record of each key, in the order the changed files come. Two changed files can name one key (the same
+ * frontmatter slug), and the key route answers with the first record, so the list shows that one record too.
+ */
+function firstPerKey(records: readonly DocumentEntry[]): DocumentEntry[] {
+  const first = new Map<string, DocumentEntry>();
+  for (const record of records) {
+    if (!first.has(record.key)) first.set(record.key, record);
+  }
+  return [...first.values()];
 }
 
 /** The collection a document is listed under: its schema collection, or the folder of a `data:` document. */

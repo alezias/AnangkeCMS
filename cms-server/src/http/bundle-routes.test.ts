@@ -1393,6 +1393,42 @@ describe('GET /api/documents?collection= with the changes of a save', () => {
     });
   });
 
+  it('lists one record for two changed files that name the same key, the one the key route finds', async () => {
+    const first = '---\nslug: same-post\ntitle: First\n---\n';
+    const second = '---\nslug: same-post\ntitle: Second\n---\n';
+    const dir = await bundleWith([]);
+    const root = await tempWorkingCopy({
+      'src/content/blog/first.md': first,
+      'src/content/blog/second.md': second,
+    });
+    const repo = changesRepo([
+      { path: 'src/content/blog/first.md', status: 'created' },
+      { path: 'src/content/blog/second.md', status: 'created' },
+    ]);
+    const app = appWithRepo(dir, root, repo);
+    expect(
+      await (await app.request('/api/documents?collection=blog')).json(),
+    ).toEqual({
+      documents: [
+        {
+          key: 'blog/same-post',
+          file: 'src/content/blog/first.md',
+          revision: revisionOf(first),
+          format: 'md',
+          editable: true,
+          buildTime: false,
+          title: 'First',
+        },
+      ],
+    });
+    const keyed = await app.request('/api/documents?key=blog/same-post');
+    expect(keyed.status).toBe(200);
+    expect(await keyed.json()).toMatchObject({
+      file: 'src/content/blog/first.md',
+      revision: revisionOf(first),
+    });
+  });
+
   it('answers 500 changes-unavailable when the changes of the save cannot be read', async () => {
     const root = await tempWorkingCopy({});
     const repo: Repo = {
