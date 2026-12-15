@@ -65,6 +65,7 @@ export function startProbe(deps: {
   let byLocator = new Map<string, string>();
   let scheduled = false;
   let probing = false;
+  let needsProbe = false;
   let probeSeq = 0;
 
   const locatorKey = (locator: Locator): string =>
@@ -146,25 +147,37 @@ export function startProbe(deps: {
   };
 
   const schedule = (): void => {
-    if (scheduled || probing) return;
+    if (scheduled) return;
     scheduled = true;
     onIdle(() => {
       scheduled = false;
-      if (probing) return;
       void runProbe();
     });
   };
 
   const runProbe = async (): Promise<void> => {
+    if (probing) return;
     probing = true;
     const id = ++probeSeq;
     const path = currentPath();
-    let done = false;
-    const fail = (): void => {
-      if (done) return;
-      done = true;
+    // The page this probe answers for; a render that lands while the probe is in
+    // flight moves `currentKey` on, so the probe must not record that newer page.
+    const key = currentKey;
+    let settled = false;
+    const settle = (ok: boolean): void => {
+      if (settled) return;
+      settled = true;
       probing = false;
+      if (id === probeSeq && ok) lastProbedKey = key;
+      if (needsProbe) {
+        needsProbe = false;
+        schedule();
+      }
+    };
+    const fail = (): void => {
+      if (settled) return;
       if (id === probeSeq) sendShown(path, {}, false);
+      settle(false);
     };
     const timeoutId = win.setTimeout(fail, PROBE_TIMEOUT_MS);
     try {
@@ -187,19 +200,17 @@ export function startProbe(deps: {
       );
       const text = await response.text();
       win.clearTimeout(timeoutId);
-      if (done) return;
+      if (settled) return;
       if (!response.ok) return fail();
       const answer = JSON.parse(text) as RenderResponse;
       const probe = answer.probe;
       if (probe === undefined) return fail();
-      done = true;
-      probing = false;
-      if (id !== probeSeq) return;
-      lastProbedKey = currentKey;
+      if (id !== probeSeq) return settle(false);
       tokens = probe.tokens;
       located = buildLocators(win, answer.html, probe.tokens);
       rebuildIndex();
       sendShown(path, groupShown(), !probe.capped);
+      settle(true);
     } catch {
       win.clearTimeout(timeoutId);
       fail();
@@ -317,6 +328,12 @@ export function startProbe(deps: {
       overlay = { documents: draft.documents, media: draft.media };
       currentKey = `${path}|${[...readDocuments].sort().join(',')}`;
       if (currentKey === lastProbedKey) return;
+      if (probing) {
+        // A probe is in flight: it will answer for the older overlay, so the
+        // newest page still owes a probe once it lands.
+        needsProbe = true;
+        return;
+      }
       schedule();
     },
     reset() {
@@ -327,6 +344,7 @@ export function startProbe(deps: {
       byLocator = new Map();
       lastProbedKey = undefined;
       currentKey = undefined;
+      needsProbe = false;
       probeSeq += 1;
     },
   };
