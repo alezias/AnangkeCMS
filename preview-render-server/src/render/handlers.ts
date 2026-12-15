@@ -13,6 +13,7 @@ import type { ValidationError } from '../overlay/content-api.ts';
 import type { OverlayContext } from '../overlay/context.ts';
 import { createOverlayContext, runWithOverlay } from '../overlay/context.ts';
 import { DraftError } from '../overlay/errors.ts';
+import { createProbe, probeResult } from '../overlay/probe.ts';
 import { rejectUnlessContentType } from '../request-guard.ts';
 import { discoveredDocuments } from './discover.ts';
 import type { Envelope } from './envelope.ts';
@@ -108,7 +109,12 @@ async function readEnvelope(request: Request): Promise<Response | Envelope> {
   }
   const parsed = parseEnvelope(body);
   return parsed.ok
-    ? { documents: parsed.documents, media: parsed.media }
+    ? {
+        documents: parsed.documents,
+        media: parsed.media,
+        ...(parsed.probe === true ? { probe: true as const } : {}),
+        ...(parsed.base === undefined ? {} : { base: parsed.base }),
+      }
     : new Response(parsed.message, { status: 400 });
 }
 
@@ -144,7 +150,9 @@ export async function handleRender(
 
   // A render shows a placeholder for an empty or unresolved image; the validate route does not.
   const context = createOverlayContext({
-    ...envelope,
+    documents: envelope.documents,
+    media: envelope.media,
+    ...(envelope.probe === true ? { probeState: createProbe() } : {}),
     imagePlaceholders: true,
   });
   const started = performance.now();
@@ -183,8 +191,14 @@ export async function handleRender(
       deps.builtDocuments(),
       envelope.documents,
     ),
+    collections: [...context.reads]
+      .filter((read) => !read.startsWith('data:') && !read.includes('/'))
+      .sort(),
     limits: [...context.limits].sort() as Limit[],
     placeholders: context.placeholders.map(({ src }) => ({ src })),
+    ...(context.probeState === undefined
+      ? {}
+      : { probe: probeResult(context.probeState) }),
     renderMs,
   };
   return json(body, 200, {

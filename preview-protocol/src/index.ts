@@ -59,6 +59,9 @@ export interface RenderResponse {
   head: RenderedHead;
   /** Keys of the documents the page read. */
   documents: string[];
+  /** The whole-collection reads of the render (a collection name, no "/" or
+   *  "data:"): the reads `documents` already expanded into their entries. */
+  collections?: string[];
   limits: Limit[];
   /** The image placeholders of the render, once per `src`: an empty image of either kind, and an unresolved path of an
    *  `image()` field. Each limit is the bare `image-placeholder`. */

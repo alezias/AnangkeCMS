@@ -15,6 +15,7 @@ import { DraftError } from './errors.ts';
 import { DATA_PREFIX, entryKey, splitKey } from './keys.ts';
 import { mediaMetadata } from './media.ts';
 import { addPlaceholder, placeholderOf } from './placeholder.ts';
+import { replaceEntry } from './probe.ts';
 import { emptyPublicImages } from './public-images.ts';
 
 /** Marks entries built from a draft; `render()` needs to tell them apart. */
@@ -260,7 +261,10 @@ export function createContentApi(deps: ContentApiDeps) {
         )
       : [];
     if (!context || touched.length === 0)
-      return real.getCollection(collection, filter);
+      return probedCollection(
+        await real.getCollection(collection, filter),
+        collection,
+      );
 
     const result: Loose[] = [];
     const seen = new Set<string>();
@@ -291,7 +295,10 @@ export function createContentApi(deps: ContentApiDeps) {
         ),
       );
     }
-    return filter ? result.filter(filter) : result;
+    return probedCollection(
+      filter ? result.filter(filter) : result,
+      collection,
+    );
   }
 
   /** `getEntry(collection, id)` and `getEntry({ collection, id })`. */
@@ -303,21 +310,55 @@ export function createContentApi(deps: ContentApiDeps) {
     if (!ref || ref.id === undefined) return real.getEntry(...args);
     const key = entryKey(ref.collection, ref.id);
     context?.reads.add(key);
-    if (!context || !hasDocument(context, key)) return real.getEntry(...args);
+    if (!context || !hasDocument(context, key))
+      return probed(await real.getEntry(...args), ref.collection, ref.id);
     const raw = context.documents[key];
     if (raw === null) return undefined;
-    return buildEntry(
-      context,
+    return probed(
+      await buildEntry(
+        context,
+        ref.collection,
+        ref.id,
+        raw,
+        await real.getEntry(ref.collection, ref.id),
+      ),
       ref.collection,
       ref.id,
-      raw,
-      await real.getEntry(ref.collection, ref.id),
     );
   }
 
   /** One result per reference, in order, `undefined` for a missing one (as Astro does). */
   async function getEntries(refs: Loose[]) {
     return Promise.all(refs.map((ref) => getEntry(ref)));
+  }
+
+  /** The entries of a collection with their mappable values replaced for a probe
+   *  render. The site's filter runs first, on the real values, so a probe never
+   *  changes which entries a page shows. */
+  function probedCollection(entries: Loose[], collection: string): Loose[] {
+    return entries.map((entry) => probed(entry, collection, entry.id));
+  }
+
+  /** One entry with its mappable values replaced for a probe render, cached per
+   *  document key so a document read twice keeps the same tokens. Non-probe
+   *  renders pass the entry through unchanged. */
+  function probed(entry: Loose, collection: string, id: string): Loose {
+    const context = currentOverlay();
+    if (!context?.probeState) return entry;
+    const key = entryKey(collection, id);
+    const cached = context.probed.get(key);
+    if (cached !== undefined) return cached;
+    const replaced = replaceEntry(context.probeState, {
+      data: entry.data,
+      body: typeof entry.body === 'string' ? entry.body : undefined,
+      entry: deps.schemaOf?.(collection),
+      format: formatOf(entry.filePath ?? ''),
+      document: key,
+    });
+    const out = { ...entry, data: replaced.data };
+    if (replaced.body !== undefined) out.body = replaced.body;
+    context.probed.set(key, out);
+    return out;
   }
 
   async function render(entry: Loose) {

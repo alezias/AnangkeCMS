@@ -5,10 +5,11 @@
 // site's own image service handles everything else.
 import type { ImageMetadata } from 'astro';
 import type { Plugin } from 'vite';
-import { currentOverlay, type OverlayContext } from './context.ts';
 import { bundlePlaceholder } from './bundle-placeholder.ts';
+import { currentOverlay, type OverlayContext } from './context.ts';
 import { isMediaMetadata } from './media.ts';
 import { addPlaceholder } from './placeholder.ts';
+import { isProbeMetadata } from './probe.ts';
 
 interface ImageServiceLike {
   getURL: (options: unknown, imageConfig: unknown) => string | Promise<string>;
@@ -29,7 +30,7 @@ export function wrapService<T extends ImageServiceLike>(
     ...service,
     getURL: (options, imageConfig) => {
       const src = (options as { src?: unknown } | undefined)?.src;
-      return isMediaMetadata(src)
+      return isMediaMetadata(src) || isProbeMetadata(src)
         ? src.src
         : service.getURL(options, imageConfig);
     },
