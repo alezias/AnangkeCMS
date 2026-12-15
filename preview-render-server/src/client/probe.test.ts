@@ -2306,4 +2306,1381 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     await flush();
     expect(h.fetch).toHaveBeenCalledTimes(1);
   });
+
+  const answerFor =
+    (
+      html: string,
+      tokens: Record<string, ProbeToken>,
+      documents: string[] = ['blog/a'],
+    ) =>
+    () =>
+      Response.json({
+        html: `<html><head></head><body>${html}</body></html>`,
+        head: { meta: [] },
+        documents,
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: { tokens, capped: false },
+      });
+
+  it('maps same-tag sibling elements to their own fields', async () => {
+    const h = await armed(
+      { 'blog/a': { title: 'First', subtitle: 'Second' } },
+      answerFor('<main><p>xcms1x First</p><p>xcms2x Second</p></main>', {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+        xcms2x: { document: 'blog/a', path: ['subtitle'], kind: 'string' },
+      }),
+    );
+    document.body.innerHTML = '<main><p>First</p><p>Second</p></main>';
+    click(document.querySelectorAll('p')[0]!);
+    click(document.querySelectorAll('p')[1]!);
+    expect(clicksOf(h)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['title'],
+        text: 'First',
+        tag: 'P',
+      },
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['subtitle'],
+        text: 'Second',
+        tag: 'P',
+      },
+    ]);
+  });
+
+  it('drops a failed inner locator without climbing to a valid ancestor locator', async () => {
+    const h = await armed(
+      { 'blog/a': { inner: 'Expected', outer: 'Parent' } },
+      answerFor('<div>xcms2x Parent<span>xcms1x Wrong</span></div>', {
+        xcms1x: { document: 'blog/a', path: ['inner'], kind: 'string' },
+        xcms2x: { document: 'blog/a', path: ['outer'], kind: 'string' },
+      }),
+    );
+    document.body.innerHTML = '<div>Parent<span>Wrong</span></div>';
+    click(document.querySelector('span')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Wrong', tag: 'SPAN' },
+    ]);
+  });
+
+  it('maps a built document link by tag check without a draft', async () => {
+    const h = await armed(
+      {},
+      answerFor('<a href="/contact#xcms1x">Read More</a>', {
+        xcms1x: { document: 'blog/a', path: ['link'], kind: 'link' },
+      }),
+    );
+    document.body.innerHTML = '<a href="/site/contact">Read More</a>';
+    click(document.querySelector('a')!);
+    expect(clicksOf(h)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['link'],
+        text: 'Read More',
+        tag: 'A',
+      },
+    ]);
+  });
+
+  it('keeps locators for a string edit inside a list item', async () => {
+    const h = await armed(
+      { 'blog/a': { blocks: [{ title: 'A' }] } },
+      answerFor('<p>xcms1x A</p>', {
+        xcms1x: {
+          document: 'blog/a',
+          path: ['blocks', 0, 'title'],
+          kind: 'string',
+        },
+      }),
+    );
+    document.body.innerHTML = '<p>B</p>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { blocks: [{ title: 'B' }] } },
+      media: {},
+    });
+    click(document.querySelector('p')!);
+    expect(clicksOf(h)[0]).toEqual({
+      type: 'preview:click',
+      document: 'blog/a',
+      path: ['blocks', 0, 'title'],
+      text: 'B',
+      tag: 'P',
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidates all locators when an unmappable field inside a list item changes', async () => {
+    const h = await armed(
+      { 'blog/a': { blocks: [{ title: 'A', enabled: false }] } },
+      answerFor('<p>xcms1x A</p>', {
+        xcms1x: {
+          document: 'blog/a',
+          path: ['blocks', 0, 'title'],
+          kind: 'string',
+        },
+      }),
+    );
+    h.fetch.mockImplementation(() =>
+      Promise.resolve(
+        answerFor('<p>xcms1x A</p>', {
+          xcms1x: {
+            document: 'blog/a',
+            path: ['blocks', 0, 'title'],
+            kind: 'string',
+          },
+        })(),
+      ),
+    );
+    document.body.innerHTML = '<p>A</p>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { blocks: [{ title: 'A', enabled: true }] } },
+      media: {},
+    });
+    click(document.querySelector('p')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'A', tag: 'P' },
+    ]);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps locators for a markdown frontmatter string edit', async () => {
+    const h = await armed(
+      { 'blog/a': { data: { title: 'Hello' }, body: 'Body' } },
+      answerFor('<h1>xcms1x Hello</h1>', {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      }),
+    );
+    document.body.innerHTML = '<h1>Edited</h1>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'blog/a': { data: { title: 'Edited' }, body: 'Body' },
+      },
+      media: {},
+    });
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps locators for a JSON string edit inside a data object', async () => {
+    const h = await armed(
+      { 'blog/a': { data: { title: 'Hello' } } },
+      answerFor('<h1>xcms1x Hello</h1>', {
+        xcms1x: {
+          document: 'blog/a',
+          path: ['data', 'title'],
+          kind: 'string',
+        },
+      }),
+    );
+    document.body.innerHTML = '<h1>Edited</h1>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { data: { title: 'Edited' } } },
+      media: {},
+    });
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['data', 'title'],
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('selects the token kind by document when two documents share a path', async () => {
+    const h = await armed(
+      {
+        'a/one': { cover: '/a.png' },
+        'b/two': { cover: 'Hello' },
+      },
+      answerFor(
+        '<h1>xcms1x Hello</h1>',
+        {
+          xcms1x: { document: 'b/two', path: ['cover'], kind: 'string' },
+          xcms2x: { document: 'a/one', path: ['cover'], kind: 'image' },
+        },
+        ['a/one', 'b/two'],
+      ),
+    );
+    document.body.innerHTML = '<h1>Edited</h1>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'a/one': { cover: '/a.png' },
+        'b/two': { cover: 'Edited' },
+      },
+      media: {},
+    });
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'b/two',
+      path: ['cover'],
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidates when a value changes type during the initial probe', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    const answer = answerFor(
+      '<p>xcms1x Hello</p>',
+      {
+        xcms1x: { document: 'a/one', path: ['value'], kind: 'string' },
+      },
+      ['a/one'],
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'a/one': { value: 'Hello' } },
+      media: {},
+    });
+    h.idle();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'a/one': { value: 42 } },
+      media: {},
+    });
+    h.fetch.mockImplementation(() => Promise.resolve(answer()));
+    release(answer());
+    await flush();
+    expect(h.sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it('invalidates on a mixed string and non-string change during the initial probe', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    const answer = answerFor(
+      '<h1>xcms1x Hello</h1>',
+      {
+        xcms1x: { document: 'a/one', path: ['title'], kind: 'string' },
+      },
+      ['a/one'],
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'a/one': { featured: false, title: 'Hello' } },
+      media: {},
+    });
+    h.idle();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'a/one': { featured: true, title: 'Edited' } },
+      media: {},
+    });
+    h.fetch.mockImplementation(() => Promise.resolve(answer()));
+    release(answer());
+    await flush();
+    expect(h.sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it.each([
+    ['to a number', 'Some text', 123],
+    ['from a number', 123, 'Some text'],
+  ])(
+    'invalidates a markdown field change %s',
+    async (_label, beforeValue, afterValue) => {
+      const answer = answerFor('<div>xcms1x Some text</div>', {
+        xcms1x: { document: 'blog/a', path: ['md'], kind: 'markdown' },
+      });
+      const probePayload = {
+        html: '<html><head></head><body><div>xcms1x Some text</div></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: { document: 'blog/a', path: ['md'], kind: 'markdown' },
+          },
+          capped: false,
+        },
+      };
+      const h = await armed({ 'blog/a': { md: beforeValue } }, () =>
+        Response.json(probePayload),
+      );
+      h.fetch.mockImplementation(() =>
+        Promise.resolve(Response.json(probePayload)),
+      );
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': { md: afterValue } },
+        media: {},
+      });
+      await vi.advanceTimersByTimeAsync(1000);
+      h.idle();
+      await flush();
+      expect(h.fetch).toHaveBeenCalledTimes(2);
+      expect(answer).toBeDefined();
+    },
+  );
+
+  it('invalidates a body without a token when its block signature changes', async () => {
+    const h = await armed(
+      { 'blog/a': { data: { title: 'Hello' }, body: '<Foo />' } },
+      answerFor('<h1>xcms1x Hello</h1>', {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      }),
+    );
+    document.body.innerHTML = '<h1>Hello</h1>';
+    h.fetch.mockImplementation(() =>
+      Promise.resolve(
+        answerFor('<h1>xcms1x Hello</h1>', {
+          xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+        })(),
+      ),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'blog/a': { data: { title: 'Hello' }, body: '<Foo />\n<Bar />' },
+      },
+      media: {},
+    });
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Hello', tag: 'H1' },
+    ]);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps locators when a body without a token keeps its block signature', async () => {
+    const h = await armed(
+      { 'blog/a': { data: { title: 'Hello' }, body: '<Foo />' } },
+      answerFor('<h1>xcms1x Hello</h1>', {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      }),
+    );
+    document.body.innerHTML = '<h1>Hello</h1>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'blog/a': { data: { title: 'Hello' }, body: '<Foo> changed</Foo>' },
+      },
+      media: {},
+    });
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps locators for a link value edit', async () => {
+    const h = await armed(
+      { 'blog/a': { link: '/contact' } },
+      answerFor('<a href="/contact#xcms1x">Read More</a>', {
+        xcms1x: { document: 'blog/a', path: ['link'], kind: 'link' },
+      }),
+    );
+    document.body.innerHTML = '<a href="/site/about">Read More</a>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { link: '/about' } },
+      media: {},
+    });
+    click(document.querySelector('a')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['link'],
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses no fallback for an invalidated markdown body while the probe is pending', async () => {
+    const h = await armed(
+      {
+        'a/one': { featured: false },
+        'b/two': { body: 'Body text' },
+      },
+      answerFor(
+        '<section><p>xcms1x Body text</p></section>',
+        {
+          xcms1x: { document: 'b/two', path: ['body'], kind: 'markdown' },
+        },
+        ['a/one', 'b/two'],
+      ),
+    );
+    h.fetch.mockImplementation(() =>
+      Promise.resolve(
+        answerFor(
+          '<section><p>xcms1x Body text</p></section>',
+          {
+            xcms1x: { document: 'b/two', path: ['body'], kind: 'markdown' },
+          },
+          ['a/one', 'b/two'],
+        )(),
+      ),
+    );
+    document.body.innerHTML = '<section><p>Body text</p></section>';
+    visibleLayout();
+    scrollSpy();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'a/one': { featured: true },
+        'b/two': { body: 'Body text' },
+      },
+      media: {},
+    });
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 40,
+      document: 'b/two',
+      path: ['body'],
+    });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 40,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 40, found: 'no' });
+    click(document.querySelector('p')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Body text', tag: 'P' },
+    ]);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 41,
+      document: 'b/two',
+      path: ['body'],
+    });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 41,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 41, found: 'yes' });
+  });
+
+  it('drops an invalid scroll locator so a later matching element is not used', async () => {
+    const h = await armed(
+      { 'blog/a': { price: 10 } },
+      answerFor('<span>900000002</span>', {
+        xcms2x: { document: 'blog/a', path: ['price'], kind: 'number' },
+      }),
+    );
+    document.body.innerHTML = '<span>Other</span>';
+    visibleLayout();
+    scrollSpy();
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 50,
+      document: 'blog/a',
+      path: ['price'],
+    });
+    document.querySelector('span')!.textContent = '10';
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 51,
+      document: 'blog/a',
+      path: ['price'],
+    });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 50,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 50, found: 'no' });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 51,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 51, found: 'no' });
+  });
+
+  it('does not schedule a probe for repeated or off edit-clicks messages after probing', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(h.idleCallbacks).toHaveLength(0);
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    expect(h.idleCallbacks).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-enables click reporting after reset', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    h.probe.reset();
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    const h1 = document.createElement('h1');
+    h1.textContent = 'Hello';
+    document.body.append(h1);
+    click(h1);
+    expect(clicksOf(h)).toHaveLength(1);
+    expect(clicksOf(h)[0]).toEqual({
+      type: 'preview:click',
+      text: 'Hello',
+      tag: 'H1',
+    });
+  });
+
+  it('keeps locators for a nullable field that stays null', async () => {
+    const h = await armed({
+      'blog/a': { title: 'Hello', subtitle: null },
+    });
+    document.body.innerHTML = '<h1>Edited</h1>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'blog/a': { title: 'Edited', subtitle: null },
+      },
+      media: {},
+    });
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps same-tag elements whose unseparated indexes collide', async () => {
+    const filler = '<i></i>'.repeat(8);
+    const tree = (nested: string, top: string) =>
+      `<section><i></i><div><p>${nested}</p></div>${filler}<p>${top}</p></section>`;
+    const h = await armed(
+      { 'blog/a': { title: 'Same', subtitle: 'Same' } },
+      answerFor(tree('xcms2x Same', 'xcms1x Same'), {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+        xcms2x: { document: 'blog/a', path: ['subtitle'], kind: 'string' },
+      }),
+    );
+    document.body.innerHTML = tree('Same', 'Same');
+    const paragraphs = Array.from(document.querySelectorAll('p'));
+    click(paragraphs[0]!);
+    click(paragraphs[1]!);
+    expect(clicksOf(h).map((message) => message.path)).toEqual([
+      ['subtitle'],
+      ['title'],
+    ]);
+  });
+
+  it('rejects paths through non-list fields, missing object keys and null', async () => {
+    const paths: Array<[string, (string | number)[]]> = [
+      ['xcms1x', ['title', 0]],
+      ['xcms2x', ['list', 0]],
+      ['xcms3x', ['nested', 'missing']],
+    ];
+    const tokens: Record<string, ProbeToken> = {};
+    for (const [token, path] of paths) {
+      tokens[token] = { document: 'blog/a', path, kind: 'string' };
+    }
+    const h = await armed(
+      {
+        'blog/a': { title: 'Hello', list: { 0: 'Hello' }, nested: null },
+      },
+      answerFor(
+        '<main><p>xcms1x Hello</p><p>xcms2x Hello</p><p>xcms3x Hello</p></main>',
+        tokens,
+      ),
+    );
+    document.body.innerHTML =
+      '<main><p>Hello</p><p>Hello</p><p>Hello</p></main>';
+    for (const paragraph of Array.from(document.querySelectorAll('p'))) {
+      click(paragraph);
+    }
+    expect(clicksOf(h)).toHaveLength(3);
+    for (const message of clicksOf(h)) {
+      expect(message).not.toHaveProperty('document');
+      expect(message).not.toHaveProperty('path');
+    }
+  });
+
+  it('does not map a click to a locator on the body itself', async () => {
+    const h = await armed(
+      { 'blog/a': { title: 'Hello' } },
+      answerFor('xcms1x Hello', {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      }),
+    );
+    document.body.innerHTML = '<p>Hello</p>';
+    click(document.querySelector('p')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Hello', tag: 'P' },
+    ]);
+  });
+
+  it('ignores a click on an element outside the body', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    const meta = document.createElement('meta');
+    document.head.append(meta);
+    click(meta);
+    meta.remove();
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: '', tag: 'META' },
+    ]);
+  });
+
+  it('invalidates all locators on a number field change', async () => {
+    const answer = answerFor('<span>xcms1x</span>', {
+      xcms1x: { document: 'blog/a', path: ['price'], kind: 'number' },
+    });
+    const h = await armed({ 'blog/a': { price: 10 } }, answer);
+    h.fetch.mockImplementation(() => Promise.resolve(answer()));
+    document.body.innerHTML = '<span>11</span>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { price: 11 } },
+      media: {},
+    });
+    click(document.querySelector('span')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: '11', tag: 'SPAN' },
+    ]);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not schedule another probe after a coalesced structural probe settles', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a'] } },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    h.fetch.mockImplementation(() => Promise.resolve(probeAnswer()));
+    release(probeAnswer());
+    await flush();
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.idleCallbacks).toHaveLength(0);
+
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Edited', tags: ['a', 'b'] } },
+      media: {},
+    });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('defers a structural timer that fires during an in-flight probe', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a'] } },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    h.fetch.mockImplementation(() => Promise.resolve(probeAnswer()));
+    release(probeAnswer());
+    await flush();
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not arm a structural timer for a non-structural edit', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    expect(vi.getTimerCount()).toBe(0);
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Edited' } },
+      media: {},
+    });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('clears a pending structural timer on reset', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    expect(vi.getTimerCount()).toBe(1);
+    h.probe.reset();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('clears a pending structural timer when a probe is scheduled', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    expect(vi.getTimerCount()).toBe(1);
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('clears a pending structural timer when the scheduled probe starts', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    expect(vi.getTimerCount()).toBe(1);
+    h.fetch.mockImplementation(() => Promise.resolve(probeAnswer()));
+    h.idle();
+    await flush();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.idleCallbacks).toHaveLength(0);
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not arm a structural timer for a value edit during the initial probe', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello edited' } },
+      media: {},
+    });
+    release(probeAnswer());
+    await flush();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it('keys a page by the read documents as an unordered set', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    h.fetch.mockImplementation(() => Promise.resolve(probeAnswer()));
+    h.probe.rendered('/blog/a', ['a', 'b'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    h.probe.rendered('/blog/a', ['b', 'a'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    expect(h.idleCallbacks).toHaveLength(0);
+    h.probe.rendered('/blog/a', ['ab'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    expect(h.idleCallbacks).toHaveLength(1);
+  });
+
+  it('does not invalidate when a string field value becomes a list', async () => {
+    const h = await armed({ 'blog/a': { title: 'Old' } });
+    h.fetch.mockImplementation(() => Promise.resolve(probeAnswer()));
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: ['New'] } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not report a failed probe for a page that moved on', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    release(new Response('nope', { status: 500 }));
+    await flush();
+    expect(h.sent.filter((m) => m.type === 'preview:shown')).toEqual([]);
+  });
+
+  it('does not report a failed probe after the same page was structurally invalidated', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a'] } },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    release(new Response('nope', { status: 500 }));
+    await flush();
+    expect(h.sent.filter((m) => m.type === 'preview:shown')).toEqual([]);
+  });
+
+  it('discards a successful probe answer after a move to another page with the same draft', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    h.fetch.mockImplementation(() => Promise.resolve(probeAnswer()));
+    release(probeAnswer());
+    await flush();
+    expect(h.sent.filter((m) => m.type === 'preview:shown')).toEqual([]);
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.sent.filter((m) => m.type === 'preview:shown')).toHaveLength(1);
+  });
+
+  it('re-probes the old page after a stale answer and a failed newer probe', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(new Response('nope', { status: 500 })),
+    );
+    release(probeAnswer());
+    await flush();
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.sent.filter((m) => m.type === 'preview:shown')).toEqual([
+      {
+        type: 'preview:shown',
+        path: '/blog/a',
+        documents: {},
+        complete: false,
+      },
+    ]);
+    h.fetch.mockImplementation(() => Promise.resolve(probeAnswer()));
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('uses text fallback for an invalidated link and rejects several matches', async () => {
+    const answer = answerFor(
+      '<section><a id="link" href="/contact#xcms1x">Contact</a></section>',
+      {
+        xcms1x: { document: 'b/two', path: ['link'], kind: 'link' },
+      },
+      ['a/one', 'b/two'],
+    );
+    const h = await armed(
+      { 'a/one': { featured: false }, 'b/two': { link: '/contact' } },
+      answer,
+    );
+    h.fetch.mockImplementation(() => Promise.resolve(answer()));
+    document.body.innerHTML =
+      '<section><a id="link" href="/site/contact">Contact</a></section>';
+    visibleLayout();
+    const scrolled = scrollSpy();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'a/one': { featured: true },
+        'b/two': { link: '/contact' },
+      },
+      media: {},
+    });
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 60,
+      document: 'b/two',
+      path: ['link'],
+    });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 60,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 60, found: 'yes' });
+    expect(scrolled[0]?.id).toBe('link');
+
+    document.body.innerHTML =
+      '<section><a href="/a">Contact</a><a href="/b">Contact</a></section>';
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 61,
+      document: 'b/two',
+      path: ['link'],
+    });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 61,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 61, found: 'no' });
+  });
+
+  it('does not text-fall-back to a moved markdown locator', async () => {
+    const answer = answerFor('<div>xcms1x Body text</div>', {
+      xcms1x: { document: 'blog/a', path: ['body'], kind: 'markdown' },
+    });
+    const h = await armed(
+      { 'blog/a': { data: {}, body: 'Body text' } },
+      answer,
+    );
+    document.body.innerHTML = '<main><div>Body text</div></main>';
+    visibleLayout();
+    const scrolled = scrollSpy();
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 62,
+      document: 'blog/a',
+      path: ['body'],
+    });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 62,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 62, found: 'no' });
+    expect(scrolled).toHaveLength(0);
+  });
+
+  it('keeps the located element instead of overwriting it with a text match', async () => {
+    const answer = answerFor('<p>xcms1x Hello world</p><span>Other</span>', {
+      xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+    });
+    const h = await armed({ 'blog/a': { title: 'Hello' } }, answer);
+    document.body.innerHTML =
+      '<p id="target">Hello world extra</p><span id="other">Hello world</span>';
+    visibleLayout();
+    const scrolled = scrollSpy();
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 63,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 63,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 63, found: 'yes' });
+    expect(scrolled[0]?.id).toBe('target');
+  });
+
+  it('maps a built document string in an attribute without draft text', async () => {
+    const h = await armed(
+      {},
+      answerFor('<img alt="xcms1x">', {
+        xcms1x: { document: 'blog/a', path: ['alt'], kind: 'string' },
+      }),
+    );
+    document.body.innerHTML = '<img alt="Alt value">';
+    click(document.querySelector('img')!);
+    expect(clicksOf(h)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['alt'],
+        text: '',
+        tag: 'IMG',
+      },
+    ]);
+  });
+
+  it('invalidates when a number changes to a string during the initial probe', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    const answer = answerFor(
+      '<p>xcms1x Hello</p>',
+      {
+        xcms1x: { document: 'a/one', path: ['value'], kind: 'string' },
+      },
+      ['a/one'],
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'a/one': { value: 42 } },
+      media: {},
+    });
+    h.idle();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'a/one': { value: 'Hello' } },
+      media: {},
+    });
+    h.fetch.mockImplementation(() => Promise.resolve(answer()));
+    release(answer());
+    await flush();
+    expect(h.sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it('invalidates a nested change under a frontmatter body field', async () => {
+    const answer = answerFor('<h1>xcms1x Hello</h1>', {
+      xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+    });
+    const h = await armed(
+      {
+        'blog/a': {
+          data: { title: 'Hello', body: { enabled: false } },
+          body: 'Body',
+        },
+      },
+      answer,
+    );
+    h.fetch.mockImplementation(() => Promise.resolve(answer()));
+    document.body.innerHTML = '<h1>Hello</h1>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'blog/a': {
+          data: { title: 'Hello', body: { enabled: true } },
+          body: 'Body',
+        },
+      },
+      media: {},
+    });
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Hello', tag: 'H1' },
+    ]);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [
+      'missing to empty',
+      { data: { title: 'Hello' } },
+      { data: { title: 'Hello' }, body: '' },
+    ],
+    [
+      'empty to missing',
+      { data: { title: 'Hello' }, body: '' },
+      { data: { title: 'Hello' } },
+    ],
+  ])(
+    'keeps locators on a tokenless markdown body change from %s',
+    async (_label, beforeDoc, afterDoc) => {
+      const answer = answerFor('<h1>xcms1x Hello</h1>', {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      });
+      const h = await armed({ 'blog/a': beforeDoc }, answer);
+      h.fetch.mockImplementation(() => Promise.resolve(answer()));
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': afterDoc },
+        media: {},
+      });
+      await vi.advanceTimersByTimeAsync(2000);
+      h.idle();
+      await flush();
+      expect(h.fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('keeps locators when a data-only document gains an empty markdown body', async () => {
+    const answer = answerFor('<h1>xcms1x Hello</h1>', {
+      xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+    });
+    const h = await armed({ 'blog/a': { data: { title: 'Hello' } } }, answer);
+    h.fetch.mockImplementation(() => Promise.resolve(answer()));
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'blog/a': { data: { title: 'Hello' }, body: '' },
+      },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not probe again when returning to the last probed page after a failed probe', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(new Response('nope', { status: 500 })),
+    );
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/b': {} },
+      media: {},
+    });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    h.fetch.mockImplementation(() => Promise.resolve(probeAnswer()));
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    expect(h.idleCallbacks).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  async function pendingRetry(): Promise<Harness> {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(new Response('nope', { status: 500 })),
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(1);
+    return h;
+  }
+
+  it('does not schedule a retry for a failure with no invalidated document', async () => {
+    const h = setup();
+    h.fetch.mockResolvedValueOnce(new Response('nope', { status: 500 }));
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.sent.at(-1)).toMatchObject({ complete: false });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancels a pending retry timer on reset', async () => {
+    const h = await pendingRetry();
+    h.probe.reset();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancels a pending retry timer when a probe is scheduled', async () => {
+    const h = await pendingRetry();
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancels a pending retry timer on a structural render', async () => {
+    const h = await pendingRetry();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'c'] } },
+      media: {},
+    });
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('schedules a retry after a failed probe on a new page', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(new Response('nope', { status: 500 })),
+    );
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/b': {} },
+      media: {},
+    });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('cancels a pending retry when returning to the last probed page', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(new Response('nope', { status: 500 })),
+    );
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/b': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(1);
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/b': {} },
+      media: {},
+    });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('does not schedule a retry while a structural timer is pending', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    expect(vi.getTimerCount()).toBe(2);
+    release(new Response('nope', { status: 500 }));
+    await flush();
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('keeps the newer page probe owed after another value edit during the initial probe', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.fetch.mockImplementation(() => Promise.resolve(probeAnswer()));
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    h.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/a': { title: 'Hello' } },
+      media: {},
+    });
+    release(probeAnswer());
+    await flush();
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
 });

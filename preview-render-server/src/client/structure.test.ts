@@ -73,6 +73,20 @@ describe('structuralChange', () => {
     ['a field added with an empty value', {}, { subtitle: '' }, true],
     ['a field removed', { subtitle: 'Hi' }, {}, true],
     [
+      'a field added to a non-empty object',
+      { title: 'A' },
+      { title: 'A', subtitle: 'B' },
+      true,
+    ],
+    [
+      'a field removed from a non-empty object',
+      { title: 'A', subtitle: 'B' },
+      { title: 'A' },
+      true,
+    ],
+    ['a boolean to an empty value', { a: false }, { a: '' }, true],
+    ['a number to an empty value', { a: 1 }, { a: '' }, true],
+    [
       'a body edit',
       { data: {}, body: 'Old' },
       { data: {}, body: 'New' },
@@ -85,6 +99,101 @@ describe('structuralChange', () => {
       true,
     ],
     ['a nullable field cleared', { subtitle: 'Hi' }, { subtitle: null }, true],
+    ['identical arrays', ['a', 'b'], ['a', 'b'], false],
+    ['identical empty arrays', [], [], false],
+    ['moved array from unsorted to sorted', ['b', 'a'], ['a', 'b'], true],
+    [
+      'moved array with one item in place',
+      ['a', 'b', 'c'],
+      ['a', 'c', 'b'],
+      true,
+    ],
+    ['moved arrays of arrays', [['a'], ['b']], [['b'], ['a']], true],
+    [
+      'moved nested arrays with object key order changed',
+      [[{ a: 1, b: 2 }], [{ c: 3 }]],
+      [[{ c: 3 }], [{ b: 2, a: 1 }]],
+      true,
+    ],
+    [
+      'moved nested arrays with value edits and object key order changed',
+      [[{ a: 1, b: 2 }], [{ a: 2, b: 3 }]],
+      [[{ b: 3, a: 2 }], [{ b: 2, a: 1 }]],
+      true,
+    ],
+    [
+      'moved arrays with same-length numbers that join alike',
+      [
+        [1, 23],
+        [12, 3],
+      ],
+      [
+        [12, 3],
+        [1, 23],
+      ],
+      true,
+    ],
+    [
+      'moved primitives including null',
+      [null, false, true],
+      [false, true, null],
+      true,
+    ],
+    [
+      'reordered objects with different key order',
+      [{ a: 1, b: 2 }, { c: 3 }],
+      [{ b: 2, a: 1 }, { c: 3 }],
+      false,
+    ],
+    [
+      'moved objects with key order changed',
+      [
+        { a: '1', b: 'x' },
+        { a: '2', b: 'y' },
+      ],
+      [
+        { b: 'y', a: '2' },
+        { b: 'x', a: '1' },
+      ],
+      true,
+    ],
+    [
+      'nested structural change inside a same-length list',
+      [{ tags: [] }],
+      [{ tags: ['x'] }],
+      true,
+    ],
+    [
+      'one item value edit and one item structural change',
+      [{ title: 'A', tags: [] }],
+      [{ title: 'B', tags: ['x'] }],
+      true,
+    ],
+    [
+      'a non-structural first item and a structural second item',
+      [
+        { title: 'A', tags: [] },
+        { title: 'B', tags: [] },
+      ],
+      [
+        { title: 'C', tags: [] },
+        { title: 'B', tags: ['x'] },
+      ],
+      true,
+    ],
+    ['empty array to empty object', [], {}, false],
+    ['empty array to non-empty string', [], 'x', true],
+    ['non-empty array to empty string', ['a'], '', true],
+    ['empty array to object value', { a: [] }, { a: {} }, false],
+    ['empty array to non-empty value', { a: [] }, { a: 'x' }, true],
+    ['non-empty array to empty string', { a: ['a'] }, { a: '' }, true],
+    ['null to empty string', { a: null }, { a: '' }, false],
+    ['empty object to array', { a: {} }, { a: [] }, false],
+    ['empty object to non-empty object', { a: {} }, { a: { b: 1 } }, true],
+    ['non-empty object to empty object', { a: { b: 1 } }, { a: {} }, true],
+    ['boolean value edit', { a: true }, { a: false }, false],
+    ['enum value edit', { a: 'a' }, { a: 'b' }, false],
+    ['image path edit', { a: '/a.png' }, { a: '/b.png' }, false],
   ])('%s', (_label, before, after, expected) => {
     expect(structuralChange(before, after)).toBe(expected);
   });
@@ -138,5 +247,146 @@ describe('blockSignature', () => {
     expect(
       blockSignature("import X from './X'\n\n    indented code\n\nText."),
     ).toBe('paragraph');
+  });
+
+  it.each([
+    ['plain text', 'Plain text.', 'paragraph'],
+    ['a paragraph containing a dash', 'Word - item', 'paragraph'],
+    [
+      'a paragraph containing an inline heading',
+      'Text ## Heading',
+      'paragraph',
+    ],
+    ['a heading without a space', '#Heading', 'paragraph'],
+    ['a paragraph containing an inline list', 'text - item', 'paragraph'],
+    ['a line with brackets that is not a task', 'a [ ] not task', 'paragraph'],
+    ['an inline task marker is not a task', 'text - [ ] task', 'paragraph'],
+    [
+      'a task-like line without a space after the bullet',
+      '-x[ ] not a task',
+      'paragraph',
+    ],
+    ['a word with a period is not an ordered list', 'word. item', 'paragraph'],
+    ['digits and a letter are not an ordered list', '1x item', 'paragraph'],
+    ['a trailing-pipe paragraph that is not a table', 'a | b |', 'paragraph'],
+    ['a line ending with a quote mark', 'quote >', 'paragraph'],
+    ['an important word is not an import', 'important words', 'paragraph'],
+    ['an inline import is not skipped', 'text import here', 'paragraph'],
+    [
+      'paragraphs around a fence without blank lines',
+      'Before\n```\ncode\n```\nAfter',
+      'paragraph|fence|paragraph',
+    ],
+    [
+      'paragraphs around an html line',
+      'Before\n<div>x</div>\nAfter',
+      'paragraph|html|paragraph',
+    ],
+    [
+      'paragraphs around a table',
+      'Before\n| a |\nAfter',
+      'paragraph|table|paragraph',
+    ],
+    [
+      'paragraphs around indented code',
+      'Before\n    code\nAfter',
+      'paragraph|paragraph',
+    ],
+    [
+      'paragraphs around tab-indented code',
+      'Before\n\tcode\nAfter',
+      'paragraph|paragraph',
+    ],
+    [
+      'paragraphs around a heading',
+      'Before\n# Heading\nAfter',
+      'paragraph|heading:1|paragraph',
+    ],
+    [
+      'paragraphs around a quote',
+      'Before\n> quote\nAfter',
+      'paragraph|quote|paragraph',
+    ],
+    [
+      'paragraphs around a list',
+      'Before\n- item\nAfter',
+      'paragraph|unordered-list|paragraph',
+    ],
+    ['indented heading', '  ## Heading', 'heading:2'],
+    ['indented quote', '  > quote', 'quote'],
+    ['indented table', '  | a |', 'table'],
+    [
+      'whitespace-only line splits paragraphs',
+      'One.\n   \nTwo.',
+      'paragraph|paragraph',
+    ],
+    ['mid-paragraph spaces are not indented code', 'a    b', 'paragraph'],
+    ['one leading space is not indented code', ' One space', 'paragraph'],
+    [
+      'heading levels',
+      '# One\n## Two\n### Three',
+      'heading:1|heading:2|heading:3',
+    ],
+    [
+      'ordered lists with dot and paren',
+      '1. one\n2) two\n10. ten',
+      'ordered-list|ordered-list|ordered-list',
+    ],
+    [
+      'unordered lists with dash, star and plus',
+      '- one\n* two\n+ three',
+      'unordered-list|unordered-list|unordered-list',
+    ],
+    [
+      'task lines are unordered lists',
+      '- [ ] one\n* [x] two\n+ [X] three',
+      'unordered-list|unordered-list|unordered-list',
+    ],
+    ['tilde fence', '~~~\ncode\n~~~', 'fence'],
+    ['indented fence', '  ```\ncode\n  ```', 'fence'],
+    [
+      'indented fence followed by text',
+      '  ```\ncode\n  ```\nAfter',
+      'fence|paragraph',
+    ],
+    ['fence markers mid-text', 'Text ``` here', 'paragraph'],
+    ['single backtick is not a fence', '` code', 'paragraph'],
+    ['single tilde is not a fence', '~ note', 'paragraph'],
+    [
+      'an ordered marker inside a bullet stays unordered',
+      '- 1. item',
+      'unordered-list',
+    ],
+    ['multiple spaces in an unordered list', '-  item', 'unordered-list'],
+    ['multiple spaces in an ordered list', '1.  item', 'ordered-list'],
+    ['four-backtick fence', '````\ncode\n````', 'fence'],
+    [
+      'shorter closing fence stays open',
+      '````\ncode\n```\nstill\n````\nAfter',
+      'fence|paragraph',
+    ],
+    [
+      'different closing fence stays open',
+      '```\ncode\n~~~\nstill\n```\nAfter',
+      'fence|paragraph',
+    ],
+    [
+      'fence content with a backtick does not close',
+      '```\ncode ` here\nmore\n```\nAfter',
+      'fence|paragraph',
+    ],
+    [
+      'closing fence with surrounding whitespace',
+      '```\ncode\n  ```  \nAfter',
+      'fence|paragraph',
+    ],
+    [
+      'unclosed fence skips following content',
+      '```\ncode\n# not a heading',
+      'fence',
+    ],
+    ['export line is skipped', 'export const x = 1', ''],
+  ])('block signature of %s', (_label, source, expected) => {
+    expect(blockSignature(source)).toBe(expected);
   });
 });
