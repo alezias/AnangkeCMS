@@ -1429,6 +1429,26 @@ describe('GET /api/documents?collection= with the changes of a save', () => {
     });
   });
 
+  it('answers 500 as an unhandled error, not changes-unavailable, when the changes of the list fail for another reason', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    try {
+      const dir = await bundleWith([]);
+      const root = await tempWorkingCopy({});
+      const repo: Repo = {
+        ...changesRepo([]),
+        changedPaths: () => Promise.reject(new Error('boom')),
+      };
+      const app = appWithRepo(dir, root, repo);
+      const response = await app.request('/api/documents?collection=blog');
+      expect(response.status).toBe(500);
+      expect(await response.text()).toBe('Internal Server Error');
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it('answers 500 changes-unavailable when the changes of the save cannot be read', async () => {
     const root = await tempWorkingCopy({});
     const repo: Repo = {
