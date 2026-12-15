@@ -1,6 +1,7 @@
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PROTOCOL_VERSION } from 'preview-protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   bundleFolder,
@@ -22,7 +23,7 @@ describe('directoryBundleSource', () => {
       identity: {
         bundleId: 'fixture-2026-11-03',
         siteCommit: 'a0bf7e8438f4130dd891ec14a5f479a99e29580c',
-        protocolVersion: 2,
+        protocolVersion: PROTOCOL_VERSION,
         schemaVersion: 2,
         astroVersion: '7.4.12',
         builtAt: '2026-11-24T11:56:31.747Z',
