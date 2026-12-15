@@ -19,6 +19,9 @@ export async function setup(project: TestProject) {
   // The harness page is an editor for this node: its origin is the only one the bridge accepts.
   preview = await startPreviewServer('test/browser/site.config.ts', {
     PREVIEW_EDITOR_ORIGINS: HARNESS_ORIGIN,
+    // This suite tests patching, the landing page included. Reload mode for that page is tested by cms-server's suite,
+    // so the site's reload list is switched off here.
+    PREVIEW_RELOAD_PATHS: '[]',
   });
   project.provide('baseUrl', preview.baseUrl);
 }
