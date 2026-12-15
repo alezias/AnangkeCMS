@@ -183,6 +183,7 @@ function sessionStub() {
     pageMoved: vi.fn(),
     write: vi.fn(),
     treeOf: async () => undefined,
+    searchable: async () => undefined,
   };
   return session;
 }
