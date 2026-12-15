@@ -1,8 +1,9 @@
 // Click-to-field: the bridge probes the page it is on, locates the fields the
 // page shows, and reports them with preview:shown. A field the page reads but
 // does not render (or renders past the token) is simply not listed.
-import type { FieldPath, ShownMessage } from 'preview-protocol';
+import type { ClickMessage, FieldPath, ShownMessage } from 'preview-protocol';
 import { afterEach, describe, expect, it } from 'vitest';
+import { commands } from 'vitest/browser';
 import {
   openPreview,
   type Preview,
@@ -29,13 +30,32 @@ interface ProbeAnalysis {
 }
 
 let preview: Preview | undefined;
-afterEach(() => {
+afterEach(async () => {
+  await commands.delayRenders(0);
   preview?.close();
   preview = undefined;
 });
 
 const shownOf = (p: Preview): ShownMessage[] =>
   p.messages.filter((m) => m.type === 'preview:shown') as ShownMessage[];
+
+const clickMessage = async (
+  p: Preview,
+  selector: string,
+): Promise<ClickMessage> => {
+  const before = p.messages.length;
+  await p.eval(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  let found: ClickMessage | undefined;
+  await waitUntil(async () => {
+    found = p.messages
+      .slice(before)
+      .find(
+        (message): message is ClickMessage => message.type === 'preview:click',
+      );
+    return found !== undefined;
+  });
+  return found!;
+};
 
 async function firstShown(p: Preview): Promise<ShownMessage> {
   await waitUntil(async () => shownOf(p).length > 0);
@@ -176,5 +196,100 @@ describe('click-to-field', () => {
       expect(locator.probeCard).toBe(entry?.id);
       expect(locator.liveCard).toBe(entry?.id);
     }
+  });
+
+  const PATH = '/fixtures/cross-doc';
+  const TOGGLE = {
+    'blog/blog-1': {
+      data: { title: 'Toggle', draft: true },
+      body: 'Toggle body.',
+    },
+  };
+  const HOLD_MS = 2500;
+
+  async function armedCrossDocumentPage(): Promise<{
+    page: Preview;
+    documents: string[];
+  }> {
+    const page = await openPreview(PATH);
+    preview = page;
+    const initial = await page.draft({});
+    const documents =
+      initial.type === 'preview:rendered' ? initial.documents : [];
+    await firstShown(page);
+    page.editClicks(true);
+    await waitUntil(async () => shownOf(page).length >= 2);
+    return { page, documents };
+  }
+
+  it('does not map a cross-document same-tag image sibling and remaps after the probe', async () => {
+    const { page, documents } = await armedCrossDocumentPage();
+    await commands.delayRenders(HOLD_MS);
+    const rendered = await page.draft(TOGGLE);
+    expect(rendered).toMatchObject({ type: 'preview:rendered' });
+    if (rendered.type === 'preview:rendered')
+      expect(rendered.documents).toEqual(documents);
+    await waitUntil(() =>
+      page.eval<boolean>("document.getElementById('promo-image') !== null"),
+    );
+    expect(await clickMessage(page, '#promo-image')).toEqual({
+      type: 'preview:click',
+      text: '',
+      tag: 'IMG',
+    });
+    expect(await clickMessage(page, '#b-image')).toEqual({
+      type: 'preview:click',
+      text: '',
+      tag: 'IMG',
+    });
+    await waitUntil(async () => shownOf(page).length >= 3);
+    expect(shownOf(page).at(-1)?.complete).toBe(true);
+    expect(await clickMessage(page, '#b-image')).toEqual({
+      type: 'preview:click',
+      document: 'blog/blog-2',
+      path: ['image'],
+      text: '',
+      tag: 'IMG',
+    });
+    expect(await clickMessage(page, '#promo-image')).toEqual({
+      type: 'preview:click',
+      text: '',
+      tag: 'IMG',
+    });
+  });
+
+  it('does not map a cross-document same-tag Markdown sibling and remaps after the probe', async () => {
+    const { page, documents } = await armedCrossDocumentPage();
+    await commands.delayRenders(HOLD_MS);
+    const rendered = await page.draft(TOGGLE);
+    expect(rendered).toMatchObject({ type: 'preview:rendered' });
+    if (rendered.type === 'preview:rendered')
+      expect(rendered.documents).toEqual(documents);
+    await waitUntil(() =>
+      page.eval<boolean>("document.getElementById('promo-body') !== null"),
+    );
+    expect(await clickMessage(page, '#promo-body')).toEqual({
+      type: 'preview:click',
+      text: 'Promo',
+      tag: 'P',
+    });
+    const before = await clickMessage(page, '#body-slot p:not(#promo-body)');
+    expect(before).not.toHaveProperty('document');
+    expect(before.text.startsWith('Nemo vel')).toBe(true);
+    await waitUntil(async () => shownOf(page).length >= 3);
+    expect(shownOf(page).at(-1)?.complete).toBe(true);
+    const mapped = await clickMessage(page, '#body-slot p:not(#promo-body)');
+    expect(mapped).toEqual({
+      type: 'preview:click',
+      document: 'blog/blog-2',
+      path: ['body'],
+      text: expect.stringContaining('Nemo vel'),
+      tag: 'P',
+    });
+    expect(await clickMessage(page, '#promo-body')).toEqual({
+      type: 'preview:click',
+      text: 'Promo',
+      tag: 'P',
+    });
   });
 });

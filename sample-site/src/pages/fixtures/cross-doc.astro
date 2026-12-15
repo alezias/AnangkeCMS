@@ -1,0 +1,29 @@
+---
+// Test-only (browser suite): a boolean in blog-1 inserts a same-tag sibling
+// before blog-2's image and Markdown body.
+import Base from "@/layouts/Base.astro";
+import { getEntry, render } from "astro:content";
+
+const toggle = await getEntry("blog", "blog-1");
+const post = await getEntry("blog", "blog-2");
+if (post === undefined) throw new Error("missing blog-2");
+const enabled = toggle?.data.draft === true;
+const { Content } = await render(post);
+---
+
+<Base title="Cross-document fixture">
+  <section class="container">
+    <div id="image-slot">
+      {
+        enabled && (
+          <img id="promo-image" src="/images/blog-1.jpg" alt="Promo" />
+        )
+      }
+      <img id="b-image" src={post.data.image} alt={post.data.title} />
+    </div>
+    <div id="body-slot">
+      {enabled && <p id="promo-body">Promo</p>}
+      <Content />
+    </div>
+  </section>
+</Base>

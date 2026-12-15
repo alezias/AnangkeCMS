@@ -29,6 +29,7 @@ import { blockSignature, structuralChange } from './structure.ts';
 /** How long the bridge waits on idle before a probe, and on a probe's answer. */
 const IDLE_TIMEOUT_MS = 2000;
 const PROBE_TIMEOUT_MS = 5000;
+const PROBE_RETRY_DELAY_MS = 5000;
 /** The minimum wait after the last draft before a structural re-probe. */
 const RE_PROBE_DELAY_MS = 1000;
 
@@ -76,6 +77,8 @@ export function startProbe(deps: {
   let structuralPending = false;
   let structuralTimer: number | undefined;
   let invalidatedDocuments = new Set<string>();
+  let retryTimer: number | undefined;
+  let retryUsed = false;
 
   const elementKey = (tagName: string, indexes: number[]): string =>
     `${tagName}:${indexes.join('.')}`;
@@ -111,8 +114,11 @@ export function startProbe(deps: {
     rebuildIndex();
   };
 
-  const invalidateDocument = (document: string): void => {
-    invalidatedDocuments.add(document);
+  /** A structural, unmappable, image or block-signature change can move any
+   *  element on the page, so it invalidates the locators of every document. */
+  const invalidateAllDocuments = (): void => {
+    for (const entry of Object.values(tokens ?? {}))
+      invalidatedDocuments.add(entry.document);
     rebuildIndex();
   };
 
@@ -343,14 +349,43 @@ export function startProbe(deps: {
     structuralPending = false;
   };
 
+  const cancelRetry = (): void => {
+    if (retryTimer !== undefined) {
+      win.clearTimeout(retryTimer);
+      retryTimer = undefined;
+    }
+  };
+
   const schedule = (): void => {
     cancelStructural();
+    cancelRetry();
     if (scheduled) return;
     scheduled = true;
     onIdle(() => {
       scheduled = false;
       void runProbe();
     });
+  };
+
+  const scheduleRetry = (): void => {
+    if (
+      invalidatedDocuments.size === 0 ||
+      retryUsed ||
+      scheduled ||
+      probing ||
+      structuralTimer !== undefined
+    )
+      return;
+    retryUsed = true;
+    retryTimer = win.setTimeout(() => {
+      retryTimer = undefined;
+      if (invalidatedDocuments.size === 0) return;
+      if (probing) {
+        needsProbe = true;
+        return;
+      }
+      schedule();
+    }, PROBE_RETRY_DELAY_MS);
   };
 
   /** Coalesces a structural draft change into one idle re-probe, at least one
@@ -398,6 +433,7 @@ export function startProbe(deps: {
       // A failure of a page that has moved on is moot: the newer page still owes its probe.
       if (id === probeSeq && key === currentKey) sendShown(path, {}, false);
       settle(false);
+      scheduleRetry();
     };
     const timeoutId = win.setTimeout(fail, PROBE_TIMEOUT_MS);
     try {
@@ -431,6 +467,8 @@ export function startProbe(deps: {
       // emits a shown for the old render. The newer page's probe (recorded by `needsProbe`) still runs.
       if (id !== probeSeq || key !== currentKey) return settle(false);
       invalidatedDocuments.clear();
+      retryUsed = false;
+      cancelRetry();
       tokens = probe.tokens;
       located = buildLocators(win, answer.html, probe.tokens);
       rebuildIndex();
@@ -592,8 +630,10 @@ export function startProbe(deps: {
           : undefined;
         if (invalidatesDocument(key, before, after)) changed.push(key);
       }
-      for (const key of changed) invalidateDocument(key);
       if (changed.length > 0) {
+        cancelRetry();
+        retryUsed = false;
+        invalidateAllDocuments();
         structuralPending = true;
         // An in-flight probe answers for the old structure: discard it.
         if (probing) probeSeq += 1;
@@ -605,6 +645,8 @@ export function startProbe(deps: {
         // A new page: its probe covers every document, so a pending re-probe
         // for the old page is moot.
         cancelStructural();
+        cancelRetry();
+        retryUsed = false;
         if (probing) {
           needsProbe = true;
           return;
@@ -632,11 +674,13 @@ export function startProbe(deps: {
       tokens = undefined;
       byLocator = new Map();
       invalidatedDocuments = new Set();
+      retryUsed = false;
       lastProbedKey = undefined;
       currentKey = undefined;
       needsProbe = false;
       probingKey = undefined;
       cancelStructural();
+      cancelRetry();
       probeSeq += 1;
     },
   };
