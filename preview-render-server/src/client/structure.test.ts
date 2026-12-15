@@ -203,6 +203,24 @@ describe('structuralChange', () => {
   ])('%s', (_label, before, after, expected) => {
     expect(structuralChange(before, after)).toBe(expected);
   });
+
+  it('keeps canonical equality independent of object pair separators', () => {
+    const first = { 'a,b': 'x"y', z: [1, 2] };
+    const second = { z: [1, 2], 'a,b': 'x"y' };
+    expect(structuralChange([first], [second])).toBe(false);
+    expect(
+      structuralChange(
+        [{ 'a,b': '1' }, { z: '2' }],
+        [{ z: '2' }, { 'a,b': '1' }],
+      ),
+    ).toBe(true);
+    expect(
+      structuralChange(
+        [{ 'a,b': '1' }, { z: '2' }],
+        [{ 'a,b': '1' }, { y: '2' }],
+      ),
+    ).toBe(true);
+  });
 });
 
 describe('blockSignature', () => {
