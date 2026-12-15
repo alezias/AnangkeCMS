@@ -3,7 +3,7 @@
 // element that owns the text or the attribute, plus its tag name), and resolves
 // those locators in the live DOM. Loaded as a separate chunk on the first
 // probe, so the bridge entry stays within its size budget.
-import type { FieldPath, ProbeToken } from 'preview-protocol';
+import type { FieldPath, ProbeKind, ProbeToken } from 'preview-protocol';
 import { PROBE_NUMBER_BASE, probeToken } from 'preview-protocol';
 
 /** A token the bridge must locate, by the chain of child-element indexes from
@@ -66,6 +66,47 @@ function stripTokens(text: string): string {
     )
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/** Text folded for comparison: whitespace collapsed and case ignored. */
+function fold(value: string): string {
+  return value.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/** Whether the element still shows a value of this kind, before its locator is
+ *  used for a click or a scroll. Image and Markdown locations rely on the tag
+ *  check alone; links compare the href without its fragment; a string or text
+ *  contains the current value (or its first 40 characters when longer); a
+ *  number contains its digits. */
+export function matchesValue(
+  element: Element,
+  kind: ProbeKind,
+  value: unknown,
+): boolean {
+  switch (kind) {
+    case 'string': {
+      if (typeof value !== 'string') return false;
+      const first = value.length > 40 ? value.slice(0, 40) : value;
+      const needle = fold(first);
+      return needle !== '' && fold(element.textContent ?? '').includes(needle);
+    }
+    case 'number': {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+      return fold(element.textContent ?? '').includes(String(value));
+    }
+    case 'link': {
+      if (typeof value !== 'string') return false;
+      const target = fold(value.split('#')[0] ?? '');
+      if (target === '') return false;
+      const href = element.getAttribute('href');
+      if (href === null) return false;
+      const current = fold(href.split('#')[0] ?? '');
+      return current.endsWith(target);
+    }
+    case 'image':
+    case 'markdown':
+      return true;
+  }
 }
 
 /** The chain of child-element indexes from `body` to `element`. Empty when the

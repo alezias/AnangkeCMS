@@ -12,20 +12,25 @@ import {
   type ProbeToken,
   type RenderResponse,
 } from 'preview-protocol';
+
 import {
   buildLocators,
   isHidden,
   type LocatedField,
   type Locator,
+  matchesValue,
   matchText,
   resolveLocator,
   samePath,
   visibleAncestor,
 } from './locate.ts';
+import { structuralChange } from './structure.ts';
 
 /** How long the bridge waits on idle before a probe, and on a probe's answer. */
 const IDLE_TIMEOUT_MS = 2000;
 const PROBE_TIMEOUT_MS = 5000;
+/** The minimum wait after the last draft before a structural re-probe. */
+const RE_PROBE_DELAY_MS = 1000;
 
 export interface ProbeBridge {
   /** A message from the editor that is not a draft: edit-clicks or scroll-to. */
@@ -62,22 +67,99 @@ export function startProbe(deps: {
   };
   let tokens: Record<string, ProbeToken> | undefined;
   let located: Map<string, LocatedField> | undefined;
-  let byLocator = new Map<string, string>();
+  let byLocator = new Map<string, { token: string; locator: Locator }>();
   let scheduled = false;
   let probing = false;
+  let probingKey: string | undefined;
   let needsProbe = false;
   let probeSeq = 0;
+  let structuralPending = false;
+  let structuralTimer: number | undefined;
 
   const locatorKey = (locator: Locator): string =>
     `${locator.tagName}:${locator.indexes.join('.')}`;
+
+  const sameLocator = (a: Locator, b: Locator): boolean =>
+    a.tagName === b.tagName &&
+    a.indexes.length === b.indexes.length &&
+    a.indexes.every((value, index) => value === b.indexes[index]);
 
   const rebuildIndex = (): void => {
     byLocator = new Map();
     if (located === undefined) return;
     for (const [token, field] of located) {
       for (const locator of field.locators)
-        byLocator.set(locatorKey(locator), token);
+        byLocator.set(locatorKey(locator), { token, locator });
     }
+  };
+
+  const dropLocator = (token: string, locator: Locator): void => {
+    const field = located?.get(token);
+    if (field === undefined) return;
+    const index = field.locators.findIndex((item) =>
+      sameLocator(item, locator),
+    );
+    if (index < 0) return;
+    field.locators.splice(index, 1);
+    rebuildIndex();
+  };
+
+  const dropDocument = (document: string): void => {
+    if (tokens === undefined) return;
+    let dropped = false;
+    for (const [token, entry] of Object.entries(tokens)) {
+      if (entry.document !== document) continue;
+      delete tokens[token];
+      located?.delete(token);
+      dropped = true;
+    }
+    if (dropped) rebuildIndex();
+  };
+
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+  /** The field's current value in the draft or overlay, not from the DOM. A
+   *  document absent from the overlay uses its built value; `found: false` then
+   *  leaves the locator to the tag check. */
+  const currentValue = (
+    token: ProbeToken,
+  ): { found: boolean; value: unknown } => {
+    if (!Object.hasOwn(overlay.documents, token.document))
+      return { found: false, value: undefined };
+    const document = overlay.documents[token.document];
+    const root =
+      isRecord(document) &&
+      isRecord(document.data) &&
+      typeof document.body === 'string'
+        ? document.data
+        : document;
+    let value: unknown = root;
+    for (const part of token.path) {
+      if (Array.isArray(value) && typeof part === 'number') {
+        if (!Number.isInteger(part) || part < 0 || part >= value.length)
+          return { found: false, value: undefined };
+        value = value[part];
+      } else if (
+        isRecord(value) &&
+        typeof part === 'string' &&
+        Object.hasOwn(value, part)
+      ) {
+        value = value[part];
+      } else {
+        return { found: false, value: undefined };
+      }
+    }
+    return { found: true, value };
+  };
+
+  /** Whether a resolved element still shows the field's current value. Image
+   *  and Markdown fields rely on the locator's tag check alone. */
+  const validElement = (element: Element, token: ProbeToken): boolean => {
+    if (token.kind === 'image' || token.kind === 'markdown') return true;
+    const current = currentValue(token);
+    if (!current.found) return true;
+    return matchesValue(element, token.kind, current.value);
   };
 
   /** The chain of child-element indexes from body to an element. */
@@ -146,7 +228,16 @@ export function startProbe(deps: {
     return Object.fromEntries(grouped);
   };
 
+  const cancelStructural = (): void => {
+    if (structuralTimer !== undefined) {
+      win.clearTimeout(structuralTimer);
+      structuralTimer = undefined;
+    }
+    structuralPending = false;
+  };
+
   const schedule = (): void => {
+    cancelStructural();
     if (scheduled) return;
     scheduled = true;
     onIdle(() => {
@@ -155,19 +246,40 @@ export function startProbe(deps: {
     });
   };
 
+  /** Coalesces a structural draft change into one idle re-probe, at least one
+   *  second after the last draft. A later draft resets the wait. */
+  const scheduleStructuralReProbe = (): void => {
+    if (structuralTimer !== undefined) win.clearTimeout(structuralTimer);
+    structuralTimer = win.setTimeout(() => {
+      structuralTimer = undefined;
+      if (!structuralPending) return;
+      structuralPending = false;
+      if (probing) {
+        needsProbe = true;
+        return;
+      }
+      schedule();
+    }, RE_PROBE_DELAY_MS);
+  };
+
   const runProbe = async (): Promise<void> => {
     if (probing) return;
+    // This probe reads the current overlay, so it also covers any structural
+    // change still waiting for its own idle re-probe.
+    cancelStructural();
     probing = true;
     const id = ++probeSeq;
     const path = currentPath();
     // The page this probe answers for; a render that lands while the probe is in
     // flight moves `currentKey` on, so the probe must not record that newer page.
     const key = currentKey;
+    probingKey = key;
     let settled = false;
     const settle = (ok: boolean): void => {
       if (settled) return;
       settled = true;
       probing = false;
+      probingKey = undefined;
       if (id === probeSeq && ok) lastProbedKey = key;
       if (needsProbe) {
         needsProbe = false;
@@ -222,7 +334,9 @@ export function startProbe(deps: {
     }
   };
 
-  /** The document and field path a click's element maps to, if any. */
+  /** The document and field path a click's element maps to, if any. A locator
+   *  whose element no longer shows the field's current value is dropped, and
+   *  the click falls back to its text. */
   const fieldForElement = (
     element: Element,
   ): { document: string; path: FieldPath } | undefined => {
@@ -233,11 +347,15 @@ export function startProbe(deps: {
         indexes: indexesOf(node),
         tagName: node.tagName,
       });
-      const token = byLocator.get(key);
-      if (token !== undefined) {
-        const entry = tokens[token];
-        if (entry !== undefined)
-          return { document: entry.document, path: entry.path };
+      const match = byLocator.get(key);
+      if (match !== undefined) {
+        const entry = tokens[match.token];
+        if (entry !== undefined) {
+          if (validElement(node, entry))
+            return { document: entry.document, path: entry.path };
+          dropLocator(match.token, match.locator);
+          return undefined;
+        }
       }
       node = node.parentElement;
     }
@@ -289,15 +407,19 @@ export function startProbe(deps: {
           continue;
         const field = located.get(token);
         if (field === undefined) continue;
-        for (const locator of field.locators) {
+        for (const locator of [...field.locators]) {
           const resolved = resolveLocator(doc, locator);
-          if (resolved !== undefined) {
+          if (resolved !== undefined && validElement(resolved, entry)) {
             element = resolved;
             break;
           }
+          dropLocator(token, locator);
         }
         if (element !== undefined) break;
-        if (field.text !== undefined) {
+        if (
+          (entry.kind === 'string' || entry.kind === 'link') &&
+          field.text !== undefined
+        ) {
           const matches = matchText(doc, field.text);
           if (matches.length === 1) {
             element = matches[0];
@@ -330,16 +452,52 @@ export function startProbe(deps: {
       }
     },
     rendered(path, readDocuments, draft) {
+      const previousKey = currentKey;
+      const previous = overlay.documents;
+      const changed: string[] = [];
+      const keys = new Set([
+        ...Object.keys(previous),
+        ...Object.keys(draft.documents),
+      ]);
+      for (const key of keys) {
+        const before = Object.hasOwn(previous, key) ? previous[key] : undefined;
+        const after = Object.hasOwn(draft.documents, key)
+          ? draft.documents[key]
+          : undefined;
+        if (structuralChange(before, after)) changed.push(key);
+      }
+      for (const key of changed) dropDocument(key);
+      if (changed.length > 0) {
+        structuralPending = true;
+        // An in-flight probe answers for the old structure: discard it.
+        if (probing) probeSeq += 1;
+      }
       overlay = { documents: draft.documents, media: draft.media };
-      currentKey = `${path}|${[...readDocuments].sort().join(',')}`;
-      if (currentKey === lastProbedKey) return;
-      if (probing) {
-        // A probe is in flight: it will answer for the older overlay, so the
-        // newest page still owes a probe once it lands.
-        needsProbe = true;
+      const nextKey = `${path}|${[...readDocuments].sort().join(',')}`;
+      currentKey = nextKey;
+      if (previousKey !== nextKey) {
+        // A new page: its probe covers every document, so a pending re-probe
+        // for the old page is moot.
+        cancelStructural();
+        if (probing) {
+          needsProbe = true;
+          return;
+        }
+        if (nextKey !== lastProbedKey) schedule();
         return;
       }
-      schedule();
+      if (nextKey !== lastProbedKey) {
+        if (probing) {
+          // A probe is in flight: it will answer for the older overlay, so
+          // the newest page or structure still owes a probe once it lands.
+          if (structuralPending) scheduleStructuralReProbe();
+          else if (probingKey !== nextKey) needsProbe = true;
+          return;
+        }
+        schedule();
+        return;
+      }
+      if (structuralPending) scheduleStructuralReProbe();
     },
     reset() {
       editClicks = false;
@@ -350,6 +508,8 @@ export function startProbe(deps: {
       lastProbedKey = undefined;
       currentKey = undefined;
       needsProbe = false;
+      probingKey = undefined;
+      cancelStructural();
       probeSeq += 1;
     },
   };

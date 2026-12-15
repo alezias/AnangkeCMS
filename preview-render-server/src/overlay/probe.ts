@@ -6,7 +6,7 @@
 // patched or cached as the page.
 import type { ImageMetadata } from 'astro';
 import { type FieldNode, fieldTree } from 'cms-contract';
-import type { FieldPath, ProbeToken } from 'preview-protocol';
+import type { FieldPath, ProbeKind, ProbeToken } from 'preview-protocol';
 import { PROBE_NUMBER_BASE, probeToken } from 'preview-protocol';
 
 /** The most tokens one probe allocates. Past it the probe is capped and the
@@ -101,15 +101,16 @@ function nextToken(
   return { id, token: probeToken(id) };
 }
 
-/** Allocates one token for a string-shaped value and records its field. */
+/** Allocates one token for a field and records its document, path and kind. */
 function allocate(
   probe: ProbeState,
   document: string,
   path: FieldPath,
+  kind: ProbeKind,
 ): string | undefined {
   const allocated = nextToken(probe);
   if (allocated === undefined) return undefined;
-  probe.entries.set(allocated.token, { document, path });
+  probe.entries.set(allocated.token, { document, path, kind });
   return allocated.token;
 }
 
@@ -233,7 +234,9 @@ function probedMarkdown(
 /** The body with its token inserted into the first content line (no extra
  *  element is added). */
 function probedBody(probe: ProbeState, body: string, document: string): string {
-  return probedMarkdown(body, () => allocate(probe, document, ['body']));
+  return probedMarkdown(body, () =>
+    allocate(probe, document, ['body'], 'markdown'),
+  );
 }
 
 /** Replaces the mappable values of `value`, walking `fields` (a group's own, or
@@ -269,17 +272,25 @@ function walk(
     case 'string':
     case 'text': {
       if (typeof value !== 'string') return value;
-      const token = allocate(probe, document, path);
+      const kind: ProbeKind =
+        node.kind === 'string' && node.publicImage === true
+          ? 'image'
+          : isUrlLike(value)
+            ? 'link'
+            : 'string';
+      const token = allocate(probe, document, path, kind);
       if (token === undefined) return value;
       return isUrlLike(value) ? `${value}#${token}` : `${token} ${value}`;
     }
     case 'markdown': {
       if (typeof value !== 'string') return value;
-      return probedMarkdown(value, () => allocate(probe, document, path));
+      return probedMarkdown(value, () =>
+        allocate(probe, document, path, 'markdown'),
+      );
     }
     case 'image': {
       if (!isImageMetadata(value)) return value;
-      const token = allocate(probe, document, path);
+      const token = allocate(probe, document, path, 'image');
       if (token === undefined) return value;
       return { ...value, src: `${value.src}#${token}`, [PROBE_TAG]: true };
     }
@@ -287,7 +298,11 @@ function walk(
       if (typeof value !== 'number' || !Number.isInteger(value)) return value;
       const allocated = nextToken(probe);
       if (allocated === undefined) return value;
-      probe.entries.set(allocated.token, { document, path });
+      probe.entries.set(allocated.token, {
+        document,
+        path,
+        kind: 'number',
+      });
       return PROBE_NUMBER_BASE + allocated.id;
     }
     case 'list': {

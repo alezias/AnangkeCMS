@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { PageMessage } from 'preview-protocol';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProbeBridge } from './probe.ts';
 import { startProbe } from './probe.ts';
 
@@ -49,7 +49,9 @@ const probeAnswer = () =>
     placeholders: [],
     renderMs: 2,
     probe: {
-      tokens: { xcms1x: { document: 'blog/a', path: ['title'] } },
+      tokens: {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      },
       capped: false,
     },
   });
@@ -222,5 +224,239 @@ describe('startProbe: a probe render', () => {
     );
     const shown = harness.sent.find((m) => m.type === 'preview:shown');
     expect(shown).toMatchObject({ complete: false });
+  });
+});
+
+describe('startProbe: stale map validation and structural re-probe', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const flush = async (): Promise<void> => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+
+  const clicksOf = (h: Harness) =>
+    h.sent.filter((m) => m.type === 'preview:click');
+
+  const click = (element: Element): void => {
+    element.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true }),
+    );
+  };
+
+  /** Starts with edit-clicks on and one completed probe for `documents`. */
+  async function armed(
+    documents: Record<string, unknown>,
+    answer: () => Response = probeAnswer,
+  ): Promise<Harness> {
+    const h = setup();
+    h.fetch.mockResolvedValue(answer());
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.probe.rendered('/blog/a', ['blog/a'], { documents, media: {} });
+    h.idle();
+    await flush();
+    expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true);
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    return h;
+  }
+
+  it('a value edit keeps the locator, and validation passes', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    document.body.innerHTML = '<h1>Hello world</h1>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello world' } },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['title'],
+        text: 'Hello world',
+        tag: 'H1',
+      },
+    ]);
+  });
+
+  it('a locator whose old element now shows another field fails and the click falls back to text', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello edited' } },
+      media: {},
+    });
+    // The edited page now puts another field in the element the title locator
+    // pointed at.
+    document.body.innerHTML = '<h1>Another field</h1>';
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Another field', tag: 'H1' },
+    ]);
+
+    // The failed locator was dropped, so even after the old text returns the
+    // click is not mapped by that stale locator.
+    document.body.innerHTML = '<h1>Hello edited</h1>';
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toHaveLength(2);
+    expect(clicksOf(h)[1]).toEqual({
+      type: 'preview:click',
+      text: 'Hello edited',
+      tag: 'H1',
+    });
+  });
+
+  it('adding a list item drops that document locators and triggers one idle re-probe after 1 s', async () => {
+    const h = await armed({
+      'blog/a': { title: 'Hello', tags: ['a'] },
+    });
+    document.body.innerHTML = '<h1>Hello</h1>';
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    // The document's locators are gone before the re-probe runs.
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Hello', tag: 'H1' },
+    ]);
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+
+    // Another structural change and a value draft coalesce into one re-probe,
+    // at least one second after the last draft.
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['b', 'a'] } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(600);
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello there', tags: ['b', 'a'] } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(999);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('scroll-to falls back to the text match for a string, and answers no for a number', async () => {
+    const answer = () =>
+      Response.json({
+        html: '<html><head></head><body><p>xcms1x Hello</p><span>900000002</span></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['title'],
+              kind: 'string',
+            },
+            xcms2x: {
+              document: 'blog/a',
+              path: ['price'],
+              kind: 'number',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed({ 'blog/a': { title: 'Hello', price: 10 } }, answer);
+
+    // The string's old element index no longer holds a P; the text match finds
+    // the moved paragraph.
+    document.body.innerHTML = '<main><h1>Other</h1><p>Hello</p></main>';
+    const scrolled: Element[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element,
+    ) {
+      scrolled.push(this);
+    });
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
+      { width: 10, height: 10 },
+    ] as unknown as DOMRectList);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 10,
+      height: 10,
+    } as DOMRect);
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 1,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(scrolled[0]?.tagName).toBe('P');
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 1,
+      ),
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 1,
+      found: 'yes',
+    });
+
+    // The number's span now holds other text: validation fails, and a number
+    // has no text fallback, so the answer is no.
+    document.body.innerHTML = '<p>Something</p><span>Other</span>';
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 2,
+      document: 'blog/a',
+      path: ['price'],
+    });
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 2,
+      ),
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 2,
+      found: 'no',
+    });
+  });
+
+  it('typing 20 characters triggers no probe and keeps the locator valid', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    let title = 'Hello';
+    for (let index = 0; index < 20; index++) {
+      title += String.fromCharCode(97 + (index % 26));
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': { title } },
+        media: {},
+      });
+    }
+    document.body.innerHTML = `<h1>${title}</h1>`;
+    await vi.advanceTimersByTimeAsync(2000);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      type: 'preview:click',
+      document: 'blog/a',
+      path: ['title'],
+    });
   });
 });

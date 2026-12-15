@@ -49,12 +49,20 @@ export interface ImagePlaceholder {
   src: string;
 }
 
+/** How a probe-placed field renders, so the bridge can validate a locator
+ *  against the field's current value before using it. `string` covers the string
+ *  and text kinds; `image` covers the `image()` kind and public-image strings;
+ *  `markdown` the body and markdown fields; image and markdown rely on the tag
+ *  check alone. */
+export type ProbeKind = 'string' | 'number' | 'link' | 'image' | 'markdown';
+
 /** One mappable field the probe render replaced: the token it put in the page's
  *  HTML, and the document and field path it stands for. The token carries no
  *  content, only the id. */
 export interface ProbeToken {
   document: string;
   path: FieldPath;
+  kind: ProbeKind;
 }
 
 /** The probe render's answer: every token the overlay allocated, and whether the

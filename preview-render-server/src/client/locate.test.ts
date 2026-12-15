@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   buildLocators,
   isHidden,
+  matchesValue,
   matchText,
   resolveLocator,
   visibleAncestor,
@@ -27,19 +28,23 @@ afterEach(() => {
   Element.prototype.getBoundingClientRect = originalBox;
 });
 
-const token = (path: (string | number)[]): ProbeToken => ({
+const token = (
+  path: (string | number)[],
+  kind: ProbeToken['kind'] = 'string',
+): ProbeToken => ({
   document: 'blog/a',
   path,
+  kind,
 });
 
 const tokens: Record<string, ProbeToken> = {
-  xcms1x: token(['title']),
-  xcms2x: token(['link']),
-  xcms3x: token(['cover']),
-  xcms4x: token(['alt']),
-  xcms5x: token(['meta_title']),
-  xcms6x: token(['description']),
-  xcms7x: token(['price']),
+  xcms1x: token(['title'], 'string'),
+  xcms2x: token(['link'], 'link'),
+  xcms3x: token(['cover'], 'image'),
+  xcms4x: token(['alt'], 'string'),
+  xcms5x: token(['meta_title'], 'string'),
+  xcms6x: token(['description'], 'string'),
+  xcms7x: token(['price'], 'number'),
 };
 
 const HTML = [
@@ -143,6 +148,55 @@ describe('matchText', () => {
   it('returns none when nothing matches', () => {
     document.body.innerHTML = '<p>Not it</p>';
     expect(matchText(document, 'Hello')).toEqual([]);
+  });
+});
+
+describe('matchesValue', () => {
+  it('matches a string or text with whitespace collapsed and case ignored', () => {
+    document.body.innerHTML = '<h1>Hello   World</h1>';
+    const element = document.querySelector('h1')!;
+    expect(matchesValue(element, 'string', 'hello world')).toBe(true);
+    expect(matchesValue(element, 'string', 'HELLO\nworld')).toBe(true);
+    expect(matchesValue(element, 'string', 'Other')).toBe(false);
+  });
+
+  it('matches a long string by its first 40 characters', () => {
+    const long = 'The first forty characters are what matter after a long edit';
+    document.body.innerHTML = `<p>${long.slice(0, 40)} and a changed ending</p>`;
+    const element = document.querySelector('p')!;
+    expect(matchesValue(element, 'string', long)).toBe(true);
+    expect(matchesValue(element, 'string', 'A different start')).toBe(false);
+  });
+
+  it('matches a number by its digits', () => {
+    document.body.innerHTML = '<span>Price: 1200</span>';
+    const element = document.querySelector('span')!;
+    expect(matchesValue(element, 'number', 1200)).toBe(true);
+    expect(matchesValue(element, 'number', 5)).toBe(false);
+  });
+
+  it('matches a link when the href ends with the current value without its fragment', () => {
+    document.body.innerHTML =
+      '<a id="base" href="/site/blog/contact#token">Contact</a>' +
+      '<a id="other" href="/site/blog/about">About</a>';
+    const base = document.getElementById('base')!;
+    const other = document.getElementById('other')!;
+    expect(matchesValue(base, 'link', '/blog/contact')).toBe(true);
+    expect(matchesValue(base, 'link', 'https://example.com/blog/contact')).toBe(
+      false,
+    );
+    expect(matchesValue(other, 'link', '/blog/contact')).toBe(false);
+    expect(matchesValue(base, 'link', '/blog/contact#section')).toBe(true);
+  });
+
+  it('relies on the tag check alone for images and Markdown', () => {
+    document.body.innerHTML = '<img src="/changed.png"><p>Changed text</p>';
+    expect(matchesValue(document.querySelector('img')!, 'image', '')).toBe(
+      true,
+    );
+    expect(
+      matchesValue(document.querySelector('p')!, 'markdown', 'Original'),
+    ).toBe(true);
   });
 });
 

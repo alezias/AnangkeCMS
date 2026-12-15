@@ -12,11 +12,11 @@ const STYLE = `
 `;
 
 const TOKENS: Record<string, ProbeToken> = {
-  xcms1x: { document: 'x/y', path: ['byClass'] },
-  xcms2x: { document: 'x/y', path: ['byMedia'] },
-  xcms3x: { document: 'x/y', path: ['byAttr'] },
-  xcms4x: { document: 'x/y', path: ['inDetails'] },
-  xcms5x: { document: 'x/y', path: ['visible'] },
+  xcms1x: { document: 'x/y', path: ['byClass'], kind: 'string' },
+  xcms2x: { document: 'x/y', path: ['byMedia'], kind: 'string' },
+  xcms3x: { document: 'x/y', path: ['byAttr'], kind: 'string' },
+  xcms4x: { document: 'x/y', path: ['inDetails'], kind: 'string' },
+  xcms5x: { document: 'x/y', path: ['visible'], kind: 'string' },
 };
 
 const LIVE_BODY = `

@@ -287,6 +287,7 @@ describe('replaceEntry by kind', () => {
     expect(probeResult(probe).tokens.xcms2x).toEqual({
       document: 'blog/a',
       path: ['body'],
+      kind: 'markdown',
     });
     expect(
       replaceEntry(probe, {
@@ -316,6 +317,60 @@ describe('replaceEntry by kind', () => {
     const jsx = probedBody('<Foo />\n<Bar>\n  <Baz />\n</Bar>');
     expect(jsx.body).toBe('<Foo />\n<Bar>\n  <Baz />\n</Bar>');
     expect(jsx.tokens).toEqual({});
+  });
+
+  it('records the kind of each token for validation on use', () => {
+    const probe = createProbe();
+    replaceEntry(probe, {
+      data: data(),
+      body: 'Body.',
+      entry,
+      format: 'md',
+      document: 'blog/a',
+    });
+    const tokens = probeResult(probe).tokens;
+    expect(tokens.xcms1x).toEqual({
+      document: 'blog/a',
+      path: ['title'],
+      kind: 'string',
+    });
+    expect(tokens.xcms2x).toEqual({
+      document: 'blog/a',
+      path: ['note'],
+      kind: 'string',
+    });
+    expect(tokens.xcms3x).toEqual({
+      document: 'blog/a',
+      path: ['link'],
+      kind: 'link',
+    });
+    // A public-image string is an image: its src cannot be compared.
+    expect(tokens.xcms4x).toEqual({
+      document: 'blog/a',
+      path: ['imageUrl'],
+      kind: 'image',
+    });
+    expect(tokens.xcms5x).toEqual({
+      document: 'blog/a',
+      path: ['md'],
+      kind: 'markdown',
+    });
+    expect(tokens.xcms6x).toEqual({
+      document: 'blog/a',
+      path: ['cover'],
+      kind: 'image',
+    });
+    expect(tokens.xcms7x).toEqual({
+      document: 'blog/a',
+      path: ['price'],
+      kind: 'number',
+    });
+    // The body token is allocated after the data fields, and is markdown.
+    expect(tokens.xcms8x).toEqual({
+      document: 'blog/a',
+      path: ['body'],
+      kind: 'markdown',
+    });
   });
 });
 
