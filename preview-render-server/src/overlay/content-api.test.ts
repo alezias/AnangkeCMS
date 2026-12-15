@@ -1477,4 +1477,12 @@ describe('a probe render', () => {
     });
     expect(rendered.Content).toBe('probed:xcms2x\n\nSaved body');
   });
+
+  it('passes a key the collection lacks through as undefined, as a normal render does', async () => {
+    const context = createOverlayContext({ probeState: createProbe() });
+    const value = await runWithOverlay(context, () =>
+      probeApi.getEntry('blog', 'missing'),
+    );
+    expect(value).toBeUndefined();
+  });
 });

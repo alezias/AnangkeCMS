@@ -344,7 +344,9 @@ export function createContentApi(deps: ContentApiDeps) {
    *  renders pass the entry through unchanged. */
   function probed(entry: Loose, collection: string, id: string): Loose {
     const context = currentOverlay();
-    if (!context?.probeState) return entry;
+    // A key the collection lacks reads as undefined, in a probe render as in a normal one.
+    // A key the collection lacks reads as undefined, in a probe render as in a normal one.
+    if (!context?.probeState || entry === undefined) return entry;
     const key = entryKey(collection, id);
     const cached = context.probed.get(key);
     if (cached !== undefined) return cached;
