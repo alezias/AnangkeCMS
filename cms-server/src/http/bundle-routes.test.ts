@@ -1429,6 +1429,44 @@ describe('GET /api/documents?collection= with the changes of a save', () => {
     });
   });
 
+  it('answers 404 unknown-collection before it reads the changes, for a collection the bundle lacks', async () => {
+    const dir = await bundleWith([]);
+    const root = await tempWorkingCopy({});
+    const repo: Repo = {
+      ...changesRepo([]),
+      changedPaths: () =>
+        Promise.reject(
+          new GitError('failed', 'git diff --name-status failed (exit 128)'),
+        ),
+    };
+    const app = appWithRepo(dir, root, repo);
+    const response = await app.request('/api/documents?collection=nope');
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({
+      error: 'unknown-collection',
+      message: 'The bundle has no collection "nope".',
+    });
+  });
+
+  it('lists a Markdown document whose file does not parse by its id, with the error flag', async () => {
+    const dir = await bundleWith([
+      record({
+        key: 'blog/broken',
+        file: 'src/content/blog/broken.md',
+        format: 'md',
+      }),
+    ]);
+    const root = await tempWorkingCopy({
+      'src/content/blog/broken.md': '+++\ntitle = "Broken"\n+++\n',
+    });
+    const app = appWithRepo(dir, root, changesRepo([]));
+    expect(
+      await (await app.request('/api/documents?collection=blog')).json(),
+    ).toMatchObject({
+      documents: [{ key: 'blog/broken', title: 'broken', error: true }],
+    });
+  });
+
   it('answers 500 as an unhandled error, not changes-unavailable, when the changes of the list fail for another reason', async () => {
     const consoleError = vi
       .spyOn(console, 'error')
