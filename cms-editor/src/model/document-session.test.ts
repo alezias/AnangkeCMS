@@ -1392,3 +1392,28 @@ describe('createDocumentSession: a delete while another document is opening', ()
     expect(session.current.value?.key).toBe('blog/built');
   });
 });
+
+describe('createDocumentSession: a delete of a document that is still opening', () => {
+  it('does not show the document once its delete completes, and a later open is not superseded by it', async () => {
+    const readA = heldAnswer();
+    const readC = heldAnswer();
+    const session = createDocumentSession({
+      fetchImpl: fetchHolding({
+        'blog/built': readA.answer,
+        'data:src/config.json': readC.answer,
+      }),
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    await session.open('blog/a');
+    const openingA = session.open('blog/built');
+    await new Promise((done) => setTimeout(done, 0));
+    session.removed('blog/built');
+    const openingC = session.open('data:src/config.json');
+    readC.resolve(Response.json(DOCUMENTS['data:src/config.json']));
+    await openingC;
+    readA.resolve(Response.json(DOCUMENTS['blog/built']));
+    await openingA;
+    expect(session.current.value?.key).toBe('data:src/config.json');
+  });
+});
