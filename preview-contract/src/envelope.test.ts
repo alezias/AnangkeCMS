@@ -35,6 +35,30 @@ describe('parseRenderRequest', () => {
     });
   });
 
+  it('accepts a probe flag and a base, and leaves them out when absent', () => {
+    expect(
+      parseRenderRequest({ documents: {}, probe: true, base: '/docs/' }),
+    ).toEqual({
+      ok: true,
+      documents: {},
+      media: {},
+      probe: true,
+      base: '/docs/',
+    });
+    expect(parseRenderRequest({ documents: {} })).toEqual({
+      ok: true,
+      documents: {},
+      media: {},
+    });
+  });
+
+  it.each([
+    ['probe is not the literal true', { probe: 'yes' }],
+    ['base is not a string', { base: 5 }],
+  ])('refuses a body whose %s', (_name, change) => {
+    expect(message({ documents: {}, ...change })).toBeDefined();
+  });
+
   it('names the part that failed', () => {
     expect(message('text')).toMatch(/JSON object/);
     expect(message([])).toMatch(/JSON object/);
