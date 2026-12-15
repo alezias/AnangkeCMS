@@ -164,6 +164,21 @@ describe('createPreviewController', () => {
     ).toMatchObject({ kind: 'failed', current: true });
   });
 
+  it('an answer without an id is current while a draft is outstanding, from a bundle built before ids', () => {
+    const { timer, controller } = setup();
+    controller.setEnvelope({ documents: { a: 1 }, media: {} });
+    timer.fire();
+    expect(
+      controller.handle({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: [],
+        limits: [],
+        renderMs: 1,
+      }),
+    ).toMatchObject({ kind: 'rendered', current: true });
+  });
+
   it('after a ready, an answer to a draft sent before it is not current', () => {
     const { timer, post, controller } = setup();
     controller.setEnvelope({ documents: { a: 1 }, media: {} });
