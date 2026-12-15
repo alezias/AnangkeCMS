@@ -21,6 +21,11 @@ export {
 } from './manifest.ts';
 export type { PreviewConfig } from './preview-config.ts';
 export { previewConfigSchema } from './preview-config.ts';
+export {
+  parseReloadPaths,
+  reloadPathsEnvironment,
+  reloadPathsOf,
+} from './reload-pages.ts';
 export type {
   RenderIsolation,
   RenderIsolationConfig,

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ValidationError } from '../overlay/content-api.ts';
 import { currentOverlay, type OverlayContext } from '../overlay/context.ts';
 import { DraftError } from '../overlay/errors.ts';
 import { addPlaceholder } from '../overlay/placeholder.ts';
@@ -262,7 +263,10 @@ describe('handleRender', () => {
     });
     const response = await handleRender(post({ documents: {} }), deps);
     expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({ errors: all });
+    expect(await response.json()).toEqual({
+      message: 'A draft does not fit its schema',
+      errors: all,
+    });
   });
 
   it('422 falls back to the error the render hit when validation finds nothing', async () => {
@@ -273,6 +277,7 @@ describe('handleRender', () => {
     const response = await handleRender(post({ documents: {} }), deps);
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
+      message: 'A draft does not fit its schema',
       errors: [
         {
           key: 'blog/a',
@@ -330,7 +335,10 @@ describe('handleValidate', () => {
       deps,
     );
     expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({ errors });
+    expect(await response.json()).toEqual({
+      message: 'A draft does not fit its schema',
+      errors,
+    });
   });
 
   it('shares the guard and the envelope checks with render', async () => {
@@ -393,6 +401,7 @@ describe('handleRender: the failure answers', () => {
     const response = await handleRender(post({ documents: {} }), deps);
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
+      message: 'A draft does not fit its schema',
       errors: [
         {
           key: 'blog/a',
@@ -811,6 +820,30 @@ describe.each(CAP_ROUTES)('%s: body cap', (route, handle) => {
 // -- The kind of each 422 error -----------------------------
 
 describe('the kind of each 422 error', () => {
+  it('answers an error with no kind as invalid, and keeps a kind it has', async () => {
+    const errors = [
+      { key: 'blog/a', path: ['title'], message: 'Required' },
+      { key: 'blog/a', path: [], message: 'boom', kind: 'refinement-threw' },
+    ] as unknown as ValidationError[];
+    const deps = makeDeps({ validate: async () => errors });
+    const response = await handleValidate(
+      validateRequest({ documents: {} }),
+      deps,
+    );
+    expect(await response.json()).toEqual({
+      message: 'A draft does not fit its schema',
+      errors: [
+        {
+          key: 'blog/a',
+          path: ['title'],
+          message: 'Required',
+          kind: 'invalid',
+        },
+        { key: 'blog/a', path: [], message: 'boom', kind: 'refinement-threw' },
+      ],
+    });
+  });
+
   const validateRequest = (body: unknown) =>
     new Request('http://x/__preview/validate', {
       method: 'POST',
@@ -832,7 +865,10 @@ describe('the kind of each 422 error', () => {
       makeDeps({ validate: async () => errors }),
     );
     expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({ errors });
+    expect(await response.json()).toEqual({
+      message: 'A draft does not fit its schema',
+      errors,
+    });
   });
 
   it('a refinement that threw is kind refinement-threw on the render route, 422', async () => {
@@ -845,6 +881,7 @@ describe('the kind of each 422 error', () => {
     );
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
+      message: 'A draft does not fit its schema',
       errors: [
         {
           key: 'blog/a',
@@ -866,6 +903,7 @@ describe('the kind of each 422 error', () => {
     );
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
+      message: 'A draft does not fit its schema',
       errors: [
         {
           key: 'blog/a',
@@ -891,6 +929,9 @@ describe('the kind of each 422 error', () => {
       makeDeps({ validate: async () => errors }),
     );
     expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({ errors });
+    expect(await response.json()).toEqual({
+      message: 'A draft does not fit its schema',
+      errors,
+    });
   });
 });

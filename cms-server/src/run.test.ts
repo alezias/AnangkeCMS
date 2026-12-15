@@ -116,6 +116,8 @@ function harness(
     nodeState?: ReturnType<Supervisor['status']>['state'];
     /** The render isolation settings the site config holds (auto with 2 spares by default). */
     renderIsolation?: RenderIsolationSettings;
+    /** The pages the site config marks to reload (none by default). */
+    reloadPages?: string[];
   } = {},
 ) {
   const servers: Server[] = [];
@@ -169,6 +171,7 @@ function harness(
       return server;
     }),
     createSupervisor: vi.fn((_options: SupervisorOptions) => supervisor),
+    readReloadPages: vi.fn(async (_file: string) => options.reloadPages ?? []),
     readRenderIsolation: vi.fn(async (_file: string) => ({
       mode: options.renderIsolation?.mode ?? 'auto',
       spares: options.renderIsolation?.spares ?? 2,
@@ -297,6 +300,7 @@ describe('run', () => {
           configDir,
           'preview-render-server/sites/sample-site.config.ts',
         ),
+        reloadPaths: [],
       });
       expect(h.deps.startServer).toHaveBeenCalledWith(
         {

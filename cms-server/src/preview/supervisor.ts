@@ -7,7 +7,7 @@
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
-import { previewConfigSchema } from 'preview-contract';
+import { previewConfigSchema, reloadPathsEnvironment } from 'preview-contract';
 import type { Secrets } from '../config/secrets.ts';
 import { type Logger, logger } from '../log.ts';
 // The shared allowlist of child environments: the node's set is the one without the build's extras.
@@ -49,6 +49,8 @@ export interface SupervisorOptions {
   readonly secrets: Secrets;
   /** The site config the build used. start.ts needs it to find the site folder. */
   readonly siteConfig: string;
+  /** The pages that reload instead of patch, from the site config (PREVIEW_RELOAD_PATHS). Default: none. */
+  readonly reloadPaths?: readonly string[];
   /** Path of preview-render-server's start.ts. Default: the sibling workspace folder. */
   readonly startScript?: string;
   readonly spawn?: (
@@ -152,11 +154,13 @@ export function childEnvironment(
     readonly site: string;
     readonly editorOrigin: string;
     readonly secrets: Secrets;
+    readonly reloadPaths?: readonly string[];
   },
 ): NodeJS.ProcessEnv {
   return {
     ...inheritedEnvironment(parent, 'node'),
     PREVIEW_EDITOR_ORIGINS: settings.editorOrigin,
+    PREVIEW_RELOAD_PATHS: reloadPathsEnvironment(settings.reloadPaths ?? []),
     PREVIEW_TOKEN_SECRET: settings.secrets.previewTokenSecret,
     PREVIEW_INTERNAL_SECRET: settings.secrets.previewInternalSecret,
     PREVIEW_SITE: settings.site,
@@ -180,6 +184,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     options.fetch ?? ((url: string, init: RequestInit) => fetch(url, init));
   const portInUse = options.portInUse ?? probePort;
   const parentEnv = options.parentEnv ?? process.env;
+  const reloadPaths = options.reloadPaths ?? [];
   const now = options.now ?? (() => Date.now());
   const sleep = options.sleep ?? defaultSleep;
   const readyTimeoutMs = options.readyTimeoutMs ?? 20_000;
@@ -211,7 +216,13 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       [startScript, siteConfig, '--out', bundle.dir],
       {
         cwd,
-        env: childEnvironment(parentEnv, { port, site, editorOrigin, secrets }),
+        env: childEnvironment(parentEnv, {
+          port,
+          site,
+          editorOrigin,
+          secrets,
+          reloadPaths,
+        }),
         onStderr: forwarder.write,
       },
     );

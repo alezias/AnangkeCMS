@@ -167,6 +167,7 @@ describe('run() with the real parts', () => {
         editorOrigins: [cmsOrigin],
         bundleId: identity.bundleId,
         protocolVersion: expect.any(Number) as number,
+        reloadPaths: ['/', '/landing/home-v2'],
       });
       expect(running.supervisor.status()).toMatchObject({
         state: 'ready',

@@ -30,7 +30,12 @@ describe('previewConfigResponse', () => {
       status: 200,
       cacheControl: 'no-store',
       contentType: 'application/json',
-      body: { editorOrigins: [], bundleId: null, protocolVersion: null },
+      body: {
+        editorOrigins: [],
+        bundleId: null,
+        protocolVersion: null,
+        reloadPaths: [],
+      },
     });
   });
 
@@ -50,7 +55,32 @@ describe('previewConfigResponse', () => {
       ],
       bundleId: 'b-2026-11-02',
       protocolVersion: 3,
+      reloadPaths: [],
     });
+  });
+
+  it('answers the pages that reload, from PREVIEW_RELOAD_PATHS', async () => {
+    const response = previewConfigResponse(
+      { PREVIEW_RELOAD_PATHS: '["/","/landing/home-v2"]' },
+      () => NO_BUNDLE,
+    );
+    expect(await response.json()).toEqual({
+      editorOrigins: [],
+      bundleId: null,
+      protocolVersion: null,
+      reloadPaths: ['/', '/landing/home-v2'],
+    });
+  });
+
+  it('answers 500 with the reason when PREVIEW_RELOAD_PATHS is not a list of paths', async () => {
+    const response = previewConfigResponse(
+      { PREVIEW_RELOAD_PATHS: 'landing' },
+      () => NO_BUNDLE,
+    );
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe(
+      'Error: PREVIEW_RELOAD_PATHS must be a JSON list of paths',
+    );
   });
 
   it('answers 500 with the reason when an item is not an origin', async () => {

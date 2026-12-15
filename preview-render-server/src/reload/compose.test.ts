@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { composeReloadPage } from './compose.ts';
+
+const BUILT = [
+  '<!DOCTYPE html><html lang="en"><head><title>Saved title</title>',
+  '<link rel="stylesheet" href="/_astro/a.css"><script type="module" src="/_astro/page.js"></script>',
+  '</head><body class="home"><h1>Saved</h1>',
+  '<script type="module" src="/_astro/Swiper.js"></script>',
+  '<script>inline()</script>',
+  '<script type="module" src="/_astro/ClientRouter.js"></script>',
+  '</body></html>',
+].join('');
+
+const RENDERED = [
+  '<!DOCTYPE html><html><head><title>Draft title</title><meta name="x" content="y"></head>',
+  '<body><h1>Draft</h1><div class="swiper"></div></body></html>',
+].join('');
+
+describe('composeReloadPage', () => {
+  it('keeps the built head, puts the rendered body in the built body, then the built body scripts', () => {
+    expect(composeReloadPage(BUILT, RENDERED)).toBe(
+      [
+        '<!DOCTYPE html><html lang="en"><head><title>Draft title</title>',
+        '<link rel="stylesheet" href="/_astro/a.css"><script type="module" src="/_astro/page.js"></script>',
+        '</head><body class="home"><h1>Draft</h1><div class="swiper"></div>',
+        '<script type="module" src="/_astro/Swiper.js"></script><script type="module" src="/_astro/ClientRouter.js"></script>',
+        '</body></html>',
+      ].join(''),
+    );
+  });
+
+  it('keeps the built title when the render has none', () => {
+    const rendered = '<html><body><p>Draft</p></body></html>';
+    expect(composeReloadPage(BUILT, rendered)).toContain(
+      '<title>Saved title</title>',
+    );
+  });
+
+  it('takes the render title as text, so a dollar sign in it is not a pattern', () => {
+    const rendered =
+      '<html><head><title>$& and $1</title></head><body></body></html>';
+    expect(composeReloadPage(BUILT, rendered)).toContain(
+      '<title>$& and $1</title>',
+    );
+  });
+
+  it('drops inline scripts of the built body, which the render writes again', () => {
+    expect(composeReloadPage(BUILT, RENDERED)).not.toContain('inline()');
+  });
+
+  it('keeps what follows the built body, such as the end of the document', () => {
+    const built = '<html><body>a</body><!-- tail --></html>';
+    expect(composeReloadPage(built, '<body>b</body>')).toBe(
+      '<html><body>b</body><!-- tail --></html>',
+    );
+  });
+
+  it('keeps the attributes of the built body tag, and the built head', () => {
+    const built =
+      '<html><head></head><body class="x" data-y="1">a</body></html>';
+    expect(composeReloadPage(built, '<body>b</body>')).toBe(
+      '<html><head></head><body class="x" data-y="1">b</body></html>',
+    );
+  });
+
+  it('answers undefined when the built page has no body', () => {
+    expect(composeReloadPage('<html><head></head></html>', RENDERED)).toBe(
+      undefined,
+    );
+  });
+
+  it('answers undefined when the render has no body', () => {
+    expect(composeReloadPage(BUILT, '<p>only a fragment</p>')).toBe(undefined);
+  });
+
+  it('matches the body tag case-insensitively', () => {
+    expect(
+      composeReloadPage('<HTML><BODY>a</BODY></HTML>', '<body>b</body>'),
+    ).toBe('<HTML><BODY>b</body></HTML>');
+  });
+
+  it('keeps only the built scripts that have a source', () => {
+    const built =
+      '<html><head></head><body><script src="/a.js" defer></script><script>x</script></body></html>';
+    expect(composeReloadPage(built, '<body></body>')).toBe(
+      '<html><head></head><body><script src="/a.js" defer></script></body></html>',
+    );
+  });
+});

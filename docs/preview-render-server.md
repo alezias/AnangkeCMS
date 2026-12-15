@@ -483,6 +483,22 @@ that hydrates (Swiper, the FAQ accordion) keeps what it did on load. Morph keeps
 unchanged nodes, so this only shows where the markup changed. D6 lists the
 rules and the cases covered by browser tests.
 
+## Reload mode (pages that build their DOM with scripts)
+
+A page whose scripts build its DOM (the carousels of `landing/home-v2`) cannot be patched: a morph leaves the widget
+as the server rendered it. The site marks such pages in its config, `reload: ['/landing/home-v2']` (a list of URL
+paths; the sample site marks `/` and `/landing/home-v2`). cms-server reads the list from the same file and passes it
+to the node as `PREVIEW_RELOAD_PATHS`; `GET /__preview/config` answers it as `reloadPaths`.
+
+For a marked page the render route answers with `mode`: `reload` when the frame must load the page again, `same`
+when it already shows this overlay. The node keeps the newest render per preview session and path for 30 seconds
+(`src/reload/marks.ts`). The frame's GET of the page gets that render composed with the built page: the built
+`<head>`, the render's `<body>` and the built page's own body scripts (`src/reload/compose.ts`), with
+`Cache-Control: no-store`. A path with no built page uses a built page of its route (`src/reload/built.ts`).
+
+The bridge does not patch a marked page. On `reload` it waits 600 ms, so a run of drafts ends in one reload, then
+calls `location.reload()`. The browser keeps the scroll position on a reload. The frame's URL stays the page's URL.
+
 ## What needs a rebuild
 
 | Change | Rebuild? |

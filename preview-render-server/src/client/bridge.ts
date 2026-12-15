@@ -8,7 +8,6 @@
 // Pattern from Tina's bridge (@tinacms/bridge region-refresh.ts, Apache-2.0).
 import {
   type DraftMessage,
-  type FieldError,
   isDraftMessage,
   type PageMessage,
   PROTOCOL_VERSION,
@@ -34,10 +33,10 @@ import { createPatcher } from './patch.ts';
  * Set `window.__PREVIEW_BRIDGE_DEBUG__` to true before startup to log patches.
  */
 export async function startBridge(
-  win: Window & typeof globalThis = window,
+  win: Window &
+    typeof globalThis & { __PREVIEW_BRIDGE_DEBUG__?: boolean } = window,
   fetchImpl: typeof fetch = win.fetch.bind(win),
-  debug = (win as Window & { __PREVIEW_BRIDGE_DEBUG__?: boolean })
-    .__PREVIEW_BRIDGE_DEBUG__ === true,
+  debug = win.__PREVIEW_BRIDGE_DEBUG__ === true,
 ): Promise<(() => void) | null> {
   if (win.parent === win) return null;
 
@@ -51,6 +50,8 @@ export async function startBridge(
   // The origin of the editor that last spoke to us; answers go there.
   let editorOrigin = win.location.origin;
   let requestCount = 0;
+  // The pending reload of a page that reloads (see onDraft).
+  let reloadTimer = 0;
 
   const currentPath = () =>
     pathWithoutPreviewToken(win.location.pathname + win.location.search);
@@ -117,7 +118,14 @@ export async function startBridge(
         return;
       }
       const rendered = JSON.parse(text) as RenderResponse;
-      if (
+      if (rendered.mode !== undefined) {
+        // A page that reloads is never patched. A changed render loads the page again after a pause; each draft
+        // restarts the pause, so a run of drafts ends in one reload. The browser keeps the scroll position across it.
+        clearTimeout(reloadTimer);
+        if (rendered.mode === 'reload') {
+          reloadTimer = win.setTimeout(() => win.location.reload(), 600);
+        }
+      } else if (
         hasPatched ||
         Object.keys(message.documents).length ||
         Object.keys(message.media).length
@@ -297,27 +305,14 @@ function queryName(pair: string): string {
   }
 }
 
-/** A field error with its kind filled in: a bundle built before `kind`
- *  existed sends none, and that reads as `invalid` (conservative). */
-function withKind(error: FieldError): FieldError {
-  return { ...error, kind: error.kind ?? 'invalid' };
-}
-
-/** An error answer of the render route as the editor gets it. */
+/** An error answer of the render route as the editor gets it. A 422 is the route's own answer: its message and errors. */
 function failure(path: string, status: number, body: string): PageMessage {
-  if (status === 422) {
-    try {
-      const { errors } = JSON.parse(body) as ValidationResponse;
-      return {
-        type: 'preview:error',
-        path,
-        status,
-        message: 'A draft does not fit its schema',
-        ...(Array.isArray(errors) ? { errors: errors.map(withKind) } : {}),
-      };
-    } catch {
-      // Not the usual JSON: fall through to the plain message.
-    }
-  }
-  return { type: 'preview:error', path, status, message: body.slice(0, 500) };
+  return {
+    type: 'preview:error',
+    path,
+    status,
+    ...(status === 422
+      ? (JSON.parse(body) as ValidationResponse)
+      : { message: body.slice(0, 500) }),
+  };
 }

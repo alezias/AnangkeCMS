@@ -1,0 +1,546 @@
+import type { ServerResponse } from 'node:http';
+import { describe, expect, it } from 'vitest';
+import { createReloadMarks, KEPT_MS, type ReloadMarks } from './marks.ts';
+
+const BUILT =
+  '<html><head><title>Built</title></head><body><h1>Built</h1><script type="module" src="/_astro/page.js"></script></body></html>';
+const OVERLAY_EMPTY = '{"documents":{},"media":{}}';
+const OVERLAY_DRAFT = '{"documents":{"landing/home-v2":{}},"media":{}}';
+const OVERLAY_OTHER = '{"documents":{"landing/home-v2":{"x":1}},"media":{}}';
+const COOKIE_A = '__Host-preview=token-a';
+const COOKIE_B = '__Host-preview=token-b';
+
+function answerBody(html: string, _status = 200): Uint8Array {
+  return new TextEncoder().encode(
+    JSON.stringify({
+      html,
+      head: { meta: [] },
+      documents: [],
+      limits: [],
+      placeholders: [],
+      renderMs: 1,
+    }),
+  );
+}
+
+function renderOf(body: Uint8Array): Record<string, unknown> {
+  return JSON.parse(new TextDecoder().decode(body)) as Record<string, unknown>;
+}
+
+interface Captured {
+  status?: number;
+  headers?: Record<string, unknown>;
+  body?: string;
+}
+
+function fakeResponse(): { res: ServerResponse; captured: Captured } {
+  const captured: Captured = {};
+  const res = {
+    writeHead(status: number, headers: Record<string, unknown>) {
+      captured.status = status;
+      captured.headers = headers;
+      return this;
+    },
+    end(body: string) {
+      captured.body = body;
+    },
+  };
+  return { res: res as unknown as ServerResponse, captured };
+}
+
+function getRequest(url: string, cookie?: string) {
+  return {
+    method: 'GET',
+    url,
+    headers: cookie === undefined ? {} : { cookie },
+  };
+}
+
+/** Marks a render of `path` for `cookie`, with the overlay `request`, and returns the answer as an object. */
+function render(
+  marks: ReloadMarks,
+  path: string,
+  html: string,
+  request: string,
+  cookie: string | undefined = COOKIE_A,
+): Record<string, unknown> {
+  return renderOf(
+    marks.mark({
+      cookie,
+      path,
+      request,
+      status: 200,
+      body: answerBody(html),
+    }),
+  );
+}
+
+describe('createReloadMarks: mark', () => {
+  it('leaves the answer of a page that is not marked as it is', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    const body = answerBody('<html><body>x</body></html>');
+    expect(
+      marks.mark({
+        cookie: COOKIE_A,
+        path: '/contact',
+        request: OVERLAY_DRAFT,
+        status: 200,
+        body,
+      }),
+    ).toBe(body);
+  });
+
+  it('leaves the answer of an error as it is, and keeps nothing', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    const body = answerBody('<html><body>x</body></html>');
+    expect(
+      marks.mark({
+        cookie: COOKIE_A,
+        path: '/landing/home-v2',
+        request: OVERLAY_DRAFT,
+        status: 422,
+        body,
+      }),
+    ).toBe(body);
+    const { res, captured } = fakeResponse();
+    expect(marks.serve(getRequest('/landing/home-v2', COOKIE_A), res)).toBe(
+      false,
+    );
+    expect(captured.status).toBeUndefined();
+  });
+
+  it('leaves an answer that is not a render as it is', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    const body = new TextEncoder().encode('{"html":3}');
+    expect(
+      marks.mark({
+        cookie: COOKIE_A,
+        path: '/landing/home-v2',
+        request: OVERLAY_DRAFT,
+        status: 200,
+        body,
+      }),
+    ).toBe(body);
+  });
+
+  it('answers the mode same for an empty overlay before any draft was loaded, since the built page is the saved content', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    expect(
+      render(
+        marks,
+        '/landing/home-v2',
+        '<html><body>saved</body></html>',
+        OVERLAY_EMPTY,
+      ),
+    ).toEqual({
+      html: '<html><body>saved</body></html>',
+      head: { meta: [] },
+      documents: [],
+      limits: [],
+      placeholders: [],
+      renderMs: 1,
+      mode: 'same',
+    });
+  });
+
+  it('answers the mode reload for a draft before any draft was loaded', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    expect(
+      render(marks, '/landing/home-v2?x=1', '<body>draft</body>', OVERLAY_DRAFT)
+        .mode,
+    ).toBe('reload');
+  });
+
+  it('answers same for the overlay the frame loaded, even when the HTML differs, and reload for another overlay', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    render(marks, '/landing/home-v2', '<body>one</body>', OVERLAY_DRAFT);
+    const { res } = fakeResponse();
+    marks.serve(getRequest('/landing/home-v2', COOKIE_A), res);
+    expect(
+      render(marks, '/landing/home-v2', '<body>one again</body>', OVERLAY_DRAFT)
+        .mode,
+    ).toBe('same');
+    expect(
+      render(marks, '/landing/home-v2', '<body>two</body>', OVERLAY_OTHER).mode,
+    ).toBe('reload');
+  });
+
+  it('takes the keys of an overlay in any order as the same overlay', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    render(
+      marks,
+      '/landing/home-v2',
+      '<body>x</body>',
+      '{"documents":{"a":{"x":1,"y":[2,{"p":1,"q":2}]}},"media":{}}',
+    );
+    const { res } = fakeResponse();
+    marks.serve(getRequest('/landing/home-v2', COOKIE_A), res);
+    expect(
+      render(
+        marks,
+        '/landing/home-v2',
+        '<body>x</body>',
+        '{"media":{},"documents":{"a":{"y":[2,{"q":2,"p":1}],"x":1}}}',
+      ).mode,
+    ).toBe('same');
+  });
+
+  it('answers reload for an empty overlay once a draft was loaded, so the discarded draft goes', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    render(marks, '/landing/home-v2', '<body>draft</body>', OVERLAY_DRAFT);
+    const { res } = fakeResponse();
+    marks.serve(getRequest('/landing/home-v2', COOKIE_A), res);
+    expect(
+      render(marks, '/landing/home-v2', '<body>saved</body>', OVERLAY_EMPTY)
+        .mode,
+    ).toBe('reload');
+  });
+
+  it('keeps the other fields of the answer', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    const body = marks.mark({
+      cookie: COOKIE_A,
+      path: '/landing/home-v2',
+      request: OVERLAY_DRAFT,
+      status: 200,
+      body: answerBody('<body>d</body>'),
+    });
+    expect(renderOf(body)).toEqual({
+      html: '<body>d</body>',
+      head: { meta: [] },
+      documents: [],
+      limits: [],
+      placeholders: [],
+      renderMs: 1,
+      mode: 'reload',
+    });
+  });
+
+  it('treats an overlay that is not JSON as a draft', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    expect(
+      render(marks, '/landing/home-v2', '<body>x</body>', 'not json').mode,
+    ).toBe('reload');
+  });
+
+  it('treats an overlay whose documents are not an object as a draft', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    expect(
+      render(
+        marks,
+        '/landing/home-v2',
+        '<body>x</body>',
+        '{"documents":null,"media":{}}',
+      ).mode,
+    ).toBe('reload');
+  });
+
+  it('refuses a path that is not a URL, leaving the answer as it is', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    const body = answerBody('<body>x</body>');
+    expect(
+      marks.mark({
+        cookie: COOKIE_A,
+        path: 'http://[',
+        request: OVERLAY_DRAFT,
+        status: 200,
+        body,
+      }),
+    ).toBe(body);
+  });
+});
+
+describe('createReloadMarks: serve', () => {
+  it('serves the kept render composed with the built page, with no-store', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    render(
+      marks,
+      '/landing/home-v2',
+      '<body><h1>Draft</h1></body>',
+      OVERLAY_DRAFT,
+    );
+    const { res, captured } = fakeResponse();
+    expect(marks.serve(getRequest('/landing/home-v2', COOKIE_A), res)).toBe(
+      true,
+    );
+    expect(captured).toEqual({
+      status: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-length': Buffer.byteLength(captured.body ?? ''),
+      },
+      body: '<html><head><title>Built</title></head><body><h1>Draft</h1><script type="module" src="/_astro/page.js"></script></body></html>',
+    });
+  });
+
+  it('keeps the newest render, not the first', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    render(marks, '/landing/home-v2', '<body>first</body>', OVERLAY_DRAFT);
+    render(marks, '/landing/home-v2', '<body>second</body>', OVERLAY_DRAFT);
+    const { res, captured } = fakeResponse();
+    marks.serve(getRequest('/landing/home-v2', COOKIE_A), res);
+    expect(captured.body).toContain('<body>second<script');
+    expect(captured.body).not.toContain('first');
+  });
+
+  it('serves nothing for a page with no kept render, and the built file goes on', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    const { res, captured } = fakeResponse();
+    expect(marks.serve(getRequest('/landing/home-v2', COOKIE_A), res)).toBe(
+      false,
+    );
+    expect(captured).toEqual({});
+  });
+
+  it('serves nothing for a page that is not marked, even with a render of the same path', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    render(marks, '/contact', '<body>x</body>', OVERLAY_DRAFT);
+    const { res } = fakeResponse();
+    expect(marks.serve(getRequest('/contact', COOKIE_A), res)).toBe(false);
+  });
+
+  it('serves nothing to a request that is not a GET', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    render(marks, '/landing/home-v2', '<body>x</body>', OVERLAY_DRAFT);
+    const { res, captured } = fakeResponse();
+    expect(
+      marks.serve(
+        {
+          method: 'POST',
+          url: '/landing/home-v2',
+          headers: { cookie: COOKIE_A },
+        },
+        res,
+      ),
+    ).toBe(false);
+    expect(captured).toEqual({});
+  });
+
+  it('serves nothing for a target URL cannot parse', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    const { res } = fakeResponse();
+    expect(marks.serve(getRequest('http://[', COOKIE_A), res)).toBe(false);
+  });
+
+  it('keeps the query of the path apart: a render with a query is not served for another query', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    render(marks, '/landing/home-v2?page=2', '<body>two</body>', OVERLAY_DRAFT);
+    const { res } = fakeResponse();
+    expect(marks.serve(getRequest('/landing/home-v2', COOKIE_A), res)).toBe(
+      false,
+    );
+    const again = fakeResponse();
+    expect(
+      marks.serve(getRequest('/landing/home-v2?page=2', COOKIE_A), again.res),
+    ).toBe(true);
+  });
+
+  it('keeps sessions apart: another preview cookie gets no render of this one', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    render(
+      marks,
+      '/landing/home-v2',
+      '<body>a</body>',
+      OVERLAY_DRAFT,
+      COOKIE_A,
+    );
+    const { res } = fakeResponse();
+    expect(marks.serve(getRequest('/landing/home-v2', COOKIE_B), res)).toBe(
+      false,
+    );
+    expect(
+      marks.serve(getRequest('/landing/home-v2'), fakeResponse().res),
+    ).toBe(false);
+  });
+
+  it('finds the preview cookie among others, and keeps the session of a request with no cookie apart', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    render(
+      marks,
+      '/landing/home-v2',
+      '<body>a</body>',
+      OVERLAY_DRAFT,
+      `theme=dark; ${COOKIE_A}; other=1`,
+    );
+    const found = fakeResponse();
+    expect(
+      marks.serve(
+        getRequest('/landing/home-v2', `theme=dark; ${COOKIE_A}; other=1`),
+        found.res,
+      ),
+    ).toBe(true);
+    const none = fakeResponse();
+    expect(
+      marks.serve(getRequest('/landing/home-v2', 'theme=dark'), none.res),
+    ).toBe(false);
+  });
+
+  it('serves nothing once the kept render is older than its time to live', () => {
+    let clock = 1_000;
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+      now: () => clock,
+    });
+    render(marks, '/landing/home-v2', '<body>x</body>', OVERLAY_DRAFT);
+    clock += KEPT_MS - 1;
+    const kept = fakeResponse();
+    expect(
+      marks.serve(getRequest('/landing/home-v2', COOKIE_A), kept.res),
+    ).toBe(true);
+    clock += KEPT_MS;
+    const expired = fakeResponse();
+    expect(
+      marks.serve(getRequest('/landing/home-v2', COOKIE_A), expired.res),
+    ).toBe(false);
+  });
+
+  it('uses the time to live it is given', () => {
+    let clock = 0;
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+      now: () => clock,
+      keptMs: 100,
+    });
+    render(marks, '/landing/home-v2', '<body>x</body>', OVERLAY_DRAFT);
+    clock = 100;
+    const { res } = fakeResponse();
+    expect(marks.serve(getRequest('/landing/home-v2', COOKIE_A), res)).toBe(
+      false,
+    );
+  });
+
+  it('serves nothing when the build has no page to compose with, and keeps the render for later', () => {
+    let built: string | undefined;
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => built,
+    });
+    render(marks, '/landing/home-v2', '<body>x</body>', OVERLAY_DRAFT);
+    const first = fakeResponse();
+    expect(
+      marks.serve(getRequest('/landing/home-v2', COOKIE_A), first.res),
+    ).toBe(false);
+    built = BUILT;
+    const second = fakeResponse();
+    expect(
+      marks.serve(getRequest('/landing/home-v2', COOKIE_A), second.res),
+    ).toBe(true);
+  });
+
+  it('forgets what the frame showed once the kept render has gone, so an equal draft reloads', () => {
+    let clock = 0;
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+      now: () => clock,
+      keptMs: 100,
+    });
+    render(marks, '/landing/home-v2', '<body>x</body>', OVERLAY_DRAFT);
+    const first = fakeResponse();
+    marks.serve(getRequest('/landing/home-v2', COOKIE_A), first.res);
+    clock = 500;
+    const expired = fakeResponse();
+    expect(
+      marks.serve(getRequest('/landing/home-v2', COOKIE_A), expired.res),
+    ).toBe(false);
+    expect(
+      render(marks, '/landing/home-v2', '<body>x</body>', OVERLAY_DRAFT).mode,
+    ).toBe('reload');
+  });
+
+  it('keeps at most 64 pages, dropping the least recently used', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    for (let index = 0; index < 65; index++) {
+      render(
+        marks,
+        '/landing/home-v2',
+        '<body>x</body>',
+        OVERLAY_DRAFT,
+        `__Host-preview=session-${index}`,
+      );
+    }
+    const first = fakeResponse();
+    expect(
+      marks.serve(
+        getRequest('/landing/home-v2', '__Host-preview=session-0'),
+        first.res,
+      ),
+    ).toBe(false);
+    const last = fakeResponse();
+    expect(
+      marks.serve(
+        getRequest('/landing/home-v2', '__Host-preview=session-64'),
+        last.res,
+      ),
+    ).toBe(true);
+  });
+});

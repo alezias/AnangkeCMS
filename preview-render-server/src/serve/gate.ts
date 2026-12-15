@@ -27,7 +27,8 @@ export interface GateDeps {
   readonly now: () => number;
 }
 
-const COOKIE_NAME = '__Host-preview';
+/** The name of the preview cookie that the token exchange sets. */
+export const COOKIE_NAME = '__Host-preview';
 // About 12 hours.
 const COOKIE_MAX_AGE = 43200;
 const TOKEN_PARAM = 'preview_token';

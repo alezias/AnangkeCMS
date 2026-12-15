@@ -2,6 +2,7 @@
 // thread's adapter, and POST /__preview/warm is answered here (under `fresh` without warming the node's own renderer).
 // Every `/__preview/` answer carries `x-avc-render-mode` once the mode is known, so cms-server can show it.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { ReloadMarks } from '../reload/marks.ts';
 import { MAX_BODY_BYTES } from '../render/handlers.ts';
 import { rejectCrossSite, rejectUnlessContentType } from '../request-guard.ts';
 import { errorResponse, PoolError } from './errors.ts';
@@ -92,6 +93,7 @@ async function serveRender(
   pool: RenderPool,
   req: IncomingMessage,
   res: ServerResponse,
+  reload: ReloadMarks | undefined,
 ): Promise<void> {
   const rejection = rejectUnlessContentType(
     guardRequest(req),
@@ -122,12 +124,21 @@ async function serveRender(
       headers: forwardedHeaders(req),
       body,
     });
+    // A page the site marks to reload gets its mode in the answer (reload/marks.ts); any other answer goes as it is.
+    const reply =
+      reload?.mark({
+        cookie: req.headers.cookie,
+        path: page,
+        request: body,
+        status: answer.status,
+        body: answer.body,
+      }) ?? answer.body;
     advertise(pool, res, answer.mode);
     res.writeHead(answer.status, {
       ...answer.headers,
-      'content-length': answer.body.length,
+      'content-length': reply.length,
     });
-    res.end(answer.body);
+    res.end(reply);
   } catch (error) {
     await writeError(pool, res, error);
   }
@@ -157,11 +168,12 @@ export async function handlePoolRoute(
   pool: RenderPool,
   req: IncomingMessage,
   res: ServerResponse,
+  reload?: ReloadMarks,
 ): Promise<boolean> {
   const pathname = (req.url ?? '').split('?')[0];
   if (!pathname?.startsWith('/__preview/')) return false;
   if (req.method === 'POST' && pathname === '/__preview/render') {
-    await serveRender(pool, req, res);
+    await serveRender(pool, req, res, reload);
     return true;
   }
   if (req.method === 'POST' && pathname === '/__preview/warm') {

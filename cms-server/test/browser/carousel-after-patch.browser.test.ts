@@ -1,5 +1,5 @@
-// Browser. After edits to a page with Swiper carousels, each carousel is still initialised: the first patch of a load
-// morphs the body, and a morph must not leave a carousel as the server rendered it, without its script's wrappers.
+// Browser. After edits to a page with Swiper carousels, each carousel is initialised again: the landing page reloads
+// after an edit (reload mode), and its scripts build the carousels on every load.
 import { chromium } from 'playwright';
 import { expect, inject, it } from 'vitest';
 import { withRig } from './rig.ts';
@@ -69,13 +69,6 @@ it('carousels stay initialised after edits', async () => {
       await input.focus();
       await input.press('End');
       let expected = await input.inputValue();
-      // The first patch of a load builds each carousel again; the later ones must keep the elements it built.
-      const kept = async (): Promise<boolean[]> =>
-        frame.evaluate(() =>
-          Array.from(document.querySelectorAll('astro-swiper'), (swiper) =>
-            swiper.hasAttribute('data-kept'),
-          ),
-        );
       for (const character of 'abc') {
         expected += character;
         await input.press(character);
@@ -84,17 +77,16 @@ it('carousels stay initialised after edits', async () => {
           expected,
           { timeout: 30_000 },
         );
-        // Let a following body morph and the carousel scripts settle.
-        await frame.waitForTimeout(500);
+        // The page reloads after an edit: wait until its carousels are built again.
+        await frame.waitForFunction(
+          () =>
+            document.querySelectorAll('.swiper').length > 0 &&
+            document.querySelectorAll('.swiper:not(.swiper-initialized)')
+              .length === 0,
+          undefined,
+          { timeout: 30_000 },
+        );
         expect(await carousels()).toEqual(before);
-        if (character === 'a') {
-          await frame.evaluate(() => {
-            for (const swiper of document.querySelectorAll('astro-swiper'))
-              swiper.setAttribute('data-kept', '1');
-          });
-        } else {
-          expect(await kept()).toEqual(before.map(() => true));
-        }
       }
     } finally {
       await browser.close();

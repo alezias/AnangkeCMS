@@ -8,7 +8,7 @@ import { rolldown } from 'rolldown';
 import { expect, it } from 'vitest';
 
 const BRIDGE = new URL('./bridge.ts', import.meta.url);
-const MEASURED_GZIP_BYTES = 5318;
+const MEASURED_GZIP_BYTES = 6387;
 const BUDGET_GZIP_BYTES = 6400;
 
 async function bundledBridge(): Promise<Buffer> {

@@ -28,6 +28,7 @@ describe('the package entry point', () => {
         editorOrigins: [],
         bundleId: 'b',
         protocolVersion: 1,
+        reloadPaths: [],
       }).success,
     ).toBe(true);
     expect(parseRenderRequest({ documents: {} })).toEqual({

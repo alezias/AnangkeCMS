@@ -156,6 +156,7 @@ function rig(policy: Partial<Policy> = {}) {
         editorOrigins: [ORIGIN],
         bundleId,
         protocolVersion: 1,
+        reloadPaths: [],
       });
     },
     parentEnv: PARENT,
@@ -262,7 +263,7 @@ function writeFakeStart(root: string): string {
       '  .createServer((req, res) => {',
       "    if (req.url === '/__preview/config' && req.headers.authorization === 'Bearer ' + process.env.PREVIEW_INTERNAL_SECRET) {",
       "      res.setHeader('content-type', 'application/json');",
-      '      res.end(JSON.stringify({ editorOrigins: [process.env.PREVIEW_EDITOR_ORIGINS], bundleId, protocolVersion: 1 }));',
+      '      res.end(JSON.stringify({ editorOrigins: [process.env.PREVIEW_EDITOR_ORIGINS], bundleId, protocolVersion: 1, reloadPaths: [] }));',
       '    } else {',
       '      res.statusCode = 404;',
       '      res.end();',
@@ -299,6 +300,32 @@ describe('restartDelayMs', () => {
 });
 
 describe('childEnvironment', () => {
+  it('passes the pages that reload as PREVIEW_RELOAD_PATHS, a JSON list', () => {
+    expect(
+      childEnvironment(PARENT, {
+        port: PORT,
+        site: SITE,
+        editorOrigin: ORIGIN,
+        secrets: SECRETS,
+        reloadPaths: ['/', '/landing/home-v2'],
+      }).PREVIEW_RELOAD_PATHS,
+    ).toBe('["/","/landing/home-v2"]');
+  });
+
+  it('refuses a list of pages that is not paths', () => {
+    expect(() =>
+      childEnvironment(PARENT, {
+        port: PORT,
+        site: SITE,
+        editorOrigin: ORIGIN,
+        secrets: SECRETS,
+        reloadPaths: ['landing'],
+      }),
+    ).toThrow(
+      'reload must be a list of paths that start with "/", not ["landing"]',
+    );
+  });
+
   it('passes only the allowlisted parent variables, then the preview settings', () => {
     expect(
       childEnvironment(PARENT, {
@@ -312,6 +339,7 @@ describe('childEnvironment', () => {
       TMPDIR: '/tmp',
       SystemRoot: 'C:\\Windows',
       PREVIEW_EDITOR_ORIGINS: ORIGIN,
+      PREVIEW_RELOAD_PATHS: '[]',
       PREVIEW_TOKEN_SECRET: TOKEN,
       PREVIEW_INTERNAL_SECRET: INTERNAL,
       PREVIEW_SITE: SITE,
@@ -377,6 +405,7 @@ describe('createSupervisor start', () => {
       TMPDIR: '/tmp',
       SystemRoot: 'C:\\Windows',
       PREVIEW_EDITOR_ORIGINS: ORIGIN,
+      PREVIEW_RELOAD_PATHS: '[]',
       PREVIEW_TOKEN_SECRET: TOKEN,
       PREVIEW_INTERNAL_SECRET: INTERNAL,
       PREVIEW_SITE: SITE,
@@ -824,7 +853,12 @@ describe('createSupervisor: state and readiness', () => {
     const supervisor = make(fake, {
       fetch: async () =>
         Response.json(
-          { editorOrigins: [ORIGIN], bundleId: 'a', protocolVersion: 1 },
+          {
+            editorOrigins: [ORIGIN],
+            bundleId: 'a',
+            protocolVersion: 1,
+            reloadPaths: [],
+          },
           { status: 500 },
         ),
     });

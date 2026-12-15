@@ -3,11 +3,13 @@
 // behind the front server.
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { resolveRenderIsolation } from 'preview-contract';
+import { parseReloadPaths, resolveRenderIsolation } from 'preview-contract';
 import { choosePort, parseCliOptions } from './cli-options.ts';
 import { createRenderPool } from './pool/pool.ts';
 import { FOOTPRINT, readMemoryCap, sizeSpares } from './pool/sizing.ts';
 import { childFactory } from './pool/worker-host.ts';
+import { createBuiltPages, readBuiltRoutes } from './reload/built.ts';
+import { createReloadMarks } from './reload/marks.ts';
 import {
   type AdapterHandler,
   createFrontServer,
@@ -31,6 +33,14 @@ process.env.PORT = choosePort(options.port, process.env.PORT, site.port);
 // Refuses to start before the build is loaded when the environment is not safe.
 const settings = readServeSettings(process.env);
 const gate = createGate(settings.gate);
+// Reload mode: the pages that reload instead of patch, and the built HTML a reload starts from (reload/).
+const reload = createReloadMarks({
+  paths: parseReloadPaths(process.env.PREVIEW_RELOAD_PATHS),
+  builtPage: createBuiltPages({
+    clientDir: path.join(site.outDir, 'client'),
+    routes: readBuiltRoutes(site.manifestDir),
+  }),
+});
 
 // A standalone build listens on import unless this is set; it must not listen here,
 // so the front server is the only listener and the mode check below can run.
@@ -69,6 +79,7 @@ const server = createFrontServer({
   csp: settings.csp,
   gate,
   pool,
+  reload,
 });
 server.listen(Number(process.env.PORT), process.env.HOST);
 // cms-server holds the other end of stdin, so this node ends with cms-server (stdin-exit.ts).

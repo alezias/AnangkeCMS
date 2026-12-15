@@ -9,6 +9,8 @@ export const previewConfigSchema = z.object({
   // Both are null when the bundle has no bundle.json (an older build).
   bundleId: z.string().nullable(),
   protocolVersion: z.number().int().positive().nullable(),
+  // The pages that reload instead of patch (reload-pages.ts).
+  reloadPaths: z.array(z.string()),
 });
 
 /** The parsed answer of GET /__preview/config. */
