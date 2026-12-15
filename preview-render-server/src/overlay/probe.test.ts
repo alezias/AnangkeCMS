@@ -1,5 +1,5 @@
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
-import { PROBE_NUMBER_BASE, probeToken } from 'preview-protocol';
+import { probeToken } from 'preview-protocol';
 import { describe, expect, it } from 'vitest';
 import {
   createProbe,
@@ -191,7 +191,7 @@ describe('replaceEntry by kind', () => {
     expect((cover as { src: string }).src).toBe('/_image/cover.png#xcms1x');
   });
 
-  it('replaces an integer number with its id as digits, and leaves a fraction', () => {
+  it('leaves integer and fractional numbers unmapped', () => {
     const probe = createProbe();
     const result = replaceEntry(probe, {
       data: { price: 10, ratio: 3.14 },
@@ -208,10 +208,68 @@ describe('replaceEntry by kind', () => {
       format: 'json',
       document: 'a/b',
     });
-    expect(result.data).toEqual({
-      price: PROBE_NUMBER_BASE + 1,
-      ratio: 3.14,
+    expect(result.data).toEqual({ price: 10, ratio: 3.14 });
+    expect(probeResult(probe)).toEqual({ tokens: {}, capped: false });
+  });
+
+  it('leaves an integer field of a list item unmapped and keeps the rendered order', () => {
+    const probe = createProbe();
+    const entrySchema = {
+      schema: {
+        type: 'object',
+        properties: {
+          cards: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                rank: { type: 'number' },
+              },
+            },
+          },
+        },
+      },
+    };
+    const live = {
+      cards: [
+        { title: 'Charlie', rank: 2 },
+        { title: 'Alpha', rank: 3 },
+        { title: 'Bravo', rank: 1 },
+      ],
+    };
+    const result = replaceEntry(probe, {
+      data: live,
+      body: undefined,
+      entry: entrySchema,
+      format: 'json',
+      document: 'a/b',
     });
+    expect(result.data).toEqual({
+      cards: [
+        { title: 'xcms1x Charlie', rank: 2 },
+        { title: 'xcms2x Alpha', rank: 3 },
+        { title: 'xcms3x Bravo', rank: 1 },
+      ],
+    });
+    expect(
+      Object.values(probeResult(probe).tokens).some(
+        (item) => item.path[2] === 'rank',
+      ),
+    ).toBe(false);
+    const render = (data: typeof live) =>
+      [...data.cards]
+        .sort((a, b) => a.rank - b.rank)
+        .map(
+          (card) =>
+            `<article><h2>${card.title}</h2><span>${card.rank}</span></article>`,
+        )
+        .join('');
+    const tags = (html: string) =>
+      [...html.matchAll(/<\/?([a-z0-9]+)/g)].map((match) => match[0]);
+    expect(tags(render(result.data as typeof live))).toEqual(
+      tags(render(live)),
+    );
   });
 
   it('leaves boolean, enum, reference, date, json and non-integer numbers unchanged', () => {
@@ -268,17 +326,16 @@ describe('replaceEntry by kind', () => {
     expect(result.data).toEqual({
       name: 'xcms1x Page',
       blocks: [
-        { title: 'xcms2x A', count: PROBE_NUMBER_BASE + 3, extra: 'keep' },
-        { title: 'xcms4x B', count: PROBE_NUMBER_BASE + 5 },
+        { title: 'xcms2x A', count: 1, extra: 'keep' },
+        { title: 'xcms3x B', count: 2 },
       ],
     });
     expect(probeResult(probe).tokens).toMatchObject({
       xcms1x: { document: 'landing/home', path: ['name'] },
       xcms2x: { document: 'landing/home', path: ['blocks', 0, 'title'] },
-      xcms3x: { document: 'landing/home', path: ['blocks', 0, 'count'] },
-      xcms4x: { document: 'landing/home', path: ['blocks', 1, 'title'] },
-      xcms5x: { document: 'landing/home', path: ['blocks', 1, 'count'] },
+      xcms3x: { document: 'landing/home', path: ['blocks', 1, 'title'] },
     });
+    expect(probeResult(probe).tokens.xcms4x).toBeUndefined();
   });
 
   it('inserts the body token into the first paragraph, and leaves a document without a body alone', () => {
@@ -369,15 +426,12 @@ describe('replaceEntry by kind', () => {
     });
     expect(tokens.xcms7x).toEqual({
       document: 'blog/a',
-      path: ['price'],
-      kind: 'number',
-    });
-    // The body token is allocated after the data fields, and is markdown.
-    expect(tokens.xcms8x).toEqual({
-      document: 'blog/a',
       path: ['body'],
       kind: 'markdown',
     });
+    expect(
+      Object.values(tokens).some((token) => token.path[0] === 'price'),
+    ).toBe(false);
   });
 
   it('appends the token to a public-image URL string and keeps its image kind', () => {
@@ -444,14 +498,14 @@ describe('replaceEntry by kind', () => {
     expect(result.data).toEqual({
       blocks: [
         { type: 'text', title: 'xcms1x A' },
-        { type: 'count', count: PROBE_NUMBER_BASE + 2 },
+        { type: 'count', count: 2 },
         { type: 'unknown', extra: 'keep' },
       ],
     });
     expect(probeResult(probe).tokens).toMatchObject({
       xcms1x: { path: ['blocks', 0, 'title'], kind: 'string' },
-      xcms2x: { path: ['blocks', 1, 'count'], kind: 'number' },
     });
+    expect(probeResult(probe).tokens.xcms2x).toBeUndefined();
   });
 
   it('leaves malformed values and fields of the wrong type unchanged', () => {

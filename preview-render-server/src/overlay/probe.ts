@@ -7,7 +7,7 @@
 import type { ImageMetadata } from 'astro';
 import { type FieldNode, fieldTree } from 'cms-contract';
 import type { FieldPath, ProbeKind, ProbeToken } from 'preview-protocol';
-import { PROBE_NUMBER_BASE, probeToken } from 'preview-protocol';
+import { probeToken } from 'preview-protocol';
 
 /** The most tokens one probe allocates. Past it the probe is capped and the
  *  rest of the values are left alone. */
@@ -293,17 +293,6 @@ function walk(
       const token = allocate(probe, document, path, 'image');
       if (token === undefined) return value;
       return { ...value, src: `${value.src}#${token}`, [PROBE_TAG]: true };
-    }
-    case 'number': {
-      if (typeof value !== 'number' || !Number.isInteger(value)) return value;
-      const allocated = nextToken(probe);
-      if (allocated === undefined) return value;
-      probe.entries.set(allocated.token, {
-        document,
-        path,
-        kind: 'number',
-      });
-      return PROBE_NUMBER_BASE + allocated.id;
     }
     case 'list': {
       if (!Array.isArray(value)) return value;
