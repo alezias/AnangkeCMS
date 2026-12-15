@@ -3970,4 +3970,110 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       { type: 'preview:click', text: 'Hello', tag: 'H1' },
     ]);
   });
+
+  it('answers no to scroll-to before probing and after reset', () => {
+    const h = setup();
+    expect(() =>
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId: 72,
+        document: 'blog/a',
+        path: ['title'],
+      }),
+    ).not.toThrow();
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 72,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 72, found: 'no' });
+    h.probe.reset();
+    expect(() =>
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId: 73,
+        document: 'blog/a',
+        path: ['title'],
+      }),
+    ).not.toThrow();
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 73,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 73, found: 'no' });
+  });
+
+  it('answers no to scroll-to after a probe answer drops tokens', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(
+        Response.json({
+          html: '<html><head></head><body></body></html>',
+          head: { meta: [] },
+          documents: ['blog/a'],
+          collections: [],
+          limits: [],
+          placeholders: [],
+          renderMs: 1,
+          probe: { capped: false },
+        }),
+      ),
+    );
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(() =>
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId: 74,
+        document: 'blog/a',
+        path: ['title'],
+      }),
+    ).not.toThrow();
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 74,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 74, found: 'no' });
+  });
+
+  it('answers no to scroll-to after a probe answer has null tokens', async () => {
+    const h = setup();
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(
+        Response.json({
+          html: '<html><head></head><body></body></html>',
+          head: { meta: [] },
+          documents: ['blog/a'],
+          collections: [],
+          limits: [],
+          placeholders: [],
+          renderMs: 1,
+          probe: { tokens: null, capped: false },
+        }),
+      ),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(() =>
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId: 75,
+        document: 'blog/a',
+        path: ['title'],
+      }),
+    ).not.toThrow();
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 75,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 75, found: 'no' });
+  });
 });
