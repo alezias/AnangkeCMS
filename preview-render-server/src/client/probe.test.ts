@@ -3933,4 +3933,41 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     release(new Response('nope', { status: 500 }));
     await flush();
   });
+
+  it('discards a held probe after an invalidating render and reset restore its sequence', async () => {
+    const h = setup();
+    let release: (response: Response) => void = () => undefined;
+    h.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a'] } },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    h.probe.reset();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+
+    release(probeAnswer());
+    await flush();
+    expect(h.sent.filter((m) => m.type === 'preview:shown')).toEqual([]);
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    document.body.innerHTML = '<h1>Hello</h1>';
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Hello', tag: 'H1' },
+    ]);
+  });
 });
