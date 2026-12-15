@@ -43,6 +43,8 @@ export interface ContentTreeProps {
   readonly onCreate?: (key: string, title: string) => void;
   /** The saved changes. Each time they change (a save, a delete or a publish), the collections read so far are read again. */
   readonly changes?: readonly ChangedDocument[] | undefined;
+  /** How many documents have been opened so far (the session's count): a new document's submission it supersedes is dropped. */
+  readonly openCount?: () => number;
 }
 
 type SchemaState =
@@ -88,6 +90,7 @@ export function ContentTree({
   onOpen,
   onCreate,
   changes,
+  openCount,
 }: ContentTreeProps) {
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -284,6 +287,7 @@ export function ContentTree({
               strings={strings}
               collections={schema.creatable}
               listCollection={listCollection}
+              openCount={openCount}
               onCreate={(key, title) => {
                 setCreating(false);
                 onCreate(key, title);

@@ -175,6 +175,7 @@ function sessionStub() {
     offPage: signal(false),
     dirty: signal(false),
     removing: signal(false),
+    openCount: () => 0,
     open: vi.fn(async () => undefined),
     create: vi.fn(async () => undefined),
     close: vi.fn(),
@@ -1792,9 +1793,9 @@ interface MountedApp {
  */
 function mountedApp(
   fetchImpl: FetchLike,
-  options: { readonly storage?: DraftStorage } = {},
+  options: { readonly storage?: DraftStorage; readonly view?: ShellView } = {},
 ): MountedApp {
-  const { shell } = shellWith(EMPTY);
+  const { shell } = shellWith(options.view ?? EMPTY);
   const drafts = createDraftStore();
   // The entry point always has storage and a restoration, even with no stored draft.
   const storage = options.storage ?? memoryStorage();
@@ -2015,5 +2016,104 @@ describe('the new-document paths through the real session and workflow', () => {
     expect(editingOf(app.root)).toBeUndefined();
     expect(() => app.session.write(['data', 'title'], 'Later')).not.toThrow();
     expect(app.session.write(['data', 'title'], 'Later')).toBe(false);
+  });
+});
+
+/** A value the test answers when it chooses: `answer` waits for `resolve`. */
+function heldAnswer<T>(): {
+  readonly answer: Promise<T>;
+  readonly resolve: (value: T) => void;
+} {
+  let resolve: (value: T) => void = () => undefined;
+  const answer = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { answer, resolve: (value) => resolve(value) };
+}
+
+/** Opens the form of a new document from the tree and types its title, without submitting it. */
+async function typeNewDocument(
+  root: HTMLElement,
+  title: string,
+): Promise<void> {
+  must(buttonWith(root, en.newDocument)).click();
+  await settle();
+  const input = must(
+    root.querySelector<HTMLInputElement>(
+      'form.content-create input[type="text"]',
+    ),
+  );
+  input.value = title;
+  input.dispatchEvent(new Event('input'));
+  await settle();
+}
+
+/** Submits the new document's form (its list read starts). */
+function submitNewDocument(root: HTMLElement): void {
+  must(
+    root.querySelector<HTMLFormElement>('form.content-create'),
+  ).dispatchEvent(new Event('submit', { cancelable: true }));
+}
+
+describe('a new document superseded by another open, through the App', () => {
+  /** The fake server, with the next collection read of `blog` held until the test answers it. */
+  function holdingNextListOf() {
+    const held = heldAnswer<Response>();
+    let holdNext = false;
+    const base = serverOf(serverDocs(), () => savedAnswer());
+    const fetchImpl = vi.fn<FetchLike>(async (url, init) => {
+      if (holdNext && init === undefined && url.includes('collection=')) {
+        holdNext = false;
+        return held.answer;
+      }
+      return base(url, init);
+    });
+    return {
+      fetchImpl,
+      held,
+      holdNext: () => {
+        holdNext = true;
+      },
+    };
+  }
+
+  it('creates nothing when the list read of a new document answers after another document was opened from the tree', async () => {
+    const server = holdingNextListOf();
+    const app = mountedApp(server.fetchImpl);
+    await openBlogInTree(app.root);
+    await typeNewDocument(app.root, 'New post');
+    server.holdNext();
+    submitNewDocument(app.root);
+    await settle();
+    must(
+      app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
+    ).click();
+    await settle();
+    expect(editingOf(app.root)).toBe('Editing blog/a');
+    server.held.resolve(Response.json({ documents: [] }));
+    await settle();
+    expect(editingOf(app.root)).toBe('Editing blog/a');
+    expect(app.session.current.value?.key).toBe('blog/a');
+  });
+
+  it('creates nothing when the list read of a new document answers after another document was opened from the page list', async () => {
+    const server = holdingNextListOf();
+    const app = mountedApp(server.fetchImpl, {
+      view: { ...EMPTY, documents: ['blog/a'] },
+    });
+    await openBlogInTree(app.root);
+    await typeNewDocument(app.root, 'New post');
+    server.holdNext();
+    submitNewDocument(app.root);
+    await settle();
+    must(
+      app.root.querySelector<HTMLButtonElement>('[data-key="blog/a"] button'),
+    ).click();
+    await settle();
+    expect(editingOf(app.root)).toBe('Editing blog/a');
+    server.held.resolve(Response.json({ documents: [] }));
+    await settle();
+    expect(editingOf(app.root)).toBe('Editing blog/a');
+    expect(app.session.current.value?.key).toBe('blog/a');
   });
 });

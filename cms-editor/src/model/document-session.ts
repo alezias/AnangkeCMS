@@ -77,6 +77,9 @@ export interface DocumentSession {
   readonly dirty: ReadonlySignal<boolean>;
   /** Opens a document, and reads the schema the first time. */
   open(key: string, options?: OpenOptions): Promise<void>;
+  /** How many opens (of a document, or of a new one) have started. It moves at the start of each, before any read, so a
+   *  request made before an open is superseded by it. */
+  openCount(): number;
   /** Opens a new document of a collection whose entries are files of their own: its draft holds the title, and it is not
    *  saved until the form's Save. The document is pinned, as one opened from the content tree. */
   create(key: string, title: string): Promise<void>;
@@ -178,6 +181,8 @@ export function createDocumentSession(
   let collections: ReadonlyMap<string, SchemaEntry> | undefined;
   /** The number of the newest open. An answer to an older open is dropped, so the last open the user made wins. */
   let openSeq = 0;
+  /** The opens started so far, for `openCount`. Unlike `openSeq`, a close does not count. */
+  let openStarts = 0;
   /** The number of documents opened so far: the generation of the next one. */
   let openCount = 0;
   const changedDrafts = new Set<string>();
@@ -211,6 +216,9 @@ export function createDocumentSession(
     offPage,
     dirty,
     removing,
+    openCount() {
+      return openStarts;
+    },
     close() {
       openSeq++;
       pendingKey = undefined;
@@ -256,6 +264,7 @@ export function createDocumentSession(
 
     async open(key, options) {
       const pinned = options?.pinned === true;
+      openStarts += 1;
       const seq = ++openSeq;
       pendingKey = key;
       pendingPinned = pinned;
@@ -312,6 +321,7 @@ export function createDocumentSession(
 
     async create(key, title) {
       // The open is reserved before the schema is read: an open that starts meanwhile supersedes this create.
+      openStarts += 1;
       const seq = ++openSeq;
       pendingKey = key;
       pendingPinned = true;

@@ -274,3 +274,28 @@ describe('ContentCreate: a list read that answers after the form is gone', () =>
     expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes');
   });
 });
+
+describe('ContentCreate: a document opened while the list is read', () => {
+  it('drops the submission, leaves the button idle, and submits again', async () => {
+    let opens = 0;
+    const held = heldList();
+    const { root, onCreate } = mount({
+      listCollection: held.listCollection,
+      openCount: () => opens,
+    });
+    await typeTitle(root, 'Notes');
+    submit(root);
+    opens += 1;
+    held.answer([]);
+    await settle();
+    expect(onCreate).not.toHaveBeenCalled();
+    expect(
+      must(root.querySelector('button[type="submit"]')).hasAttribute(
+        'aria-busy',
+      ),
+    ).toBe(false);
+    submit(root);
+    await settle();
+    expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes');
+  });
+});

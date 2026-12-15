@@ -20,6 +20,8 @@ export interface ContentCreateProps {
   readonly onCreate: (key: string, title: string) => void;
   /** Closes the form without a document. */
   readonly onCancel: () => void;
+  /** How many documents have been opened so far. A submission whose list read answers after a new open is dropped. */
+  readonly openCount?: (() => number) | undefined;
 }
 
 export function ContentCreate({
@@ -28,6 +30,7 @@ export function ContentCreate({
   listCollection,
   onCreate,
   onCancel,
+  openCount = () => 0,
 }: ContentCreateProps) {
   const [collection, setCollection] = useState(collections[0] ?? '');
   const [title, setTitle] = useState('');
@@ -56,10 +59,14 @@ export function ContentCreate({
     const key = `${collection}/${id}`;
     submission.current += 1;
     const mine = submission.current;
+    const opens = openCount();
     setBusy(true);
     const answer = await listCollection(collection);
     if (mine !== submission.current) return;
     setBusy(false);
+    // A document opened after this submission (from the tree, or the page's list) supersedes it: nothing is created then, and
+    // the form stays for another submission.
+    if (openCount() !== opens) return;
     if (!answer.ok) {
       setRefusal(strings.contentLoadFailed(collection));
       return;
