@@ -176,7 +176,8 @@ export function startProbe(deps: {
     };
     const fail = (): void => {
       if (settled) return;
-      if (id === probeSeq) sendShown(path, {}, false);
+      // A failure of a page that has moved on is moot: the newer page still owes its probe.
+      if (id === probeSeq && key === currentKey) sendShown(path, {}, false);
       settle(false);
     };
     const timeoutId = win.setTimeout(fail, PROBE_TIMEOUT_MS);
@@ -207,7 +208,9 @@ export function startProbe(deps: {
       const answer = JSON.parse(text) as RenderResponse;
       const probe = answer.probe;
       if (probe === undefined) return fail();
-      if (id !== probeSeq) return settle(false);
+      // A probe whose page moved on while it was in flight is stale: discard it, so it never installs its locators or
+      // emits a shown for the old render. The newer page's probe (recorded by `needsProbe`) still runs.
+      if (id !== probeSeq || key !== currentKey) return settle(false);
       tokens = probe.tokens;
       located = buildLocators(win, answer.html, probe.tokens);
       rebuildIndex();

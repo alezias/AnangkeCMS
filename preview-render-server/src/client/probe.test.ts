@@ -160,6 +160,44 @@ describe('startProbe: a probe render', () => {
     expect(harness.fetch).toHaveBeenCalledOnce();
   });
 
+  it('discards a stale probe and runs the newer page probe', async () => {
+    harness = setup();
+    let release: (response: Response) => void = () => undefined;
+    harness.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    harness.fetch.mockResolvedValue(probeAnswer());
+
+    harness.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    harness.idle();
+    await vi.waitFor(() => expect(harness?.fetch).toHaveBeenCalledOnce());
+
+    // The page moves on while the first probe is in flight.
+    harness.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/b': {} },
+      media: {},
+    });
+
+    // The stale probe completes: it emits no shown, and the newer page is owed one.
+    release(probeAnswer());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(harness.sent.filter((m) => m.type === 'preview:shown')).toHaveLength(
+      0,
+    );
+
+    harness.idle();
+    await vi.waitFor(() =>
+      expect(
+        harness?.sent.filter((m) => m.type === 'preview:shown'),
+      ).toHaveLength(1),
+    );
+  });
+
   it('answers complete: false when the probe is capped', async () => {
     harness = setup();
     harness.fetch.mockResolvedValue(
