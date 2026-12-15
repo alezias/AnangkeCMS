@@ -4076,4 +4076,136 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       ),
     ).toEqual({ type: 'preview:scroll-result', requestId: 75, found: 'no' });
   });
+
+  it('does not throw or map when a malformed probe is followed by an invalidating render', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(
+        Response.json({
+          html: '<html><head></head><body></body></html>',
+          head: { meta: [] },
+          documents: ['blog/a'],
+          collections: [],
+          limits: [],
+          placeholders: [],
+          renderMs: 1,
+          probe: { capped: false },
+        }),
+      ),
+    );
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+
+    expect(() =>
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': { title: 'Hello', tags: ['a'] } },
+        media: {},
+      }),
+    ).not.toThrow();
+    document.body.innerHTML = '<h1>Hello</h1>';
+    expect(() => click(document.querySelector('h1')!)).not.toThrow();
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Hello', tag: 'H1' },
+    ]);
+    expect(() =>
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId: 76,
+        document: 'blog/a',
+        path: ['title'],
+      }),
+    ).not.toThrow();
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 76,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 76, found: 'no' });
+  });
+
+  it('keeps a valid locator when another probe token entry is malformed', async () => {
+    const h = setup();
+    h.fetch.mockResolvedValueOnce(
+      Response.json({
+        html: '<html><head></head><body><main><p>xcms1x Hello</p><p>xcms2x World</p></main></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 1,
+        probe: {
+          tokens: {
+            xcms1x: null,
+            xcms2x: {
+              document: 'blog/a',
+              path: ['subtitle'],
+              kind: 'string',
+            },
+          },
+          capped: false,
+        },
+      }),
+    );
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { subtitle: 'World' } },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    document.body.innerHTML = '<main><p>Hello</p><p>World</p></main>';
+    click(document.querySelectorAll('p')[1]!);
+    expect(clicksOf(h)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['subtitle'],
+        text: 'World',
+        tag: 'P',
+      },
+    ]);
+  });
+
+  it('does not rebuild a locator for a null token document after invalidation', async () => {
+    const h = setup();
+    h.fetch.mockResolvedValueOnce(
+      Response.json({
+        html: '<html><head></head><body><main><p>xcms1x Hello</p><p>xcms2x Hello</p></main></body></html>',
+        head: { meta: [] },
+        documents: ['', 'null'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 1,
+        probe: {
+          tokens: {
+            xcms1x: { document: '', path: ['title'], kind: 'string' },
+            xcms2x: { document: null, path: ['title'], kind: 'string' },
+          },
+          capped: false,
+        },
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { '': { title: 'Hello' } },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { '': { title: 'Hello', tags: ['a'] } },
+      media: {},
+    });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    document.body.innerHTML =
+      '<main><p id="one">Hello</p><p id="two">Hello</p></main>';
+    click(document.getElementById('two')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Hello', tag: 'P' },
+    ]);
+  });
 });
