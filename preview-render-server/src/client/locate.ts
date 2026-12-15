@@ -190,12 +190,32 @@ export function matchText(doc: Document, text: string): Element[] {
   );
 }
 
-/** Whether an element is hidden: `display: none` on it or an ancestor. */
+/** Whether one element is itself hidden: the `hidden` attribute, computed `display: none` or `visibility: hidden`, or
+ *  no layout box (no client rects, or a zero-size box). */
+function isElementHidden(element: Element): boolean {
+  const html = element as HTMLElement;
+  if (html.hidden === true) return true;
+  const style = element.ownerDocument?.defaultView?.getComputedStyle(element);
+  if (style?.display === 'none' || style?.visibility === 'hidden') return true;
+  if (html.getClientRects().length === 0) return true;
+  const box = html.getBoundingClientRect();
+  return box.width === 0 && box.height === 0;
+}
+
+/** Whether an element is hidden: any of the hidden rules on it or an ancestor, or inside a closed `<details>` (its
+ *  content outside the `<summary>`). The `<details>` element itself stays visible through its `<summary>`. */
 export function isHidden(element: Element): boolean {
   let node: Element | null = element;
   while (node) {
-    const style = (node as HTMLElement).style;
-    if (style !== undefined && style.display === 'none') return true;
+    if (isElementHidden(node)) return true;
+    if (
+      node.tagName === 'DETAILS' &&
+      node !== element &&
+      !(node as HTMLDetailsElement).open
+    ) {
+      const summary = node.querySelector(':scope > summary');
+      if (summary === null || !summary.contains(element)) return true;
+    }
     node = node.parentElement;
   }
   return false;

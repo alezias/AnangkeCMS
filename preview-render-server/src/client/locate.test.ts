@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { ProbeToken } from 'preview-protocol';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   buildLocators,
   isHidden,
@@ -9,6 +9,23 @@ import {
   resolveLocator,
   visibleAncestor,
 } from './locate.ts';
+
+// happy-dom has no layout: it reports one 0x0 rect for every element, so the
+// zero-size layout check would mark everything hidden. Give elements a real
+// box here; the browser test covers the real layout cases (closed details,
+// media queries, a visible control).
+const originalRects = Element.prototype.getClientRects;
+const originalBox = Element.prototype.getBoundingClientRect;
+beforeEach(() => {
+  Element.prototype.getClientRects = () =>
+    [{ width: 10, height: 10 }] as unknown as DOMRectList;
+  Element.prototype.getBoundingClientRect = () =>
+    ({ width: 10, height: 10 }) as DOMRect;
+});
+afterEach(() => {
+  Element.prototype.getClientRects = originalRects;
+  Element.prototype.getBoundingClientRect = originalBox;
+});
 
 const token = (path: (string | number)[]): ProbeToken => ({
   document: 'blog/a',
@@ -141,6 +158,23 @@ describe('isHidden', () => {
     expect(isHidden(inner)).toBe(true);
     expect(isHidden(self)).toBe(true);
     expect(isHidden(shown)).toBe(false);
+  });
+
+  it('sees a stylesheet display:none, visibility:hidden and the hidden attribute', () => {
+    const style = document.createElement('style');
+    style.textContent = '.by-class { display: none; }';
+    document.head.append(style);
+    try {
+      document.body.innerHTML =
+        '<div id="by-class" class="by-class">x</div>' +
+        '<div id="by-visibility" style="visibility:hidden">y</div>' +
+        '<div id="by-attr" hidden>z</div>';
+      expect(isHidden(document.getElementById('by-class')!)).toBe(true);
+      expect(isHidden(document.getElementById('by-visibility')!)).toBe(true);
+      expect(isHidden(document.getElementById('by-attr')!)).toBe(true);
+    } finally {
+      style.remove();
+    }
   });
 });
 
