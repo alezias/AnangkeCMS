@@ -44,7 +44,7 @@ describe('origins', () => {
     await commands.openForeignEditor(previewUrl);
     const message = {
       type: 'preview:draft',
-      protocol: 2,
+      protocol: 3,
       documents: { 'landing/home-v2': await homeWithBanner(IGNORED_BANNER) },
       media: {},
     };

@@ -12,6 +12,17 @@ export const PROTOCOL_VERSION = 3;
  *  in turn. The shape the field tree's own paths carry, over postMessage. */
 export type FieldPath = (string | number)[];
 
+/** The number a number field's probe id is added to, so a probe's number token
+ *  is a plain number that no real value collides with. Shared by the overlay
+ *  (which writes it) and the bridge (which reads it). */
+export const PROBE_NUMBER_BASE = 900000000;
+
+/** The token of one probe id: `xcms` + base-36 id + `x`, lowercase ASCII
+ *  alphanumeric (the bridge matches it case-insensitively). */
+export function probeToken(id: number): string {
+  return `xcms${id.toString(36)}x`;
+}
+
 /** What a render could not show. Add new
  *  values here so the render route and the editor agree on them. */
 export type Limit =
@@ -61,7 +72,7 @@ export interface RenderResponse {
   documents: string[];
   /** The whole-collection reads of the render (a collection name, no "/" or
    *  "data:"): the reads `documents` already expanded into their entries. */
-  collections?: string[];
+  collections: string[];
   limits: Limit[];
   /** The image placeholders of the render, once per `src`: an empty image of either kind, and an unresolved path of an
    *  `image()` field. Each limit is the bare `image-placeholder`. */
@@ -131,10 +142,7 @@ export interface ScrollToMessage {
 }
 
 /** What the editor may send the page. */
-export type EditorMessage =
-  | DraftMessage
-  | EditClicksMessage
-  | ScrollToMessage;
+export type EditorMessage = DraftMessage | EditClicksMessage | ScrollToMessage;
 
 /** page -> editor: a click on a located (or unlocated) element, with edit-clicks on. */
 export interface ClickMessage {
@@ -238,9 +246,7 @@ export function isScrollToMessage(data: unknown): data is ScrollToMessage {
 /** Runtime check for any message the editor sends the bridge. */
 export function isEditorMessage(data: unknown): data is EditorMessage {
   return (
-    isDraftMessage(data) ||
-    isEditClicksMessage(data) ||
-    isScrollToMessage(data)
+    isDraftMessage(data) || isEditClicksMessage(data) || isScrollToMessage(data)
   );
 }
 

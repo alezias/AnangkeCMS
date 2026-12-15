@@ -16,6 +16,7 @@ import {
   type ValidationResponse,
 } from 'preview-protocol';
 import { createPatcher } from './patch.ts';
+import type { ProbeBridge } from './probe.ts';
 
 /**
  * Starts the bridge. It first fetches the editor origins from
@@ -69,6 +70,15 @@ export async function startBridge(
     targets: Iterable<string> = [editorOrigin],
   ) => {
     for (const target of targets) win.parent.postMessage(message, target);
+  };
+  // The click-to-field probe: loaded as a separate chunk on the first probe, so
+  // its locate code stays out of this entry's size budget.
+  let probePromise: Promise<ProbeBridge> | undefined;
+  const withProbe = (use: (probe: ProbeBridge) => void) => {
+    probePromise ??= import('./probe.ts').then((module) =>
+      module.startProbe({ win, send, currentPath, frame }),
+    );
+    void probePromise.then(use);
   };
   // To every allowed origin: the editor's is not known until it speaks, and a
   // message only arrives where the target origin matches the parent's.
@@ -169,8 +179,10 @@ export async function startBridge(
         ...draftIdOf(message),
         limits: rendered.limits,
         placeholders: rendered.placeholders,
+        collections: rendered.collections,
         renderMs: rendered.renderMs,
       });
+      withProbe((probe) => probe.rendered(path, rendered.documents, message));
     } catch (error) {
       if (id !== requestCount) return;
       console.error('[preview-bridge] draft failed', path, error);
@@ -188,9 +200,12 @@ export async function startBridge(
   // allowed origin, and well-formed.
   const onMessage = (event: MessageEvent) => {
     if (event.source !== win.parent || !allowed.has(event.origin)) return;
-    if (!isDraftMessage(event.data)) return;
     editorOrigin = event.origin;
-    void onDraft(event.data);
+    if (isDraftMessage(event.data)) {
+      void onDraft(event.data);
+      return;
+    }
+    withProbe((probe) => probe.handle(event.data));
   };
 
   // The path the editor was last told about.
@@ -211,6 +226,7 @@ export async function startBridge(
     pageBody = doc.body;
     announcedPath = path;
     patcher.reset();
+    withProbe((probe) => probe.reset());
     if (configured) announce();
     else readiesOwed++;
   };

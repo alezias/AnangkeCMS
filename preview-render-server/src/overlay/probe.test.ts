@@ -1,12 +1,11 @@
+import { PROBE_NUMBER_BASE, probeToken } from 'preview-protocol';
 import { describe, expect, it } from 'vitest';
 import {
   createProbe,
   isProbeMetadata,
-  NUMBER_BASE,
   PROBE_TOKEN_CAP,
   probeResult,
   replaceEntry,
-  tokenOf,
 } from './probe.ts';
 
 /** A schema.json entry for a document with one field of every kind. */
@@ -54,22 +53,22 @@ const data = () => ({
   extra: { anything: 'here' },
 });
 
-describe('tokenOf', () => {
+describe('probeToken', () => {
   it.each([
     [1, 'xcms1x'],
     [10, 'xcmsax'],
     [35, 'xcmszx'],
     [36, 'xcms10x'],
   ])('encodes id %i as %s', (id, token) => {
-    expect(tokenOf(id)).toBe(token);
+    expect(probeToken(id)).toBe(token);
     expect(token).toMatch(/^xcms[0-9a-z]+x$/);
   });
 
   it('stays lowercase ASCII alphanumeric for every id up to the cap', () => {
-    expect(tokenOf(PROBE_TOKEN_CAP)).toBe(
+    expect(probeToken(PROBE_TOKEN_CAP)).toBe(
       `xcms${PROBE_TOKEN_CAP.toString(36)}x`,
     );
-    expect(tokenOf(PROBE_TOKEN_CAP)).toMatch(/^xcms[0-9a-z]+x$/);
+    expect(probeToken(PROBE_TOKEN_CAP)).toMatch(/^xcms[0-9a-z]+x$/);
   });
 });
 
@@ -198,7 +197,7 @@ describe('replaceEntry by kind', () => {
       document: 'a/b',
     });
     expect(result.data).toEqual({
-      price: NUMBER_BASE + 1,
+      price: PROBE_NUMBER_BASE + 1,
       ratio: 3.14,
     });
   });
@@ -257,8 +256,8 @@ describe('replaceEntry by kind', () => {
     expect(result.data).toEqual({
       name: 'xcms1x Page',
       blocks: [
-        { title: 'xcms2x A', count: NUMBER_BASE + 3, extra: 'keep' },
-        { title: 'xcms4x B', count: NUMBER_BASE + 5 },
+        { title: 'xcms2x A', count: PROBE_NUMBER_BASE + 3, extra: 'keep' },
+        { title: 'xcms4x B', count: PROBE_NUMBER_BASE + 5 },
       ],
     });
     expect(probeResult(probe).tokens).toMatchObject({

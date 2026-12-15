@@ -250,9 +250,9 @@ describe('isPageMessage', () => {
 
 describe('the editor-side messages', () => {
   it('accepts a click-toggle and a scroll request, and rejects near misses', () => {
-    expect(
-      isEditClicksMessage({ type: 'preview:edit-clicks', on: true }),
-    ).toBe(true);
+    expect(isEditClicksMessage({ type: 'preview:edit-clicks', on: true })).toBe(
+      true,
+    );
     expect(
       isEditClicksMessage({ type: 'preview:edit-clicks', on: false }),
     ).toBe(true);

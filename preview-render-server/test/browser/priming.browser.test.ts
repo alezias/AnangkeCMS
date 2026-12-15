@@ -46,7 +46,7 @@ describe('priming', () => {
     expect(preview.messages[0]).toEqual({
       type: 'preview:ready',
       path: '/landing/home-v2',
-      protocol: 2,
+      protocol: 3,
     });
 
     const answer = await preview.draft({});
@@ -57,6 +57,7 @@ describe('priming', () => {
       documents: BUILT_READS,
       limits: [],
       placeholders: [],
+      collections: expect.any(Array),
       renderMs: expect.any(Number),
     });
     expect(count(preview, 'preview:rendered')).toBe(1);

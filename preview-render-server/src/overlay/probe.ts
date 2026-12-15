@@ -7,11 +7,7 @@
 import type { ImageMetadata } from 'astro';
 import { type FieldNode, fieldTree } from 'cms-contract';
 import type { FieldPath, ProbeToken } from 'preview-protocol';
-
-/** The number a number field's id is added to: large enough that no real value
- *  collides with it, still a plain number so arithmetic on the value keeps
- *  working in the probe render. */
-export const NUMBER_BASE = 900000000;
+import { PROBE_NUMBER_BASE, probeToken } from 'preview-protocol';
 
 /** The most tokens one probe allocates. Past it the probe is capped and the
  *  rest of the values are left alone. */
@@ -31,12 +27,6 @@ export function isProbeMetadata(value: unknown): value is TaggedProbeImage {
     value !== null &&
     (value as Record<symbol, unknown>)[PROBE_TAG] === true
   );
-}
-
-/** The token of one id: `xcms` + base-36 id + `x`, lowercase ASCII
- *  alphanumeric (the bridge matches it case-insensitively). */
-export function tokenOf(id: number): string {
-  return `xcms${id.toString(36)}x`;
 }
 
 /** The state of one probe render: the tokens it allocated and the cap flag. */
@@ -103,7 +93,7 @@ function nextToken(
   }
   const id = probe.next;
   probe.next += 1;
-  return { id, token: tokenOf(id) };
+  return { id, token: probeToken(id) };
 }
 
 /** Allocates one token for a string-shaped value and records its field. */
@@ -179,7 +169,7 @@ function walk(
       const allocated = nextToken(probe);
       if (allocated === undefined) return value;
       probe.entries.set(allocated.token, { document, path });
-      return NUMBER_BASE + allocated.id;
+      return PROBE_NUMBER_BASE + allocated.id;
     }
     case 'list': {
       if (!Array.isArray(value)) return value;

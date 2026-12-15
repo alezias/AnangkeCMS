@@ -55,7 +55,7 @@ describe('ClientRouter navigation', () => {
     expect(sinceNavigation[0]).toEqual({
       type: 'preview:ready',
       path: NEXT,
-      protocol: 2,
+      protocol: 3,
     });
     expect(
       page.messages.filter((m) => m.type === 'preview:rendered').length,
