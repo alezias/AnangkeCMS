@@ -15,7 +15,7 @@ export const PROBE_TOKEN_CAP = 5000;
 
 /** Marks a probe-tagged ImageMetadata, so the image service passes it through
  *  unchanged instead of optimizing it. */
-export const PROBE_TAG = Symbol.for('preview-render-server.probe');
+const PROBE_TAG = Symbol.for('preview-render-server.probe');
 
 /** Marks an entry the probe replaced, so the content API's `render` runs the
  *  probed body through the markdown pipeline (which reads `entry.body`) instead
