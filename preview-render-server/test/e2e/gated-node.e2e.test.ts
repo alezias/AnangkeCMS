@@ -170,7 +170,7 @@ describe('the gated node', () => {
           editorOrigins: ['https://editor.example', 'http://localhost:3000'],
           bundleId: bundleOfOut.bundleId,
           protocolVersion: PROTOCOL_VERSION,
-          reloadPaths: [],
+          reloadPaths: ['/landing/home-v2'],
         },
       },
     });

@@ -99,7 +99,7 @@ describe('POST /__preview/render of a page that reloads', () => {
   const reload = () =>
     createReloadMarks({
       paths: ['/landing/home-v2'],
-      builtPage: () => undefined,
+      builtPage: () => '<html><head></head><body></body></html>',
     });
 
   it('adds the mode of a marked page to the reply, and sets the content length of the reply', async () => {

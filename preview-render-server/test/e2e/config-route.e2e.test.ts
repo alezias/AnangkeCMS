@@ -29,7 +29,7 @@ describe('GET /__preview/config', () => {
         editorOrigins: ['https://editor.example', 'http://localhost:3000'],
         bundleId: bundle.bundleId,
         protocolVersion: PROTOCOL_VERSION,
-        reloadPaths: [],
+        reloadPaths: ['/landing/home-v2'],
       },
     });
   });

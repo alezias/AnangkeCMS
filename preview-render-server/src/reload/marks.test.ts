@@ -157,6 +157,43 @@ describe('createReloadMarks: mark', () => {
     ).toBe(false);
   });
 
+  it('keeps no reload loop over repeated renders and gets of a page with no built page', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => undefined,
+    });
+    for (let cycle = 0; cycle < 3; cycle++) {
+      expect(
+        render(marks, '/landing/home-v2', '<body>x</body>', OVERLAY_DRAFT).mode,
+      ).toBeUndefined();
+      expect(
+        marks.serve(
+          getRequest('/landing/home-v2', COOKIE_A),
+          fakeResponse().res,
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it('keeps no reload loop over repeated renders and gets of a render with no body to compose', () => {
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+    for (let cycle = 0; cycle < 3; cycle++) {
+      expect(
+        render(marks, '/landing/home-v2', '<p>fragment</p>', OVERLAY_DRAFT)
+          .mode,
+      ).toBeUndefined();
+      expect(
+        marks.serve(
+          getRequest('/landing/home-v2', COOKIE_A),
+          fakeResponse().res,
+        ),
+      ).toBe(false);
+    }
+  });
+
   it('leaves an answer that is not a render as it is', () => {
     const marks = createReloadMarks({
       paths: ['/landing/home-v2'],

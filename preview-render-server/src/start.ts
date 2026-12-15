@@ -3,7 +3,11 @@
 // behind the front server.
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parseReloadPaths, resolveRenderIsolation } from 'preview-contract';
+import {
+  parseReloadPaths,
+  reloadPathsEnvironment,
+  resolveRenderIsolation,
+} from 'preview-contract';
 import { choosePort, parseCliOptions } from './cli-options.ts';
 import { createRenderPool } from './pool/pool.ts';
 import { FOOTPRINT, readMemoryCap, sizeSpares } from './pool/sizing.ts';
@@ -28,6 +32,9 @@ const site = await loadSiteConfig(options.configPath, undefined, {
 });
 
 process.env.HOST ??= 'localhost';
+// cms-server sets PREVIEW_RELOAD_PATHS from the same site config. A standalone start takes the config's own list when
+// the variable is absent; a variable that is set (even empty, for no marked pages) wins.
+process.env.PREVIEW_RELOAD_PATHS ??= reloadPathsEnvironment(site.reload ?? []);
 process.env.PORT = choosePort(options.port, process.env.PORT, site.port);
 
 // Refuses to start before the build is loaded when the environment is not safe.

@@ -488,7 +488,12 @@ rules and the cases covered by browser tests.
 A page whose scripts build its DOM (the carousels of `landing/home-v2`) cannot be patched: a morph leaves the widget
 as the server rendered it. The site marks such pages in its config, `reload: ['/landing/home-v2']` (a list of URL
 paths; the sample site marks `/landing/home-v2`). cms-server reads the list from the same file and passes it
-to the node as `PREVIEW_RELOAD_PATHS`; `GET /__preview/config` answers it as `reloadPaths`.
+to the node as `PREVIEW_RELOAD_PATHS`; `GET /__preview/config` answers it as `reloadPaths`. A standalone start (`start:sample`)
+takes the config's list when `PREVIEW_RELOAD_PATHS` is absent; a variable that is set, even empty, wins.
+
+A marked page that has no built page to compose (no built page of its route, or a render with no body) is not reloaded:
+its render goes to the frame without a `mode`, and the frame patches it, as for an unmarked page. The reload guarantee
+is lost there, so a widget may not start until the next build.
 
 For a marked page the render route answers with `mode`: `reload` when the frame must load the page again, `same`
 when it already shows this overlay. The node keeps the newest render per preview session and path for 30 seconds
