@@ -123,6 +123,7 @@ describe('startProbe: a probe render', () => {
       '/__preview/render?path=%2Fblog%2Fa',
       expect.objectContaining({
         method: 'POST',
+        headers: expect.objectContaining({ 'X-Preview-Probe': '1' }),
         body: JSON.stringify({
           documents: { 'blog/a': {} },
           media: {},

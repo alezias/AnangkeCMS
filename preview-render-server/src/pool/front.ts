@@ -11,6 +11,9 @@ import type { RenderPool } from './pool.ts';
 export const MODE_HEADER = 'x-avc-render-mode';
 /** The header a bridge sends its frame id in, on a render request (see reload/marks.ts). */
 const FRAME_HEADER = 'x-preview-frame';
+/** The header a probe render sends, so the pool skips the reload marks: a probe's token-bearing HTML must never be
+ *  kept and served on a reload. */
+const PROBE_HEADER = 'x-preview-probe';
 /** The warm spares the pool keeps, after the memory cap: it goes with the mode, once the mode is known. */
 export const SPARES_HEADER = 'x-avc-render-spares';
 
@@ -122,11 +125,15 @@ async function serveRender(
   // The frame that asked, and the ticket of this request as it is accepted: a completion of an older request keeps nothing.
   const frame = req.headers[FRAME_HEADER];
   const frameId = typeof frame === 'string' ? frame : '';
-  const ticket = reload?.begin({
-    cookie: req.headers.cookie,
-    frame: frameId,
-    path: page,
-  });
+  const probe = req.headers[PROBE_HEADER] === '1';
+  // A probe render never touches the reload marks: its token-bearing HTML must not replace the kept render.
+  const ticket = probe
+    ? undefined
+    : reload?.begin({
+        cookie: req.headers.cookie,
+        frame: frameId,
+        path: page,
+      });
   try {
     const answer = await pool.render({
       page,
@@ -135,16 +142,17 @@ async function serveRender(
       body,
     });
     // A page the site marks to reload gets its mode in the answer (reload/marks.ts); any other answer goes as it is.
-    const reply =
-      reload?.mark({
-        ticket,
-        cookie: req.headers.cookie,
-        frame: frameId,
-        path: page,
-        request: body,
-        status: answer.status,
-        body: answer.body,
-      }) ?? answer.body;
+    const reply = probe
+      ? answer.body
+      : (reload?.mark({
+          ticket,
+          cookie: req.headers.cookie,
+          frame: frameId,
+          path: page,
+          request: body,
+          status: answer.status,
+          body: answer.body,
+        }) ?? answer.body);
     advertise(pool, res, answer.mode);
     res.writeHead(answer.status, {
       ...answer.headers,
