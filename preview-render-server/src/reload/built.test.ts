@@ -1,16 +1,21 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RouteRecord } from '../manifest/types.ts';
 import { createBuiltPages, readBuiltRoutes } from './built.ts';
 
+// Each test has a folder of its own. `root` is the client folder; `base` holds what lies outside it.
+let base: string;
 let root: string;
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'built-pages-'));
+  base = fs.mkdtempSync(path.join(os.tmpdir(), 'built-pages-'));
+  root = path.join(base, 'client');
+  fs.mkdirSync(root);
 });
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  vi.restoreAllMocks();
+  fs.rmSync(base, { recursive: true, force: true });
 });
 
 function writePage(url: string, html: string): void {
@@ -140,11 +145,12 @@ describe('createBuiltPages', () => {
   });
 
   it('never reads outside the client folder, even through a path that climbs out of it', () => {
-    fs.writeFileSync(path.join(path.dirname(root), 'secret.html'), 'secret');
+    fs.mkdirSync(path.join(base, 'secret'));
+    fs.writeFileSync(path.join(base, 'secret', 'index.html'), 'outside folder');
+    fs.writeFileSync(path.join(base, 'secret.html'), 'outside file');
     const built = createBuiltPages({ clientDir: root, routes: [] });
     expect(built('/..%2fsecret')).toBe(undefined);
     expect(built('/%2e%2e/secret')).toBe(undefined);
-    fs.rmSync(path.join(path.dirname(root), 'secret.html'));
   });
 
   it('answers undefined for a client folder that does not exist', () => {
@@ -169,5 +175,184 @@ describe('createBuiltPages', () => {
     });
     expect(built('/contact')).toBe('<html>injected</html>');
     expect(reads).toEqual([path.join('contact', 'index.html')]);
+  });
+});
+
+describe('createBuiltPages: exact files and routes', () => {
+  it('returns the built page of the path, not a sibling of its route', () => {
+    writePage('/landing/home-v2', 'own page');
+    writePage('/landing/alpha', 'sibling page');
+    const built = createBuiltPages({ clientDir: root, routes: ROUTES });
+    expect(built('/landing/home-v2')).toBe('own page');
+  });
+
+  it('answers undefined for a path no route matches, even when a built page matches no route either', () => {
+    writePage('/zzz/page', 'unrouted');
+    const built = createBuiltPages({
+      clientDir: root,
+      routes: [route('/contact')],
+    });
+    expect(built('/nothing/here')).toBe(undefined);
+  });
+
+  it('reads a folder index.html, and a flat name.html for a path with no folder', () => {
+    writePage('/blog/post-a', 'folder page');
+    fs.writeFileSync(path.join(root, 'flat.html'), 'flat page');
+    const built = createBuiltPages({ clientDir: root, routes: [] });
+    expect(built('/blog/post-a')).toBe('folder page');
+    expect(built('/flat')).toBe('flat page');
+  });
+
+  it.each([
+    ['/', 'root page'],
+    ['//x//', 'x folder'],
+    ['/x/', 'x folder'],
+    ['x', 'x folder'],
+    ['/x/z', 'xz page'],
+    ['/y/', 'y flat'],
+    ['y', 'y flat'],
+    ['//y//', 'y flat'],
+  ])(
+    'reads the page of %s, with the slashes around the path taken off',
+    (pathname, expected) => {
+      writePage('/', 'root page');
+      writePage('/x', 'x folder');
+      writePage('/x/z', 'xz page');
+      fs.writeFileSync(path.join(root, 'y.html'), 'y flat');
+      const built = createBuiltPages({ clientDir: root, routes: [] });
+      expect(built(pathname)).toBe(expected);
+    },
+  );
+
+  it('reads the root index.html for the root path only', () => {
+    writePage('/', 'root page');
+    const built = createBuiltPages({ clientDir: root, routes: [] });
+    expect(built('/')).toBe('root page');
+    expect(built('/x')).toBe(undefined);
+  });
+
+  it('does not read a file named .html for the root path when the root has no index.html', () => {
+    fs.writeFileSync(path.join(root, '.html'), 'dot html');
+    const built = createBuiltPages({ clientDir: root, routes: [] });
+    expect(built('/')).toBe(undefined);
+  });
+
+  it('picks the folder index.html over a flat name.html of the same path', () => {
+    writePage('/blog', 'folder index');
+    fs.writeFileSync(path.join(root, 'blog.html'), 'flat blog');
+    const built = createBuiltPages({ clientDir: root, routes: [] });
+    expect(built('/blog')).toBe('folder index');
+  });
+
+  it('picks the flat name.html when the path has a folder but no index.html', () => {
+    fs.writeFileSync(path.join(root, 'blog.html'), 'flat blog');
+    fs.mkdirSync(path.join(root, 'blog'));
+    const built = createBuiltPages({ clientDir: root, routes: [] });
+    expect(built('/blog')).toBe('flat blog');
+  });
+
+  it('never reads a file outside the client folder through a flat name either', () => {
+    fs.writeFileSync(path.join(base, 'other.html'), 'outside other');
+    const built = createBuiltPages({ clientDir: root, routes: [] });
+    expect(built('/..%2Fother')).toBe(undefined);
+  });
+
+  it('does not take a directory for a page, even one named like a page', () => {
+    fs.mkdirSync(path.join(root, 'z.html'));
+    fs.mkdirSync(path.join(root, 'w'));
+    const built = createBuiltPages({ clientDir: root, routes: [] });
+    expect(built('/z')).toBe(undefined);
+    expect(built('/w')).toBe(undefined);
+  });
+
+  it('lists only html files as the pages of a route', () => {
+    fs.mkdirSync(path.join(root, 'blog'));
+    fs.writeFileSync(path.join(root, 'blog', 'aa.txt'), 'text file');
+    writePage('/blog/bb', 'bb page');
+    const built = createBuiltPages({
+      clientDir: root,
+      routes: [route('/blog/[slug]')],
+    });
+    expect(built('/blog/new')).toBe('bb page');
+  });
+
+  it('does not list the 404 page as a page of any route', () => {
+    fs.writeFileSync(path.join(root, '404.html'), 'root 404');
+    writePage('/privacy', 'privacy page');
+    const built = createBuiltPages({ clientDir: root, routes: ROUTES });
+    expect(built('/missing')).toBe('privacy page');
+  });
+
+  it('does not list the root 404.html as the page of the regular route', () => {
+    fs.writeFileSync(path.join(root, '404.html'), 'root 404');
+    const built = createBuiltPages({
+      clientDir: root,
+      routes: [route('/[regular]')],
+    });
+    expect(built('/missing')).toBe(undefined);
+  });
+
+  it('lists a root-level html file as the page of its route', () => {
+    fs.writeFileSync(path.join(root, 'about.html'), 'about page');
+    const built = createBuiltPages({
+      clientDir: root,
+      routes: [route('/[regular]')],
+    });
+    expect(built('/missing')).toBe('about page');
+  });
+
+  it('lists a 404.html inside a folder as a page of its route', () => {
+    fs.mkdirSync(path.join(root, 'blog'));
+    fs.writeFileSync(path.join(root, 'blog', '404.html'), 'blog 404');
+    const built = createBuiltPages({
+      clientDir: root,
+      routes: [route('/blog/[slug]')],
+    });
+    expect(built('/blog/new')).toBe('blog 404');
+  });
+
+  it('answers the first page of a route in URL order, whatever order the folder lists them', () => {
+    writePage('/blog/beta', 'beta page');
+    writePage('/blog/alpha', 'alpha page');
+    const readdir = fs.readdirSync;
+    vi.spyOn(fs, 'readdirSync').mockImplementation(((folder: string) =>
+      readdir(folder, {
+        withFileTypes: true,
+      }).reverse()) as unknown as typeof fs.readdirSync);
+    const built = createBuiltPages({
+      clientDir: root,
+      routes: [route('/blog/[slug]')],
+    });
+    expect(built('/blog/new')).toBe('alpha page');
+  });
+
+  it('keeps the folder names of a nested page in its URL', () => {
+    writePage('/blog/a/b', 'deep page');
+    const built = createBuiltPages({
+      clientDir: root,
+      routes: [route('/blog/[...rest]')],
+    });
+    expect(built('/blog/zz/qq')).toBe('deep page');
+  });
+
+  it('drops .html only at the end of a flat name, and sorts the URL that results', () => {
+    writePage('/blog/aa-b', 'folder page');
+    fs.writeFileSync(path.join(root, 'blog', 'aa.html'), 'flat page');
+    const built = createBuiltPages({
+      clientDir: root,
+      routes: [route('/blog/[slug]')],
+    });
+    expect(built('/blog/zz')).toBe('flat page');
+  });
+
+  it('keeps a .html in the middle of a flat name in the URL', () => {
+    fs.mkdirSync(path.join(root, 'blog'));
+    fs.writeFileSync(path.join(root, 'blog', 'a.html.b.html'), 'dotted page');
+    const built = createBuiltPages({
+      clientDir: root,
+      routes: [route('/blog/a.b.html')],
+    });
+    expect(built('/blog/a.b.html')).toBe(undefined);
+    expect(built('/blog/a.html.b')).toBe('dotted page');
   });
 });
