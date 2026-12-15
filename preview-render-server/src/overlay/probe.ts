@@ -113,11 +113,127 @@ function allocate(
   return allocated.token;
 }
 
-/** The body with a token paragraph before the text, so the token is the first
- *  paragraph element of the rendered Markdown. */
+/** Block markers a Markdown line may start with; the token goes after them, so
+ *  a list, quote or heading keeps its kind (a token before `1. ` would turn it
+ *  into a paragraph). */
+const TASK_MARKER = /^[-*+][ \t]+\[[ xX]\][ \t]+/;
+const HEADING_MARKER = /^#{1,6}[ \t]+/;
+const QUOTE_MARKER = /^>[ \t]?/;
+const LIST_MARKER = /^(?:[-*+]|\d+[.)])[ \t]+/;
+const TABLE_CELL_MARKER = /^\|[ \t]*/;
+const IMPORT_EXPORT = /^(?:import|export)\b/;
+
+/** Whether `line` is a table delimiter row (only `|`, `-`, `:`, spaces; at least one `-` and `|`). */
+function isTableDelimiterLine(line: string): boolean {
+  return line.includes('|') && line.includes('-') && /^[\s|:-]+$/.test(line);
+}
+
+/** Whether `line` is skipped when choosing the token's target line: blank,
+ *  MDX import/export, a line opening with JSX or HTML, indented code, or a
+ *  table delimiter row. */
+function isSkippedLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (trimmed === '') return true;
+  if (IMPORT_EXPORT.test(trimmed)) return true;
+  if (trimmed.startsWith('<')) return true;
+  if (/^(?: {4}|\t)/.test(line)) return true;
+  return isTableDelimiterLine(trimmed);
+}
+
+interface Fence {
+  readonly char: string;
+  readonly length: number;
+}
+
+function fenceOpener(line: string): Fence | undefined {
+  const match = /^\s*(`{3,}|~{3,})/.exec(line);
+  if (match === null) return undefined;
+  const run = match[1] as string;
+  return { char: run[0] as string, length: run.length };
+}
+
+function closesFence(line: string, fence: Fence): boolean {
+  const trimmed = line.trim();
+  return (
+    trimmed.length >= fence.length &&
+    [...trimmed].every((char) => char === fence.char)
+  );
+}
+
+/** How many leading characters of `line` are block markers (task box, heading,
+ *  quote, list, table cell), consuming nested markers like `> - `. */
+function markerLength(line: string): number {
+  let at = 0;
+  for (;;) {
+    const rest = line.slice(at);
+    const match =
+      TASK_MARKER.exec(rest) ??
+      HEADING_MARKER.exec(rest) ??
+      QUOTE_MARKER.exec(rest) ??
+      LIST_MARKER.exec(rest) ??
+      TABLE_CELL_MARKER.exec(rest);
+    if (match === null) return at;
+    at += match[0].length;
+  }
+}
+
+/** The first line of `body` that is plain Markdown content (not skipped, not
+ *  inside a fence), and its block markers' length; undefined when the body has
+ *  no such line (then the body is not mappable). */
+function bodyTarget(
+  body: string,
+): { index: number; markers: number } | undefined {
+  const lines = body.split(/\r?\n/);
+  let fence: Fence | undefined;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] as string;
+    if (fence !== undefined) {
+      if (closesFence(line, fence)) fence = undefined;
+      continue;
+    }
+    const opener = fenceOpener(line);
+    if (opener !== undefined) {
+      fence = opener;
+      continue;
+    }
+    if (isSkippedLine(line)) continue;
+    return { index: i, markers: markerLength(line) };
+  }
+  return undefined;
+}
+
+/** `body` with `token` inserted as text at its target line, after the line's
+ *  block markers, leaving the element structure of the rendered Markdown. */
+function insertToken(
+  body: string,
+  target: { index: number; markers: number },
+  token: string,
+): string {
+  const newline = body.includes('\r\n') ? '\r\n' : '\n';
+  const lines = body.split(/\r?\n/);
+  const line = lines[target.index] as string;
+  const rest = line.slice(target.markers);
+  lines[target.index] =
+    line.slice(0, target.markers) + token + (rest === '' ? '' : ` ${rest}`);
+  return lines.join(newline);
+}
+
+/** `source` with a token from `allocateToken` inserted at its first content line;
+ *  a source with no such line is returned unchanged (and no token is allocated). */
+function probedMarkdown(
+  source: string,
+  allocateToken: () => string | undefined,
+): string {
+  const target = bodyTarget(source);
+  if (target === undefined) return source;
+  const token = allocateToken();
+  return token === undefined ? source : insertToken(source, target, token);
+}
+
+/** The body with its token inserted into the first content line (no extra
+ *  element is added). */
 function probedBody(probe: ProbeState, body: string, document: string): string {
-  const token = allocate(probe, document, ['body']);
-  return token === undefined ? body : `${token}\n\n${body}`;
+  return probedMarkdown(body, () => allocate(probe, document, ['body']));
 }
 
 /** Replaces the mappable values of `value`, walking `fields` (a group's own, or
@@ -159,9 +275,7 @@ function walk(
     }
     case 'markdown': {
       if (typeof value !== 'string') return value;
-      const token = allocate(probe, document, path);
-      if (token === undefined) return value;
-      return `${token}\n\n${value}`;
+      return probedMarkdown(value, () => allocate(probe, document, path));
     }
     case 'image': {
       if (!isImageMetadata(value)) return value;

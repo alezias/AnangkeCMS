@@ -1,3 +1,4 @@
+import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import { PROBE_NUMBER_BASE, probeToken } from 'preview-protocol';
 import { describe, expect, it } from 'vitest';
 import {
@@ -141,7 +142,7 @@ describe('replaceEntry by kind', () => {
     expect((result.data as { field: string }).field).toBe(`${value}#xcms1x`);
   });
 
-  it('prefixes a markdown field with a token paragraph', () => {
+  it('inserts the token at the start of a markdown field, adding no element', () => {
     const probe = createProbe();
     const result = replaceEntry(probe, {
       data: { md: 'Some **markdown**' },
@@ -155,9 +156,7 @@ describe('replaceEntry by kind', () => {
       format: 'json',
       document: 'a/b',
     });
-    expect((result.data as { md: string }).md).toBe(
-      'xcms1x\n\nSome **markdown**',
-    );
+    expect((result.data as { md: string }).md).toBe('xcms1x Some **markdown**');
   });
 
   it('tags an image metadata with the token on its src', () => {
@@ -269,7 +268,7 @@ describe('replaceEntry by kind', () => {
     });
   });
 
-  it('prefixes the body with a token paragraph, and leaves a document without a body alone', () => {
+  it('inserts the body token into the first paragraph, and leaves a document without a body alone', () => {
     const probe = createProbe();
     const result = replaceEntry(probe, {
       data: { title: 'Hello' },
@@ -284,7 +283,7 @@ describe('replaceEntry by kind', () => {
       document: 'blog/a',
     });
     expect(result.data).toEqual({ title: 'xcms1x Hello' });
-    expect(result.body).toBe('xcms2x\n\nFirst paragraph.\n\nSecond.');
+    expect(result.body).toBe('xcms2x First paragraph.\n\nSecond.');
     expect(probeResult(probe).tokens.xcms2x).toEqual({
       document: 'blog/a',
       path: ['body'],
@@ -299,6 +298,102 @@ describe('replaceEntry by kind', () => {
       }).body,
     ).toBeUndefined();
   });
+
+  it('does not add an element to a Markdown body, and leaves an unmappable body unmarked', () => {
+    const probedBody = (body: string) => {
+      const probe = createProbe();
+      const result = replaceEntry(probe, {
+        data: {},
+        body,
+        entry: { schema: { type: 'object', properties: {} } },
+        format: 'md',
+        document: 'blog/a',
+      });
+      return { body: result.body ?? '', tokens: probeResult(probe).tokens };
+    };
+    expect(probedBody('Some text.').body).toBe('xcms1x Some text.');
+    // A JSX-only MDX body has no plain content line: no token, no mark.
+    const jsx = probedBody('<Foo />\n<Bar>\n  <Baz />\n</Bar>');
+    expect(jsx.body).toBe('<Foo />\n<Bar>\n  <Baz />\n</Bar>');
+    expect(jsx.tokens).toEqual({});
+  });
+});
+
+describe('the body token in Markdown', () => {
+  const probedBody = (body: string) => {
+    const probe = createProbe();
+    const result = replaceEntry(probe, {
+      data: {},
+      body,
+      entry: { schema: { type: 'object', properties: {} } },
+      format: 'md',
+      document: 'blog/a',
+    });
+    return result.body ?? '';
+  };
+
+  it.each([
+    ['a paragraph', 'Some text.\n\nMore.', 'xcms1x Some text.\n\nMore.'],
+    ['a heading', '## A heading\n\nText.', '## xcms1x A heading\n\nText.'],
+    ['an ordered list', '1. first\n2. second', '1. xcms1x first\n2. second'],
+    ['a quote', '> A quote\n\nText.', '> xcms1x A quote\n\nText.'],
+    ['a bullet list', '- item', '- xcms1x item'],
+    ['a task box', '- [ ] task', '- [ ] xcms1x task'],
+    ['a nested quote list', '> - item', '> - xcms1x item'],
+  ])('puts the token after the markers of %s', (_label, body, expected) => {
+    expect(probedBody(body)).toBe(expected);
+  });
+
+  it('skips blank lines', () => {
+    expect(probedBody('\n\nText.')).toBe('\n\nxcms1x Text.');
+  });
+
+  it('skips a fenced code block', () => {
+    expect(probedBody('```js\nconst a = 1;\n```\n\nText.')).toBe(
+      '```js\nconst a = 1;\n```\n\nxcms1x Text.',
+    );
+  });
+
+  it('skips a table delimiter row', () => {
+    expect(probedBody('| --- | --- |\n\nText.')).toBe(
+      '| --- | --- |\n\nxcms1x Text.',
+    );
+  });
+
+  it('skips indented code', () => {
+    expect(probedBody('    const code = 1;\n\nText.')).toBe(
+      '    const code = 1;\n\nxcms1x Text.',
+    );
+  });
+
+  it('skips an MDX import and puts the token in the heading after it', () => {
+    expect(probedBody("import Foo from './Foo'\n\n## Heading\n\nText.")).toBe(
+      "import Foo from './Foo'\n\n## xcms1x Heading\n\nText.",
+    );
+  });
+
+  const tagsOf = (html: string) =>
+    [...html.matchAll(/<\/?([a-zA-Z][\w-]*)/g)].map((match) => match[1]);
+
+  it.each([
+    ['a paragraph', 'A paragraph.\n\nSecond.', /<p>xcms\d+x /],
+    ['a heading', '## A heading\n\nText.', /<h2[^>]*>xcms\d+x /],
+    ['an ordered list', '1. first\n2. second', /<li>xcms\d+x /],
+    ['a quote', '> A quote\n\nText.', /<p>xcms\d+x /],
+  ])(
+    'renders %s with the same element tree as the live body and the token in its element',
+    async (_label, body, tokenElement) => {
+      const processor = await createMarkdownProcessor({
+        syntaxHighlight: false,
+      });
+      const live = (await processor.render(body, { frontmatter: {} })).code;
+      const probeHtml = (
+        await processor.render(probedBody(body), { frontmatter: {} })
+      ).code;
+      expect(tagsOf(probeHtml)).toEqual(tagsOf(live));
+      expect(probeHtml).toMatch(tokenElement);
+    },
+  );
 });
 
 describe('the token cap', () => {

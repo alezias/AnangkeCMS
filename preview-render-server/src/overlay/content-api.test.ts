@@ -13,7 +13,7 @@ import { createOverlayContext, runWithOverlay } from './context.ts';
 import { DraftError } from './errors.ts';
 import { isMediaMetadata } from './media.ts';
 import { placeholderOf } from './placeholder.ts';
-import { createProbe } from './probe.ts';
+import { createProbe, probeResult } from './probe.ts';
 
 // -- A fake `astro:content` over in-memory built data ------------------------
 const built = {
@@ -1472,10 +1472,29 @@ describe('a probe render', () => {
     const rendered = await runWithOverlay(context, async () => {
       const entry = await probeApi.getEntry('blog', 'hello');
       expect(entry.data.title).toBe('xcms1x Hello');
-      expect(entry.body).toBe('xcms2x\n\nSaved body');
+      expect(entry.body).toBe('xcms2x Saved body');
       return probeApi.render(entry);
     });
-    expect(rendered.Content).toBe('probed:xcms2x\n\nSaved body');
+    expect(rendered.Content).toBe('probed:xcms2x Saved body');
+  });
+
+  it('leaves a body with no plain Markdown line unmarked: no body token', async () => {
+    const probe = createProbe();
+    const context = createOverlayContext({
+      probeState: probe,
+      documents: {
+        'blog/hello': { data: { title: 'Hello' }, body: '<Foo />' },
+      },
+    });
+    const entry = await runWithOverlay(context, () =>
+      probeApi.getEntry('blog', 'hello'),
+    );
+    expect(entry.body).toBe('<Foo />');
+    expect(
+      Object.values(probeResult(probe).tokens).some(
+        (token) => token.path[0] === 'body',
+      ),
+    ).toBe(false);
   });
 
   it('passes a key the collection lacks through as undefined, as a normal render does', async () => {
