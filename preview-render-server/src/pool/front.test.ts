@@ -202,8 +202,8 @@ describe('POST /__preview/render of a page that reloads', () => {
           ...JSON_HEADERS,
           cookie: '__Host-preview=token',
           'x-preview-frame': 'frame-1',
-          ...(probe ? { 'x-preview-probe': '1' } : {}),
         },
+        // The probe is named by the body alone, not by a header.
         body: probe
           ? '{"documents":{"landing/home-v2":{}},"media":{},"probe":true}'
           : '{"documents":{"landing/home-v2":{}},"media":{}}',

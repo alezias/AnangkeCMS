@@ -188,13 +188,12 @@ export function startProbe(deps: {
           headers: {
             'Content-Type': 'application/json',
             'X-Preview-Frame': frame,
-            // The front server skips the reload marks for a probe, so its
-            // token-bearing HTML is never kept and served on a reload.
-            'X-Preview-Probe': '1',
           },
           body: JSON.stringify({
             documents: overlay.documents,
             media: overlay.media,
+            // The front server skips the reload marks for a probe (the body is
+            // authoritative), so its token-bearing HTML is never kept and served.
             probe: true,
           }),
           cache: 'no-store',

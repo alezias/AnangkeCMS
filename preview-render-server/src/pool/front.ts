@@ -3,6 +3,7 @@
 // Every `/__preview/` answer carries `x-avc-render-mode` once the mode is known, so cms-server can show it.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ReloadMarks } from '../reload/marks.ts';
+import { parseEnvelope } from '../render/envelope.ts';
 import { MAX_BODY_BYTES } from '../render/handlers.ts';
 import { rejectCrossSite, rejectUnlessContentType } from '../request-guard.ts';
 import { errorResponse, PoolError } from './errors.ts';
@@ -11,11 +12,19 @@ import type { RenderPool } from './pool.ts';
 export const MODE_HEADER = 'x-avc-render-mode';
 /** The header a bridge sends its frame id in, on a render request (see reload/marks.ts). */
 const FRAME_HEADER = 'x-preview-frame';
-/** The header a probe render sends, so the pool skips the reload marks: a probe's token-bearing HTML must never be
- *  kept and served on a reload. */
-const PROBE_HEADER = 'x-preview-probe';
 /** The warm spares the pool keeps, after the memory cap: it goes with the mode, once the mode is known. */
 export const SPARES_HEADER = 'x-avc-render-spares';
+
+/** Whether the render request body is a probe render: its validated envelope carries `probe: true`. A body that is not
+ *  JSON, or whose envelope does not parse, is not a probe (the render route answers it 400/422, which the marks ignore). */
+function isProbeBody(body: string): boolean {
+  try {
+    const parsed = parseEnvelope(JSON.parse(body));
+    return parsed.ok && parsed.probe === true;
+  } catch {
+    return false;
+  }
+}
 
 /** The request headers the site's render route reads: all a worker is given of the request. */
 const FORWARDED = ['host', 'content-type', 'sec-fetch-site'] as const;
@@ -125,7 +134,8 @@ async function serveRender(
   // The frame that asked, and the ticket of this request as it is accepted: a completion of an older request keeps nothing.
   const frame = req.headers[FRAME_HEADER];
   const frameId = typeof frame === 'string' ? frame : '';
-  const probe = req.headers[PROBE_HEADER] === '1';
+  // Isolation follows the validated body, not a header: a probe body without the header must still skip the marks.
+  const probe = isProbeBody(body);
   // A probe render never touches the reload marks: its token-bearing HTML must not replace the kept render.
   const ticket = probe
     ? undefined
