@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, type DraftMessage } from 'preview-protocol';
+import { type DraftMessage, PROTOCOL_VERSION } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { createPreviewController, DRAFT_PAUSE_MS } from './controller.ts';
 

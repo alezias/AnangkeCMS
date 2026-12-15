@@ -492,7 +492,12 @@ describe('the pause before a draft', () => {
     site: 'demo',
     previewOrigin: ORIGIN,
     renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
-    versions: { avc: '0.1.0', protocol: PROTOCOL_VERSION, astro: null, node: '26.0.0' },
+    versions: {
+      avc: '0.1.0',
+      protocol: PROTOCOL_VERSION,
+      astro: null,
+      node: '26.0.0',
+    },
   };
 
   /** A started shell whose /api/site answer marks `reloadPaths`, settled so the read has answered. */
@@ -524,7 +529,11 @@ describe('the pause before a draft', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/landing/home-v2', protocol: PROTOCOL_VERSION },
+      data: {
+        type: 'preview:ready',
+        path: '/landing/home-v2',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.timers[before]?.ms).toBe(RELOAD_PAUSE_MS);
   });
@@ -535,7 +544,11 @@ describe('the pause before a draft', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/blog', protocol: PROTOCOL_VERSION },
+      data: {
+        type: 'preview:ready',
+        path: '/blog',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.timers[before]?.ms).toBe(DRAFT_PAUSE_MS);
   });
@@ -549,7 +562,11 @@ describe('the pause before a draft', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/landing/home-v2', protocol: PROTOCOL_VERSION },
+      data: {
+        type: 'preview:ready',
+        path: '/landing/home-v2',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.timers[before]?.ms).toBe(DRAFT_PAUSE_MS);
   });
@@ -563,7 +580,11 @@ describe('the shell and the frame', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/blog', protocol: PROTOCOL_VERSION },
+      data: {
+        type: 'preview:ready',
+        path: '/blog',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.shell.view.value.path).toBe('/blog');
     expect(h.shell.view.value.message).toStrictEqual({
@@ -906,19 +927,31 @@ describe('the shell and the frame', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/early', protocol: PROTOCOL_VERSION },
+      data: {
+        type: 'preview:ready',
+        path: '/early',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.shell.view.value.path).toBeUndefined();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     h.deliver({
       source: {},
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/evil', protocol: PROTOCOL_VERSION },
+      data: {
+        type: 'preview:ready',
+        path: '/evil',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     h.deliver({
       source: h.frame,
       origin: 'http://evil.localhost',
-      data: { type: 'preview:ready', path: '/evil', protocol: PROTOCOL_VERSION },
+      data: {
+        type: 'preview:ready',
+        path: '/evil',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.shell.view.value.path).toBeUndefined();
   });
@@ -1363,7 +1396,11 @@ describe('the shell and the browser check (9.4)', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/blog', protocol: PROTOCOL_VERSION },
+      data: {
+        type: 'preview:ready',
+        path: '/blog',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     h.shell.reload();
     await vi.waitFor(() =>
@@ -1436,7 +1473,11 @@ describe('the shell stops', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/late', protocol: PROTOCOL_VERSION },
+      data: {
+        type: 'preview:ready',
+        path: '/late',
+        protocol: PROTOCOL_VERSION,
+      },
     });
     expect(h.shell.view.value.path).toBeUndefined();
   });

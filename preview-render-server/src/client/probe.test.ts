@@ -1741,7 +1741,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
 
     visibleLayout();
     const scrolled = scrollSpy();
-    ids.forEach((id, index) => {
+    ids.forEach((_id, index) => {
       const path = clicksOf(h)[index]?.path;
       expect(path).toBeDefined();
       h.probe.handle({
