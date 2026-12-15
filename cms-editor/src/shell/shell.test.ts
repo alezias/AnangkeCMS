@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { STATUS_POLL_MS } from '../api/status.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
+import { DRAFT_PAUSE_MS } from '../preview/controller.ts';
+import { RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
 import { en } from '../strings/en.ts';
 import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
 
@@ -236,7 +238,7 @@ describe('the shell and the node', () => {
     );
     expect(
       h.calls.filter((url) => !url.startsWith('/api/status')),
-    ).toStrictEqual(['/api/overlay', '/api/preview-url?path=%2F']);
+    ).toStrictEqual(['/api/site', '/api/overlay', '/api/preview-url?path=%2F']);
     expect(h.shell.view.value.frameText).toBeUndefined();
   });
 
@@ -481,6 +483,74 @@ describe('the shell and the node', () => {
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     h.fireTimers();
     expect(h.frame.postMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('the pause before a draft', () => {
+  const SITE = {
+    site: 'demo',
+    previewOrigin: ORIGIN,
+    renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
+    versions: { avc: '0.1.0', protocol: 2, astro: null, node: '26.0.0' },
+  };
+
+  /** A started shell whose /api/site answer marks `reloadPaths`, settled so the read has answered. */
+  async function started(reloadPaths: string[]) {
+    const h = harness({
+      status: statusBody('ready'),
+      replies: (url) => {
+        if (url.startsWith('/api/status'))
+          return { status: 200, body: statusBody('ready') };
+        if (url.startsWith('/api/site'))
+          return { status: 200, body: { ...SITE, reloadPaths } };
+        if (url.startsWith('/api/overlay'))
+          return { status: 200, body: OVERLAY };
+        return {
+          status: 200,
+          body: { url: `${ORIGIN}/?preview_token=t1`, origin: ORIGIN },
+        };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    await settle();
+    return h;
+  }
+
+  it('uses the longer pause on a page marked to reload', async () => {
+    const h = await started(['/landing/home-v2']);
+    const before = h.timers.length;
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/landing/home-v2', protocol: 2 },
+    });
+    expect(h.timers[before]?.ms).toBe(RELOAD_PAUSE_MS);
+  });
+
+  it('keeps the short pause on a page that is not marked', async () => {
+    const h = await started(['/landing/home-v2']);
+    const before = h.timers.length;
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/blog', protocol: 2 },
+    });
+    expect(h.timers[before]?.ms).toBe(DRAFT_PAUSE_MS);
+  });
+
+  it('uses the short pause everywhere when the site read failed', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    await settle();
+    const before = h.timers.length;
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/landing/home-v2', protocol: 2 },
+    });
+    expect(h.timers[before]?.ms).toBe(DRAFT_PAUSE_MS);
   });
 });
 

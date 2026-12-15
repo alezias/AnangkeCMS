@@ -60,6 +60,23 @@ describe('createPreviewController', () => {
     });
   });
 
+  it('uses a pause that depends on the page path, set by the last ready', () => {
+    const timer = fakeTimer();
+    const post = vi.fn<(message: DraftMessage) => void>();
+    const controller = createPreviewController({
+      post,
+      schedule: timer.schedule,
+      pauseMs: (path) => (path === '/marked' ? 1000 : 120),
+    });
+    // Before any ready the path is empty, so the function answers its default.
+    controller.setEnvelope({ documents: {}, media: {} });
+    expect(timer.queued.at(-1)?.ms).toBe(120);
+    controller.handle({ type: 'preview:ready', path: '/marked', protocol: 2 });
+    expect(timer.queued.at(-1)?.ms).toBe(1000);
+    controller.handle({ type: 'preview:ready', path: '/blog', protocol: 2 });
+    expect(timer.queued.at(-1)?.ms).toBe(120);
+  });
+
   it('sends only the newest envelope of a run of changes (newest wins)', () => {
     const { timer, post, controller } = setup(50);
     controller.setEnvelope({ documents: { a: 1 }, media: {} });
@@ -145,6 +162,21 @@ describe('createPreviewController', () => {
         message: 'x',
       }),
     ).toMatchObject({ kind: 'failed', current: true });
+  });
+
+  it('an answer without an id is current while a draft is outstanding, from a bundle built before ids', () => {
+    const { timer, controller } = setup();
+    controller.setEnvelope({ documents: { a: 1 }, media: {} });
+    timer.fire();
+    expect(
+      controller.handle({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: [],
+        limits: [],
+        renderMs: 1,
+      }),
+    ).toMatchObject({ kind: 'rendered', current: true });
   });
 
   it('after a ready, an answer to a draft sent before it is not current', () => {

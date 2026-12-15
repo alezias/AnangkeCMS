@@ -24,9 +24,11 @@ import {
   type SaveBody,
   type SaveRequest,
   type SchemaBody,
+  type SiteBody,
   type StatusAnswerBody,
   saveAnswerSchema,
   schemaAnswerSchema,
+  siteAnswerSchema,
   statusAnswerSchema,
 } from 'cms-contract';
 
@@ -222,6 +224,11 @@ export function getSchema(
   fetchImpl: FetchLike,
 ): Promise<ApiResult<SchemaBody>> {
   return request(fetchImpl, '/api/schema', schemaAnswerSchema);
+}
+
+/** `GET /api/site`: the site's name, preview origin, render isolation, versions and the pages marked to reload. */
+export function getSite(fetchImpl: FetchLike): Promise<ApiResult<SiteBody>> {
+  return request(fetchImpl, '/api/site', siteAnswerSchema);
 }
 
 /** `GET /api/changes`: the documents that differ from the merge base, and the broken files. */

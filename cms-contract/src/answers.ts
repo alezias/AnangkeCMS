@@ -155,6 +155,9 @@ export const siteAnswerSchema = z.object({
   previewOrigin: z.string(),
   renderIsolation: renderIsolationSchema,
   versions: versionsSchema,
+  // The pages the site marks to reload instead of patch (the `reload` list of the site config). The editor
+  // reads them to use a longer pause before it sends a draft on such a page.
+  reloadPaths: z.array(z.string()),
 });
 
 export type SiteBody = z.infer<typeof siteAnswerSchema>;

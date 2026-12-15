@@ -54,8 +54,9 @@ export interface PreviewControllerOptions {
   readonly post: (message: DraftMessage) => void;
   /** Runs `run` after `ms` and returns a function that cancels it. */
   readonly schedule: (run: () => void, ms: number) => () => void;
-  /** The pause before a send. Defaults to DRAFT_PAUSE_MS. */
-  readonly pauseMs?: number;
+  /** The pause before a send. A number is a fixed pause; a function chooses it from the current page path, so the
+   *  shell can use a longer pause on a page marked to reload. Defaults to DRAFT_PAUSE_MS. */
+  readonly pauseMs?: number | ((path: string) => number);
 }
 
 export interface PreviewController {
@@ -76,6 +77,8 @@ export function createPreviewController(
   /** The id of the newest draft sent: a counter for this editor session. Undefined after a ready, until the next send. */
   let draftCounter = 0;
   let latest: number | undefined;
+  /** The path the page last announced, for a pause that depends on it. Empty before the first ready. */
+  let currentPath = '';
 
   function send(): void {
     cancelSend = undefined;
@@ -91,9 +94,14 @@ export function createPreviewController(
     });
   }
 
+  /** The pause for the page the frame is on now. */
+  function pauseFor(): number {
+    return typeof pauseMs === 'function' ? pauseMs(currentPath) : pauseMs;
+  }
+
   function sendLater(): void {
     cancelSend?.();
-    cancelSend = schedule(send, pauseMs);
+    cancelSend = schedule(send, pauseFor());
   }
 
   /** An answer is current when it answers the newest draft. An answer without an id (a bundle built before ids) is current. */
@@ -111,6 +119,7 @@ export function createPreviewController(
       if (data.type === 'preview:ready') {
         const mismatch = protocolMismatch(data);
         mismatched = mismatch !== null;
+        currentPath = data.path;
         // The page (re)loaded: its answers to the old drafts are not current, and it gets the overlay again, so its
         // first render learns its documents.
         latest = undefined;

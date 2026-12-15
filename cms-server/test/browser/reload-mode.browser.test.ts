@@ -226,6 +226,52 @@ it('after a reload, a link on the landing page that goes to / swaps the page: th
   });
 }, 120_000);
 
+it('typing ten characters in one run on a marked page causes at most two reloads', async () => {
+  await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+    const browser = await launch();
+    try {
+      const { page, frame } = await open(
+        browser,
+        cmsOrigin,
+        previewOrigin,
+        LANDING,
+        CAROUSEL_LABEL,
+      );
+      // Count the frame's reloads from inside it: sessionStorage survives a reload, so an init script can add one
+      // per load, and the editor page (the parent) is never reloaded.
+      await page.addInitScript(() => {
+        sessionStorage.setItem(
+          '__avcReloadCount',
+          String(Number(sessionStorage.getItem('__avcReloadCount') ?? '0') + 1),
+        );
+      });
+      await carouselsBuilt(frame);
+      const input = titleInput(page);
+      await input.focus();
+      await input.press('End');
+      await frame.evaluate(() =>
+        sessionStorage.setItem('__avcReloadCount', '0'),
+      );
+      const start = await input.inputValue();
+      // Ten characters as one run of typing, then the final title and the rebuilt carousels.
+      const characters = 'abcdefghij';
+      for (const character of characters) await input.press(character);
+      await frame.waitForFunction(
+        (value) => document.title.trim() === value,
+        start + characters,
+        { timeout: 30_000 },
+      );
+      await carouselsBuilt(frame);
+      const reloads = await frame.evaluate(() =>
+        Number(sessionStorage.getItem('__avcReloadCount') ?? '0'),
+      );
+      expect(reloads).toBeLessThanOrEqual(2);
+    } finally {
+      await browser.close();
+    }
+  });
+}, 120_000);
+
 it('twenty edit-and-reload cycles add no console errors and leave the carousels built', async () => {
   await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
     const browser = await launch();

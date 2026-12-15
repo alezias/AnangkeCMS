@@ -8,6 +8,7 @@ import {
   getPreviewUrl,
   getPublicImages,
   getSchema,
+  getSite,
   getStatus,
   publishChanges,
   saveChanges,
@@ -319,6 +320,37 @@ describe('getSchema', () => {
   it('gives the shape failure when a collection is not an object', async () => {
     const answer = await getSchema(
       fetchAnswering(Response.json({ collections: [3] })),
+    );
+    expect(answer).toEqual({ ok: false, failure: { ...SHAPE } });
+  });
+});
+
+describe('getSite', () => {
+  it('reads the site with its versions, render isolation and the pages marked to reload', async () => {
+    const body = {
+      site: 'demo',
+      previewOrigin: 'http://preview.localhost:4401',
+      renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
+      versions: { avc: '0.1.0', protocol: 2, astro: null, node: '26.0.0' },
+      reloadPaths: ['/landing/home-v2'],
+    };
+    const fetchImpl = fetchAnswering(Response.json(body));
+    const answer = await getSite(fetchImpl);
+    expect(fetchImpl).toHaveBeenCalledWith('/api/site');
+    expect(answer).toEqual({ ok: true, body });
+  });
+
+  it('gives the shape failure when the reload paths are not a list of strings', async () => {
+    const answer = await getSite(
+      fetchAnswering(
+        Response.json({
+          site: 'demo',
+          previewOrigin: 'http://preview.localhost:4401',
+          renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
+          versions: { avc: '0.1.0', protocol: 2, astro: null, node: '26.0.0' },
+          reloadPaths: [3],
+        }),
+      ),
     );
     expect(answer).toEqual({ ok: false, failure: { ...SHAPE } });
   });

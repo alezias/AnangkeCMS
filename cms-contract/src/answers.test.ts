@@ -190,6 +190,7 @@ describe('answer schemas accept the bodies the routes send', () => {
         previewOrigin: 'http://preview.localhost:4401',
         renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
         versions: VERSIONS,
+        reloadPaths: [],
       },
     ],
     [
@@ -200,6 +201,7 @@ describe('answer schemas accept the bodies the routes send', () => {
         previewOrigin: 'http://preview.localhost:4401',
         renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
         versions: { ...VERSIONS, astro: null },
+        reloadPaths: ['/landing/home-v2'],
       },
     ],
     ['GET /api/diagnostics', diagnosticsAnswerSchema, DIAGNOSTICS],
@@ -571,10 +573,26 @@ describe('the render isolation fields', () => {
     previewOrigin: 'http://preview.localhost:4401',
     renderIsolation: { mode: 'fresh', spares: 1, idleMinutes: 15 },
     versions: { avc: '0.1.0', protocol: 2, astro: null, node: '26.0.0' },
+    reloadPaths: ['/landing/home-v2'],
   };
 
   it('parses GET /api/site with the settings of the site config', () => {
     expect(siteAnswerSchema.parse(site)).toStrictEqual(site);
+  });
+
+  it('parses GET /api/site with no marked pages as an empty list', () => {
+    expect(siteAnswerSchema.parse({ ...site, reloadPaths: [] })).toStrictEqual({
+      ...site,
+      reloadPaths: [],
+    });
+  });
+
+  it.each([
+    ['no reloadPaths', { ...site, reloadPaths: undefined }],
+    ['reloadPaths as text', { ...site, reloadPaths: '/landing/home-v2' }],
+    ['a reload path that is not a string', { ...site, reloadPaths: [3] }],
+  ])('refuses GET /api/site with %s', (_name, body) => {
+    expect(siteAnswerSchema.safeParse(body).success).toBe(false);
   });
 
   it.each([

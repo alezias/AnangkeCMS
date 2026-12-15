@@ -504,6 +504,11 @@ when it already shows this overlay. The node keeps the newest render per preview
 The bridge does not patch a marked page. On `reload` it waits 600 ms, so a run of drafts ends in one reload, then
 calls `location.reload()`. The browser keeps the scroll position on a reload. The frame's URL stays the page's URL.
 
+The editor reads the same list from `GET /api/site` (as `reloadPaths`) and, on a marked page, waits longer after the
+last change before it sends a draft: 1000 ms, against the usual 120 ms. A run of typing then ends in one reload
+instead of one per short pause, and the typing-latency measurement (which excludes reload pages) keeps the 120 ms
+pause in its 250 ms budget.
+
 ## What needs a rebuild
 
 | Change | Rebuild? |
