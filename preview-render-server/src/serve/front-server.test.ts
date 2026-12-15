@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -7,6 +7,7 @@ import path from 'node:path';
 import { mintPreviewToken, verifyPreviewToken } from 'preview-contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderPool } from '../pool/pool.ts';
+import { createReloadMarks, type ReloadMarks } from '../reload/marks.ts';
 import { type AdapterHandler, createFrontServer } from './front-server.ts';
 import { createGate, type Gate } from './gate.ts';
 
@@ -41,7 +42,12 @@ const apiHandler: AdapterHandler = (req, res, next) => {
 };
 
 async function start(
-  overrides: { handler?: AdapterHandler; gate?: Gate; pool?: RenderPool } = {},
+  overrides: {
+    handler?: AdapterHandler;
+    gate?: Gate;
+    pool?: RenderPool;
+    reload?: ReloadMarks;
+  } = {},
 ): Promise<string> {
   const started = createFrontServer({
     clientDir,
@@ -49,12 +55,92 @@ async function start(
     csp: CSP,
     gate: overrides.gate ?? OPEN,
     ...(overrides.pool ? { pool: overrides.pool } : {}),
+    ...(overrides.reload ? { reload: overrides.reload } : {}),
   });
   server = started;
   await new Promise<void>((resolve) => started.listen(0, '127.0.0.1', resolve));
   const address: AddressInfo = started.address() as AddressInfo;
   return `http://127.0.0.1:${address.port}`;
 }
+
+describe('createFrontServer with reload pages', () => {
+  const BUILT =
+    '<html><head><title>Built</title></head><body><p>built</p></body></html>';
+  const TOKEN = '__Host-preview=token-a';
+
+  /** Writes the built page of /landing/home-v2 into the client folder, and keeps a render of it for TOKEN. */
+  function marksWithDraft(): ReloadMarks {
+    mkdirSync(path.join(clientDir, 'landing', 'home-v2'), { recursive: true });
+    writeFileSync(
+      path.join(clientDir, 'landing', 'home-v2', 'index.html'),
+      BUILT,
+    );
+    const reload = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: (pathname) =>
+        pathname === '/landing/home-v2' ? BUILT : undefined,
+    });
+    const ticket = reload.begin({
+      cookie: TOKEN,
+      frame: '',
+      path: '/landing/home-v2',
+    });
+    reload.mark({
+      ticket,
+      cookie: TOKEN,
+      frame: '',
+      path: '/landing/home-v2',
+      request: '{"documents":{"landing/home-v2":{}},"media":{}}',
+      status: 200,
+      body: new TextEncoder().encode(
+        JSON.stringify({
+          html: '<body><p>draft</p></body>',
+          head: { meta: [] },
+          documents: [],
+          limits: [],
+          placeholders: [],
+          renderMs: 1,
+        }),
+      ),
+    });
+    return reload;
+  }
+
+  it('answers the GET of a marked page with its kept render, with no-store, before the built file', async () => {
+    const base = await start({ reload: marksWithDraft() });
+    const response = await fetch(`${base}/landing/home-v2`, {
+      headers: { cookie: TOKEN },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toBe(
+      'text/html; charset=utf-8',
+    );
+    expect(await response.text()).toBe(
+      '<html><head><title>Built</title></head><body><p>draft</p></body></html>',
+    );
+  });
+
+  it('serves the built file of a marked page for a request with no kept render', async () => {
+    const base = await start({ reload: marksWithDraft() });
+    const response = await fetch(`${base}/landing/home-v2`, {
+      headers: { cookie: '__Host-preview=token-b' },
+    });
+    expect(await response.text()).toBe(BUILT);
+  });
+
+  it('refuses the GET of a marked page without the cookie, as the gate does', async () => {
+    const gate = createGate({
+      kind: 'gated',
+      site: 'sample-site',
+      tokenSecret: 'x'.repeat(32),
+      internalSecret: 'y'.repeat(32),
+    });
+    const base = await start({ reload: marksWithDraft(), gate });
+    const response = await fetch(`${base}/landing/home-v2`);
+    expect(response.status).toBe(401);
+  });
+});
 
 describe('createFrontServer', () => {
   it('sends the CSP header on static, handler and not-found responses alike', async () => {

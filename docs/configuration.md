@@ -20,6 +20,7 @@ Another config file: from `cms-server`, run `node src/main.ts path/to/cms.config
 | `siteDir` | no | `.` | The site's folder inside the repo. A relative path. |
 | `previewSiteConfig` | yes | | The preview's site config, relative to the config file's folder (for example `preview-render-server/sites/sample-site.config.ts`). |
 | `origins.cms`, `origins.preview` | yes | | Each an `http` or `https` origin with an explicit port (for example `http://cms.localhost:4400` and `http://preview.localhost:4401`). They must differ, and should use two host names: cookies ignore the port, so one host shares them (start-up warns). |
+| `previewSiteConfig` file: `reload` | no | none | In the preview's site config (not this file): the URL paths of pages that reload after an edit instead of being patched (see [preview-render-server.md](preview-render-server.md), "Reload mode"). |
 | `publish.buildCheck` | no | `auto` | `always`, `auto` or `never`. See section 3. |
 | `media.folder` | no | `src/assets/uploads` | Where uploaded images go, inside the site. |
 | `syncIntervalSeconds` | no | `60` | Seconds between syncs with the remote, while an editor session is open (a session lasts five minutes). At most 299. |

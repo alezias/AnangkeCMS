@@ -6,6 +6,7 @@ import {
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createReloadMarks, type ReloadMarks } from '../reload/marks.ts';
 import { MAX_BODY_BYTES } from '../render/handlers.ts';
 import { PoolError } from './errors.ts';
 import { handlePoolRoute, MODE_HEADER, SPARES_HEADER } from './front.ts';
@@ -65,9 +66,10 @@ async function start(
   rest: (req: IncomingMessage, res: ServerResponse) => void = (_req, res) => {
     res.writeHead(200, { 'content-type': 'text/plain' }).end('rest');
   },
+  reload?: ReloadMarks,
 ): Promise<string> {
   const started = createServer((req, res) => {
-    void handlePoolRoute(pool, req, res).then((handled) => {
+    void handlePoolRoute(pool, req, res, reload).then((handled) => {
       if (!handled) rest(req, res);
     });
   });
@@ -77,6 +79,96 @@ async function start(
 }
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
+
+describe('POST /__preview/render of a page that reloads', () => {
+  const RENDER = {
+    html: '<body>draft</body>',
+    head: { meta: [] },
+    documents: [],
+    limits: [],
+    placeholders: [],
+    renderMs: 1,
+  };
+  const answerOf = () =>
+    Promise.resolve({
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+      body: new TextEncoder().encode(JSON.stringify(RENDER)),
+      mode: 'fresh' as const,
+    });
+  const reload = () =>
+    createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => '<html><head></head><body></body></html>',
+    });
+
+  it('adds the mode of a marked page to the reply, and sets the content length of the reply', async () => {
+    const pool = fakePool({ render: answerOf });
+    const base = await start(pool, undefined, reload());
+    const response = await fetch(
+      `${base}/__preview/render?path=%2Flanding%2Fhome-v2`,
+      {
+        method: 'POST',
+        headers: { ...JSON_HEADERS, cookie: '__Host-preview=token-a' },
+        body: '{"documents":{"landing/home-v2":{}},"media":{}}',
+      },
+    );
+    const text = await response.text();
+    expect(JSON.parse(text)).toEqual({ ...RENDER, mode: 'reload' });
+    expect(response.headers.get('content-length')).toBe(
+      String(Buffer.byteLength(text)),
+    );
+    expect(response.headers.get('x-avc-render-mode')).toBe('fresh');
+  });
+
+  it('answers a page that is not marked with the reply of the worker, as it is', async () => {
+    const pool = fakePool({ render: answerOf });
+    const base = await start(pool, undefined, reload());
+    const response = await fetch(`${base}/__preview/render?path=%2Fcontact`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: '{"documents":{},"media":{}}',
+    });
+    expect(await response.text()).toBe(JSON.stringify(RENDER));
+  });
+
+  it('answers a marked page with the reply of the worker when no reload marks are given', async () => {
+    const pool = fakePool({ render: answerOf });
+    const base = await start(pool);
+    const response = await fetch(
+      `${base}/__preview/render?path=%2Flanding%2Fhome-v2`,
+      {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: '{"documents":{"a":{}},"media":{}}',
+      },
+    );
+    expect(await response.text()).toBe(JSON.stringify(RENDER));
+  });
+
+  it('does not mark an answer that is not a success', async () => {
+    const pool = fakePool({
+      render: () =>
+        Promise.resolve({
+          status: 422,
+          headers: { 'content-type': 'application/json' },
+          body: new TextEncoder().encode('{"errors":[]}'),
+          mode: 'fresh' as const,
+        }),
+    });
+    const base = await start(pool, undefined, reload());
+    const response = await fetch(
+      `${base}/__preview/render?path=%2Flanding%2Fhome-v2`,
+      {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: '{"documents":{"a":{}},"media":{}}',
+      },
+    );
+    expect(response.status).toBe(422);
+    expect(await response.text()).toBe('{"errors":[]}');
+  });
+});
 
 describe('POST /__preview/render', () => {
   it('gives the pool the page, the url, the body and only the headers the route reads', async () => {
@@ -443,5 +535,79 @@ describe('handlePoolRoute: what it leaves to the adapter', () => {
     expect(await response.text()).toBe('rest');
     expect(response.headers.has(MODE_HEADER)).toBe(false);
     expect(pool.jobs).toEqual([]);
+  });
+});
+
+describe('POST /__preview/render: the newest accepted request wins', () => {
+  it('lets no completion of an older request replace the kept render, even when it finishes last', async () => {
+    let finishA!: (answer: RenderAnswer) => void;
+    const heldA = new Promise<RenderAnswer>((resolve) => {
+      finishA = resolve;
+    });
+    const answerOf = (html: string): RenderAnswer => ({
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+      body: new TextEncoder().encode(
+        JSON.stringify({
+          html,
+          head: { meta: [] },
+          documents: [],
+          limits: [],
+          placeholders: [],
+          renderMs: 1,
+        }),
+      ),
+      mode: 'fresh',
+    });
+    const pool = fakePool({
+      render: (job) =>
+        job.body.includes('draft-a')
+          ? heldA
+          : Promise.resolve(answerOf('<body><h1>B</h1></body>')),
+    });
+    const reload = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => '<html><head></head><body></body></html>',
+    });
+    const base = await start(pool, undefined, reload);
+    const post = (draft: string) =>
+      fetch(`${base}/__preview/render?path=%2Flanding%2Fhome-v2`, {
+        method: 'POST',
+        headers: {
+          ...JSON_HEADERS,
+          cookie: '__Host-preview=token',
+          'x-preview-frame': 'frame-1',
+        },
+        body: `{"documents":{"landing/home-v2":{"title":"${draft}"}},"media":{}}`,
+      });
+    // A is accepted and held; B is accepted, and finishes first.
+    const pendingA = post('draft-a');
+    while (pool.jobs.length < 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    const answerB = await (await post('draft-b')).json();
+    expect(answerB.mode).toBe('reload');
+    finishA(answerOf('<body><h1>A</h1></body>'));
+    const answerA = await (await pendingA).json();
+    expect(answerA.mode).toBe('same');
+    const captured: string[] = [];
+    const res = {
+      writeHead: () => res,
+      end: (text: string) => {
+        captured.push(text);
+      },
+    } as unknown as ServerResponse;
+    expect(
+      reload.serve(
+        {
+          method: 'GET',
+          url: '/landing/home-v2?__frame=frame-1',
+          headers: { cookie: '__Host-preview=token' },
+        },
+        res,
+      ),
+    ).toBe(true);
+    expect(captured.join('')).toContain('<h1>B</h1>');
+    expect(captured.join('')).not.toContain('<h1>A</h1>');
   });
 });

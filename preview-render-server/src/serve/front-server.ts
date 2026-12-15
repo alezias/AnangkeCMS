@@ -6,6 +6,7 @@ import {
 } from 'node:http';
 import { handlePoolRoute } from '../pool/front.ts';
 import type { RenderPool } from '../pool/pool.ts';
+import type { ReloadMarks } from '../reload/marks.ts';
 import type { Gate } from './gate.ts';
 import { serveStatic } from './static.ts';
 
@@ -24,6 +25,8 @@ interface FrontServerOptions {
   readonly gate: Gate;
   /** The render pool: when set, `/__preview/render` and `/__preview/warm` go to it, not to the handler. */
   readonly pool?: RenderPool;
+  /** The pages that reload instead of patch: their renders are marked, and their GETs answered (reload/marks.ts). */
+  readonly reload?: ReloadMarks;
 }
 
 // Order per: the CSP header on every response, the gate, static
@@ -60,8 +63,14 @@ async function respond(
       res.end();
       return;
     }
+    if (options.reload?.serve(req, res)) return;
     if (serveStatic(options.clientDir, req, res)) return;
-    if (options.pool && (await handlePoolRoute(options.pool, req, res))) return;
+    if (
+      options.pool &&
+      (await handlePoolRoute(options.pool, req, res, options.reload))
+    ) {
+      return;
+    }
     await options.handler(req, res, () => notFound(res));
   } catch (error) {
     console.error(error);

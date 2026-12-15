@@ -8,7 +8,6 @@
 // Pattern from Tina's bridge (@tinacms/bridge region-refresh.ts, Apache-2.0).
 import {
   type DraftMessage,
-  type FieldError,
   isDraftMessage,
   type PageMessage,
   PROTOCOL_VERSION,
@@ -34,10 +33,10 @@ import { createPatcher } from './patch.ts';
  * Set `window.__PREVIEW_BRIDGE_DEBUG__` to true before startup to log patches.
  */
 export async function startBridge(
-  win: Window & typeof globalThis = window,
+  win: Window &
+    typeof globalThis & { __PREVIEW_BRIDGE_DEBUG__?: boolean } = window,
   fetchImpl: typeof fetch = win.fetch.bind(win),
-  debug = (win as Window & { __PREVIEW_BRIDGE_DEBUG__?: boolean })
-    .__PREVIEW_BRIDGE_DEBUG__ === true,
+  debug = win.__PREVIEW_BRIDGE_DEBUG__ === true,
 ): Promise<(() => void) | null> {
   if (win.parent === win) return null;
 
@@ -51,9 +50,20 @@ export async function startBridge(
   // The origin of the editor that last spoke to us; answers go there.
   let editorOrigin = win.location.origin;
   let requestCount = 0;
+  const frame = frameId(win);
 
   const currentPath = () =>
     pathWithoutPreviewToken(win.location.pathname + win.location.search);
+  // The frame's own URL carries no preview parameter: a reload of this frame adds its id back (see onDraft). Only a URL
+  // that carries one is rewritten; the router state and the fragment stay.
+  const stripped = currentPath();
+  if (stripped !== win.location.pathname + win.location.search) {
+    win.history.replaceState(
+      win.history.state,
+      '',
+      stripped + win.location.hash,
+    );
+  }
   const send = (
     message: PageMessage,
     targets: Iterable<string> = [editorOrigin],
@@ -97,7 +107,10 @@ export async function startBridge(
         `/__preview/render?path=${encodeURIComponent(path)}`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Preview-Frame': frame,
+          },
           body: JSON.stringify({
             documents: message.documents,
             media: message.media,
@@ -117,7 +130,22 @@ export async function startBridge(
         return;
       }
       const rendered = JSON.parse(text) as RenderResponse;
-      if (
+      if (rendered.mode !== undefined) {
+        // A page that reloads is never patched. A changed render loads the page again after a pause. A newer draft
+        // (or a navigation, or stop) moves requestCount on, so this reload does nothing once it is out of date.
+        if (rendered.mode === 'reload') {
+          win.setTimeout(() => {
+            if (id !== requestCount) return;
+            const url = currentPath();
+            win.history.replaceState(
+              win.history.state,
+              '',
+              `${url}${url.includes('?') ? '&' : '?'}__frame=${frame}${win.location.hash}`,
+            );
+            win.location.reload();
+          }, 600);
+        }
+      } else if (
         hasPatched ||
         Object.keys(message.documents).length ||
         Object.keys(message.media).length
@@ -192,6 +220,7 @@ export async function startBridge(
   win.addEventListener('message', onMessage);
   doc.addEventListener('astro:page-load', onNavigated);
   const stop = () => {
+    requestCount++; // a reload still pending is out of date
     win.removeEventListener('message', onMessage);
     doc.removeEventListener('astro:page-load', onNavigated);
   };
@@ -208,24 +237,56 @@ export async function startBridge(
 }
 
 /**
- * The path with its `preview_token` parameters removed: the token that the node
- * exchanges for a cookie must never reach a postMessage. The other parameters
- * keep their order and their encoding, and a site's own `token` parameter stays.
- * A path without a preview token comes back unchanged, empty `?` and empty parts
- * included.
+ * The path with its `preview_token` and `__frame` parameters removed: the token
+ * that the node exchanges for a cookie must never reach a postMessage, and the
+ * frame id is for the node only. The other parameters keep their order and their
+ * encoding, and a site's own `token` parameter stays. A path without those comes
+ * back unchanged, empty `?` and empty parts included.
  */
 export function pathWithoutPreviewToken(path: string): string {
   const cut = path.indexOf('?');
   if (cut < 0) return path;
   const parts = path.slice(cut + 1).split('&');
-  if (!parts.some((part) => queryName(part) === PREVIEW_TOKEN)) return path;
+  if (!parts.some((part) => PREVIEW_PARAMS.includes(queryName(part)))) {
+    return path;
+  }
   const kept = parts.filter(
-    (part) => part !== '' && queryName(part) !== PREVIEW_TOKEN,
+    (part) => part !== '' && !PREVIEW_PARAMS.includes(queryName(part)),
   );
   return path.slice(0, cut) + (kept.length > 0 ? `?${kept.join('&')}` : '');
 }
 
-const PREVIEW_TOKEN = 'preview_token';
+const PREVIEW_PARAMS = ['preview_token', '__frame'];
+
+/** The shape of a frame id: 128 random bits, in hex. */
+const FRAME_ID = /^[0-9a-f]{32}$/;
+
+/** The prefix of a window name that this bridge owns; the frame id follows it. */
+const NAME_PREFIX = 'avc-frame:';
+
+/**
+ * The id of this frame. It lives in the window's name, which belongs to this
+ * frame's browsing context: two frames of one tab have their own, and the name
+ * stays through the frame's reloads. A reload also names the id in its URL,
+ * which holds it where the name is not kept. The site may use the name too: a
+ * name it set is left alone, and then the id comes from the URL or is new for
+ * each start. sessionStorage is not used, since the frames of one origin in a
+ * tab share it.
+ */
+function frameId(win: Window): string {
+  const owned = win.name === '' || win.name.startsWith(NAME_PREFIX);
+  const named = new URLSearchParams(win.location.search).get('__frame');
+  const kept = [owned ? win.name.slice(NAME_PREFIX.length) : null, named].find(
+    (value) => FRAME_ID.test(String(value)),
+  );
+  const id =
+    kept ??
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('');
+  if (owned) win.name = NAME_PREFIX + id;
+  return id;
+}
 
 /**
  * The editor origins from `GET /__preview/config`. Any failure (a network
@@ -297,27 +358,14 @@ function queryName(pair: string): string {
   }
 }
 
-/** A field error with its kind filled in: a bundle built before `kind`
- *  existed sends none, and that reads as `invalid` (conservative). */
-function withKind(error: FieldError): FieldError {
-  return { ...error, kind: error.kind ?? 'invalid' };
-}
-
-/** An error answer of the render route as the editor gets it. */
+/** An error answer of the render route as the editor gets it. A 422 is the route's own answer: its message and errors. */
 function failure(path: string, status: number, body: string): PageMessage {
-  if (status === 422) {
-    try {
-      const { errors } = JSON.parse(body) as ValidationResponse;
-      return {
-        type: 'preview:error',
-        path,
-        status,
-        message: 'A draft does not fit its schema',
-        ...(Array.isArray(errors) ? { errors: errors.map(withKind) } : {}),
-      };
-    } catch {
-      // Not the usual JSON: fall through to the plain message.
-    }
-  }
-  return { type: 'preview:error', path, status, message: body.slice(0, 500) };
+  return {
+    type: 'preview:error',
+    path,
+    status,
+    ...(status === 422
+      ? (JSON.parse(body) as ValidationResponse)
+      : { message: body.slice(0, 500) }),
+  };
 }

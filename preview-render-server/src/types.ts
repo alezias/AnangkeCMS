@@ -49,6 +49,9 @@ export interface SiteConfig {
   /** Content collections the CMS must not edit, such as a test-only fixture
    *  collection: their documents get `editable: false` in documents.json. */
   readOnlyCollections?: string[];
+  /** Paths of the pages that reload instead of patch: a page whose scripts build its DOM cannot be patched, so the
+   *  frame loads it again after an edit (reload/). A path is the URL path, such as `/landing/home-v2`. */
+  reload?: string[];
   /** Code languages Markdown drafts may highlight beyond those the built
    *  content already uses, for a site that expects authors to add one. */
   extraLanguages?: string[];

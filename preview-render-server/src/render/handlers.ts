@@ -112,8 +112,18 @@ async function readEnvelope(request: Request): Promise<Response | Envelope> {
     : new Response(parsed.message, { status: 400 });
 }
 
+/** The 422 answer. Every failing field has its kind: `invalid` when the issue has none. */
 function validationFailure(errors: ValidationError[]): Response {
-  return json({ errors } satisfies ValidationResponse, 422);
+  return json(
+    {
+      message: 'A draft does not fit its schema',
+      errors: errors.map((error) => ({
+        ...error,
+        kind: error.kind ?? 'invalid',
+      })),
+    } satisfies ValidationResponse,
+    422,
+  );
 }
 
 /** POST /__preview/render?path=<url path> */

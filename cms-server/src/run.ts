@@ -55,6 +55,7 @@ import {
 import type { MediaFiles } from './save/context.ts';
 import { createDeleteGuard } from './save/delete-guard.ts';
 import { startServer } from './server.ts';
+import { readReloadPages } from './site/reload-pages.ts';
 import { readRenderIsolation } from './site/render-isolation.ts';
 import { readVersions } from './site/versions.ts';
 import { createPollLoop, type PollLoop } from './sync/poll.ts';
@@ -93,6 +94,8 @@ export interface RunDeps {
   createSupervisor: (options: SupervisorOptions) => Supervisor;
   /** The render isolation settings of the site config file. */
   readRenderIsolation: (file: string) => Promise<RenderIsolationSettings>;
+  /** The pages of the site config file that reload instead of patch. */
+  readReloadPages: (file: string) => Promise<string[]>;
   logger: Logger;
 }
 
@@ -108,6 +111,7 @@ export const realDeps: RunDeps = {
   startServer,
   createSupervisor,
   readRenderIsolation,
+  readReloadPages,
   logger,
 };
 
@@ -197,12 +201,16 @@ export async function run(
   const repo = await deps.ensureRepo({ config, cmsDir, log: deps.logger });
   // One set of repo operations per start, so the lock covers every save of this start.
   const openedRepo = openRepo({ config, cmsDir, state: repo });
+  const reloadPaths = await deps.readReloadPages(
+    resolve(configDir, config.previewSiteConfig),
+  );
   const supervisor = deps.createSupervisor({
     port: previewPort,
     site: config.site,
     editorOrigin: config.origins.cms,
     secrets,
     siteConfig: resolve(configDir, config.previewSiteConfig),
+    reloadPaths,
   });
   // The builder is on unless --bundle names a folder. With --bundle there is no lifecycle: no trigger runs.
   // The render isolation settings of the site config, which the node reads too.

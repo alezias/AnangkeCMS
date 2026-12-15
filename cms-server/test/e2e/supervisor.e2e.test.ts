@@ -88,6 +88,7 @@ describe('the supervisor with the real preview node', () => {
       editorOrigins: ['https://cms.example'],
       bundleId: first.bundleId,
       protocolVersion: expect.any(Number) as number,
+      reloadPaths: [],
     });
     expect(supervisor?.status()).toMatchObject({
       state: 'ready',

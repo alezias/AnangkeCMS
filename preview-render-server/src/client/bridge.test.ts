@@ -21,9 +21,13 @@ const PAGE =
 async function setup(
   html = PAGE,
   config: string[] | Response | Error | Promise<Response> = [],
-  location = { pathname: '/blog/blog-1', search: '' },
+  location: { pathname: string; search: string; hash?: string } = {
+    pathname: '/blog/blog-1',
+    search: '',
+  },
   debug?: boolean,
   debugFlag?: boolean,
+  extra: { name?: string; state?: unknown } = {},
 ) {
   document.head.innerHTML = '<title>Saved</title>';
   document.body.innerHTML = html;
@@ -35,11 +39,32 @@ async function setup(
     fetch.mockResolvedValueOnce(
       Array.isArray(config) ? Response.json({ editorOrigins: config }) : config,
     );
+  const reload = vi.fn();
+  const loc = { origin: ORIGIN, hash: '', ...location, reload };
+  let routerState: unknown = extra.state ?? null;
+  // replaceState moves the fake location and keeps the state, as the browser does for the same URL.
+  const replaceState = vi.fn((state: unknown, _title: string, url: string) => {
+    routerState = state;
+    const hashAt = url.indexOf('#');
+    const target = hashAt < 0 ? url : url.slice(0, hashAt);
+    loc.hash = hashAt < 0 ? '' : url.slice(hashAt);
+    const cut = target.indexOf('?');
+    loc.pathname = cut < 0 ? target : target.slice(0, cut);
+    loc.search = cut < 0 ? '' : target.slice(cut);
+  });
   const win = Object.assign(new EventTarget(), {
     parent,
     document,
     DOMParser: window.DOMParser,
-    location: { origin: ORIGIN, ...location },
+    location: loc,
+    history: {
+      get state() {
+        return routerState;
+      },
+      replaceState,
+    },
+    name: extra.name ?? '',
+    setTimeout: window.setTimeout.bind(window),
     __PREVIEW_BRIDGE_DEBUG__: debugFlag,
   }) as unknown as Window & typeof globalThis;
   const stop = await startBridge(win, fetch, debug);
@@ -59,7 +84,18 @@ async function setup(
   // The render requests, without the one that read the origins.
   const renders = () =>
     fetch.mock.calls.filter(([url]) => url !== '/__preview/config');
-  return { win, parent, fetch, stop, sent, targets, post, renders };
+  return {
+    win,
+    parent,
+    fetch,
+    stop,
+    sent,
+    targets,
+    post,
+    renders,
+    reload,
+    replaceState,
+  };
 }
 
 const rendered = (body: string, extra: Partial<RenderResponse> = {}) =>
@@ -487,7 +523,10 @@ describe('on a draft', () => {
       '/__preview/render?path=%2Fblog%2Fblog-1',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Preview-Frame': bridge.win.name.replace('avc-frame:', ''),
+        },
         body: JSON.stringify({ documents, media }),
         cache: 'no-store',
         credentials: 'same-origin',
@@ -639,11 +678,21 @@ describe('on a draft', () => {
     expect(region().innerHTML).toBe('<p>saved</p>');
   });
 
-  it('a 422 hands the field errors to the editor', async () => {
+  it('a 422 hands the route message and field errors to the editor', async () => {
     const errors = [
-      { key: 'blog/blog-1', path: ['title'], message: 'Invalid input' },
+      {
+        key: 'blog/blog-1',
+        path: ['title'],
+        message: 'Invalid input',
+        kind: 'invalid',
+      },
     ];
-    bridge.fetch.mockResolvedValue(Response.json({ errors }, { status: 422 }));
+    bridge.fetch.mockResolvedValue(
+      Response.json(
+        { message: 'A draft does not fit its schema', errors },
+        { status: 422 },
+      ),
+    );
     bridge.post(draft());
     await vi.waitFor(() =>
       expect(bridge.sent().at(-1)).toEqual({
@@ -651,15 +700,20 @@ describe('on a draft', () => {
         path: '/blog/blog-1',
         status: 422,
         message: 'A draft does not fit its schema',
-        errors: [{ ...errors[0], kind: 'invalid' }],
+        errors,
       }),
     );
     expect(region().innerHTML).toBe('<p>saved</p>');
   });
 
-  it('a 422 from a bundle without kind reads every field as invalid, and keeps a kind it was sent', async () => {
-    const legacy = [
-      { key: 'blog/blog-1', path: ['title'], message: 'Required' },
+  it('a 422 passes each field error on with the kind the route gave it', async () => {
+    const errors = [
+      {
+        key: 'blog/blog-1',
+        path: ['title'],
+        message: 'Required',
+        kind: 'invalid',
+      },
       {
         key: 'blog/blog-1',
         path: [],
@@ -668,7 +722,10 @@ describe('on a draft', () => {
       },
     ];
     bridge.fetch.mockResolvedValue(
-      Response.json({ errors: legacy }, { status: 422 }),
+      Response.json(
+        { message: 'A draft does not fit its schema', errors },
+        { status: 422 },
+      ),
     );
     bridge.post(draft());
     await vi.waitFor(() =>
@@ -677,20 +734,7 @@ describe('on a draft', () => {
         path: '/blog/blog-1',
         status: 422,
         message: 'A draft does not fit its schema',
-        errors: [
-          {
-            key: 'blog/blog-1',
-            path: ['title'],
-            message: 'Required',
-            kind: 'invalid',
-          },
-          {
-            key: 'blog/blog-1',
-            path: [],
-            message: 'boom',
-            kind: 'refinement-threw',
-          },
-        ],
+        errors,
       }),
     );
   });
@@ -733,6 +777,330 @@ describe('on a draft', () => {
       }),
     );
     expect(region().innerHTML).toBe('<p>saved</p>');
+  });
+});
+
+describe('a page that reloads', () => {
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 700));
+
+  beforeEach(async () => {
+    bridge = await setup();
+  });
+
+  it('is not patched, and loads again once after the pause', async () => {
+    bridge.fetch.mockResolvedValue(
+      rendered(blocks('<p>draft</p>'), { mode: 'reload' }),
+    );
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() =>
+      expect(bridge.sent().at(-1)).toMatchObject({ type: 'preview:rendered' }),
+    );
+    expect(region().innerHTML).toBe('<p>saved</p>');
+    expect(bridge.reload).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(bridge.reload).toHaveBeenCalledOnce(), {
+      timeout: 2000,
+    });
+  });
+
+  it('loads again once for a run of drafts, after the last one', async () => {
+    bridge.fetch
+      .mockResolvedValueOnce(rendered(blocks('<p>1</p>'), { mode: 'reload' }))
+      .mockResolvedValueOnce(rendered(blocks('<p>2</p>'), { mode: 'reload' }));
+    bridge.post(draft({ 'blog/blog-1': { data: { title: '1' } } }));
+    bridge.post(draft({ 'blog/blog-1': { data: { title: '2' } } }));
+    await vi.waitFor(() => expect(bridge.sent()).toHaveLength(1));
+    await pause();
+    expect(bridge.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not loaded again when a later draft shows the same render', async () => {
+    bridge.fetch
+      .mockResolvedValueOnce(rendered(blocks('<p>1</p>'), { mode: 'reload' }))
+      .mockResolvedValueOnce(rendered(blocks('<p>1</p>'), { mode: 'same' }));
+    bridge.post(draft({ 'blog/blog-1': { data: { title: '1' } } }));
+    await vi.waitFor(() => expect(bridge.sent()).toHaveLength(1));
+    bridge.post(draft({ 'blog/blog-1': { data: { title: '1' } } }));
+    await vi.waitFor(() => expect(bridge.sent()).toHaveLength(2));
+    await pause();
+    expect(bridge.reload).not.toHaveBeenCalled();
+  });
+
+  it('is not patched for a render marked same, and is not loaded again', async () => {
+    bridge.fetch.mockResolvedValue(
+      rendered(blocks('<p>draft</p>'), { mode: 'same' }),
+    );
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.sent()).toHaveLength(1));
+    expect(region().innerHTML).toBe('<p>saved</p>');
+    await pause();
+    expect(bridge.reload).not.toHaveBeenCalled();
+  });
+
+  it('answers the editor for each draft, with its draft id', async () => {
+    bridge.fetch.mockResolvedValue(
+      rendered(blocks('<p>draft</p>'), { mode: 'same' }),
+    );
+    bridge.post({ ...draft({ 'blog/blog-1': {} }), draftId: 7 });
+    await vi.waitFor(() =>
+      expect(bridge.sent().at(-1)).toMatchObject({
+        type: 'preview:rendered',
+        draftId: 7,
+      }),
+    );
+  });
+});
+
+describe('a reload out of date, and the frame id', () => {
+  const pause = (ms = 700) => new Promise((resolve) => setTimeout(resolve, ms));
+  const ID = '0123456789abcdef0123456789abcdef';
+  const frameOf = () => bridge.win.name.replace('avc-frame:', '');
+  const headerOf = (b: Awaited<ReturnType<typeof setup>>) =>
+    (b.renders()[0]?.[1]?.headers as Record<string, string> | undefined)?.[
+      'X-Preview-Frame'
+    ];
+
+  it('sends the frame id with each render, and the same id on a later start in the same frame', async () => {
+    bridge = await setup();
+    bridge.fetch.mockResolvedValue(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.renders()).toHaveLength(1));
+    const id = frameOf();
+    expect(id).toMatch(/^[0-9a-f]{32}$/);
+    expect(bridge.renders()[0]?.[1]?.headers).toEqual({
+      'Content-Type': 'application/json',
+      'X-Preview-Frame': id,
+    });
+    bridge.stop?.();
+    bridge = await setup(PAGE, [], undefined, undefined, undefined, {
+      name: `avc-frame:${id}`,
+    });
+    expect(frameOf()).toBe(id);
+  });
+
+  it('keeps a window name the site set, and takes the reload id from the URL', async () => {
+    bridge = await setup(
+      PAGE,
+      [],
+      { pathname: '/blog/blog-1', search: `?__frame=${ID}` },
+      undefined,
+      undefined,
+      { name: 'site-menu' },
+    );
+    bridge.fetch.mockResolvedValue(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.renders()).toHaveLength(1));
+    expect(bridge.win.name).toBe('site-menu');
+    expect(headerOf(bridge)).toBe(ID);
+  });
+
+  it('keeps a window name the site sets after start, and the preview still renders', async () => {
+    bridge = await setup();
+    const id = frameOf();
+    bridge.win.name = 'site-data';
+    bridge.fetch.mockResolvedValue(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.renders()).toHaveLength(1));
+    expect(bridge.win.name).toBe('site-data');
+    expect(headerOf(bridge)).toBe(id);
+  });
+
+  it('gives two frames of one tab their own ids', async () => {
+    const first = await setup();
+    const second = await setup();
+    expect(first.win.name).toMatch(/^avc-frame:[0-9a-f]{32}$/);
+    expect(second.win.name).toMatch(/^avc-frame:[0-9a-f]{32}$/);
+    expect(second.win.name).not.toBe(first.win.name);
+  });
+
+  it('gives a render an id when the frame has no name and its URL names none', async () => {
+    bridge = await setup();
+    bridge.fetch.mockResolvedValue(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.renders()).toHaveLength(1));
+    expect(headerOf(bridge)).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('keeps one id over several reload cycles when the frame name is not kept', async () => {
+    let search = `?__frame=${ID}`;
+    for (let cycle = 0; cycle < 3; cycle++) {
+      bridge = await setup(
+        PAGE,
+        [],
+        { pathname: '/blog/blog-1', search },
+        undefined,
+        undefined,
+        { name: '' },
+      );
+      bridge.fetch.mockResolvedValue(
+        rendered(blocks('<p>r</p>'), { mode: 'reload' }),
+      );
+      bridge.post(draft({ 'blog/blog-1': {} }));
+      await vi.waitFor(() => expect(bridge.reload).toHaveBeenCalledOnce(), {
+        timeout: 2000,
+      });
+      expect(headerOf(bridge)).toBe(ID);
+      search = new URL(
+        String(bridge.replaceState.mock.lastCall?.[2]),
+        'http://localhost',
+      ).search;
+      bridge.stop?.();
+    }
+  });
+
+  it('ignores a reload id that is not a frame id, and makes a new one', async () => {
+    bridge = await setup(PAGE, [], {
+      pathname: '/blog/blog-1',
+      search: '?__frame=not-a-frame-id',
+    });
+    bridge.fetch.mockResolvedValue(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.renders()).toHaveLength(1));
+    expect(headerOf(bridge)).toMatch(/^[0-9a-f]{32}$/);
+    expect(frameOf()).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('keeps the fragment and the router state when the frame starts and when it reloads', async () => {
+    const router = { page: 'blog' };
+    bridge = await setup(
+      PAGE,
+      [],
+      {
+        pathname: '/blog/blog-1',
+        search: `?locale=en&__frame=${ID}`,
+        hash: '#comments',
+      },
+      undefined,
+      undefined,
+      { state: router },
+    );
+    expect(bridge.replaceState).toHaveBeenLastCalledWith(
+      router,
+      '',
+      '/blog/blog-1?locale=en#comments',
+    );
+    bridge.fetch.mockResolvedValue(
+      rendered(blocks('<p>r</p>'), { mode: 'reload' }),
+    );
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.reload).toHaveBeenCalledOnce(), {
+      timeout: 2000,
+    });
+    expect(bridge.replaceState).toHaveBeenLastCalledWith(
+      router,
+      '',
+      `/blog/blog-1?locale=en&__frame=${ID}#comments`,
+    );
+  });
+
+  it('writes no URL for a page without preview parameters, so its fragment and state stay', async () => {
+    const router = { page: 'about' };
+    bridge = await setup(
+      PAGE,
+      [],
+      { pathname: '/about', search: '', hash: '#team' },
+      undefined,
+      undefined,
+      { state: router },
+    );
+    expect(bridge.replaceState).not.toHaveBeenCalled();
+    expect(bridge.win.location.hash).toBe('#team');
+  });
+
+  it('puts the frame id on the page URL for a reload, and takes it off again when the frame starts', async () => {
+    bridge = await setup(PAGE, [], {
+      pathname: '/blog/blog-1',
+      search: '?locale=en',
+    });
+    bridge.fetch.mockResolvedValue(
+      rendered(blocks('<p>r</p>'), { mode: 'reload' }),
+    );
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.reload).toHaveBeenCalledOnce(), {
+      timeout: 2000,
+    });
+    expect(bridge.replaceState).toHaveBeenLastCalledWith(
+      null,
+      '',
+      `/blog/blog-1?locale=en&__frame=${frameOf()}`,
+    );
+    bridge.stop?.();
+    bridge = await setup(PAGE, [], {
+      pathname: '/blog/blog-1',
+      search: `?locale=en&__frame=${frameOf()}`,
+    });
+    expect(bridge.replaceState).toHaveBeenCalledWith(
+      null,
+      '',
+      '/blog/blog-1?locale=en',
+    );
+    expect(bridge.win.location.search).toBe('?locale=en');
+  });
+
+  it('a reload that a newer draft has outdated does not run, when that draft is held', async () => {
+    bridge = await setup();
+    bridge.fetch.mockResolvedValueOnce(
+      rendered(blocks('<p>1</p>'), { mode: 'reload' }),
+    );
+    bridge.post(draft({ 'blog/blog-1': { data: { title: '1' } } }));
+    await vi.waitFor(() => expect(bridge.sent()).toHaveLength(1));
+    let finish!: (response: Response) => void;
+    bridge.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    bridge.post(draft({ 'blog/blog-1': { data: { title: '2' } } }));
+    await pause();
+    expect(bridge.reload).not.toHaveBeenCalled();
+    finish(rendered(blocks('<p>2</p>'), { mode: 'reload' }));
+    await vi.waitFor(() => expect(bridge.reload).toHaveBeenCalledOnce(), {
+      timeout: 2000,
+    });
+  });
+
+  it('a reload that a newer draft has outdated does not run, when that draft fails validation', async () => {
+    bridge = await setup();
+    bridge.fetch.mockResolvedValueOnce(
+      rendered(blocks('<p>1</p>'), { mode: 'reload' }),
+    );
+    bridge.post(draft({ 'blog/blog-1': { data: { title: '1' } } }));
+    await vi.waitFor(() => expect(bridge.sent()).toHaveLength(1));
+    bridge.fetch.mockResolvedValueOnce(
+      Response.json(
+        { message: 'A draft does not fit its schema', errors: [] },
+        { status: 422 },
+      ),
+    );
+    bridge.post(draft({ 'blog/blog-1': { data: { title: '2' } } }));
+    await vi.waitFor(() => expect(bridge.sent()).toHaveLength(2));
+    await pause();
+    expect(bridge.reload).not.toHaveBeenCalled();
+    expect(region().innerHTML).toBe('<p>saved</p>');
+  });
+
+  it('a reload that a navigation has outdated does not run', async () => {
+    bridge = await setup();
+    bridge.fetch.mockResolvedValueOnce(
+      rendered(blocks('<p>1</p>'), { mode: 'reload' }),
+    );
+    bridge.post(draft({ 'blog/blog-1': { data: { title: '1' } } }));
+    await vi.waitFor(() => expect(bridge.sent()).toHaveLength(1));
+    bridge.win.location.pathname = '/blog/blog-2';
+    bridge.win.document.dispatchEvent(new Event('astro:page-load'));
+    await pause();
+    expect(bridge.reload).not.toHaveBeenCalled();
+  });
+
+  it('a reload that is pending does not run after stop()', async () => {
+    bridge = await setup();
+    bridge.fetch.mockResolvedValueOnce(
+      rendered(blocks('<p>1</p>'), { mode: 'reload' }),
+    );
+    bridge.post(draft({ 'blog/blog-1': { data: { title: '1' } } }));
+    await vi.waitFor(() => expect(bridge.sent()).toHaveLength(1));
+    bridge.stop?.();
+    await pause();
+    expect(bridge.reload).not.toHaveBeenCalled();
   });
 });
 
@@ -959,17 +1327,16 @@ describe('error answers', () => {
     expect('errors' in message).toBe(false);
   });
 
-  it('a 422 that is not JSON is reported with its text', async () => {
+  it('a 422 that is not JSON fails the draft with the parse error', async () => {
     bridge.fetch.mockResolvedValue(
       new Response('Unprocessable', { status: 422 }),
     );
     bridge.post(draft());
     await vi.waitFor(() =>
-      expect(bridge.sent().at(-1)).toEqual({
+      expect(bridge.sent().at(-1)).toMatchObject({
         type: 'preview:error',
         path: '/blog/blog-1',
-        status: 422,
-        message: 'Unprocessable',
+        status: 0,
       }),
     );
   });

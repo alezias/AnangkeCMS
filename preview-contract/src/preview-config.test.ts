@@ -7,6 +7,7 @@ describe('previewConfigSchema', () => {
       editorOrigins: ['https://editor.example', 'http://localhost:3000'],
       bundleId: 'b-2026-11-02',
       protocolVersion: 3,
+      reloadPaths: ['/landing/home-v2'],
     };
     expect(previewConfigSchema.parse(answer)).toEqual(answer);
   });
@@ -17,8 +18,14 @@ describe('previewConfigSchema', () => {
         editorOrigins: [],
         bundleId: null,
         protocolVersion: null,
+        reloadPaths: [],
       }),
-    ).toEqual({ editorOrigins: [], bundleId: null, protocolVersion: null });
+    ).toEqual({
+      editorOrigins: [],
+      bundleId: null,
+      protocolVersion: null,
+      reloadPaths: [],
+    });
   });
 
   it('drops keys it does not know instead of refusing them', () => {
@@ -27,9 +34,15 @@ describe('previewConfigSchema', () => {
         editorOrigins: [],
         bundleId: 'x',
         protocolVersion: 1,
+        reloadPaths: [],
         extra: true,
       }),
-    ).toEqual({ editorOrigins: [], bundleId: 'x', protocolVersion: 1 });
+    ).toEqual({
+      editorOrigins: [],
+      bundleId: 'x',
+      protocolVersion: 1,
+      reloadPaths: [],
+    });
   });
 
   it.each([
@@ -38,7 +51,23 @@ describe('previewConfigSchema', () => {
       'editorOrigins not an array',
       { editorOrigins: 'https://a.test', bundleId: 'x', protocolVersion: 1 },
     ],
-    ['no bundleId key', { editorOrigins: [], protocolVersion: 1 }],
+    [
+      'no bundleId key',
+      { editorOrigins: [], protocolVersion: 1, reloadPaths: [] },
+    ],
+    [
+      'no reloadPaths',
+      { editorOrigins: [], bundleId: 'x', protocolVersion: 1 },
+    ],
+    [
+      'reloadPaths not a list of strings',
+      {
+        editorOrigins: [],
+        bundleId: 'x',
+        protocolVersion: 1,
+        reloadPaths: [3],
+      },
+    ],
     [
       'a numeric bundleId',
       { editorOrigins: [], bundleId: 7, protocolVersion: 1 },

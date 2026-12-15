@@ -6,7 +6,7 @@
 // The route file (preview-config-route.ts) only passes the environment in.
 import fs from 'node:fs';
 import path from 'node:path';
-import { bundleJsonSchema } from 'preview-contract';
+import { bundleJsonSchema, parseReloadPaths } from 'preview-contract';
 import { parseEditorOrigins } from './serve/settings.ts';
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -61,9 +61,10 @@ export function previewConfigResponse(
 ): Response {
   try {
     const editorOrigins = parseEditorOrigins(env.PREVIEW_EDITOR_ORIGINS);
+    const reloadPaths = parseReloadPaths(env.PREVIEW_RELOAD_PATHS);
     const { bundleId, protocolVersion } = identity();
     return Response.json(
-      { editorOrigins, bundleId, protocolVersion },
+      { editorOrigins, bundleId, protocolVersion, reloadPaths },
       { headers: NO_STORE },
     );
   } catch (error) {

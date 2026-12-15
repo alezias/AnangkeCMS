@@ -45,6 +45,9 @@ export interface RenderResponse {
    *  `image()` field. Each limit is the bare `image-placeholder`. */
   placeholders: ImagePlaceholder[];
   renderMs: number;
+  /** For a page the site marks to reload: `reload` when the frame must load the page again, `same` when it already shows
+   *  this render. Absent for a page that is patched. */
+  mode?: 'reload' | 'same';
 }
 
 /** Why a field failed. `invalid`: the schema rejected the value.
@@ -62,8 +65,9 @@ export interface FieldError {
   kind?: FieldErrorKind;
 }
 
-/** 422 answer of POST /__preview/render and /__preview/validate. */
+/** 422 answer of POST /__preview/render and /__preview/validate: the message the editor shows, and the failing fields. */
 export interface ValidationResponse {
+  message: string;
   errors: FieldError[];
 }
 
