@@ -1522,4 +1522,104 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(h.idleCallbacks).toHaveLength(0);
     expect(h.fetch).toHaveBeenCalledTimes(1);
   });
+
+  it('does not map a same-tag sibling inserted by a boolean branch to the body field', async () => {
+    const answer = () =>
+      Response.json({
+        html: '<html><head></head><body><main><p>xcms1x Body text</p></main></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['body'],
+              kind: 'markdown',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed(
+      {
+        'blog/a': { data: { featured: false }, body: 'Body text' },
+      },
+      answer,
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'blog/a': { data: { featured: true }, body: 'Body text' },
+      },
+      media: {},
+    });
+    document.body.innerHTML = '<main><p>Promo</p><p>Body text</p></main>';
+    click(document.querySelectorAll('p')[0]!);
+    click(document.querySelectorAll('p')[1]!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Promo', tag: 'P' },
+      { type: 'preview:click', text: 'Body text', tag: 'P' },
+    ]);
+  });
+
+  it('does not schedule a re-probe for a boolean toggle with an unchanged read set today', async () => {
+    const answer = () =>
+      Response.json({
+        html: '<html><head></head><body><main><p>xcms1x Body text</p></main></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['body'],
+              kind: 'markdown',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed(
+      {
+        'blog/a': { data: { featured: false }, body: 'Body text' },
+      },
+      answer,
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: {
+        'blog/a': { data: { featured: true }, body: 'Body text' },
+      },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
+    expect(h.idleCallbacks).toHaveLength(0);
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not validate a missing field in the draft against a wrong same-tag element', async () => {
+    const h = await armed({ 'blog/a': {} });
+    document.body.innerHTML = '<h1>Other field</h1>';
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Other field', tag: 'H1' },
+    ]);
+  });
+
+  it('does not validate a built document without a draft against a wrong same-tag element', async () => {
+    const h = await armed({});
+    document.body.innerHTML = '<h1>Other field</h1>';
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Other field', tag: 'H1' },
+    ]);
+  });
 });
