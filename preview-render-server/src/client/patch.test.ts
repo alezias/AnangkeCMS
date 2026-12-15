@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Idiomorph } from 'idiomorph';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Patcher } from './patch.ts';
 import { createPatcher } from './patch.ts';
 
@@ -675,6 +676,18 @@ describe('regions: duplicates and keepers', () => {
     expect(document.querySelector('[data-preview-region="a"]')!.innerHTML).toBe(
       '<p>new</p>',
     );
+  });
+
+  it('the region step morphs the first live element of a repeated region name, not the last', () => {
+    load('', region('a', '<p>one</p>') + region('a', '<p>two</p>'));
+    const first = live('a');
+    const morph = vi.spyOn(Idiomorph, 'morph');
+    try {
+      patcher.patch(page('', region('a', '<p>new</p>')));
+      expect(morph.mock.calls[0]?.[0]).toBe(first);
+    } finally {
+      morph.mockRestore();
+    }
   });
 
   it('keeps live styles, scripts and links that the render lacks, but removes other nodes', () => {

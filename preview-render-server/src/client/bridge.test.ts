@@ -249,6 +249,28 @@ describe('startBridge', () => {
   );
 
   it.each([
+    ['null', 'null'],
+    ['a string', '"text"'],
+    ['a number', '5'],
+    ['a boolean', 'true'],
+  ])(
+    'rejects a config that is %s with the config error, not a TypeError',
+    async (_label, body) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        bridge = await setup(PAGE, new Response(body));
+        expect(bridge.stop).toBeNull();
+        expect(log).toHaveBeenCalledExactlyOnceWith(
+          '[preview-bridge] no editor origins; the bridge stays off',
+          new Error('/__preview/config is not { editorOrigins: string[] }'),
+        );
+      } finally {
+        log.mockRestore();
+      }
+    },
+  );
+
+  it.each([
     ['an exact https origin', EDITOR, true],
     ['an exact http origin with a port', 'http://localhost:3000', true],
     ['an origin with a trailing slash', `${EDITOR}/`, false],
