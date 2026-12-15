@@ -179,3 +179,19 @@ describe('createFormatOf', () => {
     ).toStrictEqual([]);
   });
 });
+
+describe('formatOfPattern and the title field, at their edges', () => {
+  it.each(['**/*.{md,mdx}.bak', '**/*.{md,mdx}x'])(
+    'gives no format to the pattern %j, whose brace list is not its last extension',
+    (pattern) => {
+      expect(formatOfPattern(pattern)).toBeUndefined();
+    },
+  );
+
+  it.each([null, undefined])(
+    'holds no title when the schema lists its properties as %s',
+    (properties) => {
+      expect(newValueOf('json', 'Hi', { properties })).toStrictEqual({});
+    },
+  );
+});

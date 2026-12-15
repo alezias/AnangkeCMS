@@ -1097,3 +1097,217 @@ describe('createDocumentSession.create: the configured format', () => {
     });
   });
 });
+
+/** A fake fetch with the schema `schema`, and the documents of `fakeFetch`. */
+function fetchWithSchema(schema: unknown) {
+  const base = fakeFetch();
+  return vi.fn<FetchLike>(async (url, init) =>
+    url === '/api/schema' ? Response.json(schema) : base(url, init),
+  );
+}
+
+/** A fake fetch of the loaders' schema, in which the documents of `holds` answer when the test says so. */
+function fetchHolding(holds: Record<string, Promise<Response>>) {
+  const base = fakeFetchWithLoaders();
+  return vi.fn<FetchLike>(async (url, init) => {
+    const key = decodeURIComponent(url.split('key=')[1] ?? '');
+    const held = Object.hasOwn(holds, key) ? holds[key] : undefined;
+    return held ?? base(url, init);
+  });
+}
+
+describe('createDocumentSession: the open counter and the generation', () => {
+  it('counts each open and each create once, and a close does not count', async () => {
+    const { session } = sessionWith(fakeFetchWithLoaders());
+    expect(session.openCount()).toBe(0);
+    await session.open('blog/a');
+    expect(session.openCount()).toBe(1);
+    await session.create('blog/new-post', 'New post');
+    expect(session.openCount()).toBe(2);
+    session.close();
+    expect(session.openCount()).toBe(2);
+  });
+
+  it('numbers the generation of each open, a create included', async () => {
+    const { session } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    expect(session.current.value?.generation).toBe(1);
+    await session.create('blog/new-post', 'New post');
+    expect(session.current.value?.generation).toBe(2);
+  });
+
+  it('leaves the open document alone when the discard is of another document', async () => {
+    const { session } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    const generation = session.current.value?.generation;
+    session.discarded?.('blog/built');
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(session.current.value?.generation).toBe(generation);
+  });
+});
+
+describe('createDocumentSession: opens racing a create or a removal', () => {
+  it('keeps the newest open when an older open answers last, and a create made after an open is the newer one', async () => {
+    const holdA = heldAnswer();
+    const holdB = heldAnswer();
+    const fetchImpl = fetchHolding({
+      'blog/built': holdA.answer,
+      'blog/a': holdB.answer,
+    });
+    const { session } = sessionWith(fetchImpl);
+    await session.create('blog/warm', 'Warm');
+    const openingA = session.open('blog/built');
+    await session.create('blog/new-post', 'New post');
+    const openingB = session.open('blog/a');
+    holdB.resolve(Response.json(DOCUMENTS['blog/a']));
+    await openingB;
+    expect(session.current.value?.key).toBe('blog/a');
+    holdA.resolve(Response.json(DOCUMENTS['blog/built']));
+    await openingA;
+    expect(session.current.value?.key).toBe('blog/a');
+  });
+
+  it('does not let an older open answer after a removal that superseded it', async () => {
+    const holdB = heldAnswer();
+    const holdC = heldAnswer();
+    const fetchImpl = fetchHolding({
+      'blog/built': holdB.answer,
+      'data:src/config.json': holdC.answer,
+    });
+    const { session } = sessionWith(fetchImpl);
+    await session.open('blog/a');
+    const openingB = session.open('blog/built');
+    session.removed('blog/a');
+    const openingC = session.open('data:src/config.json');
+    holdC.resolve(Response.json(DOCUMENTS['data:src/config.json']));
+    await openingC;
+    holdB.resolve(Response.json(DOCUMENTS['blog/built']));
+    await openingB;
+    expect(session.current.value?.key).toBe('data:src/config.json');
+  });
+
+  it('does not drop a create when the page moves while its schema is read, since a create is pinned', async () => {
+    const hold = heldAnswer();
+    const base = fakeFetchWithLoaders();
+    let firstSchemaRead = true;
+    const fetchImpl = vi.fn<FetchLike>(async (url, init) => {
+      if (url === '/api/schema' && firstSchemaRead) {
+        firstSchemaRead = false;
+        return hold.answer;
+      }
+      return base(url, init);
+    });
+    const { session } = sessionWith(fetchImpl);
+    const creating = session.create('blog/new-post', 'New post');
+    session.pageMoved(['blog/a']);
+    hold.resolve(Response.json(LOADED_SCHEMA));
+    await creating;
+    expect(session.current.value?.key).toBe('blog/new-post');
+  });
+});
+
+describe('createDocumentSession: a removal', () => {
+  it('is nothing to close when no document is open', () => {
+    const { session } = sessionWith(fakeFetchWithLoaders());
+    expect(() => session.removed('blog/a')).not.toThrow();
+  });
+
+  it('makes the document read from the server again', async () => {
+    const fetchImpl = fakeFetchWithLoaders();
+    const { session } = sessionWith(fetchImpl);
+    await session.open('blog/a');
+    session.removed('blog/a');
+    await session.treeOf('blog/a', undefined);
+    const reads = fetchImpl.mock.calls.filter(([url]) =>
+      String(url).includes('key=blog%2Fa'),
+    );
+    expect(reads).toHaveLength(2);
+  });
+});
+
+describe('createDocumentSession.create: its guards', () => {
+  it('shows the failure of a schema read, and opens nothing', async () => {
+    const base = fakeFetchWithLoaders();
+    const fetchImpl = vi.fn<FetchLike>(async (url, init) =>
+      url === '/api/schema'
+        ? Response.json(
+            { error: 'changes-unavailable', message: 'The schema is broken' },
+            { status: 500 },
+          )
+        : base(url, init),
+    );
+    const { session, store } = sessionWith(fetchImpl);
+    await session.create('blog/new-post', 'New post');
+    expect(session.failure.value).toBe('The schema is broken');
+    expect(session.current.value).toBeUndefined();
+    expect(store.entries().size).toBe(0);
+  });
+
+  it('opens nothing in a collection the schema does not name', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.create('nope/x', 'X');
+    expect(session.current.value).toBeUndefined();
+    expect(store.entries().size).toBe(0);
+  });
+
+  it('opens nothing in a collection of files of its own whose pattern names no format', async () => {
+    const schema = {
+      collections: [
+        {
+          name: 'pages',
+          loader: { kind: 'glob', pattern: '**/*.html', base: 'src/pages' },
+          schema: { type: 'object' },
+        },
+      ],
+    };
+    const { session, store } = sessionWith(fetchWithSchema(schema));
+    await session.create('pages/about', 'About');
+    expect(session.current.value).toBeUndefined();
+    expect(store.entries().size).toBe(0);
+  });
+
+  it('creates a document without a persistence hook', async () => {
+    const store = createDraftStore();
+    const session = createDocumentSession({
+      fetchImpl: fakeFetchWithLoaders(),
+      store,
+      changed: vi.fn(),
+    });
+    await session.create('blog/new-post', 'New post');
+    expect(session.current.value?.key).toBe('blog/new-post');
+  });
+
+  it('rebuilds the tree of a document created in this session', async () => {
+    const { session } = sessionWith(fakeFetchWithLoaders());
+    await session.create('blog/new-post', 'New post');
+    expect(session.rebuildTree?.(session.current.value?.generation)).toBe(true);
+  });
+
+  it('resets the expanded rows when another document is created', async () => {
+    const { session } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    session.expand.set(['group'], false);
+    await session.create('blog/new-post', 'New post');
+    expect(session.expand.entryOf(['group']).value.open).toBe(true);
+  });
+
+  it('keeps the expanded rows when the create is for the document already open', async () => {
+    const { session } = sessionWith(fakeFetchWithLoaders());
+    await session.create('blog/new-post', 'New post');
+    session.expand.set(['group'], false);
+    await session.create('blog/new-post', 'Again');
+    expect(session.expand.entryOf(['group']).value.open).toBe(false);
+  });
+
+  it('shows an unsaved draft whose collection the schema does not name as the server answers it', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    store.open(
+      'nope/x',
+      { revision: null, value: undefined },
+      { baseRevision: null, value: { title: 'X' } },
+    );
+    await session.open('nope/x');
+    expect(session.failure.value).toBe('Unknown document');
+    expect(session.current.value).toBeUndefined();
+  });
+});

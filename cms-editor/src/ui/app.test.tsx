@@ -1793,7 +1793,11 @@ interface MountedApp {
  */
 function mountedApp(
   fetchImpl: FetchLike,
-  options: { readonly storage?: DraftStorage; readonly view?: ShellView } = {},
+  options: {
+    readonly storage?: DraftStorage;
+    readonly view?: ShellView;
+    readonly withoutWorkflow?: boolean;
+  } = {},
 ): MountedApp {
   const { shell } = shellWith(options.view ?? EMPTY);
   const drafts = createDraftStore();
@@ -1843,7 +1847,7 @@ function mountedApp(
     <App
       shell={shell}
       session={session}
-      workflow={workflow}
+      {...(options.withoutWorkflow === true ? {} : { workflow })}
       drafts={drafts}
       {...(restoration === undefined ? {} : { restoration })}
       services={servicesStub()}
@@ -2115,5 +2119,38 @@ describe('a new document superseded by another open, through the App', () => {
     await settle();
     expect(editingOf(app.root)).toBe('Editing blog/a');
     expect(app.session.current.value?.key).toBe('blog/a');
+  });
+});
+
+describe('the App without a save workflow, and without a restoration', () => {
+  it('unmounts without a save workflow', async () => {
+    const app = mountedWithTree(EMPTY);
+    expect(() => render(null, app.root)).not.toThrow();
+  });
+
+  it('offers no Delete on a form of an App without a save workflow', async () => {
+    const app = mountedApp(
+      serverOf(serverDocs(), () => savedAnswer()),
+      {
+        withoutWorkflow: true,
+      },
+    );
+    await openBlogInTree(app.root);
+    must(
+      app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
+    ).click();
+    await settle();
+    expect(editingOf(app.root)).toBe('Editing blog/a');
+    expect(app.root.querySelector('.form-delete')).toBeNull();
+  });
+
+  it('creates a new document in an App without a draft restoration', async () => {
+    const app = mountedWithTree(EMPTY, undefined, true);
+    await openBlogInTree(app.root);
+    await createFromTree(app.root, 'New post');
+    expect(app.session.create).toHaveBeenCalledWith(
+      'blog/new-post',
+      'New post',
+    );
   });
 });

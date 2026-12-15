@@ -299,3 +299,44 @@ describe('ContentCreate: a document opened while the list is read', () => {
     expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes');
   });
 });
+
+describe('ContentCreate: a cancelled submission', () => {
+  it('stays dropped when a later submission is pending, and the later one still opens its document', async () => {
+    const first = heldList();
+    const second = heldList();
+    let reads = 0;
+    const { root, onCreate } = mount({
+      listCollection: () => {
+        reads += 1;
+        return reads === 1 ? first.listCollection() : second.listCollection();
+      },
+    });
+    await typeTitle(root, 'Notes');
+    submit(root);
+    must(root.querySelectorAll<HTMLButtonElement>('button')[1]).click();
+    await typeTitle(root, 'Plans');
+    submit(root);
+    first.answer([]);
+    await settle();
+    expect(onCreate).not.toHaveBeenCalled();
+    second.answer([]);
+    await settle();
+    expect(onCreate).toHaveBeenCalledOnce();
+    expect(onCreate).toHaveBeenCalledWith('blog/plans', 'Plans');
+  });
+
+  it('leaves the button idle', async () => {
+    const held = heldList();
+    const { root } = mount({ listCollection: held.listCollection });
+    await typeTitle(root, 'Notes');
+    submit(root);
+    await settle();
+    const create = must(root.querySelector('button[type="submit"]'));
+    expect(create.hasAttribute('aria-busy')).toBe(true);
+    must(root.querySelectorAll<HTMLButtonElement>('button')[1]).click();
+    await settle();
+    expect(create.hasAttribute('aria-busy')).toBe(false);
+    held.answer([]);
+    await settle();
+  });
+});

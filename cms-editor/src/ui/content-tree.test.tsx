@@ -775,3 +775,102 @@ describe('the content tree: new documents and changed documents', () => {
     expect(listCollection).toHaveBeenLastCalledWith('blog');
   });
 });
+
+describe('the content tree: the open and create paths', () => {
+  const LOADERS = async (): Promise<ApiResult<SchemaBody>> => ({
+    ok: true,
+    body: {
+      collections: [
+        { name: 'blog', loader: { kind: 'glob', pattern: '**/*.md' } },
+        { name: 'stats', loader: { kind: 'file', pattern: 'src/stats.yaml' } },
+      ],
+    },
+  });
+  const PLAIN = async (): Promise<ApiResult<SchemaBody>> => ({
+    ok: true,
+    body: { collections: [{ name: 'blog' }] },
+  });
+
+  function buttonOf(
+    root: HTMLElement,
+    text: string,
+  ): HTMLButtonElement | undefined {
+    return [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === text,
+    );
+  }
+
+  it('opens nothing when a collection row is selected', async () => {
+    const onOpen = vi.fn();
+    const { root } = mount({ onOpen }, { blog: [item('blog/a', 'A')] });
+    toggleOf(root).click();
+    await flush();
+    must(
+      root.querySelector<HTMLElement>(
+        '[data-tree-id="collection:blog"] > .tree-row',
+      ),
+    ).click();
+    await flush();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('offers no New document when no collection takes a new file', async () => {
+    const { root } = mount({ readSchema: PLAIN, onCreate: vi.fn() });
+    toggleOf(root).click();
+    await flush();
+    expect(buttonOf(root, en.newDocument)).toBeUndefined();
+  });
+
+  it('closes the form when a document is created from it', async () => {
+    const onCreate = vi.fn();
+    const { root } = mount({ readSchema: LOADERS, onCreate }, { blog: [] });
+    toggleOf(root).click();
+    await flush();
+    must(buttonOf(root, en.newDocument)).click();
+    await flush();
+    const input = must(
+      root.querySelector<HTMLInputElement>(
+        'form.content-create input[type="text"]',
+      ),
+    );
+    input.value = 'New post';
+    input.dispatchEvent(new Event('input'));
+    await flush();
+    must(
+      root.querySelector<HTMLFormElement>('form.content-create'),
+    ).dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(onCreate).toHaveBeenCalledWith('blog/new-post', 'New post');
+    expect(root.querySelector('form.content-create')).toBeNull();
+  });
+
+  it('closes the form when it is cancelled', async () => {
+    const { root } = mount({ readSchema: LOADERS, onCreate: vi.fn() });
+    toggleOf(root).click();
+    await flush();
+    must(buttonOf(root, en.newDocument)).click();
+    await flush();
+    must(buttonOf(root, en.cancel)).click();
+    await flush();
+    expect(root.querySelector('form.content-create')).toBeNull();
+  });
+
+  it('does not read again a collection whose read is still in flight when the saved changes change', async () => {
+    const listCollection = vi.fn(
+      (): Promise<ApiResult<DocumentListBody>> => new Promise(() => undefined),
+    );
+    const { root, props } = mount({ listCollection });
+    toggleOf(root).click();
+    await flush();
+    must(
+      root.querySelector<HTMLElement>(
+        '[data-tree-id="collection:blog"] > .tree-row',
+      ),
+    ).click();
+    await flush();
+    expect(listCollection).toHaveBeenCalledTimes(1);
+    render(<ContentTree {...props} changes={[]} />, root);
+    await flush();
+    expect(listCollection).toHaveBeenCalledTimes(1);
+  });
+});
