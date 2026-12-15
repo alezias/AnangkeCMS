@@ -56,7 +56,7 @@ describe('composeReloadPage', () => {
       '<script>inline()</script></body>',
     );
     expect(
-      composeReloadPage(BUILT, rendered).match(/inline\(\)/g),
+      composeReloadPage(BUILT, rendered)?.match(/inline\(\)/g),
     ).toHaveLength(1);
   });
 
@@ -179,6 +179,32 @@ describe('composeReloadPage', () => {
     const rendered =
       '<html><head></head><body><!-- <script>x()</script> --></body></html>';
     expect(composeReloadPage(built, rendered)?.match(/x\(\)/g)).toHaveLength(2);
+  });
+
+  it('leaves out a script inside an inert template of the built body', () => {
+    const built =
+      '<html><head></head><body><template><script>window.count++</script></template></body></html>';
+    expect(composeReloadPage(built, '<body></body>')).not.toContain(
+      'window.count++',
+    );
+  });
+
+  it('leaves out a script that is text in a raw-text element of the built body', () => {
+    const built =
+      '<html><head></head><body><textarea><script>window.count++</script></textarea><noscript><script>window.count++</script></noscript></body></html>';
+    expect(composeReloadPage(built, '<body></body>')).not.toContain(
+      'window.count++',
+    );
+  });
+
+  it('keeps the saved define:vars script out when the draft has the same script with other values', () => {
+    const built =
+      '<html><head></head><body><script>(function(){const label = "saved";\nwindow.label = label;})();</script></body></html>';
+    const rendered =
+      '<html><head></head><body><script>(function(){const label = "draft";\nwindow.label = label;})();</script></body></html>';
+    const page = composeReloadPage(built, rendered);
+    expect(page).toContain('"draft"');
+    expect(page).not.toContain('"saved"');
   });
 
   it('keeps the built scripts that run, and leaves out a data block', () => {

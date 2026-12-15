@@ -2,25 +2,13 @@
 // The head and the scripts come from the build, so the page runs its scripts as on a normal load. The title comes
 // from the render, so a draft title shows in the tab. Any other head change of a draft is not shown until a save.
 
+import { type DefaultTreeAdapterMap, parseFragment } from 'parse5';
+
 const BODY_OPEN = /<body\b[^>]*>/i;
 const BODY = /<body\b[^>]*>([\s\S]*)<\/body>/i;
 const TITLE = /<title\b[^>]*>[\s\S]*?<\/title>/i;
-/**
- * One token of a body, in order: a comment, a start tag, or a script element with its attributes and raw text. A comment
- * and a tag are matched whole, so markup inside them (a commented script, a quoted attribute value) is never read as a
- * script. Only the script elements are used.
- */
-const TOKEN =
-  /<!--[\s\S]*?-->|<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\s*>|<[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>/gi;
-/** An attribute of an opening tag, in any quoting: double, single, or none. */
-const SRC = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
-const TYPE = /\stype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
-/** The types of a classic script. */
-const CLASSIC_TYPES = new Set([
-  '',
-  'text/javascript',
-  'application/javascript',
-]);
+type Element = DefaultTreeAdapterMap['element'];
+type ChildNode = DefaultTreeAdapterMap['childNode'];
 
 interface Script {
   /** The whole element, as the body has it. */
@@ -33,9 +21,14 @@ interface Script {
   readonly body: string;
 }
 
-function valueIn(match: RegExpExecArray | null): string | undefined {
-  return match === null ? undefined : (match[1] ?? match[2] ?? match[3]);
-}
+/** The types of a classic script. */
+const CLASSIC_TYPES = new Set([
+  '',
+  'text/javascript',
+  'application/javascript',
+]);
+/** Astro emits define:vars as an IIFE with one JSON-valued const per line, read the same way by the patcher. */
+const DEFINE_VARS = /^\(function\(\)\{(?:const [\w$]+ = [^\n]*;\n)+/;
 
 function kindOf(type: string | undefined): 'classic' | 'module' | undefined {
   const lower = (type ?? '').toLowerCase();
@@ -43,25 +36,52 @@ function kindOf(type: string | undefined): 'classic' | 'module' | undefined {
   return CLASSIC_TYPES.has(lower) ? 'classic' : undefined;
 }
 
-/** The script elements of a body, in order. */
+/**
+ * The script elements of a body, in order. The body is parsed as HTML, so markup in a comment, in a quoted attribute
+ * value, or in a template (inert) is not a script; neither is text in a raw-text element (textarea, noscript, title).
+ */
 function scriptsIn(body: string): Script[] {
   const scripts: Script[] = [];
-  for (const [text, attributes, raw = ''] of body.matchAll(TOKEN)) {
-    // A comment or another tag: skipped whole.
-    if (attributes === undefined) continue;
-    scripts.push({
-      text,
-      src: valueIn(SRC.exec(attributes)),
-      kind: kindOf(valueIn(TYPE.exec(attributes))),
-      body: raw,
-    });
-  }
+  const walk = (nodes: ChildNode[]): void => {
+    for (const node of nodes) {
+      if (!('tagName' in node)) continue;
+      if (node.tagName !== 'script') {
+        walk(node.childNodes);
+        continue;
+      }
+      const location = node.sourceCodeLocation;
+      if (location === undefined || location === null) continue;
+      scripts.push({
+        text: body.slice(location.startOffset, location.endOffset),
+        src: attributeOf(node, 'src'),
+        kind: kindOf(attributeOf(node, 'type')),
+        body: rawTextOf(node),
+      });
+    }
+  };
+  walk(parseFragment(body, { sourceCodeLocationInfo: true }).childNodes);
   return scripts;
 }
 
-/** What an inline script runs: its kind and its code, not its attributes, so `type="text/javascript"` and no type match. */
+function attributeOf(element: Element, name: string): string | undefined {
+  return element.attrs.find((attribute) => attribute.name === name)?.value;
+}
+
+function rawTextOf(element: Element): string {
+  return element.childNodes
+    .map((child) => ('value' in child ? child.value : ''))
+    .join('');
+}
+
+/**
+ * What an inline script runs, to match the built copy with the render's: its kind and its code, not its attributes. The
+ * define:vars values are left out, so a draft copy and a saved copy of one script match.
+ */
 function codeOf({ kind, body }: Script): string {
-  return `${kind}\n${body.trim()}`;
+  const vars = DEFINE_VARS.exec(body);
+  const code =
+    vars === null ? body.trim() : `vars\n${body.slice(vars[0].length).trim()}`;
+  return `${kind}\n${code}`;
 }
 
 /** The document a reload serves, or undefined when either document has no body (so there is nothing to compose). A built
