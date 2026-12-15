@@ -147,6 +147,73 @@ describe('ContentCreate', () => {
     expect(root.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it('starts with an empty title and shows no id line, also when the title gives no id', async () => {
+    const { root } = mount();
+    expect(titleInput(root).value).toBe('');
+    expect(root.querySelector('.content-create-id')).toBeNull();
+    await typeTitle(root, '!!! ???');
+    expect(root.querySelector('.content-create-id')).toBeNull();
+  });
+
+  it('prevents the browser from submitting the form itself', () => {
+    const { root } = mount();
+    const event = new Event('submit', { cancelable: true });
+    must(root.querySelector<HTMLFormElement>('form')).dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('reads the collection once while a read is pending, and marks the form busy until it answers', async () => {
+    let answer!: (result: ApiResult<DocumentListBody>) => void;
+    const listCollection = vi.fn(
+      () =>
+        new Promise<ApiResult<DocumentListBody>>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const { root, onCreate } = mount({ listCollection });
+    const button = must(root.querySelector('button[type="submit"]'));
+    await typeTitle(root, 'Notes');
+    submit(root);
+    await settle();
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    submit(root);
+    await settle();
+    expect(listCollection).toHaveBeenCalledOnce();
+    answer({ ok: true, body: { documents: [] } });
+    await settle();
+    expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes');
+    expect(button.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('clears the refusal of an earlier submit as soon as it is submitted again', async () => {
+    let answer!: (result: ApiResult<DocumentListBody>) => void;
+    const listCollection = vi.fn(
+      () =>
+        new Promise<ApiResult<DocumentListBody>>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const { root } = mount({ listCollection });
+    await typeTitle(root, 'Blog 1');
+    submit(root);
+    answer({ ok: true, body: { documents: [documentOf('blog/blog-1')] } });
+    await settle();
+    expect(alertText(root)).toBe(existsText('blog/blog-1'));
+    submit(root);
+    await settle();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    answer({ ok: true, body: { documents: [] } });
+  });
+
+  it('opens a new id when the collection has other documents', async () => {
+    const { root, onCreate } = mount({}, [documentOf('blog/other')]);
+    await typeTitle(root, 'Notes');
+    submit(root);
+    await settle();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes');
+  });
+
   it('closes without a document when cancelled', () => {
     const { root, onCancel, onCreate } = mount();
     const buttons = root.querySelectorAll<HTMLButtonElement>('button');
