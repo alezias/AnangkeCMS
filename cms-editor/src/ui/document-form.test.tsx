@@ -2359,3 +2359,83 @@ describe('DocumentForm when the page moved away from the document', () => {
     expect(root.querySelector('.off-page p')).toBeNull();
   });
 });
+
+describe('DocumentForm: delete', () => {
+  /** A session on a schema whose collections name their loaders, with one document of `collection`. */
+  async function sessionOf(loader: { kind: 'glob' | 'file' }) {
+    const fetchImpl = vi.fn<FetchLike>(async (url) =>
+      url === '/api/schema'
+        ? Response.json({
+            collections: [
+              {
+                name: 'blog',
+                loader: { ...loader, pattern: '**/*.md' },
+                schema: { type: 'object' },
+              },
+            ],
+          })
+        : Response.json({
+            key: 'blog/a',
+            format: 'md',
+            editable: true,
+            revision: 'r1',
+            buildTime: false,
+            value: { data: { title: 'A' }, body: 'Text' },
+          }),
+    );
+    const session = createDocumentSession({
+      fetchImpl,
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    await session.open('blog/a');
+    return session;
+  }
+
+  function mountWith(
+    session: DocumentSession,
+    onRemove?: (key: string) => void,
+  ) {
+    const root = document.createElement('div');
+    render(
+      <DocumentForm
+        session={session}
+        onRemove={onRemove}
+        errors={[]}
+        previewOrigin={undefined}
+        services={servicesStub()}
+        strings={en}
+      />,
+      root,
+    );
+    return root;
+  }
+
+  function buttonNamed(
+    root: HTMLElement,
+    text: string,
+  ): HTMLButtonElement | undefined {
+    return [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === text,
+    );
+  }
+
+  it('asks before it deletes a document whose collection keeps a file per entry', async () => {
+    const onRemove = vi.fn();
+    const root = mountWith(await sessionOf({ kind: 'glob' }), onRemove);
+    buttonNamed(root, en.deleteDocument)?.click();
+    await settled();
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(root.querySelector('.form-delete p')?.textContent).toBe(
+      en.confirmDelete('blog/a'),
+    );
+    buttonNamed(root, en.confirmDeleteAction)?.click();
+    expect(onRemove).toHaveBeenCalledWith('blog/a');
+  });
+
+  it('offers no delete for a document whose collection shares one file', async () => {
+    const root = mountWith(await sessionOf({ kind: 'file' }), vi.fn());
+    await settled();
+    expect(buttonNamed(root, en.deleteDocument)).toBeUndefined();
+  });
+});

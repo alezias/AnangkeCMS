@@ -1,0 +1,216 @@
+import type { SchemaBody } from 'cms-contract';
+import { describe, expect, it } from 'vitest';
+import {
+  creatableCollections,
+  createFormatOf,
+  entriesOwnFiles,
+  formatOfPattern,
+  idOfTitle,
+  newValueOf,
+} from './document-actions.ts';
+
+type SchemaEntry = SchemaBody['collections'][number];
+
+describe('idOfTitle', () => {
+  it.each([
+    ['Hello World', 'hello-world'],
+    ['Crème brûlée!', 'creme-brulee'],
+    ['  --Spaced   out--  ', 'spaced-out'],
+    ['A & B', 'a-b'],
+    ["It's 2026", 'it-s-2026'],
+    ['already-a-slug', 'already-a-slug'],
+    ['Ñandú', 'nandu'],
+  ])('gives the title %j the id %j', (title, id) => {
+    expect(idOfTitle(title)).toBe(id);
+  });
+
+  it('gives an empty id to a title with no letter or digit', () => {
+    expect(idOfTitle('')).toBe('');
+    expect(idOfTitle('   ')).toBe('');
+    expect(idOfTitle('!!! ???')).toBe('');
+    expect(idOfTitle('日本語')).toBe('');
+  });
+
+  it('gives only lower-case ASCII letters, digits and single hyphens', () => {
+    for (const title of ['Ünïcode ÇASE', 'x  y', '1 - 2', 'a.b/c\\d']) {
+      expect(idOfTitle(title)).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    }
+  });
+});
+
+describe('formatOfPattern', () => {
+  it.each([
+    ['**/*.{md,mdx}', 'md'],
+    ['**/*.{json,yaml}', 'json'],
+    ['**/*.mdx', 'mdx'],
+    ['**/*.json', 'json'],
+    ['**/*.yaml', 'yaml'],
+    ['**/*.yml', 'yaml'],
+    ['**/*.toml', 'toml'],
+  ])('reads the new file format of %j as %j', (pattern, format) => {
+    expect(formatOfPattern(pattern)).toBe(format);
+  });
+
+  it.each([
+    '**/*.html',
+    '**/*.md.bak',
+    '**/*',
+    '**/*.{}',
+    '**/*.constructor',
+    '**/*.__proto__',
+  ])('gives no format to the pattern %j', (pattern) => {
+    expect(formatOfPattern(pattern)).toBeUndefined();
+  });
+});
+
+describe('entriesOwnFiles', () => {
+  const glob: SchemaEntry = {
+    name: 'blog',
+    loader: { kind: 'glob', pattern: '**/*.md' },
+  };
+
+  it('is true for a glob loader that is not read-only', () => {
+    expect(entriesOwnFiles(glob)).toBe(true);
+  });
+
+  it('is false for a file() loader, for a read-only collection, and for no entry', () => {
+    expect(
+      entriesOwnFiles({
+        name: 'stats',
+        loader: { kind: 'file', pattern: 'src/stats.yaml' },
+      }),
+    ).toBe(false);
+    expect(entriesOwnFiles({ ...glob, readOnly: true })).toBe(false);
+    expect(entriesOwnFiles({ name: 'data:src' })).toBe(false);
+    expect(entriesOwnFiles(undefined)).toBe(false);
+  });
+});
+
+describe('creatableCollections', () => {
+  it('keeps the glob collections a new file can be written for, in schema order', () => {
+    const names = creatableCollections([
+      { name: 'blog', loader: { kind: 'glob', pattern: '**/*.{md,mdx}' } },
+      { name: 'stats', loader: { kind: 'file', pattern: 'src/stats.yaml' } },
+      {
+        name: 'fixtures',
+        readOnly: true,
+        loader: { kind: 'glob', pattern: '**/*.json' },
+      },
+      {
+        name: 'custom',
+        loader: { kind: 'glob', pattern: '**/*.json', customId: true },
+      },
+      { name: 'pages', loader: { kind: 'glob', pattern: '**/*.html' } },
+      { name: 'authors', loader: { kind: 'glob', pattern: '**/*.json' } },
+      { name: 'loaderless' },
+    ]);
+    expect(names).toEqual(['blog', 'authors']);
+  });
+
+  it('is empty for a schema with only file() collections', () => {
+    expect(
+      creatableCollections([
+        { name: 'stats', loader: { kind: 'file', pattern: 'src/stats.yaml' } },
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe('newValueOf', () => {
+  const titled = { type: 'object', properties: { title: { type: 'string' } } };
+
+  it('holds the title in a Markdown document under data, with an empty body', () => {
+    expect(newValueOf('md', 'Hi', titled)).toEqual({
+      data: { title: 'Hi' },
+      body: '',
+    });
+  });
+
+  it('holds the title at the top of a data file', () => {
+    expect(newValueOf('json', 'Hi', titled)).toEqual({ title: 'Hi' });
+    expect(newValueOf('yaml', 'Hi', titled)).toEqual({ title: 'Hi' });
+  });
+
+  it('holds nothing when the schema has no title field', () => {
+    expect(newValueOf('json', 'Hi', { type: 'object' })).toEqual({});
+    expect(newValueOf('json', 'Hi', undefined)).toEqual({});
+    expect(
+      newValueOf('json', 'Hi', { properties: { titles: { type: 'string' } } }),
+    ).toEqual({});
+    expect(newValueOf('md', 'Hi', { properties: 'title' })).toEqual({
+      data: {},
+      body: '',
+    });
+  });
+});
+
+describe('createFormatOf', () => {
+  it('takes the format the site config names, and else the first extension of the pattern', () => {
+    expect(
+      createFormatOf({
+        name: 'blog',
+        loader: { kind: 'glob', pattern: '**/*.{md,mdx}' },
+        newEntryFormat: 'json',
+      }),
+    ).toBe('json');
+    expect(
+      createFormatOf({
+        name: 'blog',
+        loader: { kind: 'glob', pattern: '**/*.{md,mdx}' },
+      }),
+    ).toBe('md');
+    expect(createFormatOf({ name: 'data:src' })).toBeUndefined();
+  });
+
+  it('lets a configured format make a collection creatable whose pattern names no format', () => {
+    expect(
+      creatableCollections([
+        {
+          name: 'pages',
+          loader: { kind: 'glob', pattern: '**/*.html' },
+          newEntryFormat: 'md',
+        },
+      ]),
+    ).toStrictEqual(['pages']);
+    expect(
+      creatableCollections([
+        { name: 'pages', loader: { kind: 'glob', pattern: '**/*.html' } },
+      ]),
+    ).toStrictEqual([]);
+  });
+});
+
+describe('formatOfPattern and the title field, at their edges', () => {
+  it.each(['**/*.{md,mdx}.bak', '**/*.{md,mdx}x'])(
+    'gives no format to the pattern %j, whose brace list is not its last extension',
+    (pattern) => {
+      expect(formatOfPattern(pattern)).toBeUndefined();
+    },
+  );
+
+  it.each([null, undefined])(
+    'holds no title when the schema lists its properties as %s',
+    (properties) => {
+      expect(newValueOf('json', 'Hi', { properties })).toStrictEqual({});
+    },
+  );
+});
+
+describe('the formats a new document can be created in', () => {
+  it('offers no collection whose new files the server cannot write, such as TOML', () => {
+    expect(
+      creatableCollections([
+        { name: 'config', loader: { kind: 'glob', pattern: '**/*.toml' } },
+      ]),
+    ).toStrictEqual([]);
+  });
+
+  it('gives no format to a new file the server cannot write', () => {
+    expect(
+      createFormatOf({
+        name: 'config',
+        loader: { kind: 'glob', pattern: '**/*.toml' },
+      }),
+    ).toBeUndefined();
+  });
+});

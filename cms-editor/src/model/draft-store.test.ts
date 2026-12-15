@@ -269,3 +269,47 @@ describe('createDraftStore: the entry object is the version of a document', () =
     expect(store.entry('landing/product')?.peek().value).toBe(2);
   });
 });
+
+describe('createDraftStore: forget and new documents', () => {
+  it('drops a document entry, dirty or not, so it is no longer listed as dirty', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: 1 });
+    store.set('a', [], 2);
+    expect(store.dirtyKeys()).toEqual(['a']);
+    store.forget('a');
+    expect(store.entry('a')).toBeUndefined();
+    expect(store.entries().has('a')).toBe(false);
+    expect(store.dirtyKeys()).toEqual([]);
+  });
+
+  it('notifies the dirty keys when a dirty document is forgotten', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: 1 });
+    store.set('a', [], 2);
+    const seen: (readonly string[])[] = [];
+    const stop = effect(() => {
+      seen.push(store.dirtyKeysChanged().value);
+    });
+    store.forget('a');
+    expect(seen).toEqual([['a'], []]);
+    stop();
+  });
+
+  it('forgets a document the server does not have when it is discarded, since it has no value to return to', () => {
+    const store = createDraftStore();
+    store.open(
+      'blog/new',
+      { revision: null, value: undefined },
+      { baseRevision: null, value: { title: 'New' } },
+    );
+    expect(store.entry('blog/new')?.peek().dirty).toBe(true);
+    store.discard('blog/new');
+    expect(store.entry('blog/new')).toBeUndefined();
+  });
+
+  it('does nothing when it forgets a document that is not open', () => {
+    const store = createDraftStore();
+    expect(() => store.forget('missing')).not.toThrow();
+    expect(store.entries().size).toBe(0);
+  });
+});

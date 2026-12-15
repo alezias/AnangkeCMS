@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
 import {
+  existsText,
   renderFailedMessage,
   requiredEmptyMessage,
   requiredUncheckedMessage,
@@ -1399,3 +1400,280 @@ describe('save and publish states', () => {
     expect(workflow.publishState.value).toBe('idle');
   });
 });
+
+describe('save workflow: delete, and a create whose id is taken', () => {
+  /** A fake server: the changes list is empty, and each write answers `answer`. */
+  function serverAnswering(answer: Response) {
+    return vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : answer.clone(),
+    );
+  }
+
+  it('deletes a saved document at once, drops its draft, and tells the form it is gone', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { title: 'A' } });
+    store.set('blog/a', ['title'], 'B');
+    const fetchImpl = serverAnswering(
+      Response.json({ revisions: {}, warnings: [], rebuild: false }),
+    );
+    const removed = vi.fn();
+    const persist = vi.fn();
+    const refresh = vi.fn(async () => undefined);
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist,
+      refresh,
+      removed,
+    });
+    await workflow.remove('blog/a');
+    expect(fetchImpl).toHaveBeenCalledWith(
+      '/api/changes',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({
+          changes: [{ document: 'blog/a', baseRevision: 'r1', deleted: true }],
+        }),
+      }),
+    );
+    expect(store.entry('blog/a')).toBeUndefined();
+    expect(persist).toHaveBeenCalledWith('blog/a');
+    expect(removed).toHaveBeenCalledWith('blog/a');
+    expect(refresh).toHaveBeenCalled();
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'ok', text: 'Deleted blog/a.' },
+    ]);
+  });
+
+  it('refuses a delete that other documents refer to, keeps the draft, and names the referrers', async () => {
+    const store = createDraftStore();
+    store.open('authors/ana', { revision: 'r2', value: { name: 'Ana' } });
+    const fetchImpl = serverAnswering(
+      Response.json(
+        {
+          error: 'referenced-by',
+          document: 'authors/ana',
+          referrers: ['blog/blog-1', 'blog/blog-2'],
+        },
+        { status: 409 },
+      ),
+    );
+    const removed = vi.fn();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      removed,
+    });
+    await workflow.remove('authors/ana');
+    expect(store.entry('authors/ana')?.peek().baseRevision).toBe('r2');
+    expect(removed).not.toHaveBeenCalled();
+    expect(workflow.messages.value).toStrictEqual([
+      {
+        level: 'error',
+        text: 'authors/ana is used by blog/blog-1, blog/blog-2. Remove those references, then delete again.',
+        field: 'authors/ana',
+      },
+    ]);
+  });
+
+  it('drops a document the server does not have yet without asking the server', async () => {
+    const store = createDraftStore();
+    store.open(
+      'blog/new',
+      { revision: null, value: undefined },
+      { baseRevision: null, value: { data: { title: 'New' }, body: '' } },
+    );
+    const fetchImpl = serverAnswering(Response.json({}));
+    const removed = vi.fn();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      removed,
+    });
+    await workflow.remove('blog/new');
+    expect(fetchImpl.mock.calls.every(([, init]) => init === undefined)).toBe(
+      true,
+    );
+    expect(store.entry('blog/new')).toBeUndefined();
+    expect(removed).toHaveBeenCalledWith('blog/new');
+  });
+
+  it('shows the same text as the content tree when the server refuses a create because the id is taken', async () => {
+    const store = createDraftStore();
+    store.open(
+      'blog/new',
+      { revision: null, value: undefined },
+      { baseRevision: null, value: { data: { title: 'New' }, body: '' } },
+    );
+    const fetchImpl = serverAnswering(
+      Response.json(
+        {
+          error: 'exists',
+          key: 'blog/new',
+          message: 'The file "src/content/blog/new.md" already exists',
+        },
+        { status: 409 },
+      ),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: existsText('blog/new'), field: 'blog/new' },
+    ]);
+    expect(store.entry('blog/new')?.peek().dirty).toBe(true);
+  });
+
+  it('shows a create the server answers with a conflict as the exists refusal, and offers no keep or discard for it', async () => {
+    const store = createDraftStore();
+    store.open(
+      'blog/new',
+      { revision: null, value: undefined },
+      { baseRevision: null, value: { data: { title: 'New' }, body: '' } },
+    );
+    const fetchImpl = serverAnswering(
+      Response.json(
+        { error: 'conflict', documents: [{ key: 'blog/new', revision: 'r9' }] },
+        { status: 409 },
+      ),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: existsText('blog/new'), field: 'blog/new' },
+    ]);
+    expect(workflow.conflicts.value).toStrictEqual([]);
+  });
+
+  it('tells the page of a build a delete asked for, before the status is read again', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { title: 'A' } });
+    const fetchImpl = serverAnswering(
+      Response.json({ revisions: {}, warnings: [], rebuild: true }),
+    );
+    const calls: string[] = [];
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => {
+        calls.push('refresh');
+      }),
+      onRebuildAsked: () => {
+        calls.push('build');
+      },
+    });
+    await workflow.remove('blog/a');
+    expect(calls).toStrictEqual(['build', 'refresh']);
+  });
+
+  it('marks the key whose delete waits for its answer, and clears the mark when the answer comes', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { title: 'A' } });
+    const held = heldAnswer();
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : held.answer,
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const deleting = workflow.remove('blog/a');
+    expect(workflow.removing.value).toBe('blog/a');
+    held.resolve(
+      Response.json({ revisions: {}, warnings: [], rebuild: false }),
+    );
+    await deleting;
+    expect(workflow.removing.value).toBeUndefined();
+  });
+
+  it('shows a delete answered with a conflict as one to resolve, and a retry after keep sends the current revision', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { title: 'A' } });
+    const sent: unknown[] = [];
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) => {
+      if (init === undefined)
+        return Response.json({
+          documents: [],
+          createdRecords: [],
+          fileErrors: [],
+        });
+      sent.push(JSON.parse(String(init.body)));
+      return sent.length === 1
+        ? Response.json(
+            {
+              error: 'conflict',
+              documents: [
+                { key: 'blog/a', revision: 'r9', value: { title: 'Theirs' } },
+              ],
+            },
+            { status: 409 },
+          )
+        : Response.json({ revisions: {}, warnings: [], rebuild: false });
+    });
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.remove('blog/a');
+    expect(workflow.conflicts.value).toStrictEqual([
+      { key: 'blog/a', revision: 'r9', value: { title: 'Theirs' } },
+    ]);
+    expect(workflow.messages.value).toStrictEqual([
+      {
+        level: 'error',
+        text: 'Changed since you opened it. Reload to take the saved version, or keep yours.',
+        field: 'blog/a',
+      },
+    ]);
+    await workflow.resolve('blog/a', 'keep');
+    expect(workflow.conflicts.value).toStrictEqual([]);
+    await workflow.remove('blog/a');
+    expect(sent).toStrictEqual([
+      { changes: [{ document: 'blog/a', baseRevision: 'r1', deleted: true }] },
+      { changes: [{ document: 'blog/a', baseRevision: 'r9', deleted: true }] },
+    ]);
+    expect(store.entry('blog/a')).toBeUndefined();
+  });
+});
+
+/** A response the test answers when it chooses: `answer` waits for `resolve`. */
+function heldAnswer(): {
+  readonly answer: Promise<Response>;
+  readonly resolve: (response: Response) => void;
+} {
+  let resolve: (response: Response) => void = () => undefined;
+  const answer = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { answer, resolve: (response) => resolve(response) };
+}

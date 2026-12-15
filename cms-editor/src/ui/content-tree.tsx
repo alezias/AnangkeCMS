@@ -2,9 +2,13 @@
 // folders and documents. The schema is read when the section first opens; a collection's documents are read when it opens
 // (or when a search runs over all of them). A document row shows its state as badges. A document opened from here is pinned:
 // the page's moves do not close it (the session's `OpenOptions`).
-import type { DocumentListBody, SchemaBody } from 'cms-contract';
+import type {
+  ChangedDocument,
+  DocumentListBody,
+  SchemaBody,
+} from 'cms-contract';
 import type { JSX } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ApiResult } from '../api/api.ts';
 import {
   type ContentNode,
@@ -14,7 +18,9 @@ import {
   documentIdOf,
   type ListState,
 } from '../model/content-tree.ts';
+import { creatableCollections } from '../model/document-actions.ts';
 import type { Strings } from '../strings/strings.ts';
+import { ContentCreate } from './content-create.tsx';
 import { TreeView } from './tree/tree-view.tsx';
 
 export interface ContentTreeProps {
@@ -33,12 +39,23 @@ export interface ContentTreeProps {
   readonly errored: readonly string[];
   /** Opens a document from its row. */
   readonly onOpen: (key: string) => void;
+  /** Opens a new document, with its key and title. Without it the tree offers no "New document". */
+  readonly onCreate?: (key: string, title: string) => void;
+  /** The saved changes. Each time they change (a save, a delete or a publish), the collections read so far are read again. */
+  readonly changes?: readonly ChangedDocument[] | undefined;
+  /** How many documents have been opened so far (the session's count): a new document's submission it supersedes is dropped. */
+  readonly openCount?: () => number;
 }
 
 type SchemaState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly collections: readonly string[] }
+  | {
+      readonly kind: 'ready';
+      readonly collections: readonly string[];
+      /** The collections a new document can be created in. */
+      readonly creatable: readonly string[];
+    }
   | { readonly kind: 'failed' };
 
 const NO_COLLECTIONS: readonly string[] = [];
@@ -71,8 +88,12 @@ export function ContentTree({
   dirty,
   errored,
   onOpen,
+  onCreate,
+  changes,
+  openCount,
 }: ContentTreeProps) {
   const [open, setOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [schema, setSchema] = useState<SchemaState>({ kind: 'idle' });
   const [lists, setLists] = useState<ReadonlyMap<string, ListState>>(
     () => new Map(),
@@ -132,7 +153,11 @@ export function ContentTree({
     void readSchema().then((answer) => {
       setSchema(
         answer.ok
-          ? { kind: 'ready', collections: collectionNamesOf(answer.body) }
+          ? {
+              kind: 'ready',
+              collections: collectionNamesOf(answer.body),
+              creatable: creatableCollections(answer.body.collections),
+            }
           : { kind: 'failed' },
       );
     });
@@ -173,6 +198,19 @@ export function ContentTree({
       );
     });
   }
+
+  // The saved changes changed: a document was saved, deleted or published, so the collections read so far are read again.
+  // The first value is the one at mount, which is not a change.
+  const changesSeen = useRef(changes);
+  useEffect(() => {
+    if (changesSeen.current === changes) return;
+    changesSeen.current = changes;
+    for (const name of collections) {
+      const state = lists.get(name);
+      if (state !== undefined && state.kind !== 'loading')
+        retryCollection(name);
+    }
+  }, [changes, collections, lists, retryCollection]);
 
   const dirtyKeys = new Set(dirty);
   const erroredKeys = new Set(errored);
@@ -241,6 +279,27 @@ export function ContentTree({
             }}
           />
         </label>
+        {schema.kind === 'ready' &&
+        onCreate !== undefined &&
+        schema.creatable.length > 0 ? (
+          creating ? (
+            <ContentCreate
+              strings={strings}
+              collections={schema.creatable}
+              listCollection={listCollection}
+              openCount={openCount}
+              onCreate={(key, title) => {
+                setCreating(false);
+                onCreate(key, title);
+              }}
+              onCancel={() => setCreating(false)}
+            />
+          ) : (
+            <button type="button" onClick={() => setCreating(true)}>
+              {strings.newDocument}
+            </button>
+          )
+        ) : null}
         <p role="status" class="content-live">
           {live}
         </p>

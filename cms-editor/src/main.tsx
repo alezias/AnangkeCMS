@@ -83,6 +83,7 @@ if (root) {
     refresh: () => shell.refreshOverlay(),
     resolved: (key) => session.resolved?.(key),
     discarded: (key) => session.discarded?.(key),
+    removed: (key) => session.removed(key),
   });
   const session = createDocumentSession({
     fetchImpl: window.fetch.bind(window),
@@ -92,6 +93,7 @@ if (root) {
       workflow.changed();
     },
     persistDraft,
+    removing: workflow.removing,
     edited: (key) => shell.documentEdited(key),
     restoredChanged: (key, revision, value) =>
       workflow.addConflict({ key, revision, value }),

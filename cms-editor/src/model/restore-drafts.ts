@@ -48,6 +48,16 @@ export function createDraftRestoration(deps: {
             deps.store.entry(draft.documentKey) !== undefined
           )
             continue;
+          // A new document has no server record: its stored draft is the document until it is saved, so it is restored as is.
+          if (draft.baseRevision === null) {
+            deps.store.open(
+              draft.documentKey,
+              { revision: null, value: undefined },
+              draft,
+            );
+            deps.changed();
+            continue;
+          }
           const answer = await getDocument(deps.fetchImpl, draft.documentKey);
           if (!answer.ok) {
             if (

@@ -14,6 +14,8 @@ import {
   saveChanges,
 } from '../api/api.ts';
 import {
+  deletedMessage,
+  deleteFailureMessages,
   failureMessages,
   type Message,
   publishFailureMessages,
@@ -21,6 +23,7 @@ import {
   renderFailedMessage,
   requiredEmptyMessage,
   requiredUncheckedMessage,
+  saveFailureMessages,
   saveMessages,
 } from '../api/messages.ts';
 import type { ActionPhase } from './action-states.ts';
@@ -40,11 +43,16 @@ export interface SaveWorkflow {
   readonly messages: ReadonlySignal<readonly Message[]>;
   readonly changes: ReadonlySignal<readonly ChangedDocument[]>;
   readonly conflicts: ReadonlySignal<readonly ConflictingDocument[]>;
+  /** The key whose delete is waiting for its answer, or undefined. */
+  readonly removing: ReadonlySignal<string | undefined>;
   changed(): void;
   refreshChanges(): Promise<void>;
   addConflict(conflict: ConflictingDocument): void;
   resolve(key: string, choice: 'keep' | 'discard'): Promise<void>;
   save(): Promise<void>;
+  /** Deletes a document: the server removes its file at once (it is not part of a Save), and its draft is dropped. A
+   *  document another one refers to is not deleted; the messages name the referrers. */
+  remove(key: string): Promise<void>;
   publish(): Promise<void>;
   /** Called when the editor is torn down. Clears the confirmation timers and returns both buttons to idle. A request still in flight
    *  applies its result, but shows no confirmation and starts no timer. */
@@ -91,6 +99,8 @@ export function createSaveWorkflow(deps: {
   readonly resolved?: (key: string) => void;
   /** A conflicted draft was discarded: called when the discard commits, so writes made before it are dropped. */
   readonly discarded?: (key: string) => void;
+  /** A document was deleted: called when the delete commits, so its form closes. */
+  readonly removed?: (key: string) => void;
   /** A save was accepted and asked for a build. */
   readonly onRebuildAsked?: () => void;
   /** Runs `run` after `ms` and returns a function that cancels it. The default is `setTimeout`. */
@@ -105,6 +115,8 @@ export function createSaveWorkflow(deps: {
   const messages = signal<readonly Message[]>([]);
   const changes = signal<readonly ChangedDocument[]>([]);
   const conflicts = signal<readonly ConflictingDocument[]>([]);
+  /** The key whose delete is in flight, or undefined: its open form takes no edit until the answer. */
+  const removingKey = signal<string | undefined>(undefined);
   const addConflict = (conflict: ConflictingDocument) => {
     conflicts.value = [
       ...conflicts.peek().filter((item) => item.key !== conflict.key),
@@ -174,6 +186,7 @@ export function createSaveWorkflow(deps: {
     messages,
     changes,
     conflicts,
+    removing: removingKey,
     changed,
     addConflict,
     refreshChanges,
@@ -270,9 +283,15 @@ export function createSaveWorkflow(deps: {
         }
         const answer = await saveChanges(deps.fetchImpl, { changes });
         if (!answer.ok) {
+          // A create the server refuses as a conflict is the `exists` refusal: a new document has no saved value to keep or discard.
+          const created = new Set(
+            changes
+              .filter((change) => change.baseRevision === null)
+              .map((change) => change.document),
+          );
           if (answer.failure.code === 'conflict')
             for (const conflict of answer.failure.body.documents)
-              addConflict(conflict);
+              if (!created.has(conflict.key)) addConflict(conflict);
           if (answer.failure.code === 'invalid')
             deps.onInvalid?.(
               answer.failure.body.errors
@@ -287,7 +306,10 @@ export function createSaveWorkflow(deps: {
                   message: issue.message,
                 })),
             );
-          messages.value = [...refusals, ...failureMessages(answer.failure)];
+          messages.value = [
+            ...refusals,
+            ...saveFailureMessages(answer.failure, created),
+          ];
           return;
         }
         messages.value = [...refusals, ...saveMessages(answer.body)];
@@ -309,6 +331,49 @@ export function createSaveWorkflow(deps: {
         // A Save that did not finish (refused, failed, or with nothing to send) is an error: its button is idle again.
         if (saveState.peek() === 'running')
           saveState.value = disposed ? 'idle' : 'error';
+      }
+    },
+    async remove(key) {
+      const entry = deps.store.entry(key)?.peek();
+      if (entry === undefined || busy.peek()) return;
+      busy.value = true;
+      removingKey.value = key;
+      try {
+        // A document the server does not have yet has no file there: dropping its draft is the whole delete.
+        let rebuild = false;
+        if (entry.baseRevision !== null) {
+          const answer = await saveChanges(deps.fetchImpl, {
+            changes: [
+              {
+                document: key,
+                baseRevision: entry.baseRevision,
+                deleted: true,
+              },
+            ],
+          });
+          if (!answer.ok) {
+            // A stale base is a conflict the page resolves, as a save's is: after keep or discard, the next Delete sends the current revision.
+            if (answer.failure.code === 'conflict')
+              for (const conflict of answer.failure.body.documents)
+                addConflict(conflict);
+            messages.value = deleteFailureMessages(answer.failure);
+            return;
+          }
+          rebuild = answer.body.rebuild;
+        }
+        deps.store.forget(key);
+        deps.persist(key);
+        deps.removed?.(key);
+        messages.value = [deletedMessage(key)];
+        changed();
+        // A delete can start a build, as a save does. The page is told before the status is read again, so a read that
+        // started earlier does not end the update notice.
+        if (rebuild) deps.onRebuildAsked?.();
+        await deps.refresh();
+        await refreshChanges();
+      } finally {
+        removingKey.value = undefined;
+        busy.value = false;
       }
     },
     async publish() {
