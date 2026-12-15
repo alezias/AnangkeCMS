@@ -984,6 +984,23 @@ describe('carousels', () => {
     expect(liveCarousel()).toBe(built);
   });
 
+  it('keeps the markup a script added to a carousel when the body is morphed and its render is the same', () => {
+    const withHeader = (id: string, header: string) =>
+      page(
+        '<title>t</title>',
+        `<header>${header}</header>${carousel(id, 'one')}${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(withHeader('bbbbbbbb2', 'one'));
+    const wrapper = liveCarousel().querySelector('.swiper-wrapper')!;
+    wrapper.append(document.createElement('span'));
+    wrapper.lastElementChild!.className = 'built';
+    expect(patcher.patch(withHeader('cccccccc3', 'two')).changed).toEqual([
+      'body',
+    ]);
+    expect(liveCarousel().querySelector('.swiper-wrapper')).toBe(wrapper);
+    expect(liveCarousel().querySelector('.built')).not.toBeNull();
+  });
+
   it('replaces the carousel when its slides changed', () => {
     patcher.patch(render('bbbbbbbb2', 'one'));
     const built = liveCarousel();
