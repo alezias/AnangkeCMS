@@ -81,7 +81,7 @@ export interface DocumentFormProps {
   readonly onScrollTo?: (
     document: string,
     path: PreviewPath,
-  ) => Promise<ScrollOutcome> | undefined;
+  ) => Promise<ScrollOutcome>;
 }
 
 interface FieldMapProps {
@@ -183,8 +183,9 @@ export function DocumentForm({
     previewPathKey: string,
     generation: number,
   ): void => {
+    const request = onScrollTo;
     if (
-      onScrollTo === undefined ||
+      request === undefined ||
       !hasBodyLocator(shown, documentKey, previewPath)
     )
       return;
@@ -198,7 +199,7 @@ export function DocumentForm({
       next.delete(previewPathKey);
       return { generation, results: next };
     });
-    void onScrollTo(documentKey, previewPath)?.then((result) => {
+    void request(documentKey, previewPath).then((result) => {
       setScrollState((previous) => {
         const next =
           previous.generation === generation

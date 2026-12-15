@@ -234,6 +234,22 @@ describe('the preview map in the field rows', () => {
     expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
   });
 
+  it('scrolls the preview when a reveal focuses a shown field, as from the breadcrumb', async () => {
+    const shown = shownFieldsOf(
+      '/pages/one',
+      { 'pages/one': { body: [['title']], head: [] } },
+      true,
+    );
+    const onScrollTo = vi.fn(
+      async (_document: string, _path: PreviewPath): Promise<ScrollOutcome> =>
+        'yes',
+    );
+    const { session } = await formOf('pages/one', { shown, onScrollTo });
+    session.expand.reveal(['title']);
+    await settled();
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
+  });
+
   it('uses the body preview path for the Markdown body row', async () => {
     const shown = shownFieldsOf(
       '/pages/md',
