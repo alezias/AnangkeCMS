@@ -3,7 +3,30 @@
 // does not render (or renders past the token) is simply not listed.
 import type { FieldPath, ShownMessage } from 'preview-protocol';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openPreview, type Preview, waitUntil } from './harness.ts';
+import {
+  openPreview,
+  type Preview,
+  sampleContent,
+  waitUntil,
+} from './harness.ts';
+
+interface SortedFixture {
+  entries: { id: string; title: string; rank: number; image: string }[];
+}
+
+interface ProbeAnalysis {
+  probeCards: Record<string, string[]>;
+  liveCards: Record<string, string[]>;
+  probeStructure: string[][];
+  liveStructure: string[][];
+  imageLocators: {
+    path: (string | number)[];
+    probeTag: string;
+    probeCard: string | null;
+    liveTag: string | null;
+    liveCard: string | null;
+  }[];
+}
 
 let preview: Preview | undefined;
 afterEach(() => {
@@ -59,5 +82,99 @@ describe('click-to-field', () => {
     expect(bodyPaths(shown, 'blog/blog-5')).toEqual(
       expect.arrayContaining([['title']]),
     );
+  });
+
+  it('keeps the fixture page order and each image locator with its card when sorted by title and rank', async () => {
+    const path = '/fixtures/sorted';
+    preview = await openPreview(path);
+    preview.post({});
+    await firstShown(preview);
+    const analysis = JSON.parse(
+      await preview.eval<string>(`(async () => {
+        const path = ${JSON.stringify(path)};
+        const frame = window.name.replace(/^avc-frame:/, '');
+        const response = await fetch('/__preview/render?path=' + encodeURIComponent(path), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Preview-Frame': frame,
+          },
+          body: JSON.stringify({ documents: {}, media: {}, probe: true }),
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+        const probe = await response.json();
+        const probeDoc = new DOMParser().parseFromString(probe.html, 'text/html');
+        const cardId = (card) =>
+          (card?.getAttribute('data-card') ?? '').replace(/ xcms[0-9a-z]+x$/i, '');
+        const cardsOf = (root) => [...root.querySelectorAll('[data-card]')];
+        const cardsBySort = (root) =>
+          Object.fromEntries(['title', 'rank'].map((sort) => [
+            sort,
+            [...root.querySelectorAll('[data-sort="' + sort + '"] [data-card]')].map(cardId),
+          ]));
+        const structureOf = (root) => cardsOf(root).map((card) => [
+          cardId(card),
+          [...card.querySelectorAll('*')].map((element) => element.tagName),
+        ]);
+        const imageLocators = [];
+        for (const [token, entry] of Object.entries(probe.probe.tokens)) {
+          if (entry.document !== 'fixtures/define-vars' || entry.path.at(-1) !== 'image')
+            continue;
+          const probeElements = [...probeDoc.body.querySelectorAll('*')].filter((element) =>
+            [...element.attributes].some((attribute) => attribute.value.includes(token)),
+          );
+          for (const probeElement of probeElements) {
+            const indexes = [];
+            let node = probeElement;
+            while (node && node !== probeDoc.body) {
+              const parent = node.parentElement;
+              if (!parent) break;
+              indexes.push(Array.prototype.indexOf.call(parent.children, node));
+              node = parent;
+            }
+            indexes.reverse();
+            let live = document.body;
+            for (const index of indexes) live = live?.children[index] ?? null;
+            imageLocators.push({
+              path: entry.path,
+              probeTag: probeElement.tagName,
+              probeCard: probeElement.closest('[data-card]') ? cardId(probeElement.closest('[data-card]')) : null,
+              liveTag: live?.tagName ?? null,
+              liveCard: live?.closest('[data-card]') ? cardId(live.closest('[data-card]')) : null,
+            });
+          }
+        }
+        return JSON.stringify({
+          probeCards: cardsBySort(probeDoc),
+          liveCards: cardsBySort(document),
+          probeStructure: structureOf(probeDoc),
+          liveStructure: structureOf(document),
+          imageLocators,
+        });
+      })()`),
+    ) as ProbeAnalysis;
+    const fixture = await sampleContent<SortedFixture>(
+      'fixtures/define-vars.json',
+    );
+    const byTitle = [...fixture.entries]
+      .sort((a, b) => (a.title < b.title ? -1 : a.title > b.title ? 1 : 0))
+      .map((entry) => entry.id);
+    const byRank = [...fixture.entries]
+      .sort((a, b) => a.rank - b.rank)
+      .map((entry) => entry.id);
+    expect(analysis.probeCards).toEqual({ title: byTitle, rank: byRank });
+    expect(analysis.liveCards).toEqual({ title: byTitle, rank: byRank });
+    expect(analysis.probeStructure).toEqual(analysis.liveStructure);
+    expect(analysis.imageLocators).toHaveLength(fixture.entries.length * 2);
+    for (const locator of analysis.imageLocators) {
+      const index = locator.path[1] as number;
+      const entry = fixture.entries[index];
+      expect(entry).toBeDefined();
+      expect(locator.probeTag).toBe('IMG');
+      expect(locator.liveTag).toBe('IMG');
+      expect(locator.probeCard).toBe(entry?.id);
+      expect(locator.liveCard).toBe(entry?.id);
+    }
   });
 });

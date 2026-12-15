@@ -1,5 +1,10 @@
 {
   "title": "define:vars fixture",
   "label": "Monthly",
-  "name": "Fixture product"
+  "name": "Fixture product",
+  "entries": [
+    { "id": "c1", "title": "Zulu", "rank": 2, "image": "/images/blog-1.jpg" },
+    { "id": "c2", "title": "Alpha", "rank": 3, "image": "/images/blog-2.jpg" },
+    { "id": "c3", "title": "Mike", "rank": 1, "image": "/images/blog-3.jpg" }
+  ]
 }

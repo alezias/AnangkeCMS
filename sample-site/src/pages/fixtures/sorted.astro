@@ -1,0 +1,39 @@
+---
+// Test-only (browser suite): the fixture entry's cards sorted by title and by
+// the integer rank field.
+import Base from "@/layouts/Base.astro";
+import { getEntry } from "astro:content";
+
+const entry = await getEntry("fixtures", "define-vars");
+const entries = entry?.data.entries ?? [];
+const byTitle = [...entries].sort((a, b) =>
+  a.title < b.title ? -1 : a.title > b.title ? 1 : 0,
+);
+const byRank = [...entries].sort((a, b) => a.rank - b.rank);
+---
+
+<Base title="Sorted fixture">
+  <section class="container">
+    {
+      [
+        { sort: "title", items: byTitle },
+        { sort: "rank", items: byRank },
+      ].map(({ sort, items }) => (
+        <ul data-sort={sort}>
+          {items.map((item) => (
+            <li data-card={item.id}>
+              <img
+                src={item.image}
+                alt={item.title}
+                width="40"
+                height="40"
+              />
+              <h2>{item.title}</h2>
+              <span data-rank>{item.rank}</span>
+            </li>
+          ))}
+        </ul>
+      ))
+    }
+  </section>
+</Base>

@@ -105,12 +105,12 @@ describe('replaceEntry by kind', () => {
       document: 'blog/a',
     });
     expect(result.data).toEqual({
-      title: 'xcms1x Hello',
-      note: 'xcms2x A note',
+      title: 'Hello xcms1x',
+      note: 'A note xcms2x',
     });
   });
 
-  it('appends the token as a fragment to a URL string, and prefixes a plain string', () => {
+  it('appends the token as a fragment to a URL string, and suffixes a plain string', () => {
     const probe = createProbe();
     const result = replaceEntry(probe, {
       data: { link: '/contact', url: 'https://example.com/x', label: 'Plain' },
@@ -131,7 +131,7 @@ describe('replaceEntry by kind', () => {
     expect(result.data).toEqual({
       link: '/contact#xcms1x',
       url: 'https://example.com/x#xcms2x',
-      label: 'xcms3x Plain',
+      label: 'Plain xcms3x',
     });
   });
 
@@ -247,9 +247,9 @@ describe('replaceEntry by kind', () => {
     });
     expect(result.data).toEqual({
       cards: [
-        { title: 'xcms1x Charlie', rank: 2 },
-        { title: 'xcms2x Alpha', rank: 3 },
-        { title: 'xcms3x Bravo', rank: 1 },
+        { title: 'Charlie xcms1x', rank: 2 },
+        { title: 'Alpha xcms2x', rank: 3 },
+        { title: 'Bravo xcms3x', rank: 1 },
       ],
     });
     expect(
@@ -288,7 +288,7 @@ describe('replaceEntry by kind', () => {
     expect(out.ratio).toBe(3.14);
     expect(out.extra).toEqual({ anything: 'here' });
     // The mappable fields of the same document did get tokens.
-    expect(out.title).toBe('xcms1x Hello');
+    expect(out.title).toBe('Hello xcms1x');
   });
 
   it('recurses into lists and groups, leaves "Other fields" and records paths', () => {
@@ -324,10 +324,10 @@ describe('replaceEntry by kind', () => {
       document: 'landing/home',
     });
     expect(result.data).toEqual({
-      name: 'xcms1x Page',
+      name: 'Page xcms1x',
       blocks: [
-        { title: 'xcms2x A', count: 1, extra: 'keep' },
-        { title: 'xcms3x B', count: 2 },
+        { title: 'A xcms2x', count: 1, extra: 'keep' },
+        { title: 'B xcms3x', count: 2 },
       ],
     });
     expect(probeResult(probe).tokens).toMatchObject({
@@ -352,7 +352,7 @@ describe('replaceEntry by kind', () => {
       format: 'md',
       document: 'blog/a',
     });
-    expect(result.data).toEqual({ title: 'xcms1x Hello' });
+    expect(result.data).toEqual({ title: 'Hello xcms1x' });
     expect(result.body).toBe('xcms2x First paragraph.\n\nSecond.');
     expect(probeResult(probe).tokens.xcms2x).toEqual({
       document: 'blog/a',
@@ -497,7 +497,7 @@ describe('replaceEntry by kind', () => {
     });
     expect(result.data).toEqual({
       blocks: [
-        { type: 'text', title: 'xcms1x A' },
+        { type: 'text', title: 'A xcms1x' },
         { type: 'count', count: 2 },
         { type: 'unknown', extra: 'keep' },
       ],
@@ -717,7 +717,7 @@ describe('the body token in Markdown', () => {
   it('keeps frontmatter data out of the body token', () => {
     const probe = createProbe();
     const result = readEntry(probe, { title: 'In front' }, 'Body text.');
-    expect(result.data).toEqual({ title: 'xcms1x In front' });
+    expect(result.data).toEqual({ title: 'In front xcms1x' });
     expect(result.body).toBe('xcms2x Body text.');
   });
 
@@ -817,7 +817,7 @@ describe('the token cap', () => {
     probe.next = PROBE_TOKEN_CAP;
     const first = readEntry(probe, { title: 'Last' }, undefined);
     expect(first.data).toEqual({
-      title: `xcms${PROBE_TOKEN_CAP.toString(36)}x Last`,
+      title: `Last xcms${PROBE_TOKEN_CAP.toString(36)}x`,
     });
     expect(probeResult(probe).capped).toBe(false);
     const past = readEntry(probe, { title: 'Past' }, undefined);

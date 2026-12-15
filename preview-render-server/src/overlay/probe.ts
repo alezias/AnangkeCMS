@@ -280,7 +280,7 @@ function walk(
             : 'string';
       const token = allocate(probe, document, path, kind);
       if (token === undefined) return value;
-      return isUrlLike(value) ? `${value}#${token}` : `${token} ${value}`;
+      return isUrlLike(value) ? `${value}#${token}` : `${value} ${token}`;
     }
     case 'markdown': {
       if (typeof value !== 'string') return value;

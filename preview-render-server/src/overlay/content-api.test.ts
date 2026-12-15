@@ -1471,7 +1471,7 @@ describe('a probe render', () => {
     const context = createOverlayContext({ probeState: createProbe() });
     const rendered = await runWithOverlay(context, async () => {
       const entry = await probeApi.getEntry('blog', 'hello');
-      expect(entry.data.title).toBe('xcms1x Hello');
+      expect(entry.data.title).toBe('Hello xcms1x');
       expect(entry.body).toBe('xcms2x Saved body');
       return probeApi.render(entry);
     });

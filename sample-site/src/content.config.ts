@@ -335,6 +335,16 @@ const fixturesCollection = defineCollection({
     title: z.string(),
     label: z.string(),
     name: z.string(),
+    entries: z
+      .array(
+        z.object({
+          id: z.string(),
+          title: z.string(),
+          rank: z.number(),
+          image: z.string(),
+        }),
+      )
+      .optional(),
   }),
 });
 
