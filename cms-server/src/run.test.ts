@@ -323,6 +323,7 @@ describe('run', () => {
             previewOrigin: PREVIEW_ORIGIN,
             renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
             versions: expect.objectContaining({ protocol: 2 }),
+            reloadPaths: [],
           },
           diagnostics: {
             site: 'sample-site',

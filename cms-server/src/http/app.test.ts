@@ -66,6 +66,7 @@ describe('createApp', () => {
         previewOrigin: 'http://preview.localhost:4401',
         renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
         versions: { avc: '0.1.0', protocol: 2, astro: null, node: '26.0.0' },
+        reloadPaths: [],
       },
       diagnostics: {
         site: 'demo',

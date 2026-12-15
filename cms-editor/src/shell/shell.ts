@@ -11,6 +11,7 @@ import {
   type FetchLike,
   getOverlay,
   getPreviewUrl,
+  getSite,
   uploadMedia,
 } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
@@ -20,8 +21,10 @@ import { mergeOverlay } from '../model/overlay.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
 import {
   createPreviewController,
+  DRAFT_PAUSE_MS,
   type PreviewEvent,
 } from '../preview/controller.ts';
+import { isMarkedPage, RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
 import type { Strings } from '../strings/strings.ts';
 import { renderFailureText } from './messages.ts';
 import { nodeTextOf, type StatusView, statusViewOf } from './status-view.ts';
@@ -215,6 +218,9 @@ export function createShell(deps: ShellDeps): Shell {
     onUnanswered: () => update({ unanswered: true }),
   });
 
+  /** The pages the site marks to reload, read from GET /api/site. Empty until that read answers (or when it fails). */
+  let reloadPaths: readonly string[] = [];
+
   const controller = createPreviewController({
     post(message) {
       const target = frameWindow();
@@ -222,6 +228,9 @@ export function createShell(deps: ShellDeps): Shell {
         target.postMessage(message, previewOrigin);
     },
     schedule,
+    // A page marked to reload gets a longer pause before the draft is sent, so typing ends in one reload.
+    pauseMs: (path) =>
+      isMarkedPage(path, reloadPaths) ? RELOAD_PAUSE_MS : DRAFT_PAUSE_MS,
   });
 
   /** Puts a bridge event on the view. A `superseded` render (409) is not shown: a newer render took its place. */
@@ -366,6 +375,12 @@ export function createShell(deps: ShellDeps): Shell {
       });
   }
 
+  /** Reads the pages the site marks to reload, once. A failed read leaves none, so every page uses the short pause. */
+  async function readReloadPatterns(): Promise<void> {
+    const site = await getSite(fetchImpl);
+    if (site.ok) reloadPaths = site.body.reloadPaths;
+  }
+
   /** Asks for the overlay and a fresh URL, then points the frame at it. A refusal for another origin shows its one message. Returns false when the URL was not given. */
   async function openPreview(): Promise<boolean> {
     await refreshOverlay();
@@ -450,6 +465,7 @@ export function createShell(deps: ShellDeps): Shell {
     },
     start() {
       win.addEventListener('message', onMessage);
+      void readReloadPatterns();
       const poll = startStatusPolling({
         fetchImpl,
         schedule,

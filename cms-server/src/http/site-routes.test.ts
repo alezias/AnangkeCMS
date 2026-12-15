@@ -18,12 +18,13 @@ function appWith(deps: Parameters<typeof registerSiteRoutes>[1]): Hono {
 }
 
 describe('GET /api/site', () => {
-  it('answers the site name, the preview origin and the versions, and nothing else', async () => {
+  it('answers the site name, the preview origin, the versions and the reload paths, and nothing else', async () => {
     const response = await appWith({
       site: 'demo',
       previewOrigin: 'http://preview.localhost:4401',
       renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
       versions: VERSIONS,
+      reloadPaths: ['/landing/home-v2'],
     }).request('/api/site');
     expect(response.status).toBe(200);
     expect(await response.json()).toStrictEqual({
@@ -31,6 +32,7 @@ describe('GET /api/site', () => {
       previewOrigin: 'http://preview.localhost:4401',
       renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
       versions: VERSIONS,
+      reloadPaths: ['/landing/home-v2'],
     });
   });
 
@@ -41,6 +43,7 @@ describe('GET /api/site', () => {
         previewOrigin: 'http://preview.localhost:4401',
         renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
         versions: { ...VERSIONS, astro: null },
+        reloadPaths: [],
       }).request('/api/site')
     ).json();
     expect(siteAnswerSchema.parse(body)).toStrictEqual(body);
@@ -52,12 +55,14 @@ describe('GET /api/site', () => {
       previewOrigin: 'http://preview.localhost:4401',
       renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
       versions: { ...VERSIONS, astro: null },
+      reloadPaths: [],
     }).request('/api/site');
     expect(await response.json()).toStrictEqual({
       site: 'demo',
       previewOrigin: 'http://preview.localhost:4401',
       renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
       versions: { ...VERSIONS, astro: null },
+      reloadPaths: [],
     });
   });
 
@@ -67,6 +72,7 @@ describe('GET /api/site', () => {
       previewOrigin: 'http://preview.localhost:4401',
       renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
       versions: VERSIONS,
+      reloadPaths: ['/'],
     });
     const first = await (await app.request('/api/site')).json();
     const second = await (await app.request('/api/site')).json();

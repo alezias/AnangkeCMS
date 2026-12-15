@@ -365,12 +365,13 @@ export async function run(
     media,
     cmsOrigin: config.origins.cms,
     actor,
-    // GET /api/site: the name, the preview origin and the versions.
+    // GET /api/site: the name, the preview origin, the versions and the pages that reload.
     site: {
       site: config.site,
       previewOrigin: config.origins.preview,
       renderIsolation,
       versions,
+      reloadPaths,
     },
     // GET /api/diagnostics: the scrubbed report. The preview secrets are never shown; the folder of cms.config.ts is `.`.
     diagnostics: {
