@@ -21,6 +21,7 @@ import {
 import { directoryBundleSource } from '../bundle/source.ts';
 import { GitError } from '../git/exec.ts';
 import type { Repo } from '../git/ops.ts';
+import type { ChangedPath } from '../git/sync.ts';
 
 // The working copy the route tests read from: a copy of the bundle fixture's source files, made before each test.
 let sample = '';
@@ -1256,6 +1257,158 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           error: true,
         },
       ],
+    });
+  });
+});
+
+describe('GET /api/documents?collection= with the changes of a save', () => {
+  /** A repo whose changed paths are `changed`, and whose merge base holds the files of `base` (path to text). The list reads only these. */
+  const changesRepo = (
+    changed: ChangedPath[],
+    base: Record<string, string> = {},
+  ): Repo => ({
+    changedPaths: async () => changed,
+    mergeBase: async () => 'base',
+    revParse: () => Promise.reject(new Error('revParse is not used here')),
+    showAtBytes: async (_ref, path) => {
+      const text = base[path];
+      return text === undefined ? null : Buffer.from(text);
+    },
+    overwrittenSince: async () => new Map(),
+    fetchOrigin: () =>
+      Promise.reject(new Error('fetchOrigin is not used here')),
+    changesetReader: () =>
+      Promise.reject(new Error('changesetReader is not used here')),
+    locked: () => Promise.reject(new Error('GET takes no lock')),
+    showAt: () => Promise.reject(new Error('GET reads no text')),
+  });
+
+  const appWithRepo = (dir: string, root: string, repo: Repo) =>
+    createTestApp({
+      ...fakeAppDeps(),
+      bundle: directoryBundleSource(dir),
+      workingCopy: root,
+      repo,
+    });
+
+  it('lists a document a save created after the bundle documents of its collection, and not the documents of another', async () => {
+    const existing = '{"name":"Ana"}';
+    const created = '{"name":"New"}';
+    const post = '---\ntitle: Post\n---\n';
+    const dir = await bundleWith([
+      record({
+        key: 'authors/ana',
+        file: 'src/content/authors/ana.json',
+        format: 'json',
+      }),
+    ]);
+    const root = await tempWorkingCopy({
+      'src/content/authors/ana.json': existing,
+      'src/content/authors/new-one.json': created,
+      'src/content/blog/new-post.md': post,
+    });
+    const repo = changesRepo([
+      { path: 'src/content/authors/new-one.json', status: 'created' },
+      { path: 'src/content/blog/new-post.md', status: 'created' },
+    ]);
+    const app = appWithRepo(dir, root, repo);
+    expect(
+      await (await app.request('/api/documents?collection=authors')).json(),
+    ).toEqual({
+      documents: [
+        {
+          key: 'authors/ana',
+          file: 'src/content/authors/ana.json',
+          revision: revisionOf(existing),
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'Ana',
+        },
+        {
+          key: 'authors/new-one',
+          file: 'src/content/authors/new-one.json',
+          revision: revisionOf(created),
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'New',
+        },
+      ],
+    });
+    expect(
+      await (await app.request('/api/documents?collection=blog')).json(),
+    ).toEqual({
+      documents: [
+        {
+          key: 'blog/new-post',
+          file: 'src/content/blog/new-post.md',
+          revision: revisionOf(post),
+          format: 'md',
+          editable: true,
+          buildTime: false,
+          title: 'Post',
+        },
+      ],
+    });
+  });
+
+  it('leaves out a document a save deleted, and keeps the other documents of its collection', async () => {
+    const dir = await bundleWith([
+      record({
+        key: 'authors/ana',
+        file: 'src/content/authors/ana.json',
+        format: 'json',
+      }),
+      record({
+        key: 'authors/kofi',
+        file: 'src/content/authors/kofi.json',
+        format: 'json',
+      }),
+    ]);
+    const kofi = '{"name":"Kofi"}';
+    const root = await tempWorkingCopy({
+      'src/content/authors/kofi.json': kofi,
+    });
+    const repo = changesRepo(
+      [{ path: 'src/content/authors/ana.json', status: 'deleted' }],
+      { 'src/content/authors/ana.json': '{"name":"Ana"}' },
+    );
+    const response = await appWithRepo(dir, root, repo).request(
+      '/api/documents?collection=authors',
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      documents: [
+        {
+          key: 'authors/kofi',
+          file: 'src/content/authors/kofi.json',
+          revision: revisionOf(kofi),
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'Kofi',
+        },
+      ],
+    });
+  });
+
+  it('answers 500 changes-unavailable when the changes of the save cannot be read', async () => {
+    const root = await tempWorkingCopy({});
+    const repo: Repo = {
+      ...changesRepo([]),
+      changedPaths: () =>
+        Promise.reject(
+          new GitError('failed', 'git diff --name-status failed (exit 128)'),
+        ),
+    };
+    const response = await appWithRepo(FIXTURE_BUNDLE, root, repo).request(
+      '/api/documents?collection=authors',
+    );
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: 'changes-unavailable',
+      message: 'git diff --name-status failed (exit 128)',
     });
   });
 });

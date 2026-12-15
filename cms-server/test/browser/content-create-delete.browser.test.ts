@@ -1,14 +1,15 @@
 // Browser. Creating and deleting a document from the content tree, on the sample site. The "New document" form offers only the
-// collections whose entries are files of their own; it refuses an id the collection already has; a document deleted before its
-// first Save is dropped with no request. A saved new document is listed as created; a second create over its path is refused
-// with the same text as the form's, since the server answers it with a conflict; and a delete that other documents refer to is
-// refused with their names, and rewrites none of them. The texts are the English ones of cms-editor/src/strings/en.ts; this test
-// does not import cms-editor.
+// collections whose entries are files of their own; it refuses an id the collection already has, a document this session
+// created too; a document deleted before its first Save is dropped with no request. A saved new document is listed as created,
+// and the tree lists it at once, with no build; a second create over its path is refused by the server with a conflict; a save
+// of its delete drops it from the tree; and a delete that other documents refer to is refused with their names, and rewrites
+// none of them. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import {
   type Browser,
   type BrowserContext,
   chromium,
   type Page,
+  type Route,
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -77,6 +78,13 @@ async function deleteOpenDocument(page: Page): Promise<void> {
     .locator('.form-delete')
     .getByRole('button', { name: 'Delete it' })
     .click();
+}
+
+/** The CMS's own answer to the page's request. Node does not resolve `cms.localhost`, so the fetch goes to 127.0.0.1, which the CMS accepts as a Host. */
+function cmsAnswer(route: Route) {
+  const url = new URL(route.request().url());
+  url.hostname = '127.0.0.1';
+  return route.fetch({ url: url.toString() });
 }
 
 describe('creating and deleting a document in the content tree, on the sample site', () => {
@@ -157,8 +165,8 @@ describe('creating and deleting a document in the content tree, on the sample si
             .filter({ hasText: `${NEW_KEY}: Created` }),
         ).toHaveCount(1);
 
-        // The server's answer for a create over the path it now holds. The bundle does not list the file yet (no build has
-        // run), so the editor's own check does not see it: the server refuses it with a conflict on that document.
+        // The server's answer for a create over the path it now holds: it refuses it with a conflict on that document, as the
+        // form's check (which reads the same list) would for an id it can see.
         const answer = await page.evaluate(async (key) => {
           const response = await fetch('/api/changes', {
             method: 'PUT',
@@ -189,21 +197,17 @@ describe('creating and deleting a document in the content tree, on the sample si
           documents: [NEW_KEY],
         });
 
-        // The same create from the form, after a reload: the save shows the form's own text, not a keep-or-discard choice.
+        // The same create from the form, after a reload: the saved document is in the collection's list, so the form refuses
+        // the id before the document opens.
         await page.reload();
         await statusLine(page, /^Rendered \/ in /).waitFor();
         await fillNewDocument(page, 'blog', 'Spring Notes');
-        await createNewDocument(page);
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
-        await browserExpect(
-          page
-            .getByRole('alert')
-            .filter({ hasText: `"${NEW_KEY}" already exists` }),
-        ).toHaveText(
-          `${NEW_KEY}: "${NEW_KEY}" already exists. Pick another title.`,
+        await newForm(page).getByRole('button', { name: 'Create' }).click();
+        await browserExpect(newForm(page).getByRole('alert')).toHaveText(
+          `"${NEW_KEY}" already exists. Pick another title.`,
         );
         await browserExpect(
-          page.getByRole('button', { name: 'Keep mine' }),
+          page.getByRole('heading', { name: `Editing ${NEW_KEY}`, level: 2 }),
         ).toHaveCount(0);
       } finally {
         await context.close();
@@ -249,6 +253,104 @@ describe('creating and deleting a document in the content tree, on the sample si
             level: 2,
           }),
         ).toBeVisible();
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('lists a saved new document in the tree with no build, refuses its id, and drops it when its delete is saved and the rebuild ends', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        // The rig runs with --bundle, so no builder runs: the rebuild that a delete asks for is answered here. The status
+        // reports a build running from that answer until the test lets it end.
+        let askRebuild = false;
+        let building = false;
+        await page.route('**/api/changes', async (route) => {
+          if (route.request().method() !== 'PUT' || !askRebuild)
+            return route.continue();
+          askRebuild = false;
+          const response = await cmsAnswer(route);
+          const body: Record<string, unknown> = await response.json();
+          building = true;
+          await route.fulfill({
+            status: response.status(),
+            json: { ...body, rebuild: true },
+          });
+        });
+        await page.route('**/api/status', async (route) => {
+          const response = await cmsAnswer(route);
+          const body: Record<string, unknown> = await response.json();
+          if (building)
+            body.build = { state: 'building', error: null, failedCommit: null };
+          await route.fulfill({ status: response.status(), json: body });
+        });
+        await page.goto(`${cmsOrigin}/editor/`);
+        await statusLine(page, /^Rendered \/ in /).waitFor();
+
+        // The blog list is read when its row opens, so the tree holds it before the save.
+        await page.getByRole('button', { name: 'All content' }).click();
+        await page
+          .locator('[data-tree-id="collection:blog"] > .tree-row')
+          .click();
+        await browserExpect(
+          page.locator('[data-tree-id="document:blog/blog-1"]'),
+        ).toBeVisible();
+
+        await page.getByRole('button', { name: 'New document' }).click();
+        await newForm(page).locator('select').selectOption('blog');
+        await newForm(page).locator('input[type="text"]').fill('Spring Notes');
+        await createNewDocument(page);
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await browserExpect(
+          page
+            .locator('section[aria-label="Save and publish"] li')
+            .filter({ hasText: `${NEW_KEY}: Created` }),
+        ).toHaveCount(1, { timeout: 15_000 });
+        // The save changed the saved changes, so the tree reads the blog list again: the document is in it, and no build ran.
+        await browserExpect(
+          page.locator(`[data-tree-id="document:${NEW_KEY}"]`),
+        ).toBeVisible();
+
+        // The form refuses the id too, for a document this session saved.
+        await page.getByRole('button', { name: 'New document' }).click();
+        await newForm(page).locator('select').selectOption('blog');
+        await newForm(page).locator('input[type="text"]').fill('Spring Notes');
+        await newForm(page).getByRole('button', { name: 'Create' }).click();
+        await browserExpect(newForm(page).getByRole('alert')).toHaveText(
+          `"${NEW_KEY}" already exists. Pick another title.`,
+        );
+        await newForm(page).getByRole('button', { name: 'Cancel' }).click();
+
+        // The delete is saved as it is made. Its rebuild runs until the test lets it end.
+        askRebuild = true;
+        await page.locator(`[data-tree-id="document:${NEW_KEY}"]`).click();
+        await page
+          .getByRole('heading', { name: `Editing ${NEW_KEY}`, level: 2 })
+          .waitFor();
+        await deleteOpenDocument(page);
+        await browserExpect(
+          page.locator('section[aria-label="Save and publish"]'),
+        ).toContainText(`Deleted ${NEW_KEY}.`, { timeout: 30_000 });
+        await browserExpect(
+          page.locator(`[data-tree-id="document:${NEW_KEY}"]`),
+        ).toHaveCount(0);
+        await browserExpect(
+          page.getByText('Saved. The preview is updating.', { exact: true }),
+        ).toBeVisible();
+
+        building = false;
+        await browserExpect(
+          page.getByText('Saved. The preview is updating.', { exact: true }),
+        ).toHaveCount(0);
+        await browserExpect(
+          page.locator('footer p[data-level="error"]'),
+        ).toHaveCount(0);
+        await browserExpect(
+          page.locator(`[data-tree-id="document:${NEW_KEY}"]`),
+        ).toHaveCount(0);
       } finally {
         await context.close();
       }
