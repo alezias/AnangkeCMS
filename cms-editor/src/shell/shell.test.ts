@@ -8,12 +8,7 @@ import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { DRAFT_PAUSE_MS } from '../preview/controller.ts';
 import { RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
 import { en } from '../strings/en.ts';
-import {
-  createShell,
-  RENDER_RECORD_LIMIT,
-  type ShellDeps,
-  scheduleTimeout,
-} from './shell.ts';
+import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
 
 const ORIGIN = 'http://preview.localhost:4401';
 
@@ -1314,7 +1309,103 @@ describe('the shell and the node', () => {
     expect(h.shell.shown.value).toBeUndefined();
   });
 
-  it('forgets the renders an accepted probe answer covers, so a later answer for an earlier draft is dropped', async () => {
+  it('accepts a held answer for the first draft of 40 renders that share its key, so the split converges', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    // The probe of draft 1 is held while 40 drafts of the same page and reads render.
+    for (let draft = 1; draft <= 40; draft += 1) {
+      sendDraft(h);
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: renderedOf('/blog', ['blog/a'], [], draft),
+      });
+    }
+    const answer = (draft: number, body: string[][]) =>
+      shownOf(
+        '/blog',
+        { 'blog/a': { body, head: [], allocated: [['title']] } },
+        true,
+        draft,
+      );
+    // A draft in the middle of the run is accepted; the held answer for draft 1 resolves last and is accepted too.
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: answer(20, [['title']]),
+    });
+    expect(h.shell.evidence.value?.documents.get('blog/a')?.body).toStrictEqual(
+      [['title']],
+    );
+    h.deliver({ source: h.frame, origin: ORIGIN, data: answer(1, []) });
+    expect(h.shell.evidence.value?.documents.get('blog/a')?.body).toStrictEqual(
+      [],
+    );
+    // A draft that was never rendered is past the run: its answer is dropped.
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: answer(41, [['title']]),
+    });
+    expect(h.shell.evidence.value?.documents.get('blog/a')?.body).toStrictEqual(
+      [],
+    );
+  });
+
+  it('drops the answer of a non-current draft of another key, though the run key comes back with a later render', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    // Draft 3 (key A) starts the run. Drafts 4 and 5 are sent; draft 4 (key B) renders non-current, then draft 5 (key A).
+    sendDraft(h);
+    sendDraft(h);
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 3),
+    });
+    sendDraft(h);
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/b'], [], 4),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 5),
+    });
+    // The probe of draft 4 (key B) answers in the gap: it is outside the run that draft 5 started, and is dropped.
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/b': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+        4,
+      ),
+    });
+    expect(h.shell.evidence.value).toBeUndefined();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+        5,
+      ),
+    });
+    expect(h.shell.evidence.value?.documents.has('blog/a')).toBe(true);
+  });
+
+  it('accepts a later answer of an earlier draft of the same run, which is the same page state', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
@@ -1341,8 +1432,9 @@ describe('the shell and the node', () => {
         2,
       ),
     });
-    const accepted = h.shell.evidence.value;
-    expect(accepted?.documents.get('blog/a')?.body).toStrictEqual([['title']]);
+    expect(h.shell.evidence.value?.documents.get('blog/a')?.body).toStrictEqual(
+      [['title']],
+    );
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
@@ -1353,23 +1445,211 @@ describe('the shell and the node', () => {
         1,
       ),
     });
-    expect(h.shell.evidence.value).toBe(accepted);
+    expect(h.shell.evidence.value?.documents.get('blog/a')?.body).toStrictEqual(
+      [],
+    );
   });
 
-  it('remembers at most RENDER_RECORD_LIMIT renders of a page instance, forgetting the oldest first', async () => {
+  it('drops an answer of an older run once a render of another key starts a new run', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
-    const last = RENDER_RECORD_LIMIT + 3;
-    for (let draft = 1; draft <= last; draft += 1) {
-      sendDraft(h);
-      h.deliver({
-        source: h.frame,
-        origin: ORIGIN,
-        data: renderedOf('/blog', ['blog/a'], [], draft),
-      });
-    }
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 1),
+    });
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/b'], [], 2),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+        1,
+      ),
+    });
+    expect(h.shell.evidence.value).toBeUndefined();
+    expect(h.shell.shown.value).toBeUndefined();
+  });
+
+  it("accepts the newest render's own answer after a non-current render of another key ended its run", async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 1),
+    });
+    sendDraft(h);
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/b'], [], 2),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+        1,
+      ),
+    });
+    expect(h.shell.evidence.value?.complete).toBe(true);
+  });
+
+  it("a non-current render of the run's key neither clears the run nor extends it", async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 1),
+    });
+    sendDraft(h);
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 2),
+    });
+    // Draft 1 is still the run's: its answer is accepted, and draft 2, which the run did not reach, is dropped.
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [], head: [], allocated: [['title']] } },
+        true,
+        1,
+      ),
+    });
+    expect(h.shell.evidence.value?.documents.get('blog/a')?.body).toStrictEqual(
+      [],
+    );
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+        2,
+      ),
+    });
+    expect(h.shell.evidence.value?.documents.get('blog/a')?.body).toStrictEqual(
+      [],
+    );
+  });
+
+  it('accepts an answer without a draft id only while its run is undrafted', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a']),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+      ),
+    });
+    const accepted = h.shell.evidence.value;
+    expect(accepted?.complete).toBe(true);
+    // A non-current render of another key ends the undrafted run: an answer without a draft id is then dropped.
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/b'], [], 9),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [], head: [], allocated: [['title']] } },
+        true,
+      ),
+    });
+    expect(h.shell.evidence.value).toBe(accepted);
+    // A current undrafted render of the key starts an undrafted run again.
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a']),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [], head: [], allocated: [['title']] } },
+        true,
+      ),
+    });
+    expect(h.shell.evidence.value?.documents.get('blog/a')?.body).toStrictEqual(
+      [],
+    );
+  });
+
+  it('drops an answer without a draft id for a run of drafted renders', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 1),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+      ),
+    });
+    expect(h.shell.evidence.value).toBeUndefined();
+    expect(h.shell.shown.value).toBeUndefined();
+  });
+
+  it('drops a drafted answer while its run has only undrafted renders, and accepts one once a drafted render sets the range', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a']),
+    });
     const answer = (draft: number) =>
       shownOf(
         '/blog',
@@ -1377,10 +1657,15 @@ describe('the shell and the node', () => {
         true,
         draft,
       );
-    // Draft 3 is the oldest forgotten: its answer is dropped. Draft 4 is the oldest remembered: its answer is accepted.
-    h.deliver({ source: h.frame, origin: ORIGIN, data: answer(3) });
+    h.deliver({ source: h.frame, origin: ORIGIN, data: answer(5) });
     expect(h.shell.evidence.value).toBeUndefined();
-    h.deliver({ source: h.frame, origin: ORIGIN, data: answer(4) });
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 1),
+    });
+    h.deliver({ source: h.frame, origin: ORIGIN, data: answer(1) });
     expect(h.shell.evidence.value?.complete).toBe(true);
   });
 

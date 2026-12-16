@@ -178,10 +178,6 @@ export function scheduleTimeout(run: () => void, ms: number): () => void {
   return () => clearTimeout(handle);
 }
 
-/** How many renders of a page instance the shell remembers for probe answers. An answer clears them, but a session that
- *  never gets one must not grow the record without bound. */
-export const RENDER_RECORD_LIMIT = 16;
-
 /** The probe key of a render: its path and its sorted reads. Renders with the same key probe the same page state. */
 function probeKeyOf(path: string, reads: readonly string[]): string {
   return JSON.stringify([path, [...reads].sort()]);
@@ -241,8 +237,17 @@ export function createShell(deps: ShellDeps): Shell {
         readonly reads: readonly string[];
       }
     | undefined;
-  /** The probe key of each render since the last accepted probe answer, by draft id. Bounded by RENDER_RECORD_LIMIT. */
-  const renderKeys = new Map<number, string>();
+  /** The run of current renders that share the probe key of the newest current render: the ids of its drafted renders
+   *  (first and last), and whether it has undrafted ones. Draft ids grow within a page, so an answer whose draft id lies in
+   *  the run is for that key. Any render of another key ends the run. A page load, a bundle change and a mismatch end it. */
+  let renderRun:
+    | {
+        readonly key: string;
+        first: number | undefined;
+        last: number | undefined;
+        undrafted: boolean;
+      }
+    | undefined;
   const failedDocumentsOfPage = (): readonly string[] => [
     ...new Set([...readsOfPage, ...openedFromPage]),
   ];
@@ -307,21 +312,34 @@ export function createShell(deps: ShellDeps): Shell {
     editClicks: deps.clickToField ?? false,
   });
 
-  /** Remembers the probe key of a render by its draft id. The oldest is forgotten once the record is full. */
-  function recordRender(draftId: number | undefined, key: string): void {
-    if (draftId === undefined) return;
-    renderKeys.delete(draftId);
-    renderKeys.set(draftId, key);
-    if (renderKeys.size > RENDER_RECORD_LIMIT) {
-      const oldest = renderKeys.keys().next();
-      if (oldest.done !== true) renderKeys.delete(oldest.value);
+  /** Follows the run of renders that share one probe key. A render of another key, current or not, ends the run. A current
+   *  render of the run's key extends it, or starts a run if none is open. A non-current render of the run's key leaves it
+   *  as it is. A current render without a draft id marks the run undrafted. */
+  function observeRender(
+    current: boolean,
+    draftId: number | undefined,
+    key: string,
+  ): void {
+    if (renderRun !== undefined && renderRun.key !== key) renderRun = undefined;
+    if (!current) return;
+    if (renderRun === undefined)
+      renderRun = { key, first: undefined, last: undefined, undrafted: false };
+    if (draftId === undefined) {
+      renderRun.undrafted = true;
+      return;
     }
+    if (renderRun.first === undefined || renderRun.last === undefined) {
+      renderRun.first = draftId;
+      renderRun.last = draftId;
+      return;
+    }
+    renderRun.last = Math.max(renderRun.last, draftId);
   }
 
-  /** Whether a probe answer may replace the evidence: it is for this page and bundle, its draft is the newest current
-   *  render's or an earlier render's with the same probe key, and its documents are among that render's reads. The bridge
-   *  builds an answer for the render its probe started with, so an answer for a superseded draft carries that draft's id.
-   *  An earlier render with other reads is a page state the page no longer has: its answer is dropped. */
+  /** Whether a probe answer may replace the evidence: it is for this page and bundle, and its documents are among the
+   *  newest current render's reads. Its draft is that render's own, or lies in the run of its probe key. An answer with no
+   *  draft id is accepted only while the run is undrafted. The bridge builds an answer for the render its probe started
+   *  with, so an answer for a superseded draft carries that draft's id. */
   function answersLatestRender(
     answer: Pick<ShownMessage, 'path' | 'documents' | 'draftId'>,
   ): boolean {
@@ -332,11 +350,19 @@ export function createShell(deps: ShellDeps): Shell {
       frameBundleId !== nodeBundleId
     )
       return false;
-    const sameDraft = answer.draftId === render.draftId;
-    const sameKey =
-      answer.draftId !== undefined &&
-      renderKeys.get(answer.draftId) === render.key;
-    if (!sameDraft && !sameKey) return false;
+    const run = renderRun;
+    const inRun =
+      run !== undefined &&
+      run.key === render.key &&
+      (answer.draftId === undefined
+        ? run.undrafted
+        : run.first !== undefined &&
+          run.last !== undefined &&
+          answer.draftId >= run.first &&
+          answer.draftId <= run.last);
+    const newest =
+      answer.draftId !== undefined && answer.draftId === render.draftId;
+    if (!inRun && !newest) return false;
     const reads = new Set(render.reads);
     return Object.keys(answer.documents).every((key) => reads.has(key));
   }
@@ -349,7 +375,7 @@ export function createShell(deps: ShellDeps): Shell {
         watch.answered();
         // A page load is a new bridge: nothing it sends can answer a render it has not made yet.
         latestRender = undefined;
-        renderKeys.clear();
+        renderRun = undefined;
         // A new page load clears the probe's field map until its next probe answers, and ends waits of a page that moved on.
         shown.value = undefined;
         settleScrolls('no');
@@ -377,7 +403,7 @@ export function createShell(deps: ShellDeps): Shell {
         shown.value = undefined;
         evidence.value = undefined;
         latestRender = undefined;
-        renderKeys.clear();
+        renderRun = undefined;
         settleScrolls('no');
         update({ message: { level: 'error', text: strings.previewMismatch } });
         return;
@@ -386,8 +412,6 @@ export function createShell(deps: ShellDeps): Shell {
         const next = shownFieldsOf(event.path, event.documents, event.complete);
         shown.value = next;
         evidence.value = event.complete ? next : undefined;
-        // The renders before an accepted answer can no longer be answered by a probe still in flight, so they are forgotten.
-        renderKeys.clear();
         return;
       }
       case 'click':
@@ -410,8 +434,10 @@ export function createShell(deps: ShellDeps): Shell {
         // Only the newest draft's answer is the preview's state. An older one changes nothing: not the documents, the
         // collections, nor the render that probe answers are checked against.
         const key = probeKeyOf(event.path, event.documents);
-        recordRender(event.draftId, key);
-        if (!event.current) return;
+        if (!event.current) {
+          observeRender(false, event.draftId, key);
+          return;
+        }
         // The new state is computed first, and the shared state changes only after the last step that can throw.
         const placeholders = event.limits.some(isImagePlaceholderLimit);
         const nextImage: ImageState = placeholders
@@ -430,6 +456,7 @@ export function createShell(deps: ShellDeps): Shell {
           renderedPath !== undefined && renderedPath !== event.path,
         );
         readsOfPage = event.documents;
+        observeRender(true, event.draftId, key);
         latestRender = { draftId: event.draftId, key, reads: event.documents };
         renderErrors = [];
         renderedPath = event.path;
@@ -573,7 +600,7 @@ export function createShell(deps: ShellDeps): Shell {
     nodeBundleId = nodeReady ? (node?.bundleId ?? undefined) : undefined;
     // A new bundle is a new bridge: the renders and answers of the old one no longer apply.
     if (nodeBundleId !== previousBundleId) {
-      renderKeys.clear();
+      renderRun = undefined;
       latestRender = undefined;
     }
     // Only a read that started after the save reaches here (status.ts restart). The server starts a save's build before it
