@@ -1,13 +1,12 @@
 import { branchOf, type FieldNode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import {
-  emptyKeysIn,
-  firstEmptyRequiredOf,
   keyOf,
   newBlockOf,
   type UnionBranch,
   type UnionNode,
-} from './union.ts';
+} from '../../model/new-block.ts';
+import { emptyKeysIn, firstEmptyRequiredOf } from './union.ts';
 
 /** The discriminator field of a branch: hidden and required, as the field tree builds it. */
 function discriminatorOf(): FieldNode {
