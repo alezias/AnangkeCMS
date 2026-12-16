@@ -143,6 +143,28 @@ describe('the preview map in the field rows', () => {
     expect(fieldRow(root, 'Flag').querySelector('.field-mark')).toBeNull();
   });
 
+  it('gives no not-shown mark to a Markdown body the probe did not tokenize, and marks a tokenized body without a locator', async () => {
+    const codeOnly = shownFieldsOf(
+      '/pages/md',
+      { 'pages/md': { body: [], head: [], allocated: [] } },
+      true,
+    );
+    const first = await formOf('pages/md', { shown: codeOnly });
+    expect(
+      fieldRow(first.root, 'Body').querySelector('.field-mark'),
+    ).toBeNull();
+
+    const paragraph = shownFieldsOf(
+      '/pages/md',
+      { 'pages/md': { body: [], head: [], allocated: [['body']] } },
+      true,
+    );
+    const second = await formOf('pages/md', { shown: paragraph });
+    expect(
+      fieldRow(second.root, 'Body').querySelector('.field-mark')?.textContent,
+    ).toBe(en.notShownOnPage);
+  });
+
   it('gives no not-shown mark when the probe was incomplete, and never marks an image without a locator', async () => {
     const incomplete = shownFieldsOf(
       '/pages/one',

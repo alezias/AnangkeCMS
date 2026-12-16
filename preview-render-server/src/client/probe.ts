@@ -317,20 +317,33 @@ export function startProbe(deps: {
 
   const sendShown = (
     path: string,
-    documents: Record<string, { body: FieldPath[]; head: FieldPath[] }>,
+    documents: Record<
+      string,
+      { body: FieldPath[]; head: FieldPath[]; allocated: FieldPath[] }
+    >,
     complete: boolean,
   ): void => {
     send({ type: 'preview:shown', path, documents, complete });
   };
 
-  /** Groups the located tokens into each document's body and head field paths. */
+  /** Groups each token's field path per document: the allocated paths, and where the page located them (body or
+   *  head). An allocated token the page did not locate is still listed, so the editor can tell it from no token. */
   const groupShown = (): Record<
     string,
-    { body: FieldPath[]; head: FieldPath[] }
+    { body: FieldPath[]; head: FieldPath[]; allocated: FieldPath[] }
   > => {
-    const grouped = new Map<string, { body: FieldPath[]; head: FieldPath[] }>();
+    const grouped = new Map<
+      string,
+      { body: FieldPath[]; head: FieldPath[]; allocated: FieldPath[] }
+    >();
     if (tokens === undefined || located === undefined) return {};
     for (const [token, { document, path }] of Object.entries(tokens)) {
+      let entry = grouped.get(document);
+      if (entry === undefined) {
+        entry = { body: [], head: [], allocated: [] };
+        grouped.set(document, entry);
+      }
+      entry.allocated.push(path);
       const field = located.get(token);
       if (field === undefined) continue;
       const where = field.head
@@ -338,13 +351,7 @@ export function startProbe(deps: {
         : field.locators.length > 0
           ? 'body'
           : undefined;
-      if (where === undefined) continue;
-      let entry = grouped.get(document);
-      if (entry === undefined) {
-        entry = { body: [], head: [] };
-        grouped.set(document, entry);
-      }
-      entry[where].push(path);
+      if (where !== undefined) entry[where].push(path);
     }
     return Object.fromEntries(grouped);
   };

@@ -174,8 +174,12 @@ export interface ScrollResultMessage {
 export interface ShownMessage {
   type: 'preview:shown';
   path: string;
-  /** Document key to the field paths the probe located in the body and in the head (metadata). */
-  documents: Record<string, { body: FieldPath[]; head: FieldPath[] }>;
+  /** Document key to the field paths the probe located in the body and in the head (metadata), and the paths it
+   *  allocated a token for (optional: absent from a bundle built before it existed). */
+  documents: Record<
+    string,
+    { body: FieldPath[]; head: FieldPath[]; allocated?: FieldPath[] }
+  >;
   /** False when the probe failed, timed out or was capped. */
   complete: boolean;
 }
@@ -313,7 +317,10 @@ export function isPageMessage(data: unknown): data is PageMessage {
             Array.isArray(entry.body) &&
             entry.body.every(isFieldPath) &&
             Array.isArray(entry.head) &&
-            entry.head.every(isFieldPath),
+            entry.head.every(isFieldPath) &&
+            (entry.allocated === undefined ||
+              (Array.isArray(entry.allocated) &&
+                entry.allocated.every(isFieldPath))),
         ) &&
         typeof data.complete === 'boolean'
       );

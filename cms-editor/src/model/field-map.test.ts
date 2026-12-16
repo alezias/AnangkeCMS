@@ -121,10 +121,12 @@ describe('the shown field map', () => {
     expect(shown.documents.get('__proto__')).toStrictEqual({
       body: [['title'], ['items', 0]],
       head: [['title']],
+      allocated: [],
     });
     expect(shown.documents.get('constructor')).toStrictEqual({
       body: [['name']],
       head: [],
+      allocated: [],
     });
     expect(shown.documents.get('toString')).toBeUndefined();
     Object.entries(message.documents)
@@ -199,7 +201,7 @@ describe('the kinds the probe maps', () => {
   it.each([
     ['string', true],
     ['text', true],
-    ['markdown', true],
+    ['markdown', false],
     ['image', false],
     ['number', false],
     ['boolean', false],
@@ -250,7 +252,7 @@ describe('the field mark', () => {
   });
 
   it('marks an unmapped mappable field as not shown only when the probe was complete', () => {
-    for (const kind of ['string', 'text', 'markdown'] as const) {
+    for (const kind of ['string', 'text'] as const) {
       expect(fieldMarkOf(shown(), 'blog/a', ['missing'], nodeOf(kind))).toBe(
         'not-shown',
       );
@@ -261,6 +263,56 @@ describe('the field mark', () => {
     expect(
       fieldMarkOf(shown(), 'blog/missing', ['title'], nodeOf('string')),
     ).toBe('not-shown');
+  });
+
+  it('marks a Markdown field as not shown only when the probe allocated a token for it', () => {
+    const unallocated = shownFieldsOf(
+      '/blog',
+      {
+        'blog/a': {
+          body: [['title']],
+          head: [],
+          allocated: [['title']],
+        },
+      },
+      true,
+    );
+    expect(
+      fieldMarkOf(unallocated, 'blog/a', ['body'], nodeOf('markdown')),
+    ).toBeUndefined();
+
+    const allocated = shownFieldsOf(
+      '/blog',
+      {
+        'blog/a': {
+          body: [['title']],
+          head: [],
+          allocated: [['title'], ['body']],
+        },
+      },
+      true,
+    );
+    expect(fieldMarkOf(allocated, 'blog/a', ['body'], nodeOf('markdown'))).toBe(
+      'not-shown',
+    );
+    expect(
+      fieldMarkOf(
+        shownFieldsOf(
+          '/blog',
+          {
+            'blog/a': {
+              body: [],
+              head: [],
+              allocated: [['body']],
+            },
+          },
+          false,
+        ),
+        'blog/a',
+        ['body'],
+        nodeOf('markdown'),
+      ),
+    ).toBeUndefined();
   });
 
   it('never marks an unknown kind, an image field without a locator, or a missing document entry', () => {

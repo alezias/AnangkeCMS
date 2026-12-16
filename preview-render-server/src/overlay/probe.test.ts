@@ -410,6 +410,10 @@ describe('replaceEntry by kind', () => {
     const jsx = probedBody('<Foo />\n<Bar>\n  <Baz />\n</Bar>');
     expect(jsx.body).toBe('<Foo />\n<Bar>\n  <Baz />\n</Bar>');
     expect(jsx.tokens).toEqual({});
+    // A code-only Markdown body is a fence: it has no mappable line either.
+    const code = probedBody('```js\nconst a = 1;\n```');
+    expect(code.body).toBe('```js\nconst a = 1;\n```');
+    expect(code.tokens).toEqual({});
   });
 
   it('records the kind of each token for validation on use', () => {

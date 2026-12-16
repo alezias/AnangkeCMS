@@ -154,7 +154,13 @@ describe('startProbe: a probe render', () => {
     expect(shown).toEqual({
       type: 'preview:shown',
       path: '/blog/a',
-      documents: { 'blog/a': { body: [['title']], head: [] } },
+      documents: {
+        'blog/a': {
+          body: [['title']],
+          head: [],
+          allocated: [['title']],
+        },
+      },
       complete: true,
     });
     expect(harness.fetch).toHaveBeenCalledWith(
@@ -168,6 +174,42 @@ describe('startProbe: a probe render', () => {
         }),
       }),
     );
+  });
+
+  it('reports a token the probe allocated even when the page did not locate it', async () => {
+    harness = setup();
+    harness.fetch.mockResolvedValue(
+      Response.json({
+        ...probePayload(),
+        html: '<html><head><title>T</title></head><body><pre><code>x</code></pre></body></html>',
+        probe: {
+          tokens: {
+            xcms1x: { document: 'blog/a', path: ['body'], kind: 'markdown' },
+          },
+          capped: false,
+        },
+      }),
+    );
+    harness.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    harness.idle();
+    await vi.waitFor(() =>
+      expect(harness?.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    expect(harness.sent.find((m) => m.type === 'preview:shown')).toEqual({
+      type: 'preview:shown',
+      path: '/blog/a',
+      documents: {
+        'blog/a': {
+          body: [],
+          head: [],
+          allocated: [['body']],
+        },
+      },
+      complete: true,
+    });
   });
 
   it('never patches the probe HTML into the page', async () => {
@@ -357,7 +399,7 @@ describe('startProbe: scheduling, request and answer paths', () => {
     });
   });
 
-  it('groups body and head tokens per document and skips unlocated tokens', async () => {
+  it('groups body, head and allocated tokens per document, keeping unlocated tokens in allocated', async () => {
     const h = setup();
     h.fetch.mockResolvedValue(
       Response.json({
@@ -406,8 +448,16 @@ describe('startProbe: scheduling, request and answer paths', () => {
         type: 'preview:shown',
         path: '/blog/a',
         documents: {
-          'blog/a': { body: [['title']], head: [['meta']] },
-          'blog/b': { body: [['other']], head: [] },
+          'blog/a': {
+            body: [['title']],
+            head: [['meta']],
+            allocated: [['title'], ['meta']],
+          },
+          'blog/b': {
+            body: [['other']],
+            head: [],
+            allocated: [['missing'], ['other']],
+          },
         },
         complete: true,
       },

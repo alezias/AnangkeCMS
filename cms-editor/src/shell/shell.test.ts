@@ -613,6 +613,7 @@ describe('the shell and the node', () => {
     expect(h.shell.shown.value?.documents.get('blog/a')).toStrictEqual({
       body: [['title']],
       head: [['meta']],
+      allocated: [],
     });
     h.deliver({
       source: h.frame,

@@ -356,7 +356,11 @@ describe('the click-to-field page messages', () => {
       type: 'preview:shown',
       path: '/blog/blog-1',
       documents: {
-        'blog/blog-1': { body: [['title'], ['body']], head: [['meta_title']] },
+        'blog/blog-1': {
+          body: [['title'], ['body']],
+          head: [['meta_title']],
+          allocated: [['title'], ['body'], ['meta_title']],
+        },
       },
       complete: true,
     },
@@ -387,6 +391,14 @@ describe('the click-to-field page messages', () => {
       },
     ],
     [{ type: 'preview:shown', path: '/', documents: {}, complete: 'yes' }],
+    [
+      {
+        type: 'preview:shown',
+        path: '/',
+        documents: { 'a/b': { body: [], head: [], allocated: [null] } },
+        complete: true,
+      },
+    ],
   ])('rejects %j', (message) => {
     expect(isPageMessage(message)).toBe(false);
   });

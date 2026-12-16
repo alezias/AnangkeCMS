@@ -7,10 +7,12 @@ import type { ShownMessage } from 'preview-protocol';
 /** A path into a document's data, from the root: the shape the field tree's own paths carry. */
 export type PreviewPath = readonly FieldSegment[];
 
-/** The field paths of one document the probe located in the page body and in its head (metadata). */
+/** The field paths of one document the probe located in the page body and in its head (metadata), and the paths it
+ *  allocated a token for. */
 interface ShownDocument {
   readonly body: readonly PreviewPath[];
   readonly head: readonly PreviewPath[];
+  readonly allocated: readonly PreviewPath[];
 }
 
 /** One preview:shown answer, with document keys held in a Map. */
@@ -42,6 +44,7 @@ export function shownFieldsOf(
     entries.set(document, {
       body: found.body.map((item) => [...item]),
       head: found.head.map((item) => [...item]),
+      allocated: (found.allocated ?? []).map((item) => [...item]),
     });
   }
   return { path, documents: entries, complete };
@@ -68,13 +71,26 @@ export function hasBodyLocator(
   return locatorsOf(shown, document, path).body;
 }
 
-/** The kinds the probe maps to a token. An image() field without a locator is left out of the not-shown mark: the probe
- *  leaves an unresolved or empty image untokened, and the image marks say what happened to it. */
+/** Whether the probe allocated a token for this field of this document, whether or not the page located it. */
+function allocatedOf(
+  shown: ShownFields,
+  document: string,
+  path: PreviewPath,
+): boolean {
+  return (
+    shown.documents
+      .get(document)
+      ?.allocated.some((item) => sameFieldPath(item, path)) ?? false
+  );
+}
+
+/** The kinds the probe always maps to a token. An image() field without a locator is left out of the not-shown mark: the
+ *  probe leaves an unresolved or empty image untokened, and the image marks say what happened to it. A Markdown field
+ *  is mapped only when its body has a mappable line, so it is handled by whether the probe allocated a token. */
 export function isMappableNode(node: FieldNode): boolean {
   switch (node.kind) {
     case 'string':
     case 'text':
-    case 'markdown':
       return true;
     default:
       return false;
@@ -82,7 +98,8 @@ export function isMappableNode(node: FieldNode): boolean {
 }
 
 /** The mark of a field row, or undefined for none: a body locator shows it (no mark), a head-only locator says it is
- *  used in page metadata, and an unmapped mappable field says it is not shown, only when the probe was complete. */
+ *  used in page metadata, and an unmapped mappable field says it is not shown, only when the probe was complete. A
+ *  Markdown field is marked not shown only when the probe allocated a token for it; without one its mark is unknown. */
 export function fieldMarkOf(
   shown: ShownFields | undefined,
   document: string,
@@ -93,5 +110,8 @@ export function fieldMarkOf(
   const locators = locatorsOf(shown, document, path);
   if (locators.body) return undefined;
   if (locators.head) return 'metadata';
-  return shown.complete && isMappableNode(node) ? 'not-shown' : undefined;
+  if (!shown.complete) return undefined;
+  if (node.kind === 'markdown')
+    return allocatedOf(shown, document, path) ? 'not-shown' : undefined;
+  return isMappableNode(node) ? 'not-shown' : undefined;
 }
