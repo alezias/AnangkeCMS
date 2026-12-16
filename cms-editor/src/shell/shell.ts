@@ -9,6 +9,7 @@ import {
   type ClickMessage,
   type FieldError,
   isImagePlaceholderLimit,
+  type ShownMessage,
 } from 'preview-protocol';
 import {
   type ApiResult,
@@ -222,6 +223,14 @@ export function createShell(deps: ShellDeps): Shell {
   /** The documents the page's newest render read, and the ones opened from its side panel: what its render failure refuses. */
   let readsOfPage: readonly string[] = [];
   const openedFromPage = new Set<string>();
+  /** The newest current render of this page instance: its draft and its reads. A probe answer is accepted only for it.
+   *  Undefined from a page load until its first current render. */
+  let latestRender:
+    | {
+        readonly draftId: number | undefined;
+        readonly reads: readonly string[];
+      }
+    | undefined;
   const failedDocumentsOfPage = (): readonly string[] => [
     ...new Set([...readsOfPage, ...openedFromPage]),
   ];
@@ -286,12 +295,32 @@ export function createShell(deps: ShellDeps): Shell {
     editClicks: deps.clickToField ?? false,
   });
 
+  /** Whether a probe answer belongs to the newest current render of this page instance: the same path, bundle and draft,
+   *  and documents among that render's reads. The bridge builds an answer for the render its probe started with, so an
+   *  answer that was built for an older draft carries that draft's id, and is dropped here. */
+  function answersLatestRender(
+    answer: Pick<ShownMessage, 'path' | 'documents' | 'draftId'>,
+  ): boolean {
+    const render = latestRender;
+    if (
+      render === undefined ||
+      answer.path !== path ||
+      frameBundleId !== nodeBundleId ||
+      answer.draftId !== render.draftId
+    )
+      return false;
+    const reads = new Set(render.reads);
+    return Object.keys(answer.documents).every((key) => reads.has(key));
+  }
+
   /** Puts a bridge event on the view. A `superseded` render (409) is not shown: a newer render took its place. */
   function react(event: PreviewEvent): void {
     switch (event.kind) {
       case 'ready':
         answered = true;
         watch.answered();
+        // A page load is a new bridge: nothing it sends can answer a render it has not made yet.
+        latestRender = undefined;
         // A new page load clears the probe's field map until its next probe answers, and ends waits of a page that moved on.
         shown.value = undefined;
         settleScrolls('no');
@@ -318,19 +347,12 @@ export function createShell(deps: ShellDeps): Shell {
         watch.answered();
         shown.value = undefined;
         evidence.value = undefined;
+        latestRender = undefined;
         settleScrolls('no');
         update({ message: { level: 'error', text: strings.previewMismatch } });
         return;
       case 'shown': {
-        // An answer is for this page, this bundle and the reads of the newest render. An answer for another page or
-        // bundle is stale. So is one for reads a newer render replaced: the probe of those reads follows it.
-        const reads = new Set(readsOfPage);
-        if (
-          event.path !== path ||
-          frameBundleId !== nodeBundleId ||
-          !Object.keys(event.documents).every((key) => reads.has(key))
-        )
-          return;
+        if (!answersLatestRender(event)) return;
         const next = shownFieldsOf(event.path, event.documents, event.complete);
         shown.value = next;
         evidence.value = event.complete ? next : undefined;
@@ -353,14 +375,9 @@ export function createShell(deps: ShellDeps): Shell {
         return;
       }
       case 'rendered': {
-        // Only the newest draft's answer is the preview's state; an older one only updates the document list.
-        if (!event.current) {
-          update({
-            documents: event.documents,
-            collections: event.collections,
-          });
-          return;
-        }
+        // Only the newest draft's answer is the preview's state. An older one changes nothing: not the documents, the
+        // collections, nor the render that probe answers are checked against.
+        if (!event.current) return;
         // The new state is computed first, and the shared state changes only after the last step that can throw.
         const placeholders = event.limits.some(isImagePlaceholderLimit);
         const nextImage: ImageState = placeholders
@@ -379,6 +396,7 @@ export function createShell(deps: ShellDeps): Shell {
           renderedPath !== undefined && renderedPath !== event.path,
         );
         readsOfPage = event.documents;
+        latestRender = { draftId: event.draftId, reads: event.documents };
         renderErrors = [];
         renderedPath = event.path;
         imageState.value = nextImage;

@@ -144,6 +144,26 @@ describe('splitDocuments', () => {
     });
   });
 
+  it('keeps the read order of the listed documents when a pinned one sits between collapsed ones', () => {
+    const evidence = evidenceOf({
+      'blog/a': { body: [], head: [], allocated: [['title']] },
+      'blog/b': { body: [['title']], head: [], allocated: [['title']] },
+      'blog/c': { body: [], head: [], allocated: [['title']] },
+      'blog/d': { body: [], head: [], allocated: [['title']] },
+    });
+    expect(
+      splitDocuments(
+        ['blog/a', 'blog/b', 'blog/c', 'blog/d'],
+        evidence,
+        new Set(['blog/c']),
+      ),
+    ).toStrictEqual({
+      listed: ['blog/b', 'blog/c'],
+      metadata: [],
+      notShown: ['blog/a', 'blog/d'],
+    });
+  });
+
   it('keeps each group in the order the page read its documents', () => {
     const evidence = evidenceOf({
       'blog/c': { body: [], head: [], allocated: [['title']] },

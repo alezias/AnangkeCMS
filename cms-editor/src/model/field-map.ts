@@ -9,7 +9,7 @@ export type PreviewPath = readonly FieldSegment[];
 
 /** The field paths of one document the probe located in the page body and in its head (metadata), and the paths it
  *  allocated a token for. */
-export interface ShownDocument {
+interface ShownDocument {
   readonly body: readonly PreviewPath[];
   readonly head: readonly PreviewPath[];
   readonly allocated: readonly PreviewPath[];

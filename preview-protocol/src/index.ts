@@ -184,6 +184,9 @@ export interface ShownMessage {
   >;
   /** False when the probe failed, timed out or was capped. */
   complete: boolean;
+  /** The draftId of the render the answer was built for: the render whose path, bundle and reads the probe read. Absent
+   *  from a bundle built before it existed, and from a probe of a render without a draft. */
+  draftId?: number;
 }
 
 /** page -> editor */
@@ -324,7 +327,8 @@ export function isPageMessage(data: unknown): data is PageMessage {
               (Array.isArray(entry.allocated) &&
                 entry.allocated.every(isFieldPath))),
         ) &&
-        typeof data.complete === 'boolean'
+        typeof data.complete === 'boolean' &&
+        (data.draftId === undefined || typeof data.draftId === 'number')
       );
     default:
       return false;

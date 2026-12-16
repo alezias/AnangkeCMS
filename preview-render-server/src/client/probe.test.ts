@@ -312,6 +312,71 @@ describe('startProbe: a probe render', () => {
     );
   });
 
+  it('answers with the draft of the render its probe started for, when a later render lands before the answer', async () => {
+    harness = setup();
+    let release: (response: Response) => void = () => undefined;
+    harness.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      }),
+    );
+    harness.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+      draftId: 1,
+    });
+    harness.idle();
+    await vi.waitFor(() => expect(harness?.fetch).toHaveBeenCalledOnce());
+
+    // Draft 2 renders the same page and reads while the probe of draft 1 is in flight.
+    harness.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+      draftId: 2,
+    });
+    release(probeAnswer());
+    await vi.waitFor(() =>
+      expect(
+        harness?.sent.filter((m) => m.type === 'preview:shown'),
+      ).toHaveLength(1),
+    );
+    expect(harness.sent.find((m) => m.type === 'preview:shown')).toMatchObject({
+      draftId: 1,
+    });
+  });
+
+  it('answers with the draft of the render the probe starts after, and no draft id for a render without one', async () => {
+    harness = setup();
+    harness.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+      draftId: 4,
+    });
+    harness.fetch.mockResolvedValue(probeAnswer());
+    harness.idle();
+    await vi.waitFor(() =>
+      expect(
+        harness?.sent.filter((m) => m.type === 'preview:shown'),
+      ).toHaveLength(1),
+    );
+    expect(harness.sent.find((m) => m.type === 'preview:shown')).toMatchObject({
+      draftId: 4,
+    });
+
+    harness.probe.reset();
+    harness.probe.rendered('/blog/b', ['blog/b'], {
+      documents: { 'blog/b': {} },
+      media: {},
+    });
+    harness.idle();
+    await vi.waitFor(() =>
+      expect(
+        harness?.sent.filter((m) => m.type === 'preview:shown'),
+      ).toHaveLength(2),
+    );
+    expect(harness.sent.at(-1)).not.toHaveProperty('draftId');
+  });
+
   it('answers complete: false when the probe is capped', async () => {
     harness = setup();
     harness.fetch.mockResolvedValue(

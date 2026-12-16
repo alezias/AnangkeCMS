@@ -336,6 +336,38 @@ describe('SidePanel: the documents the page does not show', () => {
     expect(none.querySelector('aside > p')?.textContent).toBe(en.noDocuments);
   });
 
+  it('lists the open document between collapsed ones in the read order, and the rest after it', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['post/a', 'post/b', 'post/c', 'post/d', 'data:src/x.json']}
+        evidence={shownFieldsOf(
+          '/homes/saas',
+          {
+            'post/a': { body: [], head: [], allocated: [['title']] },
+            'post/b': { body: [['title']], head: [], allocated: [['title']] },
+            'post/c': { body: [], head: [], allocated: [['title']] },
+            'post/d': { body: [], head: [], allocated: [['title']] },
+          },
+          true,
+        )}
+        openDocument="post/c"
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(keysIn(root.querySelector('aside > ul'))).toStrictEqual([
+      'post/b',
+      'post/c',
+      'data:src/x.json',
+    ]);
+    expect(keysIn(root.querySelector('aside details ul'))).toStrictEqual([
+      'post/a',
+      'post/d',
+    ]);
+  });
+
   it('has no main list when every read document is collapsed, and still shows the groups', () => {
     const root = document.createElement('div');
     render(

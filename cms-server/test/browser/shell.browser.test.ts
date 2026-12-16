@@ -46,8 +46,14 @@ function statusLine(page: Page, text: string | RegExp) {
 }
 
 /** The document keys the side panel lists, in order. */
+/** The documents in the side panel's main list, in the order the page read them. */
 function listedDocuments(page: Page): Promise<string[]> {
-  return page.locator('aside li').allTextContents();
+  return page.locator('aside > ul > li').allTextContents();
+}
+
+/** The documents in the side panel's collapsed groups (read, not shown), in the order the page read them. */
+function collapsedDocuments(page: Page): Promise<string[]> {
+  return page.locator('aside details li').allTextContents();
 }
 
 describe('the shell at /editor/ on the CMS origin', () => {
@@ -72,13 +78,19 @@ describe('the shell at /editor/ on the CMS origin', () => {
         const frame = frameOf(page, previewOrigin);
         await frame.locator('a[href="/blog"]:visible').first().click();
         await statusLine(page, /^Rendered \/blog in /).waitFor();
+        // The blog page shows four posts of five (pagination 4, newest first): blog-1 is on its second page, read and not
+        // shown, so it is in the collapsed group. The main list keeps the order the page read the documents in.
+        await page
+          .locator('aside details summary', {
+            hasText: 'Also read by this page (not shown)',
+          })
+          .waitFor();
         expect(await listedDocuments(page)).toStrictEqual([
           'authors/ana-torres',
           'authors/lena-fischer',
           'authors/marco-rossi',
           'authors/noor-haddad',
           'blog/-index',
-          'blog/blog-1',
           'blog/blog-2',
           'blog/blog-3',
           'blog/blog-4',
@@ -88,6 +100,7 @@ describe('the shell at /editor/ on the CMS origin', () => {
           'data:src/config/social.json',
           'data:src/config/theme.json',
         ]);
+        expect(await collapsedDocuments(page)).toStrictEqual(['blog/blog-1']);
       } finally {
         await context.close();
       }

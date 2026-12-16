@@ -44,6 +44,7 @@ export interface ProbeBridge {
     draft: {
       documents: Record<string, unknown>;
       media: Record<string, MediaInfo>;
+      draftId?: number;
     },
   ): void;
   /** A navigation replaced the page: drop the locators and the click listener. */
@@ -80,6 +81,8 @@ export function startProbe(deps: {
   let editClicks = false;
   let lastProbedKey: string | undefined;
   let currentKey: string | undefined;
+  /** The draftId of the render that set `currentKey`: a probe echoes the one it started with. */
+  let currentDraftId: number | undefined;
   let overlay = {
     documents: {} as Record<string, unknown>,
     media: {} as Record<string, MediaInfo>,
@@ -358,8 +361,15 @@ export function startProbe(deps: {
       { body: FieldPath[]; head: FieldPath[]; allocated: FieldPath[] }
     >,
     complete: boolean,
+    draftId: number | undefined,
   ): void => {
-    send({ type: 'preview:shown', path, documents, complete });
+    send({
+      type: 'preview:shown',
+      path,
+      documents,
+      complete,
+      ...(draftId === undefined ? {} : { draftId }),
+    });
   };
 
   /** Groups each token's field path per document: the allocated paths, and where the page located them (body or
@@ -473,6 +483,8 @@ export function startProbe(deps: {
     // The page this probe answers for; a render that lands while the probe is in
     // flight moves `currentKey` on, so the probe must not record that newer page.
     const key = currentKey;
+    // The draft the probe answers for: captured with the key, so an answer carries the draft it was started for.
+    const draftId = currentDraftId;
     // This probe reads the current overlay, so it also covers any structural
     // change still waiting for its own idle re-probe.
     cancelStructural();
@@ -494,7 +506,8 @@ export function startProbe(deps: {
     const fail = (): void => {
       if (settled) return;
       // A failure of a page that has moved on is moot: the newer page still owes its probe.
-      if (id === probeSeq && key === currentKey) sendShown(path, {}, false);
+      if (id === probeSeq && key === currentKey)
+        sendShown(path, {}, false, draftId);
       settle(false);
       scheduleRetry();
     };
@@ -540,7 +553,7 @@ export function startProbe(deps: {
       tokens = nextTokens;
       located = nextLocated;
       byLocator = nextIndex;
-      sendShown(path, shown, !probe.capped);
+      sendShown(path, shown, !probe.capped, draftId);
       // Only a complete successful answer ends the invalidation and its retry.
       invalidatedDocuments.clear();
       retryUsed = false;
@@ -716,6 +729,7 @@ export function startProbe(deps: {
       }
       overlay = nextOverlay;
       currentKey = nextKey;
+      currentDraftId = draft.draftId;
       if (previousKey !== nextKey) {
         // A new page: its probe covers every document, so a pending re-probe
         // for the old page is moot.
@@ -752,6 +766,7 @@ export function startProbe(deps: {
       retryUsed = false;
       lastProbedKey = undefined;
       currentKey = undefined;
+      currentDraftId = undefined;
       needsProbe = false;
       probingKey = undefined;
       cancelStructural();

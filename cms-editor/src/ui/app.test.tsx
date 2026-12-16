@@ -178,9 +178,9 @@ function notesOf(root: HTMLElement): (string | null)[] {
 }
 
 /** A session that opens nothing: the form is empty, and the open is a spy. */
-function sessionStub() {
+function sessionStub(open?: OpenDocument) {
   const session: DocumentSession = {
-    current: signal<OpenDocument | undefined>(undefined),
+    current: signal<OpenDocument | undefined>(open),
     value: signal<unknown>(undefined),
     failure: signal<string | undefined>(undefined),
     expand: createExpandState(),
@@ -740,13 +740,12 @@ describe('App: the side panel split', () => {
   });
 
   it('lists the open document in the main list, though the probe does not show it', () => {
-    const session = sessionStub();
-    session.current.value = {
+    const session = sessionStub({
       key: 'blog/b',
       generation: 1,
       format: 'json',
       tree: { fields: [] },
-    };
+    });
     const { root } = attachedApp({
       view: { ...EMPTY, path: '/blog', documents: ['blog/a', 'blog/b'] },
       session,
