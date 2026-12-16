@@ -8,7 +8,7 @@ import type { ShownMessage } from 'preview-protocol';
 export type PreviewPath = readonly FieldSegment[];
 
 /** The field paths of one document the probe located in the page body and in its head (metadata). */
-export interface ShownDocument {
+interface ShownDocument {
   readonly body: readonly PreviewPath[];
   readonly head: readonly PreviewPath[];
 }
