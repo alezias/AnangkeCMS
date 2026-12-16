@@ -88,9 +88,19 @@ export function App({
     undefined,
   );
   const clickSeq = useRef(0);
+  /** The preview path the render last saw: a new page invalidates a held click search. */
+  const seenPath = useRef<string | undefined>(view.path);
+  if (seenPath.current !== view.path) {
+    seenPath.current = view.path;
+    clickSeq.current += 1;
+  }
+  const invalidateSearch = (): void => {
+    clickSeq.current += 1;
+    setClickResult(undefined);
+  };
   const canOpen = (): boolean =>
     restoration === undefined || restoration.ready.peek();
-  /** Opens a document from a click in the preview and reveals its field; a Markdown body has its own reveal request. */
+  /** Opens a document from a click in the preview and reveals its field. */
   async function openAndReveal(
     documentKey: string,
     path: readonly FieldSegment[],
@@ -117,7 +127,8 @@ export function App({
     else session.expand.reveal([...path]);
   }
   // A click in the preview: a mapped field opens its document and reveals the path; otherwise the clicked text is searched
-  // over the page's documents, and one match opens, several are listed and none says so.
+  // over the page's documents, and one match opens, several are listed and none says so. A new click, a new preview
+  // path and an explicit open invalidate a search still waiting for its reads.
   useEffect(() => {
     if (click === undefined) return;
     const seq = ++clickSeq.current;
@@ -154,6 +165,9 @@ export function App({
       );
     })();
   }, [click]);
+  useEffect(() => {
+    setClickResult(undefined);
+  }, [view.path]);
   // The collections the page's reads cover whole. An answer for reads that are gone is dropped.
   // The summary is kept with the read set it was computed for: until the lists of a new page's reads have answered, the old
   // page's note is not shown.
@@ -363,8 +377,10 @@ export function App({
                   errored: view.draftErrors.map((error) => error.key),
                   // A document opened from the tree is pinned: a page move does not close it.
                   onOpen: (key) => {
-                    if (restoration === undefined || restoration.ready.value)
+                    if (restoration === undefined || restoration.ready.value) {
+                      invalidateSearch();
                       void session.open(key, { pinned: true });
+                    }
                   },
                   openCount: () => session.openCount(),
                   // A new document waits for the draft restoration, as an open does: its key may hold a stored draft not yet restored.
@@ -377,6 +393,7 @@ export function App({
           }
           onOpen={(key) => {
             if (restoration === undefined || restoration.ready.value) {
+              invalidateSearch();
               shell.noteOpened(key);
               void session.open(key);
             }

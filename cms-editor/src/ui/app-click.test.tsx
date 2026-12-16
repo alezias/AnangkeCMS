@@ -82,6 +82,60 @@ const SERVICES: FieldServices = {
     }),
 };
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+function jsonDocument(key: string, value: unknown): Response {
+  return Response.json({
+    key,
+    file: `src/content/${key}.json`,
+    format: 'json',
+    editable: true,
+    buildTime: false,
+    revision: `r-${key}`,
+    value,
+  });
+}
+
+/** A fetch whose document answers are taken in order from `answers` by key; each is a Response or a function that delays it. */
+function scriptedFetch(
+  answers: Record<string, Array<() => Response | Promise<Response>>>,
+) {
+  const calls: string[] = [];
+  const fetchImpl: FetchLike = async (url) => {
+    calls.push(url);
+    if (url === '/api/schema')
+      return Response.json({
+        collections: [
+          {
+            name: 'pages',
+            schema: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                shared: { type: 'string' },
+              },
+            },
+          },
+        ],
+      });
+    const key = decodeURIComponent(url.split('key=')[1] ?? '');
+    const next = answers[key]?.shift();
+    if (next === undefined)
+      return Response.json(
+        { error: 'unknown-document', message: 'Unknown document' },
+        { status: 404 },
+      );
+    return next();
+  };
+  return { calls, fetchImpl };
+}
+
 const roots: HTMLElement[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) {
@@ -93,6 +147,7 @@ afterEach(() => {
 function mount(
   documents: Record<string, FakeDocument>,
   listed: readonly string[],
+  fetchImpl: FetchLike = serverFetch(documents),
 ) {
   const view = signal<ShellView>({ ...VIEW, documents: listed });
   const click = signal<ClickMessage | undefined>(undefined);
@@ -120,7 +175,7 @@ function mount(
     uploadImage: vi.fn(),
   };
   const session = createDocumentSession({
-    fetchImpl: serverFetch(documents),
+    fetchImpl,
     store: createDraftStore(),
     changed: vi.fn(),
   });
@@ -137,7 +192,7 @@ function mount(
     />,
     root,
   );
-  return { root, session, click, noteOpened };
+  return { root, session, click, noteOpened, view };
 }
 
 async function clickOn(
@@ -285,5 +340,136 @@ describe('App click-to-field', () => {
         en.clickNoMatch('Nothing here'),
       ),
     );
+  });
+
+  it('discards a held text search when the preview navigates', async () => {
+    const held = deferred<Response>();
+    const { calls, fetchImpl } = scriptedFetch({
+      'pages/one': [
+        () => held.promise,
+        () =>
+          jsonDocument('pages/one', { title: 'Held title', shared: 'Same' }),
+      ],
+    });
+    const { root, session, click, view } = mount({}, ['pages/one'], fetchImpl);
+    await clickOn(click, {
+      type: 'preview:click',
+      text: 'Held title',
+      tag: 'H1',
+    });
+    await vi.waitFor(() =>
+      expect(calls.some((url) => url.includes('pages%2Fone'))).toBe(true),
+    );
+    await act(async () => {
+      view.value = { ...view.value, path: '/other', documents: [] };
+    });
+    await act(async () => {
+      held.resolve(
+        jsonDocument('pages/one', { title: 'Held title', shared: 'Same' }),
+      );
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(session.current.value).toBeUndefined();
+    expect(document.activeElement?.id).not.toBe('field-title');
+    expect(root.querySelector('.click-matches')).toBeNull();
+  });
+
+  it('discards a held text search when a document is opened explicitly from the list', async () => {
+    const held = deferred<Response>();
+    const { calls, fetchImpl } = scriptedFetch({
+      'pages/one': [
+        () => held.promise,
+        () =>
+          jsonDocument('pages/one', { title: 'Held title', shared: 'Same' }),
+      ],
+      'pages/two': [
+        () => jsonDocument('pages/two', { title: 'Two', shared: '' }),
+        () => jsonDocument('pages/two', { title: 'Two', shared: '' }),
+      ],
+    });
+    const { root, session, click } = mount(
+      {},
+      ['pages/one', 'pages/two'],
+      fetchImpl,
+    );
+    await clickOn(click, {
+      type: 'preview:click',
+      text: 'Held title',
+      tag: 'H1',
+    });
+    await vi.waitFor(() =>
+      expect(calls.some((url) => url.includes('pages%2Fone'))).toBe(true),
+    );
+    const openTwo = root.querySelector<HTMLButtonElement>(
+      'aside li[data-key="pages/two"] > button',
+    );
+    if (openTwo === null) throw new Error('no pages/two button');
+    await act(async () => {
+      openTwo.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await vi.waitFor(() =>
+      expect(session.current.value?.key).toBe('pages/two'),
+    );
+    await act(async () => {
+      held.resolve(
+        jsonDocument('pages/one', { title: 'Held title', shared: 'Same' }),
+      );
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(session.current.value?.key).toBe('pages/two');
+    expect(document.activeElement?.id).not.toBe('field-title');
+    expect(root.querySelector('.click-matches')).toBeNull();
+  });
+
+  it('discards the older held text search when a later click starts a new one', async () => {
+    const held = deferred<Response>();
+    const { calls, fetchImpl } = scriptedFetch({
+      'pages/one': [
+        () => held.promise,
+        () => jsonDocument('pages/one', { title: 'Alpha', shared: 'One' }),
+        () => jsonDocument('pages/one', { title: 'Alpha', shared: 'One' }),
+      ],
+      'pages/two': [
+        () => jsonDocument('pages/two', { title: 'Beta', shared: 'Two' }),
+        () => jsonDocument('pages/two', { title: 'Beta', shared: 'Two' }),
+        () => jsonDocument('pages/two', { title: 'Beta', shared: 'Two' }),
+      ],
+    });
+    const { root, session, click } = mount(
+      {},
+      ['pages/one', 'pages/two'],
+      fetchImpl,
+    );
+    await clickOn(click, {
+      type: 'preview:click',
+      text: 'Alpha',
+      tag: 'H1',
+    });
+    await vi.waitFor(() =>
+      expect(calls.filter((url) => url.includes('pages%2Fone'))).toHaveLength(
+        1,
+      ),
+    );
+    await clickOn(click, {
+      type: 'preview:click',
+      text: 'Beta',
+      tag: 'H1',
+    });
+    await vi.waitFor(() =>
+      expect(session.current.value?.key).toBe('pages/two'),
+    );
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('field-title'),
+    );
+    await act(async () => {
+      held.resolve(
+        jsonDocument('pages/one', { title: 'Alpha', shared: 'One' }),
+      );
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(session.current.value?.key).toBe('pages/two');
+    expect(document.activeElement?.id).toBe('field-title');
+    expect(root.querySelector('.click-matches')).toBeNull();
   });
 });
