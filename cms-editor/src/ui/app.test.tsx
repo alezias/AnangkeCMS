@@ -19,7 +19,7 @@ import {
 } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import { createExpandState } from '../model/expand-state.ts';
-import type { ShownFields } from '../model/field-map.ts';
+import { type ShownFields, shownFieldsOf } from '../model/field-map.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import {
   createDraftPersister,
@@ -52,10 +52,10 @@ const EMPTY: ShellView = {
   message: undefined,
 };
 
-function shellWith(view: ShellView) {
+function shellWith(view: ShellView, evidence?: ShownFields) {
   const state = signal(view);
   const shownState = signal<ShownFields | undefined>(undefined);
-  const evidenceState = signal<ShownFields | undefined>(undefined);
+  const evidenceState = signal<ShownFields | undefined>(evidence);
   const clickState = signal<ClickMessage | undefined>(undefined);
   const shell: Shell = {
     view: state,
@@ -431,9 +431,10 @@ function attachedApp(
     workflow?: ReturnType<typeof workflowWith>;
     drafts?: Parameters<typeof App>[0]['drafts'];
     services?: FieldServices;
+    evidence?: ShownFields;
   } = {},
 ) {
-  const { shell, state } = shellWith(options.view ?? EMPTY);
+  const { shell, state } = shellWith(options.view ?? EMPTY, options.evidence);
   const session = options.session ?? sessionStub();
   const root = document.createElement('div');
   document.body.append(root);
@@ -730,6 +731,40 @@ describe('App: the workflow, the actions and the discard', () => {
     ).click();
     expect(other.resolve).not.toHaveBeenCalled();
     expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
+  });
+});
+
+describe('App: the side panel split', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it('lists the open document in the main list, though the probe does not show it', () => {
+    const session = sessionStub();
+    session.current.value = {
+      key: 'blog/b',
+      generation: 1,
+      format: 'json',
+      tree: { fields: [] },
+    };
+    const { root } = attachedApp({
+      view: { ...EMPTY, path: '/blog', documents: ['blog/a', 'blog/b'] },
+      session,
+      evidence: shownFieldsOf(
+        '/blog',
+        {
+          'blog/a': { body: [['title']], head: [], allocated: [['title']] },
+          'blog/b': { body: [], head: [], allocated: [['title']] },
+        },
+        true,
+      ),
+    });
+    expect(
+      [...root.querySelectorAll('aside > ul > li')].map((item) =>
+        item.getAttribute('data-key'),
+      ),
+    ).toStrictEqual(['blog/a', 'blog/b']);
+    expect(root.querySelectorAll('aside details')).toHaveLength(0);
   });
 });
 
