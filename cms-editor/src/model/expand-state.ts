@@ -24,8 +24,7 @@ export function ancestorsOf(
   return path.slice(0, -1).map((_, index) => path.slice(0, index + 1));
 }
 
-/** What `reveal` asks the form for: a field by its segment path, or the Markdown body (which has no path of its own, so no
- *  frontmatter key can be taken for it). */
+/** What `reveal` asks the form for: a field by its draft-value segment path, or the Markdown body's own control. */
 export type RevealRequest =
   | { readonly kind: 'field'; readonly path: readonly FieldSegment[] }
   | { readonly kind: 'body' };

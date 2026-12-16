@@ -30,6 +30,14 @@ const SCHEMA = {
   },
 };
 
+const POSTS_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    body: { type: 'string', ui: { label: 'Frontmatter body' } },
+  },
+};
+
 const VALUES: Record<string, unknown> = {
   'pages/one': {
     title: 'Title',
@@ -39,19 +47,26 @@ const VALUES: Record<string, unknown> = {
   },
   'pages/two': { title: 'Other', description: '', meta: '', flag: false },
   'pages/md': { data: { title: 'Markdown' }, body: 'A body' },
+  'posts/a': {
+    data: { title: 'Post', body: 'Frontmatter body' },
+    body: 'Rendered body',
+  },
 };
 
 function pagesFetch(): FetchLike {
   return async (url) => {
     if (url === '/api/schema')
       return Response.json({
-        collections: [{ name: 'pages', schema: SCHEMA }],
+        collections: [
+          { name: 'pages', schema: SCHEMA },
+          { name: 'posts', schema: POSTS_SCHEMA },
+        ],
       });
     const key = decodeURIComponent(url.split('key=')[1] ?? '');
     return Response.json({
       key,
       file: `src/content/${key}.json`,
-      format: key === 'pages/md' ? 'md' : 'json',
+      format: key === 'pages/md' || key.startsWith('posts/') ? 'md' : 'json',
       editable: true,
       buildTime: false,
       revision: `r-${key}`,
@@ -290,5 +305,83 @@ describe('the preview map in the field rows', () => {
     button.click();
     await settled();
     expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/md', ['body']);
+  });
+
+  it('puts Show in preview on the Markdown body and a frontmatter field named body at their draft paths', async () => {
+    const onScrollTo = vi.fn(
+      async (_document: string, _path: PreviewPath): Promise<ScrollOutcome> =>
+        'yes',
+    );
+    const both = shownFieldsOf(
+      '/posts/a',
+      {
+        'posts/a': {
+          body: [['body'], ['data', 'body']],
+          head: [],
+          allocated: [['body'], ['data', 'body']],
+        },
+      },
+      true,
+    );
+    const { root } = await formOf('posts/a', { shown: both, onScrollTo });
+    const front = fieldRow(root, 'Frontmatter body');
+    const body = fieldRow(root, 'Body');
+    expect(front.querySelector('.field-mark')).toBeNull();
+    expect(body.querySelector('.field-mark')).toBeNull();
+    const frontButton = front.querySelector('button');
+    const bodyButton = body.querySelector('button');
+    if (frontButton === null) throw new Error('no frontmatter button');
+    if (bodyButton === null) throw new Error('no body button');
+    frontButton.click();
+    await settled();
+    expect(onScrollTo).toHaveBeenLastCalledWith('posts/a', ['data', 'body']);
+    bodyButton.click();
+    await settled();
+    expect(onScrollTo).toHaveBeenLastCalledWith('posts/a', ['body']);
+  });
+
+  it('marks a frontmatter field named body as not shown while the Markdown body is located', async () => {
+    const onlyBody = shownFieldsOf(
+      '/posts/a',
+      {
+        'posts/a': {
+          body: [['body']],
+          head: [],
+          allocated: [['body'], ['data', 'body']],
+        },
+      },
+      true,
+    );
+    const { root } = await formOf('posts/a', { shown: onlyBody });
+    const hiddenFront = fieldRow(root, 'Frontmatter body');
+    expect(hiddenFront.querySelector('.field-mark')?.textContent).toBe(
+      en.notShownOnPage,
+    );
+    expect(hiddenFront.querySelector('button')).toBeNull();
+    expect(fieldRow(root, 'Body').querySelector('.field-mark')).toBeNull();
+    expect(fieldRow(root, 'Body').querySelector('button')).not.toBeNull();
+  });
+
+  it('marks the Markdown body as not shown while a frontmatter field named body is located', async () => {
+    const onlyFront = shownFieldsOf(
+      '/posts/a',
+      {
+        'posts/a': {
+          body: [['data', 'body']],
+          head: [],
+          allocated: [['body'], ['data', 'body']],
+        },
+      },
+      true,
+    );
+    const { root } = await formOf('posts/a', { shown: onlyFront });
+    expect(
+      fieldRow(root, 'Frontmatter body').querySelector('.field-mark'),
+    ).toBeNull();
+    const hiddenBody = fieldRow(root, 'Body');
+    expect(hiddenBody.querySelector('.field-mark')?.textContent).toBe(
+      en.notShownOnPage,
+    );
+    expect(hiddenBody.querySelector('button')).toBeNull();
   });
 });

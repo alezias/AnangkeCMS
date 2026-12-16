@@ -93,6 +93,13 @@ export function targetOf(
       ? undefined
       : { scrollTo: first, focusOn: first };
   }
+  const row = [...root.querySelectorAll<HTMLElement>('[data-field-path]')].find(
+    (item) => item.getAttribute('data-field-path') === key,
+  );
+  if (row !== undefined) {
+    const control = row.querySelector<HTMLElement>(CONTROLS);
+    if (control !== null) return answerOf(root, control);
+  }
   const standIns = [...root.querySelectorAll<HTMLElement>('[data-json-path]')];
   for (let length = path.length; length >= 0; length -= 1) {
     const above = pathKeyOf(path.slice(0, length));

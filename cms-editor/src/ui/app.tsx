@@ -121,10 +121,7 @@ export function App({
       session.expand.reveal([...path]);
       return;
     }
-    const body =
-      open.tree.body !== undefined &&
-      sameFieldPath(path, ['body']) &&
-      !open.tree.fields.some((node) => node.key === 'body' && !node.hidden);
+    const body = open.tree.body !== undefined && sameFieldPath(path, ['body']);
     if (body) session.expand.revealBody();
     else session.expand.reveal([...path]);
   }

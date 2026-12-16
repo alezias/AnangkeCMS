@@ -51,6 +51,16 @@ function serverFetch(documents: Record<string, FakeDocument>): FetchLike {
               },
             },
           },
+          {
+            name: 'posts',
+            schema: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                body: { type: 'string' },
+              },
+            },
+          },
         ],
       });
     const key = decodeURIComponent(url.split('key=')[1] ?? '');
@@ -264,6 +274,74 @@ describe('App click-to-field', () => {
       expect(document.activeElement?.id).toBe('body-field'),
     );
     expect(session.current.value?.key).toBe('pages/md');
+  });
+
+  const postsDocument = {
+    'posts/a': {
+      format: 'md' as const,
+      value: {
+        data: { title: 'Post', body: 'Frontmatter body' },
+        body: 'Rendered body',
+      },
+    },
+  };
+
+  it('focuses the Markdown body for a click on its body path', async () => {
+    const { session, click } = mount(postsDocument, ['posts/a']);
+    await clickOn(click, {
+      type: 'preview:click',
+      document: 'posts/a',
+      path: ['body'],
+      text: 'Rendered body',
+      tag: 'P',
+    });
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('body-field'),
+    );
+    expect(session.current.value?.key).toBe('posts/a');
+  });
+
+  it('focuses data.body for a click on a frontmatter field named body', async () => {
+    const { session, click } = mount(postsDocument, ['posts/a']);
+    await clickOn(click, {
+      type: 'preview:click',
+      document: 'posts/a',
+      path: ['data', 'body'],
+      text: 'Frontmatter body',
+      tag: 'P',
+    });
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('field-body'),
+    );
+    expect(document.querySelector<HTMLInputElement>('#field-body')?.value).toBe(
+      'Frontmatter body',
+    );
+    expect(session.current.value?.key).toBe('posts/a');
+  });
+
+  it('focuses a JSON body key as its field, not the Markdown body', async () => {
+    const { click } = mount(
+      {
+        'posts/a': {
+          format: 'json',
+          value: { title: 'Post', body: 'JSON body' },
+        },
+      },
+      ['posts/a'],
+    );
+    await clickOn(click, {
+      type: 'preview:click',
+      document: 'posts/a',
+      path: ['body'],
+      text: 'JSON body',
+      tag: 'P',
+    });
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('field-body'),
+    );
+    expect(document.querySelector<HTMLInputElement>('#field-body')?.value).toBe(
+      'JSON body',
+    );
   });
 
   it('opens a single text match and focuses its field', async () => {

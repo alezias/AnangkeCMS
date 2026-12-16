@@ -4,7 +4,7 @@
 import type { FieldNode, FieldSegment } from 'cms-contract';
 import type { ShownMessage } from 'preview-protocol';
 
-/** A path into a document's data, from the root: the shape the field tree's own paths carry. */
+/** A draft-value path into a document, from the root. */
 export type PreviewPath = readonly FieldSegment[];
 
 /** The field paths of one document the probe located in the page body and in its head (metadata), and the paths it

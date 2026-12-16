@@ -2,7 +2,7 @@
 // contains it. Whitespace is folded and case ignored so the browser's collapsed element text finds a value written across
 // lines. Pure, apart from reading the paths through the safe lookup.
 import type { FieldNode, FieldSegment, FieldTree } from 'cms-contract';
-import { dataOf, isMarkdown } from './field-values.ts';
+import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import { getPath } from './paths.ts';
 
 /** One document as the text search reads it: its current value, format and field tree. */
@@ -107,8 +107,15 @@ export function textMatchesOf(
     const markdown = isMarkdown(document.format);
     const data = dataOf(markdown, document.value);
     for (const field of document.tree.fields) {
-      const path = field.key === undefined ? [] : [field.key];
-      walk(field, getPath(data, path), path, document.key, needle, matches);
+      const key = field.key === undefined ? [] : [field.key];
+      walk(
+        field,
+        getPath(data, key),
+        fieldPathOf(markdown, field.key),
+        document.key,
+        needle,
+        matches,
+      );
     }
     if (document.tree.body !== undefined) {
       const body = getPath(document.value, ['body']);

@@ -145,7 +145,7 @@ describe('the text search of click-to-field', () => {
       'Paragraph with repeated text.\n\nAnother repeated text.',
     );
     expect(textMatchesOf([doc], 'repeated text')).toStrictEqual([
-      { document: 'blog/a', path: ['title'], body: false },
+      { document: 'blog/a', path: ['data', 'title'], body: false },
       { document: 'blog/a', path: ['body'], body: true },
     ]);
     expect(textMatchesOf([doc], 'another')).toStrictEqual([
@@ -205,13 +205,49 @@ describe('the text search of click-to-field', () => {
     ]);
   });
 
-  it('does not treat a body as a searchable field of a JSON document', () => {
+  it('does not treat a body as a searchable field of a JSON document without a body schema field', () => {
     const doc = jsonDoc(
       'pages/a',
       { type: 'object', properties: { title: { type: 'string' } } },
       { title: 'x', body: 'needle' },
     );
     expect(textMatchesOf([doc], 'needle')).toStrictEqual([]);
+  });
+
+  it('keeps a Markdown body and a frontmatter field named body apart', () => {
+    const doc = mdDoc(
+      'posts/a',
+      {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          body: { type: 'string' },
+        },
+      },
+      { title: 'Post', body: 'Shared text in frontmatter' },
+      'Shared text in the body.',
+    );
+    expect(textMatchesOf([doc], 'shared text')).toStrictEqual([
+      { document: 'posts/a', path: ['data', 'body'], body: false },
+      { document: 'posts/a', path: ['body'], body: true },
+    ]);
+  });
+
+  it('keeps the body path for a JSON document with a body schema field', () => {
+    const doc = jsonDoc(
+      'pages/a',
+      {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          body: { type: 'string' },
+        },
+      },
+      { title: 'x', body: 'needle' },
+    );
+    expect(textMatchesOf([doc], 'needle')).toStrictEqual([
+      { document: 'pages/a', path: ['body'], body: false },
+    ]);
   });
 
   it('folds ASCII case and collapses whitespace without uppercasing or joining words', () => {

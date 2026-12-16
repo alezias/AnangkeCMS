@@ -300,7 +300,7 @@ export function DocumentForm({
             <FieldView
               key={node.path}
               id={idOf(node.path)}
-              path={pathOfKey(node.key)}
+              path={fieldPathOf(markdown, node.key)}
               fieldMap={fieldMap}
               expand={expand}
               node={node}
@@ -361,7 +361,7 @@ export function DocumentForm({
               <FieldView
                 key={key}
                 id={idOf(key)}
-                path={[key]}
+                path={fieldPathOf(markdown, key)}
                 fieldMap={fieldMap}
                 expand={expand}
                 node={{
@@ -397,9 +397,9 @@ export function DocumentForm({
 
 interface FieldViewProps {
   readonly id: string;
-  /** Where the field sits in the document: the segments its 422 paths use, and the key of its open state. */
+  /** Where the field sits in the draft: the segments its open state and the preview map use. */
   readonly path: readonly FieldSegment[];
-  /** The path as the preview map writes it, when it differs from the form path (the Markdown body). */
+  /** The path as the preview map writes it, when it differs from the field's draft path (the Markdown body). */
   readonly previewPath?: PreviewPath | undefined;
   readonly fieldMap: FieldMapProps;
   /** The open state of the containers of this document. */
@@ -815,11 +815,6 @@ function FieldView({
     onChange: refused ? () => undefined : change,
   };
   return <Widget {...props} />;
-}
-
-/** The path of a top-level field: its key, or nothing for a document edited as one field. */
-function pathOfKey(key: string | undefined): readonly FieldSegment[] {
-  return key === undefined ? [] : [key];
 }
 
 /** The keys of the visible fields of a container: the segments its 422 messages are shown under. */
