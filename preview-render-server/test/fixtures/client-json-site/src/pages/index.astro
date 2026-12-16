@@ -1,0 +1,17 @@
+---
+import file from '../config/menu.json';
+import { menu } from '../lib/menu.ts';
+---
+
+<html lang="en">
+  <head><title>Client JSON</title></head>
+  <body>
+    <h1>{menu.nav.label}</h1>
+    <p>{file.nav.label}</p>
+    <script>
+      import clientFile from '../config/menu.json';
+      import { menu as clientMenu } from '../lib/menu.ts';
+      document.title = `${clientFile.nav.label} ${clientMenu.nav.label}`;
+    </script>
+  </body>
+</html>
