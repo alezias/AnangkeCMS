@@ -68,6 +68,23 @@ const DOCS_SCHEMA = {
       type: 'object',
       properties: { title: { type: 'string' } },
     },
+    box: {
+      type: 'object',
+      properties: {
+        hero: {
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                type: { const: 'plain' },
+                title: { type: 'string' },
+              },
+            },
+          ],
+          cmsDiscriminator: 'type',
+        },
+      },
+    },
   },
 };
 
@@ -92,6 +109,16 @@ const fetchImpl: FetchLike = async (url) => {
         data: { title: 'Top title', data: { title: 'Front title' } },
         body: 'Body',
       },
+    });
+  if (key === 'docs/broken')
+    return Response.json({
+      key,
+      file: `src/content/${key}.json`,
+      format: 'json',
+      editable: true,
+      buildTime: false,
+      revision: 'r',
+      value: { title: 'Top title', box: { hero: { type: 'nope' } } },
     });
   return Response.json({
     key,
@@ -353,6 +380,32 @@ describe('Breadcrumbs', () => {
     expect(document.activeElement?.id).toBe('field-data-title');
     expect(document.activeElement).toBe(
       root.querySelector('#field-data-title'),
+    );
+  });
+
+  it('reveals the ancestor json editor from a nested field breadcrumb step', async () => {
+    const { root } = await mounted('/p', 'docs/broken');
+    const form = root.querySelector('section.form');
+    if (form === null) throw new Error('no form');
+    const nested = document.createElement('span');
+    nested.tabIndex = -1;
+    nested.setAttribute('data-field-path', '["box","hero","title"]');
+    form.append(nested);
+    nested.focus();
+    nested.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    await settled();
+    expect(stepsOf(root).slice(2)).toStrictEqual(['box', 'hero', 'title']);
+    const titleStep = [
+      ...root.querySelectorAll<HTMLButtonElement>('nav button'),
+    ].find((button) => button.textContent === 'title');
+    if (titleStep === undefined) throw new Error('no title step');
+    await act(async () => {
+      titleStep.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement?.id).toBe('field-box-hero');
+    expect(document.activeElement).toBe(
+      root.querySelector('textarea#field-box-hero'),
     );
   });
 });

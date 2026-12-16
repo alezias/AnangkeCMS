@@ -2,6 +2,7 @@
 // Click-to-field in the App: a mapped click opens its document and reveals the path; the text fallback opens one match,
 // lists several matches, and says so when none matches.
 import { signal } from '@preact/signals';
+import { fieldTree } from 'cms-contract';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
@@ -70,6 +71,23 @@ function serverFetch(documents: Record<string, FakeDocument>): FetchLike {
                 data: {
                   type: 'object',
                   properties: { title: { type: 'string' } },
+                },
+                box: {
+                  type: 'object',
+                  properties: {
+                    hero: {
+                      oneOf: [
+                        {
+                          type: 'object',
+                          properties: {
+                            type: { const: 'plain' },
+                            title: { type: 'string' },
+                          },
+                        },
+                      ],
+                      cmsDiscriminator: 'type',
+                    },
+                  },
                 },
               },
             },
@@ -401,6 +419,72 @@ describe('App click-to-field', () => {
       expect(document.activeElement?.id).toBe('field-data-title'),
     );
     expect(session.current.value?.key).toBe('docs/md');
+  });
+
+  const brokenDocument = {
+    'docs/broken': {
+      format: 'json' as const,
+      value: { title: 'Top title', box: { hero: { type: 'nope' } } },
+    },
+  };
+
+  it('focuses the ancestor json editor for a mapped click on a nested field', async () => {
+    const { session, click } = mount(brokenDocument, ['docs/broken']);
+    await clickOn(click, {
+      type: 'preview:click',
+      document: 'docs/broken',
+      path: ['box', 'hero', 'type'],
+      text: 'Nested field',
+      tag: 'P',
+    });
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('field-box-hero'),
+    );
+    expect(document.activeElement).toBe(
+      document.querySelector('textarea#field-box-hero'),
+    );
+    expect(session.current.value?.key).toBe('docs/broken');
+  });
+
+  it('focuses the ancestor json editor for a text-match click on a nested field', async () => {
+    const { session, click } = mount(brokenDocument, ['docs/broken']);
+    const nested = { box: { hero: { title: 'Nested field' } } };
+    const schema = {
+      type: 'object',
+      properties: {
+        box: {
+          type: 'object',
+          properties: {
+            hero: {
+              type: 'object',
+              properties: { title: { type: 'string' } },
+            },
+          },
+        },
+      },
+    };
+    vi.spyOn(session, 'searchable').mockResolvedValue({
+      key: 'docs/broken',
+      format: 'json',
+      value: nested,
+      tree: fieldTree({
+        document: { format: 'json' },
+        entry: { schema },
+        value: nested,
+      }),
+    });
+    await clickOn(click, {
+      type: 'preview:click',
+      text: 'Nested field',
+      tag: 'P',
+    });
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('field-box-hero'),
+    );
+    expect(document.activeElement).toBe(
+      document.querySelector('textarea#field-box-hero'),
+    );
+    expect(session.current.value?.key).toBe('docs/broken');
   });
 
   it('focuses a JSON body key as its field, not the Markdown body', async () => {

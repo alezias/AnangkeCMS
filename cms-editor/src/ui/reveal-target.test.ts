@@ -255,28 +255,60 @@ describe('a container', () => {
 });
 
 describe('a json text that stands in for the field', () => {
-  it('answers only its exact path, not a path below it', () => {
+  it('answers its exact path and the nearest path below it', () => {
     const root = formOf(
       `<textarea id="field-hero" data-json-path='["hero"]'></textarea>`,
     );
-    const target = targetOf(root, field('hero'));
-    expect(target?.scrollTo).toBe(el(root, 'field-hero'));
-    expect(target?.focusOn).toBe(el(root, 'field-hero'));
-    expect(targetOf(root, field('hero', 'title', 'x'))).toBeUndefined();
+    const exact = targetOf(root, field('hero'));
+    expect(exact?.scrollTo).toBe(el(root, 'field-hero'));
+    expect(exact?.focusOn).toBe(el(root, 'field-hero'));
+    const nested = targetOf(root, field('hero', 'title', 'x'));
+    expect(nested?.scrollTo).toBe(el(root, 'field-hero'));
+    expect(nested?.focusOn).toBe(el(root, 'field-hero'));
   });
 
-  it('does not answer from an ancestor path', () => {
+  it('is the nearest one above the path', () => {
     const root = formOf(
       `<textarea id="outer" data-json-path='[]'></textarea>
        <textarea id="near" data-json-path='["a","b"]'></textarea>
        <textarea id="far" data-json-path='["a"]'></textarea>`,
     );
+    expect(targetOf(root, field('a', 'b', 'c'))?.focusOn).toBe(
+      el(root, 'near'),
+    );
+    expect(targetOf(root, field('a', 'x'))?.focusOn).toBe(el(root, 'far'));
+    expect(targetOf(root, field('z'))?.focusOn).toBe(el(root, 'outer'));
     expect(targetOf(root, field('a', 'b'))?.focusOn).toBe(el(root, 'near'));
     expect(targetOf(root, field('a'))?.focusOn).toBe(el(root, 'far'));
     expect(targetOf(root, field())?.focusOn).toBe(el(root, 'outer'));
-    expect(targetOf(root, field('a', 'b', 'c'))).toBeUndefined();
-    expect(targetOf(root, field('a', 'x'))).toBeUndefined();
-    expect(targetOf(root, field('z'))).toBeUndefined();
+  });
+
+  it('does not fall back to a group or field marker above the path', () => {
+    const root = formOf(
+      `<fieldset data-path='["hero"]'><legend>Hero</legend>
+         <div data-field-path='["hero","title"]'><input id="field-title"></div>
+         <div data-field-path='["hero","other"]'><input id="field-other"></div>
+       </fieldset>
+       <div data-field-path='["plain"]'><input id="plain"></div>`,
+    );
+    expect(targetOf(root, field('hero', 'title'))?.focusOn).toBe(
+      el(root, 'field-title'),
+    );
+    expect(targetOf(root, field('hero', 'missing'))).toBeUndefined();
+    expect(targetOf(root, field('plain', 'child'))).toBeUndefined();
+  });
+
+  it('keeps an exact field marker ahead of a json ancestor', () => {
+    const root = formOf(
+      `<textarea id="hero-json" data-json-path='["hero"]'></textarea>
+       <div data-field-path='["hero","title"]'><input id="field-title"></div>`,
+    );
+    expect(targetOf(root, field('hero', 'title'))?.focusOn).toBe(
+      el(root, 'field-title'),
+    );
+    expect(targetOf(root, field('hero', 'other'))?.focusOn).toBe(
+      el(root, 'hero-json'),
+    );
   });
 
   it('is not a control that only has the id of a path above', () => {

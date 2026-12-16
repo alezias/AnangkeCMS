@@ -118,6 +118,23 @@ const DOCS_SCHEMA = {
         },
       },
     },
+    box: {
+      type: 'object',
+      properties: {
+        hero: {
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                type: { const: 'plain' },
+                title: { type: 'string' },
+              },
+            },
+          ],
+          cmsDiscriminator: 'type',
+        },
+      },
+    },
   },
 };
 
@@ -144,6 +161,10 @@ const VALUES: Record<string, unknown> = {
   'docs/json': {
     title: 'Top title',
     data: { title: 'Front title' },
+  },
+  'docs/broken': {
+    title: 'Top title',
+    box: { hero: { type: 'nope' } },
   },
 };
 
@@ -359,13 +380,32 @@ describe('the open state of the form', () => {
 });
 
 describe('where reveal puts the focus', () => {
-  it('focuses the json that stands in for a group, a block or a document by its exact path', async () => {
+  it('focuses the json that stands in for a group, a block or a document for its path and a nested path', async () => {
     const { root, session } = await formOf('pages/odd');
     session.expand.reveal(['hero']);
     await settled();
     expect(document.activeElement?.id).toBe('field-hero');
     expect(document.activeElement).toBe(
       root.querySelector('textarea#field-hero'),
+    );
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).not.toBe(
+      root.querySelector('textarea#field-hero'),
+    );
+    session.expand.reveal(['hero', 'title']);
+    await settled();
+    expect(document.activeElement).toBe(
+      root.querySelector('textarea#field-hero'),
+    );
+  });
+
+  it('focuses a nested json stand-in for a deeper path', async () => {
+    const { root, session } = await formOf('docs/broken');
+    session.expand.reveal(['box', 'hero', 'type']);
+    await settled();
+    expect(document.activeElement?.id).toBe('field-box-hero');
+    expect(document.activeElement).toBe(
+      root.querySelector('textarea#field-box-hero'),
     );
   });
 
