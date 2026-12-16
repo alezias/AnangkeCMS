@@ -225,6 +225,7 @@ describe('the field mark', () => {
         'blog/a': {
           body: [['title'], ['both']],
           head: [['meta'], ['both']],
+          allocated: [['title'], ['both'], ['meta'], ['missing']],
         },
       },
       complete,
@@ -251,7 +252,7 @@ describe('the field mark', () => {
     ).toBe('metadata');
   });
 
-  it('marks an unmapped mappable field as not shown only when the probe was complete', () => {
+  it('marks an allocated mappable field as not shown only when the probe was complete', () => {
     for (const kind of ['string', 'text'] as const) {
       expect(fieldMarkOf(shown(), 'blog/a', ['missing'], nodeOf(kind))).toBe(
         'not-shown',
@@ -260,9 +261,36 @@ describe('the field mark', () => {
         fieldMarkOf(shown(false), 'blog/a', ['missing'], nodeOf(kind)),
       ).toBeUndefined();
     }
+  });
+
+  it('leaves a mappable field unmarked without an allocated token for it', () => {
+    const unallocated = shownFieldsOf(
+      '/blog',
+      {
+        'blog/a': {
+          body: [['title']],
+          head: [],
+          allocated: [['title']],
+        },
+      },
+      true,
+    );
+    for (const kind of ['string', 'text', 'markdown'] as const) {
+      expect(
+        fieldMarkOf(unallocated, 'blog/a', ['missing'], nodeOf(kind)),
+      ).toBeUndefined();
+    }
+    expect(
+      fieldMarkOf(
+        unallocated,
+        'data:src/config/site.json',
+        ['title'],
+        nodeOf('string'),
+      ),
+    ).toBeUndefined();
     expect(
       fieldMarkOf(shown(), 'blog/missing', ['title'], nodeOf('string')),
-    ).toBe('not-shown');
+    ).toBeUndefined();
   });
 
   it('marks a Markdown field as not shown only when the probe allocated a token for it', () => {
@@ -315,7 +343,7 @@ describe('the field mark', () => {
     ).toBeUndefined();
   });
 
-  it('never marks an unknown kind, an image field without a locator, or a missing document entry', () => {
+  it('never marks an unknown kind, an image field without a locator, or a missing or hostile document key', () => {
     for (const kind of [
       'boolean',
       'enum',
@@ -331,9 +359,9 @@ describe('the field mark', () => {
     }
     expect(
       fieldMarkOf(shown(), 'constructor', ['title'], nodeOf('string')),
-    ).toBe('not-shown');
+    ).toBeUndefined();
     expect(fieldMarkOf(shown(), 'toString', ['title'], nodeOf('string'))).toBe(
-      'not-shown',
+      undefined,
     );
   });
 

@@ -46,11 +46,18 @@ const VALUES: Record<string, unknown> = {
     flag: true,
   },
   'pages/two': { title: 'Other', description: '', meta: '', flag: false },
+  'pages/blank': {
+    title: 'Other',
+    description: '',
+    meta: 'Unrendered',
+    flag: false,
+  },
   'pages/md': { data: { title: 'Markdown' }, body: 'A body' },
   'posts/a': {
     data: { title: 'Post', body: 'Frontmatter body' },
     body: 'Rendered body',
   },
+  'data:src/config/site.json': { title: 'Config', settings: {} },
 };
 
 function pagesFetch(): FetchLike {
@@ -139,6 +146,7 @@ describe('the preview map in the field rows', () => {
         'pages/one': {
           body: [['title']],
           head: [['meta']],
+          allocated: [['title'], ['meta'], ['description']],
         },
       },
       true,
@@ -180,6 +188,48 @@ describe('the preview map in the field rows', () => {
     ).toBe(en.notShownOnPage);
   });
 
+  it('gives no not-shown mark to an untokenized inferred field of a data document, while a json field keeps no mark', async () => {
+    const shown = shownFieldsOf(
+      '/data',
+      {
+        'data:src/config/site.json': {
+          body: [],
+          head: [],
+          allocated: [],
+        },
+      },
+      true,
+    );
+    const { root } = await formOf('data:src/config/site.json', { shown });
+    expect(fieldRow(root, 'Title').querySelector('.field-mark')).toBeNull();
+    const settings = fieldRow(root, 'Settings');
+    expect(settings.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe(
+      '{}',
+    );
+    expect(settings.querySelector('.field-mark')).toBeNull();
+  });
+
+  it('gives no not-shown mark to an empty string, and marks an allocated string the page did not render', async () => {
+    const shown = shownFieldsOf(
+      '/pages/blank',
+      {
+        'pages/blank': {
+          body: [['title']],
+          head: [],
+          allocated: [['title'], ['meta']],
+        },
+      },
+      true,
+    );
+    const { root } = await formOf('pages/blank', { shown });
+    expect(
+      fieldRow(root, 'Description').querySelector('.field-mark'),
+    ).toBeNull();
+    expect(
+      fieldRow(root, 'Meta').querySelector('.field-mark')?.textContent,
+    ).toBe(en.notShownOnPage);
+  });
+
   it('gives no not-shown mark when the probe was incomplete, and never marks an image without a locator', async () => {
     const incomplete = shownFieldsOf(
       '/pages/one',
@@ -192,7 +242,7 @@ describe('the preview map in the field rows', () => {
     ).toBeNull();
     const complete = shownFieldsOf(
       '/pages/one',
-      { 'pages/one': { body: [], head: [] } },
+      { 'pages/one': { body: [], head: [], allocated: [['description']] } },
       true,
     );
     const second = await formOf('pages/one', { shown: complete });
