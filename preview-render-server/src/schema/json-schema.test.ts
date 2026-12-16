@@ -1,4 +1,5 @@
 import { z } from 'astro/zod';
+import { fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import { shapeSchemas } from './json-schema.ts';
 
@@ -170,6 +171,38 @@ describe('shapeSchemas: dates and discriminated unions', () => {
     expect(value).not.toHaveProperty('cmsDiscriminator');
     expect(Object.keys(value)).not.toContain('cmsDiscriminator');
     expect(value).not.toHaveProperty('cms');
+  });
+
+  it('marks a root discriminated union with its key, and the field tree reads its branch as the document', () => {
+    const out = shapeSchemas({
+      pages: {
+        loader: undefined,
+        schema: z.discriminatedUnion('template', [
+          z.object({ template: z.literal('home'), title: z.string() }),
+          z.object({ template: z.literal('about'), count: z.number() }),
+        ]),
+      },
+    });
+    const schema = out.pages!.schema as {
+      cmsDiscriminator?: unknown;
+      oneOf: Array<{ properties: Record<string, unknown> }>;
+    };
+    expect(schema.cmsDiscriminator).toBe('template');
+    expect(
+      schema.oneOf.map((branch) => branch.properties.template),
+    ).toStrictEqual([
+      { type: 'string', const: 'home' },
+      { type: 'string', const: 'about' },
+    ]);
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: out.pages,
+      value: { template: 'about', count: 2 },
+    });
+    expect(tree.fields.map((node) => [node.path, node.hidden])).toStrictEqual([
+      ['template', true],
+      ['count', false],
+    ]);
   });
 });
 
