@@ -61,6 +61,19 @@ function serverFetch(documents: Record<string, FakeDocument>): FetchLike {
               },
             },
           },
+          {
+            name: 'docs',
+            schema: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                data: {
+                  type: 'object',
+                  properties: { title: { type: 'string' } },
+                },
+              },
+            },
+          },
         ],
       });
     const key = decodeURIComponent(url.split('key=')[1] ?? '');
@@ -317,6 +330,77 @@ describe('App click-to-field', () => {
       'Frontmatter body',
     );
     expect(session.current.value?.key).toBe('posts/a');
+  });
+
+  it('focuses a Markdown top-level title and a nested frontmatter title by their draft paths', async () => {
+    const { session, click } = mount(
+      {
+        'docs/md': {
+          format: 'md',
+          value: {
+            data: { title: 'Top title', data: { title: 'Front title' } },
+            body: 'Body',
+          },
+        },
+      },
+      ['docs/md'],
+    );
+    await clickOn(click, {
+      type: 'preview:click',
+      document: 'docs/md',
+      path: ['data', 'title'],
+      text: 'Top title',
+      tag: 'H1',
+    });
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('field-title'),
+    );
+    await clickOn(click, {
+      type: 'preview:click',
+      document: 'docs/md',
+      path: ['data', 'data', 'title'],
+      text: 'Front title',
+      tag: 'H2',
+    });
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('field-data-title'),
+    );
+    expect(
+      document.querySelector<HTMLInputElement>('#field-data-title')?.value,
+    ).toBe('Front title');
+    expect(session.current.value?.key).toBe('docs/md');
+  });
+
+  it('focuses a Markdown top-level title and a nested frontmatter title through text matches', async () => {
+    const { session, click } = mount(
+      {
+        'docs/md': {
+          format: 'md',
+          value: {
+            data: { title: 'Top title', data: { title: 'Front title' } },
+            body: 'Body',
+          },
+        },
+      },
+      ['docs/md'],
+    );
+    await clickOn(click, {
+      type: 'preview:click',
+      text: 'Top title',
+      tag: 'H1',
+    });
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('field-title'),
+    );
+    await clickOn(click, {
+      type: 'preview:click',
+      text: 'Front title',
+      tag: 'H2',
+    });
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('field-data-title'),
+    );
+    expect(session.current.value?.key).toBe('docs/md');
   });
 
   it('focuses a JSON body key as its field, not the Markdown body', async () => {

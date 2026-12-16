@@ -60,10 +60,39 @@ const VALUE = {
   tags: ['x', 'y'],
 };
 
+const DOCS_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    data: {
+      type: 'object',
+      properties: { title: { type: 'string' } },
+    },
+  },
+};
+
 const fetchImpl: FetchLike = async (url) => {
   if (url === '/api/schema')
-    return Response.json({ collections: [{ name: 'post', schema: SCHEMA }] });
+    return Response.json({
+      collections: [
+        { name: 'post', schema: SCHEMA },
+        { name: 'docs', schema: DOCS_SCHEMA },
+      ],
+    });
   const key = decodeURIComponent(url.split('key=')[1] ?? '');
+  if (key === 'docs/md')
+    return Response.json({
+      key,
+      file: `src/content/${key}.md`,
+      format: 'md',
+      editable: true,
+      buildTime: false,
+      revision: 'r',
+      value: {
+        data: { title: 'Top title', data: { title: 'Front title' } },
+        body: 'Body',
+      },
+    });
   return Response.json({
     key,
     file: `src/content/${key}.json`,
@@ -86,7 +115,10 @@ afterEach(() => {
 const settled = () =>
   act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
-async function mounted(page: string | null = '/homes/saas') {
+async function mounted(
+  page: string | null = '/homes/saas',
+  key = 'post/landing',
+) {
   const session = createDocumentSession({
     fetchImpl,
     store: createDraftStore(),
@@ -110,7 +142,7 @@ async function mounted(page: string | null = '/homes/saas') {
       root,
     );
   show(page ?? undefined);
-  await session.open('post/landing');
+  await session.open(key);
   await settled();
   return { root, session, show };
 }
@@ -294,5 +326,33 @@ describe('Breadcrumbs', () => {
     buttons.find((button) => button.textContent === 'Item 2')?.click();
     buttons.find((button) => button.textContent === 'blocks')?.click();
     expect(reveal.mock.calls).toStrictEqual([[['blocks', 1]], [['blocks']]]);
+  });
+
+  it('reveals the exact Markdown field for a top-level title and a group data.title', async () => {
+    const { root } = await mounted('/p', 'docs/md');
+    focusOn(root, '#field-title');
+    await settled();
+    expect(stepsOf(root).slice(2)).toStrictEqual(['data', 'title']);
+    const titleButtons = () =>
+      [...root.querySelectorAll<HTMLButtonElement>('nav button')].filter(
+        (button) => button.textContent === 'title',
+      );
+    await act(async () => {
+      titleButtons().at(-1)?.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement?.id).toBe('field-title');
+
+    focusOn(root, '#field-data-title');
+    await settled();
+    expect(stepsOf(root).slice(2)).toStrictEqual(['data', 'data', 'title']);
+    await act(async () => {
+      titleButtons().at(-1)?.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement?.id).toBe('field-data-title');
+    expect(document.activeElement).toBe(
+      root.querySelector('#field-data-title'),
+    );
   });
 });
