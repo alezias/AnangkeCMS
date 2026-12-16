@@ -4324,7 +4324,46 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 76,
       ),
-    ).toEqual({ type: 'preview:scroll-result', requestId: 76, found: 'no' });
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 76,
+      found: 'hidden',
+    });
+  });
+
+  it('keeps the previous tokens and locators when a later probe answer throws while parsing html', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(
+        Response.json({
+          html: { toString: 1 },
+          head: { meta: [] },
+          documents: ['blog/a'],
+          collections: [],
+          limits: [],
+          placeholders: [],
+          renderMs: 1,
+          probe: { tokens: {}, capped: false },
+        }),
+      ),
+    );
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    document.body.innerHTML = '<h1>Hello</h1>';
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['title'],
+        text: 'Hello',
+        tag: 'H1',
+      },
+    ]);
   });
 
   it('keeps a valid locator when another probe token entry is malformed', async () => {

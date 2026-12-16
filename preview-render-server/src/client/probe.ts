@@ -479,8 +479,12 @@ export function startProbe(deps: {
       invalidatedDocuments.clear();
       retryUsed = false;
       cancelRetry();
-      tokens = probe.tokens;
-      located = buildLocators(win, answer.html, probe.tokens);
+      // The tokens and their locators must be installed together: a malformed answer must not
+      // replace the tokens while a parse failure leaves the previous locators and index behind.
+      const nextTokens = probe.tokens;
+      const nextLocated = buildLocators(win, answer.html, nextTokens);
+      tokens = nextTokens;
+      located = nextLocated;
       rebuildIndex();
       sendShown(path, groupShown(), !probe.capped);
       settle(true);
