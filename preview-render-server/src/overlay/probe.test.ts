@@ -393,6 +393,65 @@ describe('replaceEntry by kind', () => {
     ).toBeUndefined();
   });
 
+  it.each(['md', 'mdx'] as const)(
+    'keeps a %s frontmatter field named body apart from the Markdown body',
+    (format) => {
+      const probe = createProbe();
+      const result = replaceEntry(probe, {
+        data: { title: 'Post', body: 'Frontmatter body' },
+        body: 'Rendered paragraph.',
+        entry: {
+          schema: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              body: { type: 'string' },
+            },
+          },
+        },
+        format,
+        document: 'posts/a',
+      });
+      expect(result.data).toEqual({
+        title: 'Post xcms1x',
+        body: 'Frontmatter body xcms2x',
+      });
+      expect(result.body).toBe('xcms3x Rendered paragraph.');
+      expect(probeResult(probe).tokens).toMatchObject({
+        xcms1x: {
+          document: 'posts/a',
+          path: ['data', 'title'],
+          kind: 'string',
+        },
+        xcms2x: { document: 'posts/a', path: ['data', 'body'], kind: 'string' },
+        xcms3x: { document: 'posts/a', path: ['body'], kind: 'markdown' },
+      });
+    },
+  );
+
+  it('keeps the path body for a body key of a JSON document', () => {
+    const probe = createProbe();
+    replaceEntry(probe, {
+      data: { title: 'Page', body: 'JSON body' },
+      body: undefined,
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            body: { type: 'string' },
+          },
+        },
+      },
+      format: 'json',
+      document: 'pages/a',
+    });
+    expect(probeResult(probe).tokens).toMatchObject({
+      xcms1x: { document: 'pages/a', path: ['title'], kind: 'string' },
+      xcms2x: { document: 'pages/a', path: ['body'], kind: 'string' },
+    });
+  });
+
   it('does not add an element to a Markdown body, and leaves an unmappable body unmarked', () => {
     const probedBody = (body: string) => {
       const probe = createProbe();
@@ -422,33 +481,33 @@ describe('replaceEntry by kind', () => {
     const tokens = probeResult(probe).tokens;
     expect(tokens.xcms1x).toEqual({
       document: 'blog/a',
-      path: ['title'],
+      path: ['data', 'title'],
       kind: 'string',
     });
     expect(tokens.xcms2x).toEqual({
       document: 'blog/a',
-      path: ['note'],
+      path: ['data', 'note'],
       kind: 'string',
     });
     expect(tokens.xcms3x).toEqual({
       document: 'blog/a',
-      path: ['link'],
+      path: ['data', 'link'],
       kind: 'link',
     });
     // A public-image string is an image: its src cannot be compared.
     expect(tokens.xcms4x).toEqual({
       document: 'blog/a',
-      path: ['imageUrl'],
+      path: ['data', 'imageUrl'],
       kind: 'image',
     });
     expect(tokens.xcms5x).toEqual({
       document: 'blog/a',
-      path: ['md'],
+      path: ['data', 'md'],
       kind: 'markdown',
     });
     expect(tokens.xcms6x).toEqual({
       document: 'blog/a',
-      path: ['cover'],
+      path: ['data', 'cover'],
       kind: 'image',
     });
     expect(tokens.xcms7x).toEqual({
@@ -457,7 +516,7 @@ describe('replaceEntry by kind', () => {
       kind: 'markdown',
     });
     expect(
-      Object.values(tokens).some((token) => token.path[0] === 'price'),
+      Object.values(tokens).some((token) => token.path.includes('price')),
     ).toBe(false);
   });
 
@@ -473,7 +532,7 @@ describe('replaceEntry by kind', () => {
     );
     expect(probeResult(probe).tokens.xcms1x).toEqual({
       document: 'blog/a',
-      path: ['imageUrl'],
+      path: ['data', 'imageUrl'],
       kind: 'image',
     });
   });

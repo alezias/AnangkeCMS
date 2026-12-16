@@ -145,15 +145,13 @@ export function startProbe(deps: {
   /** The field's current value in the draft or overlay, not from the DOM. A
    *  document absent from the overlay has no draft value; a present document
    *  whose field or path is missing returns an undefined value, so validation
-   *  fails rather than passes by tag only. */
+   *  fails rather than passes by tag only. The token path is a draft-value path. */
   const currentValue = (
     token: ProbeToken,
   ): { found: boolean; value: unknown } => {
     if (!Object.hasOwn(overlay.documents, token.document))
       return { found: false, value: undefined };
-    const document = overlay.documents[token.document];
-    const root = isMarkdownDocument(document) ? document.data : document;
-    let value: unknown = root;
+    let value: unknown = overlay.documents[token.document];
     for (const part of token.path) {
       if (Array.isArray(value) && typeof part === 'number') {
         if (!Number.isInteger(part) || part < 0 || part >= value.length)
@@ -227,13 +225,6 @@ export function startProbe(deps: {
     if (!Object.is(before, after)) changes.push({ path, before, after });
   };
 
-  const tokenPathOf = (markdown: boolean, path: FieldPath): FieldPath => {
-    if (!markdown) return path;
-    if (path.length === 1 && path[0] === 'body') return path;
-    if (path[0] === 'data' && path.length > 1) return path.slice(1);
-    return path;
-  };
-
   /** Whether a draft change invalidates the document's locators: a structural
    *  change, an unmappable or image field change, or a Markdown block-signature
    *  change. String, link and paragraphed Markdown edits keep them. */
@@ -258,7 +249,7 @@ export function startProbe(deps: {
       );
     }
     for (const change of changes) {
-      const path = tokenPathOf(markdown, change.path);
+      const path = change.path;
       const kind = kinds.get(JSON.stringify(path));
       if (kind === undefined) {
         if (markdown && path.length === 1 && path[0] === 'body') {

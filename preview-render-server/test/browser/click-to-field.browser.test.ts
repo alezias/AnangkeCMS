@@ -82,7 +82,12 @@ describe('click-to-field', () => {
     // pipeline; the cover (an image() field) renders as an <img>; the tags
     // render as links.
     expect(body).toEqual(
-      expect.arrayContaining([['title'], ['body'], ['cover'], ['tags', 0]]),
+      expect.arrayContaining([
+        ['data', 'title'],
+        ['body'],
+        ['data', 'cover'],
+        ['data', 'tags', 0],
+      ]),
     );
     // The author entry is read and rendered: its name is a located string.
     expect(bodyPaths(shown, 'authors/ana-torres')).toEqual(
@@ -106,7 +111,7 @@ describe('click-to-field', () => {
     });
     // The newest post is the featured one: its title is located.
     expect(bodyPaths(shown, 'blog/blog-5')).toEqual(
-      expect.arrayContaining([['title']]),
+      expect.arrayContaining([['data', 'title']]),
     );
   });
 
@@ -298,7 +303,7 @@ describe('click-to-field', () => {
     expect(await clickMessage(page, '#b-image')).toEqual({
       type: 'preview:click',
       document: 'blog/blog-2',
-      path: ['image'],
+      path: ['data', 'image'],
       text: '',
       tag: 'IMG',
     });

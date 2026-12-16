@@ -1262,15 +1262,109 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
   });
 
-  it('reads frontmatter values from a markdown document data', async () => {
-    const h = await armed({
-      'blog/a': { data: { title: 'Hello' }, body: 'Body' },
-    });
+  it('reads frontmatter values from a markdown document through their draft path', async () => {
+    const answer = () =>
+      Response.json({
+        ...probePayload(),
+        html: '<html><head><title>T</title></head><body><h1>xcms1x Hello</h1></body></html>',
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['data', 'title'],
+              kind: 'string',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed(
+      {
+        'blog/a': { data: { title: 'Hello' }, body: 'Body' },
+      },
+      answer,
+    );
     document.body.innerHTML = '<h1>Hello</h1>';
     click(document.querySelector('h1')!);
     expect(clicksOf(h)[0]).toMatchObject({
       document: 'blog/a',
-      path: ['title'],
+      path: ['data', 'title'],
+    });
+  });
+
+  it('keeps a Markdown body and a frontmatter field named body at their own paths', async () => {
+    const answer = () =>
+      Response.json({
+        ...probePayload(),
+        html: '<html><head><title>T</title></head><body><p>xcms1x Front body</p><p>xcms2x Rendered body</p></body></html>',
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['data', 'body'],
+              kind: 'string',
+            },
+            xcms2x: {
+              document: 'blog/a',
+              path: ['body'],
+              kind: 'markdown',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed(
+      {
+        'blog/a': {
+          data: { title: 'Post', body: 'Front body' },
+          body: 'Rendered body',
+        },
+      },
+      answer,
+    );
+    document.body.innerHTML = '<p>Front body</p><p>Rendered body</p>';
+    click(document.querySelectorAll('p')[0]!);
+    click(document.querySelectorAll('p')[1]!);
+    expect(clicksOf(h)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['data', 'body'],
+        text: 'Front body',
+        tag: 'P',
+      },
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['body'],
+        text: 'Rendered body',
+        tag: 'P',
+      },
+    ]);
+  });
+
+  it('keeps the body path for a body key of a JSON document', async () => {
+    const answer = () =>
+      Response.json({
+        ...probePayload(),
+        html: '<html><head><title>T</title></head><body><p>xcms1x JSON body</p></body></html>',
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['body'],
+              kind: 'string',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed({ 'blog/a': { body: 'JSON body' } }, answer);
+    document.body.innerHTML = '<p>JSON body</p>';
+    click(document.querySelector('p')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['body'],
     });
   });
 
@@ -2551,7 +2645,11 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const h = await armed(
       { 'blog/a': { data: { title: 'Hello' }, body: 'Body' } },
       answerFor('<h1>xcms1x Hello</h1>', {
-        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+        xcms1x: {
+          document: 'blog/a',
+          path: ['data', 'title'],
+          kind: 'string',
+        },
       }),
     );
     document.body.innerHTML = '<h1>Edited</h1>';
@@ -2564,7 +2662,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     click(document.querySelector('h1')!);
     expect(clicksOf(h)[0]).toMatchObject({
       document: 'blog/a',
-      path: ['title'],
+      path: ['data', 'title'],
     });
     await vi.advanceTimersByTimeAsync(2000);
     h.idle();
@@ -2750,14 +2848,22 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const h = await armed(
       { 'blog/a': { data: { title: 'Hello' }, body: '<Foo />' } },
       answerFor('<h1>xcms1x Hello</h1>', {
-        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+        xcms1x: {
+          document: 'blog/a',
+          path: ['data', 'title'],
+          kind: 'string',
+        },
       }),
     );
     document.body.innerHTML = '<h1>Hello</h1>';
     h.fetch.mockImplementation(() =>
       Promise.resolve(
         answerFor('<h1>xcms1x Hello</h1>', {
-          xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+          xcms1x: {
+            document: 'blog/a',
+            path: ['data', 'title'],
+            kind: 'string',
+          },
         })(),
       ),
     );
@@ -2781,7 +2887,11 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const h = await armed(
       { 'blog/a': { data: { title: 'Hello' }, body: '<Foo />' } },
       answerFor('<h1>xcms1x Hello</h1>', {
-        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+        xcms1x: {
+          document: 'blog/a',
+          path: ['data', 'title'],
+          kind: 'string',
+        },
       }),
     );
     document.body.innerHTML = '<h1>Hello</h1>';
@@ -2794,7 +2904,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     click(document.querySelector('h1')!);
     expect(clicksOf(h)[0]).toMatchObject({
       document: 'blog/a',
-      path: ['title'],
+      path: ['data', 'title'],
     });
     await vi.advanceTimersByTimeAsync(2000);
     h.idle();

@@ -8,8 +8,10 @@
  *  the bridge ship in the same bundle). */
 export const PROTOCOL_VERSION = 3;
 
-/** A path into a document's value, from the root: object keys and list indexes
- *  in turn. The shape the field tree's own paths carry, over postMessage. */
+/** A draft-value path into a document, from the root: object keys and list
+ *  indexes in turn. For Markdown and MDX documents the body is `['body']` and
+ *  a frontmatter field is `['data', ...key]` (so a schema field named body is
+ *  `['data', 'body']`). Other formats keep the field's path (`['title']`). */
 export type FieldPath = (string | number)[];
 
 /** The number a number field's probe id is added to, so a probe's number token
