@@ -55,6 +55,9 @@ describe('en', () => {
 
   it('has the text of the form and the field notes, exactly', () => {
     expect(en.editingDocument('blog/a')).toBe('Editing blog/a');
+    expect(en.rootFallbackNote('template')).toBe(
+      'template is missing or names no document type, so the document is edited as JSON.',
+    );
     expect(en.noDocumentOpen).toBe(
       'Choose a document in the list to edit it here.',
     );
