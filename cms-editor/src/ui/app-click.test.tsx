@@ -472,4 +472,49 @@ describe('App click-to-field', () => {
     expect(document.activeElement?.id).toBe('field-title');
     expect(root.querySelector('.click-matches')).toBeNull();
   });
+
+  it('reveals only the newest of two mapped clicks into the same document', async () => {
+    const first = deferred<Response>();
+    const second = deferred<Response>();
+    const { calls, fetchImpl } = scriptedFetch({
+      'pages/one': [() => first.promise, () => second.promise],
+    });
+    const { session, click } = mount({}, ['pages/one'], fetchImpl);
+    await clickOn(click, {
+      type: 'preview:click',
+      document: 'pages/one',
+      path: ['title'],
+      text: 'Title',
+      tag: 'H1',
+    });
+    await clickOn(click, {
+      type: 'preview:click',
+      document: 'pages/one',
+      path: ['shared'],
+      text: 'Shared',
+      tag: 'P',
+    });
+    await vi.waitFor(() =>
+      expect(calls.filter((url) => url.includes('pages%2Fone'))).toHaveLength(
+        2,
+      ),
+    );
+    await act(async () => {
+      second.resolve(
+        jsonDocument('pages/one', { title: 'Title', shared: 'Shared' }),
+      );
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('field-shared'),
+    );
+    await act(async () => {
+      first.resolve(
+        jsonDocument('pages/one', { title: 'Title', shared: 'Shared' }),
+      );
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(session.current.value?.key).toBe('pages/one');
+    expect(document.activeElement?.id).toBe('field-shared');
+  });
 });

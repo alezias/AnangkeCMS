@@ -100,15 +100,17 @@ export function App({
   };
   const canOpen = (): boolean =>
     restoration === undefined || restoration.ready.peek();
-  /** Opens a document from a click in the preview and reveals its field. */
+  /** Opens a document from a click in the preview and reveals its field; only the newest click may reveal. */
   async function openAndReveal(
     documentKey: string,
     path: readonly FieldSegment[],
     reveal: RevealChoice,
+    seq: number,
   ): Promise<void> {
-    if (!canOpen()) return;
+    if (!canOpen() || clickSeq.current !== seq) return;
     shell.noteOpened(documentKey);
     await session.open(documentKey);
+    if (clickSeq.current !== seq) return;
     const open = session.current.peek();
     if (open?.key !== documentKey) return;
     if (reveal === 'body') {
@@ -134,7 +136,7 @@ export function App({
     const seq = ++clickSeq.current;
     setClickResult(undefined);
     if (click.document !== undefined && click.path !== undefined) {
-      void openAndReveal(click.document, click.path, 'detect');
+      void openAndReveal(click.document, click.path, 'detect', seq);
       return;
     }
     const documents = view.documents;
@@ -154,6 +156,7 @@ export function App({
           only.document,
           only.path,
           only.body ? 'body' : 'field',
+          seq,
         );
         return;
       }
@@ -434,11 +437,14 @@ export function App({
                   <button
                     type="button"
                     onClick={() => {
+                      const seq = clickSeq.current + 1;
+                      clickSeq.current = seq;
                       setClickResult(undefined);
                       void openAndReveal(
                         match.document,
                         match.path,
                         match.body ? 'body' : 'field',
+                        seq,
                       );
                     }}
                   >
