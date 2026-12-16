@@ -1,11 +1,15 @@
 // Vite plugins of the content overlay:
 // - contentImportRewrite points the site's `astro:content` imports at the shim;
-// - dataModules turns imported JSON files into overlay-aware modules.
+// - dataModules turns imported JSON files into overlay-aware modules;
+// - serverOnlyTripwire fails a build whose client bundle holds overlay code.
+// The overlay runs on the server only: both rewrites skip client bundles.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { dataKey } from './keys.ts';
 
+const DATA_ID_PREFIX = '\0preview-data:';
 const REWRITTEN_EXTENSIONS = new Set([
   '.astro',
   '.ts',
@@ -48,10 +52,20 @@ export function isRewritten(file: string, srcDir: string): boolean {
   );
 }
 
+/** Is the module compiled for the server, where the overlay applies? Vite's
+ *  environment names the consumer; without an environment, the call's `ssr`
+ *  flag decides. */
+export function isServerCompile(
+  consumer: 'client' | 'server' | undefined,
+  ssr: boolean | undefined,
+): boolean {
+  return consumer === undefined ? ssr === true : consumer === 'server';
+}
+
 /** `enforce: 'post'`, so it sees the compiled code of `.astro` and `.mdx`
  *  files. Modules outside `src/` (npm packages, integration components) are
- *  not rewritten, so their reads aren't overlaid: they get a build warning
- */
+ *  not rewritten, so their reads aren't overlaid: they get a build warning.
+ *  Client bundles are left as Astro leaves them. */
 export function contentImportRewrite({
   srcDir,
   shimFile,
@@ -64,7 +78,9 @@ export function contentImportRewrite({
   return {
     name: 'preview-render-server:content-import-rewrite',
     enforce: 'post',
-    transform(code, id) {
+    transform(code, id, options) {
+      if (!isServerCompile(this.environment?.config.consumer, options?.ssr))
+        return;
       if (!code.includes('astro:content') || id.startsWith('\0')) return;
       const file = id.replace(/\?.*/s, '');
       if (normalize(file) === shim) return;
@@ -104,11 +120,13 @@ export function dataModules({
   proxyFile: string;
 }): Plugin {
   const wanted = new Set(files.map((file) => normalize(file)));
-  const PREFIX = '\0preview-data:';
   return {
     name: 'preview-render-server:data-modules',
     enforce: 'pre',
     async resolveId(source, importer, options) {
+      // A client bundle gets the built JSON from Vite's own plugin.
+      if (!isServerCompile(this.environment?.config.consumer, options?.ssr))
+        return;
       if (!importer || !source.endsWith('.json') || importer.startsWith('\0'))
         return;
       const from = path.normalize(importer.replace(/\?.*/s, ''));
@@ -119,16 +137,40 @@ export function dataModules({
       });
       if (!resolved || !wanted.has(normalize(resolved.id))) return;
       // A suffix that is not .json, so Vite's own JSON plugin leaves it alone.
-      return `${PREFIX}${path.normalize(resolved.id.replace(/\?.*/s, ''))}.js`;
+      return `${DATA_ID_PREFIX}${path.normalize(resolved.id.replace(/\?.*/s, ''))}.js`;
     },
     load(id) {
-      if (!id.startsWith(PREFIX)) return;
-      const file = id.slice(PREFIX.length, -'.js'.length);
+      if (!id.startsWith(DATA_ID_PREFIX)) return;
+      const file = id.slice(DATA_ID_PREFIX.length, -'.js'.length);
       return dataModuleSource(
         JSON.parse(fs.readFileSync(file, 'utf8')),
         dataKey(toPosix(path.relative(root, file))),
         proxyFile,
       );
+    },
+  };
+}
+
+/** Vite plugin for the client bundles only: fails the build when overlay code
+ *  or a data module is in one. The overlay folder defaults to this file's own
+ *  folder, found from its URL. */
+export function serverOnlyTripwire(
+  overlayDir: string = path.dirname(fileURLToPath(import.meta.url)),
+): Plugin {
+  const dir = `${normalize(overlayDir)}/`;
+  return {
+    name: 'preview-render-server:server-only-tripwire',
+    applyToEnvironment: (environment) =>
+      environment.config.consumer === 'client',
+    generateBundle() {
+      for (const id of this.getModuleIds()) {
+        if (!id.startsWith(DATA_ID_PREFIX) && !normalize(id).startsWith(dir))
+          continue;
+        const importer = this.getModuleInfo(id)?.importers[0] ?? 'no importer';
+        this.error(
+          `server-only preview code reached a client script: ${id} (imported by ${importer}). The overlay runs on the server only; a client script gets the built values.`,
+        );
+      }
     },
   };
 }

@@ -27,6 +27,7 @@
     "test/fixtures/loaderless-site",
     "test/fixtures/flags-site",
     "test/fixtures/isolation-a",
-    "test/fixtures/isolation-b"
+    "test/fixtures/isolation-b",
+    "test/fixtures/client-json-site"
   ]
 }
