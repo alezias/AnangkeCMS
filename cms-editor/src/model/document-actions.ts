@@ -8,8 +8,8 @@ import {
   type SchemaBody,
   type UnionNode,
 } from 'cms-contract';
-import { newBlockOf } from '../ui/fields/union.ts';
 import { isMarkdown } from './field-values.ts';
+import { newBlockOf } from './new-block.ts';
 
 type SchemaEntry = SchemaBody['collections'][number];
 type DocumentFormat = DocumentBody['format'];

@@ -42,6 +42,8 @@ import {
   isImageMarked,
   NO_IMAGE_STATE,
 } from '../model/image-marks.ts';
+import { initialValue } from '../model/initial-value.ts';
+import { keyOf, newBlockOf } from '../model/new-block.ts';
 import { type FieldPath, getPath, setPath } from '../model/paths.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import type { ScrollOutcome } from '../preview/controller.ts';
@@ -52,10 +54,9 @@ import type {
   FieldProps,
   FieldServices,
 } from './fields/field-props.ts';
-import { initialValue } from './fields/initial-value.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
 import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
-import { firstEmptyRequiredOf, keyOf, newBlockOf } from './fields/union.ts';
+import { firstEmptyRequiredOf } from './fields/union.ts';
 import { targetOf } from './reveal-target.ts';
 
 export interface DocumentFormProps {

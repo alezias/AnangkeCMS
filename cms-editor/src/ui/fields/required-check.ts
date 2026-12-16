@@ -7,7 +7,7 @@ import {
   isRefusedKey,
 } from 'cms-contract';
 import { isEmptyValue, isMissingRequired } from '../../model/field-values.ts';
-import { keyOf } from './union.ts';
+import { keyOf } from '../../model/new-block.ts';
 
 /** Whether the data (and, for Markdown, the body) of a document leaves a visible required field empty. */
 export function hasEmptyRequired(
