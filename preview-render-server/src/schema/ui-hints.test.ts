@@ -176,6 +176,55 @@ describe('applyUiHints', () => {
     });
   });
 
+  it('applies a hint on a root union field to the one branch that has the field', () => {
+    const pages = {
+      schema: {
+        oneOf: [
+          {
+            type: 'object',
+            properties: {
+              template: { type: 'string', const: 'home' },
+              title: { type: 'string' },
+            },
+          },
+          {
+            type: 'object',
+            properties: {
+              template: { type: 'string', const: 'about' },
+              body: { type: 'string' },
+            },
+          },
+        ],
+        cmsDiscriminator: 'template',
+      },
+    };
+    expect(
+      applyUiHints({ pages }, { 'pages.title': { label: 'Heading' } }),
+    ).toStrictEqual({
+      pages: {
+        schema: {
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                template: { type: 'string', const: 'home' },
+                title: { type: 'string', ui: { label: 'Heading' } },
+              },
+            },
+            {
+              type: 'object',
+              properties: {
+                template: { type: 'string', const: 'about' },
+                body: { type: 'string' },
+              },
+            },
+          ],
+          cmsDiscriminator: 'template',
+        },
+      },
+    });
+  });
+
   it('copies a hint onto a union itself when the path ends at it', () => {
     const out = applyUiHints(landingOf(), {
       'landing.blocks[]': { label: 'Block' },
