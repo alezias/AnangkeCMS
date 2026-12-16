@@ -84,9 +84,10 @@ function allocatedOf(
   );
 }
 
-/** The kinds the probe always maps to a token. An image() field without a locator is left out of the not-shown mark: the
- *  probe leaves an unresolved or empty image untokened, and the image marks say what happened to it. A Markdown field
- *  is mapped only when its body has a mappable line, so it is handled by whether the probe allocated a token. */
+/** The kinds the probe maps to a token when it has a value to map. A data: document's fields are not probed, and an
+ *  empty string is left untokened on purpose, so the not-shown mark still needs the probe's allocated list. An image()
+ *  field without a locator is left out of the not-shown mark: the probe leaves an unresolved or empty image untokened,
+ *  and the image marks say what happened to it. */
 export function isMappableNode(node: FieldNode): boolean {
   switch (node.kind) {
     case 'string':
@@ -98,8 +99,8 @@ export function isMappableNode(node: FieldNode): boolean {
 }
 
 /** The mark of a field row, or undefined for none: a body locator shows it (no mark), a head-only locator says it is
- *  used in page metadata, and an unmapped mappable field says it is not shown, only when the probe was complete. A
- *  Markdown field is marked not shown only when the probe allocated a token for it; without one its mark is unknown. */
+ *  used in page metadata, and a mapped field the page did not show says it is not shown, only when the probe was
+ *  complete and allocated a token for that path. Without an allocated token its mark is unknown. */
 export function fieldMarkOf(
   shown: ShownFields | undefined,
   document: string,
@@ -111,7 +112,6 @@ export function fieldMarkOf(
   if (locators.body) return undefined;
   if (locators.head) return 'metadata';
   if (!shown.complete) return undefined;
-  if (node.kind === 'markdown')
-    return allocatedOf(shown, document, path) ? 'not-shown' : undefined;
-  return isMappableNode(node) ? 'not-shown' : undefined;
+  if (!isMappableNode(node) && node.kind !== 'markdown') return undefined;
+  return allocatedOf(shown, document, path) ? 'not-shown' : undefined;
 }
