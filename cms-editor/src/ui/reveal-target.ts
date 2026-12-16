@@ -69,7 +69,8 @@ function answerOf(root: HTMLElement, control: HTMLElement): RevealTarget {
 }
 
 /** The element a request is answered with, or undefined when the form shows nothing that stands for it. A field or group
- *  is identified only by the exact marker of its draft-value path; no id or shorter path is guessed. */
+ *  is identified by the exact marker of its draft-value path; no id is guessed. When no exact control is shown for the
+ *  path, it falls back to the nearest ancestor json control (and only a json control). */
 export function targetOf(
   root: HTMLElement,
   request: RevealRequest,
@@ -98,8 +99,19 @@ export function targetOf(
       : row.querySelector<HTMLElement>(CONTROLS);
     if (control !== null) return answerOf(root, control);
   }
-  const json = [...root.querySelectorAll<HTMLElement>('[data-json-path]')].find(
+  const jsonControls = [
+    ...root.querySelectorAll<HTMLElement>('[data-json-path]'),
+  ];
+  const json = jsonControls.find(
     (item) => item.getAttribute('data-json-path') === key,
   );
-  return json === undefined ? undefined : answerOf(root, json);
+  if (json !== undefined) return answerOf(root, json);
+  for (let length = path.length - 1; length >= 0; length -= 1) {
+    const above = pathKeyOf(path.slice(0, length));
+    const found = jsonControls.find(
+      (item) => item.getAttribute('data-json-path') === above,
+    );
+    if (found !== undefined) return answerOf(root, found);
+  }
+  return undefined;
 }
