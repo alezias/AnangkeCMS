@@ -112,6 +112,53 @@ describe('ContentCreate', () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
+  it('asks for the type of a root-union collection before the title, and opens the document with the chosen type', async () => {
+    const rootTypes = new Map([['pages', ['text', 'count']]]);
+    const { root, onCreate, listCollection } = mount({
+      collections: ['pages', 'blog'],
+      rootTypes,
+    });
+    const typeButtons = () => [
+      ...root.querySelectorAll<HTMLButtonElement>('button[aria-pressed]'),
+    ];
+    expect(typeButtons().map((button) => button.textContent)).toStrictEqual([
+      'Add text block',
+      'Add count block',
+    ]);
+    expect(
+      typeButtons().map((button) => button.getAttribute('aria-pressed')),
+    ).toStrictEqual(['true', 'false']);
+    must(
+      typeButtons().find((button) => button.textContent === 'Add count block'),
+    ).click();
+    await settle();
+    expect(
+      typeButtons().map((button) => button.getAttribute('aria-pressed')),
+    ).toStrictEqual(['false', 'true']);
+    await typeTitle(root, 'Hi');
+    submit(root);
+    await settle();
+    expect(listCollection).toHaveBeenCalledWith('pages');
+    expect(onCreate).toHaveBeenCalledWith('pages/hi', 'Hi', 'count');
+  });
+
+  it('offers no type for a collection that is not a root union, and changes the types with the collection', async () => {
+    const { root, onCreate } = mount({
+      collections: ['pages', 'blog'],
+      rootTypes: new Map([['pages', ['text']]]),
+    });
+    expect(root.querySelectorAll('button[aria-pressed]')).toHaveLength(1);
+    const select = must(root.querySelector<HTMLSelectElement>('select'));
+    select.value = 'blog';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    expect(root.querySelectorAll('button[aria-pressed]')).toHaveLength(0);
+    await typeTitle(root, 'Notes');
+    submit(root);
+    await settle();
+    expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes', undefined);
+  });
+
   it('opens the new document in the chosen collection, with the title trimmed', async () => {
     const { root, onCreate } = mount();
     const select = must(root.querySelector<HTMLSelectElement>('select'));
@@ -120,7 +167,7 @@ describe('ContentCreate', () => {
     await typeTitle(root, '  Plans  ');
     submit(root);
     await settle();
-    expect(onCreate).toHaveBeenCalledWith('pricing/plans', 'Plans');
+    expect(onCreate).toHaveBeenCalledWith('pricing/plans', 'Plans', undefined);
   });
 
   it('shows the failure when the collection cannot be read, and opens nothing', async () => {
@@ -181,7 +228,7 @@ describe('ContentCreate', () => {
     expect(listCollection).toHaveBeenCalledOnce();
     answer({ ok: true, body: { documents: [] } });
     await settle();
-    expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes');
+    expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes', undefined);
     expect(button.getAttribute('aria-busy')).toBeNull();
   });
 
@@ -211,7 +258,7 @@ describe('ContentCreate', () => {
     submit(root);
     await settle();
     expect(root.querySelector('[role="alert"]')).toBeNull();
-    expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes');
+    expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes', undefined);
   });
 
   it('closes without a document when cancelled', () => {
@@ -271,7 +318,7 @@ describe('ContentCreate: a list read that answers after the form is gone', () =>
     submit(root);
     held.answer([]);
     await settle();
-    expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes');
+    expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes', undefined);
   });
 });
 
@@ -296,7 +343,7 @@ describe('ContentCreate: a document opened while the list is read', () => {
     ).toBe(false);
     submit(root);
     await settle();
-    expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes');
+    expect(onCreate).toHaveBeenCalledWith('blog/notes', 'Notes', undefined);
   });
 });
 
@@ -322,7 +369,7 @@ describe('ContentCreate: a cancelled submission', () => {
     second.answer([]);
     await settle();
     expect(onCreate).toHaveBeenCalledOnce();
-    expect(onCreate).toHaveBeenCalledWith('blog/plans', 'Plans');
+    expect(onCreate).toHaveBeenCalledWith('blog/plans', 'Plans', undefined);
   });
 
   it('leaves the button idle', async () => {

@@ -18,7 +18,10 @@ import {
   documentIdOf,
   type ListState,
 } from '../model/content-tree.ts';
-import { creatableCollections } from '../model/document-actions.ts';
+import {
+  creatableCollections,
+  rootTypesOf,
+} from '../model/document-actions.ts';
 import type { Strings } from '../strings/strings.ts';
 import { ContentCreate } from './content-create.tsx';
 import { TreeView } from './tree/tree-view.tsx';
@@ -40,7 +43,7 @@ export interface ContentTreeProps {
   /** Opens a document from its row. */
   readonly onOpen: (key: string) => void;
   /** Opens a new document, with its key and title. Without it the tree offers no "New document". */
-  readonly onCreate?: (key: string, title: string) => void;
+  readonly onCreate?: (key: string, title: string, type?: string) => void;
   /** The saved changes. Each time they change (a save, a delete or a publish), the collections read so far are read again. */
   readonly changes?: readonly ChangedDocument[] | undefined;
   /** How many documents have been opened so far (the session's count): a new document's submission it supersedes is dropped. */
@@ -55,6 +58,8 @@ type SchemaState =
       readonly collections: readonly string[];
       /** The collections a new document can be created in. */
       readonly creatable: readonly string[];
+      /** The types of each collection whose root is a union, by its name: the new form asks for one of them. */
+      readonly rootTypes: ReadonlyMap<string, readonly string[]>;
     }
   | { readonly kind: 'failed' };
 
@@ -157,6 +162,14 @@ export function ContentTree({
               kind: 'ready',
               collections: collectionNamesOf(answer.body),
               creatable: creatableCollections(answer.body.collections),
+              rootTypes: new Map(
+                answer.body.collections.flatMap((entry) => {
+                  const types = rootTypesOf(entry);
+                  return types.length === 0
+                    ? []
+                    : [[entry.name, types] as const];
+                }),
+              ),
             }
           : { kind: 'failed' },
       );
@@ -286,11 +299,12 @@ export function ContentTree({
             <ContentCreate
               strings={strings}
               collections={schema.creatable}
+              rootTypes={schema.rootTypes}
               listCollection={listCollection}
               openCount={openCount}
-              onCreate={(key, title) => {
+              onCreate={(key, title, type) => {
                 setCreating(false);
-                onCreate(key, title);
+                onCreate(key, title, type);
               }}
               onCancel={() => setCreating(false)}
             />

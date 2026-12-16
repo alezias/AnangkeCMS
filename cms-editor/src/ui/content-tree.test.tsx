@@ -840,7 +840,11 @@ describe('the content tree: the open and create paths', () => {
       root.querySelector<HTMLFormElement>('form.content-create'),
     ).dispatchEvent(new Event('submit', { cancelable: true }));
     await flush();
-    expect(onCreate).toHaveBeenCalledWith('blog/new-post', 'New post');
+    expect(onCreate).toHaveBeenCalledWith(
+      'blog/new-post',
+      'New post',
+      undefined,
+    );
     expect(root.querySelector('form.content-create')).toBeNull();
   });
 
