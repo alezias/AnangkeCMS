@@ -1,0 +1,437 @@
+// @vitest-environment happy-dom
+// The field side of the preview map: the Show in preview button and its answers, the field marks, and scroll on an
+// explicit focus only.
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { FetchLike } from '../api/api.ts';
+import { createDocumentSession } from '../model/document-session.ts';
+import { createDraftStore } from '../model/draft-store.ts';
+import { type PreviewPath, shownFieldsOf } from '../model/field-map.ts';
+import type { ScrollOutcome } from '../preview/controller.ts';
+import { en } from '../strings/en.ts';
+import { DocumentForm } from './document-form.tsx';
+import type { FieldServices } from './fields/field-props.ts';
+
+const SERVICES: FieldServices = {
+  uploadImage: () => Promise.reject(new Error('not used')),
+  listPublicImages: () => Promise.reject(new Error('not used')),
+  listCollection: () => Promise.reject(new Error('not used')),
+};
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    description: { type: 'string' },
+    meta: { type: 'string' },
+    flag: { type: 'boolean' },
+    image: { type: 'string', cms: 'image' },
+  },
+};
+
+const POSTS_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    body: { type: 'string', ui: { label: 'Frontmatter body' } },
+  },
+};
+
+const VALUES: Record<string, unknown> = {
+  'pages/one': {
+    title: 'Title',
+    description: 'Description',
+    meta: 'Meta',
+    flag: true,
+  },
+  'pages/two': { title: 'Other', description: '', meta: '', flag: false },
+  'pages/blank': {
+    title: 'Other',
+    description: '',
+    meta: 'Unrendered',
+    flag: false,
+  },
+  'pages/md': { data: { title: 'Markdown' }, body: 'A body' },
+  'posts/a': {
+    data: { title: 'Post', body: 'Frontmatter body' },
+    body: 'Rendered body',
+  },
+  'data:src/config/site.json': { title: 'Config', settings: {} },
+};
+
+function pagesFetch(): FetchLike {
+  return async (url) => {
+    if (url === '/api/schema')
+      return Response.json({
+        collections: [
+          { name: 'pages', schema: SCHEMA },
+          { name: 'posts', schema: POSTS_SCHEMA },
+        ],
+      });
+    const key = decodeURIComponent(url.split('key=')[1] ?? '');
+    return Response.json({
+      key,
+      file: `src/content/${key}.json`,
+      format: key === 'pages/md' || key.startsWith('posts/') ? 'md' : 'json',
+      editable: true,
+      buildTime: false,
+      revision: `r-${key}`,
+      value: VALUES[key],
+    });
+  };
+}
+
+const roots: HTMLElement[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    render(null, root);
+    root.remove();
+  }
+});
+
+/** Lets Preact render the last change and run its effects. */
+const settled = () =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+async function formOf(
+  key: string,
+  options: {
+    readonly shown?: ReturnType<typeof shownFieldsOf>;
+    readonly onScrollTo?: (
+      document: string,
+      path: PreviewPath,
+    ) => Promise<ScrollOutcome>;
+  } = {},
+) {
+  const session = createDocumentSession({
+    fetchImpl: pagesFetch(),
+    store: createDraftStore(),
+    changed: vi.fn(),
+  });
+  await session.open(key);
+  const root = document.createElement('div');
+  document.body.append(root);
+  roots.push(root);
+  const onScrollTo =
+    options.onScrollTo ?? vi.fn(async (): Promise<ScrollOutcome> => 'yes');
+  render(
+    <DocumentForm
+      session={session}
+      errors={[]}
+      previewOrigin={undefined}
+      services={SERVICES}
+      strings={en}
+      shown={options.shown}
+      onScrollTo={onScrollTo}
+    />,
+    root,
+  );
+  return { root, session, onScrollTo };
+}
+
+function fieldRow(root: HTMLElement, label: string): HTMLElement {
+  const row = [...root.querySelectorAll<HTMLElement>('.field')].find(
+    (item) => item.querySelector('.label')?.firstChild?.textContent === label,
+  );
+  if (row === undefined) throw new Error(`no field ${label}`);
+  return row;
+}
+
+describe('the preview map in the field rows', () => {
+  it('puts Show in preview only on a row with a body locator, and marks the other rows', async () => {
+    const shown = shownFieldsOf(
+      '/pages/one',
+      {
+        'pages/one': {
+          body: [['title']],
+          head: [['meta']],
+          allocated: [['title'], ['meta'], ['description']],
+        },
+      },
+      true,
+    );
+    const { root } = await formOf('pages/one', { shown });
+    const title = fieldRow(root, 'Title');
+    expect(title.querySelector('button')?.textContent).toBe(en.showInPreview);
+    expect(title.querySelector('.field-mark')).toBeNull();
+    expect(
+      fieldRow(root, 'Meta').querySelector('.field-mark')?.textContent,
+    ).toBe(en.usedInMetadata);
+    expect(fieldRow(root, 'Meta').querySelector('button')).toBeNull();
+    expect(
+      fieldRow(root, 'Description').querySelector('.field-mark')?.textContent,
+    ).toBe(en.notShownOnPage);
+    expect(fieldRow(root, 'Description').querySelector('button')).toBeNull();
+    expect(fieldRow(root, 'Flag').querySelector('.field-mark')).toBeNull();
+  });
+
+  it('gives no not-shown mark to a Markdown body the probe did not tokenize, and marks a tokenized body without a locator', async () => {
+    const codeOnly = shownFieldsOf(
+      '/pages/md',
+      { 'pages/md': { body: [], head: [], allocated: [] } },
+      true,
+    );
+    const first = await formOf('pages/md', { shown: codeOnly });
+    expect(
+      fieldRow(first.root, 'Body').querySelector('.field-mark'),
+    ).toBeNull();
+
+    const paragraph = shownFieldsOf(
+      '/pages/md',
+      { 'pages/md': { body: [], head: [], allocated: [['body']] } },
+      true,
+    );
+    const second = await formOf('pages/md', { shown: paragraph });
+    expect(
+      fieldRow(second.root, 'Body').querySelector('.field-mark')?.textContent,
+    ).toBe(en.notShownOnPage);
+  });
+
+  it('gives no not-shown mark to an untokenized inferred field of a data document, while a json field keeps no mark', async () => {
+    const shown = shownFieldsOf(
+      '/data',
+      {
+        'data:src/config/site.json': {
+          body: [],
+          head: [],
+          allocated: [],
+        },
+      },
+      true,
+    );
+    const { root } = await formOf('data:src/config/site.json', { shown });
+    expect(fieldRow(root, 'Title').querySelector('.field-mark')).toBeNull();
+    const settings = fieldRow(root, 'Settings');
+    expect(settings.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe(
+      '{}',
+    );
+    expect(settings.querySelector('.field-mark')).toBeNull();
+  });
+
+  it('gives no not-shown mark to an empty string, and marks an allocated string the page did not render', async () => {
+    const shown = shownFieldsOf(
+      '/pages/blank',
+      {
+        'pages/blank': {
+          body: [['title']],
+          head: [],
+          allocated: [['title'], ['meta']],
+        },
+      },
+      true,
+    );
+    const { root } = await formOf('pages/blank', { shown });
+    expect(
+      fieldRow(root, 'Description').querySelector('.field-mark'),
+    ).toBeNull();
+    expect(
+      fieldRow(root, 'Meta').querySelector('.field-mark')?.textContent,
+    ).toBe(en.notShownOnPage);
+  });
+
+  it('gives no not-shown mark when the probe was incomplete, and never marks an image without a locator', async () => {
+    const incomplete = shownFieldsOf(
+      '/pages/one',
+      { 'pages/one': { body: [], head: [] } },
+      false,
+    );
+    const first = await formOf('pages/one', { shown: incomplete });
+    expect(
+      fieldRow(first.root, 'Title').querySelector('.field-mark'),
+    ).toBeNull();
+    const complete = shownFieldsOf(
+      '/pages/one',
+      { 'pages/one': { body: [], head: [], allocated: [['description']] } },
+      true,
+    );
+    const second = await formOf('pages/one', { shown: complete });
+    expect(
+      fieldRow(second.root, 'Description').querySelector('.field-mark')
+        ?.textContent,
+    ).toBe(en.notShownOnPage);
+    expect(
+      fieldRow(second.root, 'Image').querySelector('.field-mark'),
+    ).toBeNull();
+  });
+
+  it('sends scroll-to for a field and shows hidden, not found, and nothing extra for found', async () => {
+    const shown = shownFieldsOf(
+      '/pages/one',
+      { 'pages/one': { body: [['title']], head: [] } },
+      true,
+    );
+    const onScrollTo = vi
+      .fn<(document: string, path: PreviewPath) => Promise<ScrollOutcome>>()
+      .mockResolvedValueOnce('hidden')
+      .mockResolvedValueOnce('no')
+      .mockResolvedValueOnce('yes');
+    const { root } = await formOf('pages/one', { shown, onScrollTo });
+    const button = fieldRow(root, 'Title').querySelector('button');
+    if (button === null) throw new Error('no Show in preview button');
+    button.click();
+    await settled();
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
+    expect(
+      fieldRow(root, 'Title').querySelector('[role="status"]')?.textContent,
+    ).toBe(en.hiddenOnPage);
+    button.click();
+    await settled();
+    expect(
+      fieldRow(root, 'Title').querySelector('[role="status"]')?.textContent,
+    ).toBe(en.notFoundOnPage);
+    button.click();
+    await settled();
+    expect(fieldRow(root, 'Title').querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('scrolls on a focus only for a shown field, ignores the Show button focus, and never scrolls on typing', async () => {
+    const shown = shownFieldsOf(
+      '/pages/one',
+      { 'pages/one': { body: [['title']], head: [] } },
+      true,
+    );
+    const onScrollTo = vi.fn(
+      async (_document: string, _path: PreviewPath): Promise<ScrollOutcome> =>
+        'yes',
+    );
+    const { root } = await formOf('pages/one', { shown, onScrollTo });
+    const title = fieldRow(root, 'Title').querySelector('input');
+    if (title === null) throw new Error('no title input');
+    title.focus();
+    await settled();
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
+    onScrollTo.mockClear();
+    title.value = 'Changed';
+    title.dispatchEvent(new Event('input', { bubbles: true }));
+    await settled();
+    expect(onScrollTo).not.toHaveBeenCalled();
+
+    const description = fieldRow(root, 'Description').querySelector('input');
+    if (description === null) throw new Error('no description input');
+    description.focus();
+    await settled();
+    expect(onScrollTo).not.toHaveBeenCalled();
+
+    const button = fieldRow(root, 'Title').querySelector('button');
+    if (button === null) throw new Error('no Show in preview button');
+    button.focus();
+    button.click();
+    await settled();
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
+  });
+
+  it('scrolls the preview when a reveal focuses a shown field, as from the breadcrumb', async () => {
+    const shown = shownFieldsOf(
+      '/pages/one',
+      { 'pages/one': { body: [['title']], head: [] } },
+      true,
+    );
+    const onScrollTo = vi.fn(
+      async (_document: string, _path: PreviewPath): Promise<ScrollOutcome> =>
+        'yes',
+    );
+    const { session } = await formOf('pages/one', { shown, onScrollTo });
+    session.expand.reveal(['title']);
+    await settled();
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
+  });
+
+  it('uses the body preview path for the Markdown body row', async () => {
+    const shown = shownFieldsOf(
+      '/pages/md',
+      { 'pages/md': { body: [['body']], head: [] } },
+      true,
+    );
+    const onScrollTo = vi.fn(
+      async (_document: string, _path: PreviewPath): Promise<ScrollOutcome> =>
+        'yes',
+    );
+    const { root } = await formOf('pages/md', { shown, onScrollTo });
+    const body = root.querySelector<HTMLTextAreaElement>('#body-field');
+    if (body === null) throw new Error('no body field');
+    const button = fieldRow(root, 'Body').querySelector('button');
+    if (button === null) throw new Error('no Show in preview button');
+    button.click();
+    await settled();
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/md', ['body']);
+  });
+
+  it('puts Show in preview on the Markdown body and a frontmatter field named body at their draft paths', async () => {
+    const onScrollTo = vi.fn(
+      async (_document: string, _path: PreviewPath): Promise<ScrollOutcome> =>
+        'yes',
+    );
+    const both = shownFieldsOf(
+      '/posts/a',
+      {
+        'posts/a': {
+          body: [['body'], ['data', 'body']],
+          head: [],
+          allocated: [['body'], ['data', 'body']],
+        },
+      },
+      true,
+    );
+    const { root } = await formOf('posts/a', { shown: both, onScrollTo });
+    const front = fieldRow(root, 'Frontmatter body');
+    const body = fieldRow(root, 'Body');
+    expect(front.querySelector('.field-mark')).toBeNull();
+    expect(body.querySelector('.field-mark')).toBeNull();
+    const frontButton = front.querySelector('button');
+    const bodyButton = body.querySelector('button');
+    if (frontButton === null) throw new Error('no frontmatter button');
+    if (bodyButton === null) throw new Error('no body button');
+    frontButton.click();
+    await settled();
+    expect(onScrollTo).toHaveBeenLastCalledWith('posts/a', ['data', 'body']);
+    bodyButton.click();
+    await settled();
+    expect(onScrollTo).toHaveBeenLastCalledWith('posts/a', ['body']);
+  });
+
+  it('marks a frontmatter field named body as not shown while the Markdown body is located', async () => {
+    const onlyBody = shownFieldsOf(
+      '/posts/a',
+      {
+        'posts/a': {
+          body: [['body']],
+          head: [],
+          allocated: [['body'], ['data', 'body']],
+        },
+      },
+      true,
+    );
+    const { root } = await formOf('posts/a', { shown: onlyBody });
+    const hiddenFront = fieldRow(root, 'Frontmatter body');
+    expect(hiddenFront.querySelector('.field-mark')?.textContent).toBe(
+      en.notShownOnPage,
+    );
+    expect(hiddenFront.querySelector('button')).toBeNull();
+    expect(fieldRow(root, 'Body').querySelector('.field-mark')).toBeNull();
+    expect(fieldRow(root, 'Body').querySelector('button')).not.toBeNull();
+  });
+
+  it('marks the Markdown body as not shown while a frontmatter field named body is located', async () => {
+    const onlyFront = shownFieldsOf(
+      '/posts/a',
+      {
+        'posts/a': {
+          body: [['data', 'body']],
+          head: [],
+          allocated: [['body'], ['data', 'body']],
+        },
+      },
+      true,
+    );
+    const { root } = await formOf('posts/a', { shown: onlyFront });
+    expect(
+      fieldRow(root, 'Frontmatter body').querySelector('.field-mark'),
+    ).toBeNull();
+    const hiddenBody = fieldRow(root, 'Body');
+    expect(hiddenBody.querySelector('.field-mark')?.textContent).toBe(
+      en.notShownOnPage,
+    );
+    expect(hiddenBody.querySelector('button')).toBeNull();
+  });
+});

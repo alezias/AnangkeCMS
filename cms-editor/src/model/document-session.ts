@@ -20,6 +20,7 @@ import {
 } from './document-actions.ts';
 import type { DraftStore, StoredDraft } from './draft-store.ts';
 import { createExpandState, type ExpandState } from './expand-state.ts';
+import type { SearchableDocument } from './field-text-match.ts';
 import { dataOf, isMarkdown } from './field-values.ts';
 import type { FieldPath } from './paths.ts';
 
@@ -70,6 +71,9 @@ export interface DocumentSession {
    *  the document is open or not: the form rebuilds its own tree after a JSON-box commit, and Save checks the same tree
    *  either way. A document's record is read once. Undefined when the schema or the document cannot be read. */
   treeOf(key: string, draft: unknown): Promise<CheckedTree | undefined>;
+  /** A document as click-to-field's text search reads it: its current draft (or saved) value, format and field tree.
+   *  Undefined when the schema or the document cannot be read, or the file does not parse. Does not open the document. */
+  searchable(key: string): Promise<SearchableDocument | undefined>;
   /** True while the open document is not among the documents the frame's page read. It follows the page and the open
    *  document, not an earlier decision, so a reopened draft is still marked. */
   readonly offPage: ReadonlySignal<boolean>;
@@ -259,6 +263,29 @@ export function createDocumentSession(
         tree: treeFrom(doc, schema.entries, draft),
         format: doc.format,
         unreadable: doc.error !== undefined,
+      };
+    },
+
+    async searchable(key) {
+      const schema = await entriesOf();
+      if (!schema.ok) return undefined;
+      let doc = records.get(key);
+      if (doc === undefined) {
+        const answer =
+          unsavedAnswerOf(key, schema.entries) ??
+          (await getDocument(fetchImpl, key));
+        if (!answer.ok) return undefined;
+        doc = answer.body;
+        records.set(key, doc);
+      }
+      if (doc.error !== undefined) return undefined;
+      const draft = store.entry(doc.key)?.peek().value;
+      const value = draft === undefined ? doc.value : draft;
+      return {
+        key: doc.key,
+        format: doc.format,
+        value,
+        tree: treeFrom(doc, schema.entries, value),
       };
     },
 

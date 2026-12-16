@@ -5,7 +5,11 @@
 // components only render it. The DOM is passed in: `frameWindow` and `win` are the frame's window and the page's messages.
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import type { MediaBody, OverlayBody, StatusAnswerBody } from 'cms-contract';
-import { type FieldError, isImagePlaceholderLimit } from 'preview-protocol';
+import {
+  type ClickMessage,
+  type FieldError,
+  isImagePlaceholderLimit,
+} from 'preview-protocol';
 import {
   type ApiResult,
   type FetchLike,
@@ -16,6 +20,7 @@ import {
 } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
 import type { DraftStore } from '../model/draft-store.ts';
+import { type ShownFields, shownFieldsOf } from '../model/field-map.ts';
 import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
@@ -23,6 +28,7 @@ import {
   createPreviewController,
   DRAFT_PAUSE_MS,
   type PreviewEvent,
+  type ScrollOutcome,
 } from '../preview/controller.ts';
 import { isMarkedPage, RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
 import type { Strings } from '../strings/strings.ts';
@@ -104,6 +110,11 @@ export interface ShellDeps {
     documents: readonly string[],
     changed: boolean,
   ) => void;
+  /** Whether click-to-field is on: after each ready the page gets `preview:edit-clicks { on }`. Defaults to false,
+   *  so links in the preview navigate until the user turns edit clicks on. */
+  readonly clickToField?: boolean;
+  /** Called when the user turns click-to-field on or off, so the editor can keep the setting. */
+  readonly saveClickToField?: (on: boolean) => void;
 }
 
 /** The drafts of a shell without any: no entry, so the overlay goes unchanged. */
@@ -115,8 +126,21 @@ export interface Shell {
   readonly view: ReadonlySignal<ShellView>;
   /** The image state of the page the frame is on: its newest render's placeholders, or its render failure. */
   readonly imageState: ReadonlySignal<ImageState>;
+  /** The fields the page's last probe located, per document: the form's Show in preview buttons and marks. */
+  readonly shown: ReadonlySignal<ShownFields | undefined>;
+  /** The last click in the preview, for click-to-field. Each click is a new object. */
+  readonly click: ReadonlySignal<ClickMessage | undefined>;
+  /** Whether click-to-field is on: the preview's clicks report fields instead of navigating. */
+  readonly clickToField: ReadonlySignal<boolean>;
+  /** Turns click-to-field on or off and tells the preview. */
+  setClickToField(on: boolean): void;
   /** The documents Save refuses while the page's newest answer is a render failure. */
   readonly renderFailed: ReadonlySignal<readonly string[]>;
+  /** Asks the page to scroll to a field. Resolves with the page's answer, or `'no'` when the request cannot be sent. */
+  scrollTo(
+    document: string,
+    path: readonly (string | number)[],
+  ): Promise<ScrollOutcome>;
   /** The save's 422 names fields: they are marked on the form, as a refused draft's are. */
   saveRefused(errors: readonly FieldError[]): void;
   /** A Save was accepted for these documents: their refusal, if any, is gone. */
@@ -174,6 +198,19 @@ export function createShell(deps: ShellDeps): Shell {
   let renderedPath: string | undefined;
   /** The image state of the page the frame is on, from its newest answer. */
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
+  /** The fields the page's last probe located; undefined before the first answer of the current page. */
+  const shown = signal<ShownFields | undefined>(undefined);
+  /** The last click in the preview. */
+  const click = signal<ClickMessage | undefined>(undefined);
+  /** Whether click-to-field is on. */
+  const clickToField = signal(deps.clickToField ?? false);
+  /** The answers each sent scroll request waits for. */
+  const pendingScrolls = new Map<number, (found: ScrollOutcome) => void>();
+  /** Resolves every pending scroll request, for a page that moved on without answering. */
+  const settleScrolls = (found: ScrollOutcome): void => {
+    for (const resolve of pendingScrolls.values()) resolve(found);
+    pendingScrolls.clear();
+  };
   /** The documents the page's newest render read, and the ones opened from its side panel: what its render failure refuses. */
   let readsOfPage: readonly string[] = [];
   const openedFromPage = new Set<string>();
@@ -204,6 +241,13 @@ export function createShell(deps: ShellDeps): Shell {
   let nodeReady = false;
   /** True once the frame was asked for a URL in this ready period, so a status read does not ask again. */
   let frameAsked = false;
+  /** The bundle the node reported at the last ready status, and the one the frame was last loaded with. */
+  let nodeBundleId: string | undefined;
+  let frameBundleId: string | undefined;
+  /** The newest openPreview request. An older answer must not apply after it or after the node stops being ready. */
+  let previewSeq = 0;
+  /** The openPreview request still waiting for its URL, with the bundle it was made for. */
+  let pendingPreview: { readonly bundleId: string | undefined } | undefined;
   /** True from the frame's navigation to its first `preview:ready` of that navigation. */
   let answered = false;
   /** True from a navigation to its `load` event: only that load starts the 5 s check. */
@@ -231,6 +275,7 @@ export function createShell(deps: ShellDeps): Shell {
     // A page marked to reload gets a longer pause before the draft is sent, so typing ends in one reload.
     pauseMs: (path) =>
       isMarkedPage(path, reloadPaths) ? RELOAD_PAUSE_MS : DRAFT_PAUSE_MS,
+    editClicks: deps.clickToField ?? false,
   });
 
   /** Puts a bridge event on the view. A `superseded` render (409) is not shown: a newer render took its place. */
@@ -239,6 +284,9 @@ export function createShell(deps: ShellDeps): Shell {
       case 'ready':
         answered = true;
         watch.answered();
+        // A new page load clears the probe's field map until its next probe answers, and ends waits of a page that moved on.
+        shown.value = undefined;
+        settleScrolls('no');
         // A ready for the page the frame is on keeps its render failure and documents until its new answer arrives;
         // a ready for another page starts it fresh.
         if (event.path !== path) {
@@ -259,8 +307,34 @@ export function createShell(deps: ShellDeps): Shell {
       case 'mismatch':
         answered = true;
         watch.answered();
+        shown.value = undefined;
+        settleScrolls('no');
         update({ message: { level: 'error', text: strings.previewMismatch } });
         return;
+      case 'shown':
+        if (event.path !== path) return;
+        shown.value = shownFieldsOf(
+          event.path,
+          event.documents,
+          event.complete,
+        );
+        return;
+      case 'click':
+        click.value = {
+          type: 'preview:click',
+          ...(event.document === undefined ? {} : { document: event.document }),
+          ...(event.path === undefined ? {} : { path: event.path }),
+          text: event.text,
+          tag: event.tag,
+        };
+        return;
+      case 'scroll-result': {
+        const resolve = pendingScrolls.get(event.requestId);
+        if (resolve === undefined) return;
+        pendingScrolls.delete(event.requestId);
+        resolve(event.found);
+        return;
+      }
       case 'rendered':
         // Only the newest draft's answer is the preview's state; an older one only updates the document list.
         if (!event.current) {
@@ -381,14 +455,22 @@ export function createShell(deps: ShellDeps): Shell {
     if (site.ok) reloadPaths = site.body.reloadPaths;
   }
 
-  /** Asks for the overlay and a fresh URL, then points the frame at it. A refusal for another origin shows its one message. Returns false when the URL was not given. */
-  async function openPreview(): Promise<boolean> {
+  /** Asks for the overlay and a fresh URL, then points the frame at it. A refusal for another origin shows its one message.
+   *  A request still waiting when another starts, or when the status leaves its bundle, returns 'stale' and changes nothing. */
+  async function openPreview(): Promise<'applied' | 'failed' | 'stale'> {
+    const seq = ++previewSeq;
+    const request = { bundleId: nodeBundleId };
+    pendingPreview = request;
     await refreshOverlay();
+    if (seq !== previewSeq) return 'stale';
     const answer = await getPreviewUrl(fetchImpl, path);
+    if (seq !== previewSeq) return 'stale';
+    pendingPreview = undefined;
+    if (request.bundleId !== nodeBundleId) return 'stale';
     if (!answer.ok) {
       if (answer.failure.code === 'cross-origin') {
         update({ originOnly: true, frameSrc: undefined, frameText: undefined });
-        return true;
+        return 'applied';
       }
       update({
         message: {
@@ -396,20 +478,22 @@ export function createShell(deps: ShellDeps): Shell {
           text: strings.requestFailed(answer.failure.text),
         },
       });
-      return false;
+      return 'failed';
     }
     previewOrigin = answer.body.origin;
     answered = false;
     awaitingLoad = true;
     watch.answered();
+    frameBundleId = request.bundleId;
     update({ unanswered: false, frameSrc: answer.body.url });
-    return true;
+    return 'applied';
   }
 
   function onStatusBody(body: StatusAnswerBody): void {
     if (view.value.originOnly) return;
     const node = body.node;
     nodeReady = node?.state === 'ready';
+    nodeBundleId = nodeReady ? (node?.bundleId ?? undefined) : undefined;
     // Only a read that started after the save reaches here (status.ts restart). The server starts a save's build before it
     // answers the save, so such a read that finds no build running means none runs: the notice ends.
     if (body.build?.state !== 'building') rebuildAsked = false;
@@ -420,19 +504,59 @@ export function createShell(deps: ShellDeps): Shell {
     });
     if (!nodeReady) {
       frameAsked = false;
+      frameBundleId = undefined;
+      pendingPreview = undefined;
+      previewSeq += 1;
       return;
+    }
+    // A new bundle reloads the frame even when no read saw the node leave ready: the bridge reads its config once at
+    // startup, so a new bundle must reach it through a fresh page and a fresh bridge.
+    if (
+      frameAsked &&
+      frameBundleId !== undefined &&
+      nodeBundleId !== undefined &&
+      frameBundleId !== nodeBundleId
+    ) {
+      frameAsked = false;
+      frameBundleId = undefined;
+    }
+    // A URL request made for another bundle is stale: drop it and ask for the current bundle.
+    if (
+      pendingPreview !== undefined &&
+      pendingPreview.bundleId !== nodeBundleId
+    ) {
+      previewSeq += 1;
+      pendingPreview = undefined;
+      frameAsked = false;
     }
     if (frameAsked) return;
     frameAsked = true;
-    void openPreview().then((given) => {
-      if (!given) frameAsked = false;
+    void openPreview().then((result) => {
+      if (result === 'failed') frameAsked = false;
     });
   }
 
   return {
     view,
     imageState,
+    shown,
+    click,
+    clickToField,
     renderFailed,
+    setClickToField(on) {
+      clickToField.value = on;
+      deps.saveClickToField?.(on);
+      controller.setEditClicks(on);
+    },
+    scrollTo(document, path) {
+      if (frameWindow() === undefined || previewOrigin === undefined)
+        return Promise.resolve('no');
+      const requestId = controller.scrollTo(document, path);
+      if (requestId === undefined) return Promise.resolve('no');
+      return new Promise<ScrollOutcome>((resolve) => {
+        pendingScrolls.set(requestId, resolve);
+      });
+    },
     noteOpened(key) {
       openedFromPage.add(key);
       const state = imageState.peek();

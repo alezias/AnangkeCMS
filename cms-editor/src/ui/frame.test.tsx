@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { signal } from '@preact/signals';
 import { render } from 'preact';
+import type { ClickMessage } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
+import type { ShownFields } from '../model/field-map.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
@@ -26,6 +28,11 @@ function mount(view: ShellView) {
   const shell: Shell = {
     view: signal(view),
     imageState: signal(NO_IMAGE_STATE),
+    shown: signal<ShownFields | undefined>(undefined),
+    click: signal<ClickMessage | undefined>(undefined),
+    clickToField: signal(false),
+    setClickToField: vi.fn(),
+    scrollTo: vi.fn(async () => 'yes' as const),
     renderFailed: signal<readonly string[]>([]),
     saveRefused: vi.fn(),
     saveAccepted: vi.fn(),
@@ -84,6 +91,31 @@ describe('Frame', () => {
     expect(button?.textContent).toBe('Reload preview');
     button?.click();
     expect(shell.reload).toHaveBeenCalledOnce();
+  });
+
+  it('has the Click to edit toggle, which reports its state and asks the shell to toggle it', async () => {
+    const { root, shell } = mount(EMPTY);
+    const button = [...root.querySelectorAll('button')].find(
+      (item) => item.textContent === en.clickToField,
+    );
+    if (button === undefined) throw new Error('no Click to edit button');
+    expect(button.textContent).toBe('Click to edit');
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    button.click();
+    expect(shell.setClickToField).toHaveBeenCalledExactlyOnceWith(true);
+    render(
+      <Frame
+        view={EMPTY}
+        shell={{ ...shell, clickToField: signal(true) }}
+        strings={en}
+      />,
+      root,
+    );
+    expect(
+      [...root.querySelectorAll('button')]
+        .find((item) => item.textContent === en.clickToField)
+        ?.getAttribute('aria-pressed'),
+    ).toBe('true');
   });
 
   it('shows the last valid note only while the frame shows the last valid version', () => {

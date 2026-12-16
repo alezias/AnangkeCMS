@@ -8,8 +8,10 @@
  *  the bridge ship in the same bundle). */
 export const PROTOCOL_VERSION = 3;
 
-/** A path into a document's value, from the root: object keys and list indexes
- *  in turn. The shape the field tree's own paths carry, over postMessage. */
+/** A draft-value path into a document, from the root: object keys and list
+ *  indexes in turn. For Markdown and MDX documents the body is `['body']` and
+ *  a frontmatter field is `['data', ...key]` (so a schema field named body is
+ *  `['data', 'body']`). Other formats keep the field's path (`['title']`). */
 export type FieldPath = (string | number)[];
 
 /** The number a number field's probe id is added to, so a probe's number token
@@ -174,8 +176,12 @@ export interface ScrollResultMessage {
 export interface ShownMessage {
   type: 'preview:shown';
   path: string;
-  /** Document key to the field paths the probe located in the body and in the head (metadata). */
-  documents: Record<string, { body: FieldPath[]; head: FieldPath[] }>;
+  /** Document key to the field paths the probe located in the body and in the head (metadata), and the paths it
+   *  allocated a token for (optional: absent from a bundle built before it existed). */
+  documents: Record<
+    string,
+    { body: FieldPath[]; head: FieldPath[]; allocated?: FieldPath[] }
+  >;
   /** False when the probe failed, timed out or was capped. */
   complete: boolean;
 }
@@ -313,7 +319,10 @@ export function isPageMessage(data: unknown): data is PageMessage {
             Array.isArray(entry.body) &&
             entry.body.every(isFieldPath) &&
             Array.isArray(entry.head) &&
-            entry.head.every(isFieldPath),
+            entry.head.every(isFieldPath) &&
+            (entry.allocated === undefined ||
+              (Array.isArray(entry.allocated) &&
+                entry.allocated.every(isFieldPath))),
         ) &&
         typeof data.complete === 'boolean'
       );

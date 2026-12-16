@@ -100,6 +100,54 @@ function sessionWith(fetchImpl: ReturnType<typeof fakeFetch>) {
   return { session, store, changed, persistDraft };
 }
 
+describe('createDocumentSession.searchable', () => {
+  it('reads a document that is not open, with its field tree, without opening it', async () => {
+    const fetchImpl = fakeFetch();
+    const { session } = sessionWith(fetchImpl);
+    const found = await session.searchable('blog/a');
+    expect(found?.key).toBe('blog/a');
+    expect(found?.format).toBe('md');
+    expect(found?.value).toEqual({ data: { title: 'Hello' }, body: 'Text' });
+    expect(found?.tree.fields.map((field) => field.kind)).toStrictEqual([
+      'string',
+    ]);
+    expect(found?.tree.body?.kind).toBe('markdown');
+    expect(session.current.value).toBeUndefined();
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toStrictEqual([
+      '/api/schema',
+      '/api/documents?key=blog%2Fa',
+    ]);
+  });
+
+  it('uses the current draft value of an open document, and its saved value once discarded', async () => {
+    const { session, store } = sessionWith(fakeFetch());
+    await session.open('blog/a');
+    session.write(['data', 'title'], 'Draft');
+    expect(await session.searchable('blog/a')).toMatchObject({
+      value: { data: { title: 'Draft' }, body: 'Text' },
+    });
+    store.discard('blog/a');
+    expect(await session.searchable('blog/a')).toMatchObject({
+      value: { data: { title: 'Hello' }, body: 'Text' },
+    });
+  });
+
+  it('returns undefined for a missing or unreadable document, and for a failed schema read', async () => {
+    const { session } = sessionWith(fakeFetch());
+    expect(await session.searchable('blog/missing')).toBeUndefined();
+    expect(await session.searchable('blog/broken')).toBeUndefined();
+    const failing = createDocumentSession({
+      fetchImpl: async (url) =>
+        url === '/api/schema'
+          ? Response.json({ message: 'no schema' }, { status: 500 })
+          : Response.json({}),
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    expect(await failing.searchable('blog/a')).toBeUndefined();
+  });
+});
+
 describe('createDocumentSession.write', () => {
   it('reports the key of the open document to edited, on each write', async () => {
     const store = createDraftStore();

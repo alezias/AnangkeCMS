@@ -1284,7 +1284,11 @@ describe('what the bridge does around a draft', () => {
         await vi.waitFor(() =>
           expect(region().innerHTML).toBe('<p>flagged</p>'),
         );
-        expect(info).toHaveBeenCalledTimes(flag ? 1 : 0);
+        expect(
+          info.mock.calls.filter(
+            ([text]) => text === '[preview-bridge] patched',
+          ),
+        ).toHaveLength(flag ? 1 : 0);
       } finally {
         info.mockRestore();
       }

@@ -3,6 +3,7 @@
 import { computed, signal } from '@preact/signals';
 import { render } from 'preact';
 import { getCollection, getPublicImages, getSchema } from './api/api.ts';
+import { readClickToEdit, writeClickToEdit } from './model/click-to-edit.ts';
 import { createDocumentSession } from './model/document-session.ts';
 import { createDraftStore } from './model/draft-store.ts';
 import { dataOf, isMarkdown } from './model/field-values.ts';
@@ -36,6 +37,8 @@ if (root) {
     schedule: scheduleTimeout,
     drafts,
     pageRendered: (documents, changed) => session.pageMoved(documents, changed),
+    clickToField: readClickToEdit(storage),
+    saveClickToField: (on) => writeClickToEdit(storage, on),
   });
   const persistDraft = (key: string) => {
     const entry = drafts.entry(key)?.peek();

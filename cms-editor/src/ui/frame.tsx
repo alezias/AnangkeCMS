@@ -20,6 +20,13 @@ export function Frame({ view, shell, strings }: FrameProps) {
         <button type="button" onClick={() => shell.reload()}>
           {strings.reloadPreview}
         </button>
+        <button
+          type="button"
+          aria-pressed={shell.clickToField.value}
+          onClick={() => shell.setClickToField(!shell.clickToField.value)}
+        >
+          {strings.clickToField}
+        </button>
       </div>
       <iframe
         id="preview"

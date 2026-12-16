@@ -1,0 +1,373 @@
+import type { FieldNode } from 'cms-contract';
+import type { ShownMessage } from 'preview-protocol';
+import { describe, expect, it } from 'vitest';
+import {
+  fieldMarkOf,
+  hasBodyLocator,
+  isMappableNode,
+  locatorsOf,
+  sameFieldPath,
+  shownFieldsOf,
+} from './field-map.ts';
+
+function nodeOf(kind: FieldNode['kind']): FieldNode {
+  switch (kind) {
+    case 'string':
+      return { kind: 'string', path: 'a', key: 'a', label: 'A', hidden: false };
+    case 'text':
+      return { kind: 'text', path: 'a', key: 'a', label: 'A', hidden: false };
+    case 'markdown':
+      return {
+        kind: 'markdown',
+        path: 'a',
+        key: 'a',
+        label: 'A',
+        hidden: false,
+      };
+    case 'image':
+      return { kind: 'image', path: 'a', key: 'a', label: 'A', hidden: false };
+    case 'number':
+      return {
+        kind: 'number',
+        path: 'a',
+        key: 'a',
+        label: 'A',
+        hidden: false,
+      };
+    case 'boolean':
+      return {
+        kind: 'boolean',
+        path: 'a',
+        key: 'a',
+        label: 'A',
+        hidden: false,
+      };
+    case 'date':
+      return { kind: 'date', path: 'a', key: 'a', label: 'A', hidden: false };
+    case 'json':
+      return { kind: 'json', path: 'a', key: 'a', label: 'A', hidden: false };
+    case 'enum':
+      return {
+        kind: 'enum',
+        path: 'a',
+        key: 'a',
+        label: 'A',
+        hidden: false,
+        options: ['x'],
+      };
+    case 'reference':
+      return {
+        kind: 'reference',
+        path: 'a',
+        key: 'a',
+        label: 'A',
+        hidden: false,
+        collection: 'authors',
+      };
+    case 'list':
+      return {
+        kind: 'list',
+        path: 'a',
+        key: 'a',
+        label: 'A',
+        hidden: false,
+        item: {
+          kind: 'string',
+          path: 'a[]',
+          label: 'A',
+          hidden: false,
+        },
+      };
+    case 'group':
+      return {
+        kind: 'group',
+        path: 'a',
+        key: 'a',
+        label: 'A',
+        hidden: false,
+        fields: [],
+      };
+    case 'union':
+      return {
+        kind: 'union',
+        path: 'a',
+        key: 'a',
+        label: 'A',
+        hidden: false,
+        discriminator: 'type',
+        branches: [],
+      };
+  }
+}
+
+describe('the shown field map', () => {
+  it('copies the paths of a shown message and keeps hostile document keys as keys', () => {
+    const message: ShownMessage = {
+      type: 'preview:shown',
+      path: '/blog',
+      documents: Object.fromEntries([
+        ['__proto__', { body: [['title'], ['items', 0]], head: [['title']] }],
+        ['constructor', { body: [['name']], head: [] }],
+      ]),
+      complete: true,
+    };
+    const shown = shownFieldsOf(
+      message.path,
+      message.documents,
+      message.complete,
+    );
+    expect(shown.path).toBe('/blog');
+    expect(shown.complete).toBe(true);
+    expect(shown.documents.get('__proto__')).toStrictEqual({
+      body: [['title'], ['items', 0]],
+      head: [['title']],
+      allocated: [],
+    });
+    expect(shown.documents.get('constructor')).toStrictEqual({
+      body: [['name']],
+      head: [],
+      allocated: [],
+    });
+    expect(shown.documents.get('toString')).toBeUndefined();
+    Object.entries(message.documents)
+      .find(([key]) => key === '__proto__')?.[1]
+      .body.push(['later']);
+    expect(shown.documents.get('__proto__')?.body).toStrictEqual([
+      ['title'],
+      ['items', 0],
+    ]);
+  });
+
+  it('compares field paths by length, segment value and type', () => {
+    expect(sameFieldPath(['title'], ['title'])).toBe(true);
+    expect(sameFieldPath(['a', 0, 'b'], ['a', 0, 'b'])).toBe(true);
+    expect(sameFieldPath(['a'], ['a', 'b'])).toBe(false);
+    expect(sameFieldPath(['a'], ['b'])).toBe(false);
+    expect(sameFieldPath(['1'], [1])).toBe(false);
+    expect(sameFieldPath([], [])).toBe(true);
+  });
+});
+
+describe('the locators of a field', () => {
+  const shown = () =>
+    shownFieldsOf(
+      '/blog',
+      {
+        'blog/a': {
+          body: [['title'], ['items', 0]],
+          head: [['meta'], ['title']],
+        },
+        'blog/b': { body: [], head: [['meta']] },
+      },
+      true,
+    );
+
+  it('finds a field in the body and in the head', () => {
+    expect(locatorsOf(shown(), 'blog/a', ['title'])).toStrictEqual({
+      body: true,
+      head: true,
+    });
+    expect(locatorsOf(shown(), 'blog/a', ['meta'])).toStrictEqual({
+      body: false,
+      head: true,
+    });
+    expect(locatorsOf(shown(), 'blog/a', ['items', 0])).toStrictEqual({
+      body: true,
+      head: false,
+    });
+    expect(locatorsOf(shown(), 'blog/a', ['missing'])).toStrictEqual({
+      body: false,
+      head: false,
+    });
+    expect(locatorsOf(shown(), 'blog/missing', ['title'])).toStrictEqual({
+      body: false,
+      head: false,
+    });
+    expect(locatorsOf(undefined, 'blog/a', ['title'])).toStrictEqual({
+      body: false,
+      head: false,
+    });
+  });
+
+  it('has a body locator only when the body lists the exact path', () => {
+    expect(hasBodyLocator(shown(), 'blog/a', ['title'])).toBe(true);
+    expect(hasBodyLocator(shown(), 'blog/a', ['meta'])).toBe(false);
+    expect(hasBodyLocator(shown(), 'blog/b', ['meta'])).toBe(false);
+    expect(hasBodyLocator(shown(), 'constructor', ['title'])).toBe(false);
+  });
+});
+
+describe('the kinds the probe maps', () => {
+  it.each([
+    ['string', true],
+    ['text', true],
+    ['markdown', false],
+    ['image', false],
+    ['number', false],
+    ['boolean', false],
+    ['date', false],
+    ['json', false],
+    ['enum', false],
+    ['reference', false],
+    ['list', false],
+    ['group', false],
+    ['union', false],
+  ] as const)('%s: %s', (kind, expected) => {
+    expect(isMappableNode(nodeOf(kind))).toBe(expected);
+  });
+});
+
+describe('the field mark', () => {
+  const shown = (complete = true) =>
+    shownFieldsOf(
+      '/blog',
+      {
+        'blog/a': {
+          body: [['title'], ['both']],
+          head: [['meta'], ['both']],
+          allocated: [['title'], ['both'], ['meta'], ['missing']],
+        },
+      },
+      complete,
+    );
+
+  it('gives no mark to a field the body shows, or before any probe answer', () => {
+    expect(
+      fieldMarkOf(undefined, 'blog/a', ['title'], nodeOf('string')),
+    ).toBeUndefined();
+    expect(
+      fieldMarkOf(shown(), 'blog/a', ['title'], nodeOf('string')),
+    ).toBeUndefined();
+    expect(
+      fieldMarkOf(shown(), 'blog/a', ['both'], nodeOf('text')),
+    ).toBeUndefined();
+  });
+
+  it('marks a field with only head locators as used in page metadata', () => {
+    expect(fieldMarkOf(shown(), 'blog/a', ['meta'], nodeOf('string'))).toBe(
+      'metadata',
+    );
+    expect(
+      fieldMarkOf(shown(false), 'blog/a', ['meta'], nodeOf('boolean')),
+    ).toBe('metadata');
+  });
+
+  it('marks an allocated mappable field as not shown only when the probe was complete', () => {
+    for (const kind of ['string', 'text'] as const) {
+      expect(fieldMarkOf(shown(), 'blog/a', ['missing'], nodeOf(kind))).toBe(
+        'not-shown',
+      );
+      expect(
+        fieldMarkOf(shown(false), 'blog/a', ['missing'], nodeOf(kind)),
+      ).toBeUndefined();
+    }
+  });
+
+  it('leaves a mappable field unmarked without an allocated token for it', () => {
+    const unallocated = shownFieldsOf(
+      '/blog',
+      {
+        'blog/a': {
+          body: [['title']],
+          head: [],
+          allocated: [['title']],
+        },
+      },
+      true,
+    );
+    for (const kind of ['string', 'text', 'markdown'] as const) {
+      expect(
+        fieldMarkOf(unallocated, 'blog/a', ['missing'], nodeOf(kind)),
+      ).toBeUndefined();
+    }
+    expect(
+      fieldMarkOf(
+        unallocated,
+        'data:src/config/site.json',
+        ['title'],
+        nodeOf('string'),
+      ),
+    ).toBeUndefined();
+    expect(
+      fieldMarkOf(shown(), 'blog/missing', ['title'], nodeOf('string')),
+    ).toBeUndefined();
+  });
+
+  it('marks a Markdown field as not shown only when the probe allocated a token for it', () => {
+    const unallocated = shownFieldsOf(
+      '/blog',
+      {
+        'blog/a': {
+          body: [['title']],
+          head: [],
+          allocated: [['title']],
+        },
+      },
+      true,
+    );
+    expect(
+      fieldMarkOf(unallocated, 'blog/a', ['body'], nodeOf('markdown')),
+    ).toBeUndefined();
+
+    const allocated = shownFieldsOf(
+      '/blog',
+      {
+        'blog/a': {
+          body: [['title']],
+          head: [],
+          allocated: [['title'], ['body']],
+        },
+      },
+      true,
+    );
+    expect(fieldMarkOf(allocated, 'blog/a', ['body'], nodeOf('markdown'))).toBe(
+      'not-shown',
+    );
+    expect(
+      fieldMarkOf(
+        shownFieldsOf(
+          '/blog',
+          {
+            'blog/a': {
+              body: [],
+              head: [],
+              allocated: [['body']],
+            },
+          },
+          false,
+        ),
+        'blog/a',
+        ['body'],
+        nodeOf('markdown'),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('never marks an unknown kind, an image field without a locator, or a missing or hostile document key', () => {
+    for (const kind of [
+      'boolean',
+      'enum',
+      'reference',
+      'date',
+      'json',
+      'number',
+      'image',
+    ] as const) {
+      expect(
+        fieldMarkOf(shown(), 'blog/a', ['missing'], nodeOf(kind)),
+      ).toBeUndefined();
+    }
+    expect(
+      fieldMarkOf(shown(), 'constructor', ['title'], nodeOf('string')),
+    ).toBeUndefined();
+    expect(fieldMarkOf(shown(), 'toString', ['title'], nodeOf('string'))).toBe(
+      undefined,
+    );
+  });
+
+  it('gives metadata to an image field that is used only in the head', () => {
+    expect(fieldMarkOf(shown(), 'blog/a', ['meta'], nodeOf('image'))).toBe(
+      'metadata',
+    );
+  });
+});

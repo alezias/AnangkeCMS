@@ -21,6 +21,12 @@ import {
 } from '../model/field-errors.ts';
 import { idOf, idOfBody, idOfChild, idOfRow } from '../model/field-ids.ts';
 import {
+  fieldMarkOf,
+  hasBodyLocator,
+  type PreviewPath,
+  type ShownFields,
+} from '../model/field-map.ts';
+import {
   dataOf,
   fieldPathOf,
   isEmptyValue,
@@ -37,9 +43,14 @@ import {
 } from '../model/image-marks.ts';
 import { type FieldPath, getPath, setPath } from '../model/paths.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
+import type { ScrollOutcome } from '../preview/controller.ts';
 import type { Strings } from '../strings/strings.ts';
 import { BodyGate } from './body-gate.tsx';
-import type { FieldProps, FieldServices } from './fields/field-props.ts';
+import type {
+  FieldPreview,
+  FieldProps,
+  FieldServices,
+} from './fields/field-props.ts';
 import { initialValue } from './fields/initial-value.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
 import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
@@ -64,9 +75,29 @@ export interface DocumentFormProps {
   /** The requests the widgets make: an image upload, and a reference's choices. */
   readonly services: FieldServices;
   readonly strings: Strings;
+  /** The fields the page's last probe located; undefined before one answers. */
+  readonly shown?: ShownFields | undefined;
+  /** Asks the page to scroll to a field. Without it the form offers no Show in preview button and scrolls nowhere. */
+  readonly onScrollTo?: (
+    document: string,
+    path: PreviewPath,
+  ) => Promise<ScrollOutcome>;
+}
+
+interface FieldMapProps {
+  readonly shown: ShownFields | undefined;
+  readonly documentKey: string;
+  readonly resultOf: (previewPathKey: string) => ScrollOutcome | undefined;
+  readonly onScroll: (path: PreviewPath, previewPathKey: string) => void;
+}
+
+interface ScrollState {
+  readonly generation: number | undefined;
+  readonly results: ReadonlyMap<string, ScrollOutcome>;
 }
 
 const NO_OPTIONS: readonly string[] = [];
+const BODY_PREVIEW_PATH: PreviewPath = ['body'];
 
 export function DocumentForm({
   session,
@@ -76,6 +107,8 @@ export function DocumentForm({
   previewOrigin,
   services,
   strings,
+  shown,
+  onScrollTo,
 }: DocumentFormProps) {
   const open = session.current.value;
   const failure = session.failure.value;
@@ -93,6 +126,11 @@ export function DocumentForm({
     target?.focusOn?.focus({ preventScroll: true });
     expand.answered(requested);
   }, [requested, expand]);
+  // The scroll answers of this open document, by preview path key. A new open keeps no answer of the old one.
+  const [scrollState, setScrollState] = useState<ScrollState>({
+    generation: undefined,
+    results: new Map(),
+  });
   // The key of the document whose delete is waiting for its confirmation. It names one document, so another one's form has none.
   const [confirming, setConfirming] = useState<string | undefined>(undefined);
   if (open === undefined)
@@ -134,6 +172,67 @@ export function DocumentForm({
     key === undefined
       ? dataOf(markdown, value)
       : getPath(dataOf(markdown, value), [key]);
+  const results: ReadonlyMap<string, ScrollOutcome> =
+    scrollState.generation === open.generation
+      ? scrollState.results
+      : new Map();
+  /** Asks the page to scroll to a field the body shows, and keeps its answer for the field row. */
+  const scrollPreview = (
+    documentKey: string,
+    previewPath: PreviewPath,
+    previewPathKey: string,
+    generation: number,
+  ): void => {
+    const request = onScrollTo;
+    if (
+      request === undefined ||
+      !hasBodyLocator(shown, documentKey, previewPath)
+    )
+      return;
+    setScrollState((previous) => {
+      if (
+        previous.generation !== generation ||
+        !previous.results.has(previewPathKey)
+      )
+        return previous;
+      const next = new Map(previous.results);
+      next.delete(previewPathKey);
+      return { generation, results: next };
+    });
+    void request(documentKey, previewPath).then((result) => {
+      setScrollState((previous) => {
+        const next =
+          previous.generation === generation
+            ? new Map(previous.results)
+            : new Map<string, ScrollOutcome>();
+        next.set(previewPathKey, result);
+        return { generation, results: next };
+      });
+    });
+  };
+  const fieldMap: FieldMapProps = {
+    shown,
+    documentKey: open.key,
+    resultOf: (previewPathKey) => results.get(previewPathKey),
+    onScroll: (previewPath, previewPathKey) =>
+      scrollPreview(open.key, previewPath, previewPathKey, open.generation),
+  };
+  /** A focus on a field the body shows scrolls the preview to it; typing keeps the focus and never scrolls. */
+  const onFocusIn = (event: FocusEvent): void => {
+    const target = event.target;
+    if (
+      !(target instanceof Element) ||
+      formEl.current === null ||
+      !formEl.current.contains(target) ||
+      target.closest('[data-preview-action]') !== null
+    )
+      return;
+    const row = target.closest<HTMLElement>('.field');
+    if (row === null || !formEl.current.contains(row)) return;
+    const path = previewPathOf(row.getAttribute('data-preview-path'));
+    if (path === undefined) return;
+    scrollPreview(open.key, path, pathKeyOf(path), open.generation);
+  };
   /** The value at a path of the draft now: a write reads it, so writes made before a render build on each other. */
   const storedAt = (path: FieldPath) => (): unknown =>
     getPath(session.value.peek(), path);
@@ -154,7 +253,7 @@ export function DocumentForm({
     : messageOf(errorTree, [...keysShownOf(tree.fields), ...others]);
 
   return (
-    <section class="form" ref={formEl}>
+    <section class="form" ref={formEl} onFocusIn={onFocusIn}>
       {failure !== undefined && (
         <p role="alert">{strings.documentFailed(failure)}</p>
       )}
@@ -201,7 +300,8 @@ export function DocumentForm({
             <FieldView
               key={node.path}
               id={idOf(node.path)}
-              path={pathOfKey(node.key)}
+              path={fieldPathOf(markdown, node.key)}
+              fieldMap={fieldMap}
               expand={expand}
               node={node}
               imageMarks={marks}
@@ -235,7 +335,8 @@ export function DocumentForm({
             <FieldView
               key="body"
               id={idOfBody()}
-              path={[]}
+              path={BODY_PREVIEW_PATH}
+              fieldMap={fieldMap}
               expand={expand}
               node={tree.body}
               value={getPath(value, ['body'])}
@@ -259,7 +360,8 @@ export function DocumentForm({
               <FieldView
                 key={key}
                 id={idOf(key)}
-                path={[key]}
+                path={fieldPathOf(markdown, key)}
+                fieldMap={fieldMap}
                 expand={expand}
                 node={{
                   kind: 'json',
@@ -294,8 +396,9 @@ export function DocumentForm({
 
 interface FieldViewProps {
   readonly id: string;
-  /** Where the field sits in the document: the segments its 422 paths use, and the key of its open state. */
+  /** Where the field sits in the draft: the segments its open state and the preview map use. */
   readonly path: readonly FieldSegment[];
+  readonly fieldMap: FieldMapProps;
   /** The open state of the containers of this document. */
   readonly expand: ExpandState;
   readonly node: FieldNode;
@@ -326,6 +429,7 @@ function arrayOf(value: unknown): readonly unknown[] {
 function FieldView({
   id,
   path,
+  fieldMap,
   expand,
   node,
   value,
@@ -442,6 +546,7 @@ function FieldView({
                 key={key}
                 id={idOfChild(id, key)}
                 path={[...path, key]}
+                fieldMap={fieldMap}
                 expand={expand}
                 node={child}
                 imageMarks={imageMarks}
@@ -537,6 +642,7 @@ function FieldView({
               <FieldView
                 id={idOfRow(id, index)}
                 path={[...path, index]}
+                fieldMap={fieldMap}
                 expand={expand}
                 node={node.item}
                 imageMarks={imageMarks}
@@ -638,6 +744,7 @@ function FieldView({
                 key={key}
                 id={idOfChild(id, key)}
                 path={[...path, key]}
+                fieldMap={fieldMap}
                 expand={expand}
                 node={child}
                 imageMarks={imageMarks}
@@ -660,6 +767,14 @@ function FieldView({
       </fieldset>
     );
   }
+  const previewPath = path;
+  const previewPathKey = pathKeyOf(previewPath);
+  const preview: FieldPreview = {
+    mark: fieldMarkOf(fieldMap.shown, fieldMap.documentKey, previewPath, node),
+    hasBody: hasBodyLocator(fieldMap.shown, fieldMap.documentKey, previewPath),
+    result: fieldMap.resultOf(previewPathKey),
+    onShow: () => fieldMap.onScroll(previewPath, previewPathKey),
+  };
   const widget = widgetOf(node);
   const Widget = WIDGETS[widget];
   const change: (value: unknown) => void =
@@ -677,6 +792,8 @@ function FieldView({
   const props: FieldProps = {
     id,
     pathKey: pathKeyOf(path),
+    previewPathKey,
+    preview,
     label: node.label,
     value,
     required: node.required === true,
@@ -694,11 +811,6 @@ function FieldView({
     onChange: refused ? () => undefined : change,
   };
   return <Widget {...props} />;
-}
-
-/** The path of a top-level field: its key, or nothing for a document edited as one field. */
-function pathOfKey(key: string | undefined): readonly FieldSegment[] {
-  return key === undefined ? [] : [key];
 }
 
 /** The keys of the visible fields of a container: the segments its 422 messages are shown under. */
@@ -726,6 +838,22 @@ function noteText(
       return strings.valueMismatch;
     case undefined:
       return undefined;
+  }
+}
+
+/** The preview path a field row carries in its marker, or undefined when the marker is not one. */
+function previewPathOf(text: string | null): PreviewPath | undefined {
+  if (text === null) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return Array.isArray(parsed) &&
+      parsed.every(
+        (segment) => typeof segment === 'string' || typeof segment === 'number',
+      )
+      ? (parsed as PreviewPath)
+      : undefined;
+  } catch {
+    return undefined;
   }
 }
 

@@ -73,6 +73,7 @@ export const en: Strings = {
   previewUnanswered:
     'The preview did not answer. This browser probably blocks the preview cookie: use a Chromium-based browser (Chrome, Edge, Brave). If you already do, press Reload preview.',
   reloadPreview: 'Reload preview',
+  clickToField: 'Click to edit',
   notCmsOrigin:
     'Open the editor on origins.cms. This address is another origin, where the preview and saving do not work.',
   previewMismatch:
@@ -123,6 +124,16 @@ export const en: Strings = {
   bodyPreviewAfterSave: 'The body is previewed after a save.',
   addBodyText: 'Add body text',
   bodyNotShown: 'This page does not show this text',
+  showInPreview: 'Show in preview',
+  notShownOnPage: 'Not shown on this page',
+  usedInMetadata: 'used in page metadata',
+  hiddenOnPage: 'hidden on this page',
+  notFoundOnPage: 'not found on this page',
+  clickNoMatch: (text) => `No field matches "${text}".`,
+  clickMatches: (text) => `Several fields match "${text}":`,
+  clickMatchesLabel: 'Matching fields',
+  clickMatch: (document, field) => `${document}: ${field}`,
+  fieldPathLabel: (labels) => labels.join(' › '),
   valueMismatch:
     'This value does not fit the field its schema describes, so it is edited as JSON.',
   requiredField: 'This field is required.',

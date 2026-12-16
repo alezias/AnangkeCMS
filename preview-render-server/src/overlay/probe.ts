@@ -329,8 +329,12 @@ export function replaceEntry(
     document: { format: input.format },
     entry: input.entry,
   });
+  const markdown = input.format === 'md' || input.format === 'mdx';
+  // Token paths are draft-value paths: Markdown frontmatter sits under data,
+  // while the body is its own path; other formats keep the field path.
+  const dataPath: FieldPath = markdown ? ['data'] : [];
   const data = isObject(input.data)
-    ? replaceFields(probe, tree.fields, input.data, [], input.document)
+    ? replaceFields(probe, tree.fields, input.data, dataPath, input.document)
     : input.data;
   const body =
     input.body === undefined

@@ -58,31 +58,40 @@ describe('the body', () => {
 });
 
 describe('a field with its own control', () => {
-  it('is found by the id of its path, in its own form', () => {
-    formOf('<input id="field-a-b">');
-    const root = formOf('<input id="field-a"><input id="field-a-b">');
-    const target = targetOf(root, field('a', 'b'));
-    expect(target?.scrollTo).toBe(el(root, 'field-a-b'));
-    expect(target?.focusOn).toBe(el(root, 'field-a-b'));
+  it('is found by its exact path marker, not by an id another field owns', () => {
+    const root = formOf(
+      `<div data-field-path='["data","title"]'><input id="field-title"></div>
+       <div data-field-path='["data","data","title"]'><input id="field-data-title"></div>`,
+    );
+    const top = targetOf(root, field('data', 'title'));
+    expect(top?.scrollTo).toBe(el(root, 'field-title'));
+    expect(top?.focusOn).toBe(el(root, 'field-title'));
+    const front = targetOf(root, field('data', 'data', 'title'));
+    expect(front?.scrollTo).toBe(el(root, 'field-data-title'));
+    expect(front?.focusOn).toBe(el(root, 'field-data-title'));
+  });
+
+  it('is nothing when no exact path marker stands for it, even if an id matches', () => {
+    const root = formOf(
+      `<input id="field-a"><input id="field-a-b">
+       <div data-field-path='["a"]'><input id="field-a"></div>`,
+    );
+    expect(targetOf(root, field('b'))).toBeUndefined();
+    expect(targetOf(root, field('a', 'b'))).toBeUndefined();
   });
 
   it('is found with a number in its path as a row', () => {
-    const root = formOf('<input id="field-l-2-x">');
-    expect(targetOf(root, field('l', 2, 'x'))?.focusOn).toBe(
-      el(root, 'field-l-2-x'),
+    const root = formOf(
+      `<div data-field-path='["l",2,"x"]'><input id="row"></div>`,
     );
-  });
-
-  it('is nothing when no control, container or json text stands for it', () => {
-    expect(
-      targetOf(formOf('<input id="field-a">'), field('b')),
-    ).toBeUndefined();
+    expect(targetOf(root, field('l', 2, 'x'))?.focusOn).toBe(el(root, 'row'));
   });
 
   it('takes the first control of its group when it is disabled', () => {
     const root = formOf(
       `<details data-path='["g"]' open><summary>G</summary>
-        <input id="field-g-a" disabled><input id="field-g-b"><input id="field-g-c"></details>`,
+        <div data-field-path='["g","a"]'><input id="field-g-a" disabled></div>
+        <input id="field-g-b"><input id="field-g-c"></details>`,
     );
     const target = targetOf(root, field('g', 'a'));
     expect(target?.scrollTo).toBe(el(root, 'field-g-a'));
@@ -91,7 +100,7 @@ describe('a field with its own control', () => {
 
   it('takes the summary of its group when everything there is disabled', () => {
     const root = formOf(
-      `<details data-path='["g"]' open><summary>G</summary><input id="field-g-a" disabled></details>`,
+      `<details data-path='["g"]' open><summary>G</summary><div data-field-path='["g","a"]'><input id="field-g-a" disabled></div></details>`,
     );
     const target = targetOf(root, field('g', 'a'));
     expect(target?.scrollTo).toBe(el(root, 'field-g-a'));
@@ -99,7 +108,9 @@ describe('a field with its own control', () => {
   });
 
   it('is scrolled to but not focused when it is disabled and has no group', () => {
-    const root = formOf('<input id="field-a" disabled>');
+    const root = formOf(
+      `<div data-field-path='["a"]'><input id="field-a" disabled></div>`,
+    );
     const target = targetOf(root, field('a'));
     expect(target?.scrollTo).toBe(el(root, 'field-a'));
     expect(target?.focusOn).toBeUndefined();
@@ -107,7 +118,7 @@ describe('a field with its own control', () => {
 
   it('counts as disabled inside a disabled fieldset', () => {
     const root = formOf(
-      `<fieldset disabled data-path='["l"]'><legend>L</legend><input id="field-l-0"></fieldset>`,
+      `<fieldset disabled data-path='["l"]'><legend>L</legend><div data-field-path='["l",0]'><input id="field-l-0"></div></fieldset>`,
     );
     const target = targetOf(root, field('l', 0));
     expect(target?.scrollTo).toBe(el(root, 'field-l-0'));
@@ -116,16 +127,19 @@ describe('a field with its own control', () => {
 
   it('counts as out of reach inside a group that is closed', () => {
     const root = formOf(
-      `<details data-path='["g"]'><summary>G</summary><input id="field-g-a"></details>`,
+      `<details data-path='["g"]'><summary>G</summary><div data-field-path='["g","a"]'><input id="field-g-a"></div></details>`,
     );
     const target = targetOf(root, field('g', 'a'));
     expect(target?.scrollTo).toBe(el(root, 'field-g-a'));
     expect(target?.focusOn).toBe(root.querySelector('summary'));
   });
 
-  it('is not found by the id of the empty path', () => {
-    const root = formOf('<input id="field-">');
-    expect(targetOf(root, field())).toBeUndefined();
+  it('is found by the exact marker of the empty path, not by the empty-key id', () => {
+    const root = formOf(
+      `<div data-field-path='[]'><textarea id="whole"></textarea></div><input id="field-">`,
+    );
+    expect(targetOf(root, field())?.focusOn).toBe(el(root, 'whole'));
+    expect(targetOf(formOf('<input id="field-">'), field())).toBeUndefined();
   });
 });
 
@@ -241,13 +255,16 @@ describe('a container', () => {
 });
 
 describe('a json text that stands in for the field', () => {
-  it('answers a path below it', () => {
+  it('answers its exact path and the nearest path below it', () => {
     const root = formOf(
       `<textarea id="field-hero" data-json-path='["hero"]'></textarea>`,
     );
-    const target = targetOf(root, field('hero', 'title', 'x'));
-    expect(target?.scrollTo).toBe(el(root, 'field-hero'));
-    expect(target?.focusOn).toBe(el(root, 'field-hero'));
+    const exact = targetOf(root, field('hero'));
+    expect(exact?.scrollTo).toBe(el(root, 'field-hero'));
+    expect(exact?.focusOn).toBe(el(root, 'field-hero'));
+    const nested = targetOf(root, field('hero', 'title', 'x'));
+    expect(nested?.scrollTo).toBe(el(root, 'field-hero'));
+    expect(nested?.focusOn).toBe(el(root, 'field-hero'));
   });
 
   it('is the nearest one above the path', () => {
@@ -261,11 +278,37 @@ describe('a json text that stands in for the field', () => {
     );
     expect(targetOf(root, field('a', 'x'))?.focusOn).toBe(el(root, 'far'));
     expect(targetOf(root, field('z'))?.focusOn).toBe(el(root, 'outer'));
+    expect(targetOf(root, field('a', 'b'))?.focusOn).toBe(el(root, 'near'));
+    expect(targetOf(root, field('a'))?.focusOn).toBe(el(root, 'far'));
+    expect(targetOf(root, field())?.focusOn).toBe(el(root, 'outer'));
   });
 
-  it('is the json text of the whole document for the empty path', () => {
-    const root = formOf(`<textarea id="w" data-json-path='[]'></textarea>`);
-    expect(targetOf(root, field())?.focusOn).toBe(el(root, 'w'));
+  it('does not fall back to a group or field marker above the path', () => {
+    const root = formOf(
+      `<fieldset data-path='["hero"]'><legend>Hero</legend>
+         <div data-field-path='["hero","title"]'><input id="field-title"></div>
+         <div data-field-path='["hero","other"]'><input id="field-other"></div>
+       </fieldset>
+       <div data-field-path='["plain"]'><input id="plain"></div>`,
+    );
+    expect(targetOf(root, field('hero', 'title'))?.focusOn).toBe(
+      el(root, 'field-title'),
+    );
+    expect(targetOf(root, field('hero', 'missing'))).toBeUndefined();
+    expect(targetOf(root, field('plain', 'child'))).toBeUndefined();
+  });
+
+  it('keeps an exact field marker ahead of a json ancestor', () => {
+    const root = formOf(
+      `<textarea id="hero-json" data-json-path='["hero"]'></textarea>
+       <div data-field-path='["hero","title"]'><input id="field-title"></div>`,
+    );
+    expect(targetOf(root, field('hero', 'title'))?.focusOn).toBe(
+      el(root, 'field-title'),
+    );
+    expect(targetOf(root, field('hero', 'other'))?.focusOn).toBe(
+      el(root, 'hero-json'),
+    );
   });
 
   it('is not a control that only has the id of a path above', () => {
@@ -279,9 +322,9 @@ describe('a json text that stands in for the field', () => {
   it('takes the first control of its group when it is disabled', () => {
     const root = formOf(
       `<fieldset data-path='["a"]'><legend>A</legend>
-        <textarea id="j" data-json-path='["a"]' disabled></textarea><input id="k"></fieldset>`,
+        <textarea id="j" data-json-path='["a","j"]' disabled></textarea><input id="k"></fieldset>`,
     );
-    const target = targetOf(root, field('a', 'q'));
+    const target = targetOf(root, field('a', 'j'));
     expect(target?.scrollTo).toBe(el(root, 'j'));
     expect(target?.focusOn).toBe(el(root, 'k'));
   });

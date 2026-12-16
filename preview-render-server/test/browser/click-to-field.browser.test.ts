@@ -1,6 +1,7 @@
 // Click-to-field: the bridge probes the page it is on, locates the fields the
 // page shows, and reports them with preview:shown. A field the page reads but
-// does not render (or renders past the token) is simply not listed.
+// does not render (or renders past the token) has no body or head locator, but
+// its allocated token path is still listed.
 import type { ClickMessage, FieldPath, ShownMessage } from 'preview-protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from 'vitest/browser';
@@ -81,7 +82,12 @@ describe('click-to-field', () => {
     // pipeline; the cover (an image() field) renders as an <img>; the tags
     // render as links.
     expect(body).toEqual(
-      expect.arrayContaining([['title'], ['body'], ['cover'], ['tags', 0]]),
+      expect.arrayContaining([
+        ['data', 'title'],
+        ['body'],
+        ['data', 'cover'],
+        ['data', 'tags', 0],
+      ]),
     );
     // The author entry is read and rendered: its name is a located string.
     expect(bodyPaths(shown, 'authors/ana-torres')).toEqual(
@@ -96,11 +102,16 @@ describe('click-to-field', () => {
 
     expect(shown.complete).toBe(true);
     // blog-1 is the oldest of five posts; the listing page paginates to four,
-    // so it is read but never rendered: it has no body locator at all.
-    expect(bodyPaths(shown, 'blog/blog-1')).toBeUndefined();
+    // so it is read but never rendered: it has no body or head locator, though
+    // its allocated tokens include the body path, so the field is not shown.
+    expect(shown.documents['blog/blog-1']).toEqual({
+      body: [],
+      head: [],
+      allocated: expect.arrayContaining([['body']]),
+    });
     // The newest post is the featured one: its title is located.
     expect(bodyPaths(shown, 'blog/blog-5')).toEqual(
-      expect.arrayContaining([['title']]),
+      expect.arrayContaining([['data', 'title']]),
     );
   });
 
@@ -292,7 +303,7 @@ describe('click-to-field', () => {
     expect(await clickMessage(page, '#b-image')).toEqual({
       type: 'preview:click',
       document: 'blog/blog-2',
-      path: ['image'],
+      path: ['data', 'image'],
       text: '',
       tag: 'IMG',
     });

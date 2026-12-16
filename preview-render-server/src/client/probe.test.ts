@@ -21,7 +21,13 @@ interface Harness {
 
 const probes: ProbeBridge[] = [];
 
-function setup({ noIdle = false } = {}): Harness {
+function setup({
+  noIdle = false,
+  bundleId = () => null,
+}: {
+  noIdle?: boolean;
+  bundleId?: () => string | null;
+} = {}): Harness {
   const idleCallbacks: IdleCall[] = [];
   const win = window as Window & typeof globalThis;
   const idleHost = win as unknown as {
@@ -46,6 +52,7 @@ function setup({ noIdle = false } = {}): Harness {
     send: (message) => sent.push(message),
     currentPath: () => '/blog/a',
     frame: '0123456789abcdef0123456789abcdef',
+    bundleId,
   });
   probes.push(probe);
   return {
@@ -147,7 +154,13 @@ describe('startProbe: a probe render', () => {
     expect(shown).toEqual({
       type: 'preview:shown',
       path: '/blog/a',
-      documents: { 'blog/a': { body: [['title']], head: [] } },
+      documents: {
+        'blog/a': {
+          body: [['title']],
+          head: [],
+          allocated: [['title']],
+        },
+      },
       complete: true,
     });
     expect(harness.fetch).toHaveBeenCalledWith(
@@ -161,6 +174,42 @@ describe('startProbe: a probe render', () => {
         }),
       }),
     );
+  });
+
+  it('reports a token the probe allocated even when the page did not locate it', async () => {
+    harness = setup();
+    harness.fetch.mockResolvedValue(
+      Response.json({
+        ...probePayload(),
+        html: '<html><head><title>T</title></head><body><pre><code>x</code></pre></body></html>',
+        probe: {
+          tokens: {
+            xcms1x: { document: 'blog/a', path: ['body'], kind: 'markdown' },
+          },
+          capped: false,
+        },
+      }),
+    );
+    harness.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    harness.idle();
+    await vi.waitFor(() =>
+      expect(harness?.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    expect(harness.sent.find((m) => m.type === 'preview:shown')).toEqual({
+      type: 'preview:shown',
+      path: '/blog/a',
+      documents: {
+        'blog/a': {
+          body: [],
+          head: [],
+          allocated: [['body']],
+        },
+      },
+      complete: true,
+    });
   });
 
   it('never patches the probe HTML into the page', async () => {
@@ -189,6 +238,40 @@ describe('startProbe: a probe render', () => {
     harness.probe.rendered('/blog/a', ['blog/a'], draft);
     harness.idle();
     expect(harness.fetch).toHaveBeenCalledOnce();
+  });
+
+  it('probes once when the bundle changes with the same path and read documents', async () => {
+    let bundle = 'bundle-one';
+    harness = setup({ bundleId: () => bundle });
+    harness.fetch.mockImplementation(async () => probeAnswer());
+    const draft = { documents: { 'blog/a': {} }, media: {} };
+    harness.probe.rendered('/blog/a', ['blog/a'], draft);
+    harness.idle();
+    await vi.waitFor(() =>
+      expect(
+        harness?.sent.filter((message) => message.type === 'preview:shown'),
+      ).toHaveLength(1),
+    );
+    expect(harness.fetch).toHaveBeenCalledOnce();
+
+    harness.probe.rendered('/blog/a', ['blog/a'], draft);
+    expect(harness.idleCallbacks).toHaveLength(0);
+
+    bundle = 'bundle-two';
+    harness.probe.rendered('/blog/a', ['blog/a'], draft);
+    expect(harness.idleCallbacks).toHaveLength(1);
+    harness.idle();
+    await vi.waitFor(() =>
+      expect(
+        harness?.sent.filter((message) => message.type === 'preview:shown'),
+      ).toHaveLength(2),
+    );
+    expect(harness.fetch).toHaveBeenCalledTimes(2);
+    expect(harness.idleCallbacks).toHaveLength(0);
+
+    harness.probe.rendered('/blog/a', ['blog/a'], draft);
+    expect(harness.idleCallbacks).toHaveLength(0);
+    expect(harness.fetch).toHaveBeenCalledTimes(2);
   });
 
   it('discards a stale probe and runs the newer page probe', async () => {
@@ -316,7 +399,7 @@ describe('startProbe: scheduling, request and answer paths', () => {
     });
   });
 
-  it('groups body and head tokens per document and skips unlocated tokens', async () => {
+  it('groups body, head and allocated tokens per document, keeping unlocated tokens in allocated', async () => {
     const h = setup();
     h.fetch.mockResolvedValue(
       Response.json({
@@ -365,8 +448,16 @@ describe('startProbe: scheduling, request and answer paths', () => {
         type: 'preview:shown',
         path: '/blog/a',
         documents: {
-          'blog/a': { body: [['title']], head: [['meta']] },
-          'blog/b': { body: [['other']], head: [] },
+          'blog/a': {
+            body: [['title']],
+            head: [['meta']],
+            allocated: [['title'], ['meta']],
+          },
+          'blog/b': {
+            body: [['other']],
+            head: [],
+            allocated: [['missing'], ['other']],
+          },
         },
         complete: true,
       },
@@ -1171,15 +1262,109 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
   });
 
-  it('reads frontmatter values from a markdown document data', async () => {
-    const h = await armed({
-      'blog/a': { data: { title: 'Hello' }, body: 'Body' },
-    });
+  it('reads frontmatter values from a markdown document through their draft path', async () => {
+    const answer = () =>
+      Response.json({
+        ...probePayload(),
+        html: '<html><head><title>T</title></head><body><h1>xcms1x Hello</h1></body></html>',
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['data', 'title'],
+              kind: 'string',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed(
+      {
+        'blog/a': { data: { title: 'Hello' }, body: 'Body' },
+      },
+      answer,
+    );
     document.body.innerHTML = '<h1>Hello</h1>';
     click(document.querySelector('h1')!);
     expect(clicksOf(h)[0]).toMatchObject({
       document: 'blog/a',
-      path: ['title'],
+      path: ['data', 'title'],
+    });
+  });
+
+  it('keeps a Markdown body and a frontmatter field named body at their own paths', async () => {
+    const answer = () =>
+      Response.json({
+        ...probePayload(),
+        html: '<html><head><title>T</title></head><body><p>xcms1x Front body</p><p>xcms2x Rendered body</p></body></html>',
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['data', 'body'],
+              kind: 'string',
+            },
+            xcms2x: {
+              document: 'blog/a',
+              path: ['body'],
+              kind: 'markdown',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed(
+      {
+        'blog/a': {
+          data: { title: 'Post', body: 'Front body' },
+          body: 'Rendered body',
+        },
+      },
+      answer,
+    );
+    document.body.innerHTML = '<p>Front body</p><p>Rendered body</p>';
+    click(document.querySelectorAll('p')[0]!);
+    click(document.querySelectorAll('p')[1]!);
+    expect(clicksOf(h)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['data', 'body'],
+        text: 'Front body',
+        tag: 'P',
+      },
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['body'],
+        text: 'Rendered body',
+        tag: 'P',
+      },
+    ]);
+  });
+
+  it('keeps the body path for a body key of a JSON document', async () => {
+    const answer = () =>
+      Response.json({
+        ...probePayload(),
+        html: '<html><head><title>T</title></head><body><p>xcms1x JSON body</p></body></html>',
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['body'],
+              kind: 'string',
+            },
+          },
+          capped: false,
+        },
+      });
+    const h = await armed({ 'blog/a': { body: 'JSON body' } }, answer);
+    document.body.innerHTML = '<p>JSON body</p>';
+    click(document.querySelector('p')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['body'],
     });
   });
 
@@ -2460,7 +2645,11 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const h = await armed(
       { 'blog/a': { data: { title: 'Hello' }, body: 'Body' } },
       answerFor('<h1>xcms1x Hello</h1>', {
-        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+        xcms1x: {
+          document: 'blog/a',
+          path: ['data', 'title'],
+          kind: 'string',
+        },
       }),
     );
     document.body.innerHTML = '<h1>Edited</h1>';
@@ -2473,7 +2662,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     click(document.querySelector('h1')!);
     expect(clicksOf(h)[0]).toMatchObject({
       document: 'blog/a',
-      path: ['title'],
+      path: ['data', 'title'],
     });
     await vi.advanceTimersByTimeAsync(2000);
     h.idle();
@@ -2659,14 +2848,22 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const h = await armed(
       { 'blog/a': { data: { title: 'Hello' }, body: '<Foo />' } },
       answerFor('<h1>xcms1x Hello</h1>', {
-        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+        xcms1x: {
+          document: 'blog/a',
+          path: ['data', 'title'],
+          kind: 'string',
+        },
       }),
     );
     document.body.innerHTML = '<h1>Hello</h1>';
     h.fetch.mockImplementation(() =>
       Promise.resolve(
         answerFor('<h1>xcms1x Hello</h1>', {
-          xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+          xcms1x: {
+            document: 'blog/a',
+            path: ['data', 'title'],
+            kind: 'string',
+          },
         })(),
       ),
     );
@@ -2690,7 +2887,11 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const h = await armed(
       { 'blog/a': { data: { title: 'Hello' }, body: '<Foo />' } },
       answerFor('<h1>xcms1x Hello</h1>', {
-        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+        xcms1x: {
+          document: 'blog/a',
+          path: ['data', 'title'],
+          kind: 'string',
+        },
       }),
     );
     document.body.innerHTML = '<h1>Hello</h1>';
@@ -2703,7 +2904,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     click(document.querySelector('h1')!);
     expect(clicksOf(h)[0]).toMatchObject({
       document: 'blog/a',
-      path: ['title'],
+      path: ['data', 'title'],
     });
     await vi.advanceTimersByTimeAsync(2000);
     h.idle();
@@ -4119,14 +4320,117 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         path: ['title'],
       }),
     ).not.toThrow();
+    // 'hidden' is a jsdom layout artifact; the point is that the text fallback finds the element.
     expect(
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 76,
       ),
-    ).toEqual({ type: 'preview:scroll-result', requestId: 76, found: 'no' });
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 76,
+      found: 'hidden',
+    });
   });
 
-  it('keeps a valid locator when another probe token entry is malformed', async () => {
+  it('keeps the previous tokens and locators when a later probe answer throws while parsing html', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(
+        Response.json({
+          html: { toString: 1 },
+          head: { meta: [] },
+          documents: ['blog/a'],
+          collections: [],
+          limits: [],
+          placeholders: [],
+          renderMs: 1,
+          probe: { tokens: {}, capped: false },
+        }),
+      ),
+    );
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    document.body.innerHTML = '<h1>Hello</h1>';
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['title'],
+        text: 'Hello',
+        tag: 'H1',
+      },
+    ]);
+  });
+
+  it('keeps invalidation and schedules the retry when an invalidating probe answer throws while parsing html', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } }, () =>
+      Response.json({
+        html: '<html><head></head><body><p>xcms1x Hello world</p></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+          },
+          capped: false,
+        },
+      }),
+    );
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(
+        Response.json({
+          html: { toString: 1 },
+          head: { meta: [] },
+          documents: ['blog/a'],
+          collections: [],
+          limits: [],
+          placeholders: [],
+          renderMs: 1,
+          probe: { tokens: {}, capped: false },
+        }),
+      ),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+
+    document.body.innerHTML =
+      '<p id="old">Hello</p><p id="new">Hello world</p>';
+    visibleLayout();
+    const scrolled = scrollSpy();
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 77,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(scrolled).toEqual([document.getElementById('new')]);
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 77,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 77, found: 'yes' });
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.idleCallbacks).toHaveLength(1);
+  });
+
+  it('rejects a probe answer when any token entry is malformed', async () => {
     const h = setup();
     h.fetch.mockResolvedValueOnce(
       Response.json({
@@ -4157,15 +4461,110 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     });
     h.idle();
     await flush();
+    expect(h.sent.filter((m) => m.type === 'preview:shown')).toEqual([
+      {
+        type: 'preview:shown',
+        path: '/blog/a',
+        documents: {},
+        complete: false,
+      },
+    ]);
     document.body.innerHTML = '<main><p>Hello</p><p>World</p></main>';
     click(document.querySelectorAll('p')[1]!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'World', tag: 'P' },
+    ]);
+  });
+
+  it('rejects a null token entry and keeps the previous pair, invalidation, fallback and retry', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    const malformed = () =>
+      Response.json({
+        html: '<html><head></head><body><h1>xcms1x Hello</h1></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 1,
+        probe: { tokens: { xcms1x: null }, capped: false },
+      });
+    h.fetch.mockImplementation(() => Promise.resolve(malformed()));
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+
+    expect(() =>
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+        media: {},
+      }),
+    ).not.toThrow();
+    document.body.innerHTML = '<h1>Hello</h1>';
+    visibleLayout();
+    const scrolled = scrollSpy();
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 78,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(scrolled).toEqual([document.querySelector('h1')]);
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 78,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 78, found: 'yes' });
+    expect(() => click(document.querySelector('h1')!)).not.toThrow();
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Hello', tag: 'H1' },
+    ]);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(3);
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.idleCallbacks).toHaveLength(1);
+  });
+
+  it('rejects a token entry missing document and keeps the previous pair intact', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(
+        Response.json({
+          html: '<html><head></head><body><h1>xcms1x Hello</h1></body></html>',
+          head: { meta: [] },
+          documents: ['blog/a'],
+          collections: [],
+          limits: [],
+          placeholders: [],
+          renderMs: 1,
+          probe: {
+            tokens: { xcms1x: { path: ['title'], kind: 'string' } },
+            capped: false,
+          },
+        }),
+      ),
+    );
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    document.body.innerHTML = '<h1>Hello</h1>';
+    click(document.querySelector('h1')!);
     expect(clicksOf(h)).toEqual([
       {
         type: 'preview:click',
         document: 'blog/a',
-        path: ['subtitle'],
-        text: 'World',
-        tag: 'P',
+        path: ['title'],
+        text: 'Hello',
+        tag: 'H1',
       },
     ]);
   });

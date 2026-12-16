@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { PROTOCOL_VERSION } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
+import type { FetchLike } from '../api/api.ts';
 import { STATUS_POLL_MS } from '../api/status.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
@@ -94,6 +95,8 @@ function harness(
     frameMissing?: boolean;
     drafts?: DraftStore;
     pageRendered?: (documents: readonly string[], changed: boolean) => void;
+    clickToField?: boolean;
+    saveClickToField?: (on: boolean) => void;
   } = {},
 ): Harness {
   let status: unknown = options.status ?? statusBody('starting');
@@ -131,6 +134,12 @@ function harness(
     ...(options.pageRendered === undefined
       ? {}
       : { pageRendered: options.pageRendered }),
+    ...(options.clickToField === undefined
+      ? {}
+      : { clickToField: options.clickToField }),
+    ...(options.saveClickToField === undefined
+      ? {}
+      : { saveClickToField: options.saveClickToField }),
   };
   const shell = createShell(deps);
   return {
@@ -164,6 +173,83 @@ async function settle(): Promise<void> {
 
 function urlCalls(h: Harness): string[] {
   return h.calls.filter((url) => url.startsWith('/api/preview-url'));
+}
+
+/** A shell whose status reads and preview URLs are held until the test answers them, each URL with its own token. */
+function heldPreview() {
+  let firstStatus = true;
+  let token = 0;
+  const statusAnswers: ((body: unknown) => void)[] = [];
+  const urlAnswers: (() => void)[] = [];
+  const previewRequests: string[] = [];
+  const timers: {
+    readonly run: () => void;
+    readonly ms: number;
+    done: boolean;
+  }[] = [];
+  const reply = (status: number, body: unknown) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  });
+  const fetchImpl = vi.fn<FetchLike>(async (url) => {
+    if (url.startsWith('/api/status')) {
+      if (firstStatus) {
+        firstStatus = false;
+        return reply(200, statusBody('ready'));
+      }
+      return new Promise((resolve) => {
+        statusAnswers.push((body) => resolve(reply(200, body)));
+      });
+    }
+    if (url.startsWith('/api/overlay')) return reply(200, OVERLAY);
+    if (url.startsWith('/api/preview-url')) {
+      previewRequests.push(url);
+      token += 1;
+      const id = token;
+      return new Promise((resolve) => {
+        urlAnswers.push(() =>
+          resolve(
+            reply(200, {
+              url: `${ORIGIN}/?preview_token=t${id}`,
+              origin: ORIGIN,
+            }),
+          ),
+        );
+      });
+    }
+    return reply(404, {});
+  });
+  const shell = createShell({
+    fetchImpl,
+    strings: en,
+    timeZone: 'UTC',
+    frameWindow: () => undefined,
+    win: { addEventListener() {}, removeEventListener() {} },
+    schedule: (run, ms) => {
+      const timer = { run, ms, done: false };
+      timers.push(timer);
+      return () => {
+        timer.done = true;
+      };
+    },
+  });
+  const runTimer = (): void => {
+    const timer = [...timers]
+      .reverse()
+      .find((item) => !item.done && item.ms >= 1000);
+    if (timer === undefined) throw new Error('no status timer');
+    timer.done = true;
+    timer.run();
+  };
+  return {
+    shell,
+    statusAnswers,
+    urlAnswers,
+    previewRequests,
+    runTimer,
+  };
 }
 
 describe('the shell and the node', () => {
@@ -368,6 +454,116 @@ describe('the shell and the node', () => {
     expect(h.shell.view.value.status).toBe(statusBefore);
   });
 
+  it('reloads the frame when a ready read names a new bundle id, even without a not-ready read', async () => {
+    let status: unknown = statusBody('ready');
+    let token = 0;
+    const h = harness({
+      status,
+      replies: (url) => {
+        if (url.startsWith('/api/status')) return { status: 200, body: status };
+        if (url.startsWith('/api/overlay'))
+          return { status: 200, body: OVERLAY };
+        if (url.startsWith('/api/preview-url'))
+          return {
+            status: 200,
+            body: {
+              url: `${ORIGIN}/?preview_token=t${++token}`,
+              origin: ORIGIN,
+            },
+          };
+        return { status: 404, body: {} };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t1`),
+    );
+    expect(urlCalls(h)).toHaveLength(1);
+
+    status = statusBody('ready');
+    h.setStatus(status);
+    h.fireTimers();
+    await settle();
+    expect(urlCalls(h)).toHaveLength(1);
+
+    status = statusBody('ready', {
+      node: { state: 'ready', bundleId: 'b2', error: null },
+    });
+    h.setStatus(status);
+    h.fireTimers();
+    await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(2));
+    expect(h.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t2`);
+
+    h.fireTimers();
+    await settle();
+    expect(urlCalls(h)).toHaveLength(2);
+  });
+
+  it('discards an old openPreview answer released last after a swap and a newer answer', async () => {
+    const p = heldPreview();
+    p.shell.start();
+    await vi.waitFor(() => expect(p.previewRequests).toHaveLength(1));
+    p.urlAnswers[0]?.();
+    await vi.waitFor(() =>
+      expect(p.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t1`),
+    );
+
+    p.shell.reload();
+    await vi.waitFor(() => expect(p.previewRequests).toHaveLength(2));
+    p.runTimer();
+    await vi.waitFor(() => expect(p.statusAnswers).toHaveLength(1));
+    p.statusAnswers[0]?.(
+      statusBody('ready', {
+        node: { state: 'ready', bundleId: 'b2', error: null },
+      }),
+    );
+    await vi.waitFor(() => expect(p.previewRequests).toHaveLength(3));
+    p.urlAnswers[2]?.();
+    await vi.waitFor(() =>
+      expect(p.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t3`),
+    );
+
+    // The old openPreview answers last: it must not overwrite the newer frame URL or the bundle it was requested for.
+    p.urlAnswers[1]?.();
+    await settle();
+    expect(p.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t3`);
+    expect(p.previewRequests).toHaveLength(3);
+
+    // The frame already shows the new bundle, so a read naming it does not reload it.
+    p.runTimer();
+    await vi.waitFor(() => expect(p.statusAnswers).toHaveLength(2));
+    p.statusAnswers[1]?.(
+      statusBody('ready', {
+        node: { state: 'ready', bundleId: 'b2', error: null },
+      }),
+    );
+    await settle();
+    expect(p.previewRequests).toHaveLength(3);
+  });
+
+  it('starts a new openPreview for the new bundle while the old one is still held', async () => {
+    const p = heldPreview();
+    p.shell.start();
+    await vi.waitFor(() => expect(p.previewRequests).toHaveLength(1));
+    p.runTimer();
+    await vi.waitFor(() => expect(p.statusAnswers).toHaveLength(1));
+    p.statusAnswers[0]?.(
+      statusBody('ready', {
+        node: { state: 'ready', bundleId: 'b2', error: null },
+      }),
+    );
+    await vi.waitFor(() => expect(p.previewRequests).toHaveLength(2));
+    p.urlAnswers[1]?.();
+    await vi.waitFor(() =>
+      expect(p.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t2`),
+    );
+
+    p.urlAnswers[0]?.();
+    await settle();
+    expect(p.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t2`);
+    expect(p.previewRequests).toHaveLength(2);
+  });
+
   it('asks again on the next read after a failed URL request, and says why', async () => {
     let refused = true;
     const h = harness({
@@ -445,16 +641,19 @@ describe('the shell and the node', () => {
       data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
     h.fireTimers();
-    expect(h.frame.postMessage).toHaveBeenCalledExactlyOnceWith(
-      {
-        type: 'preview:draft',
-        protocol: PROTOCOL_VERSION,
-        documents: { 'blog/a': { title: 'Saved' } },
-        media: {},
-        draftId: 1,
-      },
-      ORIGIN,
-    );
+    expect(h.frame.postMessage.mock.calls).toStrictEqual([
+      [{ type: 'preview:edit-clicks', on: false }, ORIGIN],
+      [
+        {
+          type: 'preview:draft',
+          protocol: PROTOCOL_VERSION,
+          documents: { 'blog/a': { title: 'Saved' } },
+          media: {},
+          draftId: 1,
+        },
+        ORIGIN,
+      ],
+    ]);
   });
 
   it('posts nothing before the URL names an origin', async () => {
@@ -484,6 +683,248 @@ describe('the shell and the node', () => {
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     h.fireTimers();
     expect(h.frame.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('sends edit-clicks after each ready from the toggle, and saves each change', async () => {
+    const saveClickToField = vi.fn();
+    const h = harness({ status: statusBody('ready'), saveClickToField });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    expect(h.shell.clickToField.value).toBe(false);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
+    });
+    expect(h.frame.postMessage).toHaveBeenCalledExactlyOnceWith(
+      { type: 'preview:edit-clicks', on: false },
+      ORIGIN,
+    );
+    h.shell.setClickToField(true);
+    expect(h.shell.clickToField.value).toBe(true);
+    expect(saveClickToField).toHaveBeenLastCalledWith(true);
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      { type: 'preview:edit-clicks', on: true },
+      ORIGIN,
+    );
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:ready',
+        path: '/blog',
+        protocol: PROTOCOL_VERSION,
+      },
+    });
+    expect(h.frame.postMessage).toHaveBeenCalledTimes(3);
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      { type: 'preview:edit-clicks', on: true },
+      ORIGIN,
+    );
+    h.shell.setClickToField(false);
+    expect(saveClickToField).toHaveBeenLastCalledWith(false);
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      { type: 'preview:edit-clicks', on: false },
+      ORIGIN,
+    );
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:ready',
+        path: '/faq',
+        protocol: PROTOCOL_VERSION,
+      },
+    });
+    expect(h.frame.postMessage).toHaveBeenCalledTimes(5);
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      { type: 'preview:edit-clicks', on: false },
+      ORIGIN,
+    );
+
+    const startedOn = harness({
+      status: statusBody('ready'),
+      clickToField: true,
+    });
+    startedOn.shell.start();
+    await vi.waitFor(() =>
+      expect(startedOn.shell.view.value.frameSrc).toBeDefined(),
+    );
+    startedOn.deliver({
+      source: startedOn.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
+    });
+    expect(startedOn.frame.postMessage).toHaveBeenCalledExactlyOnceWith(
+      { type: 'preview:edit-clicks', on: true },
+      ORIGIN,
+    );
+  });
+
+  it('keeps the shown field map of the current page, and clears it on a ready or a mismatch', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    expect(h.shell.shown.value).toBeUndefined();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:ready',
+        path: '/blog',
+        protocol: PROTOCOL_VERSION,
+      },
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:shown',
+        path: '/other',
+        documents: { 'blog/a': { body: [['title']], head: [] } },
+        complete: true,
+      },
+    });
+    expect(h.shell.shown.value).toBeUndefined();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:shown',
+        path: '/blog',
+        documents: { 'blog/a': { body: [['title']], head: [['meta']] } },
+        complete: true,
+      },
+    });
+    expect(h.shell.shown.value?.path).toBe('/blog');
+    expect(h.shell.shown.value?.complete).toBe(true);
+    expect(h.shell.shown.value?.documents.get('blog/a')).toStrictEqual({
+      body: [['title']],
+      head: [['meta']],
+      allocated: [],
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:ready',
+        path: '/blog',
+        protocol: PROTOCOL_VERSION,
+      },
+    });
+    expect(h.shell.shown.value).toBeUndefined();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:shown',
+        path: '/blog',
+        documents: { 'blog/a': { body: [['title']], head: [] } },
+        complete: true,
+      },
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/blog', protocol: 1 },
+    });
+    expect(h.shell.shown.value).toBeUndefined();
+  });
+
+  it('sets the click of the preview, and answers a scroll request with its result', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:ready',
+        path: '/blog',
+        protocol: PROTOCOL_VERSION,
+      },
+    });
+    expect(h.shell.click.value).toBeUndefined();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:click',
+        document: 'blog/a',
+        path: ['title'],
+        text: 'T',
+        tag: 'H1',
+      },
+    });
+    expect(h.shell.click.value).toStrictEqual({
+      type: 'preview:click',
+      document: 'blog/a',
+      path: ['title'],
+      text: 'T',
+      tag: 'H1',
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:click', text: 'Read More', tag: 'A' },
+    });
+    expect(h.shell.click.value).toStrictEqual({
+      type: 'preview:click',
+      text: 'Read More',
+      tag: 'A',
+    });
+
+    const answer = h.shell.scrollTo('blog/a', ['title']);
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      {
+        type: 'preview:scroll-to',
+        requestId: 1,
+        document: 'blog/a',
+        path: ['title'],
+      },
+      ORIGIN,
+    );
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:scroll-result', requestId: 1, found: 'hidden' },
+    });
+    expect(await answer).toBe('hidden');
+    // An answer to no request is ignored.
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:scroll-result', requestId: 9, found: 'yes' },
+    });
+    // A ready ends a wait for a page that moved on before answering.
+    const unanswered = h.shell.scrollTo('blog/a', ['body']);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/faq', protocol: PROTOCOL_VERSION },
+    });
+    expect(await unanswered).toBe('no');
+  });
+
+  it('answers no scroll request when there is no frame or the protocol does not match', async () => {
+    const missing = harness({
+      status: statusBody('ready'),
+      frameMissing: true,
+    });
+    await expect(missing.shell.scrollTo('blog/a', ['title'])).resolves.toBe(
+      'no',
+    );
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/blog', protocol: 1 },
+    });
+    const calls = h.frame.postMessage.mock.calls.length;
+    await expect(h.shell.scrollTo('blog/a', ['title'])).resolves.toBe('no');
+    expect(h.frame.postMessage).toHaveBeenCalledTimes(calls);
   });
 });
 
