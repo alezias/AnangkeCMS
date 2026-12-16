@@ -376,6 +376,51 @@ describe('the shell and the node', () => {
     expect(h.shell.view.value.status).toBe(statusBefore);
   });
 
+  it('reloads the frame when a ready read names a new bundle id, even without a not-ready read', async () => {
+    let status: unknown = statusBody('ready');
+    let token = 0;
+    const h = harness({
+      status,
+      replies: (url) => {
+        if (url.startsWith('/api/status')) return { status: 200, body: status };
+        if (url.startsWith('/api/overlay'))
+          return { status: 200, body: OVERLAY };
+        if (url.startsWith('/api/preview-url'))
+          return {
+            status: 200,
+            body: {
+              url: `${ORIGIN}/?preview_token=t${++token}`,
+              origin: ORIGIN,
+            },
+          };
+        return { status: 404, body: {} };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t1`),
+    );
+    expect(urlCalls(h)).toHaveLength(1);
+
+    status = statusBody('ready');
+    h.setStatus(status);
+    h.fireTimers();
+    await settle();
+    expect(urlCalls(h)).toHaveLength(1);
+
+    status = statusBody('ready', {
+      node: { state: 'ready', bundleId: 'b2', error: null },
+    });
+    h.setStatus(status);
+    h.fireTimers();
+    await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(2));
+    expect(h.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t2`);
+
+    h.fireTimers();
+    await settle();
+    expect(urlCalls(h)).toHaveLength(2);
+  });
+
   it('asks again on the next read after a failed URL request, and says why', async () => {
     let refused = true;
     const h = harness({

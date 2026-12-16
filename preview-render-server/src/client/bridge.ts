@@ -31,7 +31,7 @@ import type { ProbeBridge } from './probe.ts';
  * bridge is then inactive, so previews opened directly behave like the site)
  * or when the origins cannot be read: then it stays off, sends nothing and
  * answers nobody.
- * Set `window.__PREVIEW_BRIDGE_DEBUG__` to true before startup to log patches.
+ * Set `window.__PREVIEW_BRIDGE_DEBUG__` to true before startup to log patches and probe keys.
  */
 export async function startBridge(
   win: Window &
@@ -77,7 +77,13 @@ export async function startBridge(
   let probePromise: Promise<ProbeBridge> | undefined;
   const withProbe = (use: (probe: ProbeBridge) => void) => {
     probePromise ??= import('./probe.ts').then((module) =>
-      module.startProbe({ win, send, currentPath, frame, bundleId }),
+      module.startProbe({
+        win,
+        send,
+        currentPath,
+        frame,
+        bundleId: () => bundleId,
+      }),
     );
     void probePromise.then(use);
   };

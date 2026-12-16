@@ -241,6 +241,9 @@ export function createShell(deps: ShellDeps): Shell {
   let nodeReady = false;
   /** True once the frame was asked for a URL in this ready period, so a status read does not ask again. */
   let frameAsked = false;
+  /** The bundle the node reported at the last ready status, and the one the frame was last loaded with. */
+  let nodeBundleId: string | undefined;
+  let frameBundleId: string | undefined;
   /** True from the frame's navigation to its first `preview:ready` of that navigation. */
   let answered = false;
   /** True from a navigation to its `load` event: only that load starts the 5 s check. */
@@ -469,6 +472,7 @@ export function createShell(deps: ShellDeps): Shell {
     answered = false;
     awaitingLoad = true;
     watch.answered();
+    frameBundleId = nodeBundleId;
     update({ unanswered: false, frameSrc: answer.body.url });
     return true;
   }
@@ -477,6 +481,7 @@ export function createShell(deps: ShellDeps): Shell {
     if (view.value.originOnly) return;
     const node = body.node;
     nodeReady = node?.state === 'ready';
+    nodeBundleId = nodeReady ? (node?.bundleId ?? undefined) : undefined;
     // Only a read that started after the save reaches here (status.ts restart). The server starts a save's build before it
     // answers the save, so such a read that finds no build running means none runs: the notice ends.
     if (body.build?.state !== 'building') rebuildAsked = false;
@@ -487,7 +492,19 @@ export function createShell(deps: ShellDeps): Shell {
     });
     if (!nodeReady) {
       frameAsked = false;
+      frameBundleId = undefined;
       return;
+    }
+    // A new bundle reloads the frame even when no read saw the node leave ready: the bridge reads its config once at
+    // startup, so a new bundle must reach it through a fresh page and a fresh bridge.
+    if (
+      frameAsked &&
+      frameBundleId !== undefined &&
+      nodeBundleId !== undefined &&
+      frameBundleId !== nodeBundleId
+    ) {
+      frameAsked = false;
+      frameBundleId = undefined;
     }
     if (frameAsked) return;
     frameAsked = true;

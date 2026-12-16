@@ -1,6 +1,8 @@
 // Browser. Click-to-field and show-in-preview in the editor on the CMS origin, driven through the real preview
 // on preview.localhost. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import
 // cms-editor.
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   type Browser,
   type BrowserContext,
@@ -8,8 +10,10 @@ import {
   type Frame,
   type Page,
 } from 'playwright';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { withRig } from './rig.ts';
+
+const CMS_DIR = path.resolve(import.meta.dirname, '../..');
 
 const BUNDLE = inject('bundleDir');
 const POST = 'blog/blog-1';
@@ -273,6 +277,130 @@ describe('click-to-field and show in preview in the editor', () => {
         await context.close();
       }
     });
+  }, 180_000);
+
+  it('reloads the frame on a bundle swap and probes once with the new bundle id in the key', async () => {
+    const newBundleId = 'swap-bundle-browser';
+    const parent = fs.mkdtempSync(path.join(CMS_DIR, '.build', 'swap-bundle-'));
+    const newBundleDir = path.join(parent, 'bundle');
+    try {
+      fs.cpSync(BUNDLE, newBundleDir, { recursive: true });
+      const manifestPath = path.join(newBundleDir, 'manifest', 'bundle.json');
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+        bundleId: string;
+      };
+      manifest.bundleId = newBundleId;
+      fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
+      await withRig(BUNDLE, async ({ running, cmsOrigin, previewOrigin }) => {
+        const context: BrowserContext = await browserOf().newContext();
+        try {
+          await context.addInitScript(() => {
+            (
+              window as unknown as { __PREVIEW_BRIDGE_DEBUG__?: boolean }
+            ).__PREVIEW_BRIDGE_DEBUG__ = true;
+          });
+          const page = await context.newPage();
+          const keys: string[] = [];
+          page.on('console', (message) => {
+            const text = message.text();
+            const prefix = '[preview-probe] key ';
+            if (text.startsWith(prefix)) keys.push(text.slice(prefix.length));
+          });
+          const probes: string[] = [];
+          context.on('request', (request) => {
+            if (!request.url().startsWith(previewOrigin)) return;
+            const url = new URL(request.url());
+            if (url.pathname !== '/__preview/render') return;
+            if (url.searchParams.get('path') !== `/${POST}`) return;
+            try {
+              const body = request.postDataJSON() as { probe?: unknown } | null;
+              if (body?.probe === true) probes.push(request.url());
+            } catch {
+              // The config read and other requests have no JSON body: only a probe render needs counting.
+            }
+          });
+          const frame = await openPage(
+            page,
+            cmsOrigin,
+            previewOrigin,
+            `/${POST}`,
+          );
+          const oldBundleId = running.supervisor.status().bundleId;
+          if (oldBundleId === null) throw new Error('the node has no bundle');
+          await vi.waitFor(
+            () =>
+              expect(
+                keys.some((key) => key.startsWith(`${oldBundleId}|/${POST}|`)),
+              ).toBe(true),
+            { timeout: 30_000 },
+          );
+          const oldKey = keys.find((key) =>
+            key.startsWith(`${oldBundleId}|/${POST}|`),
+          );
+          if (oldKey === undefined) throw new Error('no old probe key');
+          await vi.waitFor(() => expect(probes).toHaveLength(1), {
+            timeout: 30_000,
+          });
+          const probesBefore = probes.length;
+          await frame.evaluate(() => {
+            (window as unknown as { __swapMarker?: string }).__swapMarker =
+              'old';
+          });
+
+          expect(
+            await running.supervisor.swap({
+              bundleId: newBundleId,
+              dir: newBundleDir,
+            }),
+          ).toStrictEqual({ ok: true });
+
+          await frame.waitForFunction(
+            () =>
+              (window as unknown as { __swapMarker?: string }).__swapMarker ===
+              undefined,
+            undefined,
+            { timeout: 30_000 },
+          );
+          await frame.waitForFunction(
+            async (expected) => {
+              const response = await fetch('/__preview/config', {
+                cache: 'no-store',
+              });
+              const body = (await response.json()) as { bundleId?: unknown };
+              return body.bundleId === expected;
+            },
+            newBundleId,
+            { timeout: 30_000 },
+          );
+          await vi.waitFor(
+            () =>
+              expect(
+                keys.some((key) => key.startsWith(`${newBundleId}|/${POST}|`)),
+              ).toBe(true),
+            { timeout: 30_000 },
+          );
+          const newKey = keys.find((key) =>
+            key.startsWith(`${newBundleId}|/${POST}|`),
+          );
+          if (newKey === undefined) throw new Error('no new probe key');
+          // Same path and read set: only the bundle id differs.
+          expect(newKey.split('|').slice(1)).toStrictEqual(
+            oldKey.split('|').slice(1),
+          );
+          await vi.waitFor(
+            () => expect(probes).toHaveLength(probesBefore + 1),
+            { timeout: 30_000 },
+          );
+          await page.waitForLoadState('networkidle');
+          expect(probes).toHaveLength(probesBefore + 1);
+        } finally {
+          await context.close();
+        }
+      });
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
   }, 180_000);
 
   it('remembers the Click to edit toggle across a reload', async () => {

@@ -71,6 +71,10 @@ export function startProbe(deps: {
   const { win, send, currentPath, frame, bundleId = '' } = deps;
   const readBundleId =
     typeof bundleId === 'function' ? bundleId : () => bundleId;
+  // The bridge's debug flag also logs each probe key, so a browser test can see what a probe answered for.
+  const debug =
+    (win as Window & { __PREVIEW_BRIDGE_DEBUG__?: boolean })
+      .__PREVIEW_BRIDGE_DEBUG__ === true;
   const doc = win.document;
 
   let editClicks = false;
@@ -655,6 +659,7 @@ export function startProbe(deps: {
       }
       overlay = { documents: draft.documents, media: draft.media };
       const nextKey = `${readBundleId() ?? ''}|${path}|${[...readDocuments].sort().join(',')}`;
+      if (debug) console.info(`[preview-probe] key ${nextKey}`);
       currentKey = nextKey;
       if (previousKey !== nextKey) {
         // A new page: its probe covers every document, so a pending re-probe
