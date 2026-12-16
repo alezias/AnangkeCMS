@@ -12,21 +12,27 @@ export interface ContentCreateProps {
   readonly strings: Strings;
   /** The collections a new document can be created in. A collection that is not here takes none. */
   readonly collections: readonly string[];
+  /** The types of the collections whose root is a union, by collection name. The form asks for one of them before the title. */
+  readonly rootTypes?: ReadonlyMap<string, readonly string[]>;
   /** The documents of one collection (`GET /api/documents?collection=`). */
   readonly listCollection: (
     collection: string,
   ) => Promise<ApiResult<DocumentListBody>>;
-  /** Opens the new document: its key (`collection/id`) and its title. */
-  readonly onCreate: (key: string, title: string) => void;
+  /** Opens the new document: its key (`collection/id`), its title and, for a root union, the chosen type. */
+  readonly onCreate: (key: string, title: string, type?: string) => void;
   /** Closes the form without a document. */
   readonly onCancel: () => void;
   /** How many documents have been opened so far. A submission whose list read answers after a new open is dropped. */
   readonly openCount?: (() => number) | undefined;
 }
 
+const NO_TYPES: ReadonlyMap<string, readonly string[]> = new Map();
+const NO_CHOICES: readonly string[] = [];
+
 export function ContentCreate({
   strings,
   collections,
+  rootTypes = NO_TYPES,
   listCollection,
   onCreate,
   onCancel,
@@ -34,9 +40,14 @@ export function ContentCreate({
 }: ContentCreateProps) {
   const [collection, setCollection] = useState(collections[0] ?? '');
   const [title, setTitle] = useState('');
+  const [chosen, setChosen] = useState<string | undefined>(undefined);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const id = idOfTitle(title);
+  // The types of the chosen collection; the first one is taken until the user picks another of them.
+  const types = rootTypes.get(collection) ?? NO_CHOICES;
+  const type =
+    chosen !== undefined && types.includes(chosen) ? chosen : types[0];
   // Each submission takes the next number. Cancelling or unmounting takes one more, so a list read that answers after it
   // is dropped: it must not open a document the user has already left.
   const submission = useRef(0);
@@ -75,7 +86,7 @@ export function ContentCreate({
       setRefusal(existsText(key));
       return;
     }
-    onCreate(key, title.trim());
+    onCreate(key, title.trim(), type);
   }
 
   function cancel(): void {
@@ -103,6 +114,21 @@ export function ContentCreate({
           ))}
         </select>
       </label>
+      {types.length > 0 && (
+        <label>
+          <span>{strings.documentType}</span>
+          <select
+            value={type}
+            onChange={(event) => setChosen(event.currentTarget.value)}
+          >
+            {types.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         <span>{strings.newDocumentTitle}</span>
         <input

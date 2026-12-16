@@ -1465,3 +1465,53 @@ describe('createDocumentSession: a delete of a document that is still opening', 
     expect(session.current.value?.key).toBe('data:src/config.json');
   });
 });
+
+describe('createDocumentSession.create: a collection whose root is a union', () => {
+  const UNION_LOADERS = {
+    collections: [
+      {
+        name: 'pages',
+        loader: { kind: 'glob', pattern: '**/*.yaml' },
+        schema: {
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                kind: { type: 'string', const: 'count' },
+                total: { type: 'number' },
+              },
+              required: ['kind', 'total'],
+            },
+          ],
+          cmsDiscriminator: 'kind',
+        },
+      },
+    ],
+  };
+
+  it('opens a new document of the chosen type, with its discriminator and required fields as the draft', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async () =>
+      Response.json(UNION_LOADERS),
+    );
+    const { session, store } = sessionWith(fetchImpl);
+    await session.create('pages/tally', 'Tally', 'count');
+    expect(session.current.value).toMatchObject({
+      key: 'pages/tally',
+      format: 'yaml',
+    });
+    expect(store.entry('pages/tally')?.peek().value).toStrictEqual({
+      kind: 'count',
+      total: 0,
+    });
+  });
+
+  it('opens nothing for a type the root union does not have', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async () =>
+      Response.json(UNION_LOADERS),
+    );
+    const { session, store } = sessionWith(fetchImpl);
+    await session.create('pages/tally', 'Tally', 'other');
+    expect(session.current.value).toBeUndefined();
+    expect(store.entries().size).toBe(0);
+  });
+});

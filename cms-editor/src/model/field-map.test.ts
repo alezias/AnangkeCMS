@@ -1,4 +1,4 @@
-import type { FieldNode } from 'cms-contract';
+import { type FieldNode, fieldTree } from 'cms-contract';
 import type { ShownMessage } from 'preview-protocol';
 import { describe, expect, it } from 'vitest';
 import {
@@ -369,5 +369,44 @@ describe('the field mark', () => {
     expect(fieldMarkOf(shown(), 'blog/a', ['meta'], nodeOf('image'))).toBe(
       'metadata',
     );
+  });
+});
+
+describe('the field map of a root union', () => {
+  it('marks and locates the fields of the branch its document names, by the paths of a group root', () => {
+    const tree = fieldTree({
+      document: { format: 'yaml' },
+      entry: {
+        schema: {
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                kind: { type: 'string', const: 'text' },
+                title: { type: 'string' },
+              },
+              required: ['kind', 'title'],
+            },
+          ],
+          cmsDiscriminator: 'kind',
+        },
+      },
+      value: { kind: 'text', title: 'Hi' },
+    });
+    const title = tree.fields.find((node) => node.key === 'title');
+    if (title === undefined) throw new Error('no title field');
+    const shown = shownFieldsOf(
+      '/',
+      {
+        'pages/home': { body: [], head: [], allocated: [['title']] },
+        'pages/other': { body: [['title']], head: [], allocated: [['title']] },
+      },
+      true,
+    );
+    expect(fieldMarkOf(shown, 'pages/home', ['title'], title)).toBe(
+      'not-shown',
+    );
+    expect(hasBodyLocator(shown, 'pages/other', ['title'])).toBe(true);
+    expect(fieldMarkOf(shown, 'pages/other', ['title'], title)).toBeUndefined();
   });
 });

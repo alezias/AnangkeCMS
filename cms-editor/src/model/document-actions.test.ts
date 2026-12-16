@@ -7,6 +7,7 @@ import {
   formatOfPattern,
   idOfTitle,
   newValueOf,
+  rootTypesOf,
 } from './document-actions.ts';
 
 type SchemaEntry = SchemaBody['collections'][number];
@@ -212,5 +213,99 @@ describe('the formats a new document can be created in', () => {
         loader: { kind: 'glob', pattern: '**/*.toml' },
       }),
     ).toBeUndefined();
+  });
+});
+
+/** A root union of two branches: a text block with a title and a required body, and a count with no title. */
+function unionSchema() {
+  return {
+    oneOf: [
+      {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', const: 'text' },
+          title: { type: 'string' },
+          body: { type: 'string' },
+        },
+        required: ['kind', 'body'],
+      },
+      {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', const: 'count' },
+          total: { type: 'number' },
+        },
+        required: ['kind', 'total'],
+      },
+    ],
+    cmsDiscriminator: 'kind',
+  };
+}
+
+describe('newValueOf: a collection whose root is a union', () => {
+  it('holds the discriminator, the required fields and the title of the chosen branch', () => {
+    expect(newValueOf('json', 'Hi', unionSchema(), 'text')).toStrictEqual({
+      kind: 'text',
+      body: '',
+      title: 'Hi',
+    });
+  });
+
+  it('holds no title for a branch without a title field, even when another branch has one', () => {
+    expect(newValueOf('yaml', 'Hi', unionSchema(), 'count')).toStrictEqual({
+      kind: 'count',
+      total: 0,
+    });
+  });
+
+  it('keeps the type when the discriminator is the title field', () => {
+    const schema = {
+      oneOf: [
+        {
+          type: 'object',
+          properties: {
+            title: { type: 'string', const: 'article' },
+            body: { type: 'string' },
+          },
+          required: ['title', 'body'],
+        },
+        {
+          type: 'object',
+          properties: {
+            title: { type: 'string', const: 'video' },
+            url: { type: 'string' },
+          },
+          required: ['title', 'url'],
+        },
+      ],
+      cmsDiscriminator: 'title',
+    };
+    expect(newValueOf('json', 'My post', schema, 'article')).toStrictEqual({
+      title: 'article',
+      body: '',
+    });
+  });
+
+  it('holds the same block under data in a Markdown document, with an empty body', () => {
+    expect(newValueOf('md', 'Hi', unionSchema(), 'text')).toStrictEqual({
+      data: { kind: 'text', body: '', title: 'Hi' },
+      body: '',
+    });
+  });
+
+  it('holds nothing when the type names no branch, or no type is given', () => {
+    expect(newValueOf('json', 'Hi', unionSchema(), 'nope')).toBeUndefined();
+    expect(newValueOf('json', 'Hi', unionSchema())).toBeUndefined();
+  });
+});
+
+describe('rootTypesOf', () => {
+  it('gives the branch types of a root union in the schema order, and none for a collection that is not one', () => {
+    expect(rootTypesOf({ name: 'pages', schema: unionSchema() })).toStrictEqual(
+      ['text', 'count'],
+    );
+    expect(
+      rootTypesOf({ name: 'blog', schema: { type: 'object', properties: {} } }),
+    ).toStrictEqual([]);
   });
 });

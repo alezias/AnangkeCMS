@@ -164,6 +164,10 @@ export interface Strings {
   readonly no: string;
   /** Shown above the form of a document whose file does not parse; the parser's message is the argument. */
   readonly documentUnreadable: (text: string) => string;
+  /** Shown above the form of a root-union document whose value names no type: the discriminator's key is the argument. */
+  readonly rootFallbackNote: (discriminator: string) => string;
+  /** The label of the picker that chooses the type of a new document of a root-union collection. */
+  readonly documentType: string;
   /** Shown over the preview after a refused draft (422): the frame shows the last valid version. */
   readonly lastValidVersion: string;
   readonly thumbnailOf: (path: string) => string;

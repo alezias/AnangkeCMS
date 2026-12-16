@@ -55,6 +55,9 @@ describe('en', () => {
 
   it('has the text of the form and the field notes, exactly', () => {
     expect(en.editingDocument('blog/a')).toBe('Editing blog/a');
+    expect(en.rootFallbackNote('template')).toBe(
+      'template is missing or names no document type, so the document is edited as JSON.',
+    );
     expect(en.noDocumentOpen).toBe(
       'Choose a document in the list to edit it here.',
     );
@@ -93,6 +96,7 @@ describe('en', () => {
       'Not valid JSON: Unexpected end',
     );
     expect(en.otherFields).toBe('Other fields');
+    expect(en.documentType).toBe('Type');
     expect(en.yes).toBe('Yes');
     expect(en.no).toBe('No');
     expect(en.documentUnreadable('bad')).toBe(

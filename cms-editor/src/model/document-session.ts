@@ -85,8 +85,9 @@ export interface DocumentSession {
    *  request made before an open is superseded by it. */
   openCount(): number;
   /** Opens a new document of a collection whose entries are files of their own: its draft holds the title, and it is not
-   *  saved until the form's Save. The document is pinned, as one opened from the content tree. */
-  create(key: string, title: string): Promise<void>;
+   *  saved until the form's Save. The document is pinned, as one opened from the content tree. `type` is the chosen type of
+   *  a collection whose root is a union; the document is not created when it names no type. */
+  create(key: string, title: string, type?: string): Promise<void>;
   /** A document was deleted: its draft is gone, and the form closes when it is the open document. */
   removed(key: string): void;
   /** Closes the open document. Its draft is kept. An open still waiting for its answer is dropped. */
@@ -346,7 +347,7 @@ export function createDocumentSession(
       current.value = next;
     },
 
-    async create(key, title) {
+    async create(key, title, type) {
       // The open is reserved before the schema is read: an open that starts meanwhile supersedes this create.
       openStarts += 1;
       const seq = ++openSeq;
@@ -364,6 +365,9 @@ export function createDocumentSession(
       const format = entry === undefined ? undefined : createFormatOf(entry);
       // A collection whose entries share a file takes no new document; the tree offers only the others.
       if (!entriesOwnFiles(entry) || format === undefined) return;
+      const value = newValueOf(format, title, entry?.schema, type);
+      // A root union takes a new document only of one of its types.
+      if (value === undefined) return;
       // A draft already held for this key is shown as it is: a new draft never replaces a draft the user wrote.
       if (store.entry(key) === undefined) {
         store.open(
@@ -371,7 +375,7 @@ export function createDocumentSession(
           { revision: null, value: undefined },
           {
             baseRevision: null,
-            value: newValueOf(format, title, entry?.schema),
+            value,
           },
         );
         deps.persistDraft?.(key);

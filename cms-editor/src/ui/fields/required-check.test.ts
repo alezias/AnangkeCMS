@@ -1,6 +1,37 @@
-import type { FieldNode, FieldTree } from 'cms-contract';
+import { type FieldNode, type FieldTree, fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import { hasEmptyRequired } from './required-check.ts';
+
+/** The tree of a YAML document whose collection's root is a union on `kind`, with the document's value. */
+function rootUnionTree(value: unknown): FieldTree {
+  return fieldTree({
+    document: { format: 'yaml' },
+    entry: {
+      schema: {
+        oneOf: [
+          {
+            type: 'object',
+            properties: {
+              kind: { type: 'string', const: 'text' },
+              title: { type: 'string' },
+            },
+            required: ['kind', 'title'],
+          },
+          {
+            type: 'object',
+            properties: {
+              kind: { type: 'string', const: 'count' },
+              total: { type: 'number' },
+            },
+            required: ['kind', 'total'],
+          },
+        ],
+        cmsDiscriminator: 'kind',
+      },
+    },
+    value,
+  });
+}
 
 function text(key: string, required = true, hidden = false): FieldNode {
   return {
@@ -210,5 +241,63 @@ describe('hasEmptyRequired: a nullable group', () => {
   });
   it('still refuses a required nullable group that is missing', () => {
     expect(hasEmptyRequired(tree([seo(true)]), {}, undefined)).toBe(true);
+  });
+});
+
+describe('hasEmptyRequired: a root union', () => {
+  it('checks the required fields of the branch its value names', () => {
+    expect(
+      hasEmptyRequired(
+        rootUnionTree({ kind: 'text' }),
+        { kind: 'text' },
+        undefined,
+      ),
+    ).toBe(true);
+    expect(
+      hasEmptyRequired(
+        rootUnionTree({ kind: 'text', title: '' }),
+        { kind: 'text', title: '' },
+        undefined,
+      ),
+    ).toBe(true);
+    expect(
+      hasEmptyRequired(
+        rootUnionTree({ kind: 'text', title: 'Hi' }),
+        { kind: 'text', title: 'Hi' },
+        undefined,
+      ),
+    ).toBe(false);
+    expect(
+      hasEmptyRequired(
+        rootUnionTree({ kind: 'count', total: 0 }),
+        { kind: 'count', total: 0 },
+        undefined,
+      ),
+    ).toBe(false);
+  });
+
+  it('checks nothing when its value names no branch: the whole file is one json field', () => {
+    const value = { kind: 'nope', title: '' };
+    expect(hasEmptyRequired(rootUnionTree(value), value, undefined)).toBe(
+      false,
+    );
+  });
+
+  it('skips the discriminator, which is hidden in the branch, even when it is required and missing', () => {
+    const discriminator = { ...text('kind'), hidden: true };
+    expect(
+      hasEmptyRequired(
+        tree([discriminator, text('title')]),
+        { title: 'Hi' },
+        undefined,
+      ),
+    ).toBe(false);
+    expect(
+      hasEmptyRequired(
+        tree([discriminator, text('title')]),
+        { title: '' },
+        undefined,
+      ),
+    ).toBe(true);
   });
 });

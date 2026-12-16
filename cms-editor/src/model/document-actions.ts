@@ -2,7 +2,13 @@
 // title gives it, the format its file has, and the first value a new document holds. A collection's entries are files of
 // their own only in a glob loader; a file() collection's entries share their file with the rest of it, so they can be edited
 // but not created or deleted here. Pure: the session and the tree pass the schema entries in.
-import type { DocumentBody, SchemaBody } from 'cms-contract';
+import {
+  type DocumentBody,
+  rootUnionOf,
+  type SchemaBody,
+  type UnionNode,
+} from 'cms-contract';
+import { newBlockOf } from '../ui/fields/union.ts';
 import { isMarkdown } from './field-values.ts';
 
 type SchemaEntry = SchemaBody['collections'][number];
@@ -106,18 +112,57 @@ export function createFormatOf(entry: SchemaEntry): DocumentFormat | undefined {
 }
 
 /**
- * The first value of a new document: its `title` when the collection's schema has a `title` field, and nothing else. A
- * Markdown document keeps its fields under `data`, with an empty body.
+ * The types a new document of a collection can take: the branch types of its root union, in the schema's order. Empty for
+ * a collection whose root is not a union.
+ */
+export function rootTypesOf(entry: SchemaEntry): readonly string[] {
+  return rootUnionOf(entry)?.branches.map((branch) => branch.type) ?? [];
+}
+
+/**
+ * The first value of a new document. In a collection whose root is a discriminated union, it is a block of the chosen
+ * type (`type`): its discriminator and required fields, plus `title` when that branch has a `title` field. Otherwise it
+ * is `title` when the collection's schema has a `title` field, and nothing else. A Markdown document keeps its fields
+ * under `data`, with an empty body. Undefined when the root is a union and `type` names none of its branches.
  */
 export function newValueOf(
   format: DocumentFormat,
   title: string,
   schema: Record<string, unknown> | undefined,
-): Record<string, unknown> {
-  const fields: Record<string, unknown> = hasTitleField(schema)
-    ? { title }
-    : {};
+  type?: string,
+): Record<string, unknown> | undefined {
+  const root = rootUnionOf({ schema });
+  const fields =
+    root === undefined
+      ? titledFields(schema, title)
+      : unionFieldsOf(root, type, title);
+  if (fields === undefined) return undefined;
   return isMarkdown(format) ? { data: fields, body: '' } : fields;
+}
+
+/** The fields of a new document of a collection whose root is not a union: its `title`, when the schema has one. */
+function titledFields(
+  schema: Record<string, unknown> | undefined,
+  title: string,
+): Record<string, unknown> {
+  return hasTitleField(schema) ? { title } : {};
+}
+
+/** The block of a root union's chosen type: `newBlockOf`, with `title` when that branch has a `title` field. Undefined when
+ *  `type` names no branch. */
+function unionFieldsOf(
+  root: UnionNode,
+  type: string | undefined,
+  title: string,
+): Record<string, unknown> | undefined {
+  const branch = root.branches.find((item) => item.type === type);
+  if (branch === undefined) return undefined;
+  const block = newBlockOf(root, branch);
+  // When the title is the discriminator, the block already holds the type in that field, so the title is not written over it.
+  return root.discriminator !== 'title' &&
+    branch.fields.some((child) => child.key === 'title')
+    ? { ...block, title }
+    : block;
 }
 
 /** Whether a JSON schema names a `title` property. */

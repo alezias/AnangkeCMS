@@ -163,6 +163,11 @@ export function DocumentForm({
   };
   // A document with a field read at build time says so once, above its fields.
   const buildNote = buildNoteText(tree.note, strings);
+  // A root union whose value names no type is edited as one JSON field, and the note says which key names the type.
+  const rootNote =
+    tree.rootFallback === undefined
+      ? undefined
+      : strings.rootFallbackNote(tree.rootFallback.discriminator);
   /** The value at a top-level field's key (the whole value for the whole file). Keys are looked up, never walked into. */
   const valueAt = (key: string | undefined): unknown =>
     key === undefined
@@ -288,6 +293,7 @@ export function DocumentForm({
       )}
       {readOnly !== undefined && <p role="note">{readOnly}</p>}
       {buildNote !== undefined && <p role="note">{buildNote}</p>}
+      {rootNote !== undefined && <p role="note">{rootNote}</p>}
       {topMessage !== undefined && <p role="alert">{topMessage}</p>}
       <div key={open.key}>
         {tree.fields
