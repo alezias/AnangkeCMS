@@ -171,10 +171,8 @@ describe('a collection whose root is a discriminated union, at /editor/ on the C
           const key = `${COLLECTION}/new-${type}`;
           await openTree(page);
           await page.getByRole('button', { name: 'New document' }).click();
-          await form.locator('select').selectOption(COLLECTION);
-          await form
-            .getByRole('button', { name: `Add ${type} block`, exact: true })
-            .click();
+          await form.locator('select').first().selectOption(COLLECTION);
+          await form.locator('select').nth(1).selectOption(type);
           await form.locator('input[type="text"]').fill(`New ${type}`);
           await form.getByRole('button', { name: 'Create' }).click();
           await page

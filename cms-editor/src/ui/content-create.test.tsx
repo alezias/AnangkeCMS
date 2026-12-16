@@ -118,23 +118,22 @@ describe('ContentCreate', () => {
       collections: ['pages', 'blog'],
       rootTypes,
     });
-    const typeButtons = () => [
-      ...root.querySelectorAll<HTMLButtonElement>('button[aria-pressed]'),
-    ];
-    expect(typeButtons().map((button) => button.textContent)).toStrictEqual([
-      'Add text block',
-      'Add count block',
-    ]);
+    const typeSelect = () =>
+      must(
+        [...root.querySelectorAll('label')]
+          .find((label) => label.textContent?.startsWith(en.documentType))
+          ?.querySelector<HTMLSelectElement>('select'),
+      );
     expect(
-      typeButtons().map((button) => button.getAttribute('aria-pressed')),
-    ).toStrictEqual(['true', 'false']);
-    must(
-      typeButtons().find((button) => button.textContent === 'Add count block'),
-    ).click();
+      [...typeSelect().querySelectorAll('option')].map(
+        (option) => option.textContent,
+      ),
+    ).toStrictEqual(['text', 'count']);
+    expect(typeSelect().value).toBe('text');
+    typeSelect().value = 'count';
+    typeSelect().dispatchEvent(new Event('change'));
     await settle();
-    expect(
-      typeButtons().map((button) => button.getAttribute('aria-pressed')),
-    ).toStrictEqual(['false', 'true']);
+    expect(typeSelect().value).toBe('count');
     await typeTitle(root, 'Hi');
     submit(root);
     await settle();
@@ -147,12 +146,12 @@ describe('ContentCreate', () => {
       collections: ['pages', 'blog'],
       rootTypes: new Map([['pages', ['text']]]),
     });
-    expect(root.querySelectorAll('button[aria-pressed]')).toHaveLength(1);
+    expect(root.querySelectorAll('select')).toHaveLength(2);
     const select = must(root.querySelector<HTMLSelectElement>('select'));
     select.value = 'blog';
     select.dispatchEvent(new Event('change'));
     await settle();
-    expect(root.querySelectorAll('button[aria-pressed]')).toHaveLength(0);
+    expect(root.querySelectorAll('select')).toHaveLength(1);
     await typeTitle(root, 'Notes');
     submit(root);
     await settle();

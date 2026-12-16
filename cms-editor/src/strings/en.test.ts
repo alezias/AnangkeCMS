@@ -96,6 +96,7 @@ describe('en', () => {
       'Not valid JSON: Unexpected end',
     );
     expect(en.otherFields).toBe('Other fields');
+    expect(en.documentType).toBe('Type');
     expect(en.yes).toBe('Yes');
     expect(en.no).toBe('No');
     expect(en.documentUnreadable('bad')).toBe(

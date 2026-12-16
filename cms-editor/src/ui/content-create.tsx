@@ -114,16 +114,21 @@ export function ContentCreate({
           ))}
         </select>
       </label>
-      {types.map((item) => (
-        <button
-          key={item}
-          type="button"
-          aria-pressed={item === type}
-          onClick={() => setChosen(item)}
-        >
-          {strings.addBlock(item)}
-        </button>
-      ))}
+      {types.length > 0 && (
+        <label>
+          <span>{strings.documentType}</span>
+          <select
+            value={type}
+            onChange={(event) => setChosen(event.currentTarget.value)}
+          >
+            {types.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         <span>{strings.newDocumentTitle}</span>
         <input

@@ -156,6 +156,7 @@ export const en: Strings = {
   documentUnreadable: (text) => `This file could not be read: ${text}`,
   rootFallbackNote: (discriminator) =>
     `${discriminator} is missing or names no document type, so the document is edited as JSON.`,
+  documentType: 'Type',
   lastValidVersion:
     'Showing the last valid version: the draft does not fit its schema. The fields that do not fit are marked.',
   thumbnailOf: (path) => `Thumbnail of ${path}`,
