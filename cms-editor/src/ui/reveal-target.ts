@@ -4,7 +4,7 @@
 
 import type { FieldSegment } from 'cms-contract';
 import { pathKeyOf, type RevealRequest } from '../model/expand-state.ts';
-import { idOfBody, idOfPath } from '../model/field-ids.ts';
+import { idOfBody } from '../model/field-ids.ts';
 
 const CONTROLS = 'input, select, textarea, button, summary';
 
@@ -68,9 +68,8 @@ function answerOf(root: HTMLElement, control: HTMLElement): RevealTarget {
   };
 }
 
-/** The element a request is answered with, or undefined when the form shows nothing that stands for it. A field is found by
- *  its own control, else as a container by its rendered path, else by the nearest field above it that the form shows as one
- *  json text (the path is read from the marker the json control carries, never from an id). */
+/** The element a request is answered with, or undefined when the form shows nothing that stands for it. A field or group
+ *  is identified only by the exact marker of its draft-value path; no id or shorter path is guessed. */
 export function targetOf(
   root: HTMLElement,
   request: RevealRequest,
@@ -80,9 +79,6 @@ export function targetOf(
     return body === undefined ? undefined : answerOf(root, body);
   }
   const path: readonly FieldSegment[] = request.path;
-  // The empty path is no field: only a json text that stands for the whole document answers it.
-  const own = path.length === 0 ? undefined : byId(root, idOfPath(path));
-  if (own !== undefined) return answerOf(root, own);
   const key = pathKeyOf(path);
   const container = [...root.querySelectorAll<HTMLElement>('[data-path]')].find(
     (item) => item.getAttribute('data-path') === key,
@@ -97,16 +93,13 @@ export function targetOf(
     (item) => item.getAttribute('data-field-path') === key,
   );
   if (row !== undefined) {
-    const control = row.querySelector<HTMLElement>(CONTROLS);
+    const control = row.matches(CONTROLS)
+      ? row
+      : row.querySelector<HTMLElement>(CONTROLS);
     if (control !== null) return answerOf(root, control);
   }
-  const standIns = [...root.querySelectorAll<HTMLElement>('[data-json-path]')];
-  for (let length = path.length; length >= 0; length -= 1) {
-    const above = pathKeyOf(path.slice(0, length));
-    const found = standIns.find(
-      (item) => item.getAttribute('data-json-path') === above,
-    );
-    if (found !== undefined) return answerOf(root, found);
-  }
-  return undefined;
+  const json = [...root.querySelectorAll<HTMLElement>('[data-json-path]')].find(
+    (item) => item.getAttribute('data-json-path') === key,
+  );
+  return json === undefined ? undefined : answerOf(root, json);
 }

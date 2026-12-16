@@ -335,8 +335,7 @@ export function DocumentForm({
             <FieldView
               key="body"
               id={idOfBody()}
-              path={[]}
-              previewPath={BODY_PREVIEW_PATH}
+              path={BODY_PREVIEW_PATH}
               fieldMap={fieldMap}
               expand={expand}
               node={tree.body}
@@ -399,8 +398,6 @@ interface FieldViewProps {
   readonly id: string;
   /** Where the field sits in the draft: the segments its open state and the preview map use. */
   readonly path: readonly FieldSegment[];
-  /** The path as the preview map writes it, when it differs from the field's draft path (the Markdown body). */
-  readonly previewPath?: PreviewPath | undefined;
   readonly fieldMap: FieldMapProps;
   /** The open state of the containers of this document. */
   readonly expand: ExpandState;
@@ -432,7 +429,6 @@ function arrayOf(value: unknown): readonly unknown[] {
 function FieldView({
   id,
   path,
-  previewPath: previewPathOverride,
   fieldMap,
   expand,
   node,
@@ -771,7 +767,7 @@ function FieldView({
       </fieldset>
     );
   }
-  const previewPath = previewPathOverride ?? path;
+  const previewPath = path;
   const previewPathKey = pathKeyOf(previewPath);
   const preview: FieldPreview = {
     mark: fieldMarkOf(fieldMap.shown, fieldMap.documentKey, previewPath, node),

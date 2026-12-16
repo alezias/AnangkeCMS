@@ -97,6 +97,30 @@ const REST = {
   things: [{ g: { v: '0' } }, { g: { v: '1' } }, { g: { v: '2' } }],
 };
 
+const DOCS_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    data: {
+      type: 'object',
+      properties: { title: { type: 'string' } },
+    },
+    cards: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          meta: {
+            type: 'object',
+            properties: { note: { type: 'string' } },
+          },
+        },
+      },
+    },
+  },
+};
+
 const VALUES: Record<string, unknown> = {
   'pages/one': { blocks: [{ type: 'text', meta: { title: 'T' } }], ...REST },
   'pages/two': { blocks: [{ type: 'text', meta: { title: 'U' } }], ...REST },
@@ -106,19 +130,37 @@ const VALUES: Record<string, unknown> = {
     data: { body: 'front', '#body': 'hash', '': 'e' },
     body: 'Text',
   },
+  'docs/md': {
+    data: {
+      title: 'Top title',
+      data: { title: 'Front title' },
+      cards: [
+        { title: 'A', meta: { note: 'a' } },
+        { title: 'B', meta: { note: 'b' } },
+      ],
+    },
+    body: 'Text',
+  },
+  'docs/json': {
+    title: 'Top title',
+    data: { title: 'Front title' },
+  },
 };
 
 function pagesFetch(): FetchLike {
   return async (url) => {
     if (url === '/api/schema')
       return Response.json({
-        collections: [{ name: 'pages', schema: SCHEMA }],
+        collections: [
+          { name: 'pages', schema: SCHEMA },
+          { name: 'docs', schema: DOCS_SCHEMA },
+        ],
       });
     const key = decodeURIComponent(url.split('key=')[1] ?? '');
     return Response.json({
       key,
       file: `src/content/${key}.json`,
-      format: key === 'pages/md' ? 'md' : 'json',
+      format: key === 'pages/md' || key === 'docs/md' ? 'md' : 'json',
       editable: true,
       buildTime: false,
       revision: `r-${key}`,
@@ -317,9 +359,9 @@ describe('the open state of the form', () => {
 });
 
 describe('where reveal puts the focus', () => {
-  it('focuses the json that stands in for a group, a block or a document', async () => {
+  it('focuses the json that stands in for a group, a block or a document by its exact path', async () => {
     const { root, session } = await formOf('pages/odd');
-    session.expand.reveal(['hero', 'title']);
+    session.expand.reveal(['hero']);
     await settled();
     expect(document.activeElement?.id).toBe('field-hero');
     expect(document.activeElement).toBe(
@@ -332,15 +374,95 @@ describe('where reveal puts the focus', () => {
     session.expand.revealBody();
     await settled();
     expect(document.activeElement?.id).toBe('body-field');
-    session.expand.reveal(['body']);
+    session.expand.reveal(['data', 'body']);
     await settled();
     expect(document.activeElement?.id).toBe('field-body');
-    session.expand.reveal(['#body']);
+    session.expand.reveal(['data', '#body']);
     await settled();
     expect(document.activeElement?.id).toBe('field-%23body');
+    session.expand.reveal(['body']);
+    await settled();
+    expect(document.activeElement?.id).toBe('body-field');
     session.expand.revealBody();
     await settled();
     expect(document.activeElement?.id).toBe('body-field');
+  });
+
+  it('keeps JSON reveal paths for a top-level title and a group data.title', async () => {
+    const { root, session } = await formOf('docs/json');
+    const top = root.querySelector<HTMLElement>('#field-title');
+    const front = root.querySelector<HTMLElement>('#field-data-title');
+    if (top === null || front === null) throw new Error('missing fields');
+    session.expand.reveal(['title']);
+    await settled();
+    expect(document.activeElement).toBe(top);
+    expect(document.activeElement?.id).toBe('field-title');
+    session.expand.reveal(['data', 'title']);
+    await settled();
+    expect(document.activeElement).toBe(front);
+    expect(document.activeElement?.id).toBe('field-data-title');
+  });
+
+  it('reveals a Markdown top-level title and a frontmatter group data.title by their draft paths', async () => {
+    const { root, session } = await formOf('docs/md');
+    const top = root.querySelector<HTMLElement>('#field-title');
+    const front = root.querySelector<HTMLElement>('#field-data-title');
+    if (top === null || front === null) throw new Error('missing fields');
+    expect(top.getAttribute('id')).not.toBe(front.getAttribute('id'));
+    session.expand.reveal(['data', 'title']);
+    await settled();
+    expect(document.activeElement).toBe(top);
+    expect(document.activeElement?.id).toBe('field-title');
+
+    const group = containerAt(root, ['data', 'data']) as HTMLDetailsElement;
+    collapse(group);
+    await settled();
+    expect(group.open).toBe(false);
+    session.expand.reveal(['data', 'data', 'title']);
+    await settled();
+    expect(group.open).toBe(true);
+    expect(document.activeElement).toBe(front);
+    expect(document.activeElement?.id).toBe('field-data-title');
+
+    collapse(group);
+    await settled();
+    session.expand.reveal(['data', 'data']);
+    await settled();
+    expect(group.open).toBe(true);
+    expect(document.activeElement).toBe(front);
+  });
+
+  it('keeps a Markdown frontmatter group state at its draft path across renders and re-open', async () => {
+    const { root, session, show } = await formOf('docs/md');
+    const group = containerAt(root, ['data', 'data']) as HTMLDetailsElement;
+    collapse(group);
+    await settled();
+    expect(session.expand.entryOf(['data', 'data']).value.open).toBe(false);
+    show();
+    await settled();
+    expect(containerAt(root, ['data', 'data']).hasAttribute('open')).toBe(
+      false,
+    );
+    await session.open('docs/md');
+    await settled();
+    expect(containerAt(root, ['data', 'data']).hasAttribute('open')).toBe(
+      false,
+    );
+    expect(session.expand.entryOf(['data', 'data']).value.open).toBe(false);
+  });
+
+  it('keeps a Markdown list row group state at its draft path when the list changes', async () => {
+    const { root, session } = await formOf('docs/md');
+    const group = containerAt(root, ['data', 'cards', 0, 'meta']);
+    collapse(group as HTMLDetailsElement);
+    await settled();
+    expect(
+      session.expand.entryOf(['data', 'cards', 0, 'meta']).value.open,
+    ).toBe(false);
+    session.expand.reveal(['data', 'cards', 0, 'meta', 'note']);
+    await settled();
+    expect(group.hasAttribute('open')).toBe(true);
+    expect(document.activeElement?.id).toBe('field-cards-0-meta-note');
   });
 
   it('skips a control inside a group that is closed, and takes the next one', async () => {
