@@ -4320,6 +4320,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         path: ['title'],
       }),
     ).not.toThrow();
+    // 'hidden' is a jsdom layout artifact; the point is that the text fallback finds the element.
     expect(
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 76,
@@ -4364,6 +4365,69 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         tag: 'H1',
       },
     ]);
+  });
+
+  it('keeps invalidation and schedules the retry when an invalidating probe answer throws while parsing html', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } }, () =>
+      Response.json({
+        html: '<html><head></head><body><p>xcms1x Hello world</p></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 2,
+        probe: {
+          tokens: {
+            xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+          },
+          capped: false,
+        },
+      }),
+    );
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(
+        Response.json({
+          html: { toString: 1 },
+          head: { meta: [] },
+          documents: ['blog/a'],
+          collections: [],
+          limits: [],
+          placeholders: [],
+          renderMs: 1,
+          probe: { tokens: {}, capped: false },
+        }),
+      ),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+
+    document.body.innerHTML =
+      '<p id="old">Hello</p><p id="new">Hello world</p>';
+    visibleLayout();
+    const scrolled = scrollSpy();
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 77,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(scrolled).toEqual([document.getElementById('new')]);
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 77,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 77, found: 'yes' });
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.idleCallbacks).toHaveLength(1);
   });
 
   it('keeps a valid locator when another probe token entry is malformed', async () => {

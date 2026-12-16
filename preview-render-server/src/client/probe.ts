@@ -101,18 +101,27 @@ export function startProbe(deps: {
   const elementKey = (tagName: string, indexes: number[]): string =>
     `${tagName}:${indexes.join('.')}`;
 
-  const rebuildIndex = (): void => {
-    byLocator = new Map();
-    if (located === undefined) return;
-    for (const [token, field] of located) {
-      if (invalidatedDocuments.has(tokens?.[token]?.document ?? '')) continue;
+  const buildIndex = (
+    nextLocated: Map<string, LocatedField> | undefined,
+    nextInvalidated: ReadonlySet<string>,
+    nextTokens: Record<string, ProbeToken> | undefined,
+  ): Map<string, Array<{ token: string; locator: Locator }>> => {
+    const index = new Map<string, Array<{ token: string; locator: Locator }>>();
+    if (nextLocated === undefined) return index;
+    for (const [token, field] of nextLocated) {
+      if (nextInvalidated.has(nextTokens?.[token]?.document ?? '')) continue;
       for (const locator of field.locators) {
         const key = elementKey(locator.tagName, locator.indexes);
-        const list = byLocator.get(key) ?? [];
+        const list = index.get(key) ?? [];
         list.push({ token, locator });
-        byLocator.set(key, list);
+        index.set(key, list);
       }
     }
+    return index;
+  };
+
+  const rebuildIndex = (): void => {
+    byLocator = buildIndex(located, invalidatedDocuments, tokens);
   };
 
   const dropLocator = (token: string, locator: Locator): void => {
@@ -129,9 +138,14 @@ export function startProbe(deps: {
   /** A structural, unmappable, image or block-signature change can move any
    *  element on the page, so it invalidates the locators of every document. */
   const invalidateAllDocuments = (): void => {
+    const documents: string[] = [];
     for (const entry of Object.values(tokens ?? {}))
-      invalidatedDocuments.add(entry.document);
-    rebuildIndex();
+      documents.push(entry.document);
+    const nextInvalidated = new Set(invalidatedDocuments);
+    for (const document of documents) nextInvalidated.add(document);
+    const nextIndex = buildIndex(located, nextInvalidated, tokens);
+    invalidatedDocuments = nextInvalidated;
+    byLocator = nextIndex;
   };
 
   const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -371,10 +385,15 @@ export function startProbe(deps: {
     cancelRetry();
     if (scheduled) return;
     scheduled = true;
-    onIdle(() => {
+    try {
+      onIdle(() => {
+        scheduled = false;
+        void runProbe();
+      });
+    } catch (error) {
       scheduled = false;
-      void runProbe();
-    });
+      throw error;
+    }
   };
 
   const scheduleRetry = (): void => {
@@ -386,7 +405,6 @@ export function startProbe(deps: {
       structuralTimer !== undefined
     )
       return;
-    retryUsed = true;
     retryTimer = win.setTimeout(() => {
       retryTimer = undefined;
       if (invalidatedDocuments.size === 0) return;
@@ -396,12 +414,16 @@ export function startProbe(deps: {
       }
       schedule();
     }, PROBE_RETRY_DELAY_MS);
+    retryUsed = true;
   };
 
   /** Coalesces a structural draft change into one idle re-probe, at least one
    *  second after the last draft. A later draft resets the wait. */
   const scheduleStructuralReProbe = (): void => {
-    if (structuralTimer !== undefined) win.clearTimeout(structuralTimer);
+    if (structuralTimer !== undefined) {
+      win.clearTimeout(structuralTimer);
+      structuralTimer = undefined;
+    }
     structuralTimer = win.setTimeout(() => {
       structuralTimer = undefined;
       if (!structuralPending) return;
@@ -416,15 +438,16 @@ export function startProbe(deps: {
 
   const runProbe = async (): Promise<void> => {
     if (probing) return;
+    // Resolve the page before marking the probe active, so a throwing path getter leaves no probe stuck open.
+    const path = currentPath();
+    // The page this probe answers for; a render that lands while the probe is in
+    // flight moves `currentKey` on, so the probe must not record that newer page.
+    const key = currentKey;
     // This probe reads the current overlay, so it also covers any structural
     // change still waiting for its own idle re-probe.
     cancelStructural();
     probing = true;
     const id = ++probeSeq;
-    const path = currentPath();
-    // The page this probe answers for; a render that lands while the probe is in
-    // flight moves `currentKey` on, so the probe must not record that newer page.
-    const key = currentKey;
     probingKey = key;
     let settled = false;
     const settle = (ok: boolean): void => {
@@ -445,8 +468,9 @@ export function startProbe(deps: {
       settle(false);
       scheduleRetry();
     };
-    const timeoutId = win.setTimeout(fail, PROBE_TIMEOUT_MS);
+    let timeoutId: number | undefined;
     try {
+      timeoutId = win.setTimeout(fail, PROBE_TIMEOUT_MS);
       const response = await win.fetch.bind(win)(
         `/__preview/render?path=${encodeURIComponent(path)}`,
         {
@@ -476,20 +500,23 @@ export function startProbe(deps: {
       // A probe whose page moved on while it was in flight is stale: discard it, so it never installs its locators or
       // emits a shown for the old render. The newer page's probe (recorded by `needsProbe`) still runs.
       if (id !== probeSeq || key !== currentKey) return settle(false);
-      invalidatedDocuments.clear();
-      retryUsed = false;
-      cancelRetry();
       // The tokens and their locators must be installed together: a malformed answer must not
       // replace the tokens while a parse failure leaves the previous locators and index behind.
       const nextTokens = probe.tokens;
       const nextLocated = buildLocators(win, answer.html, nextTokens);
       tokens = nextTokens;
       located = nextLocated;
-      rebuildIndex();
-      sendShown(path, groupShown(), !probe.capped);
+      // The new answer covers every document, so build its index without the previous invalidation.
+      byLocator = buildIndex(nextLocated, new Set<string>(), nextTokens);
+      const shown = groupShown();
+      sendShown(path, shown, !probe.capped);
+      // Only a complete successful answer ends the invalidation and its retry.
+      invalidatedDocuments.clear();
+      retryUsed = false;
+      cancelRetry();
       settle(true);
     } catch {
-      win.clearTimeout(timeoutId);
+      if (timeoutId !== undefined) win.clearTimeout(timeoutId);
       fail();
     }
   };
@@ -548,12 +575,13 @@ export function startProbe(deps: {
 
   const setEditClicks = (on: boolean): void => {
     if (editClicks === on) return;
-    editClicks = on;
     if (on) {
       doc.addEventListener('click', onClick, true);
+      editClicks = true;
       schedule();
     } else {
       doc.removeEventListener('click', onClick, true);
+      editClicks = false;
     }
   };
 
@@ -644,17 +672,18 @@ export function startProbe(deps: {
           : undefined;
         if (invalidatesDocument(key, before, after)) changed.push(key);
       }
+      const nextKey = `${readBundleId() ?? ''}|${path}|${[...readDocuments].sort().join(',')}`;
+      if (debug) console.info(`[preview-probe] key ${nextKey}`);
+      const nextOverlay = { documents: draft.documents, media: draft.media };
       if (changed.length > 0) {
-        cancelRetry();
-        retryUsed = false;
         invalidateAllDocuments();
         structuralPending = true;
         // An in-flight probe answers for the old structure: discard it.
         if (probing) probeSeq += 1;
+        cancelRetry();
+        retryUsed = false;
       }
-      overlay = { documents: draft.documents, media: draft.media };
-      const nextKey = `${readBundleId() ?? ''}|${path}|${[...readDocuments].sort().join(',')}`;
-      if (debug) console.info(`[preview-probe] key ${nextKey}`);
+      overlay = nextOverlay;
       currentKey = nextKey;
       if (previousKey !== nextKey) {
         // A new page: its probe covers every document, so a pending re-probe
@@ -683,8 +712,8 @@ export function startProbe(deps: {
       if (structuralPending) scheduleStructuralReProbe();
     },
     reset() {
-      editClicks = false;
       doc.removeEventListener('click', onClick, true);
+      editClicks = false;
       located = undefined;
       tokens = undefined;
       byLocator = new Map();
