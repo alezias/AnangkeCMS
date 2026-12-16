@@ -1,4 +1,4 @@
-import { fieldTree } from 'cms-contract';
+import { type FieldNode, fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import { type SearchableDocument, textMatchesOf } from './field-text-match.ts';
 
@@ -212,5 +212,204 @@ describe('the text search of click-to-field', () => {
       { title: 'x', body: 'needle' },
     );
     expect(textMatchesOf([doc], 'needle')).toStrictEqual([]);
+  });
+
+  it('folds ASCII case and collapses whitespace without uppercasing or joining words', () => {
+    const schema = {
+      type: 'object',
+      properties: { title: { type: 'string' } },
+    };
+    const spaced = jsonDoc('pages/a', schema, { title: 'a b' });
+    expect(textMatchesOf([spaced], 'ab')).toStrictEqual([]);
+    expect(textMatchesOf([spaced], ' A  B ')).toStrictEqual([
+      { document: 'pages/a', path: ['title'], body: false },
+    ]);
+    const sharpS = jsonDoc('pages/a', schema, { title: 'Straße' });
+    expect(textMatchesOf([sharpS], 'STRASSE')).toStrictEqual([]);
+    const mixed = jsonDoc('pages/a', schema, { title: 'Hello World' });
+    expect(textMatchesOf([mixed], 'hello world')).toStrictEqual([
+      { document: 'pages/a', path: ['title'], body: false },
+    ]);
+  });
+
+  it('ignores union values that are not records, arrays with properties, and inherited discriminators', () => {
+    const unionNode: FieldNode = {
+      kind: 'union',
+      path: 'u',
+      key: 'u',
+      label: 'U',
+      hidden: false,
+      discriminator: 'type',
+      branches: [
+        {
+          type: 'text',
+          fields: [
+            {
+              kind: 'string',
+              path: 'u.text',
+              key: 'text',
+              label: 'Text',
+              hidden: false,
+            },
+          ],
+        },
+      ],
+    };
+    const docWith = (value: unknown): SearchableDocument => ({
+      key: 'pages/a',
+      format: 'json',
+      value: { u: value },
+      tree: { fields: [unionNode] },
+    });
+    const arrayWithProperties = Object.assign([], {
+      type: 'text',
+      text: 'needle',
+    });
+    const functionWithProperties = Object.assign(() => undefined, {
+      type: 'text',
+      text: 'needle',
+    });
+    const inherited = Object.assign(Object.create({ type: 'text' }), {
+      text: 'needle',
+    });
+    expect(textMatchesOf([docWith(null)], 'needle')).toStrictEqual([]);
+    expect(textMatchesOf([docWith(undefined)], 'needle')).toStrictEqual([]);
+    expect(
+      textMatchesOf([docWith(arrayWithProperties)], 'needle'),
+    ).toStrictEqual([]);
+    expect(
+      textMatchesOf([docWith(functionWithProperties)], 'needle'),
+    ).toStrictEqual([]);
+    expect(textMatchesOf([docWith(inherited)], 'needle')).toStrictEqual([]);
+    expect(
+      textMatchesOf([docWith({ type: 'other', text: 'needle' })], 'needle'),
+    ).toStrictEqual([]);
+    expect(
+      textMatchesOf([docWith({ type: 'text', text: 'needle' })], 'needle'),
+    ).toStrictEqual([
+      { document: 'pages/a', path: ['u', 'text'], body: false },
+    ]);
+  });
+
+  it('matches a text field and a field with no key at the empty path', () => {
+    const textField: FieldNode = {
+      kind: 'text',
+      path: 'summary',
+      key: 'summary',
+      label: 'Summary',
+      hidden: false,
+    };
+    const textDoc: SearchableDocument = {
+      key: 'pages/a',
+      format: 'json',
+      value: { summary: 'needle' },
+      tree: { fields: [textField] },
+    };
+    expect(textMatchesOf([textDoc], 'needle')).toStrictEqual([
+      { document: 'pages/a', path: ['summary'], body: false },
+    ]);
+    const wholeField: FieldNode = {
+      kind: 'string',
+      path: '',
+      label: 'Document',
+      hidden: false,
+    };
+    const wholeDoc: SearchableDocument = {
+      key: 'pages/a',
+      format: 'json',
+      value: 'needle',
+      tree: { fields: [wholeField] },
+    };
+    expect(textMatchesOf([wholeDoc], 'needle')).toStrictEqual([
+      { document: 'pages/a', path: [], body: false },
+    ]);
+  });
+
+  it('skips a list whose value is not an array', () => {
+    const listNode: FieldNode = {
+      kind: 'list',
+      path: 'rows',
+      key: 'rows',
+      label: 'Rows',
+      hidden: false,
+      item: { kind: 'string', path: 'rows[]', label: 'Row', hidden: false },
+    };
+    const doc: SearchableDocument = {
+      key: 'pages/a',
+      format: 'json',
+      value: { rows: null },
+      tree: { fields: [listNode] },
+    };
+    expect(textMatchesOf([doc], 'needle')).toStrictEqual([]);
+  });
+
+  it('skips children with no key in a group and in a union branch', () => {
+    const nameless: FieldNode = {
+      kind: 'string',
+      path: '',
+      label: 'Nameless',
+      hidden: false,
+    };
+    const group: FieldNode = {
+      kind: 'group',
+      path: 'g',
+      key: 'g',
+      label: 'G',
+      hidden: false,
+      fields: [nameless],
+    };
+    const groupDoc: SearchableDocument = {
+      key: 'pages/a',
+      format: 'json',
+      value: { g: Object.fromEntries([['undefined', 'needle']]) },
+      tree: { fields: [group] },
+    };
+    expect(textMatchesOf([groupDoc], 'needle')).toStrictEqual([]);
+    const branch: FieldNode = {
+      kind: 'union',
+      path: 'u',
+      key: 'u',
+      label: 'U',
+      hidden: false,
+      discriminator: 'type',
+      branches: [{ type: 'text', fields: [nameless] }],
+    };
+    const unionDoc: SearchableDocument = {
+      key: 'pages/a',
+      format: 'json',
+      value: {
+        u: Object.fromEntries([
+          ['type', 'text'],
+          ['undefined', 'needle'],
+        ]),
+      },
+      tree: { fields: [branch] },
+    };
+    expect(textMatchesOf([unionDoc], 'needle')).toStrictEqual([]);
+  });
+
+  it('requires a string body that matches before listing the Markdown body', () => {
+    const schema = {
+      type: 'object',
+      properties: { title: { type: 'string' } },
+    };
+    const otherBody = mdDoc(
+      'pages/a',
+      schema,
+      { title: 'Alpha' },
+      'Other text.',
+    );
+    expect(textMatchesOf([otherBody], 'needle')).toStrictEqual([]);
+    const nonStringBody: SearchableDocument = {
+      key: 'pages/a',
+      format: 'md',
+      value: { data: { title: 'Alpha' }, body: null },
+      tree: fieldTree({
+        document: { format: 'md' },
+        entry: { schema },
+        value: { title: 'Alpha' },
+      }),
+    };
+    expect(textMatchesOf([nonStringBody], 'needle')).toStrictEqual([]);
   });
 });
