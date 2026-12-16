@@ -55,6 +55,8 @@ export interface ShellView {
   readonly path: string | undefined;
   /** The documents the last render of the page read, in the order it read them. */
   readonly documents: readonly string[];
+  /** The collections the last render of the page read whole, in the order it read them. */
+  readonly collections: readonly string[];
   /** True after a render refused a draft (422): the frame shows the last valid version until a render succeeds. */
   readonly lastValid: boolean;
   /** The fields the last refused draft names. Empty once a render succeeds. */
@@ -128,6 +130,9 @@ export interface Shell {
   readonly imageState: ReadonlySignal<ImageState>;
   /** The fields the page's last probe located, per document: the form's Show in preview buttons and marks. */
   readonly shown: ReadonlySignal<ShownFields | undefined>;
+  /** The field map the side panel splits the read documents by: the page's newest complete probe. A reload of the same
+   *  page keeps it until the next complete probe; another page, a mismatch or an incomplete probe clears it. */
+  readonly evidence: ReadonlySignal<ShownFields | undefined>;
   /** The last click in the preview, for click-to-field. Each click is a new object. */
   readonly click: ReadonlySignal<ClickMessage | undefined>;
   /** Whether click-to-field is on: the preview's clicks report fields instead of navigating. */
@@ -182,6 +187,7 @@ export function createShell(deps: ShellDeps): Shell {
     unanswered: false,
     path: undefined,
     documents: [],
+    collections: [],
     lastValid: false,
     draftErrors: [],
     placeholder: undefined,
@@ -200,6 +206,8 @@ export function createShell(deps: ShellDeps): Shell {
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
   /** The fields the page's last probe located; undefined before the first answer of the current page. */
   const shown = signal<ShownFields | undefined>(undefined);
+  /** The side panel's split basis: the newest complete probe of the page; see `Shell.evidence`. */
+  const evidence = signal<ShownFields | undefined>(undefined);
   /** The last click in the preview. */
   const click = signal<ClickMessage | undefined>(undefined);
   /** Whether click-to-field is on. */
@@ -293,6 +301,7 @@ export function createShell(deps: ShellDeps): Shell {
           readsOfPage = [];
           openedFromPage.clear();
           imageState.value = NO_IMAGE_STATE;
+          evidence.value = undefined;
         }
         // The page the user navigated to inside the frame: a reload asks for this one.
         path = event.path;
@@ -308,17 +317,25 @@ export function createShell(deps: ShellDeps): Shell {
         answered = true;
         watch.answered();
         shown.value = undefined;
+        evidence.value = undefined;
         settleScrolls('no');
         update({ message: { level: 'error', text: strings.previewMismatch } });
         return;
-      case 'shown':
-        if (event.path !== path) return;
-        shown.value = shownFieldsOf(
-          event.path,
-          event.documents,
-          event.complete,
-        );
+      case 'shown': {
+        // An answer is for this page, this bundle and the reads of the newest render. An answer for another page or
+        // bundle is stale. So is one for reads a newer render replaced: the probe of those reads follows it.
+        const reads = new Set(readsOfPage);
+        if (
+          event.path !== path ||
+          frameBundleId !== nodeBundleId ||
+          !Object.keys(event.documents).every((key) => reads.has(key))
+        )
+          return;
+        const next = shownFieldsOf(event.path, event.documents, event.complete);
+        shown.value = next;
+        evidence.value = event.complete ? next : undefined;
         return;
+      }
       case 'click':
         click.value = {
           type: 'preview:click',
@@ -335,39 +352,46 @@ export function createShell(deps: ShellDeps): Shell {
         resolve(event.found);
         return;
       }
-      case 'rendered':
+      case 'rendered': {
         // Only the newest draft's answer is the preview's state; an older one only updates the document list.
         if (!event.current) {
-          update({ documents: event.documents });
+          update({
+            documents: event.documents,
+            collections: event.collections,
+          });
           return;
         }
-        readsOfPage = event.documents;
-        renderErrors = [];
-        deps.pageRendered?.(
-          event.documents,
-          renderedPath !== undefined && renderedPath !== event.path,
-        );
-        renderedPath = event.path;
-        imageState.value = event.limits.some(isImagePlaceholderLimit)
+        // The new state is computed first, and the shared state changes only after the last step that can throw.
+        const placeholders = event.limits.some(isImagePlaceholderLimit);
+        const nextImage: ImageState = placeholders
           ? {
               kind: 'placeholder',
               documents: event.documents,
               srcs: event.placeholders,
             }
           : NO_IMAGE_STATE;
+        const message: ShellMessage = {
+          level: 'ok',
+          text: strings.rendered(event.path, event.renderMs),
+        };
+        deps.pageRendered?.(
+          event.documents,
+          renderedPath !== undefined && renderedPath !== event.path,
+        );
+        readsOfPage = event.documents;
+        renderErrors = [];
+        renderedPath = event.path;
+        imageState.value = nextImage;
         update({
           documents: event.documents,
+          collections: event.collections,
           lastValid: false,
           draftErrors: errorsShown(),
-          placeholder: event.limits.some(isImagePlaceholderLimit)
-            ? strings.imagePlaceholder
-            : undefined,
-          message: {
-            level: 'ok',
-            text: strings.rendered(event.path, event.renderMs),
-          },
+          placeholder: placeholders ? strings.imagePlaceholder : undefined,
+          message,
         });
         return;
+      }
       case 'failed':
         if (event.status === 409 || !event.current) return;
         // A render failure (not a refused draft, 422) refuses the page's documents until its newest answer renders.
@@ -540,6 +564,7 @@ export function createShell(deps: ShellDeps): Shell {
     view,
     imageState,
     shown,
+    evidence,
     click,
     clickToField,
     renderFailed,

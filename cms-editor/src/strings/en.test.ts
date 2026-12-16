@@ -134,6 +134,10 @@ describe('en', () => {
     expect(en.documentsHeading).toBe('Documents on this page');
     expect(en.noDocuments).toBe('This page reads no documents.');
     expect(en.readsWholeCollection('post')).toBe('This page reads every post.');
+    expect(en.readNotShownGroup(3)).toBe(
+      'Also read by this page (not shown): 3',
+    );
+    expect(en.metadataGroup(1)).toBe('Used in page metadata: 1');
     expect(en.breadcrumbLabel).toBe('Breadcrumb');
     expect(en.breadcrumbPage).toBe('Page');
     expect(en.breadcrumbItem(3)).toBe('Item 3');

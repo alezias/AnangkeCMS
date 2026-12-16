@@ -18,7 +18,6 @@ import {
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
 import type { SaveWorkflow } from '../model/save-workflow.ts';
-import { wholeCollectionsOf } from '../model/whole-collections.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
@@ -168,27 +167,6 @@ export function App({
   useEffect(() => {
     setClickResult(undefined);
   }, [view.path]);
-  // The collections the page's reads cover whole. An answer for reads that are gone is dropped.
-  // The summary is kept with the read set it was computed for: until the lists of a new page's reads have answered, the old
-  // page's note is not shown.
-  const [summary, setSummary] = useState<{
-    readonly readsKey: string;
-    readonly collections: readonly string[];
-  }>({ readsKey: '[]', collections: [] });
-  const readsKey = JSON.stringify(view.documents);
-  const wholeCollections =
-    summary.readsKey === readsKey ? summary.collections : [];
-  useEffect(() => {
-    let current = true;
-    void wholeCollectionsOf(view.documents, services.listCollection).then(
-      (found) => {
-        if (current) setSummary({ readsKey, collections: found });
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [readsKey, services]);
   if (view.originOnly)
     return (
       <main>
@@ -366,7 +344,9 @@ export function App({
         <SidePanel
           documents={view.documents}
           dirtyDocuments={drafts?.dirtyKeysChanged().value ?? []}
-          wholeCollections={wholeCollections}
+          evidence={shell.evidence.value}
+          openDocument={session.current.value?.key}
+          wholeCollections={view.collections}
           strings={strings}
           content={
             contentTree === undefined

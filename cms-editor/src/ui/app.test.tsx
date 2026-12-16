@@ -43,6 +43,7 @@ const EMPTY: ShellView = {
   unanswered: false,
   path: undefined,
   documents: [],
+  collections: [],
   lastValid: false,
   draftErrors: [],
   placeholder: undefined,
@@ -54,11 +55,13 @@ const EMPTY: ShellView = {
 function shellWith(view: ShellView) {
   const state = signal(view);
   const shownState = signal<ShownFields | undefined>(undefined);
+  const evidenceState = signal<ShownFields | undefined>(undefined);
   const clickState = signal<ClickMessage | undefined>(undefined);
   const shell: Shell = {
     view: state,
     imageState: signal(NO_IMAGE_STATE),
     shown: shownState,
+    evidence: evidenceState,
     click: clickState,
     clickToField: signal(false),
     setClickToField: vi.fn(),
@@ -742,37 +745,34 @@ describe('App: the note of whole collections', () => {
     expect(notesOf(root)).toStrictEqual([]);
   });
 
-  it('drops the answer of a page the frame has left, even when it arrives after the page came back', async () => {
-    let answerFirst: (answer: ApiResult<DocumentListBody>) => void = () =>
-      undefined;
-    let calls = 0;
-    const services: FieldServices = {
-      ...servicesStub(),
-      listCollection: () => {
-        calls += 1;
-        if (calls === 1)
-          return new Promise<ApiResult<DocumentListBody>>((resolve) => {
-            answerFirst = resolve;
-          });
-        return Promise.resolve(listOf('blog/a', 'blog/b'));
-      },
-    };
+  it('shows the note of each collection the render reports as read whole, and drops it with the report', async () => {
     const { root, state } = attachedApp({
-      view: { ...EMPTY, documents: ['blog/a', 'blog/b'] },
-      services,
-    });
-    await settle();
-    state.value = { ...state.value, documents: ['blog/c'] };
-    await settle();
-    state.value = { ...state.value, documents: ['blog/a', 'blog/b'] };
-    await settle();
-    expect(notesOf(root)).toStrictEqual(['This page reads every blog.']);
-    answerFirst({
-      ok: false,
-      failure: { kind: 'network', status: 0, text: 'late' },
+      view: {
+        ...EMPTY,
+        documents: ['blog/a', 'blog/b', 'news/x'],
+        collections: ['blog'],
+      },
     });
     await settle();
     expect(notesOf(root)).toStrictEqual(['This page reads every blog.']);
+    state.value = { ...state.value, collections: [] };
+    await settle();
+    expect(notesOf(root)).toStrictEqual([]);
+  });
+
+  it('notes each collection of the render, in the order the render reads them', async () => {
+    const { root } = attachedApp({
+      view: {
+        ...EMPTY,
+        documents: ['post/a', 'author/ana'],
+        collections: ['post', 'author'],
+      },
+    });
+    await settle();
+    expect(notesOf(root)).toStrictEqual([
+      'This page reads every post.',
+      'This page reads every author.',
+    ]);
   });
 });
 
@@ -1537,98 +1537,6 @@ describe('App', () => {
     expect(notUrl.root.querySelector('img.thumbnail')).toBeNull();
     const unframed = await mounted({ ...EMPTY }, 'Acme', session);
     expect(unframed.root.querySelector('img.thumbnail')).toBeNull();
-  });
-
-  it('notes under the documents heading that the page reads every document of a collection', async () => {
-    const { shell } = shellWith({
-      ...EMPTY,
-      path: '/blog',
-      documents: ['post/a', 'post/b', 'author/ana'],
-    });
-    const listCollection = vi.fn((collection: string) =>
-      Promise.resolve(
-        collection === 'post'
-          ? listOf('post/a', 'post/b')
-          : listOf('author/ana', 'author/bo'),
-      ),
-    );
-    const root = document.createElement('div');
-    render(
-      <App
-        shell={shell}
-        session={sessionStub()}
-        services={{ ...servicesStub(), listCollection }}
-        strings={en}
-        siteName={signal('Acme')}
-      />,
-      root,
-    );
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
-    expect(notesOf(root)).toStrictEqual(['This page reads every post.']);
-  });
-
-  it('shows no note of the old page while the lists of the new page load, and drops an answer for reads that are gone', async () => {
-    const { shell, state } = shellWith({
-      ...EMPTY,
-      path: '/blog',
-      documents: ['post/a', 'post/b'],
-    });
-    const held: ((answer: ApiResult<DocumentListBody>) => void)[] = [];
-    let holding = false;
-    const listCollection = vi.fn((collection: string) =>
-      holding
-        ? new Promise<ApiResult<DocumentListBody>>((resolve) => {
-            held.push(resolve);
-          })
-        : Promise.resolve(
-            collection === 'post'
-              ? listOf('post/a', 'post/b')
-              : listOf('author/ana', 'author/bo'),
-          ),
-    );
-    const root = document.createElement('div');
-    render(
-      <App
-        shell={shell}
-        session={sessionStub()}
-        services={{ ...servicesStub(), listCollection }}
-        strings={en}
-        siteName={signal('Acme')}
-      />,
-      root,
-    );
-    // One round runs the effect, the next lets the list answers land.
-    const settle = async () => {
-      for (let round = 0; round < 2; round += 1)
-        await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
-    };
-    await settle();
-    expect(notesOf(root)).toStrictEqual(['This page reads every post.']);
-    // The page changes and its list is held: the old note is gone at once.
-    holding = true;
-    state.value = {
-      ...state.value,
-      path: '/people',
-      documents: ['author/ana', 'author/bo'],
-    };
-    await settle();
-    expect(notesOf(root)).toStrictEqual([]);
-    // The page changes again before the first answer arrives: that answer is for reads that are gone, and is dropped.
-    state.value = { ...state.value, path: '/solo', documents: ['author/ana'] };
-    await settle();
-    held[0]?.(listOf('author/ana', 'author/bo'));
-    await settle();
-    expect(notesOf(root)).toStrictEqual([]);
-    // The page of the held reads answers for the reads it shows: its note appears.
-    state.value = {
-      ...state.value,
-      path: '/people',
-      documents: ['author/ana', 'author/bo'],
-    };
-    await settle();
-    held.at(-1)?.(listOf('author/ana', 'author/bo'));
-    await settle();
-    expect(notesOf(root)).toStrictEqual(['This page reads every author.']);
   });
 
   describe('when the form closes', () => {

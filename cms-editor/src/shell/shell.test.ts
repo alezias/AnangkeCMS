@@ -171,6 +171,43 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 5; i++) await Promise.resolve();
 }
 
+/** The page messages the frame sends. Each call builds a new object, so no test shares one. */
+function readyOf(path: string) {
+  return {
+    type: 'preview:ready',
+    path,
+    protocol: PROTOCOL_VERSION,
+  };
+}
+
+function renderedOf(
+  path: string,
+  documents: string[],
+  collections: string[] = [],
+  draftId?: number,
+) {
+  return {
+    type: 'preview:rendered',
+    path,
+    documents,
+    limits: [],
+    renderMs: 1,
+    collections,
+    ...(draftId === undefined ? {} : { draftId }),
+  };
+}
+
+function shownOf(
+  path: string,
+  documents: Record<
+    string,
+    { body: string[][]; head: string[][]; allocated?: string[][] }
+  >,
+  complete: boolean,
+) {
+  return { type: 'preview:shown', path, documents, complete };
+}
+
 function urlCalls(h: Harness): string[] {
   return h.calls.filter((url) => url.startsWith('/api/preview-url'));
 }
@@ -262,6 +299,7 @@ describe('the shell and the node', () => {
       unanswered: false,
       path: undefined,
       documents: [],
+      collections: [],
       lastValid: false,
       draftErrors: [],
       placeholder: undefined,
@@ -766,62 +804,54 @@ describe('the shell and the node', () => {
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     expect(h.shell.shown.value).toBeUndefined();
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: {
-        type: 'preview:ready',
-        path: '/blog',
-        protocol: PROTOCOL_VERSION,
-      },
+      data: renderedOf('/blog', ['blog/a']),
     });
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: {
-        type: 'preview:shown',
-        path: '/other',
-        documents: { 'blog/a': { body: [['title']], head: [] } },
-        complete: true,
-      },
+      data: shownOf(
+        '/other',
+        { 'blog/a': { body: [['title']], head: [] } },
+        true,
+      ),
     });
     expect(h.shell.shown.value).toBeUndefined();
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: {
-        type: 'preview:shown',
-        path: '/blog',
-        documents: { 'blog/a': { body: [['title']], head: [['meta']] } },
-        complete: true,
-      },
+      data: shownOf(
+        '/blog',
+        {
+          'blog/a': {
+            body: [['title']],
+            head: [['meta']],
+            allocated: [['title']],
+          },
+        },
+        true,
+      ),
     });
     expect(h.shell.shown.value?.path).toBe('/blog');
     expect(h.shell.shown.value?.complete).toBe(true);
     expect(h.shell.shown.value?.documents.get('blog/a')).toStrictEqual({
       body: [['title']],
       head: [['meta']],
-      allocated: [],
+      allocated: [['title']],
     });
-    h.deliver({
-      source: h.frame,
-      origin: ORIGIN,
-      data: {
-        type: 'preview:ready',
-        path: '/blog',
-        protocol: PROTOCOL_VERSION,
-      },
-    });
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
     expect(h.shell.shown.value).toBeUndefined();
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: {
-        type: 'preview:shown',
-        path: '/blog',
-        documents: { 'blog/a': { body: [['title']], head: [] } },
-        complete: true,
-      },
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [['title']], head: [] } },
+        true,
+      ),
     });
     h.deliver({
       source: h.frame,
@@ -829,6 +859,269 @@ describe('the shell and the node', () => {
       data: { type: 'preview:ready', path: '/blog', protocol: 1 },
     });
     expect(h.shell.shown.value).toBeUndefined();
+    expect(h.shell.evidence.value).toBeUndefined();
+  });
+
+  it('takes the split basis only from a complete probe, and an incomplete answer clears it', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a', 'blog/b']),
+    });
+    const documents = {
+      'blog/a': { body: [['title']], head: [], allocated: [['title']] },
+      'blog/b': { body: [], head: [], allocated: [['title']] },
+    };
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf('/blog', documents, false),
+    });
+    expect(h.shell.shown.value?.complete).toBe(false);
+    expect(h.shell.evidence.value).toBeUndefined();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf('/blog', documents, true),
+    });
+    expect(h.shell.evidence.value?.complete).toBe(true);
+    expect(
+      h.shell.evidence.value?.documents.get('blog/b')?.allocated,
+    ).toStrictEqual([['title']]);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf('/blog', documents, false),
+    });
+    expect(h.shell.evidence.value).toBeUndefined();
+  });
+
+  it('drops a shown answer for reads a newer render replaced, so an older probe never overwrites a newer one', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a']),
+    });
+    const documents = {
+      'blog/a': { body: [['title']], head: [], allocated: [['title']] },
+    };
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf('/blog', documents, true),
+    });
+    const newest = h.shell.evidence.value;
+    expect(newest?.complete).toBe(true);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/c']),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf('/blog', documents, true),
+    });
+    expect(h.shell.evidence.value).toBe(newest);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/c': { body: [], head: [], allocated: [['title']] } },
+        true,
+      ),
+    });
+    expect(h.shell.evidence.value?.documents.has('blog/c')).toBe(true);
+    expect(h.shell.evidence.value).not.toBe(newest);
+  });
+
+  it('drops a shown answer for another page, and keeps the split basis across a reload of the same page', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a']),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [], head: [], allocated: [['title']] } },
+        true,
+      ),
+    });
+    const basis = h.shell.evidence.value;
+    expect(basis?.path).toBe('/blog');
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    expect(h.shell.evidence.value).toBe(basis);
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/home') });
+    expect(h.shell.evidence.value).toBeUndefined();
+  });
+
+  it('installs the collections of a render with its documents, and an older render with its own', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a', 'blog/b'], ['blog']),
+    });
+    expect(h.shell.view.value.documents).toStrictEqual(['blog/a', 'blog/b']);
+    expect(h.shell.view.value.collections).toStrictEqual(['blog']);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['x/y'], ['x'], 999),
+    });
+    expect(h.shell.view.value.documents).toStrictEqual(['x/y']);
+    expect(h.shell.view.value.collections).toStrictEqual(['x']);
+  });
+
+  it('leaves the shared state as it was when the page-rendered callback throws', async () => {
+    const pageRendered = vi.fn(() => {
+      throw new Error('boom');
+    });
+    const h = harness({ status: statusBody('ready'), pageRendered });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    expect(() =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: renderedOf('/blog', ['blog/a'], ['blog']),
+      }),
+    ).toThrow('boom');
+    expect(h.shell.view.value.documents).toStrictEqual([]);
+    expect(h.shell.view.value.collections).toStrictEqual([]);
+    // The reads of the failed render were not kept: a probe for them is for reads the page does not show, and is dropped.
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [], head: [], allocated: [['title']] } },
+        true,
+      ),
+    });
+    expect(h.shell.evidence.value).toBeUndefined();
+    expect(h.shell.shown.value).toBeUndefined();
+  });
+
+  it('drops a shown answer of the old bundle until the frame loads the page of the bundle the node reports', async () => {
+    let bundleId = 'b1';
+    const previewCalls: string[] = [];
+    const held: (() => void)[] = [];
+    const reply = (body: unknown) => ({
+      ok: true,
+      status: 200,
+      json: async () => body,
+      text: async () => JSON.stringify(body),
+    });
+    const fetchImpl = vi.fn<FetchLike>(async (url) => {
+      if (url.startsWith('/api/status'))
+        return reply({
+          bundle: null,
+          node: { state: 'ready', bundleId, error: null },
+        });
+      if (url.startsWith('/api/overlay')) return reply(OVERLAY);
+      if (url.startsWith('/api/preview-url')) {
+        previewCalls.push(url);
+        const body = {
+          url: `${ORIGIN}/?preview_token=t${previewCalls.length}`,
+          origin: ORIGIN,
+        };
+        if (previewCalls.length === 1) return reply(body);
+        return new Promise((resolve) => {
+          held.push(() => resolve(reply(body)));
+        });
+      }
+      return {
+        ok: false,
+        status: 404,
+        json: async () => ({}),
+        text: async () => '{}',
+      };
+    });
+    const frame = { postMessage: vi.fn() };
+    const listeners: ((event: unknown) => void)[] = [];
+    const timers: { run: () => void; ms: number; done: boolean }[] = [];
+    const shell = createShell({
+      fetchImpl,
+      strings: en,
+      timeZone: 'UTC',
+      frameWindow: () => frame,
+      win: {
+        addEventListener: (_type, listener) => {
+          listeners.push(listener as (event: unknown) => void);
+        },
+        removeEventListener() {},
+      },
+      schedule: (run, ms) => {
+        const timer = { run, ms, done: false };
+        timers.push(timer);
+        return () => {
+          timer.done = true;
+        };
+      },
+    });
+    const deliver = (data: unknown) => {
+      for (const listener of listeners)
+        listener({ source: frame, origin: ORIGIN, data });
+    };
+    shell.start();
+    await vi.waitFor(() => expect(shell.view.value.frameSrc).toBeDefined());
+    deliver(readyOf('/blog'));
+    deliver(renderedOf('/blog', ['blog/a']));
+    const documents = {
+      'blog/a': { body: [['title']], head: [], allocated: [['title']] },
+    };
+    deliver(shownOf('/blog', documents, true));
+    const basis = shell.evidence.value;
+    expect(basis?.complete).toBe(true);
+    // The node moves to a new bundle: the frame's URL is asked again, and held until the test answers.
+    bundleId = 'b2';
+    for (const timer of timers.filter((item) => item.ms >= STATUS_POLL_MS))
+      if (!timer.done) {
+        timer.done = true;
+        timer.run();
+      }
+    await vi.waitFor(() => expect(previewCalls).toHaveLength(2));
+    deliver(
+      shownOf(
+        '/blog',
+        { 'blog/a': { body: [], head: [], allocated: [['title']] } },
+        true,
+      ),
+    );
+    expect(shell.evidence.value).toBe(basis);
+    held[0]?.();
+    await settle();
+    deliver(
+      shownOf(
+        '/blog',
+        { 'blog/a': { body: [], head: [], allocated: [['title']] } },
+        true,
+      ),
+    );
+    expect(shell.evidence.value?.documents.get('blog/a')?.body).toStrictEqual(
+      [],
+    );
   });
 
   it('sets the click of the preview, and answers a scroll request with its result', async () => {

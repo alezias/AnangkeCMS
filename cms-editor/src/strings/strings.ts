@@ -16,6 +16,10 @@ export interface Strings {
   readonly noDocuments: string;
   /** The note under the side panel's heading when the page reads every document of a collection. */
   readonly readsWholeCollection: (collection: string) => string;
+  /** The summary of the collapsed group of documents the page reads but does not show, with their count. */
+  readonly readNotShownGroup: (count: number) => string;
+  /** The summary of the collapsed group of documents the page uses only in its metadata, with their count. */
+  readonly metadataGroup: (count: number) => string;
   /** The side panel's second section: every collection, folder and document, collapsed at first. */
   readonly contentHeading: string;
   readonly contentSearchLabel: string;
