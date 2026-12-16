@@ -258,6 +258,34 @@ describe('newValueOf: a collection whose root is a union', () => {
     });
   });
 
+  it('keeps the type when the discriminator is the title field', () => {
+    const schema = {
+      oneOf: [
+        {
+          type: 'object',
+          properties: {
+            title: { type: 'string', const: 'article' },
+            body: { type: 'string' },
+          },
+          required: ['title', 'body'],
+        },
+        {
+          type: 'object',
+          properties: {
+            title: { type: 'string', const: 'video' },
+            url: { type: 'string' },
+          },
+          required: ['title', 'url'],
+        },
+      ],
+      cmsDiscriminator: 'title',
+    };
+    expect(newValueOf('json', 'My post', schema, 'article')).toStrictEqual({
+      title: 'article',
+      body: '',
+    });
+  });
+
   it('holds the same block under data in a Markdown document, with an empty body', () => {
     expect(newValueOf('md', 'Hi', unionSchema(), 'text')).toStrictEqual({
       data: { kind: 'text', body: '', title: 'Hi' },

@@ -158,7 +158,9 @@ function unionFieldsOf(
   const branch = root.branches.find((item) => item.type === type);
   if (branch === undefined) return undefined;
   const block = newBlockOf(root, branch);
-  return branch.fields.some((child) => child.key === 'title')
+  // When the title is the discriminator, the block already holds the type in that field, so the title is not written over it.
+  return root.discriminator !== 'title' &&
+    branch.fields.some((child) => child.key === 'title')
     ? { ...block, title }
     : block;
 }
