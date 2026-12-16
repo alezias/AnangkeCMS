@@ -18,18 +18,6 @@ export function keyOf(child: FieldNode): string {
   return child.key;
 }
 
-/** The branch a block names by its discriminator. Undefined when the value is not an object, has no own discriminator, or
- *  names no branch. Keys come from the site's content, so only an own property counts. */
-export function branchOf(
-  node: UnionNode,
-  value: unknown,
-): UnionBranch | undefined {
-  if (!isRecord(value) || !Object.hasOwn(value, node.discriminator))
-    return undefined;
-  const type = value[node.discriminator];
-  return node.branches.find((branch) => branch.type === type);
-}
-
 /** A new block of a branch: its discriminator, and each required field at the value its kind starts from. The block is
  *  added with those values, so the site's check does not answer 422 for a missing required field. The discriminator is not
  *  repeated as a field. */

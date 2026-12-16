@@ -1,8 +1,13 @@
 // Whether a document has an empty required field, by the same rule the form marks them with: the
 // field's value is nothing, null or the empty text. Save refuses such a document. Pure.
-import { type FieldNode, type FieldTree, isRefusedKey } from 'cms-contract';
+import {
+  branchOf,
+  type FieldNode,
+  type FieldTree,
+  isRefusedKey,
+} from 'cms-contract';
 import { isEmptyValue, isMissingRequired } from '../../model/field-values.ts';
-import { branchOf, keyOf } from './union.ts';
+import { keyOf } from './union.ts';
 
 /** Whether the data (and, for Markdown, the body) of a document leaves a visible required field empty. */
 export function hasEmptyRequired(

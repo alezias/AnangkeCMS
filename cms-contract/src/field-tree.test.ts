@@ -1,7 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { type FieldNode, type FieldTree, fieldTree } from './field-tree.ts';
+import {
+  branchOf,
+  type FieldNode,
+  type FieldTree,
+  fieldTree,
+  rootUnionOf,
+  type UnionNode,
+} from './field-tree.ts';
 
 /** A document as the field tree takes it (its format and flags), so the tests need no other package's types. */
 type DocumentRecord = Parameters<typeof fieldTree>[0]['document'] & {
@@ -547,6 +554,268 @@ describe('fieldTree: unions (cmsDiscriminator)', () => {
       discriminator: 'constructor',
       branches: [{ type: 'a' }],
     });
+  });
+});
+
+/** A collection whose documents each have their own shape: a discriminated union at the root, with two branches. */
+function rootUnionSchema(): Obj {
+  return {
+    oneOf: [
+      {
+        type: 'object',
+        properties: {
+          template: { type: 'string', const: 'home' },
+          title: { type: 'string' },
+          hero: {
+            type: 'object',
+            properties: { title: { type: 'string' } },
+            required: ['title'],
+          },
+        },
+        required: ['template', 'title'],
+      },
+      {
+        type: 'object',
+        properties: {
+          template: { type: 'string', const: 'about' },
+          count: { type: 'number' },
+        },
+        required: ['template'],
+      },
+    ],
+    cmsDiscriminator: 'template',
+  };
+}
+
+/** The tree of a YAML document whose collection has the root union, with the value and the draft the form shows. */
+function rootUnionTree(value: unknown, shown?: unknown): FieldTree {
+  return fieldTree({
+    document: { format: 'yaml' },
+    entry: { schema: rootUnionSchema() },
+    value,
+    shown,
+  });
+}
+
+/** The union node of the root union: a test that needs one fails here when the schema is not one. */
+function rootUnion(): UnionNode {
+  const node = rootUnionOf({ schema: rootUnionSchema() });
+  if (node === undefined) throw new Error('the root is not a union');
+  return node;
+}
+
+describe('fieldTree: a root union', () => {
+  it('gives the fields of the branch its value names, the discriminator hidden, with the paths of a group root', () => {
+    const tree = rootUnionTree({
+      template: 'home',
+      title: 'Hi',
+      hero: { title: 'Top' },
+    });
+    expect(
+      tree.fields.map((node) => [node.key, node.path, node.kind, node.hidden]),
+    ).toStrictEqual([
+      ['template', 'template', 'string', true],
+      ['title', 'title', 'string', false],
+      ['hero', 'hero', 'group', false],
+    ]);
+    expect(at(tree, 'hero.title')).toMatchObject({
+      kind: 'string',
+      hidden: false,
+    });
+    expect(tree).not.toHaveProperty('rootFallback');
+  });
+
+  it('chooses the branch the draft shows over the saved value, and the saved value when no draft is given', () => {
+    const paths = (tree: FieldTree) => tree.fields.map((node) => node.path);
+    expect(
+      paths(
+        rootUnionTree(
+          { template: 'home', title: 'Hi' },
+          { template: 'about', count: 2 },
+        ),
+      ),
+    ).toStrictEqual(['template', 'count']);
+    expect(
+      paths(rootUnionTree({ template: 'home', title: 'Hi' })),
+    ).toStrictEqual(['template', 'title', 'hero']);
+  });
+
+  it('gives the one JSON field and the rootFallback when the value names no branch', () => {
+    const fallback = {
+      fields: [{ kind: 'json', path: '', label: 'Document', hidden: false }],
+      rootFallback: { kind: 'union-root', discriminator: 'template' },
+    };
+    expect(rootUnionTree(undefined)).toStrictEqual(fallback);
+    expect(rootUnionTree({ title: 'Hi' })).toStrictEqual(fallback);
+    expect(rootUnionTree({ template: 'legacy' })).toStrictEqual(fallback);
+    expect(rootUnionTree({ template: 1 })).toStrictEqual(fallback);
+    expect(rootUnionTree('home')).toStrictEqual(fallback);
+    expect(rootUnionTree(null)).toStrictEqual(fallback);
+    // The draft names no branch, though the saved value does: the form shows the fallback.
+    expect(
+      rootUnionTree({ template: 'home', title: 'Hi' }, { template: 'legacy' }),
+    ).toStrictEqual(fallback);
+  });
+
+  it.each<[string, unknown]>([
+    [
+      'a discriminator that is not a string',
+      { ...rootUnionSchema(), cmsDiscriminator: 1 },
+    ],
+    [
+      'a branch with no properties',
+      { oneOf: [{ type: 'object' }], cmsDiscriminator: 'template' },
+    ],
+    [
+      'a branch whose discriminator is a number',
+      {
+        oneOf: [
+          {
+            type: 'object',
+            properties: { template: { type: 'number', const: 1 } },
+          },
+        ],
+        cmsDiscriminator: 'template',
+      },
+    ],
+    [
+      'a branch that is itself a union',
+      {
+        oneOf: [{ ...rootUnionSchema() }],
+        cmsDiscriminator: 'template',
+      },
+    ],
+  ])(
+    'gives the plain JSON field and no rootFallback for a malformed root union: %s',
+    (_name, schema) => {
+      expect(
+        fieldTree({
+          document: { format: 'yaml' },
+          entry: { schema },
+          value: { template: 'home' },
+        }),
+      ).toStrictEqual({
+        fields: [{ kind: 'json', path: '', label: 'Document', hidden: false }],
+      });
+    },
+  );
+
+  it('gives a Markdown document the same root union, its frontmatter being the data', () => {
+    const body = {
+      kind: 'markdown',
+      path: 'body',
+      label: 'Body',
+      hidden: false,
+    };
+    const chosen = fieldTree({
+      document: { format: 'md' },
+      entry: { schema: rootUnionSchema() },
+      value: { template: 'about', count: 1 },
+    });
+    expect(chosen.fields.map((node) => node.path)).toStrictEqual([
+      'template',
+      'count',
+    ]);
+    expect(chosen.body).toStrictEqual(body);
+    expect(chosen).not.toHaveProperty('rootFallback');
+    expect(
+      fieldTree({
+        document: { format: 'md' },
+        entry: { schema: rootUnionSchema() },
+        value: { title: 'Hi' },
+      }),
+    ).toStrictEqual({
+      fields: [{ kind: 'json', path: '', label: 'Document', hidden: false }],
+      body,
+      rootFallback: { kind: 'union-root', discriminator: 'template' },
+    });
+  });
+
+  it('notes a listed field of the branch the draft names, and no field of another branch', () => {
+    const noteOf = (saved: unknown, draft: unknown) =>
+      fieldTree({
+        document: { format: 'yaml', buildTimeFields: ['title'] },
+        entry: { schema: rootUnionSchema() },
+        saveValue: saved,
+        value: draft,
+        shown: draft,
+      }).note;
+    expect(
+      noteOf({ template: 'about' }, { template: 'home', title: 'Hi' }),
+    ).toBe('some');
+    expect(
+      noteOf({ template: 'about' }, { template: 'about', count: 2 }),
+    ).toBeUndefined();
+  });
+
+  it('notes a listed Markdown field of the branch the draft names', () => {
+    const noteOf = (draft: unknown) =>
+      fieldTree({
+        document: { format: 'md', buildTimeFields: ['data.title'] },
+        entry: { schema: rootUnionSchema() },
+        value: draft,
+      }).note;
+    expect(noteOf({ template: 'home', title: 'Hi' })).toBe('some');
+    expect(noteOf({ template: 'about', count: 2 })).toBeUndefined();
+  });
+});
+
+describe('rootUnionOf: the union of a collection whose root is one', () => {
+  it('gives the union node of a root discriminated union, with its branches', () => {
+    const union = rootUnionOf({ schema: rootUnionSchema() });
+    expect(union).toMatchObject({
+      kind: 'union',
+      path: '',
+      discriminator: 'template',
+    });
+    expect(union?.branches.map((branch) => branch.type)).toStrictEqual([
+      'home',
+      'about',
+    ]);
+  });
+
+  it('gives the fields of each branch as the field tree gives them for a value naming it', () => {
+    const union = rootUnion();
+    const tree = rootUnionTree({ template: 'about', count: 2 });
+    expect(branchOf(union, { template: 'about' })?.fields).toStrictEqual(
+      tree.fields,
+    );
+  });
+
+  it.each<[string, unknown]>([
+    ['no entry', undefined],
+    ['an entry with no schema', {}],
+    ['a group root', { schema: { type: 'object', properties: {} } }],
+    [
+      'a malformed union',
+      { schema: { oneOf: [{ type: 'object' }], cmsDiscriminator: 'template' } },
+    ],
+  ])('gives undefined for %s', (_name, entry) => {
+    expect(rootUnionOf(entry)).toBeUndefined();
+  });
+});
+
+describe('branchOf: the branch a root union value names', () => {
+  it.each(['home', 'about'])('finds the branch of type %s', (type) => {
+    expect(branchOf(rootUnion(), { template: type })?.type).toBe(type);
+  });
+
+  it.each<[string, unknown]>([
+    ['no value', undefined],
+    ['null', null],
+    ['a string', 'home'],
+    ['an array', [{ template: 'home' }]],
+    ['an object with no discriminator', { title: 'Hi' }],
+    ['an object with an unknown type', { template: 'legacy' }],
+    ['an object with another case of a type', { template: 'Home' }],
+    ['an object with a type that is not a string', { template: ['home'] }],
+  ])('names no branch for %s', (_name, value) => {
+    expect(branchOf(rootUnion(), value)).toBeUndefined();
+  });
+
+  it('reads the discriminator only as an own property of the value', () => {
+    const inherited: unknown = Object.create({ template: 'home' });
+    expect(branchOf(rootUnion(), inherited)).toBeUndefined();
   });
 });
 

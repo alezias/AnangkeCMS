@@ -1,10 +1,9 @@
 // The build-time note agrees with what the form can write and Save detects: each case edits the document
 // with the editor's own setPath, then asks the server's `touches` whether a save would start the update the note promises.
 // Tests may import the server's pure save rule; the editor itself never does.
-import { fieldTree } from 'cms-contract';
+import { branchOf, fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import { touches } from '../../../cms-server/src/save/rebuild.ts';
-import { branchOf } from '../ui/fields/union.ts';
 import { setPath } from './paths.ts';
 
 const KEY = 'data:src/config/config.json';

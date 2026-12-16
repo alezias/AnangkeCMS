@@ -1,7 +1,6 @@
-import type { FieldNode } from 'cms-contract';
+import { branchOf, type FieldNode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import {
-  branchOf,
   firstEmptyRequiredOf,
   keyOf,
   newBlockOf,

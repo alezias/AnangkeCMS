@@ -24,7 +24,7 @@ type BuildNote = 'whole' | 'some';
 type ReadOnlyReason = 'collection' | 'format';
 
 /** One variant of a union: the constant of its discriminator and the fields of that variant. */
-interface UnionBranch {
+export interface UnionBranch {
   readonly type: string;
   readonly fields: readonly FieldNode[];
 }
@@ -83,9 +83,13 @@ export type FieldNode = FieldBase &
       }
   );
 
+/** A union node of the field tree: its discriminator and its branches. */
+export type UnionNode = Extract<FieldNode, { readonly kind: 'union' }>;
+
 /** The field tree of one document. */
 export interface FieldTree {
-  /** The fields in the schema's order. A document with no usable schema has one `json` node for the whole file. */
+  /** The fields in the schema's order. A root that is a discriminated union has the fields of the branch its value names.
+   *  A document with no usable schema, or a root union that names no branch, has one `json` node for the whole file. */
   readonly fields: readonly FieldNode[];
   /** The body of a Markdown or MDX document: one more `markdown` node, outside its data. */
   readonly body?: FieldNode;
@@ -95,6 +99,12 @@ export interface FieldTree {
   readonly note?: BuildNote;
   /** Set when the whole document is read-only: every widget is disabled and the reason is shown. */
   readonly readOnly?: ReadOnlyReason;
+  /** Set when the root is a discriminated union and the value names no branch: the form shows the one JSON field, and says
+   *  which key names the type. Absent for a root that is not a union, or a union whose branch is chosen. */
+  readonly rootFallback?: {
+    readonly kind: 'union-root';
+    readonly discriminator: string;
+  };
 }
 
 /** What a field tree is built from. */
@@ -139,15 +149,23 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
     buildTime: record.buildTimeFields ?? [],
     multiline: multilinePaths(value),
   };
-  const root =
+  // The root union is kept before the value check, so that its branch is chosen even when the value is not an object.
+  const built =
     schema === undefined
+      ? undefined
+      : nodeOf(schema, rootSlot(value), ctx, new Set());
+  const root =
+    built === undefined
       ? shownRoot(inferredRoot(value, ctx), input.shown)
-      : buildNode(
-          schema,
-          { path: '', label: 'Document', at: value, required: false },
-          ctx,
-          new Set(),
-        );
+      : fitTo(built, value);
+  const union = built?.kind === 'union' ? built : undefined;
+  // The branch a root union shows comes from the draft, as the note reads it.
+  const branch =
+    union === undefined ? undefined : branchOf(union, input.shown ?? value);
+  const rootFallback: FieldTree['rootFallback'] =
+    union === undefined || branch !== undefined
+      ? undefined
+      : { kind: 'union-root', discriminator: union.discriminator };
   const body = bodyOf(record.format);
   const bodyHint = body === undefined ? undefined : bodyHintOf(entry);
   const readOnly = readOnlyOf(record.editable, entry);
@@ -161,12 +179,46 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
     readOnly !== undefined,
   );
   return {
-    fields: root?.kind === 'group' ? root.fields : [jsonNode('', 'Document')],
+    fields:
+      branch?.fields ??
+      (root?.kind === 'group' ? root.fields : [jsonNode('', 'Document')]),
     ...(body === undefined ? {} : { body }),
     ...(bodyHint === undefined ? {} : { bodyHint }),
     ...(note === undefined ? {} : { note }),
     ...(readOnly === undefined ? {} : { readOnly }),
+    ...(rootFallback === undefined ? {} : { rootFallback }),
   };
+}
+
+/** The union node of a collection's root, built as the root of a document with no value. Undefined when the schema is
+ *  missing or its root is not a valid discriminated union. Pure: the branches come from union(), as for a nested union. */
+export function rootUnionOf(entry: unknown): UnionNode | undefined {
+  const schema = schemaOf(entry);
+  if (schema === undefined) return undefined;
+  const ctx: Context = {
+    root: schema,
+    buildTime: [],
+    multiline: new Set<string>(),
+  };
+  const node = nodeOf(schema, rootSlot(undefined), ctx, new Set());
+  return node.kind === 'union' ? node : undefined;
+}
+
+/** The branch a union node names by its discriminator in `value`. Undefined when the value is not an object, has no own
+ *  discriminator, or names no branch. Keys come from the site's content, so only an own property counts. */
+export function branchOf(
+  node: UnionNode,
+  value: unknown,
+): UnionBranch | undefined {
+  if (!isObject(value) || !Object.hasOwn(value, node.discriminator))
+    return undefined;
+  const type = value[node.discriminator];
+  return node.branches.find((branch) => branch.type === type);
+}
+
+/** The slot of a document's root: the whole file, with no key and no `required`. */
+function rootSlot(at: unknown): Slot {
+  return { path: '', label: 'Document', at, required: false };
 }
 
 /** The group of a document with no schema entry, inferred from its value. Only an object with keys gives one: any
@@ -361,13 +413,17 @@ function buildNode(
   ctx: Context,
   refs: ReadonlySet<string>,
 ): FieldNode {
-  const built = nodeOf(node, slot, ctx, refs);
-  const fitted = fits(built, slot.at) ? built : valueMismatch(built);
+  const fitted = fitTo(nodeOf(node, slot, ctx, refs), slot.at);
   return {
     ...fitted,
     ...(slot.required ? { required: true } : {}),
     ...(slot.key === undefined ? {} : { key: slot.key }),
   };
+}
+
+/** The node, or its json fallback when the value does not fit its kind. */
+function fitTo(node: FieldNode, value: unknown): FieldNode {
+  return fits(node, value) ? node : valueMismatch(node);
 }
 
 /** The node of a schema node at a slot, before the value is checked. */
@@ -799,29 +855,30 @@ function editableAt(
   // A Markdown document's data sits under `data` in the value Save compares; the tree's own paths start below it.
   if (!path.startsWith(prefix)) return false;
   let node: FieldNode | undefined = root;
+  // The value at the node: the walk carries it down, so a root union (whose path is empty) is read like any other union.
+  let value: unknown = branchValue;
   for (const key of path.slice(prefix.length).split('.')) {
-    const fields = fieldsNamed(node, branchValue);
+    const fields = fieldsNamed(node, value);
     if (fields === undefined) return false;
     const child = fields.find((field) => field.key === key);
     if (child === undefined || child.hidden || isRefusedKey(key)) return false;
     node = child;
+    value =
+      isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined;
   }
   return true;
 }
 
-/** The fields a listed path may name at this node: a group's own, or those of the union branch the shown value names. A
- *  union whose shown value names no branch is edited as json, so it names no field. */
+/** The fields a listed path may name at this node, given the value at it: a group's own, or those of the union branch the
+ *  value names. A union whose value names no branch is edited as json, so it names no field. */
 function fieldsNamed(
   node: FieldNode | undefined,
-  branchValue: unknown,
+  value: unknown,
 ): readonly FieldNode[] | undefined {
   if (node?.kind === 'group') return node.fields;
   if (node?.kind !== 'union') return undefined;
-  const value = buildTimeValueAt(branchValue, node.path);
-  if (!isObject(value) || !Object.hasOwn(value, node.discriminator))
-    return undefined;
-  const type = value[node.discriminator];
-  return node.branches.find((branch) => branch.type === type)?.fields;
+  const branch = branchOf(node, value);
+  return branch?.fields;
 }
 
 /** The prefix of the tree's paths in the value Save compares: a Markdown or MDX document's data sits under `data`. */
