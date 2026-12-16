@@ -4430,7 +4430,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(h.idleCallbacks).toHaveLength(1);
   });
 
-  it('keeps a valid locator when another probe token entry is malformed', async () => {
+  it('rejects a probe answer when any token entry is malformed', async () => {
     const h = setup();
     h.fetch.mockResolvedValueOnce(
       Response.json({
@@ -4461,15 +4461,110 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     });
     h.idle();
     await flush();
+    expect(h.sent.filter((m) => m.type === 'preview:shown')).toEqual([
+      {
+        type: 'preview:shown',
+        path: '/blog/a',
+        documents: {},
+        complete: false,
+      },
+    ]);
     document.body.innerHTML = '<main><p>Hello</p><p>World</p></main>';
     click(document.querySelectorAll('p')[1]!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'World', tag: 'P' },
+    ]);
+  });
+
+  it('rejects a null token entry and keeps the previous pair, invalidation, fallback and retry', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    const malformed = () =>
+      Response.json({
+        html: '<html><head></head><body><h1>xcms1x Hello</h1></body></html>',
+        head: { meta: [] },
+        documents: ['blog/a'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 1,
+        probe: { tokens: { xcms1x: null }, capped: false },
+      });
+    h.fetch.mockImplementation(() => Promise.resolve(malformed()));
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+
+    expect(() =>
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
+        media: {},
+      }),
+    ).not.toThrow();
+    document.body.innerHTML = '<h1>Hello</h1>';
+    visibleLayout();
+    const scrolled = scrollSpy();
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 78,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(scrolled).toEqual([document.querySelector('h1')]);
+    expect(
+      h.sent.find(
+        (m) => m.type === 'preview:scroll-result' && m.requestId === 78,
+      ),
+    ).toEqual({ type: 'preview:scroll-result', requestId: 78, found: 'yes' });
+    expect(() => click(document.querySelector('h1')!)).not.toThrow();
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Hello', tag: 'H1' },
+    ]);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(3);
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.idleCallbacks).toHaveLength(1);
+  });
+
+  it('rejects a token entry missing document and keeps the previous pair intact', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello', tags: ['a'] } });
+    h.fetch.mockImplementationOnce(() =>
+      Promise.resolve(
+        Response.json({
+          html: '<html><head></head><body><h1>xcms1x Hello</h1></body></html>',
+          head: { meta: [] },
+          documents: ['blog/a'],
+          collections: [],
+          limits: [],
+          placeholders: [],
+          renderMs: 1,
+          probe: {
+            tokens: { xcms1x: { path: ['title'], kind: 'string' } },
+            capped: false,
+          },
+        }),
+      ),
+    );
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    document.body.innerHTML = '<h1>Hello</h1>';
+    click(document.querySelector('h1')!);
     expect(clicksOf(h)).toEqual([
       {
         type: 'preview:click',
         document: 'blog/a',
-        path: ['subtitle'],
-        text: 'World',
-        tag: 'P',
+        path: ['title'],
+        text: 'Hello',
+        tag: 'H1',
       },
     ]);
   });

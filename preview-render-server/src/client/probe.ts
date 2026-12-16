@@ -151,6 +151,33 @@ export function startProbe(deps: {
   const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
+  const PROBE_KINDS: ReadonlySet<string> = new Set([
+    'string',
+    'number',
+    'link',
+    'image',
+    'markdown',
+  ]);
+  const isProbePath = (value: unknown): value is FieldPath =>
+    Array.isArray(value) &&
+    value.every((part) => typeof part === 'string' || typeof part === 'number');
+  const isProbeToken = (value: unknown): value is ProbeToken =>
+    isRecord(value) &&
+    typeof value.document === 'string' &&
+    isProbePath(value.path) &&
+    typeof value.kind === 'string' &&
+    PROBE_KINDS.has(value.kind);
+  const isProbeResult = (
+    value: unknown,
+  ): value is {
+    readonly tokens: Record<string, ProbeToken>;
+    readonly capped: boolean;
+  } =>
+    isRecord(value) &&
+    typeof value.capped === 'boolean' &&
+    isRecord(value.tokens) &&
+    Object.values(value.tokens).every(isProbeToken);
+
   const isMarkdownDocument = (
     value: unknown,
   ): value is { data: Record<string, unknown>; body: string } =>
@@ -337,7 +364,10 @@ export function startProbe(deps: {
 
   /** Groups each token's field path per document: the allocated paths, and where the page located them (body or
    *  head). An allocated token the page did not locate is still listed, so the editor can tell it from no token. */
-  const groupShown = (): Record<
+  const groupShown = (
+    nextTokens: Record<string, ProbeToken> | undefined,
+    nextLocated: Map<string, LocatedField> | undefined,
+  ): Record<
     string,
     { body: FieldPath[]; head: FieldPath[]; allocated: FieldPath[] }
   > => {
@@ -345,15 +375,15 @@ export function startProbe(deps: {
       string,
       { body: FieldPath[]; head: FieldPath[]; allocated: FieldPath[] }
     >();
-    if (tokens === undefined || located === undefined) return {};
-    for (const [token, { document, path }] of Object.entries(tokens)) {
+    if (nextTokens === undefined || nextLocated === undefined) return {};
+    for (const [token, { document, path }] of Object.entries(nextTokens)) {
       let entry = grouped.get(document);
       if (entry === undefined) {
         entry = { body: [], head: [], allocated: [] };
         grouped.set(document, entry);
       }
       entry.allocated.push(path);
-      const field = located.get(token);
+      const field = nextLocated.get(token);
       if (field === undefined) continue;
       const where = field.head
         ? 'head'
@@ -495,20 +525,21 @@ export function startProbe(deps: {
       if (settled) return;
       if (!response.ok) return fail();
       const answer = JSON.parse(text) as RenderResponse;
-      const probe = answer.probe;
-      if (probe === undefined) return fail();
+      const probe: unknown = answer.probe;
+      if (!isProbeResult(probe)) return fail();
       // A probe whose page moved on while it was in flight is stale: discard it, so it never installs its locators or
       // emits a shown for the old render. The newer page's probe (recorded by `needsProbe`) still runs.
       if (id !== probeSeq || key !== currentKey) return settle(false);
-      // The tokens and their locators must be installed together: a malformed answer must not
-      // replace the tokens while a parse failure leaves the previous locators and index behind.
+      // Compute everything the answer needs before installing any shared state: a malformed
+      // answer must leave the previous tokens, locators and index paired as they were.
       const nextTokens = probe.tokens;
       const nextLocated = buildLocators(win, answer.html, nextTokens);
+      // The new answer covers every document, so build its index without the previous invalidation.
+      const nextIndex = buildIndex(nextLocated, new Set<string>(), nextTokens);
+      const shown = groupShown(nextTokens, nextLocated);
       tokens = nextTokens;
       located = nextLocated;
-      // The new answer covers every document, so build its index without the previous invalidation.
-      byLocator = buildIndex(nextLocated, new Set<string>(), nextTokens);
-      const shown = groupShown();
+      byLocator = nextIndex;
       sendShown(path, shown, !probe.capped);
       // Only a complete successful answer ends the invalidation and its retry.
       invalidatedDocuments.clear();
