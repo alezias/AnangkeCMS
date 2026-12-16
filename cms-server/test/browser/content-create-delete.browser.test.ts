@@ -56,7 +56,7 @@ async function fillNewDocument(
 ): Promise<void> {
   await page.getByRole('button', { name: 'All content' }).click();
   await page.getByRole('button', { name: 'New document' }).click();
-  await newForm(page).locator('select').selectOption(collection);
+  await newForm(page).locator('select').first().selectOption(collection);
   await newForm(page).locator('input[type="text"]').fill(title);
 }
 
@@ -300,7 +300,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         ).toBeVisible();
 
         await page.getByRole('button', { name: 'New document' }).click();
-        await newForm(page).locator('select').selectOption('blog');
+        await newForm(page).locator('select').first().selectOption('blog');
         await newForm(page).locator('input[type="text"]').fill('Spring Notes');
         await createNewDocument(page);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -316,7 +316,7 @@ describe('creating and deleting a document in the content tree, on the sample si
 
         // The form refuses the id too, for a document this session saved.
         await page.getByRole('button', { name: 'New document' }).click();
-        await newForm(page).locator('select').selectOption('blog');
+        await newForm(page).locator('select').first().selectOption('blog');
         await newForm(page).locator('input[type="text"]').fill('Spring Notes');
         await newForm(page).getByRole('button', { name: 'Create' }).click();
         await browserExpect(newForm(page).getByRole('alert')).toHaveText(

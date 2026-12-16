@@ -337,7 +337,11 @@ describe('App with the content tree', () => {
     const restored = mountedWithTree(EMPTY, true, true);
     await openBlogInTree(restored.root);
     await createFromTree(restored.root, 'Notes');
-    expect(restored.session.create).toHaveBeenCalledWith('blog/notes', 'Notes');
+    expect(restored.session.create).toHaveBeenCalledWith(
+      'blog/notes',
+      'Notes',
+      undefined,
+    );
   });
 });
 
@@ -2169,6 +2173,7 @@ describe('the App without a save workflow, and without a restoration', () => {
     expect(app.session.create).toHaveBeenCalledWith(
       'blog/new-post',
       'New post',
+      undefined,
     );
   });
 });
