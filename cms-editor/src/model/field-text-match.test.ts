@@ -449,3 +449,39 @@ describe('the text search of click-to-field', () => {
     expect(textMatchesOf([nonStringBody], 'needle')).toStrictEqual([]);
   });
 });
+
+describe('the text search of a root union', () => {
+  it('searches the fields of the branch its document names, and no field of a document that names none', () => {
+    const schema = {
+      oneOf: [
+        {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', const: 'text' },
+            title: { type: 'string' },
+          },
+          required: ['kind', 'title'],
+        },
+      ],
+      cmsDiscriminator: 'kind',
+    };
+    const named = { kind: 'text', title: 'Hello there' };
+    const unnamed = { kind: 'nope', title: 'Hello there' };
+    const documentOf = (key: string, value: unknown): SearchableDocument => ({
+      key,
+      format: 'yaml',
+      value,
+      tree: fieldTree({
+        document: { format: 'yaml' },
+        entry: { schema },
+        value,
+      }),
+    });
+    expect(
+      textMatchesOf(
+        [documentOf('pages/a', named), documentOf('pages/b', unnamed)],
+        'hello there',
+      ),
+    ).toStrictEqual([{ document: 'pages/a', path: ['title'], body: false }]);
+  });
+});

@@ -1,7 +1,12 @@
 // The text fallback of click-to-field: the string fields of the page's documents whose value equals the clicked text or
 // contains it. Whitespace is folded and case ignored so the browser's collapsed element text finds a value written across
 // lines. Pure, apart from reading the paths through the safe lookup.
-import type { FieldNode, FieldSegment, FieldTree } from 'cms-contract';
+import {
+  branchOf,
+  type FieldNode,
+  type FieldSegment,
+  type FieldTree,
+} from 'cms-contract';
 import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import { getPath } from './paths.ts';
 
@@ -23,17 +28,6 @@ export interface TextFieldMatch {
 /** Folds the whitespace and case of a text for comparison. */
 function fold(value: string): string {
   return value.replace(/\s+/g, ' ').trim().toLowerCase();
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function branchOf(node: FieldNode, value: unknown): readonly FieldNode[] {
-  if (node.kind !== 'union' || !isRecord(value)) return [];
-  if (!Object.hasOwn(value, node.discriminator)) return [];
-  const type = value[node.discriminator];
-  return node.branches.find((branch) => branch.type === type)?.fields ?? [];
 }
 
 function walk(
@@ -78,7 +72,7 @@ function walk(
       }
       return;
     case 'union':
-      for (const child of branchOf(node, value)) {
+      for (const child of branchOf(node, value)?.fields ?? []) {
         if (child.key === undefined) continue;
         walk(
           child,
