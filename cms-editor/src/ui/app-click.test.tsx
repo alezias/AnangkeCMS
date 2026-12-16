@@ -6,7 +6,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { FetchLike } from '../api/api.ts';
+import { type FetchLike, getCollection, getSchema } from '../api/api.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import type { ShownFields } from '../model/field-map.ts';
@@ -114,6 +114,7 @@ function scriptedFetch(
         collections: [
           {
             name: 'pages',
+            loader: { kind: 'glob', pattern: '**/*.json' },
             schema: {
               type: 'object',
               properties: {
@@ -124,6 +125,8 @@ function scriptedFetch(
           },
         ],
       });
+    if (url.startsWith('/api/documents?collection='))
+      return Response.json({ documents: [] });
     const key = decodeURIComponent(url.split('key=')[1] ?? '');
     const next = answers[key]?.shift();
     if (next === undefined)
@@ -148,6 +151,7 @@ function mount(
   documents: Record<string, FakeDocument>,
   listed: readonly string[],
   fetchImpl: FetchLike = serverFetch(documents),
+  withTree = false,
 ) {
   const view = signal<ShellView>({ ...VIEW, documents: listed });
   const click = signal<ClickMessage | undefined>(undefined);
@@ -189,6 +193,15 @@ function mount(
       services={SERVICES}
       strings={en}
       siteName={signal('Site')}
+      {...(withTree
+        ? {
+            contentTree: {
+              readSchema: () => getSchema(fetchImpl),
+              listCollection: (collection) =>
+                getCollection(fetchImpl, collection),
+            },
+          }
+        : {})}
     />,
     root,
   );
@@ -470,6 +483,78 @@ describe('App click-to-field', () => {
     });
     expect(session.current.value?.key).toBe('pages/two');
     expect(document.activeElement?.id).toBe('field-title');
+    expect(root.querySelector('.click-matches')).toBeNull();
+  });
+
+  it('discards a held text search when a new document is created', async () => {
+    const held = deferred<Response>();
+    const { calls, fetchImpl } = scriptedFetch({
+      'pages/one': [
+        () => held.promise,
+        () =>
+          jsonDocument('pages/one', { title: 'Held title', shared: 'Same' }),
+      ],
+    });
+    const { root, session, click } = mount({}, ['pages/one'], fetchImpl, true);
+    await clickOn(click, {
+      type: 'preview:click',
+      text: 'Held title',
+      tag: 'H1',
+    });
+    await vi.waitFor(() =>
+      expect(calls.some((url) => url.includes('pages%2Fone'))).toBe(true),
+    );
+    const toggle = root.querySelector<HTMLButtonElement>(
+      '.content-tree-toggle',
+    );
+    if (toggle === null) throw new Error('no content tree toggle');
+    await act(async () => {
+      toggle.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await vi.waitFor(() => {
+      const button = [
+        ...root.querySelectorAll<HTMLButtonElement>('button'),
+      ].find((item) => item.textContent === en.newDocument);
+      expect(button).toBeDefined();
+    });
+    const newDocument = [
+      ...root.querySelectorAll<HTMLButtonElement>('button'),
+    ].find((item) => item.textContent === en.newDocument);
+    if (newDocument === undefined) throw new Error('no new document button');
+    await act(async () => {
+      newDocument.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    const input = root.querySelector<HTMLInputElement>(
+      'form.content-create input[type="text"]',
+    );
+    if (input === null) throw new Error('no title input');
+    input.value = 'New page';
+    await act(async () => {
+      input.dispatchEvent(new Event('input'));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    const form = root.querySelector<HTMLFormElement>('form.content-create');
+    if (form === null) throw new Error('no create form');
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await vi.waitFor(() =>
+      expect(session.current.value?.key).toBe('pages/new-page'),
+    );
+    await act(async () => {
+      held.resolve(
+        jsonDocument('pages/one', { title: 'Held title', shared: 'Same' }),
+      );
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(session.current.value?.key).toBe('pages/new-page');
+    expect(document.activeElement?.id).not.toBe('field-title');
     expect(root.querySelector('.click-matches')).toBeNull();
   });
 

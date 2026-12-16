@@ -388,8 +388,10 @@ export function App({
                   openCount: () => session.openCount(),
                   // A new document waits for the draft restoration, as an open does: its key may hold a stored draft not yet restored.
                   onCreate: (key, title) => {
-                    if (restoration === undefined || restoration.ready.value)
+                    if (restoration === undefined || restoration.ready.value) {
+                      invalidateSearch();
                       void session.create(key, title);
+                    }
                   },
                   changes: workflow?.changes.value,
                 }
