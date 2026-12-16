@@ -1,6 +1,7 @@
 // Click-to-field: the bridge probes the page it is on, locates the fields the
 // page shows, and reports them with preview:shown. A field the page reads but
-// does not render (or renders past the token) is simply not listed.
+// does not render (or renders past the token) has no body or head locator, but
+// its allocated token path is still listed.
 import type { ClickMessage, FieldPath, ShownMessage } from 'preview-protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from 'vitest/browser';
@@ -96,8 +97,13 @@ describe('click-to-field', () => {
 
     expect(shown.complete).toBe(true);
     // blog-1 is the oldest of five posts; the listing page paginates to four,
-    // so it is read but never rendered: it has no body locator at all.
-    expect(bodyPaths(shown, 'blog/blog-1')).toBeUndefined();
+    // so it is read but never rendered: it has no body or head locator, though
+    // its allocated tokens include the body path, so the field is not shown.
+    expect(shown.documents['blog/blog-1']).toEqual({
+      body: [],
+      head: [],
+      allocated: expect.arrayContaining([['body']]),
+    });
     // The newest post is the featured one: its title is located.
     expect(bodyPaths(shown, 'blog/blog-5')).toEqual(
       expect.arrayContaining([['title']]),
