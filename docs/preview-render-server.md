@@ -285,6 +285,11 @@ the same way, under `data:<path>` keys (D10). Because the overlay lives in
 `AsyncLocalStorage`, concurrent renders never see each other's drafts. The read
 log is how the editor learns which documents a page uses.
 
+The overlay runs on the server only. A client script (a `<script>` that Vite
+bundles for the browser) imports the built JSON, never a draft, as with the
+component-script limit under "Known limits". The build keeps overlay code out
+of client bundles and fails if it finds any.
+
 A draft is the file's raw JSON, so the shim does what Astro's loader would have
 done: it parses the draft with the **CMS schema** (a copy of the collection's
 Zod schema with stubbed `image()` and `reference()`, built once at build time,
