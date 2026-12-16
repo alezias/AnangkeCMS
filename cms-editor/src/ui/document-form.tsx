@@ -3,6 +3,7 @@
 // marks the fields it names; an empty required field is marked before any round trip.
 
 import {
+  branchOf,
   type FieldNode,
   type FieldSegment,
   type FieldTree,
@@ -54,12 +55,7 @@ import type {
 import { initialValue } from './fields/initial-value.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
 import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
-import {
-  branchOf,
-  firstEmptyRequiredOf,
-  keyOf,
-  newBlockOf,
-} from './fields/union.ts';
+import { firstEmptyRequiredOf, keyOf, newBlockOf } from './fields/union.ts';
 import { targetOf } from './reveal-target.ts';
 
 export interface DocumentFormProps {

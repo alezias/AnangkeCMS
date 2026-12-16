@@ -5,7 +5,7 @@
 // A token carries no content, only an id; the probe HTML is never shown,
 // patched or cached as the page.
 import type { ImageMetadata } from 'astro';
-import { type FieldNode, fieldTree } from 'cms-contract';
+import { branchOf, type FieldNode, fieldTree, rootUnionOf } from 'cms-contract';
 import type { FieldPath, ProbeKind, ProbeToken } from 'preview-protocol';
 import { probeToken } from 'preview-protocol';
 
@@ -329,12 +329,21 @@ export function replaceEntry(
     document: { format: input.format },
     entry: input.entry,
   });
+  // The tree is built without a value, so a root union has no branch in it: the branch the data names is probed instead.
+  const union = rootUnionOf(input.entry);
+  const branch = union === undefined ? undefined : branchOf(union, input.data);
   const markdown = input.format === 'md' || input.format === 'mdx';
   // Token paths are draft-value paths: Markdown frontmatter sits under data,
   // while the body is its own path; other formats keep the field path.
   const dataPath: FieldPath = markdown ? ['data'] : [];
   const data = isObject(input.data)
-    ? replaceFields(probe, tree.fields, input.data, dataPath, input.document)
+    ? replaceFields(
+        probe,
+        branch?.fields ?? tree.fields,
+        input.data,
+        dataPath,
+        input.document,
+      )
     : input.data;
   const body =
     input.body === undefined

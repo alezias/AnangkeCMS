@@ -180,6 +180,36 @@ describe('emptyPublicImages', () => {
     expect(emptyPublicImages('text', landing, 'json')).toStrictEqual([]);
     expect(emptyPublicImages(null, landing, 'json')).toStrictEqual([]);
   });
+
+  it('checks the public image of the branch a root union names, and none of another branch', () => {
+    const page = {
+      schema: {
+        oneOf: [
+          {
+            type: 'object',
+            properties: {
+              template: { type: 'string', const: 'home' },
+              hero: PUBLIC_IMAGE,
+            },
+          },
+          {
+            type: 'object',
+            properties: {
+              template: { type: 'string', const: 'about' },
+              other: { type: 'number' },
+            },
+          },
+        ],
+        cmsDiscriminator: 'template',
+      },
+    };
+    expect(
+      emptyPublicImages({ template: 'home', hero: '' }, page, 'json'),
+    ).toStrictEqual([{ path: ['hero'], message: 'hero is missing' }]);
+    expect(
+      emptyPublicImages({ template: 'about', hero: '' }, page, 'json'),
+    ).toStrictEqual([]);
+  });
 });
 
 describe('emptyPublicImages reads each field by its own key', () => {

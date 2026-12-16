@@ -594,6 +594,54 @@ describe('replaceEntry by kind', () => {
     expect(probeResult(probe).tokens.xcms2x).toBeUndefined();
   });
 
+  it('replaces the fields of the branch a root union names, as for a group root', () => {
+    const probe = createProbe();
+    const rootUnion = {
+      schema: {
+        oneOf: [
+          {
+            type: 'object',
+            properties: {
+              template: { type: 'string', const: 'home' },
+              title: { type: 'string' },
+            },
+          },
+          {
+            type: 'object',
+            properties: {
+              template: { type: 'string', const: 'about' },
+              body: { type: 'string' },
+            },
+          },
+        ],
+        cmsDiscriminator: 'template',
+      },
+    };
+    const result = replaceEntry(probe, {
+      data: { template: 'home', title: 'A' },
+      body: undefined,
+      entry: rootUnion,
+      format: 'json',
+      document: 'page/a',
+    });
+    expect(result.data).toStrictEqual({ template: 'home', title: 'A xcms1x' });
+    expect(probeResult(probe).tokens).toStrictEqual({
+      xcms1x: { path: ['title'], kind: 'string', document: 'page/a' },
+    });
+    // A value that names no branch is probed with no field at all.
+    const unnamed = createProbe();
+    expect(
+      replaceEntry(unnamed, {
+        data: { template: 'legacy', title: 'A' },
+        body: undefined,
+        entry: rootUnion,
+        format: 'json',
+        document: 'page/a',
+      }).data,
+    ).toStrictEqual({ template: 'legacy', title: 'A' });
+    expect(probeResult(unnamed).tokens).toStrictEqual({});
+  });
+
   it('leaves malformed values and fields of the wrong type unchanged', () => {
     const probe = createProbe();
     const result = replaceEntry(probe, {
