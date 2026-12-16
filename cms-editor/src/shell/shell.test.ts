@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { PROTOCOL_VERSION } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
+import type { FetchLike } from '../api/api.ts';
 import { STATUS_POLL_MS } from '../api/status.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
@@ -172,6 +173,83 @@ async function settle(): Promise<void> {
 
 function urlCalls(h: Harness): string[] {
   return h.calls.filter((url) => url.startsWith('/api/preview-url'));
+}
+
+/** A shell whose status reads and preview URLs are held until the test answers them, each URL with its own token. */
+function heldPreview() {
+  let firstStatus = true;
+  let token = 0;
+  const statusAnswers: ((body: unknown) => void)[] = [];
+  const urlAnswers: (() => void)[] = [];
+  const previewRequests: string[] = [];
+  const timers: {
+    readonly run: () => void;
+    readonly ms: number;
+    done: boolean;
+  }[] = [];
+  const reply = (status: number, body: unknown) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  });
+  const fetchImpl = vi.fn<FetchLike>(async (url) => {
+    if (url.startsWith('/api/status')) {
+      if (firstStatus) {
+        firstStatus = false;
+        return reply(200, statusBody('ready'));
+      }
+      return new Promise((resolve) => {
+        statusAnswers.push((body) => resolve(reply(200, body)));
+      });
+    }
+    if (url.startsWith('/api/overlay')) return reply(200, OVERLAY);
+    if (url.startsWith('/api/preview-url')) {
+      previewRequests.push(url);
+      token += 1;
+      const id = token;
+      return new Promise((resolve) => {
+        urlAnswers.push(() =>
+          resolve(
+            reply(200, {
+              url: `${ORIGIN}/?preview_token=t${id}`,
+              origin: ORIGIN,
+            }),
+          ),
+        );
+      });
+    }
+    return reply(404, {});
+  });
+  const shell = createShell({
+    fetchImpl,
+    strings: en,
+    timeZone: 'UTC',
+    frameWindow: () => undefined,
+    win: { addEventListener() {}, removeEventListener() {} },
+    schedule: (run, ms) => {
+      const timer = { run, ms, done: false };
+      timers.push(timer);
+      return () => {
+        timer.done = true;
+      };
+    },
+  });
+  const runTimer = (): void => {
+    const timer = [...timers]
+      .reverse()
+      .find((item) => !item.done && item.ms >= 1000);
+    if (timer === undefined) throw new Error('no status timer');
+    timer.done = true;
+    timer.run();
+  };
+  return {
+    shell,
+    statusAnswers,
+    urlAnswers,
+    previewRequests,
+    runTimer,
+  };
 }
 
 describe('the shell and the node', () => {
@@ -419,6 +497,71 @@ describe('the shell and the node', () => {
     h.fireTimers();
     await settle();
     expect(urlCalls(h)).toHaveLength(2);
+  });
+
+  it('discards an old openPreview answer released last after a swap and a newer answer', async () => {
+    const p = heldPreview();
+    p.shell.start();
+    await vi.waitFor(() => expect(p.previewRequests).toHaveLength(1));
+    p.urlAnswers[0]?.();
+    await vi.waitFor(() =>
+      expect(p.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t1`),
+    );
+
+    p.shell.reload();
+    await vi.waitFor(() => expect(p.previewRequests).toHaveLength(2));
+    p.runTimer();
+    await vi.waitFor(() => expect(p.statusAnswers).toHaveLength(1));
+    p.statusAnswers[0]?.(
+      statusBody('ready', {
+        node: { state: 'ready', bundleId: 'b2', error: null },
+      }),
+    );
+    await vi.waitFor(() => expect(p.previewRequests).toHaveLength(3));
+    p.urlAnswers[2]?.();
+    await vi.waitFor(() =>
+      expect(p.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t3`),
+    );
+
+    // The old openPreview answers last: it must not overwrite the newer frame URL or the bundle it was requested for.
+    p.urlAnswers[1]?.();
+    await settle();
+    expect(p.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t3`);
+    expect(p.previewRequests).toHaveLength(3);
+
+    // The frame already shows the new bundle, so a read naming it does not reload it.
+    p.runTimer();
+    await vi.waitFor(() => expect(p.statusAnswers).toHaveLength(2));
+    p.statusAnswers[1]?.(
+      statusBody('ready', {
+        node: { state: 'ready', bundleId: 'b2', error: null },
+      }),
+    );
+    await settle();
+    expect(p.previewRequests).toHaveLength(3);
+  });
+
+  it('starts a new openPreview for the new bundle while the old one is still held', async () => {
+    const p = heldPreview();
+    p.shell.start();
+    await vi.waitFor(() => expect(p.previewRequests).toHaveLength(1));
+    p.runTimer();
+    await vi.waitFor(() => expect(p.statusAnswers).toHaveLength(1));
+    p.statusAnswers[0]?.(
+      statusBody('ready', {
+        node: { state: 'ready', bundleId: 'b2', error: null },
+      }),
+    );
+    await vi.waitFor(() => expect(p.previewRequests).toHaveLength(2));
+    p.urlAnswers[1]?.();
+    await vi.waitFor(() =>
+      expect(p.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t2`),
+    );
+
+    p.urlAnswers[0]?.();
+    await settle();
+    expect(p.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t2`);
+    expect(p.previewRequests).toHaveLength(2);
   });
 
   it('asks again on the next read after a failed URL request, and says why', async () => {

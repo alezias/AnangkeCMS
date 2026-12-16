@@ -244,6 +244,10 @@ export function createShell(deps: ShellDeps): Shell {
   /** The bundle the node reported at the last ready status, and the one the frame was last loaded with. */
   let nodeBundleId: string | undefined;
   let frameBundleId: string | undefined;
+  /** The newest openPreview request. An older answer must not apply after it or after the node stops being ready. */
+  let previewSeq = 0;
+  /** The openPreview request still waiting for its URL, with the bundle it was made for. */
+  let pendingPreview: { readonly bundleId: string | undefined } | undefined;
   /** True from the frame's navigation to its first `preview:ready` of that navigation. */
   let answered = false;
   /** True from a navigation to its `load` event: only that load starts the 5 s check. */
@@ -451,14 +455,22 @@ export function createShell(deps: ShellDeps): Shell {
     if (site.ok) reloadPaths = site.body.reloadPaths;
   }
 
-  /** Asks for the overlay and a fresh URL, then points the frame at it. A refusal for another origin shows its one message. Returns false when the URL was not given. */
-  async function openPreview(): Promise<boolean> {
+  /** Asks for the overlay and a fresh URL, then points the frame at it. A refusal for another origin shows its one message.
+   *  A request still waiting when another starts, or when the status leaves its bundle, returns 'stale' and changes nothing. */
+  async function openPreview(): Promise<'applied' | 'failed' | 'stale'> {
+    const seq = ++previewSeq;
+    const request = { bundleId: nodeBundleId };
+    pendingPreview = request;
     await refreshOverlay();
+    if (seq !== previewSeq) return 'stale';
     const answer = await getPreviewUrl(fetchImpl, path);
+    if (seq !== previewSeq) return 'stale';
+    pendingPreview = undefined;
+    if (request.bundleId !== nodeBundleId) return 'stale';
     if (!answer.ok) {
       if (answer.failure.code === 'cross-origin') {
         update({ originOnly: true, frameSrc: undefined, frameText: undefined });
-        return true;
+        return 'applied';
       }
       update({
         message: {
@@ -466,15 +478,15 @@ export function createShell(deps: ShellDeps): Shell {
           text: strings.requestFailed(answer.failure.text),
         },
       });
-      return false;
+      return 'failed';
     }
     previewOrigin = answer.body.origin;
     answered = false;
     awaitingLoad = true;
     watch.answered();
-    frameBundleId = nodeBundleId;
+    frameBundleId = request.bundleId;
     update({ unanswered: false, frameSrc: answer.body.url });
-    return true;
+    return 'applied';
   }
 
   function onStatusBody(body: StatusAnswerBody): void {
@@ -493,6 +505,8 @@ export function createShell(deps: ShellDeps): Shell {
     if (!nodeReady) {
       frameAsked = false;
       frameBundleId = undefined;
+      pendingPreview = undefined;
+      previewSeq += 1;
       return;
     }
     // A new bundle reloads the frame even when no read saw the node leave ready: the bridge reads its config once at
@@ -506,10 +520,19 @@ export function createShell(deps: ShellDeps): Shell {
       frameAsked = false;
       frameBundleId = undefined;
     }
+    // A URL request made for another bundle is stale: drop it and ask for the current bundle.
+    if (
+      pendingPreview !== undefined &&
+      pendingPreview.bundleId !== nodeBundleId
+    ) {
+      previewSeq += 1;
+      pendingPreview = undefined;
+      frameAsked = false;
+    }
     if (frameAsked) return;
     frameAsked = true;
-    void openPreview().then((given) => {
-      if (!given) frameAsked = false;
+    void openPreview().then((result) => {
+      if (result === 'failed') frameAsked = false;
     });
   }
 
