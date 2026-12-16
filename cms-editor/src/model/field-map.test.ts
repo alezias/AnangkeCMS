@@ -8,6 +8,7 @@ import {
   locatorsOf,
   sameFieldPath,
   shownFieldsOf,
+  withoutNegativeClaims,
 } from './field-map.ts';
 
 function nodeOf(kind: FieldNode['kind']): FieldNode {
@@ -218,6 +219,36 @@ describe('the kinds the probe maps', () => {
 });
 
 describe('the field mark', () => {
+  it('keeps the body locators of a shown map, and drops the marks that say a field is not shown or in metadata', () => {
+    const full = shownFieldsOf(
+      '/blog',
+      {
+        'blog/a': {
+          body: [['title']],
+          head: [['meta']],
+          allocated: [['title'], ['meta'], ['missing']],
+        },
+      },
+      true,
+    );
+    expect(fieldMarkOf(full, 'blog/a', ['meta'], nodeOf('string'))).toBe(
+      'metadata',
+    );
+    expect(fieldMarkOf(full, 'blog/a', ['missing'], nodeOf('string'))).toBe(
+      'not-shown',
+    );
+    const kept = withoutNegativeClaims(full);
+    expect(
+      fieldMarkOf(kept, 'blog/a', ['meta'], nodeOf('string')),
+    ).toBeUndefined();
+    expect(
+      fieldMarkOf(kept, 'blog/a', ['missing'], nodeOf('string')),
+    ).toBeUndefined();
+    expect(hasBodyLocator(kept, 'blog/a', ['title'])).toBe(true);
+    expect(kept.complete).toBe(false);
+    expect(kept.path).toBe('/blog');
+  });
+
   const shown = (complete = true) =>
     shownFieldsOf(
       '/blog',

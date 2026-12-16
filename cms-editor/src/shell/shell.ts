@@ -21,7 +21,11 @@ import {
 } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
 import type { DraftStore } from '../model/draft-store.ts';
-import { type ShownFields, shownFieldsOf } from '../model/field-map.ts';
+import {
+  type ShownFields,
+  shownFieldsOf,
+  withoutNegativeClaims,
+} from '../model/field-map.ts';
 import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
@@ -178,6 +182,11 @@ export function scheduleTimeout(run: () => void, ms: number): () => void {
   return () => clearTimeout(handle);
 }
 
+/** The key of the evidence: the bundle and the probe key. A page state under another bundle is another key. */
+function evidenceKeyOf(bundleId: string | undefined, probeKey: string): string {
+  return JSON.stringify([bundleId ?? null, probeKey]);
+}
+
 /** The probe key of a render: its path and its sorted reads. Renders with the same key probe the same page state. */
 function probeKeyOf(path: string, reads: readonly string[]): string {
   return JSON.stringify([path, [...reads].sort()]);
@@ -214,6 +223,9 @@ export function createShell(deps: ShellDeps): Shell {
   const shown = signal<ShownFields | undefined>(undefined);
   /** The side panel's split basis: the newest complete probe of the page; see `Shell.evidence`. */
   const evidence = signal<ShownFields | undefined>(undefined);
+  /** The key (bundle and probe key) of the answer that set `evidence` and `shown`. A current render or a bundle change with another key
+   *  drops their negative claims, since no answer for the new key has come yet. Undefined when none is held. */
+  let shownKey: string | undefined;
   /** The last click in the preview. */
   const click = signal<ClickMessage | undefined>(undefined);
   /** Whether click-to-field is on. */
@@ -312,20 +324,31 @@ export function createShell(deps: ShellDeps): Shell {
     editClicks: deps.clickToField ?? false,
   });
 
+  /** Drops the negative claims of the evidence the shell holds: the split basis, and the marks that say a field is not shown
+   *  or used in metadata. The body locators stay, since "Show in preview" uses them and its answer comes from the bridge. */
+  function forgetNegativeClaims(): void {
+    evidence.value = undefined;
+    const held = shown.peek();
+    if (held !== undefined) shown.value = withoutNegativeClaims(held);
+    shownKey = undefined;
+  }
+
   /** Follows the run of renders that share one probe key. A render of another key, current or not, ends the run. A current
-   *  render of the run's key extends it, or starts a run if none is open. A non-current render of the run's key leaves it
-   *  as it is. A current render without a draft id marks the run undrafted. */
+   *  render of the run's key extends it, or starts a run if none is open. A non-current render of the run's key extends it
+   *  too: its probe key is the run's, and a render of another key would have ended the run first, so every draft id in the
+   *  run has this key. A current render without a draft id marks the run undrafted. */
   function observeRender(
     current: boolean,
     draftId: number | undefined,
     key: string,
   ): void {
     if (renderRun !== undefined && renderRun.key !== key) renderRun = undefined;
-    if (!current) return;
-    if (renderRun === undefined)
+    if (renderRun === undefined) {
+      if (!current) return;
       renderRun = { key, first: undefined, last: undefined, undrafted: false };
+    }
     if (draftId === undefined) {
-      renderRun.undrafted = true;
+      if (current) renderRun.undrafted = true;
       return;
     }
     if (renderRun.first === undefined || renderRun.last === undefined) {
@@ -386,6 +409,7 @@ export function createShell(deps: ShellDeps): Shell {
           openedFromPage.clear();
           imageState.value = NO_IMAGE_STATE;
           evidence.value = undefined;
+          shownKey = undefined;
         }
         // The page the user navigated to inside the frame: a reload asks for this one.
         path = event.path;
@@ -402,16 +426,19 @@ export function createShell(deps: ShellDeps): Shell {
         watch.answered();
         shown.value = undefined;
         evidence.value = undefined;
+        shownKey = undefined;
         latestRender = undefined;
         renderRun = undefined;
         settleScrolls('no');
         update({ message: { level: 'error', text: strings.previewMismatch } });
         return;
       case 'shown': {
-        if (!answersLatestRender(event)) return;
+        const render = latestRender;
+        if (render === undefined || !answersLatestRender(event)) return;
         const next = shownFieldsOf(event.path, event.documents, event.complete);
         shown.value = next;
         evidence.value = event.complete ? next : undefined;
+        shownKey = evidenceKeyOf(nodeBundleId, render.key);
         return;
       }
       case 'click':
@@ -456,6 +483,11 @@ export function createShell(deps: ShellDeps): Shell {
           renderedPath !== undefined && renderedPath !== event.path,
         );
         readsOfPage = event.documents;
+        if (
+          shownKey !== undefined &&
+          shownKey !== evidenceKeyOf(nodeBundleId, key)
+        )
+          forgetNegativeClaims();
         observeRender(true, event.draftId, key);
         latestRender = { draftId: event.draftId, key, reads: event.documents };
         renderErrors = [];
@@ -602,6 +634,7 @@ export function createShell(deps: ShellDeps): Shell {
     if (nodeBundleId !== previousBundleId) {
       renderRun = undefined;
       latestRender = undefined;
+      forgetNegativeClaims();
     }
     // Only a read that started after the save reaches here (status.ts restart). The server starts a save's build before it
     // answers the save, so such a read that finds no build running means none runs: the notice ends.

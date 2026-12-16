@@ -50,6 +50,20 @@ export function shownFieldsOf(
   return { path, documents: entries, complete };
 }
 
+/** The shown map without its negative claims: each document keeps its body locators, and nothing is said about its head or
+ *  its unlocated tokens, so no field is marked not shown or used in metadata. The body locators still drive "Show in
+ *  preview", whose answer comes from the bridge. */
+export function withoutNegativeClaims(shown: ShownFields): ShownFields {
+  const documents = new Map<string, ShownDocument>();
+  for (const [key, found] of shown.documents)
+    documents.set(key, {
+      body: found.body,
+      head: [],
+      allocated: found.body,
+    });
+  return { path: shown.path, documents, complete: false };
+}
+
 /** Whether the page body and head have a locator for this field of this document. */
 export function locatorsOf(
   shown: ShownFields | undefined,
