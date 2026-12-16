@@ -148,7 +148,7 @@ describe('en', () => {
       'The preview did not answer. This browser probably blocks the preview cookie: use a Chromium-based browser (Chrome, Edge, Brave). If you already do, press Reload preview.',
     );
     expect(en.reloadPreview).toBe('Reload preview');
-    expect(en.clickToField).toBe('Click to field');
+    expect(en.clickToField).toBe('Click to edit');
     expect(en.notCmsOrigin).toBe(
       'Open the editor on origins.cms. This address is another origin, where the preview and saving do not work.',
     );

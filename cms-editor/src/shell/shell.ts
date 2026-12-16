@@ -110,9 +110,11 @@ export interface ShellDeps {
     documents: readonly string[],
     changed: boolean,
   ) => void;
-  /** Whether click-to-field is on: after each ready the page gets `preview:edit-clicks { on: true }`. Defaults to false,
+  /** Whether click-to-field is on: after each ready the page gets `preview:edit-clicks { on }`. Defaults to false,
    *  so links in the preview navigate until the user turns edit clicks on. */
   readonly clickToField?: boolean;
+  /** Called when the user turns click-to-field on or off, so the editor can keep the setting. */
+  readonly saveClickToField?: (on: boolean) => void;
 }
 
 /** The drafts of a shell without any: no entry, so the overlay goes unchanged. */
@@ -503,6 +505,7 @@ export function createShell(deps: ShellDeps): Shell {
     renderFailed,
     setClickToField(on) {
       clickToField.value = on;
+      deps.saveClickToField?.(on);
       controller.setEditClicks(on);
     },
     scrollTo(document, path) {

@@ -93,12 +93,13 @@ describe('Frame', () => {
     expect(shell.reload).toHaveBeenCalledOnce();
   });
 
-  it('has the Click to field toggle, which reports its state and asks the shell to toggle it', async () => {
+  it('has the Click to edit toggle, which reports its state and asks the shell to toggle it', async () => {
     const { root, shell } = mount(EMPTY);
     const button = [...root.querySelectorAll('button')].find(
       (item) => item.textContent === en.clickToField,
     );
-    if (button === undefined) throw new Error('no Click to field button');
+    if (button === undefined) throw new Error('no Click to edit button');
+    expect(button.textContent).toBe('Click to edit');
     expect(button.getAttribute('aria-pressed')).toBe('false');
     button.click();
     expect(shell.setClickToField).toHaveBeenCalledExactlyOnceWith(true);

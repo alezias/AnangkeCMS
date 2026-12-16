@@ -259,9 +259,9 @@ describe('click-to-field and show in preview in the editor', () => {
         );
         await openDocument(page, AUTHOR);
         await waitForShowInPreview(page, /^Avatar/);
-        await page.getByRole('button', { name: 'Click to field' }).click();
+        await page.getByRole('button', { name: 'Click to edit' }).click();
         await page
-          .getByRole('button', { name: 'Click to field', pressed: true })
+          .getByRole('button', { name: 'Click to edit', pressed: true })
           .waitFor();
         await frame.locator('article h1').click();
         await page.getByRole('heading', { name: `Editing ${POST}` }).waitFor();
@@ -269,6 +269,52 @@ describe('click-to-field and show in preview in the editor', () => {
           () => document.activeElement?.id === 'field-title',
         );
         expect(await page.locator('#field-title').inputValue()).toBe(TITLE);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('remembers the Click to edit toggle across a reload', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        await page.goto(`${cmsOrigin}/editor/`);
+        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await page
+          .getByRole('button', { name: 'Click to edit', pressed: false })
+          .waitFor();
+        await page.getByRole('button', { name: 'Click to edit' }).click();
+        await page
+          .getByRole('button', { name: 'Click to edit', pressed: true })
+          .waitFor();
+        expect(
+          await page.evaluate(() =>
+            localStorage.getItem('avc:v1:click-to-edit'),
+          ),
+        ).toBe('true');
+
+        await page.reload();
+        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await page
+          .getByRole('button', { name: 'Click to edit', pressed: true })
+          .waitFor();
+        expect(
+          await page.evaluate(() =>
+            localStorage.getItem('avc:v1:click-to-edit'),
+          ),
+        ).toBe('true');
+
+        await page.getByRole('button', { name: 'Click to edit' }).click();
+        await page
+          .getByRole('button', { name: 'Click to edit', pressed: false })
+          .waitFor();
+        expect(
+          await page.evaluate(() =>
+            localStorage.getItem('avc:v1:click-to-edit'),
+          ),
+        ).toBe('false');
       } finally {
         await context.close();
       }
@@ -288,9 +334,9 @@ describe('click-to-field and show in preview in the editor', () => {
         );
         await openDocument(page, 'blog/blog-2');
         await waitForShowInPreview(page, /^Body/);
-        await page.getByRole('button', { name: 'Click to field' }).click();
+        await page.getByRole('button', { name: 'Click to edit' }).click();
         await page
-          .getByRole('button', { name: 'Click to field', pressed: true })
+          .getByRole('button', { name: 'Click to edit', pressed: true })
           .waitFor();
         // The second paragraph has no token (the probe marked the first paragraph), and its text repeats in both posts.
         await frame.locator('#body-slot p').nth(1).click();

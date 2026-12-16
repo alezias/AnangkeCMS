@@ -83,7 +83,7 @@ export interface PreviewControllerOptions {
    *  shell can use a longer pause on a page marked to reload. Defaults to DRAFT_PAUSE_MS. */
   readonly pauseMs?: number | ((path: string) => number);
   /** Whether click-to-field is on: after each ready that matches the protocol, the page gets `preview:edit-clicks`
-   *  `{ on: true }`. The bridge turns edit clicks off at each page load, so the editor sends its state again.
+   *  `{ on }` from this state. The bridge turns edit clicks off at each page load, so the editor sends its state again.
    *  Defaults to false; the shell passes the editor's state. */
   readonly editClicks?: boolean;
 }
@@ -190,8 +190,8 @@ export function createPreviewController(
           return { kind: 'mismatch', path: data.path };
         }
         announced = true;
-        // The bridge starts with edit clicks off at each page load: send the state again after every ready.
-        if (editClicks) post({ type: 'preview:edit-clicks', on: true });
+        // The bridge starts with edit clicks off at each page load: send the editor's state again after every ready.
+        post({ type: 'preview:edit-clicks', on: editClicks });
         sendLater();
         return { kind: 'ready', path: data.path };
       }

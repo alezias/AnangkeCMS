@@ -95,6 +95,7 @@ function harness(
     drafts?: DraftStore;
     pageRendered?: (documents: readonly string[], changed: boolean) => void;
     clickToField?: boolean;
+    saveClickToField?: (on: boolean) => void;
   } = {},
 ): Harness {
   let status: unknown = options.status ?? statusBody('starting');
@@ -135,6 +136,9 @@ function harness(
     ...(options.clickToField === undefined
       ? {}
       : { clickToField: options.clickToField }),
+    ...(options.saveClickToField === undefined
+      ? {}
+      : { saveClickToField: options.saveClickToField }),
   };
   const shell = createShell(deps);
   return {
@@ -449,16 +453,19 @@ describe('the shell and the node', () => {
       data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
     h.fireTimers();
-    expect(h.frame.postMessage).toHaveBeenCalledExactlyOnceWith(
-      {
-        type: 'preview:draft',
-        protocol: PROTOCOL_VERSION,
-        documents: { 'blog/a': { title: 'Saved' } },
-        media: {},
-        draftId: 1,
-      },
-      ORIGIN,
-    );
+    expect(h.frame.postMessage.mock.calls).toStrictEqual([
+      [{ type: 'preview:edit-clicks', on: false }, ORIGIN],
+      [
+        {
+          type: 'preview:draft',
+          protocol: PROTOCOL_VERSION,
+          documents: { 'blog/a': { title: 'Saved' } },
+          media: {},
+          draftId: 1,
+        },
+        ORIGIN,
+      ],
+    ]);
   });
 
   it('posts nothing before the URL names an origin', async () => {
@@ -490,8 +497,9 @@ describe('the shell and the node', () => {
     expect(h.frame.postMessage).not.toHaveBeenCalled();
   });
 
-  it('sends edit-clicks after each ready while click-to-field is on, and turns it on and off at once', async () => {
-    const h = harness({ status: statusBody('ready') });
+  it('sends edit-clicks after each ready from the toggle, and saves each change', async () => {
+    const saveClickToField = vi.fn();
+    const h = harness({ status: statusBody('ready'), saveClickToField });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     expect(h.shell.clickToField.value).toBe(false);
@@ -500,9 +508,13 @@ describe('the shell and the node', () => {
       origin: ORIGIN,
       data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
-    expect(h.frame.postMessage).not.toHaveBeenCalled();
+    expect(h.frame.postMessage).toHaveBeenCalledExactlyOnceWith(
+      { type: 'preview:edit-clicks', on: false },
+      ORIGIN,
+    );
     h.shell.setClickToField(true);
     expect(h.shell.clickToField.value).toBe(true);
+    expect(saveClickToField).toHaveBeenLastCalledWith(true);
     expect(h.frame.postMessage).toHaveBeenLastCalledWith(
       { type: 'preview:edit-clicks', on: true },
       ORIGIN,
@@ -516,12 +528,13 @@ describe('the shell and the node', () => {
         protocol: PROTOCOL_VERSION,
       },
     });
-    expect(h.frame.postMessage).toHaveBeenCalledTimes(2);
+    expect(h.frame.postMessage).toHaveBeenCalledTimes(3);
     expect(h.frame.postMessage).toHaveBeenLastCalledWith(
       { type: 'preview:edit-clicks', on: true },
       ORIGIN,
     );
     h.shell.setClickToField(false);
+    expect(saveClickToField).toHaveBeenLastCalledWith(false);
     expect(h.frame.postMessage).toHaveBeenLastCalledWith(
       { type: 'preview:edit-clicks', on: false },
       ORIGIN,
@@ -535,7 +548,11 @@ describe('the shell and the node', () => {
         protocol: PROTOCOL_VERSION,
       },
     });
-    expect(h.frame.postMessage).toHaveBeenCalledTimes(3);
+    expect(h.frame.postMessage).toHaveBeenCalledTimes(5);
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      { type: 'preview:edit-clicks', on: false },
+      ORIGIN,
+    );
 
     const startedOn = harness({
       status: statusBody('ready'),

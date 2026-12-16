@@ -126,7 +126,10 @@ describe('createPreviewController', () => {
       }),
     ).toStrictEqual({ kind: 'ready', path: '/blog' });
     timer.fire();
-    expect(post).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(post).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'preview:draft' }),
+    );
   });
 
   it('sends nothing to a page whose protocol does not match, and says so', () => {
@@ -372,14 +375,17 @@ describe('createPreviewController', () => {
     expect(post).toHaveBeenCalledTimes(2);
   });
 
-  it('sends no edit-clicks while click-to-field is off', () => {
+  it('sends edit-clicks off after a ready while click-to-field is off', () => {
     const { post, controller } = setup();
     controller.handle({
       type: 'preview:ready',
       path: '/blog',
       protocol: PROTOCOL_VERSION,
     });
-    expect(post).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledExactlyOnceWith({
+      type: 'preview:edit-clicks',
+      on: false,
+    });
   });
 
   it('turns edit-clicks on and off at once only after a matching ready', () => {

@@ -73,7 +73,7 @@ export const en: Strings = {
   previewUnanswered:
     'The preview did not answer. This browser probably blocks the preview cookie: use a Chromium-based browser (Chrome, Edge, Brave). If you already do, press Reload preview.',
   reloadPreview: 'Reload preview',
-  clickToField: 'Click to field',
+  clickToField: 'Click to edit',
   notCmsOrigin:
     'Open the editor on origins.cms. This address is another origin, where the preview and saving do not work.',
   previewMismatch:
