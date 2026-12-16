@@ -8,7 +8,12 @@ import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { DRAFT_PAUSE_MS } from '../preview/controller.ts';
 import { RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
 import { en } from '../strings/en.ts';
-import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
+import {
+  createShell,
+  RENDER_RECORD_LIMIT,
+  type ShellDeps,
+  scheduleTimeout,
+} from './shell.ts';
 
 const ORIGIN = 'http://preview.localhost:4401';
 
@@ -1044,7 +1049,7 @@ describe('the shell and the node', () => {
     expect(h.shell.evidence.value).toBe(basis);
   });
 
-  it("drops a probe answer of an older draft, even when its reads are inside the newest render's reads", async () => {
+  it("drops a probe answer of an older draft whose reads differ from the newest render's, and keeps the evidence", async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
@@ -1054,8 +1059,26 @@ describe('the shell and the node', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 1),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
       data: renderedOf('/blog', ['blog/a', 'blog/b'], [], 2),
     });
+    // The probe of draft 1 answers while draft 2 is newest: its reads are a subset of draft 2's, but not its probe key.
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+        1,
+      ),
+    });
+    expect(h.shell.evidence.value).toBeUndefined();
+    expect(h.shell.shown.value).toBeUndefined();
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
@@ -1072,20 +1095,7 @@ describe('the shell and the node', () => {
     const basis = h.shell.evidence.value;
     const shownBefore = h.shell.shown.value;
     expect(basis?.documents.get('blog/b')?.body).toStrictEqual([]);
-    // The probe of draft 1 answers late, for reads that are a subset of the newest render's: it is dropped.
-    h.deliver({
-      source: h.frame,
-      origin: ORIGIN,
-      data: shownOf(
-        '/blog',
-        { 'blog/a': { body: [], head: [], allocated: [['title']] } },
-        true,
-        1,
-      ),
-    });
-    expect(h.shell.evidence.value).toBe(basis);
-    expect(h.shell.shown.value).toBe(shownBefore);
-    // An old empty answer, and an old incomplete one, are dropped as well.
+    // An old empty answer, and an old incomplete one, are dropped as well: they keep the accepted evidence.
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
@@ -1140,6 +1150,238 @@ describe('the shell and the node', () => {
     });
     expect(h.shell.evidence.value).toBeUndefined();
     expect(h.shell.shown.value).toBeUndefined();
+  });
+
+  it('accepts a probe answer of a superseded draft with the same probe key: the same page state, carrying that draft', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a', 'blog/b'], [], 1),
+    });
+    // Draft 2 renders the same page and reads before the probe of draft 1 answers.
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a', 'blog/b'], [], 2),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        {
+          'blog/a': { body: [['title']], head: [], allocated: [['title']] },
+          'blog/b': { body: [], head: [], allocated: [['title']] },
+        },
+        true,
+        1,
+      ),
+    });
+    expect(h.shell.evidence.value?.complete).toBe(true);
+    expect(h.shell.evidence.value?.documents.get('blog/a')?.body).toStrictEqual(
+      [['title']],
+    );
+  });
+
+  it('drops a superseded answer with another probe key, and keeps the evidence accepted before it', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/x'], [], 1),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/x': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+        1,
+      ),
+    });
+    const accepted = h.shell.evidence.value;
+    expect(accepted?.documents.has('blog/x')).toBe(true);
+    // Draft 2 reads blog/a, and draft 3 reads blog/a and blog/b: the probe of draft 2 answers after draft 3 renders.
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 2),
+    });
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a', 'blog/b'], [], 3),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+        2,
+      ),
+    });
+    expect(h.shell.evidence.value).toBe(accepted);
+    expect(h.shell.evidence.value?.documents.has('blog/a')).toBe(false);
+  });
+
+  it('forgets the renders of a page instance at its ready, so a draft of the old instance cannot answer', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 1),
+    });
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 2),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+        1,
+      ),
+    });
+    expect(h.shell.evidence.value).toBeUndefined();
+    expect(h.shell.shown.value).toBeUndefined();
+  });
+
+  it('forgets the renders of an old bundle at the bundle change, so a draft of the old bundle cannot answer', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 1),
+    });
+    h.setStatus({
+      bundle: null,
+      node: { state: 'ready', bundleId: 'b2', error: null },
+    });
+    for (const timer of h.timers)
+      if (!timer.cancelled && !timer.done && timer.ms >= STATUS_POLL_MS) {
+        timer.done = true;
+        timer.run();
+      }
+    await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(2));
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    // The new bundle's bridge has rendered draft 2, but has not announced its page: draft 1 is the old bundle's.
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 2),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+        1,
+      ),
+    });
+    expect(h.shell.evidence.value).toBeUndefined();
+    expect(h.shell.shown.value).toBeUndefined();
+  });
+
+  it('forgets the renders an accepted probe answer covers, so a later answer for an earlier draft is dropped', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 1),
+    });
+    sendDraft(h);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/blog', ['blog/a'], [], 2),
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+        2,
+      ),
+    });
+    const accepted = h.shell.evidence.value;
+    expect(accepted?.documents.get('blog/a')?.body).toStrictEqual([['title']]);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/a': { body: [], head: [], allocated: [['title']] } },
+        true,
+        1,
+      ),
+    });
+    expect(h.shell.evidence.value).toBe(accepted);
+  });
+
+  it('remembers at most RENDER_RECORD_LIMIT renders of a page instance, forgetting the oldest first', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    const last = RENDER_RECORD_LIMIT + 3;
+    for (let draft = 1; draft <= last; draft += 1) {
+      sendDraft(h);
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: renderedOf('/blog', ['blog/a'], [], draft),
+      });
+    }
+    const answer = (draft: number) =>
+      shownOf(
+        '/blog',
+        { 'blog/a': { body: [['title']], head: [], allocated: [['title']] } },
+        true,
+        draft,
+      );
+    // Draft 3 is the oldest forgotten: its answer is dropped. Draft 4 is the oldest remembered: its answer is accepted.
+    h.deliver({ source: h.frame, origin: ORIGIN, data: answer(3) });
+    expect(h.shell.evidence.value).toBeUndefined();
+    h.deliver({ source: h.frame, origin: ORIGIN, data: answer(4) });
+    expect(h.shell.evidence.value?.complete).toBe(true);
   });
 
   it("drops an old bridge answer that arrives after the new bundle's ready, on the same path", async () => {
@@ -1311,6 +1553,8 @@ describe('the shell and the node', () => {
     expect(shell.evidence.value).toBe(basis);
     held[0]?.();
     await settle();
+    // The new bundle's bridge renders, and its probe answers for that render.
+    deliver(renderedOf('/blog', ['blog/a']));
     deliver(
       shownOf(
         '/blog',
