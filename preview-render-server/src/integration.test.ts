@@ -281,6 +281,7 @@ describe('previewRenderServer', () => {
       'preview-render-server:content-import-rewrite',
       'preview-render-server:image-service',
       'preview-render-server:data-modules',
+      'preview-render-server:server-only-tripwire',
     ]);
   });
 });
@@ -952,7 +953,10 @@ describe('previewRenderServer setup', () => {
     const importer = path.join(scanRoot, 'src/layouts/Header.astro');
     const resolveWith = (file: string) =>
       hook(dataPlugin, 'resolveId').call(
-        { resolve: async () => ({ id: path.join(scanRoot, file) }) },
+        {
+          environment: { config: { consumer: 'server' } },
+          resolve: async () => ({ id: path.join(scanRoot, file) }),
+        },
         './x.json',
         importer,
         {},
@@ -979,6 +983,7 @@ describe('previewRenderServer setup', () => {
       'preview-render-server:content-import-rewrite',
       'preview-render-server:image-service',
       'preview-render-server:data-modules',
+      'preview-render-server:server-only-tripwire',
     ]);
     hooks['astro:build:done']!({ logger: { warn: vi.fn() } });
     const schema = JSON.parse(

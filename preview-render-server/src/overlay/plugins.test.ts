@@ -7,12 +7,17 @@ import {
   dataModuleSource,
   dataModules,
   isRewritten,
+  isServerCompile,
   rewriteContentImports,
+  serverOnlyTripwire,
 } from './plugins.ts';
 
 const srcDir = path.resolve('/site/src');
 const shimFile = path.resolve('/tool/src/overlay/content-shim.ts');
 const shim = shimFile.replaceAll('\\', '/');
+// The `environment` a plugin hook sees in a server build and in a client build.
+const serverEnv = { config: { consumer: 'server' as const } };
+const clientEnv = { config: { consumer: 'client' as const } };
 
 describe('rewriteContentImports', () => {
   it('rewrites static, side-effect and dynamic imports, single or double quoted', () => {
@@ -78,7 +83,7 @@ describe('contentImportRewrite plugin', () => {
           code: string,
           id: string,
         ) => { code: string } | undefined
-      ).call({ warn }, code, id);
+      ).call({ warn, environment: serverEnv }, code, id);
     return { plugin, transform, warn };
   };
   const code = 'import { getEntry } from "astro:content";';
@@ -202,6 +207,7 @@ describe('dataModules plugin', () => {
   ) => Promise<unknown>;
   const load = plugin.load as unknown as (id: string) => string | undefined;
   const context = {
+    environment: serverEnv,
     resolve: vi.fn(async (source: string) => ({
       id: path.join(root, 'src/config', path.basename(source)),
     })),
@@ -311,7 +317,10 @@ describe('contentImportRewrite: details', () => {
       code: string,
       id: string,
     ) => { code: string; map: null } | undefined;
-    return { result: transform.call({ warn }, code, id), warn };
+    return {
+      result: transform.call({ warn, environment: serverEnv }, code, id),
+      warn,
+    };
   };
 
   it('is named for the plugin list', () => {
@@ -368,8 +377,9 @@ describe('contentImportRewrite: details', () => {
       code: string,
       id: string,
     ) => unknown;
-    transform.call({ warn }, 'import x from "astro:content";', `${pkg}?v=1`);
-    transform.call({ warn }, 'import x from "astro:content";', `${pkg}?v=2`);
+    const context = { warn, environment: serverEnv };
+    transform.call(context, 'import x from "astro:content";', `${pkg}?v=1`);
+    transform.call(context, 'import x from "astro:content";', `${pkg}?v=2`);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]![0]).toContain(pkg);
   });
@@ -507,7 +517,10 @@ describe('dataModules plugin: details', () => {
   ) => Promise<unknown>;
   const load = plugin.load as unknown as (id: string) => string | undefined;
   const importer = path.join(root, 'src/layouts/Header.astro');
-  const contextFor = (id: string) => ({ resolve: vi.fn(async () => ({ id })) });
+  const contextFor = (id: string) => ({
+    environment: serverEnv,
+    resolve: vi.fn(async () => ({ id })),
+  });
 
   it('is named, and runs before the other plugins', () => {
     expect(plugin.name).toBe('preview-render-server:data-modules');
@@ -539,7 +552,10 @@ describe('dataModules plugin: details', () => {
   });
 
   it('gives up when Vite cannot resolve the import', async () => {
-    const context = { resolve: vi.fn(async () => null) };
+    const context = {
+      environment: serverEnv,
+      resolve: vi.fn(async () => null),
+    };
     expect(
       await resolveId.call(context, 'x.json', importer, {}),
     ).toBeUndefined();
@@ -572,5 +588,170 @@ describe('dataModules plugin: details', () => {
     expect(source).toContain(
       'export const main = proxyData("data:src/config/menu.json", built["main"], "main");',
     );
+  });
+});
+
+describe('isServerCompile', () => {
+  const cases: Array<
+    [string, 'client' | 'server' | undefined, boolean | undefined, boolean]
+  > = [
+    ['a server consumer', 'server', undefined, true],
+    ['a server consumer that is not marked ssr', 'server', false, true],
+    ['a client consumer', 'client', undefined, false],
+    ['a client consumer that is marked ssr', 'client', true, false],
+    ['no environment, marked ssr', undefined, true, true],
+    ['no environment, not marked ssr', undefined, false, false],
+    ['no environment and no ssr flag', undefined, undefined, false],
+  ];
+  it.each(cases)('%s', (_name, consumer, ssr, expected) => {
+    expect(isServerCompile(consumer, ssr)).toBe(expected);
+  });
+});
+
+describe('the environment guard in contentImportRewrite', () => {
+  const code = 'import { getEntry } from "astro:content";';
+  const page = path.join(srcDir, 'pages/index.astro');
+  const transformWith = (environment: object | undefined, ssr?: boolean) => {
+    const plugin = contentImportRewrite({ srcDir, shimFile });
+    const transform = plugin.transform as unknown as (
+      this: object,
+      code: string,
+      id: string,
+      options?: { ssr?: boolean | undefined },
+    ) => { code: string } | undefined;
+    return transform.call({ warn: vi.fn(), environment }, code, page, { ssr });
+  };
+
+  it('leaves a client bundle as Astro leaves it, whatever the ssr flag', () => {
+    expect(transformWith(clientEnv)).toBeUndefined();
+    expect(transformWith(clientEnv, true)).toBeUndefined();
+  });
+
+  it('rewrites a server bundle, with or without the ssr flag', () => {
+    expect(transformWith(serverEnv)!.code).toContain(shim);
+    expect(transformWith(serverEnv, false)!.code).toContain(shim);
+  });
+
+  it('without an environment, rewrites only a module marked ssr', () => {
+    expect(transformWith(undefined, true)!.code).toContain(shim);
+    expect(transformWith(undefined, false)).toBeUndefined();
+    expect(transformWith(undefined)).toBeUndefined();
+  });
+});
+
+describe('the environment guard in dataModules', () => {
+  const root = path.resolve('/site');
+  const menu = path.join(root, 'src/config/menu.json');
+  const importer = path.join(root, 'src/layouts/Header.astro');
+  const plugin = dataModules({
+    root,
+    srcDir: path.join(root, 'src'),
+    files: [menu],
+    proxyFile: '/tool/data-proxy.ts',
+  });
+  const resolveId = plugin.resolveId as unknown as (
+    this: object,
+    source: string,
+    importer: string,
+    options: { ssr?: boolean | undefined },
+  ) => Promise<unknown>;
+  const resolveIn = async (environment: object | undefined, ssr?: boolean) => {
+    const resolve = vi.fn(async () => ({ id: menu }));
+    const id = await resolveId.call(
+      { environment, resolve },
+      '@/config/menu.json',
+      importer,
+      { ssr },
+    );
+    return { id, resolve };
+  };
+  const dataId = `\0preview-data:${path.normalize(menu)}.js`;
+
+  it('gives a server bundle the data module id', async () => {
+    expect((await resolveIn(serverEnv)).id).toBe(dataId);
+  });
+
+  it('leaves a client bundle to Vite: no id, and nothing is resolved', async () => {
+    const { id, resolve } = await resolveIn(clientEnv, true);
+    expect(id).toBeUndefined();
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('without an environment, rewrites only a module marked ssr', async () => {
+    expect((await resolveIn(undefined, true)).id).toBe(dataId);
+    expect((await resolveIn(undefined)).id).toBeUndefined();
+  });
+});
+
+describe('serverOnlyTripwire', () => {
+  const overlay = 'C:\\tool\\src\\overlay';
+  const message = (id: string, importer: string) =>
+    `server-only preview code reached a client script: ${id} (imported by ${importer}). The overlay runs on the server only; a client script gets the built values.`;
+  // A bundle with these module ids; `importer` is the one module-info reports.
+  const bundle = (ids: string[], importer?: string) => ({
+    getModuleIds: () => ids,
+    getModuleInfo: () => ({
+      importers: importer === undefined ? [] : [importer],
+    }),
+    error: (text: string) => {
+      throw new Error(text);
+    },
+  });
+  const generateIn = (ids: string[], importer?: string, dir = overlay) => {
+    const generateBundle = serverOnlyTripwire(dir)
+      .generateBundle as unknown as (this: object) => void;
+    return () => generateBundle.call(bundle(ids, importer));
+  };
+
+  it('is named, and applies to client bundles only', () => {
+    const plugin = serverOnlyTripwire(overlay);
+    expect(plugin.name).toBe('preview-render-server:server-only-tripwire');
+    const applies = plugin.applyToEnvironment as unknown as (
+      environment: object,
+    ) => boolean;
+    expect(applies(clientEnv)).toBe(true);
+    expect(applies(serverEnv)).toBe(false);
+  });
+
+  it.each([
+    'C:/tool/src/overlay/data-proxy.ts',
+    'C:\\tool\\src\\overlay\\data-proxy.ts',
+    'C:/tool/src/overlay/data-proxy.ts?import',
+    'c:/TOOL/src/overlay/content-shim.ts',
+    '\0preview-data:/site/src/config/menu.json.js',
+  ])('raises for %j, naming it and its importer', (id) => {
+    const importer = '/site/src/pages/a.astro';
+    expect(generateIn([id], importer)).toThrow(
+      new Error(message(id, importer)),
+    );
+  });
+
+  it('names no importer when the module has none', () => {
+    expect(generateIn(['\0preview-data:/x.js'])).toThrow(
+      new Error(message('\0preview-data:/x.js', 'no importer')),
+    );
+  });
+
+  it.each([
+    'C:/tool/src/pages/a.astro',
+    'C:/tool/src/overlay-extra/x.ts',
+    'C:/tool/src/overlay.ts',
+    'C:/tool/src/overlayed/x.ts',
+    '/site/src/overlay-notes.md',
+    '/site/node_modules/pkg/index.js',
+  ])('passes for %j, which is not overlay code', (id) => {
+    expect(generateIn([id], '/site/src/pages/a.astro')).not.toThrow();
+  });
+
+  it('finds the overlay folder from its own file when no folder is given', () => {
+    const own = path.join(import.meta.dirname, 'content-shim.ts');
+    const generateBundle = serverOnlyTripwire().generateBundle as unknown as (
+      this: object,
+    ) => void;
+    expect(() => generateBundle.call(bundle([own]))).toThrow(
+      new Error(message(own, 'no importer')),
+    );
+    const sibling = path.join(import.meta.dirname, '..', 'integration.ts');
+    expect(() => generateBundle.call(bundle([sibling]))).not.toThrow();
   });
 });

@@ -18,7 +18,11 @@ import { scanProject } from './manifest/import-scan.ts';
 import { collectLanguages, LANGUAGES_FILE } from './manifest/languages.ts';
 import { shapeRoutes } from './manifest/routes.ts';
 import { previewImageService } from './overlay/image-service.ts';
-import { contentImportRewrite, dataModules } from './overlay/plugins.ts';
+import {
+  contentImportRewrite,
+  dataModules,
+  serverOnlyTripwire,
+} from './overlay/plugins.ts';
 import {
   findContentConfig,
   loadCmsCollections,
@@ -175,6 +179,7 @@ export default function previewRenderServer(
                   new URL('./overlay/data-proxy.ts', import.meta.url),
                 ),
               }),
+              serverOnlyTripwire(),
             ],
           },
         });
