@@ -27,6 +27,75 @@
       ]
     }
   },
+  "fixtures-union": {
+    "loader": {
+      "kind": "glob",
+      "pattern": "**/*.yaml",
+      "base": "src/content/fixtures/union"
+    },
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "text"
+            },
+            "title": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "body"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "count"
+            },
+            "total": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "total"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "link"
+            },
+            "label": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "label",
+            "url"
+          ]
+        }
+      ],
+      "cmsDiscriminator": "kind"
+    }
+  },
   "homepage": {
     "loader": {
       "kind": "glob",

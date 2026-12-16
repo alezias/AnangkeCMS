@@ -349,9 +349,32 @@ const fixturesCollection = defineCollection({
   }),
 });
 
+// Test-only (browser suite): a collection whose root is a discriminated union on `kind`, one file per type. Not sample
+// content; its files are under the fixtures folder with the other test-only content.
+const fixturesUnionCollection = defineCollection({
+  loader: glob({ pattern: "**/*.yaml", base: "src/content/fixtures/union" }),
+  schema: z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("text"),
+      title: z.string(),
+      body: z.string(),
+    }),
+    z.object({
+      kind: z.literal("count"),
+      total: z.number(),
+    }),
+    z.object({
+      kind: z.literal("link"),
+      label: z.string(),
+      url: z.string(),
+    }),
+  ]),
+});
+
 // Export collections
 export const collections = {
   fixtures: fixturesCollection,
+  "fixtures-union": fixturesUnionCollection,
   homepage: homepageCollection,
   authors: authorsCollection,
   testimonials: testimonialsCollection,
