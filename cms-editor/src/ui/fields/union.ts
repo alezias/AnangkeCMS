@@ -60,7 +60,7 @@ export function firstEmptyRequiredOf(
 }
 
 /** The first empty required key path among `fields`, whose values are in `value`; a group recurses into its own fields. */
-function emptyKeysIn(
+export function emptyKeysIn(
   fields: readonly FieldNode[],
   value: unknown,
 ): readonly string[] | undefined {

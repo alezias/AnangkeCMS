@@ -1,6 +1,7 @@
 import { branchOf, type FieldNode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import {
+  emptyKeysIn,
   firstEmptyRequiredOf,
   keyOf,
   newBlockOf,
@@ -317,6 +318,77 @@ describe('firstEmptyRequiredOf: optional groups and nullable fields', () => {
     expect(firstEmptyRequiredOf(node, branch)).toStrictEqual(['nick']);
   });
 });
+
+describe('emptyKeysIn: the first empty required key among the values given', () => {
+  it('names a required field when the value is absent', () => {
+    expect(emptyKeysIn([requiredText('title')], undefined)).toStrictEqual([
+      'title',
+    ]);
+  });
+
+  it('reads a field by its own key, not by an array index', () => {
+    expect(emptyKeysIn([requiredText('length')], [])).toStrictEqual(['length']);
+  });
+
+  it('searches a required group with no value down to its required field', () => {
+    const fields = [
+      groupOf('seo', [requiredText('title')], { required: true }),
+    ];
+    expect(emptyKeysIn(fields, {})).toStrictEqual(['seo', 'title']);
+  });
+
+  it('skips a nullable group that is null', () => {
+    const fields = [
+      groupOf('seo', [requiredText('title')], {
+        required: true,
+        nullable: true,
+      }),
+    ];
+    expect(emptyKeysIn(fields, { seo: null })).toBeUndefined();
+  });
+
+  it('searches a required group that is null when it is not nullable', () => {
+    const fields = [
+      groupOf('seo', [requiredText('title')], { required: true }),
+    ];
+    expect(emptyKeysIn(fields, { seo: null })).toStrictEqual(['seo', 'title']);
+  });
+
+  it('searches an optional group that holds a value', () => {
+    const fields = [groupOf('seo', [requiredText('title')])];
+    expect(emptyKeysIn(fields, { seo: { title: '' } })).toStrictEqual([
+      'seo',
+      'title',
+    ]);
+  });
+});
+
+function requiredText(key: string): FieldNode {
+  return {
+    path: `blocks[].${key}`,
+    key,
+    label: key,
+    hidden: false,
+    required: true,
+    kind: 'string',
+  };
+}
+
+function groupOf(
+  key: string,
+  fields: FieldNode[],
+  flags: { readonly required?: true; readonly nullable?: true } = {},
+): FieldNode {
+  return {
+    path: `blocks[].${key}`,
+    key,
+    label: key,
+    hidden: false,
+    kind: 'group',
+    fields,
+    ...flags,
+  };
+}
 
 describe('branchOf: the branch a block names by its discriminator', () => {
   it.each(['text', 'count'])(
