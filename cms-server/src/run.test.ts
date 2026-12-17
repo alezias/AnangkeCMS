@@ -1424,9 +1424,13 @@ async function freePort(): Promise<number> {
 }
 
 /** A harness whose CMS is configured for `port` and listens on it. */
-function cmsOn(port: number): ReturnType<typeof harness> {
+function cmsOn(
+  port: number,
+  options: Parameters<typeof harness>[0] = {},
+): ReturnType<typeof harness> {
   const base = configOf();
   const h = harness({
+    ...options,
     config: {
       ...base,
       origins: { cms: `http://127.0.0.1:${port}`, preview: PREVIEW_ORIGIN },
@@ -1648,4 +1652,29 @@ describe('run: the render mode through the preview node', () => {
       await running.stop();
     }
   });
+  it.each(['shared', 'fresh'] as const)(
+    'under a configured %s mode, a node that changes bundle starts no poll and warms no node: the status shows the configured mode',
+    async (mode) => {
+      const port = await freePort();
+      const node = stubPreviewNode('shared');
+      const h = cmsOn(port, {
+        renderIsolation: { mode, spares: 2, idleMinutes: 15 },
+      });
+      const running = await run(['site/cms.config.ts'], {}, h.deps);
+      const base = `http://127.0.0.1:${port}`;
+      try {
+        expect(await modeOf(base)).toBe(mode);
+        // The node changes bundle: the status sees it, and the configured mode is what it shows.
+        setNodeStatus(h, 'ready', 'bundle-2');
+        expect(await modeOf(base)).toBe(mode);
+        // The poll would ask within 2 s, and a status read never warms the node: no call comes.
+        await new Promise((resolve) => setTimeout(resolve, 2_500));
+        expect(await modeOf(base)).toBe(mode);
+        expect(node.calls).toEqual([]);
+      } finally {
+        endNode(h);
+        await running.stop();
+      }
+    },
+  );
 });
