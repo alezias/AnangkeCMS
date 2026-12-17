@@ -1406,6 +1406,15 @@ function stubPreviewNode(initial: NodeAnswer): {
         node.answer === null
           ? {}
           : { 'x-avc-render-mode': node.answer, 'x-avc-render-spares': '2' };
+      // A validate gets its valid answer, which is 200 with a body; a warm call gets 204.
+      if (url.endsWith('/__preview/validate')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ valid: true }), {
+            status: 200,
+            headers,
+          }),
+        );
+      }
       return Promise.resolve(new Response(null, { status: 204, headers }));
     },
   );
@@ -1446,6 +1455,17 @@ async function requestPreviewUrl(base: string, port: number): Promise<number> {
     headers: { host: `127.0.0.1:${port}` },
   });
   return response.status;
+}
+
+/** The preview client of the save, as run() gave the server it. */
+function savePreviewOf(
+  h: ReturnType<typeof harness>,
+): NonNullable<AppDeps['save']>['preview'] {
+  const call = vi.mocked(h.deps.startServer).mock.calls[0];
+  const preview = call?.[0].save?.preview;
+  if (preview === undefined)
+    throw new Error('the server was not started with the save');
+  return preview;
 }
 
 /** The render mode GET /api/status shows. */
@@ -1677,4 +1697,46 @@ describe('run: the render mode through the preview node', () => {
       }
     },
   );
+  it('a headerless validate answer from the same node keeps a decided mode, and starts no poll', async () => {
+    const port = await freePort();
+    const node = stubPreviewNode('shared');
+    const h = cmsOn(port);
+    const running = await run(['site/cms.config.ts'], {}, h.deps);
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(await modeOf(base)).toBe('shared');
+      // A save checked while the node was still deciding comes back with no mode, from the same node: the mode it decided stays.
+      node.answer = null;
+      await savePreviewOf(h).validate({}, {});
+      expect(await modeOf(base)).toBe('shared');
+      // Nothing is undecided, so no poll asks the node again.
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      expect(node.calls).toEqual(['/__preview/warm', '/__preview/validate']);
+      expect(await modeOf(base)).toBe('shared');
+    } finally {
+      endNode(h);
+      await running.stop();
+    }
+  });
+
+  it('a headerless validate answer after a bundle change shows undecided', async () => {
+    const port = await freePort();
+    const node = stubPreviewNode('shared');
+    const h = cmsOn(port);
+    const running = await run(['site/cms.config.ts'], {}, h.deps);
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(await modeOf(base)).toBe('shared');
+      // The node runs another bundle, and a save checked on it comes back with no mode: the mode the old bundle decided is not kept.
+      setNodeStatus(h, 'ready', 'bundle-2');
+      node.answer = null;
+      await savePreviewOf(h).validate({}, {});
+      expect(await modeOf(base)).toBe('auto (checking)');
+    } finally {
+      endNode(h);
+      await running.stop();
+    }
+  });
 });

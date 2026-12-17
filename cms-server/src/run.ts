@@ -231,6 +231,14 @@ export async function run(
     const node = supervisor.status();
     return `${node.state} ${node.bundleId ?? ''}`;
   };
+  // The node a decided mode was read from. A headerless answer from that same node keeps the mode: a save that was checked
+  // while the node was still deciding can come back after the node decided, with no header.
+  let decidedNode: string | null = null;
+  // The mode becomes undecided: the node is not known to hold the mode any more.
+  const clearMode = (): void => {
+    renderMode.undecided();
+    decidedNode = null;
+  };
   const status = createStatus({
     builder: args.bundleDir === undefined ? 'on' : 'off',
     node: () => supervisor.status(),
@@ -240,7 +248,7 @@ export async function run(
       const changed = seenNode !== null && seen !== seenNode;
       seenNode = seen;
       if (changed || node.state !== 'ready' || node.bundleId !== modeBundle) {
-        renderMode.undecided();
+        clearMode();
         // The node's session is gone or another node runs: the warm-up is due, so the next warm asks the node again.
         warmUp.expire();
       }
@@ -336,14 +344,17 @@ export async function run(
     nodeState: () => supervisor.status().state,
     status,
     onRenderMode: (mode, spares) => {
-      // The bundle that gave this answer, decided or not. The answer is the node's word for the node as it is now.
+      // The answer is the node's word for the node as it is now, decided or not.
+      const key = nodeKeyOf();
       modeBundle = supervisor.status().bundleId;
-      seenNode = nodeKeyOf();
+      seenNode = key;
       if (mode === null) {
-        renderMode.undecided();
+        // A headerless answer from the node the mode was read from keeps the mode (see decidedNode).
+        if (decidedNode !== key) clearMode();
         return;
       }
       renderMode.record(mode, spares);
+      decidedNode = key;
     },
   });
   // While the node has not decided its render mode, the status polls it with warm calls (preview/mode-poll.ts).
@@ -362,7 +373,7 @@ export async function run(
     now: () => Date.now(),
     // The node ends its editing session after this much idle time, the same site setting it reads.
     idleMs: renderIsolation.idleMinutes * 60_000,
-    due: () => renderMode.undecided(),
+    due: () => clearMode(),
     log: deps.logger,
   });
   const media: MediaFiles = {
