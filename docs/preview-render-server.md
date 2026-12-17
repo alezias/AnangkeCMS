@@ -718,3 +718,5 @@ gate's variables or `PREVIEW_INSECURE=1` (section "The front server"). In the
 product, `cms-server` runs the build and the node. From an AI agent, unset Astro's
 agent-detection variables for the build (see the environment notes in
 [README.md](README.md#3-environment-notes-windows-11-node-26-16-gb-ram)).
+
+`PREVIEW_DEV=1` (or `start.ts --dev`; for cms-server, set it in its environment) also writes `[timing] <step> <ms>` lines to stderr: each render worker's spawn, load (with its import time), warm and render, the node's bundle read, and cms-server's spawn and config phases, with the worker's RSS and the free memory in MB. They show whether a fresh render waits on a worker that is loaded but not warm (`state=loaded`), which spends the 10 s render limit on cold costs.

@@ -62,6 +62,9 @@ export class FakeWorker implements WorkerHandle {
   readonly rendered: RenderJob[] = [];
   /** `terminate` calls, with their `force` flag. */
   readonly terminations: boolean[] = [];
+  /** The figures a child reports with the dev switch: its import time, and its resident memory in bytes. */
+  importMs: number | undefined = 40;
+  rss: number | undefined = 100 * 1_048_576;
   private readonly exit: () => void;
   private readonly harness: Harness;
 

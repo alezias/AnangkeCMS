@@ -20,6 +20,12 @@ describe('isFromWorker', () => {
     ['a reply with id 0', { ...reply, id: 0 }],
     ['warmed', { type: 'warmed', id: 4, status: 204 }],
     ['warmed with id 0 and status 0', { type: 'warmed', id: 0, status: 0 }],
+    ['ready with its timing figures', { type: 'ready', importMs: 380, rss: 1 }],
+    ['a reply with its resident memory', { ...reply, rss: 1 }],
+    [
+      'warmed with its resident memory',
+      { type: 'warmed', id: 4, status: 204, rss: 1 },
+    ],
   ])('accepts %s', (_name, message) => {
     expect(isFromWorker(message)).toBe(true);
   });
@@ -49,6 +55,13 @@ describe('isFromWorker', () => {
     ['warmed with an id as text', { type: 'warmed', id: '1', status: 204 }],
     ['warmed without a status', { type: 'warmed', id: 1 }],
     ['warmed with a status as text', { type: 'warmed', id: 1, status: '204' }],
+    ['ready with an import time as text', { type: 'ready', importMs: '380' }],
+    ['ready with memory as text', { type: 'ready', rss: '1' }],
+    ['a reply with memory as text', { ...reply, rss: '1' }],
+    [
+      'warmed with memory as text',
+      { type: 'warmed', id: 1, status: 204, rss: '1' },
+    ],
   ])('refuses %s', (_name, message) => {
     expect(isFromWorker(message)).toBe(false);
   });

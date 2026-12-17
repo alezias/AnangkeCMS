@@ -409,6 +409,46 @@ describe('runWorker', () => {
   });
 });
 
+describe('runWorker figures', () => {
+  it('sends its import time and its resident memory with ready, and its memory with each answer, with the dev switch', async () => {
+    const port = new FakePort();
+    await runWorker(
+      port,
+      { outDir: writeBuild(ECHO), timing: true },
+      () => undefined,
+    );
+    expect(port.sent).toEqual([
+      { type: 'ready', importMs: expect.any(Number), rss: expect.any(Number) },
+    ]);
+    port.deliver({ type: 'warm', id: 2 });
+    expect(await port.waitFor('warmed')).toEqual({
+      type: 'warmed',
+      id: 2,
+      status: 204,
+      rss: expect.any(Number),
+    });
+    port.deliver({
+      type: 'render',
+      id: 3,
+      url: '/__preview/render?path=%2F',
+      headers: {},
+      body: '',
+    });
+    expect(await port.waitFor('reply')).toEqual(
+      expect.objectContaining({ id: 3, rss: expect.any(Number) }),
+    );
+  });
+
+  it('sends no figures without the dev switch', async () => {
+    const port = new FakePort();
+    await runWorker(port, { outDir: writeBuild(ECHO) }, () => undefined);
+    expect(port.sent).toEqual([{ type: 'ready' }]);
+    port.deliver({ type: 'warm', id: 2 });
+    const warmed = await port.waitFor('warmed');
+    expect(warmed).not.toHaveProperty('rss');
+  });
+});
+
 describe('serveForked', () => {
   function forked(argv: readonly string[], withChannel = true) {
     const sent: unknown[] = [];

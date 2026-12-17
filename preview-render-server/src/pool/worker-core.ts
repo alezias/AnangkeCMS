@@ -13,6 +13,7 @@ import {
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { timingEnabled } from '../timing.ts';
 import { firstLine } from './errors.ts';
 import {
   type FromWorker,
@@ -183,7 +184,11 @@ export function serveOverIpc(proc: IpcProcess, outDir: string): Promise<void> {
       void proc.send?.(message, undefined, undefined, () => undefined),
     on: (_event, listener) => proc.on('message', listener),
   };
-  return runWorker(port, { outDir }, (code) => proc.exit(code));
+  return runWorker(
+    port,
+    { outDir, timing: timingEnabled(process.env) },
+    (code) => proc.exit(code),
+  );
 }
 
 /** Runs the worker: loads the site, tells the pool `ready` (or `failed` with the first error line, then ends the process),
@@ -194,6 +199,7 @@ export async function runWorker(
   exit: (code: number) => void = process.exit,
 ): Promise<void> {
   const key = randomUUID();
+  const begun = performance.now();
   let serverPort: number;
   try {
     serverPort = await startServer(data.outDir, key);
@@ -202,6 +208,11 @@ export async function runWorker(
     exit(1);
     return;
   }
+  // The worker's own figures, sent only with the dev switch: its resident memory, and for `ready` the time startServer took.
+  const figures = (
+    extra: { importMs?: number } = {},
+  ): { importMs?: number; rss?: number } =>
+    data.timing === true ? { ...extra, rss: process.memoryUsage.rss() } : {};
   port.on('message', (message) => {
     if (message.type === 'close') {
       exit(0);
@@ -220,17 +231,27 @@ export async function runWorker(
             type: 'warmed',
             id: message.id,
             status: reply.status,
+            ...figures(),
           }),
-        () => port.postMessage({ type: 'warmed', id: message.id, status: 500 }),
+        () =>
+          port.postMessage({
+            type: 'warmed',
+            id: message.id,
+            status: 500,
+            ...figures(),
+          }),
       );
     } else {
       post(serverPort, key, message.url, message.headers, message.body).then(
-        (reply) => port.postMessage({ ...reply, id: message.id }),
+        (reply) => port.postMessage({ ...reply, id: message.id, ...figures() }),
         (error: unknown) => port.postMessage(failedReply(message.id, error)),
       );
     }
   });
-  port.postMessage({ type: 'ready' });
+  port.postMessage({
+    type: 'ready',
+    ...figures({ importMs: Math.round(performance.now() - begun) }),
+  });
 }
 
 // The entry of a forked render worker: this file, run by the pool's fork with the build folder as argument. Under a test run
