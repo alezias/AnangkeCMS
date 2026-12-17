@@ -297,6 +297,18 @@ D3), then turns images into `ImageMetadata` and references into
 `{ collection, id }`. `POST /__preview/validate` runs only that parse and is
 what the CMS app will call before saving.
 
+#### Plugins and integrations outside `src/`
+
+A module outside `src/` that imports `astro:content`, such as an npm plugin or
+integration (for example `@astrojs/vite-plugin-astro/dist/...`), is not
+rewritten. The preview build warns once per file:
+
+> `<absolute path>` imports astro:content but is outside src/: its reads won't be overlaid in previews
+
+The build still succeeds, but that code's reads show the saved content, not the
+draft. **Workaround:** import `astro:content` from a module under `src/` (for
+example `src/lib/content.ts`), or wrap the plugin's data access in such a module.
+
 ### Request contract
 
 - **`POST /__preview/render?path=<url path>`**, body `{ documents, media }`.
@@ -695,6 +707,7 @@ The gates, thresholds and how to read them are in
   render (D7). Fine at 200 posts; `npm run measure:listing` trips at 15 ms.
 - **`experimental_AstroContainer`** and Astro's internal content modules can
   change in any release. Pin Astro per bundle and keep the shim small.
+- **Plugin code outside `src/`** that reads `astro:content` shows saved content in previews; see [Plugins and integrations outside `src/`](#plugins-and-integrations-outside-src).
 - **Untested:** the 60 px scroll shift cause, 413 handling in the test editor,
   Linux memory and the bundled variant.
 - **The CMS server.** The `cms-server` package that saves and publishes is described in
