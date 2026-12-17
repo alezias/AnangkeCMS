@@ -298,6 +298,8 @@ export function createShell(deps: ShellDeps): Shell {
   let answered = false;
   /** True from a navigation to its `load` event: only that load starts the 5 s check. */
   let awaitingLoad = false;
+  /** The newest refreshOverlay request. An older answer must not install, even when it arrives after a newer one. */
+  let overlaySeq = 0;
   /** The overlay the shell last read; the drafts go on top of it. Undefined until the first read. */
   let overlayBody: OverlayBody | undefined;
   /** The images uploaded in this session, by their staging URL: the overlay's media map, which the preview reads. */
@@ -569,9 +571,12 @@ export function createShell(deps: ShellDeps): Shell {
     return answer;
   }
 
-  /** Fetches the overlay and hands it to the controller, which sends it to the frame. A failure shows its message. */
+  /** Fetches the overlay and hands it to the controller, which sends it to the frame. A failure shows its message.
+   *  An answer whose request is no longer the newest changes nothing, so a newer read's overlay is never replaced. */
   async function refreshOverlay(): Promise<void> {
+    const seq = ++overlaySeq;
     const overlay = await getOverlay(fetchImpl);
+    if (seq !== overlaySeq) return;
     if (overlay.ok) {
       overlayBody = overlay.body;
       sendDrafts();
@@ -635,6 +640,8 @@ export function createShell(deps: ShellDeps): Shell {
       renderRun = undefined;
       latestRender = undefined;
       forgetNegativeClaims();
+      // An overlay read that started for the old bundle must not install after the change, even when no new read follows.
+      overlaySeq += 1;
     }
     // Only a read that started after the save reaches here (status.ts restart). The server starts a save's build before it
     // answers the save, so such a read that finds no build running means none runs: the notice ends.
