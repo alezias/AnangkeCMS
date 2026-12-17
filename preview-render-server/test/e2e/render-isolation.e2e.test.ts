@@ -57,6 +57,17 @@ async function render(base: string, page: string): Promise<Answer> {
   };
 }
 
+/** The mode the node decided, read from warm answers: a warm answer carries the mode once the check has decided. */
+async function decidedMode(base: string): Promise<string | null> {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const warm = await fetch(`${base}/__preview/warm`, { method: 'POST' });
+    const mode = warm.headers.get('x-avc-render-mode');
+    if (mode !== null) return mode;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return null;
+}
+
 const POSTS = ['posts/one', 'posts/three', 'posts/two'];
 
 describe('fixture A: the home page keeps a collection in module state', () => {
@@ -84,8 +95,8 @@ describe('fixture A: the home page keeps a collection in module state', () => {
       method: 'POST',
     });
     expect(warm.status).toBe(204);
-    // The answer to the warm call already carries the mode the check decided.
-    expect(warm.headers.get('x-avc-render-mode')).toBe('fresh');
+    // Before the check decides, the warm answer carries no mode: the first render waits for the verdict.
+    expect(warm.headers.get('x-avc-render-mode')).toBeNull();
     const answers = [];
     for (let i = 0; i < 3; i++) answers.push(await render(node.baseUrl, '/'));
     expect(answers.map((a) => [...a.json.documents].sort())).toEqual([
@@ -97,6 +108,7 @@ describe('fixture A: the home page keeps a collection in module state', () => {
     expect(node.output()).toContain(
       '/ read 0 documents after 3: the site keeps state between renders, so renders run in fresh workers',
     );
+    expect(await decidedMode(node.baseUrl)).toBe('fresh');
   }, 90_000);
 
   it('would list the documents once and then none under shared: the state is real', async () => {
@@ -128,11 +140,13 @@ describe('fixture B: only /archive keeps state', () => {
     const warm = await fetch(`${node.baseUrl}/__preview/warm`, {
       method: 'POST',
     });
-    // The home page reads the posts every time, so the warm-up check leaves the site in shared.
-    expect(warm.headers.get('x-avc-render-mode')).toBe('shared');
+    // Before the check decides, the warm answer carries no mode. The home page reads the posts every time, so the check
+    // leaves the site in shared, and the first render waits for that verdict.
+    expect(warm.headers.get('x-avc-render-mode')).toBeNull();
     const first = await render(node.baseUrl, '/archive');
     expect(first.mode).toBe('shared');
     expect(first.json.documents).toHaveLength(3);
+    expect(await decidedMode(node.baseUrl)).toBe('shared');
     // The second render of /archive reads none in the shared worker: the pool switches and renders it again in a fresh one.
     const second = await render(node.baseUrl, '/archive');
     expect(second.mode).toBe('fresh');
@@ -180,7 +194,9 @@ describe('sample-site, the stateless control, under auto', () => {
     const base = node.baseUrl;
     const warm = await fetch(`${base}/__preview/warm`, { method: 'POST' });
     expect(warm.status).toBe(204);
-    expect(warm.headers.get('x-avc-render-mode')).toBe('shared');
+    // Before the check decides, the warm answer carries no mode.
+    expect(warm.headers.get('x-avc-render-mode')).toBeNull();
+    expect(await decidedMode(base)).toBe('shared');
     for (const page of ['/', '/blog/blog-1', '/landing/long', '/']) {
       const answer = await render(base, page);
       expect(answer.status).toBe(200);
@@ -191,6 +207,8 @@ describe('sample-site, the stateless control, under auto', () => {
   it('carries the mode on the validate answer too', async () => {
     const node = await start('isolation-a', 'auto', sampleBuild());
     await fetch(`${node.baseUrl}/__preview/warm`, { method: 'POST' });
+    // The validate answer carries the mode once the check has decided, and validate itself does not wait for it.
+    expect(await decidedMode(node.baseUrl)).toBe('shared');
     const response = await fetch(`${node.baseUrl}/__preview/validate`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

@@ -8,8 +8,16 @@ import type { Logger } from '../log.ts';
 const TOKEN_PARAM = 'preview_token';
 /** How long a preview token lives, in seconds. */
 const TOKEN_TTL_SECONDS = 60;
-/** The quiet time after which the next preview URL warms the node again: 30 minutes, in milliseconds. */
-export const SESSION_MS = 30 * 60 * 1000;
+/** The margin kept between the warm-up's suppression window and the node's idle time: the node ends its session after its idle
+ *  time with no call, so the window must end before that. */
+const WARM_MARGIN_MS = 60 * 1000;
+
+/** How long after a successful warm-up the next preview URL does not warm again: the node's idle time (the site's
+ *  `renderIsolation.idleMinutes`, which the node reads too) less a margin. A warm-up inside the window finds the node's session
+ *  still alive, because the session is kept by a call at most that long ago. */
+export function suppressionMsOf(idleMs: number): number {
+  return Math.max(0, idleMs - WARM_MARGIN_MS);
+}
 
 /** The text of the 400 answer for a path that is not a site path. */
 export const INVALID_PATH_MESSAGE =
@@ -83,25 +91,39 @@ export function previewUrlOf(input: PreviewUrlInput): string {
   return `${origin}${base}${separator}${TOKEN_PARAM}=${token}${fragment}`;
 }
 
-/** What the warm-up needs: the node's warm-up call, the clock in milliseconds, and the log. */
+/** What the warm-up needs: the node's warm-up call, the clock in milliseconds, the node's idle time, and the log. */
 interface WarmUpOptions {
   /** Resolves when the node answers the warm-up. Rejects when it does not. */
   readonly warm: () => Promise<void>;
   /** The clock, in milliseconds. */
   readonly now: () => number;
+  /** The node's idle time, in milliseconds: the window of a warm-up is derived from it (`suppressionMsOf`). */
+  readonly idleMs: number;
+  /** Called when a warm-up is due, before it is called: the node's mode is no longer known to hold. */
+  readonly due?: (() => void) | undefined;
   readonly log: Logger;
 }
 
+/** The warm-up of a session: a call warms the node when it is due, and `expire` makes the next call due. */
+export interface WarmUp {
+  (): Promise<void>;
+  /** Forgets the stamp of the last success, so the next call warms again. Called when the node's session is known to be gone. */
+  expire(): void;
+}
+
 /**
- * The warm-up of a session: returns a function that calls `warm` when no warm-up succeeded in the last 30 minutes. The
- * stamp of the last success is the only state, and it is set only after a success, so a failed warm-up is tried again on
- * the next call. A failure is logged and does not throw, so the caller still answers.
+ * The warm-up of a session: a call calls `warm` when no warm-up succeeded within the suppression window (`suppressionMsOf`
+ * the node's idle time), or after `expire`. The stamp of the last success is the only state, and it is set only after a
+ * success, so a failed warm-up is tried again on the next call. A failure is logged and does not throw, so the caller still
+ * answers.
  */
-export function createWarmUp(options: WarmUpOptions): () => Promise<void> {
-  const { warm, now, log } = options;
+export function createWarmUp(options: WarmUpOptions): WarmUp {
+  const { warm, now, log, due } = options;
+  const suppressMs = suppressionMsOf(options.idleMs);
   let warmedAt: number | undefined;
-  return async () => {
-    if (warmedAt !== undefined && now() - warmedAt < SESSION_MS) return;
+  const warmUp = async (): Promise<void> => {
+    if (warmedAt !== undefined && now() - warmedAt < suppressMs) return;
+    due?.();
     try {
       await warm();
       warmedAt = now();
@@ -111,4 +133,9 @@ export function createWarmUp(options: WarmUpOptions): () => Promise<void> {
       });
     }
   };
+  return Object.assign(warmUp, {
+    expire(): void {
+      warmedAt = undefined;
+    },
+  });
 }

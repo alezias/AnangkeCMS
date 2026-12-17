@@ -1133,17 +1133,21 @@ describe('createRenderPool: auto', () => {
     expect(pool.mode().effective).toBe('shared');
   });
 
-  it('decides shared when the home page cannot be rendered', async () => {
+  it('decides fresh when the home page has no document list, and says why', async () => {
     const harness = new Harness({
       render: (_w, job) =>
         Promise.resolve(job.page === '/' ? replyWith(0, 404) : replyWith(2)),
     });
-    const pool = poolOf(harness, 'auto');
-    expect((await pool.render(jobFor('/about'))).mode).toBe('shared');
-    expect(pool.mode().effective).toBe('shared');
+    const logged: string[] = [];
+    const pool = poolOf(harness, 'auto', { log: (m) => logged.push(m) });
+    expect((await pool.render(jobFor('/about'))).mode).toBe('fresh');
+    expect(pool.mode().effective).toBe('fresh');
+    expect(logged).toContain(
+      '[preview] the render isolation check did not finish, so this session renders in fresh workers: the home page answered 404 without a document list',
+    );
   });
 
-  it('decides shared when the check itself fails', async () => {
+  it('decides fresh when the check itself fails, and the shared worker of the check is ended', async () => {
     const harness = new Harness({
       render: (_w, job, nth) =>
         job.page === '/' && nth === 1
@@ -1153,9 +1157,64 @@ describe('createRenderPool: auto', () => {
     const logged: string[] = [];
     const pool = poolOf(harness, 'auto', { log: (m) => logged.push(m) });
     const answer = await pool.render(jobFor('/about'));
-    expect(answer.mode).toBe('shared');
+    expect(answer.mode).toBe('fresh');
+    expect(pool.mode().effective).toBe('fresh');
+    expect(harness.workers[0]?.terminations).toEqual([true]);
     expect(logged).toContain(
-      '[preview] the render isolation check did not finish: died in the check',
+      '[preview] the render isolation check did not finish, so this session renders in fresh workers: died in the check',
+    );
+  });
+
+  it('warm resolves once the shared worker is warm, before the check decides', async () => {
+    const gate = deferred<WorkerReply>();
+    const harness = new Harness({
+      render: (_w, job, nth) =>
+        job.page === '/' && nth === 1
+          ? gate.promise
+          : Promise.resolve(replyWith(3)),
+    });
+    const pool = poolOf(harness, 'auto');
+    await pool.warm();
+    expect(pool.mode().effective).toBeNull();
+    expect(harness.workers[0]?.rendered.map((j) => j.page)).toEqual(['/']);
+    gate.resolve(replyWith(3));
+    await settle(20);
+    expect(pool.mode().effective).toBe('shared');
+  });
+
+  it('close during the check ends the shared worker, and the check starts no spare', async () => {
+    const gate = deferred<WorkerReply>();
+    const harness = new Harness({
+      render: (_w, job, nth) =>
+        job.page === '/' && nth === 1 ? gate.promise : undefined,
+    });
+    const pool = poolOf(harness, 'auto');
+    await pool.warm();
+    await pool.close();
+    gate.reject(new Error('the worker was killed'));
+    await settle(20);
+    expect(harness.workers).toHaveLength(1);
+    expect(harness.workers[0]?.terminations.length).toBeGreaterThan(0);
+    expect(harness.workers[0]?.terminations.every((t) => t)).toBe(true);
+  });
+
+  it('logs the page and the first line of a fresh render that did not answer', async () => {
+    const logged: string[] = [];
+    const harness = new Harness({
+      render: (_w, job) =>
+        job.page === '/page'
+          ? Promise.reject(new Error('the site threw\n  at render'))
+          : undefined,
+    });
+    const pool = poolOf(harness, 'fresh', {
+      spares: 0,
+      log: (m) => logged.push(m),
+    });
+    await expect(pool.render(jobFor('/page'))).rejects.toMatchObject({
+      code: 'render-worker-failed',
+    });
+    expect(logged).toContain(
+      '[preview] a fresh render of /page did not answer: the site threw',
     );
   });
 
@@ -1234,6 +1293,124 @@ describe('createRenderPool: auto', () => {
     await settle();
     const spares = harness.workers.filter((w) => w.rendered.length === 0);
     expect(spares.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('createRenderPool: the check of auto, against the limits', () => {
+  const IDLE = 1000;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+  it('allows a home render of 15 s: the check has the step limit, not the 10 s render limit', async () => {
+    const slow = () =>
+      new Promise<WorkerReply>((resolve) =>
+        setTimeout(() => resolve(replyWith(3)), 15_000),
+      );
+    const harness = new Harness({
+      render: (_w, job) => (job.page === '/' ? slow() : undefined),
+    });
+    const pool = poolOf(harness, 'auto');
+    const answer = pool.render(jobFor('/blog'));
+    await advance(15_000);
+    await settle();
+    await advance(15_000);
+    await settle();
+    expect((await answer).mode).toBe('shared');
+    expect(pool.mode().effective).toBe('shared');
+    expect(harness.workers[0]?.terminations).toEqual([]);
+  });
+
+  it('decides fresh when the check times out, and the next session checks again', async () => {
+    let homeHangs = true;
+    const harness = new Harness({
+      render: (_w, job) => {
+        if (job.page !== '/') return undefined;
+        return homeHangs
+          ? new Promise<never>(() => undefined)
+          : Promise.resolve(replyWith(3));
+      },
+    });
+    const logged: string[] = [];
+    const pool = poolOf(harness, 'auto', {
+      stepTimeoutMs: 1000,
+      idleMs: IDLE,
+      log: (m) => logged.push(m),
+    });
+    const first = pool.render(jobFor('/about'));
+    await advance(1000);
+    await settle();
+    expect((await first).mode).toBe('fresh');
+    expect(pool.mode().effective).toBe('fresh');
+    expect(logged).toContain(
+      '[preview] the render isolation check did not finish, so this session renders in fresh workers: The render of / took more than 1 s and was stopped',
+    );
+    // The check's shared worker is ended, and the spares of the session start.
+    expect(harness.workers[0]?.terminations).toEqual([true]);
+    expect(harness.workers.length).toBeGreaterThanOrEqual(3);
+    expect((await pool.render(jobFor('/about'))).mode).toBe('fresh');
+
+    // The session ends: the failed verdict is cleared.
+    await advance(IDLE);
+    await settle();
+    expect(pool.mode().effective).toBeNull();
+
+    homeHangs = false;
+    const next = pool.render(jobFor('/blog'));
+    await settle();
+    expect((await next).mode).toBe('shared');
+    expect(pool.mode().effective).toBe('shared');
+    const homeRenders = harness.workers
+      .flatMap((w) => w.rendered)
+      .filter((j) => j.page === '/');
+    expect(homeRenders).toHaveLength(3);
+  });
+
+  it('a failed check leaves no baseline: a lower, stable count in the next session decides shared', async () => {
+    // The home renders, counted across workers: the first reads 3, the second hangs, the next session reads 2 twice.
+    let home = 0;
+    const harness = new Harness({
+      render: (_w, job) => {
+        if (job.page !== '/') return undefined;
+        home += 1;
+        if (home === 1) return Promise.resolve(replyWith(3));
+        if (home === 2) return new Promise<never>(() => undefined);
+        return Promise.resolve(replyWith(2));
+      },
+    });
+    const pool = poolOf(harness, 'auto', { stepTimeoutMs: 1000, idleMs: IDLE });
+    const first = pool.render(jobFor('/about'));
+    await advance(1000);
+    await settle();
+    expect((await first).mode).toBe('fresh');
+    expect(pool.mode().effective).toBe('fresh');
+    await advance(IDLE);
+    await settle();
+    expect(pool.mode().effective).toBeNull();
+
+    const next = pool.render(jobFor('/blog'));
+    await settle();
+    expect((await next).mode).toBe('shared');
+    expect(pool.mode().effective).toBe('shared');
+    expect(home).toBe(4);
+  });
+
+  it('keeps a verdict of shared after the session: only a failed check is checked again', async () => {
+    const harness = new Harness({
+      render: (_w, job) =>
+        job.page === '/' ? Promise.resolve(replyWith(3)) : undefined,
+    });
+    const pool = poolOf(harness, 'auto', { idleMs: IDLE });
+    await pool.render(jobFor('/blog'));
+    await advance(IDLE);
+    await settle();
+    expect(pool.mode().effective).toBe('shared');
   });
 });
 

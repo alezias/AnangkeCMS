@@ -31,8 +31,8 @@ export class PreviewUnavailableError extends Error {
 
 /** The client of the node: `validate` for a save, and `warm` for the warm-up that calls. */
 interface PreviewNodeClient extends PreviewClient {
-  /** Resolves when the node answers 204. */
-  warm(): Promise<void>;
+  /** Resolves when the node answers 204. `limitMs` is the longest the call may take, never more than the warm-up limit. */
+  warm(limitMs?: number): Promise<void>;
 }
 
 /** The options of the client. Every outside call is a field, and the real one is the default. */
@@ -151,8 +151,12 @@ export function createPreviewClient(
         response.status,
       );
     },
-    async warm() {
-      const response = await callNode('/__preview/warm', null, WARM_TIMEOUT_MS);
+    async warm(limitMs = WARM_TIMEOUT_MS) {
+      const response = await callNode(
+        '/__preview/warm',
+        null,
+        Math.min(limitMs, WARM_TIMEOUT_MS),
+      );
       if (response.status !== 204)
         throw new PreviewUnavailableError(
           PREVIEW_UNAVAILABLE_TEXT,

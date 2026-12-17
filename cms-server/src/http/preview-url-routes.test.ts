@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { mintPreviewToken } from 'preview-contract';
 import { describe, expect, it, vi } from 'vitest';
+import { createWarmUp } from '../preview/preview-url.ts';
 import { registerPreviewUrlRoutes } from './preview-url-routes.ts';
 
 const ORIGIN = 'http://preview.localhost:4401';
@@ -19,6 +20,8 @@ const TOKEN = mintPreviewToken({
 });
 
 const fakeLog = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() });
+/** The node's idle time: a warm-up window of 30 minutes. */
+const IDLE_MS = 31 * 60 * 1000;
 
 /** An app with GET /api/preview-url, the node's warm-up as given, and a clock that stands still at NOW_MS. */
 function appWith(warm: () => Promise<void>, log = fakeLog()): Hono {
@@ -28,8 +31,7 @@ function appWith(warm: () => Promise<void>, log = fakeLog()): Hono {
     origin: ORIGIN,
     site: SITE,
     tokenSecret: SECRET,
-    warm,
-    log,
+    warmUp: createWarmUp({ warm, now: () => NOW_MS, idleMs: IDLE_MS, log }),
     now: () => NOW_MS,
   });
   return app;

@@ -7,16 +7,15 @@ import {
   previewUrlQuerySchema,
 } from 'cms-contract';
 import type { Hono } from 'hono';
-import { type Logger, logger } from '../log.ts';
 import {
-  createWarmUp,
   INVALID_PATH_MESSAGE,
   isSitePath,
   previewUrlOf,
+  type WarmUp,
 } from '../preview/preview-url.ts';
 import { errorJson } from './errors.ts';
 
-/** What the route needs: the preview origin and the site (from the config), the token secret, the node's warm-up, and the log and clock (the real ones by default). */
+/** What the route needs: the preview origin and the site (from the config), the token secret, the node's warm-up, and the clock (the real one by default). */
 export interface PreviewUrlRouteDeps {
   /** config.origins.cms, without a trailing slash. Only a page on it may open the preview (its frame-ancestors names it). */
   readonly cmsOrigin: string;
@@ -26,24 +25,19 @@ export interface PreviewUrlRouteDeps {
   readonly site: string;
   /** secrets.previewTokenSecret. */
   readonly tokenSecret: string;
-  /** The node's warm-up (PreviewClient's `warm`). Resolves on 204, rejects otherwise. */
-  readonly warm: () => Promise<void>;
-  readonly log?: Logger | undefined;
+  /** The node's warm-up (createWarmUp): the caller keeps it, so the node's status can expire its stamp. */
+  readonly warmUp: WarmUp;
   /** The clock in milliseconds. Default: Date.now. */
   readonly now?: (() => number) | undefined;
 }
 
-/** Registers GET /api/preview-url on `app`. The warm-up stamp is kept per registration, so one stamp serves the server. */
+/** Registers GET /api/preview-url on `app`. The warm-up is the caller's, so one stamp serves the server. */
 export function registerPreviewUrlRoutes(
   app: Hono,
   deps: PreviewUrlRouteDeps,
 ): void {
   const now = deps.now ?? (() => Date.now());
-  const warmUp = createWarmUp({
-    warm: deps.warm,
-    now,
-    log: deps.log ?? logger,
-  });
+  const { warmUp } = deps;
   // The preview frames only origins.cms, so a page opened anywhere else would get a broken frame: refused here, with the origin to open.
   const cmsHost = new URL(deps.cmsOrigin).host;
   app.get('/api/preview-url', async (c) => {

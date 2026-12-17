@@ -4,7 +4,7 @@ import {
   createWarmUp,
   isSitePath,
   previewUrlOf,
-  SESSION_MS,
+  suppressionMsOf,
 } from './preview-url.ts';
 
 const ORIGIN = 'http://preview.localhost:4401';
@@ -113,31 +113,85 @@ describe('previewUrlOf', () => {
 });
 
 describe('createWarmUp', () => {
-  it('warms on the first call, and not again before 30 minutes have passed since the success', async () => {
+  /** A node idle time of 31 minutes: the window is 30 minutes less the margin, so the window is the one the tests count. */
+  const IDLE_MS = 31 * MINUTE;
+  const WINDOW_MS = suppressionMsOf(IDLE_MS);
+
+  it('warms on the first call, and not again inside the window after the success', async () => {
     let clock = 0;
     const warm = vi.fn(async () => {});
     const warmUp = createWarmUp({
       warm,
       now: () => clock,
+      idleMs: IDLE_MS,
       log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
     await warmUp();
-    clock = SESSION_MS - 1;
+    clock = WINDOW_MS - 1;
     await warmUp();
     expect(warm).toHaveBeenCalledTimes(1);
   });
 
-  it('warms again once 30 minutes have passed since the last success', async () => {
+  it('warms again once the window has passed since the last success', async () => {
     let clock = 0;
     const warm = vi.fn(async () => {});
     const warmUp = createWarmUp({
       warm,
       now: () => clock,
+      idleMs: IDLE_MS,
       log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
     await warmUp();
-    clock = 30 * MINUTE;
+    clock = WINDOW_MS;
     await warmUp();
+    expect(warm).toHaveBeenCalledTimes(2);
+  });
+
+  it('warms again inside the window after expire, and a success after it sets a new window', async () => {
+    let clock = 0;
+    const warm = vi.fn(async () => {});
+    const warmUp = createWarmUp({
+      warm,
+      now: () => clock,
+      idleMs: IDLE_MS,
+      log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    });
+    await warmUp();
+    clock = 1000;
+    await warmUp();
+    expect(warm).toHaveBeenCalledTimes(1);
+    warmUp.expire();
+    await warmUp();
+    expect(warm).toHaveBeenCalledTimes(2);
+    await warmUp();
+    expect(warm).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the window inside the node idle time, less a margin', () => {
+    expect(suppressionMsOf(15 * MINUTE)).toBe(14 * MINUTE);
+    expect(suppressionMsOf(30_000)).toBe(0);
+  });
+
+  it('calls due before each warm-up that is due, and not inside the window', async () => {
+    let clock = 0;
+    const due = vi.fn();
+    const warm = vi.fn(async () => {});
+    const warmUp = createWarmUp({
+      warm,
+      now: () => clock,
+      idleMs: 2 * MINUTE,
+      due,
+      log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    });
+    await warmUp();
+    expect(due).toHaveBeenCalledTimes(1);
+    clock = 1000;
+    await warmUp();
+    expect(due).toHaveBeenCalledTimes(1);
+    // A node idle time of 2 minutes leaves a window of 1 minute.
+    clock = MINUTE;
+    await warmUp();
+    expect(due).toHaveBeenCalledTimes(2);
     expect(warm).toHaveBeenCalledTimes(2);
   });
 
@@ -149,16 +203,21 @@ describe('createWarmUp', () => {
       if (attempts === 2) throw new Error('the node is down');
     };
     const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    const warmUp = createWarmUp({ warm, now: () => clock, log });
+    const warmUp = createWarmUp({
+      warm,
+      now: () => clock,
+      idleMs: IDLE_MS,
+      log,
+    });
     await warmUp();
-    clock = 30 * MINUTE;
+    clock = WINDOW_MS;
     await expect(warmUp()).resolves.toBeUndefined();
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(log.warn).toHaveBeenCalledWith('the preview warm-up failed', {
       reason: 'the node is down',
     });
     // The failure set no stamp, so the next call warms again, one millisecond later.
-    clock = 30 * MINUTE + 1;
+    clock = WINDOW_MS + 1;
     await warmUp();
     expect(attempts).toBe(3);
   });

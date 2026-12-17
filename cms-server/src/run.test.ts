@@ -9,7 +9,7 @@ import {
   type RenderIsolationSettings,
 } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 import { FIXTURE_BUNDLE } from '../test/helpers/bundle.ts';
 import {
@@ -364,8 +364,8 @@ describe('run', () => {
             origin: PREVIEW_ORIGIN,
             site: 'sample-site',
             tokenSecret: SECRETS.previewTokenSecret,
-            warm: expect.any(Function) as () => Promise<void>,
-            log: h.log,
+            // The node's warm-up, which the status can expire.
+            warmUp: expect.any(Function) as () => Promise<void>,
           },
         },
         4400,
@@ -1368,6 +1368,375 @@ describe('run: sync and publish on a real clone', () => {
       expect(await remoteHead(real)).toBe(before);
     } finally {
       await real.stop();
+    }
+  });
+});
+
+/** The URL of the preview node's port, where the CMS calls the node. Only a string: the calls are stubbed, no socket is opened. */
+const PREVIEW_NODE_URL = 'http://127.0.0.1:4401';
+
+/** What the stand-in for the preview node answers a warm call with: the mode it holds, no mode while undecided, or no answer. */
+type NodeAnswer = 'shared' | 'fresh' | null | 'down';
+
+/** The window in which a warm-up is not repeated: the default idle time (15 minutes) less the margin of a minute. */
+const WINDOW_MS = 14 * 60_000;
+
+/**
+ * A stand-in for the preview node, for the calls the CMS makes to it through the global fetch. A warm call gets `node.answer`,
+ * and every call is recorded in `node.calls`. Requests to any other URL go to the real fetch.
+ */
+function stubPreviewNode(initial: NodeAnswer): {
+  answer: NodeAnswer;
+  calls: string[];
+} {
+  const node: { answer: NodeAnswer; calls: string[] } = {
+    answer: initial,
+    calls: [],
+  };
+  const real = globalThis.fetch;
+  vi.stubGlobal(
+    'fetch',
+    (input: string | URL | Request, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.startsWith(PREVIEW_NODE_URL)) return real(input, init);
+      node.calls.push(url.slice(PREVIEW_NODE_URL.length));
+      if (node.answer === 'down')
+        return Promise.reject(new TypeError('fetch failed'));
+      const headers =
+        node.answer === null
+          ? {}
+          : { 'x-avc-render-mode': node.answer, 'x-avc-render-spares': '2' };
+      // A validate gets its valid answer, which is 200 with a body; a warm call gets 204.
+      if (url.endsWith('/__preview/validate')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ valid: true }), {
+            status: 200,
+            headers,
+          }),
+        );
+      }
+      return Promise.resolve(new Response(null, { status: 204, headers }));
+    },
+  );
+  return node;
+}
+
+/** A port that is free now: the CMS listens on it, so the route's Host check, which names origins.cms, takes the request. */
+async function freePort(): Promise<number> {
+  const probe = createServer();
+  await new Promise<void>((resolve) =>
+    probe.listen(0, '127.0.0.1', () => resolve()),
+  );
+  const port = portOfServer(probe);
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  return port;
+}
+
+/** A harness whose CMS is configured for `port` and listens on it. */
+function cmsOn(
+  port: number,
+  options: Parameters<typeof harness>[0] = {},
+): ReturnType<typeof harness> {
+  const base = configOf();
+  const h = harness({
+    ...options,
+    config: {
+      ...base,
+      origins: { cms: `http://127.0.0.1:${port}`, preview: PREVIEW_ORIGIN },
+    },
+  });
+  h.deps.startServer = vi.fn(async (appDeps: AppDeps) => listen(appDeps, port));
+  return h;
+}
+
+/** GET /api/preview-url for a page, with the Host the route accepts. Answers the status. */
+async function requestPreviewUrl(base: string, port: number): Promise<number> {
+  const response = await fetchLocal(`${base}/api/preview-url?path=%2F`, {
+    headers: { host: `127.0.0.1:${port}` },
+  });
+  return response.status;
+}
+
+/** The preview client of the save, as run() gave the server it. */
+function savePreviewOf(
+  h: ReturnType<typeof harness>,
+): NonNullable<AppDeps['save']>['preview'] {
+  const call = vi.mocked(h.deps.startServer).mock.calls[0];
+  const preview = call?.[0].save?.preview;
+  if (preview === undefined)
+    throw new Error('the server was not started with the save');
+  return preview;
+}
+
+/** The render mode GET /api/status shows. */
+async function modeOf(base: string): Promise<string> {
+  const body = (await (await fetchLocal(`${base}/api/status`)).json()) as {
+    renderMode: string;
+  };
+  return body.renderMode;
+}
+
+/** Sets what the supervisor reports for the node. */
+function setNodeStatus(
+  h: ReturnType<typeof harness>,
+  state: ReturnType<Supervisor['status']>['state'],
+  bundleId: string | null,
+): void {
+  vi.mocked(h.supervisor.status).mockReturnValue({
+    state,
+    port: 4401,
+    bundleId,
+    failures: 0,
+    error: null,
+  });
+}
+
+describe('run: the render mode through the preview node', () => {
+  beforeEach(() => {
+    // The clock moves only when a test moves it: the warm-up window is measured on it.
+    vi.useFakeTimers({ toFake: ['Date'] });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  /** Ends the node for the rest of the test, so a poll that is still due stops without a call. */
+  function endNode(h: ReturnType<typeof harness>): void {
+    setNodeStatus(h, 'stopped', null);
+  }
+
+  it('the status shows the mode the node answered in, and undecided once the node is not ready or runs another bundle', async () => {
+    const port = await freePort();
+    const node = stubPreviewNode('shared');
+    const h = cmsOn(port);
+    const running = await run(['site/cms.config.ts'], {}, h.deps);
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(node.calls).toEqual(['/__preview/warm']);
+      expect(await modeOf(base)).toBe('shared');
+      // Ready on the bundle that answered: the answer still holds.
+      expect(await modeOf(base)).toBe('shared');
+      // The node stops: the mode it held is not known now.
+      setNodeStatus(h, 'stopped', null);
+      expect(await modeOf(base)).toBe('auto (checking)');
+      // Ready again, and the next preview URL warms the node: its answer is the mode.
+      node.answer = 'shared';
+      setNodeStatus(h, 'ready', null);
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(await modeOf(base)).toBe('shared');
+      // Ready on another bundle: the answer was for the bundle before.
+      setNodeStatus(h, 'ready', 'bundle-2');
+      expect(await modeOf(base)).toBe('auto (checking)');
+    } finally {
+      endNode(h);
+      await running.stop();
+    }
+  });
+
+  it('a warm answer records the mode it carries, and an answer without one makes the status undecided', async () => {
+    const port = await freePort();
+    const node = stubPreviewNode('shared');
+    const h = cmsOn(port);
+    const running = await run(['site/cms.config.ts'], {}, h.deps);
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(await modeOf(base)).toBe('shared');
+      node.answer = null;
+      vi.setSystemTime(Date.now() + WINDOW_MS + 1_000);
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(await modeOf(base)).toBe('auto (checking)');
+      node.answer = 'fresh';
+      vi.setSystemTime(Date.now() + WINDOW_MS + 1_000);
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(await modeOf(base)).toBe('fresh');
+      expect(node.calls).toHaveLength(3);
+    } finally {
+      endNode(h);
+      await running.stop();
+    }
+  });
+
+  it('after a new bundle, the next preview URL warms the node again inside the window, and the poll asks until the node decides', async () => {
+    const port = await freePort();
+    const node = stubPreviewNode('shared');
+    const h = cmsOn(port);
+    const running = await run(['site/cms.config.ts'], {}, h.deps);
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(await modeOf(base)).toBe('shared');
+      // Inside the window, with nothing changed, the preview URL does not warm again.
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(node.calls).toHaveLength(1);
+      // A rebuild: another bundle runs. The status sees it, and the next preview URL warms the new node inside the window.
+      setNodeStatus(h, 'ready', 'bundle-2');
+      expect(await modeOf(base)).toBe('auto (checking)');
+      node.answer = null;
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(node.calls).toHaveLength(2);
+      // Its answer carries no mode yet: the poll asks again every 2 s, until the node decides.
+      await vi.waitFor(() => expect(node.calls).toHaveLength(3), {
+        timeout: 5_000,
+      });
+      node.answer = 'shared';
+      await vi.waitFor(() => expect(node.calls).toHaveLength(4), {
+        timeout: 5_000,
+      });
+      expect(await modeOf(base)).toBe('shared');
+    } finally {
+      endNode(h);
+      await running.stop();
+    }
+  });
+
+  it('after the mode poll has finished, a rebuild restarts it with no preview request, and so does a node that left ready and came back', async () => {
+    const port = await freePort();
+    const node = stubPreviewNode(null);
+    const h = cmsOn(port);
+    const running = await run(['site/cms.config.ts'], {}, h.deps);
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      // The first preview: undecided, so the poll starts, and it ends when the node decides.
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(await modeOf(base)).toBe('auto (checking)');
+      await vi.waitFor(() => expect(node.calls).toHaveLength(2), {
+        timeout: 5_000,
+      });
+      node.answer = 'shared';
+      await vi.waitFor(() => expect(node.calls).toHaveLength(3), {
+        timeout: 5_000,
+      });
+      expect(await modeOf(base)).toBe('shared');
+
+      // A rebuild swaps the bundle. No preview is requested: the status sees the new bundle, and the poll asks the new node.
+      node.answer = null;
+      setNodeStatus(h, 'ready', 'bundle-2');
+      expect(await modeOf(base)).toBe('auto (checking)');
+      await vi.waitFor(() => expect(node.calls).toHaveLength(4), {
+        timeout: 5_000,
+      });
+      node.answer = 'fresh';
+      await vi.waitFor(() => expect(node.calls).toHaveLength(5), {
+        timeout: 5_000,
+      });
+      expect(await modeOf(base)).toBe('fresh');
+
+      // The node leaves ready and comes back on the same bundle: the same restart, with no preview requested.
+      setNodeStatus(h, 'stopped', 'bundle-2');
+      expect(await modeOf(base)).toBe('auto (checking)');
+      node.answer = null;
+      setNodeStatus(h, 'ready', 'bundle-2');
+      expect(await modeOf(base)).toBe('auto (checking)');
+      await vi.waitFor(() => expect(node.calls).toHaveLength(6), {
+        timeout: 5_000,
+      });
+      node.answer = 'shared';
+      await vi.waitFor(() => expect(node.calls).toHaveLength(7), {
+        timeout: 5_000,
+      });
+      expect(await modeOf(base)).toBe('shared');
+      // Decided, the poll is over: no further call comes.
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      expect(node.calls).toHaveLength(7);
+    } finally {
+      endNode(h);
+      await running.stop();
+    }
+  });
+
+  it('a warm-up that is due after the window clears a mode the node may no longer hold', async () => {
+    const port = await freePort();
+    const node = stubPreviewNode('shared');
+    const h = cmsOn(port);
+    const running = await run(['site/cms.config.ts'], {}, h.deps);
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(await modeOf(base)).toBe('shared');
+      // One second short of the window: nothing is due, and the mode stays.
+      vi.setSystemTime(Date.now() + WINDOW_MS - 1_000);
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(node.calls).toHaveLength(1);
+      expect(await modeOf(base)).toBe('shared');
+      // The window has passed and the node is down: the warm-up is due, so the mode it held is not shown.
+      node.answer = 'down';
+      vi.setSystemTime(Date.now() + 2_000);
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(node.calls).toHaveLength(2);
+      expect(await modeOf(base)).toBe('auto (checking)');
+    } finally {
+      endNode(h);
+      await running.stop();
+    }
+  });
+  it.each(['shared', 'fresh'] as const)(
+    'under a configured %s mode, a node that changes bundle starts no poll and warms no node: the status shows the configured mode',
+    async (mode) => {
+      const port = await freePort();
+      const node = stubPreviewNode('shared');
+      const h = cmsOn(port, {
+        renderIsolation: { mode, spares: 2, idleMinutes: 15 },
+      });
+      const running = await run(['site/cms.config.ts'], {}, h.deps);
+      const base = `http://127.0.0.1:${port}`;
+      try {
+        expect(await modeOf(base)).toBe(mode);
+        // The node changes bundle: the status sees it, and the configured mode is what it shows.
+        setNodeStatus(h, 'ready', 'bundle-2');
+        expect(await modeOf(base)).toBe(mode);
+        // The poll would ask within 2 s, and a status read never warms the node: no call comes.
+        await new Promise((resolve) => setTimeout(resolve, 2_500));
+        expect(await modeOf(base)).toBe(mode);
+        expect(node.calls).toEqual([]);
+      } finally {
+        endNode(h);
+        await running.stop();
+      }
+    },
+  );
+  it('a headerless validate answer from the same node keeps a decided mode, and starts no poll', async () => {
+    const port = await freePort();
+    const node = stubPreviewNode('shared');
+    const h = cmsOn(port);
+    const running = await run(['site/cms.config.ts'], {}, h.deps);
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(await modeOf(base)).toBe('shared');
+      // A save checked while the node was still deciding comes back with no mode, from the same node: the mode it decided stays.
+      node.answer = null;
+      await savePreviewOf(h).validate({}, {});
+      expect(await modeOf(base)).toBe('shared');
+      // Nothing is undecided, so no poll asks the node again.
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      expect(node.calls).toEqual(['/__preview/warm', '/__preview/validate']);
+      expect(await modeOf(base)).toBe('shared');
+    } finally {
+      endNode(h);
+      await running.stop();
+    }
+  });
+
+  it('a headerless validate answer after a bundle change shows undecided', async () => {
+    const port = await freePort();
+    const node = stubPreviewNode('shared');
+    const h = cmsOn(port);
+    const running = await run(['site/cms.config.ts'], {}, h.deps);
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(await modeOf(base)).toBe('shared');
+      // The node runs another bundle, and a save checked on it comes back with no mode: the mode the old bundle decided is not kept.
+      setNodeStatus(h, 'ready', 'bundle-2');
+      node.answer = null;
+      await savePreviewOf(h).validate({}, {});
+      expect(await modeOf(base)).toBe('auto (checking)');
+    } finally {
+      endNode(h);
+      await running.stop();
     }
   });
 });

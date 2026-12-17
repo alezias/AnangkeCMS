@@ -2,7 +2,8 @@
 // because worker threads crashed the node and a child process takes only itself down.
 //   fresh   a use-once worker per render, taken from two spares that are loaded and warmed one at a time
 //   shared  one long-lived worker, replaced when it ends
-//   auto    shared, until a check finds that the site keeps state between renders, then fresh
+//   auto    shared, once a check finds that the site keeps no state between renders; fresh when it finds state, or when
+//           the check does not finish (for the rest of that editing session)
 // Per page one render runs or waits at a time, and a newer request replaces the waiting one. Every worker lifecycle step
 // (load, warm, exit) goes through one lifecycle queue, so at most one runs at a time; renders may overlap with them. The workers are behind
 // `WorkerHandle`, so the tests run the pool with fakes (worker-host.ts holds the real ones).
@@ -73,7 +74,7 @@ export interface PoolMode {
 export interface RenderPool {
   /** Renders in a worker. Rejects with a PoolError when it is superseded, times out, or the worker fails. */
   render(job: RenderJob): Promise<RenderAnswer>;
-  /** The editor's warm call: shared warms the one worker, auto also waits for the check to decide, fresh starts the spares and answers at once. */
+  /** The editor's warm call: shared warms the one worker, auto answers once that worker is warm (the check runs on), fresh starts the spares and answers at once. */
   warm(): Promise<void>;
   mode(): PoolMode;
   /** How many workers ended on their own (a crash), since the pool started. */
@@ -141,6 +142,13 @@ export function documentCount(reply: WorkerReply): number | undefined {
   return Array.isArray(documents) ? documents.length : undefined;
 }
 
+/** The error of a check whose home page did not answer with a document list. */
+function unlistedHome(reply: WorkerReply): Error {
+  return new Error(
+    `the home page answered ${reply.status} without a document list`,
+  );
+}
+
 export function createRenderPool(options: PoolOptions): RenderPool {
   const configured = options.mode;
   const renderTimeoutMs = options.renderTimeoutMs ?? DEFAULT_RENDER_TIMEOUT_MS;
@@ -157,6 +165,8 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   let closed = false;
   /** Under `auto`: settles when the warm-up check has decided. */
   let decided: Promise<void> = Promise.resolve();
+  /** Under `auto`: the check did not finish, so `effective` is fresh for this session only. The session end clears it. */
+  let checkFailed = false;
   /** `auto`: the documents the first render of each path read. */
   const firstDocuments = new Map<string, number>();
   let shared: SharedWorker | null = null;
@@ -290,10 +300,11 @@ export function createRenderPool(options: PoolOptions): RenderPool {
 
   // ---- timeout around one render -----------------------------------------------------------
 
-  /** The reply of a render, or a PoolError when it times out or the worker ends. A worker that did neither is left alone. */
+  /** The reply of a render, or a PoolError when it takes longer than `limitMs` or the worker ends. A worker that did neither is left alone. */
   async function renderIn(
     handle: WorkerHandle,
     job: RenderJob,
+    limitMs: number,
   ): Promise<WorkerReply> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<never>((_resolve, reject) => {
@@ -302,10 +313,10 @@ export function createRenderPool(options: PoolOptions): RenderPool {
           reject(
             new PoolError(
               'render-timeout',
-              `The render of ${job.page} took more than ${renderTimeoutMs / 1000} s and was stopped`,
+              `The render of ${job.page} took more than ${limitMs / 1000} s and was stopped`,
             ),
           ),
-        renderTimeoutMs,
+        limitMs,
       );
     });
     try {
@@ -350,15 +361,16 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     void exit(entry.handle, true);
   }
 
-  /** One render in the shared worker. Under `auto` it also compares the documents read with the path's first render:
-   *  fewer means the site keeps state, so the pool switches to `fresh` and `switched` is true. */
+  /** One render in the shared worker, at most `limitMs`. Under `auto` it also compares the documents read with the path's first
+   *  render: fewer means the site keeps state, so the pool switches to `fresh` and `switched` is true. */
   async function renderShared(
     job: RenderJob,
+    limitMs = renderTimeoutMs,
   ): Promise<{ reply: WorkerReply; switched: boolean }> {
     const entry = await ensureShared();
     let reply: WorkerReply;
     try {
-      reply = await renderIn(entry.handle, job);
+      reply = await renderIn(entry.handle, job, limitMs);
     } catch (error) {
       retireShared(entry);
       throw error;
@@ -452,9 +464,16 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     const handle = await takeWorker();
     let answered = false;
     try {
-      const reply = await renderIn(handle, job);
+      const reply = await renderIn(handle, job, renderTimeoutMs);
       answered = true;
       return reply;
+    } catch (error) {
+      if (!closed) {
+        log(
+          `[preview] a fresh render of ${job.page} did not answer: ${firstLine(error)}`,
+        );
+      }
+      throw error;
     } finally {
       void exit(handle, !answered);
     }
@@ -489,17 +508,41 @@ export function createRenderPool(options: PoolOptions): RenderPool {
 
   // ---- start and the auto check ------------------------------------------------------------
 
-  /** The warm-up check of `auto`: the home page twice in the shared worker. A verdict of `fresh` is set by renderShared. */
+  /** The warm-up check of `auto`: the home page twice in the shared worker, each render under the step limit, which is the
+   *  limit of a load too. Shared is decided when both renders count documents and the count does not drop; a drop is decided
+   *  by renderShared, as fresh. A check that ends any other way is a failed check. */
   async function check(): Promise<void> {
     try {
-      await renderShared(CHECK_JOB);
-      if (effective === null) await renderShared(CHECK_JOB);
+      const first = await renderShared(CHECK_JOB, stepTimeoutMs);
+      if (documentCount(first.reply) === undefined) {
+        throw unlistedHome(first.reply);
+      }
+      const second = await renderShared(CHECK_JOB, stepTimeoutMs);
+      if (effective === null) {
+        if (documentCount(second.reply) === undefined) {
+          throw unlistedHome(second.reply);
+        }
+        effective = 'shared';
+      }
     } catch (error) {
+      if (effective === null) failCheck(error);
+    }
+  }
+
+  /** A failed check: the session renders in fresh workers, and the session end clears the verdict, so the next session checks
+   *  again. The shared worker the check used is ended, and the spares start. */
+  function failCheck(error: unknown): void {
+    effective = 'fresh';
+    checkFailed = true;
+    // The counts of the failed check are no baseline for a later check.
+    firstDocuments.clear();
+    if (!closed) {
       log(
-        `[preview] the render isolation check did not finish: ${firstLine(error)}`,
+        `[preview] the render isolation check did not finish, so this session renders in fresh workers: ${firstLine(error)}`,
       );
     }
-    effective ??= 'shared';
+    if (shared !== null) retireShared(shared);
+    topUp();
   }
 
   // ---- the editing session ----------------------------------------------------------------
@@ -529,6 +572,12 @@ export function createRenderPool(options: PoolOptions): RenderPool {
       return;
     }
     started = false;
+    // The verdict of a failed check is for this session only: the next session runs the check again.
+    if (checkFailed) {
+      effective = null;
+      checkFailed = false;
+      firstDocuments.clear();
+    }
     log('[preview] the editing session ended: the render workers exit');
     const handles = [
       ...spares.splice(0).map((spare) => {
@@ -580,9 +629,9 @@ export function createRenderPool(options: PoolOptions): RenderPool {
       if (effective === 'fresh' || configured === 'fresh') return;
       warming += 1;
       try {
+        // Under auto this answers once the shared worker is warm. The check runs on, and until it decides the answer
+        // carries no mode header. Renders still wait for the check (execute).
         await ensureShared();
-        // Under auto the answer waits for the check, so the node's answer to the warm call already carries the mode.
-        await decided;
       } finally {
         warming -= 1;
         // The idle time counts from the end of the warm-up, not from its start.

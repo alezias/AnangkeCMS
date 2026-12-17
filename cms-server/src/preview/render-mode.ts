@@ -10,6 +10,9 @@ export interface RenderModeTracker {
   /** Records the headers of one node answer (`x-avc-render-mode`, `x-avc-render-spares`). A mode that is not `fresh` or `shared`, and
    *  spares that are not 0, 1 or 2, are ignored (so is a missing header). */
   record(mode: string | null, spares?: string | null): void;
+  /** An answer of the node came without a mode: the node has not decided yet (under `auto` its answers carry no mode until the
+   *  check decides, and after a failed check's session end). Under `auto` the mode shows as `auto (checking)`. */
+  undecided(): void;
   /** The mode to show. */
   current(): RenderModeName;
   /** The warm spares the node keeps, as it last said, or null before it has answered. */
@@ -28,6 +31,9 @@ export function createRenderModeTracker(
       if (mode === 'fresh' || mode === 'shared') current = mode;
       if (count === '0' || count === '1' || count === '2')
         spares = Number(count);
+    },
+    undecided() {
+      if (configured === 'auto') current = 'auto (checking)';
     },
     current: () => current,
     spares: () => spares,

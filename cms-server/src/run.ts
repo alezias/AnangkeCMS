@@ -35,6 +35,8 @@ import {
 } from './preview/bundle-lifecycle.ts';
 import { createPreviewClient } from './preview/client.ts';
 import { checkAstroResolves } from './preview/dependencies.ts';
+import { createModePoll } from './preview/mode-poll.ts';
+import { createWarmUp } from './preview/preview-url.ts';
 import { createRenderModeTracker } from './preview/render-mode.ts';
 import {
   createStateStore,
@@ -218,10 +220,41 @@ export async function run(
     resolve(configDir, config.previewSiteConfig),
   );
   const renderMode = createRenderModeTracker(renderIsolation.mode);
+  // The bundle of the node that gave the last answer about the mode. A node that is not ready, or runs another bundle, has no
+  // mode the status may still show as decided: under auto it shows as checking until that node answers.
+  let modeBundle: string | null = null;
+  // The node as the last status read saw it. A change of it (leaving ready, coming back, another bundle) makes the node's
+  // next warm-up due and restarts the mode poll, so the status does not stay checking once the poll has finished. The first
+  // read is the baseline.
+  let seenNode: string | null = null;
+  const nodeKeyOf = (): string => {
+    const node = supervisor.status();
+    return `${node.state} ${node.bundleId ?? ''}`;
+  };
+  // The node a decided mode was read from. A headerless answer from that same node keeps the mode: a save that was checked
+  // while the node was still deciding can come back after the node decided, with no header.
+  let decidedNode: string | null = null;
+  // The mode becomes undecided: the node is not known to hold the mode any more.
+  const clearMode = (): void => {
+    renderMode.undecided();
+    decidedNode = null;
+  };
   const status = createStatus({
     builder: args.bundleDir === undefined ? 'on' : 'off',
     node: () => supervisor.status(),
-    renderMode: () => renderMode.current(),
+    renderMode: () => {
+      const node = supervisor.status();
+      const seen = nodeKeyOf();
+      const changed = seenNode !== null && seen !== seenNode;
+      seenNode = seen;
+      if (changed || node.state !== 'ready' || node.bundleId !== modeBundle) {
+        clearMode();
+        // The node's session is gone or another node runs: the warm-up is due, so the next warm asks the node again.
+        warmUp.expire();
+      }
+      if (changed) modePoll.start();
+      return renderMode.current();
+    },
     renderSpares: () => renderMode.spares(),
     changedPaths: () => openedRepo.changedPaths(),
   });
@@ -310,7 +343,38 @@ export async function run(
     secret: secrets.previewInternalSecret,
     nodeState: () => supervisor.status().state,
     status,
-    onRenderMode: (mode, spares) => renderMode.record(mode, spares),
+    onRenderMode: (mode, spares) => {
+      // The answer is the node's word for the node as it is now, decided or not.
+      const key = nodeKeyOf();
+      modeBundle = supervisor.status().bundleId;
+      seenNode = key;
+      if (mode === null) {
+        // A headerless answer from the node the mode was read from keeps the mode (see decidedNode).
+        if (decidedNode !== key) clearMode();
+        return;
+      }
+      renderMode.record(mode, spares);
+      decidedNode = key;
+    },
+  });
+  // While the node has not decided its render mode, the status polls it with warm calls (preview/mode-poll.ts).
+  const modePoll = createModePoll({
+    ask: (limitMs) => preview.warm(limitMs),
+    current: () => renderMode.current(),
+    active: () => supervisor.status().state === 'ready',
+    log: deps.logger,
+  });
+  // The node's warm-up, for the preview URL: a call warms the node when the warm-up is due, and the poll follows an undecided answer.
+  const warmUp = createWarmUp({
+    warm: async () => {
+      await preview.warm();
+      modePoll.start();
+    },
+    now: () => Date.now(),
+    // The node ends its editing session after this much idle time, the same site setting it reads.
+    idleMs: renderIsolation.idleMinutes * 60_000,
+    due: () => clearMode(),
+    log: deps.logger,
   });
   const media: MediaFiles = {
     stagingDir: join(siteDir, 'staging'),
@@ -410,8 +474,7 @@ export async function run(
       origin: config.origins.preview,
       site: config.site,
       tokenSecret: secrets.previewTokenSecret,
-      warm: () => preview.warm(),
-      log: deps.logger,
+      warmUp,
     },
   };
   const server = await deps.startServer(appDeps, cmsPort);
