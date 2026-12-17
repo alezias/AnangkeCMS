@@ -1477,6 +1477,11 @@ describe('run: the render mode through the preview node', () => {
     vi.useRealTimers();
   });
 
+  /** Ends the node for the rest of the test, so a poll that is still due stops without a call. */
+  function endNode(h: ReturnType<typeof harness>): void {
+    setNodeStatus(h, 'stopped', null);
+  }
+
   it('the status shows the mode the node answered in, and undecided once the node is not ready or runs another bundle', async () => {
     const port = await freePort();
     const node = stubPreviewNode('shared');
@@ -1501,6 +1506,7 @@ describe('run: the render mode through the preview node', () => {
       setNodeStatus(h, 'ready', 'bundle-2');
       expect(await modeOf(base)).toBe('auto (checking)');
     } finally {
+      endNode(h);
       await running.stop();
     }
   });
@@ -1524,11 +1530,12 @@ describe('run: the render mode through the preview node', () => {
       expect(await modeOf(base)).toBe('fresh');
       expect(node.calls).toHaveLength(3);
     } finally {
+      endNode(h);
       await running.stop();
     }
   });
 
-  it('after a new bundle, or a node that left ready, the next preview URL warms the node again, and an undecided answer starts the poll', async () => {
+  it('after a new bundle, the next preview URL warms the node again inside the window, and the poll asks until the node decides', async () => {
     const port = await freePort();
     const node = stubPreviewNode('shared');
     const h = cmsOn(port);
@@ -1555,22 +1562,63 @@ describe('run: the render mode through the preview node', () => {
         timeout: 5_000,
       });
       expect(await modeOf(base)).toBe('shared');
-      // A node that leaves ready and comes back: the status sees the leave, and the next preview URL warms it again.
-      setNodeStatus(h, 'stopped', 'bundle-2');
-      expect(await modeOf(base)).toBe('auto (checking)');
-      setNodeStatus(h, 'ready', 'bundle-2');
-      node.answer = null;
+    } finally {
+      endNode(h);
+      await running.stop();
+    }
+  });
+
+  it('after the mode poll has finished, a rebuild restarts it with no preview request, and so does a node that left ready and came back', async () => {
+    const port = await freePort();
+    const node = stubPreviewNode(null);
+    const h = cmsOn(port);
+    const running = await run(['site/cms.config.ts'], {}, h.deps);
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      // The first preview: undecided, so the poll starts, and it ends when the node decides.
       expect(await requestPreviewUrl(base, port)).toBe(200);
-      expect(node.calls).toHaveLength(5);
-      await vi.waitFor(() => expect(node.calls).toHaveLength(6), {
+      expect(await modeOf(base)).toBe('auto (checking)');
+      await vi.waitFor(() => expect(node.calls).toHaveLength(2), {
+        timeout: 5_000,
+      });
+      node.answer = 'shared';
+      await vi.waitFor(() => expect(node.calls).toHaveLength(3), {
+        timeout: 5_000,
+      });
+      expect(await modeOf(base)).toBe('shared');
+
+      // A rebuild swaps the bundle. No preview is requested: the status sees the new bundle, and the poll asks the new node.
+      node.answer = null;
+      setNodeStatus(h, 'ready', 'bundle-2');
+      expect(await modeOf(base)).toBe('auto (checking)');
+      await vi.waitFor(() => expect(node.calls).toHaveLength(4), {
         timeout: 5_000,
       });
       node.answer = 'fresh';
-      await vi.waitFor(() => expect(node.calls).toHaveLength(7), {
+      await vi.waitFor(() => expect(node.calls).toHaveLength(5), {
         timeout: 5_000,
       });
       expect(await modeOf(base)).toBe('fresh');
+
+      // The node leaves ready and comes back on the same bundle: the same restart, with no preview requested.
+      setNodeStatus(h, 'stopped', 'bundle-2');
+      expect(await modeOf(base)).toBe('auto (checking)');
+      node.answer = null;
+      setNodeStatus(h, 'ready', 'bundle-2');
+      expect(await modeOf(base)).toBe('auto (checking)');
+      await vi.waitFor(() => expect(node.calls).toHaveLength(6), {
+        timeout: 5_000,
+      });
+      node.answer = 'shared';
+      await vi.waitFor(() => expect(node.calls).toHaveLength(7), {
+        timeout: 5_000,
+      });
+      expect(await modeOf(base)).toBe('shared');
+      // Decided, the poll is over: no further call comes.
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      expect(node.calls).toHaveLength(7);
     } finally {
+      endNode(h);
       await running.stop();
     }
   });
@@ -1596,6 +1644,7 @@ describe('run: the render mode through the preview node', () => {
       expect(node.calls).toHaveLength(2);
       expect(await modeOf(base)).toBe('auto (checking)');
     } finally {
+      endNode(h);
       await running.stop();
     }
   });

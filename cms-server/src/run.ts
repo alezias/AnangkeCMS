@@ -223,16 +223,28 @@ export async function run(
   // The bundle of the node that gave the last answer about the mode. A node that is not ready, or runs another bundle, has no
   // mode the status may still show as decided: under auto it shows as checking until that node answers.
   let modeBundle: string | null = null;
+  // The node as the last status read saw it. A change of it (leaving ready, coming back, another bundle) makes the node's
+  // next warm-up due and restarts the mode poll, so the status does not stay checking once the poll has finished. The first
+  // read is the baseline.
+  let seenNode: string | null = null;
+  const nodeKeyOf = (): string => {
+    const node = supervisor.status();
+    return `${node.state} ${node.bundleId ?? ''}`;
+  };
   const status = createStatus({
     builder: args.bundleDir === undefined ? 'on' : 'off',
     node: () => supervisor.status(),
     renderMode: () => {
       const node = supervisor.status();
-      if (node.state !== 'ready' || node.bundleId !== modeBundle) {
+      const seen = nodeKeyOf();
+      const changed = seenNode !== null && seen !== seenNode;
+      seenNode = seen;
+      if (changed || node.state !== 'ready' || node.bundleId !== modeBundle) {
         renderMode.undecided();
-        // The node's session is gone or another node runs: the next preview URL warms it again, and the poll follows.
+        // The node's session is gone or another node runs: the warm-up is due, so the next warm asks the node again.
         warmUp.expire();
       }
+      if (changed) modePoll.start();
       return renderMode.current();
     },
     renderSpares: () => renderMode.spares(),
@@ -324,8 +336,9 @@ export async function run(
     nodeState: () => supervisor.status().state,
     status,
     onRenderMode: (mode, spares) => {
-      // The bundle that gave this answer, decided or not.
+      // The bundle that gave this answer, decided or not. The answer is the node's word for the node as it is now.
       modeBundle = supervisor.status().bundleId;
+      seenNode = nodeKeyOf();
       if (mode === null) {
         renderMode.undecided();
         return;
