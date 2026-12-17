@@ -147,6 +147,26 @@ describe('createWarmUp', () => {
     expect(warm).toHaveBeenCalledTimes(2);
   });
 
+  it('warms again inside the window after expire, and a success after it sets a new window', async () => {
+    let clock = 0;
+    const warm = vi.fn(async () => {});
+    const warmUp = createWarmUp({
+      warm,
+      now: () => clock,
+      idleMs: IDLE_MS,
+      log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    });
+    await warmUp();
+    clock = 1000;
+    await warmUp();
+    expect(warm).toHaveBeenCalledTimes(1);
+    warmUp.expire();
+    await warmUp();
+    expect(warm).toHaveBeenCalledTimes(2);
+    await warmUp();
+    expect(warm).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps the window inside the node idle time, less a margin', () => {
     expect(suppressionMsOf(15 * MINUTE)).toBe(14 * MINUTE);
     expect(suppressionMsOf(30_000)).toBe(0);

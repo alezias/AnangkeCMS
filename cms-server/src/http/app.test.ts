@@ -13,6 +13,7 @@ import { saveRepoIn } from '../../test/helpers/repo.ts';
 import { previewSays } from '../../test/helpers/save-context.ts';
 import { type BundleSource, directoryBundleSource } from '../bundle/source.ts';
 import type { Repo } from '../git/ops.ts';
+import { createWarmUp } from '../preview/preview-url.ts';
 import { createStatus } from '../preview/status.ts';
 import { createApp } from './app.ts';
 import { registerOverlayRoutes } from './overlay-routes.ts';
@@ -185,12 +186,16 @@ describe('createApp', () => {
     const response = await createTestApp({
       ...fakeAppDeps(),
       previewUrl: {
-        idleMs: 31 * 60_000,
         cmsOrigin: 'http://cms.localhost:4400',
         origin: 'http://preview.localhost:4401',
         site: 'demo',
         tokenSecret: 'a-test-secret',
-        warm: async () => {},
+        warmUp: createWarmUp({
+          warm: async () => {},
+          now: () => 0,
+          idleMs: 31 * 60_000,
+          log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+        }),
       },
     }).request('/api/preview-url', { headers: { host: 'cms.localhost:4400' } });
     expect(response.status).toBe(400);
@@ -270,12 +275,16 @@ describe('createApp: the Host check', () => {
       repo,
       overlay: { mediaFolder: 'src/assets/uploads' },
       previewUrl: {
-        idleMs: 31 * 60_000,
         cmsOrigin: 'http://cms.localhost:4400',
         origin: 'http://preview.localhost:4401',
         site: 'demo',
         tokenSecret: 'a-test-secret',
-        warm: async () => {},
+        warmUp: createWarmUp({
+          warm: async () => {},
+          now: () => 0,
+          idleMs: 31 * 60_000,
+          log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+        }),
       },
     });
     const response = await app.request(path, {

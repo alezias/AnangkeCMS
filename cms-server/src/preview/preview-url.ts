@@ -104,17 +104,24 @@ interface WarmUpOptions {
   readonly log: Logger;
 }
 
+/** The warm-up of a session: a call warms the node when it is due, and `expire` makes the next call due. */
+export interface WarmUp {
+  (): Promise<void>;
+  /** Forgets the stamp of the last success, so the next call warms again. Called when the node's session is known to be gone. */
+  expire(): void;
+}
+
 /**
- * The warm-up of a session: returns a function that calls `warm` when no warm-up succeeded within the suppression window
- * (`suppressionMsOf` the node's idle time). The stamp of the last success is the only state, and it is set only after a
+ * The warm-up of a session: a call calls `warm` when no warm-up succeeded within the suppression window (`suppressionMsOf`
+ * the node's idle time), or after `expire`. The stamp of the last success is the only state, and it is set only after a
  * success, so a failed warm-up is tried again on the next call. A failure is logged and does not throw, so the caller still
  * answers.
  */
-export function createWarmUp(options: WarmUpOptions): () => Promise<void> {
+export function createWarmUp(options: WarmUpOptions): WarmUp {
   const { warm, now, log, due } = options;
   const suppressMs = suppressionMsOf(options.idleMs);
   let warmedAt: number | undefined;
-  return async () => {
+  const warmUp = async (): Promise<void> => {
     if (warmedAt !== undefined && now() - warmedAt < suppressMs) return;
     due?.();
     try {
@@ -126,4 +133,9 @@ export function createWarmUp(options: WarmUpOptions): () => Promise<void> {
       });
     }
   };
+  return Object.assign(warmUp, {
+    expire(): void {
+      warmedAt = undefined;
+    },
+  });
 }

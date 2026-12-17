@@ -36,6 +36,7 @@ import {
 import { createPreviewClient } from './preview/client.ts';
 import { checkAstroResolves } from './preview/dependencies.ts';
 import { createModePoll } from './preview/mode-poll.ts';
+import { createWarmUp } from './preview/preview-url.ts';
 import { createRenderModeTracker } from './preview/render-mode.ts';
 import {
   createStateStore,
@@ -229,6 +230,8 @@ export async function run(
       const node = supervisor.status();
       if (node.state !== 'ready' || node.bundleId !== modeBundle) {
         renderMode.undecided();
+        // The node's session is gone or another node runs: the next preview URL warms it again, and the poll follows.
+        warmUp.expire();
       }
       return renderMode.current();
     },
@@ -321,11 +324,12 @@ export async function run(
     nodeState: () => supervisor.status().state,
     status,
     onRenderMode: (mode, spares) => {
+      // The bundle that gave this answer, decided or not.
+      modeBundle = supervisor.status().bundleId;
       if (mode === null) {
         renderMode.undecided();
         return;
       }
-      modeBundle = supervisor.status().bundleId;
       renderMode.record(mode, spares);
     },
   });
@@ -334,6 +338,18 @@ export async function run(
     ask: (limitMs) => preview.warm(limitMs),
     current: () => renderMode.current(),
     active: () => supervisor.status().state === 'ready',
+    log: deps.logger,
+  });
+  // The node's warm-up, for the preview URL: a call warms the node when the warm-up is due, and the poll follows an undecided answer.
+  const warmUp = createWarmUp({
+    warm: async () => {
+      await preview.warm();
+      modePoll.start();
+    },
+    now: () => Date.now(),
+    // The node ends its editing session after this much idle time, the same site setting it reads.
+    idleMs: renderIsolation.idleMinutes * 60_000,
+    due: () => renderMode.undecided(),
     log: deps.logger,
   });
   const media: MediaFiles = {
@@ -434,14 +450,7 @@ export async function run(
       origin: config.origins.preview,
       site: config.site,
       tokenSecret: secrets.previewTokenSecret,
-      warm: async () => {
-        await preview.warm();
-        modePoll.start();
-      },
-      // The node ends its editing session after this much idle time, the same site setting it reads.
-      idleMs: renderIsolation.idleMinutes * 60_000,
-      due: () => renderMode.undecided(),
-      log: deps.logger,
+      warmUp,
     },
   };
   const server = await deps.startServer(appDeps, cmsPort);
