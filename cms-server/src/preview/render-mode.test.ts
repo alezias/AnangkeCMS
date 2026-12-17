@@ -33,6 +33,16 @@ describe('createRenderModeTracker', () => {
     },
   );
 
+  it('shows undecided under auto again after a verdict, and leaves a configured mode alone', () => {
+    const auto = createRenderModeTracker('auto');
+    auto.record('fresh');
+    auto.undecided();
+    expect(auto.current()).toBe('auto (checking)');
+    const fresh = createRenderModeTracker('fresh');
+    fresh.undecided();
+    expect(fresh.current()).toBe('fresh');
+  });
+
   it('ignores a header before any answer too, and keeps showing the configured mode', () => {
     const tracker = createRenderModeTracker('auto');
     tracker.record(null);

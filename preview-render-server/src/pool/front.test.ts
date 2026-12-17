@@ -6,11 +6,24 @@ import {
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  deferred,
+  Harness,
+  replyWith,
+  settle,
+} from '../../test/support/fake-pool-workers.ts';
 import { createReloadMarks, type ReloadMarks } from '../reload/marks.ts';
 import { MAX_BODY_BYTES } from '../render/handlers.ts';
 import { PoolError } from './errors.ts';
 import { handlePoolRoute, MODE_HEADER, SPARES_HEADER } from './front.ts';
-import type { PoolMode, RenderAnswer, RenderJob, RenderPool } from './pool.ts';
+import {
+  createRenderPool,
+  type PoolMode,
+  type RenderAnswer,
+  type RenderJob,
+  type RenderPool,
+  type WorkerReply,
+} from './pool.ts';
 
 let server: Server | undefined;
 afterEach(async () => {
@@ -680,5 +693,41 @@ describe('POST /__preview/render: the newest accepted request wins', () => {
     ).toBe(true);
     expect(captured.join('')).toContain('<h1>B</h1>');
     expect(captured.join('')).not.toContain('<h1>A</h1>');
+  });
+});
+
+describe('the auto check, through the routes', () => {
+  it('answers the warm call with no mode header while the check has not decided, and answers a validate at once', async () => {
+    const gate = deferred<WorkerReply>();
+    const harness = new Harness({
+      render: (_w, job, nth) =>
+        job.page === '/' && nth === 1
+          ? gate.promise
+          : Promise.resolve(replyWith(3)),
+    });
+    const pool = createRenderPool({
+      mode: 'auto',
+      createWorker: harness.createWorker,
+      log: () => undefined,
+    });
+    const base = await start(pool, (_req, res) => {
+      res.writeHead(200).end('rest');
+    });
+    const warm = await fetch(`${base}/__preview/warm`, { method: 'POST' });
+    expect(warm.status).toBe(204);
+    expect(warm.headers.has(MODE_HEADER)).toBe(false);
+    // The validate is not the pool's: it is answered by the rest of the server, while the check still runs.
+    const validate = await fetch(`${base}/__preview/validate`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: '{}',
+    });
+    expect(await validate.text()).toBe('rest');
+    expect(validate.headers.has(MODE_HEADER)).toBe(false);
+
+    gate.resolve(replyWith(3));
+    await settle(20);
+    const decided = await fetch(`${base}/__preview/warm`, { method: 'POST' });
+    expect(decided.headers.get(MODE_HEADER)).toBe('shared');
   });
 });

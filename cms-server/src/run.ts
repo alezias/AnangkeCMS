@@ -35,6 +35,7 @@ import {
 } from './preview/bundle-lifecycle.ts';
 import { createPreviewClient } from './preview/client.ts';
 import { checkAstroResolves } from './preview/dependencies.ts';
+import { createModePoll } from './preview/mode-poll.ts';
 import { createRenderModeTracker } from './preview/render-mode.ts';
 import {
   createStateStore,
@@ -310,7 +311,15 @@ export async function run(
     secret: secrets.previewInternalSecret,
     nodeState: () => supervisor.status().state,
     status,
-    onRenderMode: (mode, spares) => renderMode.record(mode, spares),
+    onRenderMode: (mode, spares) =>
+      mode === null ? renderMode.undecided() : renderMode.record(mode, spares),
+  });
+  // While the node has not decided its render mode, the status polls it with warm calls (preview/mode-poll.ts).
+  const modePoll = createModePoll({
+    ask: () => preview.warm(),
+    current: () => renderMode.current(),
+    active: () => supervisor.status().state === 'ready',
+    log: deps.logger,
   });
   const media: MediaFiles = {
     stagingDir: join(siteDir, 'staging'),
@@ -410,7 +419,10 @@ export async function run(
       origin: config.origins.preview,
       site: config.site,
       tokenSecret: secrets.previewTokenSecret,
-      warm: () => preview.warm(),
+      warm: async () => {
+        await preview.warm();
+        modePoll.start();
+      },
       log: deps.logger,
     },
   };
