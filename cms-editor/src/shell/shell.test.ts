@@ -91,6 +91,8 @@ interface Harness {
     done: boolean;
   }[];
   readonly fireTimers: () => void;
+  /** The overlay reads while `holdOverlay` is set, in the order they were asked. Calling one releases its answer. */
+  readonly overlayAnswers: (() => void)[];
   readonly deliver: (event: {
     source: unknown;
     origin: string;
@@ -109,10 +111,20 @@ function harness(
     pageRendered?: (documents: readonly string[], changed: boolean) => void;
     clickToField?: boolean;
     saveClickToField?: (on: boolean) => void;
+    holdOverlay?: boolean;
   } = {},
 ): Harness {
   let status: unknown = options.status ?? statusBody('starting');
   const api = apiWith(options.replies ?? standardReplies(() => status));
+  const overlayAnswers: (() => void)[] = [];
+  /** With `holdOverlay`, an overlay read is answered as the API answers it now, and the answer is released by the test. */
+  const holding: FetchLike = (url) => {
+    const answer = api.fetchImpl(url);
+    if (!url.startsWith('/api/overlay')) return answer;
+    return new Promise((resolve) => {
+      overlayAnswers.push(() => resolve(answer));
+    });
+  };
   const frame = { postMessage: vi.fn() };
   /** The listeners by event type: a removal must name the type it was added under, as the browser requires. */
   const listeners = new Map<string, Set<(event: unknown) => void>>();
@@ -126,7 +138,7 @@ function harness(
     };
   };
   const deps: ShellDeps = {
-    fetchImpl: api.fetchImpl,
+    fetchImpl: options.holdOverlay === true ? holding : api.fetchImpl,
     strings: en,
     timeZone: 'UTC',
     frameWindow: () => (options.frameMissing === true ? undefined : frame),
@@ -158,6 +170,7 @@ function harness(
     deps,
     shell,
     calls: api.calls,
+    overlayAnswers,
     frame,
     listeners,
     listenedTo,
@@ -239,6 +252,43 @@ function sendDraft(h: Harness): void {
 
 function urlCalls(h: Harness): string[] {
   return h.calls.filter((url) => url.startsWith('/api/preview-url'));
+}
+
+/** A ready shell whose overlay reads are held. A read takes the answer `state.overlay` holds when it is asked. */
+function heldOverlayShell() {
+  const state: { status: unknown; overlay: Reply } = {
+    status: statusBody('ready'),
+    overlay: { status: 200, body: OVERLAY },
+  };
+  const h = harness({
+    holdOverlay: true,
+    replies: (url) => {
+      if (url.startsWith('/api/status'))
+        return { status: 200, body: state.status };
+      if (url.startsWith('/api/overlay')) return state.overlay;
+      return {
+        status: 200,
+        body: { url: `${ORIGIN}/?preview_token=t1`, origin: ORIGIN },
+      };
+    },
+  });
+  return { h, state };
+}
+
+/** An overlay answer whose one draft has the title given: the posted drafts show which overlay was installed. */
+function overlayWith(title: string): Reply {
+  return {
+    status: 200,
+    body: { documents: { 'blog/a': { title } }, media: {} },
+  };
+}
+
+/** Starts the shell and releases the overlay read that opening the preview makes, so the frame has its URL. */
+async function startedOnOverlay(h: Harness): Promise<void> {
+  h.shell.start();
+  await vi.waitFor(() => expect(h.overlayAnswers).toHaveLength(1));
+  h.overlayAnswers[0]?.();
+  await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
 }
 
 /** A shell whose status reads and preview URLs are held until the test answers them, each URL with its own token. */
@@ -629,6 +679,147 @@ describe('the shell and the node', () => {
     await settle();
     expect(p.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t2`);
     expect(p.previewRequests).toHaveLength(2);
+  });
+
+  it('installs the newer overlay when the older read answers last', async () => {
+    const { h, state } = heldOverlayShell();
+    await startedOnOverlay(h);
+    state.overlay = overlayWith('Old');
+    const older = h.shell.refreshOverlay();
+    state.overlay = overlayWith('New');
+    const newer = h.shell.refreshOverlay();
+    await vi.waitFor(() => expect(h.overlayAnswers).toHaveLength(3));
+
+    h.overlayAnswers[2]?.();
+    await newer;
+    h.fireTimers();
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'preview:draft',
+        documents: { 'blog/a': { title: 'New' } },
+      }),
+      ORIGIN,
+    );
+    const posts = h.frame.postMessage.mock.calls.length;
+
+    h.overlayAnswers[1]?.();
+    await older;
+    h.fireTimers();
+    expect(h.frame.postMessage).toHaveBeenCalledTimes(posts);
+  });
+
+  it('installs the newer overlay when the older read answers first', async () => {
+    const { h, state } = heldOverlayShell();
+    await startedOnOverlay(h);
+    state.overlay = overlayWith('Old');
+    const older = h.shell.refreshOverlay();
+    state.overlay = overlayWith('New');
+    const newer = h.shell.refreshOverlay();
+    await vi.waitFor(() => expect(h.overlayAnswers).toHaveLength(3));
+
+    h.overlayAnswers[1]?.();
+    await older;
+    h.fireTimers();
+    expect(h.frame.postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'preview:draft',
+        documents: { 'blog/a': { title: 'Old' } },
+      }),
+      ORIGIN,
+    );
+    const posts = h.frame.postMessage.mock.calls.length;
+
+    h.overlayAnswers[2]?.();
+    await newer;
+    h.fireTimers();
+    expect(h.frame.postMessage).toHaveBeenCalledTimes(posts + 1);
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'preview:draft',
+        documents: { 'blog/a': { title: 'New' } },
+      }),
+      ORIGIN,
+    );
+  });
+
+  it('keeps the installed overlay when the newer read fails, and drops an older read that succeeds after it', async () => {
+    const { h, state } = heldOverlayShell();
+    await startedOnOverlay(h);
+    state.overlay = overlayWith('Old');
+    const older = h.shell.refreshOverlay();
+    state.overlay = { status: 500, body: { message: 'bad overlay' } };
+    const newer = h.shell.refreshOverlay();
+    await vi.waitFor(() => expect(h.overlayAnswers).toHaveLength(3));
+
+    h.overlayAnswers[2]?.();
+    await newer;
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: 'Could not reach the server: bad overlay',
+    });
+    h.fireTimers();
+    const posts = h.frame.postMessage.mock.calls.length;
+
+    h.overlayAnswers[1]?.();
+    await older;
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: 'Could not reach the server: bad overlay',
+    });
+    h.fireTimers();
+    expect(h.frame.postMessage).toHaveBeenCalledTimes(posts);
+    expect(h.frame.postMessage).not.toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'preview:draft',
+        documents: { 'blog/a': { title: 'Old' } },
+      }),
+      ORIGIN,
+    );
+  });
+
+  it('shows no error when an older read fails after a newer one succeeded', async () => {
+    const { h, state } = heldOverlayShell();
+    await startedOnOverlay(h);
+    state.overlay = { status: 500, body: { message: 'bad overlay' } };
+    const older = h.shell.refreshOverlay();
+    state.overlay = overlayWith('New');
+    const newer = h.shell.refreshOverlay();
+    await vi.waitFor(() => expect(h.overlayAnswers).toHaveLength(3));
+
+    h.overlayAnswers[2]?.();
+    await newer;
+    const view = h.shell.view.value;
+    h.overlayAnswers[1]?.();
+    await older;
+    expect(h.shell.view.value).toStrictEqual(view);
+    expect(h.shell.view.value.message).toBeUndefined();
+    h.fireTimers();
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'preview:draft',
+        documents: { 'blog/a': { title: 'New' } },
+      }),
+      ORIGIN,
+    );
+  });
+
+  it('drops an overlay read that answers after the node left the bundle it was read for', async () => {
+    const { h, state } = heldOverlayShell();
+    await startedOnOverlay(h);
+    state.overlay = overlayWith('Old');
+    const read = h.shell.refreshOverlay();
+    await vi.waitFor(() => expect(h.overlayAnswers).toHaveLength(2));
+
+    state.status = statusBody('starting');
+    h.fireTimers();
+    await vi.waitFor(() => expect(h.shell.view.value.frameText).toBeDefined());
+    h.fireTimers();
+    const posts = h.frame.postMessage.mock.calls.length;
+
+    h.overlayAnswers[1]?.();
+    await read;
+    h.fireTimers();
+    expect(h.frame.postMessage).toHaveBeenCalledTimes(posts);
   });
 
   it('asks again on the next read after a failed URL request, and says why', async () => {
