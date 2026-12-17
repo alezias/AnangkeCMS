@@ -6,7 +6,7 @@ import type { BundleJson, ImageRecord } from 'preview-contract';
 import { revisionOf, SCHEMA_VERSION } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
 import type { Plugin } from 'vite';
-import { astroVersion, newBundleId, readSiteCommit } from './bundle.ts';
+import { newBundleId, readSiteCommit } from './bundle.ts';
 import { errorMessage } from './error-message.ts';
 import {
   readDataStore,
@@ -32,6 +32,7 @@ import {
 } from './schema/config-bundle.ts';
 import { shapeSchemas } from './schema/json-schema.ts';
 import { applyBodyHints, applyUiHints } from './schema/ui-hints.ts';
+import { linkSiteAstro, type SiteAstro } from './site-astro.ts';
 import type { ResolvedSiteConfig } from './types.ts';
 
 export const VIRTUAL_ID = 'virtual:preview-site';
@@ -59,9 +60,12 @@ const IMAGE_EXTENSIONS = new Set([
 //   site.manifestDir;
 // - generates a virtual module that hands the routes the site's pages, every
 //   image under src/ and the site's CMS schemas.
+// `siteAstro` is the Astro the site resolves (site-astro.ts). Its package is linked into the bundle, so the render
+// runs the copy the build ran, and its version goes into bundle.json.
 // `bundleId` goes into bundle.json; build.ts passes one (--bundle-id or fresh).
 export default function previewRenderServer(
   site: ResolvedSiteConfig,
+  siteAstro: SiteAstro,
   bundleId: string = newBundleId(),
 ): AstroIntegration {
   const contentConfig = findContentConfig(site.root);
@@ -213,8 +217,11 @@ export default function previewRenderServer(
         );
       },
       // Clears the output of the previous build.
+      // The link goes in after the clear-out, which removes everything in outDir, and before the build, so the
+      // prerender and the server entry resolve the site's Astro.
       'astro:build:start': () => {
         clearBundle(site.outDir);
+        linkSiteAstro(site.outDir, siteAstro.packageRoot);
       },
       'astro:config:done': ({ config }) => {
         cacheDir = fileURLToPath(config.cacheDir);
@@ -233,7 +240,7 @@ export default function previewRenderServer(
             siteCommit: readSiteCommit(site.root),
             protocolVersion: PROTOCOL_VERSION,
             schemaVersion: SCHEMA_VERSION,
-            astroVersion: astroVersion(),
+            astroVersion: siteAstro.version,
             builtAt: new Date().toISOString(),
             ...(astroSite === undefined ? {} : { site: astroSite }),
           };

@@ -1,0 +1,174 @@
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  linkSiteAstro,
+  resolveSiteAstro,
+  SUPPORTED_ASTRO_RANGE,
+} from './site-astro.ts';
+
+// A folder per test, in the OS temp folder: no node_modules above it, so a site folder there resolves no astro.
+const folders: string[] = [];
+function tempFolder(): string {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'site-astro-'));
+  folders.push(folder);
+  return folder;
+}
+afterEach(() => {
+  for (const folder of folders.splice(0))
+    fs.rmSync(folder, { recursive: true, force: true });
+});
+
+/** A package.json text for an astro package stub at `version`. */
+const astroManifest = (version: string): string =>
+  JSON.stringify({ name: 'astro', version, main: 'index.js' });
+
+/** A site folder whose node_modules holds an astro package stub with the given package.json text. */
+function siteWithAstro(manifest: string): string {
+  const site = tempFolder();
+  fs.writeFileSync(path.join(site, 'package.json'), '{"name":"site"}\n');
+  const astro = path.join(site, 'node_modules', 'astro');
+  fs.mkdirSync(astro, { recursive: true });
+  fs.writeFileSync(path.join(astro, 'package.json'), manifest);
+  fs.writeFileSync(path.join(astro, 'index.js'), 'export {};\n');
+  return site;
+}
+
+/** The error that `run` throws. */
+function errorOf(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected the call to throw');
+}
+
+describe('resolveSiteAstro', () => {
+  it("resolves the site's own astro, not the workspace's copy", () => {
+    const site = siteWithAstro(astroManifest('7.3.1'));
+    const workspaceAstro = fs.realpathSync(
+      path.dirname(
+        createRequire(import.meta.url).resolve('astro/package.json'),
+      ),
+    );
+    const found = resolveSiteAstro(site);
+    expect(found).toEqual({
+      packageRoot: fs.realpathSync(path.join(site, 'node_modules', 'astro')),
+      entry: fs.realpathSync(
+        path.join(site, 'node_modules', 'astro', 'index.js'),
+      ),
+      version: '7.3.1',
+    });
+    expect(found.packageRoot).not.toBe(workspaceAstro);
+  });
+
+  it('resolves the workspace astro for a site folder with no node_modules of its own', () => {
+    const workspaceAstro = fs.realpathSync(
+      path.dirname(
+        createRequire(import.meta.url).resolve('astro/package.json'),
+      ),
+    );
+    const site = path.resolve(
+      import.meta.dirname,
+      '../test/fixtures/isolation-a',
+    );
+    expect(resolveSiteAstro(site).packageRoot).toBe(workspaceAstro);
+  });
+
+  it('refuses a site with no astro in its folder or above it, naming the folder', () => {
+    const folder = tempFolder();
+    expect(errorOf(() => resolveSiteAstro(folder))).toMatchObject({
+      name: 'SiteAstroError',
+      code: 'no-astro',
+      message: `No astro is installed for the site at ${folder}: Node finds none in that folder or above it. Install the Astro version the site's package.json names before the preview is built.`,
+    });
+  });
+
+  it('refuses an astro package whose package.json has no version', () => {
+    const site = siteWithAstro('{"name":"astro"}');
+    const manifest = fs.realpathSync(
+      path.join(site, 'node_modules', 'astro', 'package.json'),
+    );
+    expect(errorOf(() => resolveSiteAstro(site))).toMatchObject({
+      name: 'SiteAstroError',
+      code: 'no-astro',
+      message: `${manifest} has no version`,
+    });
+  });
+
+  it.each([
+    ['7.2.9'],
+    ['7.3.0'],
+    ['6.9.9'],
+    ['8.0.0'],
+    ['9.0.0'],
+    ['7.3'],
+    ['7.3.1.1'],
+    ['v7.3.1'],
+  ])(
+    'refuses Astro %s, naming the site version and the supported range',
+    (version) => {
+      const site = siteWithAstro(astroManifest(version));
+      const packageRoot = fs.realpathSync(
+        path.join(site, 'node_modules', 'astro'),
+      );
+      expect(errorOf(() => resolveSiteAstro(site))).toMatchObject({
+        name: 'SiteAstroError',
+        code: 'unsupported-version',
+        message: `The site's Astro is ${version} (${packageRoot}), but the preview supports Astro >=7.3.1 <8.0.0. Install a supported version in the site's folder and build again.`,
+      });
+    },
+  );
+
+  it.each([
+    ['7.3.1'],
+    ['7.3.2'],
+    ['7.4.0'],
+    ['7.4.14'],
+    ['7.99.99'],
+    ['7.3.1-beta.1'],
+  ])('accepts Astro %s', (version) => {
+    const site = siteWithAstro(astroManifest(version));
+    expect(resolveSiteAstro(site).version).toBe(version);
+  });
+
+  it('declares the same range as the peer dependency of this package', () => {
+    const pkg: { peerDependencies?: Record<string, string> } = JSON.parse(
+      fs.readFileSync(
+        path.resolve(import.meta.dirname, '../package.json'),
+        'utf8',
+      ),
+    );
+    expect(SUPPORTED_ASTRO_RANGE).toBe('>=7.3.1 <8.0.0');
+    expect(pkg.peerDependencies).toEqual({ astro: SUPPORTED_ASTRO_RANGE });
+  });
+});
+
+describe('linkSiteAstro', () => {
+  it("makes the bundle's own astro imports resolve to the site's package", () => {
+    const { packageRoot } = resolveSiteAstro(
+      siteWithAstro(astroManifest('7.3.1')),
+    );
+    const outDir = tempFolder();
+    linkSiteAstro(outDir, packageRoot);
+    // The server entry sits in server/, and resolves astro from the bundle's node_modules.
+    const fromEntry = createRequire(path.join(outDir, 'server', 'entry.mjs'));
+    expect(fromEntry.resolve('astro/package.json')).toBe(
+      path.join(packageRoot, 'package.json'),
+    );
+  });
+
+  it("leaves the site's astro in place when the bundle is deleted", () => {
+    const { packageRoot } = resolveSiteAstro(
+      siteWithAstro(astroManifest('7.3.1')),
+    );
+    const outDir = tempFolder();
+    linkSiteAstro(outDir, packageRoot);
+    fs.rmSync(outDir, { recursive: true, force: true });
+    expect(fs.existsSync(path.join(packageRoot, 'index.js'))).toBe(true);
+    expect(fs.existsSync(path.join(packageRoot, 'package.json'))).toBe(true);
+  });
+});

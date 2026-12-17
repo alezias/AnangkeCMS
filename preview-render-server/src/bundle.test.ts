@@ -1,17 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { bundleIdPattern } from 'preview-contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { astroVersion, newBundleId, readSiteCommit } from './bundle.ts';
-
-// createRequire is wrapped, not replaced: the default still reads the real astro package.
-vi.mock('node:module', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:module')>();
-  return { ...actual, createRequire: vi.fn(actual.createRequire) };
-});
+import { newBundleId, readSiteCommit } from './bundle.ts';
 
 // execFileSync is wrapped too: the default still runs the real git, and a test can read the arguments it gets.
 vi.mock('node:child_process', async (importOriginal) => {
@@ -126,48 +119,5 @@ describe('readSiteCommit', () => {
     ['git prints two ids, one per line', () => `${HASH}\n${HASH}`],
   ])('gives null when %s', (_name, runGit) => {
     expect(readSiteCommit('/site', runGit)).toBeNull();
-  });
-});
-
-describe('astroVersion', () => {
-  it('reads the version of the astro package this build runs with', () => {
-    expect(astroVersion()).toMatch(/^\d+\.\d+\.\d+/);
-  });
-
-  it('returns the version the package reports, after asking for its package.json', () => {
-    const requested: string[] = [];
-    vi.mocked(createRequire).mockReturnValueOnce(((id: string) => {
-      requested.push(id);
-      return { version: '5.0.0' };
-    }) as unknown as NodeRequire);
-    expect(astroVersion()).toBe('5.0.0');
-    expect(requested).toEqual(['astro/package.json']);
-  });
-
-  it.each([
-    ['the package has no version key', () => ({})],
-    ['the version is a number', () => ({ version: 5 })],
-    ['the version is undefined', () => ({ version: undefined })],
-    ['the package is undefined', () => undefined],
-    ['the package is null', () => null],
-    ['the package is a string', () => '5.0.0'],
-    [
-      'the package is a function with a version',
-      () => Object.assign(() => undefined, { version: '5.0.0' }),
-    ],
-    [
-      'the version is not reported by the in operator',
-      () => new Proxy({}, { has: () => false, get: () => '5.0.0' }),
-    ],
-  ])('refuses a package when %s', (_name, makePackage) => {
-    const requested: string[] = [];
-    vi.mocked(createRequire).mockReturnValueOnce(((id: string) => {
-      requested.push(id);
-      return makePackage();
-    }) as unknown as NodeRequire);
-    expect(() => astroVersion()).toThrow(
-      new Error('astro/package.json has no version'),
-    );
-    expect(requested).toEqual(['astro/package.json']);
   });
 });

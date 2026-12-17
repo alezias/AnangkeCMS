@@ -7,7 +7,6 @@ import { bundleJsonSchema, SCHEMA_VERSION } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
 import type { Plugin } from 'vite';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { astroVersion } from './bundle.ts';
 import previewRenderServer, {
   bridgeScript,
   clearBundle,
@@ -22,10 +21,19 @@ import previewRenderServer, {
   wrapperSource,
   writeRegionWrappers,
 } from './integration.ts';
+import type { SiteAstro } from './site-astro.ts';
 import type { ResolvedSiteConfig } from './types.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-integration-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+// The Astro the site resolves, as the integration is given it. Its package folder is never read here: the hooks these
+// tests run record its version and do not link it (the link is made at build start, which these tests do not run).
+const siteAstro: SiteAstro = {
+  packageRoot: path.join(tmp, 'site-astro'),
+  entry: path.join(tmp, 'site-astro', 'index.js'),
+  version: '7.3.1',
+};
 
 // A tiny site on disk: two regions and some images.
 const root = path.join(tmp, 'site');
@@ -251,7 +259,7 @@ describe('previewRenderServer', () => {
     const injectRoute = vi.fn();
     const injectScript = vi.fn();
     const updateConfig = vi.fn();
-    const integration = previewRenderServer(site);
+    const integration = previewRenderServer(site, siteAstro);
     const setup = integration.hooks['astro:config:setup'] as unknown as (
       options: object,
     ) => Promise<void>;
@@ -294,7 +302,10 @@ describe('previewRenderServer hooks', () => {
     manifestDir: path.join(tmp, '.build/hooks-manifest'),
   };
   const hooksOf = (target: ResolvedSiteConfig) =>
-    previewRenderServer(target).hooks as unknown as Record<string, Hook>;
+    previewRenderServer(target, siteAstro).hooks as unknown as Record<
+      string,
+      Hook
+    >;
   const manifest = (name: string) =>
     JSON.parse(
       fs.readFileSync(path.join(hookSite.manifestDir, name), 'utf8'),
@@ -325,7 +336,7 @@ describe('previewRenderServer hooks', () => {
   });
 
   it('writes bundle.json with the bundle id, the protocol and schema versions and no commit outside git', () => {
-    const integration = previewRenderServer(hookSite, 'test-bundle')
+    const integration = previewRenderServer(hookSite, siteAstro, 'test-bundle')
       .hooks as unknown as Record<string, Hook>;
     integration['astro:build:done']!({ logger: { warn: vi.fn() } });
     expect(bundleJsonSchema.parse(manifest('bundle.json'))).toEqual({
@@ -333,13 +344,13 @@ describe('previewRenderServer hooks', () => {
       siteCommit: null,
       protocolVersion: PROTOCOL_VERSION,
       schemaVersion: SCHEMA_VERSION,
-      astroVersion: astroVersion(),
+      astroVersion: '7.3.1',
       builtAt: expect.any(String),
     });
   });
 
   it('records the site of the Astro config in bundle.json, when the site sets one', () => {
-    const integration = previewRenderServer(hookSite, 'site-bundle')
+    const integration = previewRenderServer(hookSite, siteAstro, 'site-bundle')
       .hooks as unknown as Record<string, Hook>;
     integration['astro:config:done']!({
       config: {
@@ -355,15 +366,18 @@ describe('previewRenderServer hooks', () => {
       siteCommit: null,
       protocolVersion: PROTOCOL_VERSION,
       schemaVersion: SCHEMA_VERSION,
-      astroVersion: astroVersion(),
+      astroVersion: '7.3.1',
       builtAt: expect.any(String),
       site: 'https://example.com/',
     });
   });
 
   it('leaves site out of bundle.json when the Astro config has none', () => {
-    const integration = previewRenderServer(hookSite, 'no-site-bundle')
-      .hooks as unknown as Record<string, Hook>;
+    const integration = previewRenderServer(
+      hookSite,
+      siteAstro,
+      'no-site-bundle',
+    ).hooks as unknown as Record<string, Hook>;
     integration['astro:config:done']!({
       config: {
         cacheDir: new URL(`file:///${posix(path.join(tmp, 'no-cache'))}/`),
@@ -532,7 +546,7 @@ const runSetup = async (target: ResolvedSiteConfig) => {
   const injectRoute = vi.fn();
   const injectScript = vi.fn();
   const updateConfig = vi.fn();
-  const integration = previewRenderServer(target);
+  const integration = previewRenderServer(target, siteAstro);
   const hooks = integration.hooks as unknown as Record<
     string,
     (options: object) => unknown
@@ -1217,7 +1231,30 @@ describe('previewRenderServer build hooks', () => {
     fs.mkdirSync(path.join(outDir, 'server'), { recursive: true });
     fs.writeFileSync(path.join(outDir, 'server', 'old.mjs'), 'old');
     hooks['astro:build:start']!({});
-    expect(fs.readdirSync(outDir)).toEqual([]);
+    // Only the link to the site's Astro is left in the folder (its test is below).
+    expect(fs.readdirSync(outDir)).toEqual(['node_modules']);
+  });
+
+  it("links the site's astro into the bundle folder at build start, after the clear-out", () => {
+    const base = path.join(tmp, `link-hook-${extraCount++}`);
+    const outDir = path.join(base, 'site');
+    const packageRoot = path.join(base, 'site-astro');
+    fs.mkdirSync(path.join(outDir, 'server'), { recursive: true });
+    fs.writeFileSync(path.join(outDir, 'server', 'old.mjs'), 'old');
+    fs.mkdirSync(packageRoot, { recursive: true });
+    const hooks = previewRenderServer(
+      { ...site, outDir },
+      {
+        packageRoot,
+        entry: path.join(packageRoot, 'index.js'),
+        version: '7.3.1',
+      },
+    ).hooks as unknown as Record<string, (options: object) => unknown>;
+    hooks['astro:build:start']!({});
+    expect(fs.readdirSync(outDir)).toEqual(['node_modules']);
+    expect(fs.realpathSync(path.join(outDir, 'node_modules', 'astro'))).toBe(
+      fs.realpathSync(packageRoot),
+    );
   });
 
   it('writes the languages from extraLanguages, and says why a manifest was not written', async () => {
@@ -1248,11 +1285,14 @@ describe('previewRenderServer build hooks', () => {
 
     fs.writeFileSync(path.join(tmp, `blocked-${extraCount}`), '');
     const blocked = path.join(tmp, `blocked-${extraCount++}`, 'manifest');
-    const broken = previewRenderServer({
-      ...site,
-      ...out,
-      manifestDir: blocked,
-    }).hooks as unknown as Record<string, (o: object) => unknown>;
+    const broken = previewRenderServer(
+      {
+        ...site,
+        ...out,
+        manifestDir: blocked,
+      },
+      siteAstro,
+    ).hooks as unknown as Record<string, (o: object) => unknown>;
     expect(() => broken['astro:build:done']!({ logger: { warn } })).toThrow(
       /^documents\.json not written: \S/,
     );
@@ -1266,10 +1306,8 @@ describe('previewRenderServer survivors', () => {
   const hooksFor = (target: ResolvedSiteConfig) => {
     const cache = path.join(tmp, `survivor-cache-${extraCount++}`);
     fs.mkdirSync(cache, { recursive: true });
-    const hooks = previewRenderServer(target).hooks as unknown as Record<
-      string,
-      (options: object) => unknown
-    >;
+    const hooks = previewRenderServer(target, siteAstro)
+      .hooks as unknown as Record<string, (options: object) => unknown>;
     hooks['astro:config:done']!({
       config: {
         cacheDir: new URL(`file:///${posix(cache)}/`),

@@ -1,0 +1,109 @@
+// The Astro a site is built and rendered with: the one the site's folder resolves, as cms-server's start-up check
+// resolves it (cms-server/src/preview/dependencies.ts). It is never this workspace's copy unless the site resolves to
+// that copy. A site with no Astro in reach, or one outside the supported range, is refused.
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+
+/**
+ * The Astro versions the preview supports: from 7.3.1, the oldest version a real site uses (the e2e fixture
+ * test/fixtures/own-astro-site pins it), up to the next major. The package that loads into the site declares the
+ * same range as its peerDependency, and a unit test keeps the two equal.
+ */
+export const SUPPORTED_ASTRO_RANGE = '>=7.3.1 <8.0.0';
+const LOWEST_SUPPORTED: Version = [7, 3, 1];
+const NEXT_MAJOR: Version = [8, 0, 0];
+
+type Version = readonly [number, number, number];
+type SiteAstroErrorCode = 'no-astro' | 'unsupported-version';
+
+/** The Astro that the preview builds and renders with, as the site resolves it. */
+export interface SiteAstro {
+  /** The astro package folder that the site resolves (`node_modules/astro`). */
+  readonly packageRoot: string;
+  /** The file that `import 'astro'` loads. */
+  readonly entry: string;
+  /** The `version` in the package's package.json. */
+  readonly version: string;
+}
+
+/** Thrown when the site has no Astro in reach (`no-astro`) or its Astro is outside the supported range (`unsupported-version`). */
+export class SiteAstroError extends Error {
+  readonly code: SiteAstroErrorCode;
+
+  constructor(code: SiteAstroErrorCode, message: string) {
+    super(message);
+    this.name = 'SiteAstroError';
+    this.code = code;
+  }
+}
+
+/**
+ * The Astro that `siteRoot` resolves, with its folder, entry and version. Throws `SiteAstroError` when Node finds no
+ * astro package from the folder upward (`no-astro`), or when the version is not in SUPPORTED_ASTRO_RANGE
+ * (`unsupported-version`). The message names the folder, and for a version both the site's version and the range.
+ */
+export function resolveSiteAstro(siteRoot: string): SiteAstro {
+  const folder = path.resolve(siteRoot);
+  const requireFromSite = createRequire(path.join(folder, 'package.json'));
+  let manifestFile: string;
+  let entry: string;
+  try {
+    manifestFile = requireFromSite.resolve('astro/package.json');
+    entry = requireFromSite.resolve('astro');
+  } catch {
+    throw new SiteAstroError(
+      'no-astro',
+      `No astro is installed for the site at ${folder}: Node finds none in that folder or above it. Install the Astro version the site's package.json names before the preview is built.`,
+    );
+  }
+  const packageRoot = path.dirname(manifestFile);
+  const version = versionOf(manifestFile);
+  if (version === undefined)
+    throw new SiteAstroError('no-astro', `${manifestFile} has no version`);
+  const found = parseVersion(version);
+  if (
+    found === undefined ||
+    compareVersions(found, LOWEST_SUPPORTED) < 0 ||
+    compareVersions(found, NEXT_MAJOR) >= 0
+  ) {
+    throw new SiteAstroError(
+      'unsupported-version',
+      `The site's Astro is ${version} (${packageRoot}), but the preview supports Astro ${SUPPORTED_ASTRO_RANGE}. Install a supported version in the site's folder and build again.`,
+    );
+  }
+  return { packageRoot, entry, version };
+}
+
+/**
+ * Links the site's Astro package into a bundle folder as `node_modules/astro`. The bundle's own imports of `astro/...`
+ * (its server entry and the adapter) resolve through that folder, so the render runs the copy the build ran, and no
+ * copy is made. A junction on Windows (no administrator rights needed), a symlink elsewhere. Node removes a link as a
+ * link, so deleting a bundle leaves the site's Astro in place.
+ */
+export function linkSiteAstro(outDir: string, packageRoot: string): void {
+  const nodeModules = path.join(outDir, 'node_modules');
+  fs.mkdirSync(nodeModules, { recursive: true });
+  fs.symlinkSync(packageRoot, path.join(nodeModules, 'astro'), 'junction');
+}
+
+/** The `version` of a package.json, or undefined when the file has none as a string. */
+function versionOf(manifestFile: string): string | undefined {
+  const parsed: unknown = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+  if (typeof parsed !== 'object' || parsed === null) return undefined;
+  const version: unknown = Reflect.get(parsed, 'version');
+  return typeof version === 'string' ? version : undefined;
+}
+
+// `X.Y.Z`, with any pre-release or build tag ignored, so 7.3.1-beta compares as 7.3.1 and 8.0.0-beta as 8.0.0.
+const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:[-+]|$)/;
+
+function parseVersion(version: string): Version | undefined {
+  const match = VERSION.exec(version);
+  if (match === null) return undefined;
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function compareVersions(a: Version, b: Version): number {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}

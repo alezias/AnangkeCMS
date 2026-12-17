@@ -1,0 +1,22 @@
+---
+import { Image } from 'astro:assets';
+import { getCollection } from 'astro:content';
+
+const posts = await getCollection('posts');
+---
+
+<html lang="en">
+  <head>
+    <title>Own Astro fixture</title>
+  </head>
+  <body>
+    {
+      posts.map((post) => (
+        <article>
+          <h1>{post.data.title}</h1>
+          <Image src={post.data.cover} alt={post.data.title} />
+        </article>
+      ))
+    }
+  </body>
+</html>

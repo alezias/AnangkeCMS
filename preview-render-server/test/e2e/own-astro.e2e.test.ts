@@ -1,0 +1,71 @@
+// End-to-end: a site that pins its own Astro (7.3.1, in its own node_modules, not the workspace's) builds, renders its image
+// field and takes a draft over its saved post. Its posts have an image field, which made the build fail when it ran the
+// workspace's Astro. The global setup (own-astro-setup.ts) builds and starts the fixture.
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, inject, it } from 'vitest';
+import type { Rendered } from './client.ts';
+
+const BASE = inject('ownAstroBaseUrl');
+// The build writes to a folder named for the site folder inside the build folder, as the sample site's tests read it.
+const BUILD = path.join(inject('ownAstroBuildDir'), 'own-astro-site');
+const FIXTURE = path.resolve(import.meta.dirname, '../fixtures/own-astro-site');
+const POST = 'posts/hello';
+const DRAFT = {
+  title: 'Edited in the overlay',
+  cover: '../../assets/cover.png',
+};
+
+/** Renders the home page with `documents` laid over the saved content. */
+async function renderHome(documents: Record<string, unknown>) {
+  const response = await fetch(`${BASE}/__preview/render?path=%2F`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ documents }),
+  });
+  return {
+    status: response.status,
+    json: (await response.json()) as Rendered,
+  };
+}
+
+describe('a site with its own Astro 7.3.1', () => {
+  it("is built with that Astro, and the bundle links it as the bundle's own", () => {
+    const bundle: { astroVersion: string } = JSON.parse(
+      fs.readFileSync(path.join(BUILD, 'manifest', 'bundle.json'), 'utf8'),
+    );
+    expect(bundle.astroVersion).toBe('7.3.1');
+    expect(fs.realpathSync(path.join(BUILD, 'node_modules', 'astro'))).toBe(
+      fs.realpathSync(path.join(FIXTURE, 'node_modules', 'astro')),
+    );
+  });
+
+  it('serves the saved post with its image', async () => {
+    const response = await fetch(`${BASE}/`);
+    const html = await response.text();
+    expect(response.status).toBe(200);
+    expect(html).toContain('<h1>Hello from the own-Astro fixture</h1>');
+    expect(html).toMatch(/<img src="\/_astro\/cover\.[^"]+\.webp"/);
+  });
+
+  it('renders a draft over the saved post, with its image, and reports the document the page reads', async () => {
+    const { status, json } = await renderHome({ [POST]: DRAFT });
+    expect(status).toBe(200);
+    expect(json.html).toContain('<h1>Edited in the overlay</h1>');
+    expect(json.html).not.toContain('Hello from the own-Astro fixture');
+    expect(json.html).toMatch(/<img src="\/_image\?href=/);
+    expect(json.documents).toEqual([POST]);
+    expect(json.limits).toEqual([]);
+  });
+
+  it('serves the drafted image', async () => {
+    const { json } = await renderHome({ [POST]: DRAFT });
+    const src = /<img src="([^"]+)"/.exec(json.html)?.[1];
+    expect(src?.startsWith('/_image?href=')).toBe(true);
+    const response = await fetch(
+      `${BASE}${(src ?? '').replaceAll('&amp;', '&')}`,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('image/webp');
+  });
+});
