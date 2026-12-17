@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import sample from '../../../preview-render-server/sites/sample-site.config.ts';
 import previewRenderServer from '../../../preview-render-server/src/integration.ts';
 import { resolveSiteAstro } from '../../../preview-render-server/src/site-astro.ts';
@@ -22,6 +22,9 @@ async function buildSample(): Promise<{
   warnings: string[];
   schema: Record<string, unknown>;
 }> {
+  // Vite drops the timestamp query of the content config's bundle import, so a second build in this worker would
+  // reuse the first one's collections. A reset makes each build read its own content config, as a real build does.
+  vi.resetModules();
   const target: ResolvedSiteConfig = {
     ...sample,
     root: SITE,
@@ -90,8 +93,33 @@ function isPublicFile(image: string): boolean {
   );
 }
 
+/** The patterns of the routes that the sample site's own Astro config injects, run through its config hook (no build). */
+async function injectedFixtureRoutes(): Promise<string[]> {
+  // A computed path: a .mjs file has no declaration, so a static import would not type-check.
+  const site = (await import(path.join(SITE, 'astro.config.mjs'))) as {
+    default: {
+      integrations: Array<{
+        name: string;
+        hooks: Record<string, (options: object) => unknown>;
+      }>;
+    };
+  };
+  const integration = site.default.integrations.find(
+    (item) => item.name === 'sample-site-fixtures',
+  );
+  const hook = integration?.hooks['astro:config:setup'];
+  if (hook === undefined) throw new Error('no fixtures integration');
+  const injectRoute = vi.fn();
+  await hook({ injectRoute, updateConfig: vi.fn() });
+  return injectRoute.mock.calls
+    .map(([route]) => (route as { pattern: string }).pattern)
+    .sort();
+}
+
 describe('the public-image hints of the sample site', () => {
   it('every public-image hint names a field of its collection, so the build applies it', async () => {
+    // The hint of the test pages' image names a field of their collection, which only the flagged build has.
+    vi.stubEnv('SAMPLE_SITE_FIXTURES', '1');
     const { warnings } = await buildSample();
     const hinted = Object.entries(sample.uiHints)
       .filter(([, hint]) => 'widget' in hint && hint.widget === 'public-image')
@@ -116,5 +144,35 @@ describe('the public-image hints of the sample site', () => {
     const images = servicesImages();
     expect(images.length).toBeGreaterThan(0);
     expect(images.filter((image) => !isPublicFile(image))).toStrictEqual([]);
+  });
+});
+
+describe('the test-only fixtures of the sample site', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('a build without SAMPLE_SITE_FIXTURES has no fixtures collection and no /fixtures route', async () => {
+    vi.stubEnv('SAMPLE_SITE_FIXTURES', '');
+    const { schema } = await buildSample();
+    expect(
+      Object.keys(schema).filter((name) => name.startsWith('fixtures')),
+    ).toStrictEqual([]);
+    expect(await injectedFixtureRoutes()).toStrictEqual([]);
+  });
+
+  it('a build with SAMPLE_SITE_FIXTURES=1 has both fixtures collections and the five fixture routes', async () => {
+    vi.stubEnv('SAMPLE_SITE_FIXTURES', '1');
+    const { schema } = await buildSample();
+    expect(
+      Object.keys(schema).filter((name) => name.startsWith('fixtures')),
+    ).toStrictEqual(['fixtures', 'fixtures-union']);
+    expect(await injectedFixtureRoutes()).toStrictEqual([
+      '/fixtures/[slug]',
+      '/fixtures/cross-doc',
+      '/fixtures/empty-string',
+      '/fixtures/post-list',
+      '/fixtures/sorted',
+    ]);
   });
 });

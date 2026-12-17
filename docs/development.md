@@ -38,6 +38,8 @@ npm run test:e2e       # builds into .build/e2e-*, real server, HTTP checks and 
 npm run test:browser   # Chromium browser tests (the iframe, the bridge, hydration)
 ```
 
+The sample site's test-only pages (`sample-site/src/fixture-pages`, served under `/fixtures`) and its `fixtures` collections are built only with `SAMPLE_SITE_FIXTURES=1`. The test harnesses set it; `npm run demo`, `build:sample` and production builds do not, so they have no fixture page.
+
 To run the CMS itself (the editor, saves, publish, the preview as a child process), copy `cms.config.example.ts` to `cms.config.ts` and run `npm start` from the repo root; the walk-through is in [run the CMS on your own site](own-site.md), and the config and git access are in the [configuration reference](configuration.md). The editor opens at the `origins.cms` of that config, for example `http://cms.localhost:4400/`. `npm run dev:remote -w cms-server` makes a local bare remote for a first try.
 
 From the repo root, `npm run check` runs the fast quality gates (`-- --e2e` adds the end-to-end and browser suites, `-- --all` adds mutation testing; timings in [quality tooling](development/quality-tooling.md)). `npm run graph` draws the module graph; `npm run measure:memory` and `npm run measure:listing -- --posts=N` repeat the measurements.

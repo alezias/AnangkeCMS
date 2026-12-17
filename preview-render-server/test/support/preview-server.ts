@@ -45,7 +45,12 @@ export async function startPreviewServer(
   // packages from node_modules, during prerendering and at runtime.
   fs.mkdirSync(path.join(SERVER_DIR, '.build'), { recursive: true });
   const buildDir = fs.mkdtempSync(path.join(SERVER_DIR, '.build', 'e2e-'));
-  const env = childEnv({ PREVIEW_BUILD_DIR: buildDir, PREVIEW_DEV: '1' });
+  // SAMPLE_SITE_FIXTURES adds the sample site's test-only pages; the other sites built here ignore it.
+  const env = childEnv({
+    PREVIEW_BUILD_DIR: buildDir,
+    PREVIEW_DEV: '1',
+    SAMPLE_SITE_FIXTURES: '1',
+  });
 
   const build = spawnSync(process.execPath, ['src/build.ts', siteConfig], {
     cwd: SERVER_DIR,

@@ -124,6 +124,15 @@ describe('childEnvironment', () => {
     });
   });
 
+  it('passes the sample-site fixture switch to the build, and not to the node', () => {
+    const parent = { SAMPLE_SITE_FIXTURES: '1' };
+    expect(childEnvironment(parent, 'build')).toEqual({
+      SAMPLE_SITE_FIXTURES: '1',
+      ASTRO_TELEMETRY_DISABLED: '1',
+    });
+    expect(childEnvironment(parent, 'node')).toEqual({});
+  });
+
   it('does not let a prototype key of the parent into the child', () => {
     // JSON.parse makes `__proto__` and `constructor` ordinary keys, the way a hostile config could.
     const parent: NodeJS.ProcessEnv = JSON.parse(
