@@ -362,6 +362,9 @@ describe('run', () => {
           previewUrl: {
             cmsOrigin: CMS_ORIGIN,
             origin: PREVIEW_ORIGIN,
+            // The node's idle time, from the same site setting: 15 minutes by default.
+            idleMs: 15 * 60_000,
+            due: expect.any(Function) as () => void,
             site: 'sample-site',
             tokenSecret: SECRETS.previewTokenSecret,
             warm: expect.any(Function) as () => Promise<void>,
