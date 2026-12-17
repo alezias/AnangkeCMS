@@ -395,12 +395,42 @@ describe('the click-to-field page messages', () => {
       {
         type: 'preview:shown',
         path: '/',
+        documents: {},
+        complete: true,
+        draftId: '3',
+      },
+    ],
+    [
+      {
+        type: 'preview:shown',
+        path: '/',
+        documents: {},
+        complete: true,
+        draftId: null,
+      },
+    ],
+    [
+      {
+        type: 'preview:shown',
+        path: '/',
         documents: { 'a/b': { body: [], head: [], allocated: [null] } },
         complete: true,
       },
     ],
   ])('rejects %j', (message) => {
     expect(isPageMessage(message)).toBe(false);
+  });
+
+  it('accepts a shown answer with the draft id of its render, and one without', () => {
+    const shown = {
+      type: 'preview:shown',
+      path: '/blog',
+      documents: {},
+      complete: true,
+    };
+    expect(isPageMessage({ ...shown, draftId: 0 })).toBe(true);
+    expect(isPageMessage({ ...shown, draftId: 7 })).toBe(true);
+    expect(isPageMessage(shown)).toBe(true);
   });
 
   it('accepts a rendered answer with collections, and one without', () => {

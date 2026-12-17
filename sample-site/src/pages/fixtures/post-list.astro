@@ -1,0 +1,24 @@
+---
+// Test-only (browser suite): reads the whole blog collection and shows the titles of two of its posts.
+import Base from "@/layouts/Base.astro";
+import { getCollection } from "astro:content";
+
+const posts = (await getCollection("blog")).sort((a, b) =>
+  a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+);
+const shown = posts.filter((post) => post.id !== "-index").slice(0, 2);
+---
+
+<Base title="Post list fixture">
+  <section class="container">
+    <ul id="post-list">
+      {
+        shown.map((post) => (
+          <li data-post={post.id}>
+            <h2>{post.data.title}</h2>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+</Base>

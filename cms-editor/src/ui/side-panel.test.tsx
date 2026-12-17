@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
+import { shownFieldsOf } from '../model/field-map.ts';
 import { en } from '../strings/en.ts';
 import { SidePanel, sidePanelDocuments } from './side-panel.tsx';
 
@@ -202,5 +203,191 @@ describe('SidePanel', () => {
       root,
     );
     expect(root.querySelector('p.note')).toBeNull();
+  });
+});
+
+describe('SidePanel: the documents the page does not show', () => {
+  /** A complete probe of the page's documents: a shown one with a body locator, a head-only one, and a read one with
+   *  tokens and no locator. */
+  function probed(complete = true) {
+    return shownFieldsOf(
+      '/homes/saas',
+      {
+        'post/a': { body: [['title']], head: [], allocated: [['title']] },
+        'post/b': {
+          body: [],
+          head: [['description']],
+          allocated: [['description']],
+        },
+        'post/c': { body: [], head: [], allocated: [['title']] },
+        'post/d': { body: [], head: [], allocated: [['title']] },
+        'post/e': { body: [], head: [], allocated: [['title']] },
+      },
+      complete,
+    );
+  }
+
+  /** The keys of the items of a list. */
+  function keysIn(
+    list: Element | null | undefined,
+  ): (string | null | undefined)[] {
+    return [...(list?.querySelectorAll('li') ?? [])].map((item) =>
+      item.getAttribute('data-key'),
+    );
+  }
+
+  const READS = ['post/a', 'post/b', 'post/c', 'post/d', 'post/e'];
+
+  it('lists the shown documents, and collapses the metadata-only and the not-shown ones, closed', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={READS}
+        evidence={probed()}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(keysIn(root.querySelector('aside > ul'))).toStrictEqual(['post/a']);
+    const groups = [...root.querySelectorAll('aside > details')];
+    expect(
+      groups.map((group) => group.querySelector('summary')?.textContent),
+    ).toStrictEqual([
+      'Used in page metadata: 1',
+      'Also read by this page (not shown): 3',
+    ]);
+    expect(groups.map((group) => group.hasAttribute('open'))).toStrictEqual([
+      false,
+      false,
+    ]);
+    expect(keysIn(groups[0]?.querySelector('ul'))).toStrictEqual(['post/b']);
+    expect(keysIn(groups[1]?.querySelector('ul'))).toStrictEqual([
+      'post/c',
+      'post/d',
+      'post/e',
+    ]);
+  });
+
+  it('lists every read document, with no group, when the probe is not complete', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={READS}
+        evidence={probed(false)}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(keysIn(root.querySelector('aside > ul'))).toStrictEqual(READS);
+    expect(root.querySelectorAll('details')).toHaveLength(0);
+  });
+
+  it('lists every read document, with no group, when there is no probe answer', () => {
+    const root = document.createElement('div');
+    render(<SidePanel documents={READS} strings={en} onOpen={vi.fn()} />, root);
+    expect(keysIn(root.querySelector('aside > ul'))).toStrictEqual(READS);
+    expect(root.querySelectorAll('details')).toHaveLength(0);
+  });
+
+  it('never collapses the open document or a document with a draft', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={READS}
+        dirtyDocuments={['post/d']}
+        openDocument="post/e"
+        evidence={probed()}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(keysIn(root.querySelector('aside > ul'))).toStrictEqual([
+      'post/a',
+      'post/d',
+      'post/e',
+    ]);
+    const groups = [...root.querySelectorAll('aside > details')];
+    expect(keysIn(groups[1]?.querySelector('ul'))).toStrictEqual(['post/c']);
+  });
+
+  it('shows the no-documents line only when no document is listed or collapsed, and opens a collapsed one', () => {
+    const onOpen = vi.fn();
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={READS}
+        evidence={probed()}
+        strings={en}
+        onOpen={onOpen}
+      />,
+      root,
+    );
+    expect(root.querySelector('aside > p')).toBeNull();
+    const button = root.querySelector<HTMLButtonElement>(
+      'aside details li[data-key="post/c"] > button',
+    );
+    button?.click();
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith('post/c');
+    const none = document.createElement('div');
+    render(<SidePanel documents={[]} strings={en} onOpen={vi.fn()} />, none);
+    expect(none.querySelector('aside > p')?.textContent).toBe(en.noDocuments);
+  });
+
+  it('lists the open document between collapsed ones in the read order, and the rest after it', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['post/a', 'post/b', 'post/c', 'post/d', 'data:src/x.json']}
+        evidence={shownFieldsOf(
+          '/homes/saas',
+          {
+            'post/a': { body: [], head: [], allocated: [['title']] },
+            'post/b': { body: [['title']], head: [], allocated: [['title']] },
+            'post/c': { body: [], head: [], allocated: [['title']] },
+            'post/d': { body: [], head: [], allocated: [['title']] },
+          },
+          true,
+        )}
+        openDocument="post/c"
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(keysIn(root.querySelector('aside > ul'))).toStrictEqual([
+      'post/b',
+      'post/c',
+      'data:src/x.json',
+    ]);
+    expect(keysIn(root.querySelector('aside details ul'))).toStrictEqual([
+      'post/a',
+      'post/d',
+    ]);
+  });
+
+  it('has no main list when every read document is collapsed, and still shows the groups', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['post/c', 'post/d']}
+        evidence={shownFieldsOf(
+          '/homes/saas',
+          {
+            'post/c': { body: [], head: [], allocated: [['title']] },
+            'post/d': { body: [], head: [], allocated: [['title']] },
+          },
+          true,
+        )}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(root.querySelector('aside > ul')).toBeNull();
+    expect(root.querySelector('aside > p')).toBeNull();
+    expect(root.querySelectorAll('aside > details')).toHaveLength(1);
   });
 });

@@ -9,7 +9,9 @@ import { rolldown } from 'rolldown';
 import { expect, it } from 'vitest';
 
 const BRIDGE = new URL('./bridge.ts', import.meta.url);
-const MEASURED_GZIP_BYTES = 6650;
+/** Informational: the gzipped size measured on the head that last changed the bridge's entry or its lazy chunks.
+ *  The assertion below checks the budget only, never this value. */
+const MEASURED_GZIP_BYTES = 6477;
 const BUDGET_GZIP_BYTES = 6650;
 
 async function bundledBridge(): Promise<Buffer> {

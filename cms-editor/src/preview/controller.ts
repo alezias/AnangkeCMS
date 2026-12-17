@@ -37,12 +37,16 @@ export type PreviewEvent =
       readonly kind: 'rendered';
       readonly path: string;
       readonly documents: readonly string[];
+      /** The collections the render read whole. Empty for a bundle that names none. */
+      readonly collections: readonly string[];
       readonly limits: readonly Limit[];
       /** The `src` of each image placeholder of the render (`""` for an empty image). Empty for a bundle that names none. */
       readonly placeholders: readonly string[];
       readonly renderMs: number;
-      /** Whether the answer is to the newest draft. An answer to an older one updates the document list only. */
+      /** Whether the answer is to the newest draft. An answer to an older one changes nothing in the shell. */
       readonly current: boolean;
+      /** The draft this render answers. Absent for a render without a draft. */
+      readonly draftId?: number;
     }
   | {
       readonly kind: 'failed';
@@ -72,6 +76,8 @@ export type PreviewEvent =
       readonly path: string;
       readonly documents: ShownMessage['documents'];
       readonly complete: boolean;
+      /** The draft of the render the probe answers for. Absent for an answer of a bundle built before it existed. */
+      readonly draftId?: number;
     };
 
 export interface PreviewControllerOptions {
@@ -211,6 +217,7 @@ export function createPreviewController(
           path: data.path,
           documents: data.documents,
           complete: data.complete,
+          ...(data.draftId === undefined ? {} : { draftId: data.draftId }),
         };
       }
       const current = isCurrent(data.draftId);
@@ -221,10 +228,12 @@ export function createPreviewController(
           documents: data.documents.filter(
             (key): key is string => typeof key === 'string',
           ),
+          collections: data.collections ?? [],
           limits: data.limits,
           placeholders: (data.placeholders ?? []).map((item) => item.src),
           renderMs: data.renderMs,
           current,
+          ...(data.draftId === undefined ? {} : { draftId: data.draftId }),
         };
       }
       return {

@@ -1,6 +1,10 @@
 // The side panel: the documents the page read in its last render (the render's read log), and the dirty
-// drafts of the page even when a failed render read none. A document is opened in the form by its button, and a dirty
+// drafts of the page even when a failed render read none. The documents the probe found the page does not show go into
+// collapsed groups, and only the probe's evidence decides it. A document is opened in the form by its button, and a dirty
 // draft can be discarded here.
+
+import { splitDocuments } from '../model/document-split.ts';
+import type { ShownFields } from '../model/field-map.ts';
 import type { Strings } from '../strings/strings.ts';
 import { ContentTree, type ContentTreeProps } from './content-tree.tsx';
 
@@ -8,6 +12,10 @@ export interface SidePanelProps {
   readonly documents: readonly string[];
   /** The documents with a dirty draft: listed after `documents`, and each has a discard button. */
   readonly dirtyDocuments?: readonly string[];
+  /** The page's newest complete probe. Without one, nothing is collapsed. */
+  readonly evidence?: ShownFields | undefined;
+  /** The document open in the form: it is always listed, never collapsed. */
+  readonly openDocument?: string | undefined;
   /** The collections the page reads whole: each has a one-line note under the heading. */
   readonly wholeCollections?: readonly string[];
   readonly strings: Strings;
@@ -37,6 +45,8 @@ export function sidePanelDocuments(
 export function SidePanel({
   documents,
   dirtyDocuments = [],
+  evidence,
+  openDocument,
   wholeCollections = [],
   strings,
   onOpen,
@@ -44,7 +54,30 @@ export function SidePanel({
   content,
 }: SidePanelProps) {
   const dirty = new Set(dirtyDocuments);
-  const listed = sidePanelDocuments(documents, dirtyDocuments);
+  const pinned = new Set(
+    openDocument === undefined
+      ? dirtyDocuments
+      : [...dirtyDocuments, openDocument],
+  );
+  const split = splitDocuments(
+    sidePanelDocuments(documents, dirtyDocuments),
+    evidence,
+    pinned,
+  );
+  const item = (key: string) => (
+    <li key={key} data-key={key}>
+      <button type="button" onClick={() => onOpen(key)}>
+        {key}
+      </button>
+      {dirty.has(key) && onDiscardDraft !== undefined && (
+        <button type="button" onClick={() => onDiscardDraft(key)}>
+          {strings.discardDraft}
+        </button>
+      )}
+    </li>
+  );
+  const total =
+    split.listed.length + split.metadata.length + split.notShown.length;
   return (
     <aside aria-labelledby="documents-heading">
       <h2 id="documents-heading" tabIndex={-1}>
@@ -55,23 +88,19 @@ export function SidePanel({
           {strings.readsWholeCollection(collection)}
         </p>
       ))}
-      {listed.length === 0 ? (
-        <p>{strings.noDocuments}</p>
-      ) : (
-        <ul>
-          {listed.map((key) => (
-            <li key={key} data-key={key}>
-              <button type="button" onClick={() => onOpen(key)}>
-                {key}
-              </button>
-              {dirty.has(key) && onDiscardDraft !== undefined && (
-                <button type="button" onClick={() => onDiscardDraft(key)}>
-                  {strings.discardDraft}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+      {total === 0 && <p>{strings.noDocuments}</p>}
+      {split.listed.length > 0 && <ul>{split.listed.map(item)}</ul>}
+      {split.metadata.length > 0 && (
+        <details>
+          <summary>{strings.metadataGroup(split.metadata.length)}</summary>
+          <ul>{split.metadata.map(item)}</ul>
+        </details>
+      )}
+      {split.notShown.length > 0 && (
+        <details>
+          <summary>{strings.readNotShownGroup(split.notShown.length)}</summary>
+          <ul>{split.notShown.map(item)}</ul>
+        </details>
       )}
       {content !== undefined && (
         <ContentTree {...content} strings={strings} dirty={dirtyDocuments} />

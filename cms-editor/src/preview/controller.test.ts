@@ -238,11 +238,86 @@ describe('createPreviewController', () => {
       kind: 'rendered',
       path: '/blog',
       documents: ['blog/a', 'authors/b'],
+      collections: [],
       limits: [],
       placeholders: [],
       renderMs: 12,
       current: true,
     });
+  });
+
+  it('reads the collections a render read whole, and none from a bundle that names none', () => {
+    const { controller } = setup();
+    expect(
+      controller.handle({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: ['post/a', 'post/b'],
+        collections: ['post'],
+        limits: [],
+        renderMs: 1,
+      }),
+    ).toStrictEqual({
+      kind: 'rendered',
+      path: '/blog',
+      documents: ['post/a', 'post/b'],
+      collections: ['post'],
+      limits: [],
+      placeholders: [],
+      renderMs: 1,
+      current: true,
+    });
+    expect(
+      controller.handle({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: [],
+        limits: [],
+        renderMs: 1,
+      }),
+    ).toMatchObject({ kind: 'rendered', collections: [] });
+  });
+
+  it('reads the draft of a render and of a probe answer, and no draft from a message that has none', () => {
+    const { controller } = setup();
+    expect(
+      controller.handle({
+        type: 'preview:shown',
+        path: '/blog',
+        documents: {},
+        complete: true,
+        draftId: 3,
+      }),
+    ).toStrictEqual({
+      kind: 'shown',
+      path: '/blog',
+      documents: {},
+      complete: true,
+      draftId: 3,
+    });
+    expect(
+      controller.handle({
+        type: 'preview:shown',
+        path: '/blog',
+        documents: {},
+        complete: true,
+      }),
+    ).toStrictEqual({
+      kind: 'shown',
+      path: '/blog',
+      documents: {},
+      complete: true,
+    });
+    expect(
+      controller.handle({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: [],
+        limits: [],
+        renderMs: 1,
+        draftId: 5,
+      }),
+    ).toMatchObject({ kind: 'rendered', draftId: 5 });
   });
 
   it('reads the src of each placeholder of a render, and none from a bundle that sends no placeholders', () => {
@@ -260,6 +335,7 @@ describe('createPreviewController', () => {
       kind: 'rendered',
       path: '/blog',
       documents: ['blog/a'],
+      collections: [],
       limits: ['image-placeholder'],
       placeholders: ['/images/x.png', ''],
       renderMs: 3,
@@ -290,6 +366,7 @@ describe('createPreviewController', () => {
       kind: 'rendered',
       path: '/blog',
       documents: [],
+      collections: [],
       limits: ['image-placeholder'],
       placeholders: [],
       renderMs: 3,

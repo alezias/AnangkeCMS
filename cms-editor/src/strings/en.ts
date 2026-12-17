@@ -8,6 +8,8 @@ export const en: Strings = {
   documentsHeading: 'Documents on this page',
   noDocuments: 'This page reads no documents.',
   readsWholeCollection: (collection) => `This page reads every ${collection}.`,
+  readNotShownGroup: (count) => `Also read by this page (not shown): ${count}`,
+  metadataGroup: (count) => `Used in page metadata: ${count}`,
   contentHeading: 'All content',
   contentSearchLabel: 'Search content',
   contentLoading: 'Loading…',

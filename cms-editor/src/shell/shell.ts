@@ -9,6 +9,7 @@ import {
   type ClickMessage,
   type FieldError,
   isImagePlaceholderLimit,
+  type ShownMessage,
 } from 'preview-protocol';
 import {
   type ApiResult,
@@ -20,7 +21,11 @@ import {
 } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
 import type { DraftStore } from '../model/draft-store.ts';
-import { type ShownFields, shownFieldsOf } from '../model/field-map.ts';
+import {
+  type ShownFields,
+  shownFieldsOf,
+  withoutNegativeClaims,
+} from '../model/field-map.ts';
 import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
@@ -55,6 +60,8 @@ export interface ShellView {
   readonly path: string | undefined;
   /** The documents the last render of the page read, in the order it read them. */
   readonly documents: readonly string[];
+  /** The collections the last render of the page read whole, in the order it read them. */
+  readonly collections: readonly string[];
   /** True after a render refused a draft (422): the frame shows the last valid version until a render succeeds. */
   readonly lastValid: boolean;
   /** The fields the last refused draft names. Empty once a render succeeds. */
@@ -128,6 +135,9 @@ export interface Shell {
   readonly imageState: ReadonlySignal<ImageState>;
   /** The fields the page's last probe located, per document: the form's Show in preview buttons and marks. */
   readonly shown: ReadonlySignal<ShownFields | undefined>;
+  /** The field map the side panel splits the read documents by: the page's newest complete probe. A reload of the same
+   *  page keeps it until the next complete probe; another page, a mismatch or an incomplete probe clears it. */
+  readonly evidence: ReadonlySignal<ShownFields | undefined>;
   /** The last click in the preview, for click-to-field. Each click is a new object. */
   readonly click: ReadonlySignal<ClickMessage | undefined>;
   /** Whether click-to-field is on: the preview's clicks report fields instead of navigating. */
@@ -172,6 +182,16 @@ export function scheduleTimeout(run: () => void, ms: number): () => void {
   return () => clearTimeout(handle);
 }
 
+/** The key of the evidence: the bundle and the probe key. A page state under another bundle is another key. */
+function evidenceKeyOf(bundleId: string | undefined, probeKey: string): string {
+  return JSON.stringify([bundleId ?? null, probeKey]);
+}
+
+/** The probe key of a render: its path and its sorted reads. Renders with the same key probe the same page state. */
+function probeKeyOf(path: string, reads: readonly string[]): string {
+  return JSON.stringify([path, [...reads].sort()]);
+}
+
 export function createShell(deps: ShellDeps): Shell {
   const { fetchImpl, strings, timeZone, frameWindow, win, schedule } = deps;
   const drafts = deps.drafts ?? NO_DRAFTS;
@@ -182,6 +202,7 @@ export function createShell(deps: ShellDeps): Shell {
     unanswered: false,
     path: undefined,
     documents: [],
+    collections: [],
     lastValid: false,
     draftErrors: [],
     placeholder: undefined,
@@ -200,6 +221,11 @@ export function createShell(deps: ShellDeps): Shell {
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
   /** The fields the page's last probe located; undefined before the first answer of the current page. */
   const shown = signal<ShownFields | undefined>(undefined);
+  /** The side panel's split basis: the newest complete probe of the page; see `Shell.evidence`. */
+  const evidence = signal<ShownFields | undefined>(undefined);
+  /** The key (bundle and probe key) of the answer that set `evidence` and `shown`. A current render or a bundle change with another key
+   *  drops their negative claims, since no answer for the new key has come yet. Undefined when none is held. */
+  let shownKey: string | undefined;
   /** The last click in the preview. */
   const click = signal<ClickMessage | undefined>(undefined);
   /** Whether click-to-field is on. */
@@ -214,6 +240,26 @@ export function createShell(deps: ShellDeps): Shell {
   /** The documents the page's newest render read, and the ones opened from its side panel: what its render failure refuses. */
   let readsOfPage: readonly string[] = [];
   const openedFromPage = new Set<string>();
+  /** The newest current render of this page instance: its draft, its probe key and its reads. A probe answer is accepted
+   *  for it, or for an earlier render with the same probe key. Undefined from a page load until its first current render. */
+  let latestRender:
+    | {
+        readonly draftId: number | undefined;
+        readonly key: string;
+        readonly reads: readonly string[];
+      }
+    | undefined;
+  /** The run of current renders that share the probe key of the newest current render: the ids of its drafted renders
+   *  (first and last), and whether it has undrafted ones. Draft ids grow within a page, so an answer whose draft id lies in
+   *  the run is for that key. Any render of another key ends the run. A page load, a bundle change and a mismatch end it. */
+  let renderRun:
+    | {
+        readonly key: string;
+        first: number | undefined;
+        last: number | undefined;
+        undrafted: boolean;
+      }
+    | undefined;
   const failedDocumentsOfPage = (): readonly string[] => [
     ...new Set([...readsOfPage, ...openedFromPage]),
   ];
@@ -278,12 +324,81 @@ export function createShell(deps: ShellDeps): Shell {
     editClicks: deps.clickToField ?? false,
   });
 
+  /** Drops the negative claims of the evidence the shell holds: the split basis, and the marks that say a field is not shown
+   *  or used in metadata. The body locators stay, since "Show in preview" uses them and its answer comes from the bridge. */
+  function forgetNegativeClaims(): void {
+    evidence.value = undefined;
+    const held = shown.peek();
+    if (held !== undefined) shown.value = withoutNegativeClaims(held);
+    shownKey = undefined;
+  }
+
+  /** Follows the run of renders that share one probe key. A render of another key, current or not, ends the run. A current
+   *  render of the run's key extends it, or starts a run if none is open. A non-current render of the run's key extends it
+   *  too: its probe key is the run's, and a render of another key would have ended the run first, so every draft id in the
+   *  run has this key. A current render without a draft id marks the run undrafted. */
+  function observeRender(
+    current: boolean,
+    draftId: number | undefined,
+    key: string,
+  ): void {
+    if (renderRun !== undefined && renderRun.key !== key) renderRun = undefined;
+    if (renderRun === undefined) {
+      if (!current) return;
+      renderRun = { key, first: undefined, last: undefined, undrafted: false };
+    }
+    if (draftId === undefined) {
+      if (current) renderRun.undrafted = true;
+      return;
+    }
+    if (renderRun.first === undefined || renderRun.last === undefined) {
+      renderRun.first = draftId;
+      renderRun.last = draftId;
+      return;
+    }
+    renderRun.last = Math.max(renderRun.last, draftId);
+  }
+
+  /** Whether a probe answer may replace the evidence: it is for this page and bundle, and its documents are among the
+   *  newest current render's reads. Its draft is that render's own, or lies in the run of its probe key. An answer with no
+   *  draft id is accepted only while the run is undrafted. The bridge builds an answer for the render its probe started
+   *  with, so an answer for a superseded draft carries that draft's id. */
+  function answersLatestRender(
+    answer: Pick<ShownMessage, 'path' | 'documents' | 'draftId'>,
+  ): boolean {
+    const render = latestRender;
+    if (
+      render === undefined ||
+      answer.path !== path ||
+      frameBundleId !== nodeBundleId
+    )
+      return false;
+    const run = renderRun;
+    const inRun =
+      run !== undefined &&
+      run.key === render.key &&
+      (answer.draftId === undefined
+        ? run.undrafted
+        : run.first !== undefined &&
+          run.last !== undefined &&
+          answer.draftId >= run.first &&
+          answer.draftId <= run.last);
+    const newest =
+      answer.draftId !== undefined && answer.draftId === render.draftId;
+    if (!inRun && !newest) return false;
+    const reads = new Set(render.reads);
+    return Object.keys(answer.documents).every((key) => reads.has(key));
+  }
+
   /** Puts a bridge event on the view. A `superseded` render (409) is not shown: a newer render took its place. */
   function react(event: PreviewEvent): void {
     switch (event.kind) {
       case 'ready':
         answered = true;
         watch.answered();
+        // A page load is a new bridge: nothing it sends can answer a render it has not made yet.
+        latestRender = undefined;
+        renderRun = undefined;
         // A new page load clears the probe's field map until its next probe answers, and ends waits of a page that moved on.
         shown.value = undefined;
         settleScrolls('no');
@@ -293,6 +408,8 @@ export function createShell(deps: ShellDeps): Shell {
           readsOfPage = [];
           openedFromPage.clear();
           imageState.value = NO_IMAGE_STATE;
+          evidence.value = undefined;
+          shownKey = undefined;
         }
         // The page the user navigated to inside the frame: a reload asks for this one.
         path = event.path;
@@ -308,17 +425,22 @@ export function createShell(deps: ShellDeps): Shell {
         answered = true;
         watch.answered();
         shown.value = undefined;
+        evidence.value = undefined;
+        shownKey = undefined;
+        latestRender = undefined;
+        renderRun = undefined;
         settleScrolls('no');
         update({ message: { level: 'error', text: strings.previewMismatch } });
         return;
-      case 'shown':
-        if (event.path !== path) return;
-        shown.value = shownFieldsOf(
-          event.path,
-          event.documents,
-          event.complete,
-        );
+      case 'shown': {
+        const render = latestRender;
+        if (render === undefined || !answersLatestRender(event)) return;
+        const next = shownFieldsOf(event.path, event.documents, event.complete);
+        shown.value = next;
+        evidence.value = event.complete ? next : undefined;
+        shownKey = evidenceKeyOf(nodeBundleId, render.key);
         return;
+      }
       case 'click':
         click.value = {
           type: 'preview:click',
@@ -335,39 +457,52 @@ export function createShell(deps: ShellDeps): Shell {
         resolve(event.found);
         return;
       }
-      case 'rendered':
-        // Only the newest draft's answer is the preview's state; an older one only updates the document list.
+      case 'rendered': {
+        // Only the newest draft's answer is the preview's state. An older one changes nothing: not the documents, the
+        // collections, nor the render that probe answers are checked against.
+        const key = probeKeyOf(event.path, event.documents);
         if (!event.current) {
-          update({ documents: event.documents });
+          observeRender(false, event.draftId, key);
           return;
         }
-        readsOfPage = event.documents;
-        renderErrors = [];
-        deps.pageRendered?.(
-          event.documents,
-          renderedPath !== undefined && renderedPath !== event.path,
-        );
-        renderedPath = event.path;
-        imageState.value = event.limits.some(isImagePlaceholderLimit)
+        // The new state is computed first, and the shared state changes only after the last step that can throw.
+        const placeholders = event.limits.some(isImagePlaceholderLimit);
+        const nextImage: ImageState = placeholders
           ? {
               kind: 'placeholder',
               documents: event.documents,
               srcs: event.placeholders,
             }
           : NO_IMAGE_STATE;
+        const message: ShellMessage = {
+          level: 'ok',
+          text: strings.rendered(event.path, event.renderMs),
+        };
+        deps.pageRendered?.(
+          event.documents,
+          renderedPath !== undefined && renderedPath !== event.path,
+        );
+        readsOfPage = event.documents;
+        if (
+          shownKey !== undefined &&
+          shownKey !== evidenceKeyOf(nodeBundleId, key)
+        )
+          forgetNegativeClaims();
+        observeRender(true, event.draftId, key);
+        latestRender = { draftId: event.draftId, key, reads: event.documents };
+        renderErrors = [];
+        renderedPath = event.path;
+        imageState.value = nextImage;
         update({
           documents: event.documents,
+          collections: event.collections,
           lastValid: false,
           draftErrors: errorsShown(),
-          placeholder: event.limits.some(isImagePlaceholderLimit)
-            ? strings.imagePlaceholder
-            : undefined,
-          message: {
-            level: 'ok',
-            text: strings.rendered(event.path, event.renderMs),
-          },
+          placeholder: placeholders ? strings.imagePlaceholder : undefined,
+          message,
         });
         return;
+      }
       case 'failed':
         if (event.status === 409 || !event.current) return;
         // A render failure (not a refused draft, 422) refuses the page's documents until its newest answer renders.
@@ -493,7 +628,14 @@ export function createShell(deps: ShellDeps): Shell {
     if (view.value.originOnly) return;
     const node = body.node;
     nodeReady = node?.state === 'ready';
+    const previousBundleId = nodeBundleId;
     nodeBundleId = nodeReady ? (node?.bundleId ?? undefined) : undefined;
+    // A new bundle is a new bridge: the renders and answers of the old one no longer apply.
+    if (nodeBundleId !== previousBundleId) {
+      renderRun = undefined;
+      latestRender = undefined;
+      forgetNegativeClaims();
+    }
     // Only a read that started after the save reaches here (status.ts restart). The server starts a save's build before it
     // answers the save, so such a read that finds no build running means none runs: the notice ends.
     if (body.build?.state !== 'building') rebuildAsked = false;
@@ -540,6 +682,7 @@ export function createShell(deps: ShellDeps): Shell {
     view,
     imageState,
     shown,
+    evidence,
     click,
     clickToField,
     renderFailed,

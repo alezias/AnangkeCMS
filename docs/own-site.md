@@ -193,7 +193,7 @@ Content stays in your site's repository, in the folder that each collection load
 
 The editor writes into its clone under `.cms/<site>/repo/`, never into your working folder. A save is a commit on `cms/work` in that clone. Publish pushes them as one commit to your site's repository, so your content reaches the site through git.
 
-The side panel lists the documents that the previewed page reads. To reach a post, follow the site's links in the preview to the page that lists it, for example the blog page.
+The side panel lists the documents that the previewed page reads. A document the page reads but does not show, such as a post that a listing page reads and leaves out, goes into a collapsed group under the list. To reach a post, follow the site's links in the preview to the page that lists it, for example the blog page.
 
 ## Limits today
 
