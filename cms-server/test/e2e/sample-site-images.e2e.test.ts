@@ -8,6 +8,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import sample from '../../../preview-render-server/sites/sample-site.config.ts';
 import previewRenderServer from '../../../preview-render-server/src/integration.ts';
+import { resolveSiteAstro } from '../../../preview-render-server/src/site-astro.ts';
 import type { ResolvedSiteConfig } from '../../../preview-render-server/src/types.ts';
 
 const SITE = path.resolve(import.meta.dirname, '../../../sample-site');
@@ -29,10 +30,8 @@ async function buildSample(): Promise<{
     manifestDir: path.join(tmp, 'manifest'),
   };
   const warn = vi.fn();
-  const hooks = previewRenderServer(target).hooks as unknown as Record<
-    string,
-    (options: object) => unknown
-  >;
+  const hooks = previewRenderServer(target, resolveSiteAstro(SITE))
+    .hooks as unknown as Record<string, (options: object) => unknown>;
   await hooks['astro:config:setup']!({
     injectRoute: vi.fn(),
     injectScript: vi.fn(),

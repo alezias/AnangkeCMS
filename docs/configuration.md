@@ -65,7 +65,7 @@ Deleting `.cms/<site>/` also deletes the unpublished saves on `cms/work`. Publis
 
 Checked by building a second, unrelated Astro site on the workspace.
 
-**How a site gets its packages.** The workspace provides them. The CMS installs nothing: every package that the site imports (its Astro config, pages, layouts, components) must resolve from the workspace's `node_modules`, which today means what `sample-site`'s dependencies bring (the bigspring template). The build also uses the workspace's Astro, not the site's own pin; the spike saw a site pinned at 7.4.13 build on 7.4.12 with no error, and nothing compares the two. A site bringing its own packages, with the preview integration installed into the site as a package, is not built.
+**How a site gets its packages.** The workspace provides them. The CMS installs nothing: every package that the site imports (its Astro config, pages, layouts, components) must resolve from the workspace's `node_modules`, which today means what `sample-site`'s dependencies bring (the bigspring template). Astro is the exception: the build uses the Astro that the site's folder resolves, the site's own install when it has one and the workspace's otherwise, and the render uses the same copy. That Astro must be in `>=7.3.1 <8.0.0`. The build refuses a site with no Astro in reach, or one outside that range, and the log names the site's version and the range. A site bringing its own packages, with the preview integration installed into the site as a package, is not built.
 
 Consequences:
 

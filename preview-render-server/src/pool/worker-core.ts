@@ -206,7 +206,15 @@ export async function runWorker(
     if (message.type === 'close') {
       exit(0);
     } else if (message.type === 'warm') {
-      post(serverPort, key, '/__preview/warm', {}, '').then(
+      // Astro's cross-site check refuses a POST without a content type or Origin in 7.3 (7.4 relaxed it). A JSON
+      // content type passes both versions, and the warm-up route reads no body.
+      post(
+        serverPort,
+        key,
+        '/__preview/warm',
+        { 'content-type': 'application/json' },
+        '',
+      ).then(
         (reply) =>
           port.postMessage({
             type: 'warmed',

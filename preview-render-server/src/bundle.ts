@@ -1,9 +1,7 @@
 // Bundle identity: what build time knows about one build and
-// writes into bundle.json. Build-time only: it reads git and the astro package,
-// which the running node never needs.
+// writes into bundle.json. Build-time only: it reads git, which the running node never needs.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
 
 /** A fresh id for one build: a random UUID. build.ts uses it unless --bundle-id
  *  is given. */
@@ -34,18 +32,4 @@ function gitHead(cwd: string): string {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
   });
-}
-
-/** The version of the astro package this build runs with. */
-export function astroVersion(): string {
-  const pkg: unknown = createRequire(import.meta.url)('astro/package.json');
-  if (
-    typeof pkg === 'object' &&
-    pkg !== null &&
-    'version' in pkg &&
-    typeof pkg.version === 'string'
-  ) {
-    return pkg.version;
-  }
-  throw new Error('astro/package.json has no version');
 }

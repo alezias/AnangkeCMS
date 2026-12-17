@@ -103,6 +103,15 @@ describe('childEnvironment', () => {
     ).not.toHaveProperty('ASTRO_TELEMETRY_DISABLED');
   });
 
+  it('passes the pre-release override to the build, and not to the node', () => {
+    const parent = { PREVIEW_ALLOW_PRERELEASE_ASTRO: '1' };
+    expect(childEnvironment(parent, 'build')).toEqual({
+      PREVIEW_ALLOW_PRERELEASE_ASTRO: '1',
+      ASTRO_TELEMETRY_DISABLED: '1',
+    });
+    expect(childEnvironment(parent, 'node')).toEqual({});
+  });
+
   it('does not let a prototype key of the parent into the child', () => {
     // JSON.parse makes `__proto__` and `constructor` ordinary keys, the way a hostile config could.
     const parent: NodeJS.ProcessEnv = JSON.parse(

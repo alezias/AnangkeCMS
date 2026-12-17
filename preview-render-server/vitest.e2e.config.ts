@@ -18,7 +18,8 @@ export default defineConfig({
       {
         test: {
           ...shared,
-          // The e2e project also builds the two isolation fixtures, once.
+          // The e2e project also builds the two isolation fixtures, once each. The own-Astro fixture is set up by its own
+          // test file, so an unrelated run needs no install.
           globalSetup: [...shared.globalSetup, 'test/e2e/isolation-setup.ts'],
           name: 'e2e',
           // One server serves every file, and a render of a page replaces the waiting render of the same page (newest wins):

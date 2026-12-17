@@ -49,6 +49,16 @@ const ECHO = `async (req, res, next) => {
   next();
 }`;
 
+// Refuses a warm-up POST that has no content type and no Origin, as Astro 7.3's cross-site check does (403). Any
+// other POST passes, as it does in 7.4 (which relaxed the check).
+const CROSS_SITE_CHECK = `async (req, res, next) => {
+  if (req.url?.startsWith('/__preview/warm')) {
+    const refused = !req.headers['content-type'] && !req.headers.origin;
+    res.writeHead(refused ? 403 : 204); res.end(); return;
+  }
+  next();
+}`;
+
 function call(
   port: number,
   headers: Record<string, string>,
@@ -284,6 +294,21 @@ describe('runWorker', () => {
     expect(await port.waitFor('warmed')).toEqual({
       type: 'warmed',
       id: 3,
+      status: 204,
+    });
+  });
+
+  it('sends the warm-up as a JSON POST, which a cross-site check of the route lets through', async () => {
+    const port = new FakePort();
+    await runWorker(
+      port,
+      { outDir: writeBuild(CROSS_SITE_CHECK) },
+      () => undefined,
+    );
+    port.deliver({ type: 'warm', id: 5 });
+    expect(await port.waitFor('warmed')).toEqual({
+      type: 'warmed',
+      id: 5,
       status: 204,
     });
   });

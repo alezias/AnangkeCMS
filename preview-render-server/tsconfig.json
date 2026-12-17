@@ -28,6 +28,7 @@
     "test/fixtures/flags-site",
     "test/fixtures/isolation-a",
     "test/fixtures/isolation-b",
-    "test/fixtures/client-json-site"
+    "test/fixtures/client-json-site",
+    "test/fixtures/own-astro-site"
   ]
 }

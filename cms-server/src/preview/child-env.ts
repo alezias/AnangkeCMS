@@ -15,8 +15,12 @@ const INHERITED = new Set([
   'SYSTEMROOT',
   'WINDIR',
 ]);
-// The variables only a build inherits, on top of INHERITED.
-const BUILD_INHERITED = new Set(['NODE_OPTIONS']);
+// The variables only a build inherits, on top of INHERITED. PREVIEW_ALLOW_PRERELEASE_ASTRO is read by the build's Astro
+// resolver (preview-render-server/src/site-astro.ts), which runs in the build child; the canary sets it for one leg.
+const BUILD_INHERITED = new Set([
+  'NODE_OPTIONS',
+  'PREVIEW_ALLOW_PRERELEASE_ASTRO',
+]);
 
 /**
  * The environment of a child of `kind`: the allowlisted variables of `parent` that have a value, and for a build

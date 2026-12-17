@@ -1,7 +1,7 @@
 // The request body of the render and validate routes:
 // `{ documents, media }`. Checked before anything else; a
 // failure names the part that is wrong and becomes a 400.
-import { z } from 'astro/zod';
+import { z } from 'zod';
 import type { MediaEntry, MediaMap } from '../overlay/context.ts';
 
 // The formats of Astro's ImageMetadata.

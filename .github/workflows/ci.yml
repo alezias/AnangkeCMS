@@ -102,6 +102,8 @@ jobs:
         run: |
           mkdir -p e2e-output
           npm run test:e2e -w cms-server 2>&1 | tee e2e-output/cms-server.log
+      - name: own-Astro fixture dependencies
+        run: npm run fixture:deps
       - name: preview end-to-end and budgets
         shell: bash
         run: npm run test:e2e -w preview-render-server 2>&1 | tee e2e-output/preview-e2e.log
