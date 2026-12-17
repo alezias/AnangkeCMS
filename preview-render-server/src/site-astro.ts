@@ -122,8 +122,9 @@ function versionOf(manifestFile: string): string | undefined {
   return typeof version === 'string' ? version : undefined;
 }
 
-// `X.Y.Z`, with any pre-release or build tag ignored, so 7.3.1-beta compares as 7.3.1 and 8.0.0-beta as 8.0.0.
-const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:[-+]|$)/;
+// `X.Y.Z` with optional build metadata. A pre-release tag does not match, so 7.3.1-beta is refused: npm's range
+// `>=7.3.1 <8.0.0` excludes pre-releases too.
+const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:\+[0-9A-Za-z.-]+)?$/;
 
 function parseVersion(version: string): Version | undefined {
   const match = VERSION.exec(version);

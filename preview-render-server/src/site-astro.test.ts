@@ -110,6 +110,9 @@ describe('resolveSiteAstro', () => {
     ['7.3'],
     ['7.3.1.1'],
     ['v7.3.1'],
+    ['7.3.1-beta.1'],
+    ['7.4.0-rc.1'],
+    ['8.0.0-beta.1'],
   ])(
     'refuses Astro %s, naming the site version and the supported range',
     (version) => {
@@ -131,7 +134,6 @@ describe('resolveSiteAstro', () => {
     ['7.4.0'],
     ['7.4.14'],
     ['7.99.99'],
-    ['7.3.1-beta.1'],
   ])('accepts Astro %s', (version) => {
     const site = siteWithAstro(astroManifest(version));
     expect(resolveSiteAstro(site).version).toBe(version);
