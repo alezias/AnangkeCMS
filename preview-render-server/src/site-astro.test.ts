@@ -151,6 +151,7 @@ describe('resolveSiteAstro', () => {
     ['7.3'],
     ['7.3.1.1'],
     ['v7.3.1'],
+    ['7.3.1+'],
     ['7.3.1-beta.1'],
     ['7.4.0-rc.1'],
     ['8.0.0-beta.1'],
@@ -176,6 +177,11 @@ describe('resolveSiteAstro', () => {
       expect(resolveSiteAstro(site).version).toBe(version);
     },
   );
+
+  it('accepts build metadata on a supported version, and keeps it in the version', () => {
+    const site = siteWithAstro(astroManifest('7.3.1+build.5'));
+    expect(resolveSiteAstro(site).version).toBe('7.3.1+build.5');
+  });
 
   it('declares the same range as the peer dependency of this package', () => {
     const pkg: { peerDependencies?: Record<string, string> } = JSON.parse(
@@ -290,6 +296,28 @@ describe('the pre-release override of resolveSiteAstro', () => {
       expect(written).toEqual([]);
     },
   );
+
+  it('refuses a pre-release with build metadata when the override is unset', () => {
+    vi.stubEnv('PREVIEW_ALLOW_PRERELEASE_ASTRO', undefined);
+    const site = siteWithAstro(astroManifest('7.4.0-beta.1+build.5'));
+    const { outcome, written } = captureStderr(() => resolveSiteAstro(site));
+    expect(outcome).toMatchObject({
+      name: 'SiteAstroError',
+      code: 'unsupported-version',
+      message: refusedMessage(site, '7.4.0-beta.1+build.5'),
+    });
+    expect(written).toEqual([]);
+  });
+
+  it('accepts a pre-release with build metadata when the override is 1, keeps the metadata in the version, and names it in the warning', () => {
+    vi.stubEnv('PREVIEW_ALLOW_PRERELEASE_ASTRO', '1');
+    const site = siteWithAstro(astroManifest('7.4.0-beta.1+build.5'));
+    const { outcome, written } = captureStderr(() => resolveSiteAstro(site));
+    expect(outcome).toMatchObject({ version: '7.4.0-beta.1+build.5' });
+    expect(written).toEqual([
+      'Astro 7.4.0-beta.1+build.5 is a pre-release, accepted because PREVIEW_ALLOW_PRERELEASE_ASTRO=1 (canary only).\n',
+    ]);
+  });
 });
 
 describe('linkSiteAstro', () => {
