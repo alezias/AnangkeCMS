@@ -301,6 +301,22 @@ describe('createSupervisor timing', () => {
     expect(childAt(fake.world, 0).env.PREVIEW_DEV).toBe('1');
   });
 
+  it('starts the node the same when its timing line cannot be written', async () => {
+    const fake = rig();
+    const log = {
+      ...spyLog(),
+      info: vi.fn(() => {
+        throw new Error('the log is closed');
+      }),
+    };
+    const supervisor = make(fake, {
+      parentEnv: { ...PARENT, PREVIEW_DEV: '1' },
+      log,
+    });
+    expect(await supervisor.start(A)).toEqual({ ok: true });
+    expect(supervisor.status().state).toBe('ready');
+  });
+
   it('writes no timing line and passes no switch without the dev switch', async () => {
     const fake = rig();
     const log = spyLog();

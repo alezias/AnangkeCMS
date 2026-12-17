@@ -32,3 +32,22 @@ export function timingLine(
 export function megabytes(bytes: number): number {
   return Math.round(bytes / 1_048_576);
 }
+
+/** What `read` returns, or undefined when it throws: a timing figure that cannot be read is left out, never a failure. */
+export function timingFigure<T>(read: () => T): T | undefined {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Writes the line that `line` builds. A throw from building it or from the sink is dropped: a timing line never changes the
+ *  step it describes, so the step's result or error is the one its own code gave. */
+export function emitTiming(sink: TimingSink, line: () => string): void {
+  try {
+    sink(line());
+  } catch {
+    // The line is lost; the step it describes is not.
+  }
+}

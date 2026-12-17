@@ -1505,6 +1505,86 @@ describe('createRenderPool: timing lines', () => {
       vi.useRealTimers();
     }
   });
+
+  it.each([
+    [
+      'a sink that throws',
+      {
+        timing: () => {
+          throw new Error('the sink failed');
+        },
+      },
+    ],
+    [
+      'a memory read that throws',
+      {
+        freeMemory: () => {
+          throw new Error('no memory figure');
+        },
+      },
+    ],
+  ])(
+    'gives the same answer with %s as without a sink',
+    async (_name, extra) => {
+      const plain = await poolOf(new Harness(), 'shared').render(jobFor('/a'));
+      const { pool } = timed(new Harness(), 'shared', extra);
+      expect(await pool.render(jobFor('/a'))).toEqual(plain);
+    },
+  );
+
+  it('gives the same load failure with a sink that throws as without one', async () => {
+    const failing = () =>
+      new Harness({ load: () => Promise.reject(new Error('the site failed')) });
+    const plain = await poolOf(failing(), 'fresh', { spares: 0 })
+      .render(jobFor('/a'))
+      .catch((error: unknown) => error);
+    const { pool } = timed(failing(), 'fresh', {
+      spares: 0,
+      timing: () => {
+        throw new Error('the sink failed');
+      },
+    });
+    const thrown = await pool
+      .render(jobFor('/a'))
+      .catch((error: unknown) => error);
+    expect(thrown).toBeInstanceOf(PoolError);
+    expect(thrown).toMatchObject({
+      code: (plain as PoolError).code,
+      message: (plain as PoolError).message,
+    });
+    expect((plain as PoolError).message).toBe('the site failed');
+  });
+
+  it('stops a slow render at the same limit with a sink that throws', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = new Harness({
+        render: () => new Promise<never>(() => undefined),
+      });
+      const { pool } = timed(harness, 'fresh', {
+        spares: 0,
+        renderTimeoutMs: 10_000,
+        now: Date.now,
+        timing: () => {
+          throw new Error('the sink failed');
+        },
+      });
+      const result = expect(pool.render(jobFor('/slow'))).rejects.toMatchObject(
+        {
+          code: 'render-timeout',
+          message: 'The render of /slow took more than 10 s and was stopped',
+        },
+      );
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(harness.workers[0]?.terminations).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      await result;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(harness.workers[0]?.terminations).toEqual([true]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('createRenderPool: close', () => {

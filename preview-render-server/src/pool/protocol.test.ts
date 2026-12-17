@@ -57,6 +57,11 @@ describe('isFromWorker', () => {
     ['warmed with a status as text', { type: 'warmed', id: 1, status: '204' }],
     ['ready with an import time as text', { type: 'ready', importMs: '380' }],
     ['ready with memory as text', { type: 'ready', rss: '1' }],
+    [
+      'ready with an infinite import time',
+      { type: 'ready', importMs: Number.POSITIVE_INFINITY },
+    ],
+    ['a reply with memory that is not a number', { ...reply, rss: Number.NaN }],
     ['a reply with memory as text', { ...reply, rss: '1' }],
     [
       'warmed with memory as text',

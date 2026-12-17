@@ -9,9 +9,11 @@
 // `WorkerHandle`, so the tests run the pool with fakes (worker-host.ts holds the real ones).
 import { freemem } from 'node:os';
 import {
+  emitTiming,
   megabytes,
   type TimingFields,
   type TimingSink,
+  timingFigure,
   timingLine,
 } from '../timing.ts';
 import type { RenderIsolation } from '../types.ts';
@@ -273,14 +275,15 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   ): Promise<T> {
     if (timing === undefined) return work();
     const begun = now();
-    const free = freeMemory();
+    const freeAtStart = timingFigure(freeMemory);
     try {
       return await work();
     } finally {
-      timing(
+      // The line is built and written inside emitTiming, so nothing here can replace the step's reply or error.
+      emitTiming(timing, () =>
         timingLine(step, now() - begun, {
           rss: megabytes(handle.rss ?? process.memoryUsage.rss()),
-          free: megabytes(free),
+          free: freeAtStart === undefined ? undefined : megabytes(freeAtStart),
           pid: handle.pid,
           mode,
           ...extra(),

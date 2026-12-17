@@ -81,5 +81,5 @@ export function isFromWorker(value: unknown): value is FromWorker {
 
 /** True when a timing figure is absent or a number: the worker sends the figures only with the dev switch. */
 function isOptionalNumber(value: unknown): boolean {
-  return value === undefined || typeof value === 'number';
+  return value === undefined || Number.isFinite(value);
 }

@@ -4,7 +4,13 @@
 // child ends when its IPC channel closes (a node that is killed hard runs no handler).
 import { type ChildProcess, type ForkOptions, fork } from 'node:child_process';
 import { freemem } from 'node:os';
-import { megabytes, type TimingSink, timingLine } from '../timing.ts';
+import {
+  emitTiming,
+  megabytes,
+  type TimingSink,
+  timingFigure,
+  timingLine,
+} from '../timing.ts';
 import { firstLine } from './errors.ts';
 import type { RenderJob, WorkerHandle, WorkerReply } from './pool.ts';
 import { type FromWorker, isFromWorker, type ToWorker } from './protocol.ts';
@@ -84,22 +90,23 @@ export type SpawnChild = (
 const forkChild: SpawnChild = (file, args, options) =>
   fork(file, args, options);
 
-/** The fork call of a child, for its spawn line: when it started and the free memory then. */
+/** The fork call of a child, for its spawn line: when it started and the free memory then (undefined when it cannot be read). */
 interface SpawnTrace {
   readonly sink: TimingSink;
   readonly begun: number;
-  readonly free: number;
+  readonly free: number | undefined;
 }
 
-/** Writes the spawn line when the child emits `spawn`: the time from the fork call to that event. */
+/** Writes the spawn line when the child emits `spawn`: the time from the fork call to that event. The line is written by
+ *  emitTiming, so a sink that throws leaves the child and its load as they were. */
 function traceSpawn(
   child: Pick<ChildLike, 'on' | 'pid'>,
   trace: SpawnTrace,
 ): void {
   child.on('spawn', () =>
-    trace.sink(
+    emitTiming(trace.sink, () =>
       timingLine('spawn', Math.round(performance.now() - trace.begun), {
-        free: megabytes(trace.free),
+        free: trace.free === undefined ? undefined : megabytes(trace.free),
         pid: child.pid,
       }),
     ),
@@ -189,7 +196,11 @@ export function createChildHandle(
         const spawnTrace: SpawnTrace | undefined =
           timing === undefined
             ? undefined
-            : { sink: timing, begun: performance.now(), free: freemem() };
+            : {
+                sink: timing,
+                begun: performance.now(),
+                free: timingFigure(freemem),
+              };
         const started = spawnChild(WORKER_FILE, [outDir], {
           serialization: 'advanced',
           stdio: ['ignore', 'inherit', 'inherit', 'ipc'],

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { request } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FromWorker, ToWorker } from './protocol.ts';
 import { WORKER_KEY_HEADER } from './protocol.ts';
 import {
@@ -446,6 +446,39 @@ describe('runWorker figures', () => {
     port.deliver({ type: 'warm', id: 2 });
     const warmed = await port.waitFor('warmed');
     expect(warmed).not.toHaveProperty('rss');
+  });
+
+  it('still sends its answers when its memory cannot be read', async () => {
+    vi.spyOn(process.memoryUsage, 'rss').mockImplementation(() => {
+      throw new Error('no memory figure');
+    });
+    try {
+      const port = new FakePort();
+      await runWorker(
+        port,
+        { outDir: writeBuild(ECHO), timing: true },
+        () => undefined,
+      );
+      expect(port.sent).toEqual([{ type: 'ready' }]);
+      port.deliver({ type: 'warm', id: 2 });
+      expect(await port.waitFor('warmed')).toEqual({
+        type: 'warmed',
+        id: 2,
+        status: 204,
+      });
+      port.deliver({
+        type: 'render',
+        id: 3,
+        url: '/__preview/render?path=%2F',
+        headers: {},
+        body: '',
+      });
+      expect(await port.waitFor('reply')).toEqual(
+        expect.objectContaining({ id: 3, status: 201 }),
+      );
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
 

@@ -13,7 +13,7 @@ import {
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { timingEnabled } from '../timing.ts';
+import { timingEnabled, timingFigure } from '../timing.ts';
 import { firstLine } from './errors.ts';
 import {
   type FromWorker,
@@ -199,7 +199,7 @@ export async function runWorker(
   exit: (code: number) => void = process.exit,
 ): Promise<void> {
   const key = randomUUID();
-  const begun = performance.now();
+  const begun = data.timing === true ? performance.now() : undefined;
   let serverPort: number;
   try {
     serverPort = await startServer(data.outDir, key);
@@ -208,11 +208,16 @@ export async function runWorker(
     exit(1);
     return;
   }
-  // The worker's own figures, sent only with the dev switch: its resident memory, and for `ready` the time startServer took.
-  const figures = (
-    extra: { importMs?: number } = {},
-  ): { importMs?: number; rss?: number } =>
-    data.timing === true ? { ...extra, rss: process.memoryUsage.rss() } : {};
+  // The worker's own figures, sent only with the dev switch: its resident memory, and for `ready` (given `startedAt`) the
+  // time startServer took. A memory that cannot be read leaves the figures out; the message is still sent.
+  const figures = (startedAt?: number): { importMs?: number; rss?: number } => {
+    if (data.timing !== true) return {};
+    const rss = timingFigure(() => process.memoryUsage.rss());
+    if (rss === undefined) return {};
+    return startedAt === undefined
+      ? { rss }
+      : { importMs: Math.round(performance.now() - startedAt), rss };
+  };
   port.on('message', (message) => {
     if (message.type === 'close') {
       exit(0);
@@ -250,7 +255,7 @@ export async function runWorker(
   });
   port.postMessage({
     type: 'ready',
-    ...figures({ importMs: Math.round(performance.now() - begun) }),
+    ...figures(begun),
   });
 }
 

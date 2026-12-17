@@ -23,7 +23,13 @@ import { createGate } from './serve/gate.ts';
 import { readServeSettings } from './serve/settings.ts';
 import { loadSiteConfig } from './site-config.ts';
 import { exitWhenStdinCloses } from './stdin-exit.ts';
-import { megabytes, timingEnabled, timingLine } from './timing.ts';
+import {
+  emitTiming,
+  megabytes,
+  timingEnabled,
+  timingFigure,
+  timingLine,
+} from './timing.ts';
 
 // --root and --out pick the site folder and the output folder (see
 // resolveSiteConfig). --port sets the port ahead of PORT and the config's port.
@@ -59,17 +65,25 @@ const reload = createReloadMarks({
 // A standalone build listens on import unless this is set; it must not listen here,
 // so the front server is the only listener and the mode check below can run.
 process.env.ASTRO_NODE_AUTOSTART = 'disabled';
-const bundleBegun = performance.now();
-const bundleFree = freemem();
+// The bundle read is timed only with the switch on; a read that fails is not timed (the start fails anyway).
+const bundleStart =
+  timing === undefined
+    ? undefined
+    : { begun: performance.now(), free: timingFigure(freemem) };
 const entry: { handler?: unknown; options?: { mode?: unknown } } = await import(
   pathToFileURL(path.join(site.outDir, 'server/entry.mjs')).href
 );
-timing?.(
-  timingLine('bundle', Math.round(performance.now() - bundleBegun), {
-    rss: megabytes(process.memoryUsage.rss()),
-    free: megabytes(bundleFree),
-  }),
-);
+if (timing !== undefined && bundleStart !== undefined) {
+  emitTiming(timing, () =>
+    timingLine('bundle', Math.round(performance.now() - bundleStart.begun), {
+      rss: megabytes(process.memoryUsage.rss()),
+      free:
+        bundleStart.free === undefined
+          ? undefined
+          : megabytes(bundleStart.free),
+    }),
+  );
+}
 if (
   typeof entry.handler !== 'function' ||
   entry.options?.mode !== 'middleware'

@@ -210,21 +210,27 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   let readyAt = 0;
   let lastError: string | null = null;
 
-  /** Spawns the node for `bundle`, then polls it until it answers the bundleId,
-   *  exits, or the readiness timeout passes. */
-  /** One `[timing]` line for a phase of the node's start: its time since `since`, and the free memory at its start.
-   *  Written only with the dev switch. */
-  function phaseTiming(phase: string, since: number, free: number): void {
-    if (!timed) return;
-    log.info(
-      `[timing] ${phase} ${now() - since}ms free=${Math.round(free / 1_048_576)}`,
-    );
+  /** One `[timing]` line for a phase of the node's start: its time since the phase's start clock, and the free memory then.
+   *  A line that cannot be written is dropped; the start is not affected. */
+  function phaseTiming(
+    phase: string,
+    started: { readonly since: number; readonly free: number },
+  ): void {
+    try {
+      log.info(
+        `[timing] ${phase} ${now() - started.since}ms free=${Math.round(started.free / 1_048_576)}`,
+      );
+    } catch {
+      // The line is lost; the start is not.
+    }
   }
 
+  /** Spawns the node for `bundle`, then polls it until it answers the bundleId,
+   *  exits, or the readiness timeout passes. */
   async function launch(bundle: BundleRef): Promise<Attempt> {
     const forwarder = createStderrForwarder(log, redactor);
-    const since = now();
-    const free = os.freemem();
+    // The clock and the free memory of the start phases are read only with the dev switch.
+    const started = timed ? { since: now(), free: os.freemem() } : undefined;
     const spawned = spawnNode(
       process.execPath,
       [startScript, siteConfig, '--out', bundle.dir],
@@ -244,7 +250,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
         onStderr: forwarder.write,
       },
     );
-    phaseTiming('spawn', since, free);
+    if (started !== undefined) phaseTiming('spawn', started);
     child = spawned;
     // Set by a callback, so the loop reads it after each await.
     let exit = undefined as ExitInfo | undefined;
@@ -257,7 +263,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     for (;;) {
       if (exit !== undefined) return exitedAttempt(spawned, exit);
       if (await answersWith(bundle.bundleId)) {
-        phaseTiming('config', since, free);
+        if (started !== undefined) phaseTiming('config', started);
         return { kind: 'ready', child: spawned };
       }
       if (now() >= deadline) {

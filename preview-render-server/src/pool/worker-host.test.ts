@@ -348,6 +348,22 @@ describe('createChildHandle with the dev switch', () => {
     }
   });
 
+  it('loads and renders the same with a spawn sink that throws', async () => {
+    fs.mkdirSync(path.join(dir, 'server'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'server/entry.mjs'),
+      `export const options = { mode: 'middleware' };\nexport const handler = ${OK};\n`,
+    );
+    const handle = createChildHandle(dir, undefined, () => {
+      throw new Error('the sink failed');
+    });
+    started.push(handle);
+    await handle.load();
+    const reply = await handle.render(job('hello'));
+    expect(reply.status).toBe(200);
+    expect(decode(reply.body)).toBe(`rendered:hello:${handle.pid}`);
+  });
+
   it('reports no figures without the dev switch', async () => {
     const handle = handleFor(OK);
     await handle.load();
