@@ -25,6 +25,10 @@ jobs:
         # the non-latest dist-tags of `npm view astro dist-tags --json` on 2026-11-21, which is the tag `beta`. Set it
         # again when a newer pre-release is tagged.
         astro: ['latest', '7.4.4-beta.0']
+    # Lets the preview accept a pre-release Astro (preview-render-server/src/site-astro.ts). Empty on `latest`, so that
+    # leg refuses a pre-release as a real site would.
+    env:
+      PREVIEW_ALLOW_PRERELEASE_ASTRO: ${{ matrix.astro != 'latest' && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

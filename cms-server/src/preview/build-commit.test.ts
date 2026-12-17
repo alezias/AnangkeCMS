@@ -343,6 +343,16 @@ describe('createBuilder', () => {
     });
   });
 
+  it('gives the build the pre-release override that cms-server was started with', async () => {
+    await builderWith({
+      parentEnv: { PREVIEW_ALLOW_PRERELEASE_ASTRO: '1' },
+    })(JOB);
+    expect(spawned[0]?.env).toEqual({
+      PREVIEW_ALLOW_PRERELEASE_ASTRO: '1',
+      ASTRO_TELEMETRY_DISABLED: '1',
+    });
+  });
+
   it('reads the environment of cms-server when no parent environment is given', async () => {
     vi.stubEnv('CMS_TEST_LEAK', 'leaked');
     const build = createBuilder({

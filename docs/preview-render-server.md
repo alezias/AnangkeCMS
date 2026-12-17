@@ -544,6 +544,7 @@ silently to another copy. `src/site-astro.ts` is the one resolver.
 - **Refused at build start:** a site with no Astro in reach, or one outside the
   range. The message names the site's folder, or the site's version and the
   range (`SiteAstroError`).
+- **Canary only:** `PREVIEW_ALLOW_PRERELEASE_ASTRO=1` accepts a pre-release of a supported version; the weekly `astro-canary` workflow sets it, it is unsupported for real sites, and it is not part of the configuration surface.
 - **Build:** `build.ts` takes `build` from that Astro's entry, not from this
   workspace's import. The Node adapter's build-time code imports `astro/errors`
   and `astro/config` from its own folder, so `resolveAstroFromSite`

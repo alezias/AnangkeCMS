@@ -16,6 +16,10 @@ const LOWEST_SUPPORTED: Version = [7, 3, 1];
 const NEXT_MAJOR: Version = [8, 0, 0];
 
 type Version = readonly [number, number, number];
+interface ParsedVersion {
+  readonly core: Version;
+  readonly prerelease: boolean;
+}
 type SiteAstroErrorCode = 'no-astro' | 'unsupported-version';
 
 /** The Astro that the preview builds and renders with, as the site resolves it. */
@@ -43,6 +47,8 @@ export class SiteAstroError extends Error {
  * The Astro that `siteRoot` resolves, with its folder, entry and version. Throws `SiteAstroError` when Node finds no
  * astro package from the folder upward (`no-astro`), or when the version is not in SUPPORTED_ASTRO_RANGE
  * (`unsupported-version`). The message names the folder, and for a version both the site's version and the range.
+ * A pre-release of a supported version is refused unless PREVIEW_ALLOW_PRERELEASE_ASTRO is `1` (the canary's override),
+ * and then one line naming the version is written to stderr.
  */
 export function resolveSiteAstro(siteRoot: string): SiteAstro {
   const folder = path.resolve(siteRoot);
@@ -65,14 +71,19 @@ export function resolveSiteAstro(siteRoot: string): SiteAstro {
   const found = parseVersion(version);
   if (
     found === undefined ||
-    compareVersions(found, LOWEST_SUPPORTED) < 0 ||
-    compareVersions(found, NEXT_MAJOR) >= 0
+    compareVersions(found.core, LOWEST_SUPPORTED) < 0 ||
+    compareVersions(found.core, NEXT_MAJOR) >= 0 ||
+    (found.prerelease && process.env.PREVIEW_ALLOW_PRERELEASE_ASTRO !== '1')
   ) {
     throw new SiteAstroError(
       'unsupported-version',
       `The site's Astro is ${version} (${packageRoot}), but the preview supports Astro ${SUPPORTED_ASTRO_RANGE}. Install a supported version in the site's folder and build again.`,
     );
   }
+  if (found.prerelease)
+    process.stderr.write(
+      `Astro ${version} is a pre-release, accepted because PREVIEW_ALLOW_PRERELEASE_ASTRO=1 (canary only).\n`,
+    );
   return { packageRoot, entry, version };
 }
 
@@ -122,14 +133,18 @@ function versionOf(manifestFile: string): string | undefined {
   return typeof version === 'string' ? version : undefined;
 }
 
-// `X.Y.Z` with optional build metadata. A pre-release tag does not match, so 7.3.1-beta is refused: npm's range
-// `>=7.3.1 <8.0.0` excludes pre-releases too.
-const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:\+[0-9A-Za-z.-]+)?$/;
+// `X.Y.Z`, then an optional pre-release tag (`-beta.0`) and optional build metadata (`+build.5`). npm's range
+// `>=7.3.1 <8.0.0` excludes pre-releases, so resolveSiteAstro refuses a pre-release unless the canary override is on.
+const VERSION =
+  /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
-function parseVersion(version: string): Version | undefined {
+function parseVersion(version: string): ParsedVersion | undefined {
   const match = VERSION.exec(version);
   if (match === null) return undefined;
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
+  return {
+    core: [Number(match[1]), Number(match[2]), Number(match[3])],
+    prerelease: match[4] !== undefined,
+  };
 }
 
 function compareVersions(a: Version, b: Version): number {

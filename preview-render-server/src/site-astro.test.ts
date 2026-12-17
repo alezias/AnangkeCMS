@@ -189,6 +189,109 @@ describe('resolveSiteAstro', () => {
   });
 });
 
+describe('the pre-release override of resolveSiteAstro', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** The message that resolveSiteAstro gives for `version` at `site`, when it refuses the version. */
+  function refusedMessage(site: string, version: string): string {
+    const packageRoot = fs.realpathSync(
+      path.join(site, 'node_modules', 'astro'),
+    );
+    return `The site's Astro is ${version} (${packageRoot}), but the preview supports Astro >=7.3.1 <8.0.0. Install a supported version in the site's folder and build again.`;
+  }
+
+  /** Runs `run` with stderr captured: the value it returns or the error it throws, and the text written to stderr. */
+  function captureStderr(run: () => unknown): {
+    outcome: unknown;
+    written: string[];
+  } {
+    const written: string[] = [];
+    const spy = vi
+      .spyOn(process.stderr, 'write')
+      .mockImplementation((chunk: string | Uint8Array) => {
+        written.push(String(chunk));
+        return true;
+      });
+    let outcome: unknown;
+    try {
+      outcome = run();
+    } catch (error) {
+      outcome = error;
+    } finally {
+      spy.mockRestore();
+    }
+    return { outcome, written };
+  }
+
+  it('refuses a pre-release when the override is unset, with the range message, and writes nothing', () => {
+    vi.stubEnv('PREVIEW_ALLOW_PRERELEASE_ASTRO', undefined);
+    const site = siteWithAstro(astroManifest('7.4.4-beta.0'));
+    const { outcome, written } = captureStderr(() => resolveSiteAstro(site));
+    expect(outcome).toMatchObject({
+      name: 'SiteAstroError',
+      code: 'unsupported-version',
+      message: refusedMessage(site, '7.4.4-beta.0'),
+    });
+    expect(written).toEqual([]);
+  });
+
+  it.each(['true', '0', '', 'yes', ' 1'])(
+    'refuses a pre-release when the override is %j, which is not 1, and writes nothing',
+    (value) => {
+      vi.stubEnv('PREVIEW_ALLOW_PRERELEASE_ASTRO', value);
+      const site = siteWithAstro(astroManifest('7.4.4-beta.0'));
+      const { outcome, written } = captureStderr(() => resolveSiteAstro(site));
+      expect(outcome).toMatchObject({
+        name: 'SiteAstroError',
+        code: 'unsupported-version',
+        message: refusedMessage(site, '7.4.4-beta.0'),
+      });
+      expect(written).toEqual([]);
+    },
+  );
+
+  it('accepts an in-range pre-release when the override is 1, and writes the one warning line', () => {
+    vi.stubEnv('PREVIEW_ALLOW_PRERELEASE_ASTRO', '1');
+    const site = siteWithAstro(astroManifest('7.4.4-beta.0'));
+    const { outcome, written } = captureStderr(() => resolveSiteAstro(site));
+    expect(outcome).toMatchObject({ version: '7.4.4-beta.0' });
+    expect(written).toEqual([
+      'Astro 7.4.4-beta.0 is a pre-release, accepted because PREVIEW_ALLOW_PRERELEASE_ASTRO=1 (canary only).\n',
+    ]);
+  });
+
+  it('accepts a supported release with no pre-release tag when the override is 1, and writes nothing', () => {
+    vi.stubEnv('PREVIEW_ALLOW_PRERELEASE_ASTRO', '1');
+    const site = siteWithAstro(astroManifest('7.3.1'));
+    const { outcome, written } = captureStderr(() => resolveSiteAstro(site));
+    expect(outcome).toMatchObject({ version: '7.3.1' });
+    expect(written).toEqual([]);
+  });
+
+  it.each([
+    '7.3.0-beta.1',
+    '8.0.0-beta.1',
+    '7.4.0-',
+    '7.4.0-beta_1',
+    '7.4-beta.1',
+  ])(
+    'refuses %s when the override is 1, because the override relaxes only the pre-release tag, and writes nothing',
+    (version) => {
+      vi.stubEnv('PREVIEW_ALLOW_PRERELEASE_ASTRO', '1');
+      const site = siteWithAstro(astroManifest(version));
+      const { outcome, written } = captureStderr(() => resolveSiteAstro(site));
+      expect(outcome).toMatchObject({
+        name: 'SiteAstroError',
+        code: 'unsupported-version',
+        message: refusedMessage(site, version),
+      });
+      expect(written).toEqual([]);
+    },
+  );
+});
+
 describe('linkSiteAstro', () => {
   it("makes the bundle's own astro imports resolve to the site's package", () => {
     const { packageRoot } = resolveSiteAstro(
