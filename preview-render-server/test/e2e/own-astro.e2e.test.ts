@@ -1,16 +1,46 @@
 // End-to-end: a site that pins its own Astro (7.3.1, in its own node_modules, not the workspace's) builds, renders its image
 // field and takes a draft over its saved post. Its posts have an image field, which made the build fail when it ran the
-// workspace's Astro. The global setup (own-astro-setup.ts) builds and starts the fixture.
+// workspace's Astro. This file builds and starts the fixture in its beforeAll, so the other e2e files do not need it.
+// The fixture's packages come from its own lock file: `npm run fixture:deps` installs them.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  type PreviewServer,
+  startPreviewServer,
+} from '../support/preview-server.ts';
 import type { Rendered } from './client.ts';
 
-const BASE = inject('ownAstroBaseUrl');
-// The build writes to a folder named for the site folder inside the build folder, as the sample site's tests read it.
-const BUILD = path.join(inject('ownAstroBuildDir'), 'own-astro-site');
 const FIXTURE = path.resolve(import.meta.dirname, '../fixtures/own-astro-site');
+const FIXTURE_ASTRO = path.join(
+  FIXTURE,
+  'node_modules',
+  'astro',
+  'package.json',
+);
+let preview: PreviewServer | undefined;
+let BASE = '';
+// The build writes to a folder named for the site folder inside the build folder, as the sample site's tests read it.
+let BUILD = '';
+
+beforeAll(async () => {
+  if (!fs.existsSync(FIXTURE_ASTRO)) {
+    throw new Error(
+      `The own-Astro fixture has no Astro installed (${FIXTURE_ASTRO} is missing). Install its packages with: npm run fixture:deps`,
+    );
+  }
+  preview = await startPreviewServer(
+    'test/fixtures/own-astro-site/site.config.ts',
+  );
+  BASE = preview.baseUrl;
+  BUILD = path.join(preview.buildDir, 'own-astro-site');
+});
+
+afterAll(async () => {
+  await preview?.stop();
+});
+
 // The Astro package of this workspace, the copy the CMS itself loads.
 const WORKSPACE_ASTRO = path.dirname(
   createRequire(import.meta.url).resolve('astro/package.json'),

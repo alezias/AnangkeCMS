@@ -666,7 +666,7 @@ How we measure:
 | Browser | `npm run test:browser` | 25 tests in Vitest browser mode (Chromium): the test pages play the editor and drive the real bridge in an iframe |
 | Everything | `npm run check` from the repo root | every gate, with `-- --e2e` and `-- --all` for the longer ones |
 
-The own-Astro fixture (`test/fixtures/own-astro-site`, Astro 7.3.1 in its own `node_modules`) is built and served by the e2e run (`test/e2e/own-astro-setup.ts`). Its packages are installed on the first run, with `npm install --no-package-lock --ignore-scripts` in the fixture folder: a network fetch of about a minute, once.
+The own-Astro fixture (`test/fixtures/own-astro-site`, Astro 7.3.1 in its own `node_modules`) is built and served by its own e2e file (`test/e2e/own-astro.e2e.test.ts`, in its `beforeAll`), so the other e2e files need no install. Its packages come from the fixture's committed `package-lock.json`: `npm run fixture:deps` installs them (`npm ci` in the fixture folder; CI runs it before the e2e suite). Without them that file fails with that command in its message.
 
 The gates, thresholds and how to read them are in
 [quality tooling](development/quality-tooling.md). How the unit tests are set up:
