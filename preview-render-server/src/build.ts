@@ -1,20 +1,22 @@
 // Builds a site for preview: the site's own astro.config plus the Node adapter
 // and the preview integration, written to .build/<site>. The site's files and
 // its normal build stay untouched.
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import node from '@astrojs/node';
 import type * as AstroModule from 'astro';
 import { newBundleId } from './bundle.ts';
 import { parseCliOptions } from './cli-options.ts';
 import previewRenderServer from './integration.ts';
 import {
+  resolveAstroFromSite,
   resolveSiteAstro,
   type SiteAstro,
   SiteAstroError,
 } from './site-astro.ts';
 import { assertOutDirIsSafe, loadSiteConfig } from './site-config.ts';
 
-// --dev (or PREVIEW_DEV=1) adds the dev-only route /__dev/memory.
+// --dev (or PREVIEW_DEV=1) adds the dev-only routes /__dev/memory and /__dev/astro.
 // --root and --out override the site config's root and output folder (see
 // resolveSiteConfig). --port belongs to start.ts and is ignored here.
 // --bundle-id sets the id in bundle.json (tests); otherwise each build gets a
@@ -43,6 +45,14 @@ try {
 const astro: typeof AstroModule = await import(
   pathToFileURL(siteAstro.entry).href
 );
+
+// The Node adapter's build-time code runs in this process and imports `astro/...` from its own folder, which is this
+// workspace's copy. Those imports are routed to the site's Astro before the adapter is loaded.
+const adapterDir = path.dirname(
+  createRequire(import.meta.url).resolve('@astrojs/node/package.json'),
+);
+resolveAstroFromSite(site.root, adapterDir);
+const { default: node } = await import('@astrojs/node');
 
 await astro.build({
   root: site.root,

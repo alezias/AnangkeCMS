@@ -2,8 +2,9 @@
 // resolves it (cms-server/src/preview/dependencies.ts). It is never this workspace's copy unless the site resolves to
 // that copy. A site with no Astro in reach, or one outside the supported range, is refused.
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire, registerHooks } from 'node:module';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 /**
  * The Astro versions the preview supports: from 7.3.1, the oldest version a real site uses (the e2e fixture
@@ -85,6 +86,32 @@ export function linkSiteAstro(outDir: string, packageRoot: string): void {
   const nodeModules = path.join(outDir, 'node_modules');
   fs.mkdirSync(nodeModules, { recursive: true });
   fs.symlinkSync(packageRoot, path.join(nodeModules, 'astro'), 'junction');
+}
+
+/**
+ * Makes the `astro` imports of the modules under `packageDir` resolve from the site's folder, so code that the CMS loads
+ * from its own node_modules and runs in the build (the Node adapter's build-time hooks) uses the site's Astro. The
+ * imports of every other module keep their own resolution. Returns the hook's handle: `deregister()` removes it.
+ */
+export function resolveAstroFromSite(
+  siteRoot: string,
+  packageDir: string,
+): { deregister(): void } {
+  const siteManifest = pathToFileURL(
+    path.join(path.resolve(siteRoot), 'package.json'),
+  ).href;
+  const packagePrefix = `${pathToFileURL(path.resolve(packageDir)).href}/`;
+  return registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (
+        (specifier === 'astro' || specifier.startsWith('astro/')) &&
+        context.parentURL?.startsWith(packagePrefix) === true
+      ) {
+        return nextResolve(specifier, { ...context, parentURL: siteManifest });
+      }
+      return nextResolve(specifier, context);
+    },
+  });
 }
 
 /** The `version` of a package.json, or undefined when the file has none as a string. */

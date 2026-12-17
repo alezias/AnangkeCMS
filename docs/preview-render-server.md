@@ -424,7 +424,7 @@ preview-render-server/
 │  │                       documents.json, languages
 │  ├─ schema/              the CMS schema pass: the site's content config compiled
 │  │                       with stubs (flavor 1 → schema.json, flavor 2 → bundle)
-│  ├─ dev/                 --dev builds only: /__dev/memory
+│  ├─ dev/                 --dev builds only: /__dev/memory, /__dev/astro
 │  └─ client/              bridge.ts and patch.ts, which run in the previewed page
 ├─ test/                   fixtures, helpers, e2e/ (HTTP, budgets) and browser/
 │                          (Vitest browser mode, the real iframe and protocol)
@@ -545,12 +545,16 @@ silently to another copy. `src/site-astro.ts` is the one resolver.
   range. The message names the site's folder, or the site's version and the
   range (`SiteAstroError`).
 - **Build:** `build.ts` takes `build` from that Astro's entry, not from this
-  workspace's import.
+  workspace's import. The Node adapter's build-time code imports `astro/errors`
+  and `astro/config` from its own folder, so `resolveAstroFromSite`
+  (`site-astro.ts`) routes those imports to the site's Astro before the adapter
+  loads.
 - **Render:** `integration.ts` links the Astro package into the bundle as
   `node_modules/astro` (a junction on Windows) when the build starts. The server
   entry and the adapter import `astro/...` from the bundle, so the render
   workers load the copy the build ran. No copy is made, and deleting a bundle
-  removes only the link.
+  removes only the link. The front process loads no Astro package: its request
+  check uses the Zod that `preview-contract` re-exports.
 - **Record:** `bundle.json`'s `astroVersion` is the site's Astro.
 - **One check differs between 7.3 and 7.4:** Astro 7.3 refuses a POST that has
   no content type and no `Origin` as a cross-site form submission, and 7.4 does
@@ -558,17 +562,18 @@ silently to another copy. `src/site-astro.ts` is the one resolver.
 
 ## Astro internals the renderer touches
 
-Every import of `astro` or `astro/...` under `preview-render-server/`, with the files that have it. Paths are relative to that folder. The list is the result of `grep` for `['"]astro(/[^'"]*)?['"]` over the folder (tests and fixtures included), checked on 2026-11-21. Add a row when an import is added. The weekly `astro-canary` workflow runs the e2e suites on `astro@latest` and on the newest pre-release, so a break in one of these shows there first.
+Every import of `astro` or `astro/...` under `preview-render-server/`, with the files that have it. Paths are relative to that folder. The list is the result of `grep` for `['"]astro(/[^'"]*)?['"]` over the folder (tests and fixtures included), checked on 2026-12-16. Add a row when an import is added. The weekly `astro-canary` workflow runs the e2e suites on `astro@latest` and on the newest pre-release, so a break in one of these shows there first.
 
 | Specifier | Names | Files |
 | --- | --- | --- |
-| `astro` | types only: `APIRoute`, `AstroIntegration`, `ImageMetadata`. `build` is taken from the site's Astro entry, not imported (`src/build.ts`) | `APIRoute`: `src/dev/memory-route.ts`, `src/preview-config-route.ts`, `src/render-route.ts`, `src/validate-route.ts`, `src/warmup-route.ts`. `AstroIntegration`: `src/integration.ts`. `ImageMetadata`: `src/overlay/content-api.ts`, `src/overlay/media.ts`, `src/virtual.d.ts`, `test/fixtures/virtual-preview-site.ts`. A string only: `src/integration.test.ts` |
-| `astro/zod` | `z` | `src/render/envelope.ts`, `src/schema/json-schema.ts`, `src/schema/stubs-flavor1.ts`, `src/schema/stubs-flavor2.ts`. Tests and fixtures: `src/overlay/content-api.test.ts`, `src/overlay/dates.test.ts`, `src/schema/json-schema.test.ts`, `src/schema/stubs-flavor2.test.ts`, `src/schema/config-bundle.test.ts`, `test/fixtures/loaderless-site/src/content.config.ts`, `test/fixtures/schema-site/src/content.config.ts`, `test/fixtures/schema-site/src/lib/shared.ts`. `src/schema/config-bundle.ts` resolves it to the stub (line 77) |
+| `astro` | types only: `APIRoute`, `AstroIntegration`, `ImageMetadata`. `build` is taken from the site's Astro entry, not imported (`src/build.ts`) | `APIRoute`: `src/dev/memory-route.ts`, `src/dev/astro-route.ts`, `src/preview-config-route.ts`, `src/render-route.ts`, `src/validate-route.ts`, `src/warmup-route.ts`. `AstroIntegration`: `src/integration.ts`. `ImageMetadata`: `src/overlay/content-api.ts`, `src/overlay/media.ts`, `src/virtual.d.ts`, `test/fixtures/virtual-preview-site.ts`. A string only: `src/integration.test.ts` |
+| `astro/zod` | `z` | `src/schema/json-schema.ts`, `src/schema/stubs-flavor1.ts`, `src/schema/stubs-flavor2.ts`. Tests and fixtures: `src/overlay/content-api.test.ts`, `src/overlay/dates.test.ts`, `src/schema/json-schema.test.ts`, `src/schema/stubs-flavor2.test.ts`, `src/schema/config-bundle.test.ts`, `test/fixtures/loaderless-site/src/content.config.ts`, `test/fixtures/schema-site/src/content.config.ts`, `test/fixtures/schema-site/src/lib/shared.ts`. `src/schema/config-bundle.ts` resolves it to the stub (line 77) |
 | `astro/runtime/server/index.js` | `createComponent`, `renderTemplate`, `unescapeHTML`; type `AstroComponentFactory` | `src/overlay/content-shim.ts`, `src/overlay/markdown.ts`, `test/astro-modules.d.ts` (type only) |
 | `astro/container` | `experimental_AstroContainer` | `src/render/runtime.ts` |
 | `astro/loaders` | `glob`, `file` | `test/fixtures/flags-site/src/content.config.ts`, `test/fixtures/schema-site/src/content.config.ts`. `src/schema/config-bundle.ts` rewrites imports of it to the stub (line 71). `src/schema/config-bundle.test.ts` (strings) |
 | `astro/config` | `getViteConfig`, `defineConfig` | `vitest.config.ts` (`getViteConfig`), `test/fixtures/scan-site/astro.config.mjs` (`defineConfig`). `src/manifest/import-scan.test.ts` (a string) |
-| `astro/package.json`, `astro` (entry) | resolved from the site folder (`createRequire`) for the version and the entry | `src/site-astro.ts`, `src/site-astro.test.ts`. `src/build.ts` (the entry it imports) |
+| `astro/package.json`, `astro` (entry) | resolved from the site folder (`createRequire`) for the version and the entry | `src/site-astro.ts`, `src/site-astro.test.ts`. `src/build.ts` (the entry it imports). `src/dev/astro-route.ts` (`import.meta.resolve`), `test/e2e/own-astro.e2e.test.ts` (strings) |
+| `astro/errors` | a string only, in the import that the resolver test runs in a child process | `src/site-astro.test.ts`. The Node adapter (`@astrojs/node`, not in this folder) imports `astro/errors` and `astro/config` at build time; see "The site's Astro", Build |
 
 `preview-render-server/package.json` lists `astro` as a dev dependency (`^7.4.14`) and as its peer dependency (`>=7.3.1 <8.0.0`); those are package.json hits of the grep, not imports.
 

@@ -49,7 +49,7 @@ const IMAGE_EXTENSIONS = new Set([
 // Added only to the preview build. It:
 // - injects the render routes /__preview/render, /__preview/validate and
 //   /__preview/warm, the editor origins route /__preview/config (and, with
-//   PREVIEW_DEV=1, /__dev/memory), plus an on-demand page that keeps the site's
+//   PREVIEW_DEV=1, /__dev/memory and /__dev/astro), plus an on-demand page that keeps the site's
 //   renderers in the server bundle;
 // - wraps each region component in <div data-preview-region> on the site's
 //   pages, by redirecting the pages' imports to a generated wrapper (the site's
@@ -304,6 +304,10 @@ export function devRoutes(
     {
       pattern: '/__dev/memory',
       entrypoint: new URL('./dev/memory-route.ts', import.meta.url),
+    },
+    {
+      pattern: '/__dev/astro',
+      entrypoint: new URL('./dev/astro-route.ts', import.meta.url),
     },
   ];
 }

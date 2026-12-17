@@ -1,7 +1,9 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   linkSiteAstro,
@@ -170,5 +172,115 @@ describe('linkSiteAstro', () => {
     fs.rmSync(outDir, { recursive: true, force: true });
     expect(fs.existsSync(path.join(packageRoot, 'index.js'))).toBe(true);
     expect(fs.existsSync(path.join(packageRoot, 'package.json'))).toBe(true);
+  });
+});
+
+describe('resolveAstroFromSite', () => {
+  // A site whose astro package exports `./errors` with a marker, so an import of `astro/errors` shows which copy ran.
+  function siteWithMarker(marker: string): string {
+    const site = siteWithAstro(
+      JSON.stringify({
+        name: 'astro',
+        version: '7.3.1',
+        exports: {
+          './package.json': './package.json',
+          './errors': './errors.js',
+        },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(site, 'node_modules', 'astro', 'errors.js'),
+      `export const marker = ${JSON.stringify(marker)};\n`,
+    );
+    return site;
+  }
+
+  /** A module in `folder` that imports `astro/errors` and exports the marker it finds. */
+  function importerIn(folder: string): string {
+    const file = path.join(folder, 'index.mjs');
+    fs.writeFileSync(
+      file,
+      "import { marker } from 'astro/errors';\nexport { marker };\n",
+    );
+    return pathToFileURL(file).href;
+  }
+
+  /**
+   * Imports `target` in a fresh Node process, after registering the hook for `adapter` (when `register` is set) and
+   * deregistering it again (when `deregister` is set). Vitest loads modules itself, so the hook is tested in Node.
+   * Returns the marker the import saw, or the error code it failed with.
+   */
+  function importInNode(
+    target: string,
+    options: {
+      site: string;
+      adapter: string;
+      register: boolean;
+      deregister?: boolean;
+    },
+  ): { marker?: string; code?: string } {
+    const script = `
+      const { resolveAstroFromSite } = await import(process.env.SITE_ASTRO);
+      const hook = process.env.REGISTER === '1'
+        ? resolveAstroFromSite(process.env.SITE, process.env.ADAPTER)
+        : undefined;
+      if (process.env.DEREGISTER === '1') hook.deregister();
+      try {
+        const loaded = await import(process.env.TARGET);
+        console.log(JSON.stringify({ marker: loaded.marker }));
+      } catch (error) {
+        console.log(JSON.stringify({ code: error.code }));
+      }
+    `;
+    const result = spawnSync(
+      process.execPath,
+      ['--input-type=module', '-e', script],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          SITE_ASTRO: pathToFileURL(
+            path.join(import.meta.dirname, 'site-astro.ts'),
+          ).href,
+          SITE: options.site,
+          ADAPTER: options.adapter,
+          TARGET: target,
+          REGISTER: options.register ? '1' : '0',
+          DEREGISTER: options.deregister ? '1' : '0',
+        },
+      },
+    );
+    if (result.status !== 0) throw new Error(result.stderr);
+    return JSON.parse(result.stdout.trim()) as {
+      marker?: string;
+      code?: string;
+    };
+  }
+
+  it("resolves the astro imports of the modules in the package folder from the site's folder", () => {
+    const site = siteWithMarker('site');
+    const adapter = tempFolder();
+    const url = importerIn(adapter);
+    expect(importInNode(url, { site, adapter, register: true })).toEqual({
+      marker: 'site',
+    });
+  });
+
+  it('leaves the astro imports of modules outside the package folder as they were', () => {
+    const site = siteWithMarker('site');
+    const adapter = tempFolder();
+    const url = importerIn(tempFolder());
+    expect(importInNode(url, { site, adapter, register: true })).toEqual({
+      code: 'ERR_MODULE_NOT_FOUND',
+    });
+  });
+
+  it('stops routing once the handle is deregistered', () => {
+    const site = siteWithMarker('site');
+    const adapter = tempFolder();
+    const url = importerIn(adapter);
+    expect(
+      importInNode(url, { site, adapter, register: true, deregister: true }),
+    ).toEqual({ code: 'ERR_MODULE_NOT_FOUND' });
   });
 });

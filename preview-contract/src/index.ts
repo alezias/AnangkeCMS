@@ -3,6 +3,9 @@
 // Depends only on Zod, node:crypto (the token) and preview-protocol (see the
 // contract-is-a-leaf rule in .dependency-cruiser.cjs). Parsed at the trust boundary, not cast.
 
+// The renderer validates its request body with this Zod. It is re-exported so that the renderer loads no other copy of
+// Zod: the Astro package carries its own.
+export { z } from 'zod';
 export type { BundleJson } from './bundle.ts';
 export { bundleIdPattern, bundleJsonSchema } from './bundle.ts';
 export type { RenderRequest, RenderRequestResult } from './envelope.ts';

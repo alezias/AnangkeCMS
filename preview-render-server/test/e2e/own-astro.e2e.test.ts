@@ -2,6 +2,7 @@
 // field and takes a draft over its saved post. Its posts have an image field, which made the build fail when it ran the
 // workspace's Astro. The global setup (own-astro-setup.ts) builds and starts the fixture.
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
 import type { Rendered } from './client.ts';
@@ -10,6 +11,18 @@ const BASE = inject('ownAstroBaseUrl');
 // The build writes to a folder named for the site folder inside the build folder, as the sample site's tests read it.
 const BUILD = path.join(inject('ownAstroBuildDir'), 'own-astro-site');
 const FIXTURE = path.resolve(import.meta.dirname, '../fixtures/own-astro-site');
+// The Astro package of this workspace, the copy the CMS itself loads.
+const WORKSPACE_ASTRO = path.dirname(
+  createRequire(import.meta.url).resolve('astro/package.json'),
+);
+
+/** Every file under `dir`, with its path. */
+function filesUnder(dir: string): string[] {
+  return fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name));
+}
 const POST = 'posts/hello';
 const DRAFT = {
   title: 'Edited in the overlay',
@@ -38,6 +51,45 @@ describe('a site with its own Astro 7.3.1', () => {
     expect(fs.realpathSync(path.join(BUILD, 'node_modules', 'astro'))).toBe(
       fs.realpathSync(path.join(FIXTURE, 'node_modules', 'astro')),
     );
+  });
+
+  it("holds no reference to this workspace's Astro in the built server files", () => {
+    // A path appears in the bundle as written with forward slashes, with backslashes, or with the backslashes escaped.
+    const forms = new Set<string>();
+    for (const root of [WORKSPACE_ASTRO, fs.realpathSync(WORKSPACE_ASTRO)]) {
+      forms.add(root.replaceAll('\\', '/'));
+      forms.add(root);
+      forms.add(root.replaceAll('\\', '\\\\'));
+    }
+    const offenders = filesUnder(path.join(BUILD, 'server')).filter((file) => {
+      const text = fs.readFileSync(file, 'utf8');
+      return [...forms].some((form) => text.includes(form));
+    });
+    expect(offenders).toEqual([]);
+  });
+
+  it("runs the render worker on the site's Astro", async () => {
+    const response = await fetch(`${BASE}/__dev/astro`);
+    expect(response.status).toBe(200);
+    const { packageJson } = (await response.json()) as { packageJson: string };
+    const loaded = fs.realpathSync(packageJson);
+    expect(path.dirname(loaded)).toBe(
+      fs.realpathSync(path.join(FIXTURE, 'node_modules', 'astro')),
+    );
+    const manifest: { version: string } = JSON.parse(
+      fs.readFileSync(loaded, 'utf8'),
+    );
+    expect(manifest.version).toBe('7.3.1');
+  });
+
+  it('writes schema.json with the posts collection and its image field', () => {
+    const schema: { posts: { schema: { properties: unknown } } } = JSON.parse(
+      fs.readFileSync(path.join(BUILD, 'manifest', 'schema.json'), 'utf8'),
+    );
+    expect(schema.posts.schema.properties).toEqual({
+      title: { type: 'string' },
+      cover: { type: 'string', cms: 'image' },
+    });
   });
 
   it('serves the saved post with its image', async () => {

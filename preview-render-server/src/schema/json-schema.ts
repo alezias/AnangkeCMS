@@ -31,6 +31,9 @@ export function shapeSchemas(
       if (readOnly.has(name)) out.readOnly = true;
       if (schema) {
         try {
+          // The schema objects come from the site's zod (the flavor 1 pass bundles it), and this copy exports them. The
+          // export reads no instanceof, and zod 4 keeps `.meta()` marks in a registry on globalThis, so the image mark
+          // comes through; own-astro.e2e.test.ts checks it on Astro 7.3.1.
           out.schema = z.toJSONSchema(schema, {
             io: 'input',
             unrepresentable: 'any',
