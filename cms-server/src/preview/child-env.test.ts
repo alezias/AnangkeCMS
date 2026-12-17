@@ -112,6 +112,18 @@ describe('childEnvironment', () => {
     expect(childEnvironment(parent, 'node')).toEqual({});
   });
 
+  it('drops PREVIEW_DEV from a build, even when the parent sets it', () => {
+    expect(
+      childEnvironment({ ...parentEnv(), PREVIEW_DEV: '1' }, 'build'),
+    ).toEqual({
+      PATH: '/bin',
+      TMPDIR: '/tmp',
+      SYSTEMROOT: 'C:\\Windows',
+      NODE_OPTIONS: '--max-old-space-size=4096',
+      ASTRO_TELEMETRY_DISABLED: '1',
+    });
+  });
+
   it('does not let a prototype key of the parent into the child', () => {
     // JSON.parse makes `__proto__` and `constructor` ordinary keys, the way a hostile config could.
     const parent: NodeJS.ProcessEnv = JSON.parse(

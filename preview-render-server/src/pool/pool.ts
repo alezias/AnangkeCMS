@@ -7,6 +7,15 @@
 // Per page one render runs or waits at a time, and a newer request replaces the waiting one. Every worker lifecycle step
 // (load, warm, exit) goes through one lifecycle queue, so at most one runs at a time; renders may overlap with them. The workers are behind
 // `WorkerHandle`, so the tests run the pool with fakes (worker-host.ts holds the real ones).
+import { freemem } from 'node:os';
+import {
+  emitTiming,
+  megabytes,
+  type TimingFields,
+  type TimingSink,
+  timingFigure,
+  timingLine,
+} from '../timing.ts';
 import type { RenderIsolation } from '../types.ts';
 import { backoffMs } from './backoff.ts';
 import { firstLine, PoolError } from './errors.ts';
@@ -46,6 +55,9 @@ export interface WorkerHandle {
   readonly pid?: number | undefined;
   /** How it ended (the exit code or the signal), once it has. */
   readonly exitReason?: string | undefined;
+  /** With the dev switch: the time the site's entry took to load, and the worker's resident memory in bytes, as it last reported them. */
+  readonly importMs?: number | undefined;
+  readonly rss?: number | undefined;
 }
 
 export interface PoolOptions {
@@ -61,6 +73,10 @@ export interface PoolOptions {
   readonly idleMs?: number;
   readonly now?: () => number;
   readonly log?: (message: string) => void;
+  /** Receives one `[timing]` line per worker step (spawn, load, warm, render). Default: none (the dev switch sets it). */
+  readonly timing?: TimingSink | undefined;
+  /** The free memory a timing line reports, in bytes. Default: os.freemem. */
+  readonly freeMemory?: () => number;
 }
 
 export interface PoolMode {
@@ -99,6 +115,9 @@ const DEFAULT_IDLE_MS = 15 * 60_000;
 
 type SpareState = 'loading' | 'loaded' | 'warming' | 'ready';
 
+/** Which mode a worker serves: a spare is fresh, the one shared worker is shared. */
+type WorkerMode = 'fresh' | 'shared';
+
 interface Spare {
   readonly handle: WorkerHandle;
   state: SpareState;
@@ -120,6 +139,8 @@ interface SharedWorker {
   readonly handle: WorkerHandle;
   /** Settles when the worker is loaded and warm; rejects when its load failed. */
   ready: Promise<SharedWorker>;
+  /** True once the warm-up completed (false when it failed: the worker still renders). */
+  warmed: boolean;
 }
 
 interface Waiting {
@@ -157,6 +178,8 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   const idleMs = options.idleMs ?? DEFAULT_IDLE_MS;
   const now = options.now ?? Date.now;
   const log = options.log ?? ((message) => console.error(message));
+  const timing = options.timing;
+  const freeMemory = options.freeMemory ?? freemem;
   const lifecycle = createLifecycle();
 
   let effective: 'fresh' | 'shared' | null =
@@ -241,14 +264,50 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     }
   }
 
+  /** Runs one step of a worker. With the timing sink set, it writes the step's line when the step ends, also when it fails:
+   *  the free memory is read when the step starts, and `extra` when it ends. Without the sink the step runs alone. */
+  async function timedStep<T>(
+    step: string,
+    handle: WorkerHandle,
+    mode: WorkerMode,
+    work: () => Promise<T>,
+    extra: () => TimingFields = () => ({}),
+  ): Promise<T> {
+    if (timing === undefined) return work();
+    const begun = now();
+    const freeAtStart = timingFigure(freeMemory);
+    try {
+      return await work();
+    } finally {
+      // The line is built and written inside emitTiming, so nothing here can replace the step's reply or error.
+      emitTiming(timing, () =>
+        timingLine(step, now() - begun, {
+          rss: megabytes(handle.rss ?? process.memoryUsage.rss()),
+          free: freeAtStart === undefined ? undefined : megabytes(freeAtStart),
+          pid: handle.pid,
+          mode,
+          ...extra(),
+        }),
+      );
+    }
+  }
+
   /** Loads a worker as one lifecycle step. A failed load starts the backoff. */
   async function loadWorker(
     handle: WorkerHandle,
     priority: Priority,
+    mode: WorkerMode,
   ): Promise<void> {
     try {
       await lifecycle.run(
-        () => limited(handle, handle.load(), 'load'),
+        () =>
+          timedStep(
+            'load',
+            handle,
+            mode,
+            () => limited(handle, handle.load(), 'load'),
+            () => ({ importMs: handle.importMs }),
+          ),
         priority,
       );
     } catch (error) {
@@ -259,9 +318,14 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   }
 
   /** The warm call, inside a step that already holds the lifecycle. A failing warm-up is logged: the worker still renders. */
-  async function warmStep(handle: WorkerHandle): Promise<boolean> {
+  async function warmStep(
+    handle: WorkerHandle,
+    mode: WorkerMode,
+  ): Promise<boolean> {
     try {
-      await limited(handle, handle.warm(), 'warm up');
+      await timedStep('warm', handle, mode, () =>
+        limited(handle, handle.warm(), 'warm up'),
+      );
       return true;
     } catch (error) {
       if (!closed) {
@@ -341,9 +405,13 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     const handle = options.createWorker();
     const entry: SharedWorker = {
       handle,
-      ready: loadWorker(handle, 'normal')
-        .then(() => lifecycle.run(() => warmStep(handle)))
-        .then(() => entry),
+      warmed: false,
+      ready: loadWorker(handle, 'normal', 'shared')
+        .then(() => lifecycle.run(() => warmStep(handle, 'shared')))
+        .then((warmed) => {
+          entry.warmed = warmed;
+          return entry;
+        }),
     };
     shared = entry;
     entry.ready.catch(() => dropShared(entry));
@@ -366,11 +434,18 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   async function renderShared(
     job: RenderJob,
     limitMs = renderTimeoutMs,
+    check?: number,
   ): Promise<{ reply: WorkerReply; switched: boolean }> {
     const entry = await ensureShared();
     let reply: WorkerReply;
     try {
-      reply = await renderIn(entry.handle, job, limitMs);
+      reply = await timedStep(
+        'render',
+        entry.handle,
+        'shared',
+        () => renderIn(entry.handle, job, limitMs),
+        () => ({ state: entry.warmed ? 'ready' : 'loaded', check }),
+      );
     } catch (error) {
       retireShared(entry);
       throw error;
@@ -410,7 +485,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
       taken: false,
       loaded: Promise.resolve(),
     };
-    spare.loaded = loadWorker(handle, 'normal').then(() => {
+    spare.loaded = loadWorker(handle, 'normal', 'fresh').then(() => {
       spare.state = 'loaded';
     });
     spares.push(spare);
@@ -427,7 +502,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     const warmed = await lifecycle.run(async () => {
       if (spare.taken || closed) return undefined;
       spare.state = 'warming';
-      return warmStep(spare.handle);
+      return warmStep(spare.handle, 'fresh');
     });
     if (warmed !== undefined && !spare.taken) spare.state = 'ready';
   }
@@ -439,8 +514,11 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   }
 
   /** A worker for one render: a ready spare, else a loaded one (it may be warming), else one still loading, else a cold one.
-   *  It never waits for a warm-up. */
-  async function takeWorker(): Promise<WorkerHandle> {
+   *  It never waits for a warm-up. `state` is the spare's state when the render takes it (`cold` for a new worker). */
+  async function takeWorker(): Promise<{
+    handle: WorkerHandle;
+    state: SpareState | 'cold';
+  }> {
     // A render that was queued when the pool closed must not start a child.
     if (closed) throw new PoolError('render-worker-failed', CLOSED_MESSAGE);
     const spare = [...spares].sort((a, b) => RANK[a.state] - RANK[b.state])[0];
@@ -449,22 +527,29 @@ export function createRenderPool(options: PoolOptions): RenderPool {
       assertNotBackedOff();
       const handle = options.createWorker();
       watchExit(handle);
-      await loadWorker(handle, 'urgent');
+      await loadWorker(handle, 'urgent', 'fresh');
       topUp();
-      return handle;
+      return { handle, state: 'cold' };
     }
+    const state = spare.state;
     spare.taken = true;
     remove(spare);
     topUp();
     await spare.loaded;
-    return spare.handle;
+    return { handle: spare.handle, state };
   }
 
   async function renderFresh(job: RenderJob): Promise<WorkerReply> {
-    const handle = await takeWorker();
+    const { handle, state } = await takeWorker();
     let answered = false;
     try {
-      const reply = await renderIn(handle, job, renderTimeoutMs);
+      const reply = await timedStep(
+        'render',
+        handle,
+        'fresh',
+        () => renderIn(handle, job, renderTimeoutMs),
+        () => ({ state }),
+      );
       answered = true;
       return reply;
     } catch (error) {
@@ -513,11 +598,11 @@ export function createRenderPool(options: PoolOptions): RenderPool {
    *  by renderShared, as fresh. A check that ends any other way is a failed check. */
   async function check(): Promise<void> {
     try {
-      const first = await renderShared(CHECK_JOB, stepTimeoutMs);
+      const first = await renderShared(CHECK_JOB, stepTimeoutMs, 1);
       if (documentCount(first.reply) === undefined) {
         throw unlistedHome(first.reply);
       }
-      const second = await renderShared(CHECK_JOB, stepTimeoutMs);
+      const second = await renderShared(CHECK_JOB, stepTimeoutMs, 2);
       if (effective === null) {
         if (documentCount(second.reply) === undefined) {
           throw unlistedHome(second.reply);

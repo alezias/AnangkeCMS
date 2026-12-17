@@ -285,6 +285,48 @@ async function flush(): Promise<void> {
   }
 }
 
+describe('createSupervisor timing', () => {
+  it('writes the spawn and config phases, and passes the switch on to the node, with the dev switch', async () => {
+    const fake = rig();
+    const log = spyLog();
+    const supervisor = make(fake, {
+      parentEnv: { ...PARENT, PREVIEW_DEV: '1' },
+      log,
+    });
+    expect(await supervisor.start(A)).toEqual({ ok: true });
+    expect(log.info.mock.calls.map(([message]) => message)).toEqual([
+      expect.stringMatching(/^\[timing\] spawn \d+ms free=\d+$/),
+      expect.stringMatching(/^\[timing\] config \d+ms free=\d+$/),
+    ]);
+    expect(childAt(fake.world, 0).env.PREVIEW_DEV).toBe('1');
+  });
+
+  it('starts the node the same when its timing line cannot be written', async () => {
+    const fake = rig();
+    const log = {
+      ...spyLog(),
+      info: vi.fn(() => {
+        throw new Error('the log is closed');
+      }),
+    };
+    const supervisor = make(fake, {
+      parentEnv: { ...PARENT, PREVIEW_DEV: '1' },
+      log,
+    });
+    expect(await supervisor.start(A)).toEqual({ ok: true });
+    expect(supervisor.status().state).toBe('ready');
+  });
+
+  it('writes no timing line and passes no switch without the dev switch', async () => {
+    const fake = rig();
+    const log = spyLog();
+    const supervisor = make(fake, { log });
+    expect(await supervisor.start(A)).toEqual({ ok: true });
+    expect(log.info).not.toHaveBeenCalled();
+    expect(childAt(fake.world, 0).env).not.toHaveProperty('PREVIEW_DEV');
+  });
+});
+
 describe('restartDelayMs', () => {
   it.each([
     [1, 1_000],

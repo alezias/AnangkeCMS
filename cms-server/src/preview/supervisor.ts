@@ -6,6 +6,7 @@
 // /api/status to status().
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { previewConfigSchema, reloadPathsEnvironment } from 'preview-contract';
 import type { Secrets } from '../config/secrets.ts';
@@ -191,6 +192,8 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   const pollMs = options.pollMs ?? 200;
   const graceMs = options.graceMs ?? 5_000;
   const log = options.log ?? logger;
+  // The dev switch (PREVIEW_DEV=1, the variable the preview node reads too) adds the node's start phases as [timing] lines.
+  const timed = parentEnv.PREVIEW_DEV === '1';
   // The node holds both secrets in its environment, so its output is redacted wherever it reaches the log.
   const redactor = createRedactor([
     secrets.previewTokenSecret,
@@ -207,25 +210,47 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   let readyAt = 0;
   let lastError: string | null = null;
 
+  /** One `[timing]` line for a phase of the node's start: its time since the phase's start clock, and the free memory then.
+   *  A line that cannot be written is dropped; the start is not affected. */
+  function phaseTiming(
+    phase: string,
+    started: { readonly since: number; readonly free: number },
+  ): void {
+    try {
+      log.info(
+        `[timing] ${phase} ${now() - started.since}ms free=${Math.round(started.free / 1_048_576)}`,
+      );
+    } catch {
+      // The line is lost; the start is not.
+    }
+  }
+
   /** Spawns the node for `bundle`, then polls it until it answers the bundleId,
    *  exits, or the readiness timeout passes. */
   async function launch(bundle: BundleRef): Promise<Attempt> {
     const forwarder = createStderrForwarder(log, redactor);
+    // The clock and the free memory of the start phases are read only with the dev switch.
+    const started = timed ? { since: now(), free: os.freemem() } : undefined;
     const spawned = spawnNode(
       process.execPath,
       [startScript, siteConfig, '--out', bundle.dir],
       {
         cwd,
-        env: childEnvironment(parentEnv, {
-          port,
-          site,
-          editorOrigin,
-          secrets,
-          reloadPaths,
-        }),
+        env: {
+          ...childEnvironment(parentEnv, {
+            port,
+            site,
+            editorOrigin,
+            secrets,
+            reloadPaths,
+          }),
+          // The node reads the same switch: its start writes a bundle line, and its render workers follow it.
+          ...(timed ? { PREVIEW_DEV: '1' } : {}),
+        },
         onStderr: forwarder.write,
       },
     );
+    if (started !== undefined) phaseTiming('spawn', started);
     child = spawned;
     // Set by a callback, so the loop reads it after each await.
     let exit = undefined as ExitInfo | undefined;
@@ -238,6 +263,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     for (;;) {
       if (exit !== undefined) return exitedAttempt(spawned, exit);
       if (await answersWith(bundle.bundleId)) {
+        if (started !== undefined) phaseTiming('config', started);
         return { kind: 'ready', child: spawned };
       }
       if (now() >= deadline) {

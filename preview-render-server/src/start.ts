@@ -1,6 +1,7 @@
 // Runs a site's preview build: static pages plus the preview routes, in one
 // plain Node process (no Vite, no compiler). The build's middleware handler runs
 // behind the front server.
+import { freemem } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -22,10 +23,22 @@ import { createGate } from './serve/gate.ts';
 import { readServeSettings } from './serve/settings.ts';
 import { loadSiteConfig } from './site-config.ts';
 import { exitWhenStdinCloses } from './stdin-exit.ts';
+import {
+  emitTiming,
+  megabytes,
+  timingEnabled,
+  timingFigure,
+  timingLine,
+} from './timing.ts';
 
 // --root and --out pick the site folder and the output folder (see
 // resolveSiteConfig). --port sets the port ahead of PORT and the config's port.
 const options = parseCliOptions(process.argv.slice(2));
+// --dev (or PREVIEW_DEV=1) turns on the [timing] lines, as it does for the build (build.ts). They go to stderr.
+if (options.dev) process.env.PREVIEW_DEV = '1';
+const timing = timingEnabled(process.env)
+  ? (line: string) => console.error(line)
+  : undefined;
 const site = await loadSiteConfig(options.configPath, undefined, {
   root: options.root,
   out: options.out,
@@ -52,9 +65,25 @@ const reload = createReloadMarks({
 // A standalone build listens on import unless this is set; it must not listen here,
 // so the front server is the only listener and the mode check below can run.
 process.env.ASTRO_NODE_AUTOSTART = 'disabled';
+// The bundle read is timed only with the switch on; a read that fails is not timed (the start fails anyway).
+const bundleStart =
+  timing === undefined
+    ? undefined
+    : { begun: performance.now(), free: timingFigure(freemem) };
 const entry: { handler?: unknown; options?: { mode?: unknown } } = await import(
   pathToFileURL(path.join(site.outDir, 'server/entry.mjs')).href
 );
+if (timing !== undefined && bundleStart !== undefined) {
+  emitTiming(timing, () =>
+    timingLine('bundle', Math.round(performance.now() - bundleStart.begun), {
+      rss: megabytes(process.memoryUsage.rss()),
+      free:
+        bundleStart.free === undefined
+          ? undefined
+          : megabytes(bundleStart.free),
+    }),
+  );
+}
 if (
   typeof entry.handler !== 'function' ||
   entry.options?.mode !== 'middleware'
@@ -78,7 +107,8 @@ const pool = createRenderPool({
   mode: isolation.mode,
   spares: sizing.spares,
   idleMs: isolation.idleMinutes * 60_000,
-  createWorker: childFactory(site.outDir),
+  createWorker: childFactory(site.outDir, timing),
+  timing,
 });
 const server = createFrontServer({
   clientDir: path.join(site.outDir, 'client'),

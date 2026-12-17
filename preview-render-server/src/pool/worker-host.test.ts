@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderJob, WorkerHandle } from './pool.ts';
 import {
   childEnvironment,
@@ -317,6 +317,59 @@ describe('the reaper: children die with the node', () => {
     await handle.terminate();
     // Nothing to kill, and no error.
     expect(() => killChildren()).not.toThrow();
+  });
+});
+
+describe('createChildHandle with the dev switch', () => {
+  it('writes a spawn line with the pid, and reads the import time and the memory the child reports', async () => {
+    // The child reads the switch from its environment, as the node does.
+    vi.stubEnv('PREVIEW_DEV', '1');
+    try {
+      fs.mkdirSync(path.join(dir, 'server'), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, 'server/entry.mjs'),
+        `export const options = { mode: 'middleware' };\nexport const handler = ${OK};\n`,
+      );
+      const lines: string[] = [];
+      const handle = createChildHandle(dir, undefined, (line) =>
+        lines.push(line),
+      );
+      started.push(handle);
+      await handle.load();
+      expect(lines).toEqual([
+        expect.stringMatching(
+          new RegExp(`^\\[timing\\] spawn \\d+ms free=\\d+ pid=${handle.pid}$`),
+        ),
+      ]);
+      expect(handle.importMs).toEqual(expect.any(Number));
+      expect(handle.rss).toEqual(expect.any(Number));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('loads and renders the same with a spawn sink that throws', async () => {
+    fs.mkdirSync(path.join(dir, 'server'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'server/entry.mjs'),
+      `export const options = { mode: 'middleware' };\nexport const handler = ${OK};\n`,
+    );
+    const handle = createChildHandle(dir, undefined, () => {
+      throw new Error('the sink failed');
+    });
+    started.push(handle);
+    await handle.load();
+    const reply = await handle.render(job('hello'));
+    expect(reply.status).toBe(200);
+    expect(decode(reply.body)).toBe(`rendered:hello:${handle.pid}`);
+  });
+
+  it('reports no figures without the dev switch', async () => {
+    const handle = handleFor(OK);
+    await handle.load();
+    await handle.render(job());
+    expect(handle.importMs).toBeUndefined();
+    expect(handle.rss).toBeUndefined();
   });
 });
 

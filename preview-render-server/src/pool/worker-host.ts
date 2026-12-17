@@ -3,6 +3,14 @@
 // are described in protocol.ts. The children die with the node: the node kills them when it ends or gets a signal, and each
 // child ends when its IPC channel closes (a node that is killed hard runs no handler).
 import { type ChildProcess, type ForkOptions, fork } from 'node:child_process';
+import { freemem } from 'node:os';
+import {
+  emitTiming,
+  megabytes,
+  type TimingSink,
+  timingFigure,
+  timingLine,
+} from '../timing.ts';
 import { firstLine } from './errors.ts';
 import type { RenderJob, WorkerHandle, WorkerReply } from './pool.ts';
 import { type FromWorker, isFromWorker, type ToWorker } from './protocol.ts';
@@ -82,14 +90,41 @@ export type SpawnChild = (
 const forkChild: SpawnChild = (file, args, options) =>
   fork(file, args, options);
 
-/** A handle on a child process that will run the site build in `outDir`. */
+/** The fork call of a child, for its spawn line: when it started and the free memory then (undefined when it cannot be read). */
+interface SpawnTrace {
+  readonly sink: TimingSink;
+  readonly begun: number;
+  readonly free: number | undefined;
+}
+
+/** Writes the spawn line when the child emits `spawn`: the time from the fork call to that event. The line is written by
+ *  emitTiming, so a sink that throws leaves the child and its load as they were. */
+function traceSpawn(
+  child: Pick<ChildLike, 'on' | 'pid'>,
+  trace: SpawnTrace,
+): void {
+  child.on('spawn', () =>
+    emitTiming(trace.sink, () =>
+      timingLine('spawn', Math.round(performance.now() - trace.begun), {
+        free: trace.free === undefined ? undefined : megabytes(trace.free),
+        pid: child.pid,
+      }),
+    ),
+  );
+}
+
+/** A handle on a child process that will run the site build in `outDir`. With `timing` (the dev switch) the spawn line
+ *  goes to it, and `importMs` and `rss` are read from the child's messages. */
 export function createChildHandle(
   outDir: string,
   spawnChild: SpawnChild = forkChild,
+  timing?: TimingSink,
 ): WorkerHandle {
   let child: ChildLike | undefined;
   let ended = false;
   let exitReason: string | undefined;
+  let importMs: number | undefined;
+  let rss: number | undefined;
   let nextId = 1;
   let loadWaiter: Waiter<void> | undefined;
   const calls = new Map<number, Waiter<FromWorker>>();
@@ -109,12 +144,15 @@ export function createChildHandle(
   function onMessage(message: unknown): void {
     if (!isFromWorker(message)) return;
     if (message.type === 'ready') {
+      importMs = message.importMs;
+      rss = message.rss;
       loadWaiter?.resolve();
       loadWaiter = undefined;
     } else if (message.type === 'failed') {
       loadWaiter?.reject(new Error(message.message));
       loadWaiter = undefined;
     } else {
+      rss = message.rss;
       calls.get(message.id)?.resolve(message);
       calls.delete(message.id);
     }
@@ -145,16 +183,31 @@ export function createChildHandle(
     get exitReason() {
       return exitReason;
     },
+    get importMs() {
+      return importMs;
+    },
+    get rss() {
+      return rss;
+    },
     load() {
       return new Promise<void>((resolve, reject) => {
         loadWaiter = { resolve, reject };
         installReaper();
+        const spawnTrace: SpawnTrace | undefined =
+          timing === undefined
+            ? undefined
+            : {
+                sink: timing,
+                begun: performance.now(),
+                free: timingFigure(freemem),
+              };
         const started = spawnChild(WORKER_FILE, [outDir], {
           serialization: 'advanced',
           stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
           env: childEnvironment(process.env),
           windowsHide: true,
         });
+        if (spawnTrace !== undefined) traceSpawn(started, spawnTrace);
         child = started;
         live.add(started);
         started.on('message', onMessage);
@@ -221,6 +274,9 @@ export function createChildHandle(
 }
 
 /** The pool's `createWorker` for a build: a new child handle each call. */
-export function childFactory(outDir: string): () => WorkerHandle {
-  return () => createChildHandle(outDir);
+export function childFactory(
+  outDir: string,
+  timing?: TimingSink,
+): () => WorkerHandle {
+  return () => createChildHandle(outDir, undefined, timing);
 }

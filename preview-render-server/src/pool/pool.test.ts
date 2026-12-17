@@ -1414,6 +1414,179 @@ describe('createRenderPool: the check of auto, against the limits', () => {
   });
 });
 
+describe('createRenderPool: timing lines', () => {
+  const MB = 1_048_576;
+
+  /** A pool that writes its timing lines into `lines`. The clock reads 0 unless the test gives one, and the free memory is 300 MB. */
+  function timed(
+    harness: Harness,
+    mode: PoolOptions['mode'],
+    extra: Partial<PoolOptions> = {},
+  ): { pool: RenderPool; lines: string[] } {
+    const lines: string[] = [];
+    const pool = poolOf(harness, mode, {
+      now: () => 0,
+      freeMemory: () => 300 * MB,
+      timing: (line) => lines.push(line),
+      ...extra,
+    });
+    return { pool, lines };
+  }
+
+  it('writes the load line of a cold worker, then its render line with state cold', async () => {
+    const { pool, lines } = timed(new Harness(), 'fresh', { spares: 0 });
+    await pool.render(jobFor('/a'));
+    expect(lines).toEqual([
+      '[timing] load 0ms rss=100 free=300 mode=fresh importMs=40',
+      '[timing] render 0ms rss=100 free=300 mode=fresh state=cold',
+    ]);
+  });
+
+  it('writes load, warm and render lines for the shared worker, the render as ready', async () => {
+    const { pool, lines } = timed(new Harness(), 'shared');
+    await pool.render(jobFor('/a'));
+    expect(lines).toEqual([
+      '[timing] load 0ms rss=100 free=300 mode=shared importMs=40',
+      '[timing] warm 0ms rss=100 free=300 mode=shared',
+      '[timing] render 0ms rss=100 free=300 mode=shared state=ready',
+    ]);
+  });
+
+  it('labels the two renders of the isolation check, and leaves the render of a page unlabelled', async () => {
+    const { pool, lines } = timed(new Harness(), 'auto');
+    await pool.render(jobFor('/a'));
+    expect(lines.filter((line) => line.includes(' render '))).toEqual([
+      '[timing] render 0ms rss=100 free=300 mode=shared state=ready check=1',
+      '[timing] render 0ms rss=100 free=300 mode=shared state=ready check=2',
+      '[timing] render 0ms rss=100 free=300 mode=shared state=ready',
+    ]);
+  });
+
+  it('writes nothing without a timing sink', async () => {
+    const logs: string[] = [];
+    const pool = poolOf(new Harness(), 'shared', {
+      log: (message) => logs.push(message),
+    });
+    await pool.render(jobFor('/a'));
+    expect(logs).toEqual([]);
+  });
+
+  it('gives the same answer with the sink as without it', async () => {
+    const plain = await poolOf(new Harness(), 'fresh', { spares: 0 }).render(
+      jobFor('/a'),
+    );
+    const { pool } = timed(new Harness(), 'fresh', { spares: 0 });
+    expect(await pool.render(jobFor('/a'))).toEqual(plain);
+  });
+
+  it('stops a slow render at the same limit with the sink set, and writes its line', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = new Harness({
+        render: () => new Promise<never>(() => undefined),
+      });
+      const { pool, lines } = timed(harness, 'fresh', {
+        spares: 0,
+        renderTimeoutMs: 10_000,
+        now: Date.now,
+      });
+      const result = expect(pool.render(jobFor('/slow'))).rejects.toMatchObject(
+        {
+          code: 'render-timeout',
+          message: 'The render of /slow took more than 10 s and was stopped',
+        },
+      );
+      await vi.advanceTimersByTimeAsync(10_000);
+      await result;
+      expect(lines.at(-1)).toBe(
+        '[timing] render 10000ms rss=100 free=300 mode=fresh state=cold',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    [
+      'a sink that throws',
+      {
+        timing: () => {
+          throw new Error('the sink failed');
+        },
+      },
+    ],
+    [
+      'a memory read that throws',
+      {
+        freeMemory: () => {
+          throw new Error('no memory figure');
+        },
+      },
+    ],
+  ])(
+    'gives the same answer with %s as without a sink',
+    async (_name, extra) => {
+      const plain = await poolOf(new Harness(), 'shared').render(jobFor('/a'));
+      const { pool } = timed(new Harness(), 'shared', extra);
+      expect(await pool.render(jobFor('/a'))).toEqual(plain);
+    },
+  );
+
+  it('gives the same load failure with a sink that throws as without one', async () => {
+    const failing = () =>
+      new Harness({ load: () => Promise.reject(new Error('the site failed')) });
+    const plain = await poolOf(failing(), 'fresh', { spares: 0 })
+      .render(jobFor('/a'))
+      .catch((error: unknown) => error);
+    const { pool } = timed(failing(), 'fresh', {
+      spares: 0,
+      timing: () => {
+        throw new Error('the sink failed');
+      },
+    });
+    const thrown = await pool
+      .render(jobFor('/a'))
+      .catch((error: unknown) => error);
+    expect(thrown).toBeInstanceOf(PoolError);
+    expect(thrown).toMatchObject({
+      code: (plain as PoolError).code,
+      message: (plain as PoolError).message,
+    });
+    expect((plain as PoolError).message).toBe('the site failed');
+  });
+
+  it('stops a slow render at the same limit with a sink that throws', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = new Harness({
+        render: () => new Promise<never>(() => undefined),
+      });
+      const { pool } = timed(harness, 'fresh', {
+        spares: 0,
+        renderTimeoutMs: 10_000,
+        now: Date.now,
+        timing: () => {
+          throw new Error('the sink failed');
+        },
+      });
+      const result = expect(pool.render(jobFor('/slow'))).rejects.toMatchObject(
+        {
+          code: 'render-timeout',
+          message: 'The render of /slow took more than 10 s and was stopped',
+        },
+      );
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(harness.workers[0]?.terminations).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      await result;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(harness.workers[0]?.terminations).toEqual([true]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('createRenderPool: close', () => {
   it('ends the shared worker and the spares, and starts nothing after', async () => {
     const harness = new Harness();
