@@ -4,12 +4,41 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   linkSiteAstro,
+  resolveAstroFromSite,
   resolveSiteAstro,
   SUPPORTED_ASTRO_RANGE,
 } from './site-astro.ts';
+
+interface HookContext {
+  parentURL?: string;
+  conditions?: string[];
+}
+type NextResolve = (specifier: string, context: HookContext) => unknown;
+type ResolveHook = (
+  specifier: string,
+  context: HookContext,
+  nextResolve: NextResolve,
+) => unknown;
+interface ResolveHookTable {
+  resolve?: ResolveHook;
+}
+
+// The tables that resolveAstroFromSite registers are kept here, not registered: a registered hook would also route
+// the imports of this test run. The child-process tests below still run the real hook.
+const hookState = vi.hoisted(() => ({ tables: [] as ResolveHookTable[] }));
+vi.mock('node:module', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:module')>();
+  return {
+    ...actual,
+    registerHooks(table: ResolveHookTable) {
+      hookState.tables.push(table);
+      return { deregister() {} };
+    },
+  };
+});
 
 // A folder per test, in the OS temp folder: no node_modules above it, so a site folder there resolves no astro.
 const folders: string[] = [];
@@ -101,6 +130,18 @@ describe('resolveSiteAstro', () => {
     });
   });
 
+  it('refuses an astro package whose version is not a string, as one with no version', () => {
+    const site = siteWithAstro('{"version":7}');
+    const manifest = fs.realpathSync(
+      path.join(site, 'node_modules', 'astro', 'package.json'),
+    );
+    expect(errorOf(() => resolveSiteAstro(site))).toMatchObject({
+      name: 'SiteAstroError',
+      code: 'no-astro',
+      message: `${manifest} has no version`,
+    });
+  });
+
   it.each([
     ['7.2.9'],
     ['7.3.0'],
@@ -128,16 +169,13 @@ describe('resolveSiteAstro', () => {
     },
   );
 
-  it.each([
-    ['7.3.1'],
-    ['7.3.2'],
-    ['7.4.0'],
-    ['7.4.14'],
-    ['7.99.99'],
-  ])('accepts Astro %s', (version) => {
-    const site = siteWithAstro(astroManifest(version));
-    expect(resolveSiteAstro(site).version).toBe(version);
-  });
+  it.each([['7.3.1'], ['7.3.2'], ['7.4.0'], ['7.4.14'], ['7.99.99']])(
+    'accepts Astro %s',
+    (version) => {
+      const site = siteWithAstro(astroManifest(version));
+      expect(resolveSiteAstro(site).version).toBe(version);
+    },
+  );
 
   it('declares the same range as the peer dependency of this package', () => {
     const pkg: { peerDependencies?: Record<string, string> } = JSON.parse(
@@ -162,6 +200,17 @@ describe('linkSiteAstro', () => {
     const fromEntry = createRequire(path.join(outDir, 'server', 'entry.mjs'));
     expect(fromEntry.resolve('astro/package.json')).toBe(
       path.join(packageRoot, 'package.json'),
+    );
+  });
+
+  it('creates the bundle folder and its node_modules when neither exists yet', () => {
+    const { packageRoot } = resolveSiteAstro(
+      siteWithAstro(astroManifest('7.3.1')),
+    );
+    const outDir = path.join(tempFolder(), 'bundles', 'next');
+    linkSiteAstro(outDir, packageRoot);
+    expect(fs.realpathSync(path.join(outDir, 'node_modules', 'astro'))).toBe(
+      fs.realpathSync(packageRoot),
     );
   });
 
@@ -284,5 +333,107 @@ describe('resolveAstroFromSite', () => {
     expect(
       importInNode(url, { site, adapter, register: true, deregister: true }),
     ).toEqual({ code: 'ERR_MODULE_NOT_FOUND' });
+  });
+});
+
+describe('the resolve hook of resolveAstroFromSite', () => {
+  /** A site folder, a package folder for the hook, and the URLs the tests import from. */
+  function hookSetup() {
+    const site = tempFolder();
+    const packageDir = tempFolder();
+    return {
+      site,
+      packageDir,
+      inside: pathToFileURL(path.join(packageDir, 'adapter.mjs')).href,
+      siteManifest: pathToFileURL(path.join(site, 'package.json')).href,
+    };
+  }
+
+  /** The resolve function that `resolveAstroFromSite` registers for this site and package folder. */
+  function resolveHookFor(site: string, packageDir: string): ResolveHook {
+    hookState.tables.splice(0);
+    resolveAstroFromSite(site, packageDir);
+    const table = hookState.tables[0];
+    if (table?.resolve === undefined)
+      throw new Error('resolveAstroFromSite registered no resolve hook');
+    return table.resolve;
+  }
+
+  /** Runs `specifier` through `resolve`: the result it returns, and the calls it made to the next resolver. */
+  function resolveThrough(
+    resolve: ResolveHook,
+    specifier: string,
+    context: HookContext,
+  ) {
+    const calls: Array<{ specifier: string; context: HookContext }> = [];
+    const result = resolve(specifier, context, (next, nextContext) => {
+      calls.push({ specifier: next, context: nextContext });
+      return { url: next };
+    });
+    return { result, calls };
+  }
+
+  it('returns the handle of the hook it registers', () => {
+    const { site, packageDir } = hookSetup();
+    expect(resolveAstroFromSite(site, packageDir)).toEqual({
+      deregister: expect.any(Function),
+    });
+  });
+
+  it.each(['astro', 'astro/errors', 'astro/package.json'])(
+    "sends the import %s from the package folder to the site's package.json, and keeps the rest of its context",
+    (specifier) => {
+      const { site, packageDir, inside, siteManifest } = hookSetup();
+      const resolve = resolveHookFor(site, packageDir);
+      expect(
+        resolveThrough(resolve, specifier, {
+          conditions: ['node', 'import'],
+          parentURL: inside,
+        }),
+      ).toEqual({
+        result: { url: specifier },
+        calls: [
+          {
+            specifier,
+            context: {
+              conditions: ['node', 'import'],
+              parentURL: siteManifest,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  it.each(['react', '@astrojs/node', 'astro-helpers', './helper.mjs'])(
+    'leaves the import %s from the package folder as it was',
+    (specifier) => {
+      const { site, packageDir, inside } = hookSetup();
+      const resolve = resolveHookFor(site, packageDir);
+      expect(
+        resolveThrough(resolve, specifier, { parentURL: inside }).calls,
+      ).toEqual([{ specifier, context: { parentURL: inside } }]);
+    },
+  );
+
+  it('leaves an astro import from outside the package folder as it was, also from a folder that only starts the same', () => {
+    const { site, packageDir } = hookSetup();
+    const resolve = resolveHookFor(site, packageDir);
+    for (const parentURL of [
+      pathToFileURL(path.join(tempFolder(), 'other.mjs')).href,
+      pathToFileURL(path.join(`${packageDir}-sibling`, 'other.mjs')).href,
+    ]) {
+      expect(
+        resolveThrough(resolve, 'astro/errors', { parentURL }).calls,
+      ).toEqual([{ specifier: 'astro/errors', context: { parentURL } }]);
+    }
+  });
+
+  it('passes an astro import with no parent URL on as it was', () => {
+    const { site, packageDir } = hookSetup();
+    const resolve = resolveHookFor(site, packageDir);
+    expect(
+      resolveThrough(resolve, 'astro/errors', { conditions: [] }).calls,
+    ).toEqual([{ specifier: 'astro/errors', context: { conditions: [] } }]);
   });
 });

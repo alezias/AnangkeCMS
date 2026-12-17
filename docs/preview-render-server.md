@@ -554,7 +554,7 @@ silently to another copy. `src/site-astro.ts` is the one resolver.
   entry and the adapter import `astro/...` from the bundle, so the render
   workers load the copy the build ran. No copy is made, and deleting a bundle
   removes only the link. The front process loads no Astro package: its request
-  check uses the Zod that `preview-contract` re-exports.
+  check uses the `zod` package that the front process declares itself (the same range as `preview-contract`, so one copy is installed).
 - **Record:** `bundle.json`'s `astroVersion` is the site's Astro.
 - **One check differs between 7.3 and 7.4:** Astro 7.3 refuses a POST that has
   no content type and no `Origin` as a cross-site form submission, and 7.4 does
@@ -572,7 +572,7 @@ Every import of `astro` or `astro/...` under `preview-render-server/`, with the 
 | `astro/container` | `experimental_AstroContainer` | `src/render/runtime.ts` |
 | `astro/loaders` | `glob`, `file` | `test/fixtures/flags-site/src/content.config.ts`, `test/fixtures/schema-site/src/content.config.ts`. `src/schema/config-bundle.ts` rewrites imports of it to the stub (line 71). `src/schema/config-bundle.test.ts` (strings) |
 | `astro/config` | `getViteConfig`, `defineConfig` | `vitest.config.ts` (`getViteConfig`), `test/fixtures/scan-site/astro.config.mjs` (`defineConfig`). `src/manifest/import-scan.test.ts` (a string) |
-| `astro/package.json`, `astro` (entry) | resolved from the site folder (`createRequire`) for the version and the entry | `src/site-astro.ts`, `src/site-astro.test.ts`. `src/build.ts` (the entry it imports). `src/dev/astro-route.ts` (`import.meta.resolve`), `test/e2e/own-astro.e2e.test.ts` (strings) |
+| `astro/package.json`, `astro` (entry) | resolved from the site folder (`createRequire`) for the version and the entry | `src/site-astro.ts`, `src/site-astro.test.ts`. `src/build.ts` (the entry it imports). `src/dev/astro-route.ts` (`import.meta.resolve`), `src/dev/astro-route.test.ts`, `test/e2e/own-astro.e2e.test.ts` (strings) |
 | `astro/errors` | a string only, in the import that the resolver test runs in a child process | `src/site-astro.test.ts`. The Node adapter (`@astrojs/node`, not in this folder) imports `astro/errors` and `astro/config` at build time; see "The site's Astro", Build |
 
 `preview-render-server/package.json` lists `astro` as a dev dependency (`^7.4.14`) and as its peer dependency (`>=7.3.1 <8.0.0`); those are package.json hits of the grep, not imports.
