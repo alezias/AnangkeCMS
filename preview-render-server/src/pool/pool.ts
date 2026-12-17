@@ -534,6 +534,8 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   function failCheck(error: unknown): void {
     effective = 'fresh';
     checkFailed = true;
+    // The counts of the failed check are no baseline for a later check.
+    firstDocuments.clear();
     if (!closed) {
       log(
         `[preview] the render isolation check did not finish, so this session renders in fresh workers: ${firstLine(error)}`,
@@ -574,6 +576,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     if (checkFailed) {
       effective = null;
       checkFailed = false;
+      firstDocuments.clear();
     }
     log('[preview] the editing session ended: the render workers exit');
     const handles = [

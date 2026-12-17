@@ -185,6 +185,7 @@ describe('createApp', () => {
     const response = await createTestApp({
       ...fakeAppDeps(),
       previewUrl: {
+        idleMs: 31 * 60_000,
         cmsOrigin: 'http://cms.localhost:4400',
         origin: 'http://preview.localhost:4401',
         site: 'demo',
@@ -269,6 +270,7 @@ describe('createApp: the Host check', () => {
       repo,
       overlay: { mediaFolder: 'src/assets/uploads' },
       previewUrl: {
+        idleMs: 31 * 60_000,
         cmsOrigin: 'http://cms.localhost:4400',
         origin: 'http://preview.localhost:4401',
         site: 'demo',

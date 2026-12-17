@@ -1372,6 +1372,35 @@ describe('createRenderPool: the check of auto, against the limits', () => {
     expect(homeRenders).toHaveLength(3);
   });
 
+  it('a failed check leaves no baseline: a lower, stable count in the next session decides shared', async () => {
+    // The home renders, counted across workers: the first reads 3, the second hangs, the next session reads 2 twice.
+    let home = 0;
+    const harness = new Harness({
+      render: (_w, job) => {
+        if (job.page !== '/') return undefined;
+        home += 1;
+        if (home === 1) return Promise.resolve(replyWith(3));
+        if (home === 2) return new Promise<never>(() => undefined);
+        return Promise.resolve(replyWith(2));
+      },
+    });
+    const pool = poolOf(harness, 'auto', { stepTimeoutMs: 1000, idleMs: IDLE });
+    const first = pool.render(jobFor('/about'));
+    await advance(1000);
+    await settle();
+    expect((await first).mode).toBe('fresh');
+    expect(pool.mode().effective).toBe('fresh');
+    await advance(IDLE);
+    await settle();
+    expect(pool.mode().effective).toBeNull();
+
+    const next = pool.render(jobFor('/blog'));
+    await settle();
+    expect((await next).mode).toBe('shared');
+    expect(pool.mode().effective).toBe('shared');
+    expect(home).toBe(4);
+  });
+
   it('keeps a verdict of shared after the session: only a failed check is checked again', async () => {
     const harness = new Harness({
       render: (_w, job) =>

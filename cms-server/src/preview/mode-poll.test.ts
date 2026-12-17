@@ -132,6 +132,48 @@ describe('createModePoll', () => {
     expect(tracker.current()).toBe('auto (checking)');
   });
 
+  it('cuts an ask that is still running at the ceiling to the time left, and warns at the ceiling', async () => {
+    const tracker = createRenderModeTracker('auto');
+    const warnings: string[] = [];
+    const limits: number[] = [];
+    const log: Logger = {
+      info: () => undefined,
+      warn: (message) => {
+        warnings.push(message);
+      },
+      error: () => undefined,
+    };
+    // An ask that never answers on its own: it ends when its limit runs out.
+    const poll = createModePoll({
+      ask: (limitMs) => {
+        limits.push(limitMs);
+        return new Promise<void>((_resolve, reject) => {
+          setTimeout(
+            () => reject(new Error('the node did not answer')),
+            limitMs,
+          );
+        });
+      },
+      current: () => tracker.current(),
+      active: () => true,
+      log,
+      intervalMs: INTERVAL,
+      ceilingMs: 5_000,
+    });
+    poll.start();
+    // The first ask starts at 2 s with 3 s left: it ends at the ceiling, and no ask follows.
+    await advance(4_999);
+    expect(warnings).toEqual([]);
+    await advance(1);
+    expect(limits).toEqual([3_000]);
+    expect(warnings).toEqual([
+      'the render mode is still undecided after the poll ceiling',
+    ]);
+    await advance(60_000);
+    expect(limits).toEqual([3_000]);
+    expect(warnings).toHaveLength(1);
+  });
+
   it('keeps asking after an ask that did not answer, until the verdict', async () => {
     const { poll, tracker, state } = setup({
       onAsk: (n) => {

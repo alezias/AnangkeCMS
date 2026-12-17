@@ -16,8 +16,9 @@ export const MODE_POLL_CEILING_MS =
   2 * NODE_STEP_LIMIT_MS + MODE_POLL_MARGIN_MS;
 
 export interface ModePollOptions {
-  /** Asks the node once. Its answer records the mode the node has; it rejects when the node does not answer. */
-  readonly ask: () => Promise<void>;
+  /** Asks the node once, with the longest the ask may take (the time left to the ceiling, at most the node client's limit). Its
+   *  answer records the mode the node has; it rejects when the node does not answer. */
+  readonly ask: (limitMs: number) => Promise<void>;
   /** The mode the status shows. */
   readonly current: () => RenderModeName;
   /** Whether the node is still ready. A poll stops when it is not. */
@@ -45,10 +46,19 @@ export function createModePoll(options: ModePollOptions): ModePoll {
     return active() && current() === 'auto (checking)';
   }
 
+  /** The next tick: after the interval, but not after the ceiling. */
   function schedule(deadline: number): void {
-    const timer = setTimeout(() => void tick(deadline), intervalMs);
+    const wait = Math.min(intervalMs, Math.max(0, deadline - now()));
+    const timer = setTimeout(() => void tick(deadline), wait);
     // A pending poll must not keep the process alive.
     timer.unref?.();
+  }
+
+  function atCeiling(): void {
+    polling = false;
+    log.warn('the render mode is still undecided after the poll ceiling', {
+      ceilingSeconds: ceilingMs / 1000,
+    });
   }
 
   async function tick(deadline: number): Promise<void> {
@@ -56,20 +66,23 @@ export function createModePoll(options: ModePollOptions): ModePoll {
       polling = false;
       return;
     }
-    if (now() >= deadline) {
-      polling = false;
-      log.warn('the render mode is still undecided after the poll ceiling', {
-        ceilingSeconds: ceilingMs / 1000,
-      });
+    const left = deadline - now();
+    if (left <= 0) {
+      atCeiling();
       return;
     }
     try {
-      await ask();
+      // The ask may not outlast the ceiling: its limit is the time left.
+      await ask(left);
     } catch {
       // The node did not answer: the next poll asks again, until the ceiling or the end of the session.
     }
     if (!undecided()) {
       polling = false;
+      return;
+    }
+    if (deadline - now() <= 0) {
+      atCeiling();
       return;
     }
     schedule(deadline);

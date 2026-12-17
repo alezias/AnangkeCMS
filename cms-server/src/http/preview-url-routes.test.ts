@@ -19,6 +19,8 @@ const TOKEN = mintPreviewToken({
 });
 
 const fakeLog = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() });
+/** The node's idle time: a warm-up window of 30 minutes. */
+const IDLE_MS = 31 * 60 * 1000;
 
 /** An app with GET /api/preview-url, the node's warm-up as given, and a clock that stands still at NOW_MS. */
 function appWith(warm: () => Promise<void>, log = fakeLog()): Hono {
@@ -29,6 +31,7 @@ function appWith(warm: () => Promise<void>, log = fakeLog()): Hono {
     site: SITE,
     tokenSecret: SECRET,
     warm,
+    idleMs: IDLE_MS,
     log,
     now: () => NOW_MS,
   });

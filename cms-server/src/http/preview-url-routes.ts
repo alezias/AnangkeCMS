@@ -28,6 +28,10 @@ export interface PreviewUrlRouteDeps {
   readonly tokenSecret: string;
   /** The node's warm-up (PreviewClient's `warm`). Resolves on 204, rejects otherwise. */
   readonly warm: () => Promise<void>;
+  /** The node's idle time in milliseconds: the warm-up is not repeated inside a window derived from it. */
+  readonly idleMs: number;
+  /** Called when a warm-up is due, before it is called. */
+  readonly due?: (() => void) | undefined;
   readonly log?: Logger | undefined;
   /** The clock in milliseconds. Default: Date.now. */
   readonly now?: (() => number) | undefined;
@@ -42,6 +46,8 @@ export function registerPreviewUrlRoutes(
   const warmUp = createWarmUp({
     warm: deps.warm,
     now,
+    idleMs: deps.idleMs,
+    due: deps.due,
     log: deps.log ?? logger,
   });
   // The preview frames only origins.cms, so a page opened anywhere else would get a broken frame: refused here, with the origin to open.

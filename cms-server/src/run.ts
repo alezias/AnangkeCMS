@@ -219,10 +219,19 @@ export async function run(
     resolve(configDir, config.previewSiteConfig),
   );
   const renderMode = createRenderModeTracker(renderIsolation.mode);
+  // The bundle of the node that gave the last answer about the mode. A node that is not ready, or runs another bundle, has no
+  // mode the status may still show as decided: under auto it shows as checking until that node answers.
+  let modeBundle: string | null = null;
   const status = createStatus({
     builder: args.bundleDir === undefined ? 'on' : 'off',
     node: () => supervisor.status(),
-    renderMode: () => renderMode.current(),
+    renderMode: () => {
+      const node = supervisor.status();
+      if (node.state !== 'ready' || node.bundleId !== modeBundle) {
+        renderMode.undecided();
+      }
+      return renderMode.current();
+    },
     renderSpares: () => renderMode.spares(),
     changedPaths: () => openedRepo.changedPaths(),
   });
@@ -311,12 +320,18 @@ export async function run(
     secret: secrets.previewInternalSecret,
     nodeState: () => supervisor.status().state,
     status,
-    onRenderMode: (mode, spares) =>
-      mode === null ? renderMode.undecided() : renderMode.record(mode, spares),
+    onRenderMode: (mode, spares) => {
+      if (mode === null) {
+        renderMode.undecided();
+        return;
+      }
+      modeBundle = supervisor.status().bundleId;
+      renderMode.record(mode, spares);
+    },
   });
   // While the node has not decided its render mode, the status polls it with warm calls (preview/mode-poll.ts).
   const modePoll = createModePoll({
-    ask: () => preview.warm(),
+    ask: (limitMs) => preview.warm(limitMs),
     current: () => renderMode.current(),
     active: () => supervisor.status().state === 'ready',
     log: deps.logger,
@@ -423,6 +438,9 @@ export async function run(
         await preview.warm();
         modePoll.start();
       },
+      // The node ends its editing session after this much idle time, the same site setting it reads.
+      idleMs: renderIsolation.idleMinutes * 60_000,
+      due: () => renderMode.undecided(),
       log: deps.logger,
     },
   };
