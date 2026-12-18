@@ -69,13 +69,13 @@ One task, one branch `task/<id>-<slug>`, one worktree next to the repo (`..\avc-
 ```sh
 npm run worktree -- new 1.2a my-change          # branch from main, worktree, shared node_modules
 npm run worktree -- new 1.2a my-change --own-install   # for a task that changes package.json or the lockfile
-npm run worktree -- link [<dir>] [--replace]        # refresh the links; --replace rebuilds the folder's own node_modules
-npm run worktree -- remove <dir> [--force]          # unlink, then git worktree remove; keeps the branch
+npm run worktree -- link <dir> [--replace]          # refresh the links; --replace removes the folder's linked node_modules first
+npm run worktree -- remove <dir> [--force]          # unlink, delete the folder, then git worktree prune; keeps the branch
 ```
 
-- **Do not install inside a shared worktree.** `npm install` stops at the guard. After an install, run `link --replace` to share packages again.
+- **Do not install inside a shared worktree.** The root `preinstall` guard only warns: npm 11 runs it after the install, so the shared links may already be gone. After an install, run `link <dir> --replace` to share packages again. A real install with no marker is not removed by `--replace`; delete its `node_modules` by hand first.
 - **A dependency change gets `--own-install`.** `link` refuses when a worktree's dependencies differ from main's.
-- **Remove a worktree with `remove`,** not `git worktree remove` by hand: `remove` unlinks the packages first.
+- **Remove a worktree with `remove`,** not `git worktree remove` by hand. On Windows, `git worktree remove` deletes through the `node_modules` junctions into main's packages. `remove` unlinks first, refuses to delete while a link is still in the folder, and refuses the main checkout and any folder that is not a worktree of this repo.
 - A checkout that has a private `internal/` folder (maintainers' notes, git-ignored) gets a link to it in each worktree. Without one, nothing happens.
 
 ## Pull requests and CI

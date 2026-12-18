@@ -1,16 +1,25 @@
 // Worktrees for task branches. Run from the repo root:
 //   npm run worktree -- new <id> <slug> [--own-install]   add task/<id>-<slug> from main, then link
-//   npm run worktree -- link [<dir>] [--replace]           build or refresh node_modules junctions
-//                                                          (--replace: first remove the folder's own node_modules)
-//   npm run worktree -- remove <dir> [--force]             unlink, then git worktree remove (keeps the branch)
-//   npm run worktree -- guard                              exits 1 in a linked worktree (root preinstall)
+//   npm run worktree -- link <dir> [--replace]             build or refresh node_modules junctions
+//                                                          (--replace: first remove the folder's linked node_modules)
+//   npm run worktree -- remove <dir> [--force]             unlink, delete the folder, then git worktree prune (keeps the branch)
+//   npm run worktree -- guard                              exits 1 in a linked worktree (root preinstall; it only warns)
+// remove and link never touch the main checkout, and remove only deletes a worktree of this repo.
 // The folders live in <CMSProject>\avc-wt\<id>, next to the repo. See docs/development.md, "Worktrees".
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  findLinks,
   hasRealInternal,
+  isLinkedModules,
   linkInternal,
   linkModules,
   MARKER,
@@ -141,14 +150,36 @@ export function newWorktree(
   return dir;
 }
 
-// `replace` first removes the folder's own node_modules (never main's), for a worktree whose
-// install pruned the links or was run by hand.
+// True when dir is the main checkout, compared by realpath so a junction or another spelling is caught too.
+function isMainCheckout(mainRoot: string, dir: string): boolean {
+  return (
+    existsSync(dir) &&
+    realpathSync.native(dir) === realpathSync.native(mainRoot)
+  );
+}
+
+// The realpath of each folder git lists as a worktree of the repo, main included.
+function worktreePaths(mainRoot: string): string[] {
+  return gitText(mainRoot, ['worktree', 'list', '--porcelain'])
+    .split('\n')
+    .filter((line) => line.startsWith('worktree '))
+    .map((line) => line.slice('worktree '.length))
+    .filter((path) => existsSync(path))
+    .map((path) => realpathSync.native(path));
+}
+
+// `replace` first removes the folder's own linked node_modules; a real install is refused.
 export function linkWorktree(
   mainRoot: string,
   dir: string,
   replace: boolean,
 ): void {
   const abs = resolve(dir);
+  if (isMainCheckout(mainRoot, abs)) {
+    throw new Error(
+      `${abs} is the main checkout; worktree.ts never removes or relinks it`,
+    );
+  }
   if (replace) removeLinkedModules(abs);
   setUp(mainRoot, abs, false);
 }
@@ -158,7 +189,15 @@ export function removeWorktree(
   dir: string,
   force: boolean,
 ): void {
-  const abs = resolve(dir);
+  const abs = existsSync(dir) ? realpathSync.native(dir) : resolve(dir);
+  if (isMainCheckout(mainRoot, abs)) {
+    throw new Error(
+      `${abs} is the main checkout; worktree.ts never removes or relinks it`,
+    );
+  }
+  if (!worktreePaths(mainRoot).includes(abs)) {
+    throw new Error(`${abs} is not a worktree of this repository`);
+  }
   if (!force && hasRealInternal(abs)) {
     throw new Error(
       `${join(abs, 'internal')} is a real folder, not a link, and removing the worktree would delete it; move its files out, or pass --force`,
@@ -170,18 +209,33 @@ export function removeWorktree(
     );
   }
   removeInternalLink(abs);
-  const removed = removeLinkedModules(abs);
-  console.log(`unlinked ${removed} entries from ${join(abs, 'node_modules')}`);
-  gitText(mainRoot, ['worktree', 'remove', ...(force ? ['--force'] : []), abs]);
+  // A node_modules without the marker is a real install: it is not unlinked here, and the scan below
+  // refuses if it still holds a link.
+  if (isLinkedModules(abs)) {
+    const removed = removeLinkedModules(abs);
+    console.log(
+      `unlinked ${removed} entries from ${join(abs, 'node_modules')}`,
+    );
+  }
+  const links = findLinks(abs);
+  if (links.length > 0) {
+    throw new Error(
+      `${links[0]} is a link still in the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
+    );
+  }
+  // The folder goes before git sees it: git worktree remove would follow a link left in it.
+  rmSync(abs, { recursive: true, force: true });
+  gitText(mainRoot, ['worktree', 'prune']);
 }
 
-// Exit code for the root preinstall: 1 when the folder is a linked worktree.
+// Exit code for the root preinstall: 1 when the folder is a linked worktree. npm 11 runs preinstall
+// after the packages are installed, so this only warns: the install has already replaced the links.
 export function guardLinked(dir: string): number {
   if (!existsSync(join(dir, 'node_modules', MARKER))) return 0;
   console.error(
     'This worktree shares node_modules with main (linked by `npm run worktree`). An install here ' +
-      'removes the shared links and reinstalls this worktree alone. For a task that changes dependencies, ' +
-      'use `new --own-install`. To go back to the shared packages, run `link --replace`.',
+      'replaced the shared links with this worktree alone. For a task that changes dependencies, ' +
+      'use `new --own-install`. To go back to the shared packages, run `link <dir> --replace`.',
   );
   return 1;
 }
@@ -214,11 +268,9 @@ function main(argv: string[]): number {
         return 0;
       }
       case 'link':
-        linkWorktree(
-          mainCheckout(process.cwd()),
-          args[0] ?? process.cwd(),
-          replace,
-        );
+        if (args[0] === undefined)
+          throw new Error('usage: link <dir> [--replace]');
+        linkWorktree(mainCheckout(process.cwd()), args[0], replace);
         return 0;
       case 'remove': {
         if (args[0] === undefined)

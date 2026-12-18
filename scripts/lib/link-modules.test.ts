@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  findLinks,
   hasRealInternal,
   linkInternal,
   linkModules,
@@ -166,6 +167,50 @@ describe('removeLinkedModules', () => {
 
   it('returns 0 when there is nothing to remove', () => {
     expect(removeLinkedModules(worktree)).toBe(0);
+  });
+
+  it('refuses a node_modules without the marker, and keeps it', () => {
+    write(
+      join(worktree, 'node_modules', 'real-pkg', 'index.js'),
+      'real install',
+    );
+    expect(() => removeLinkedModules(worktree)).toThrow(
+      `${join(worktree, 'node_modules')} has no ${MARKER} marker, so this module did not link it; refusing to remove it`,
+    );
+    expect(
+      readFileSync(
+        join(worktree, 'node_modules', 'real-pkg', 'index.js'),
+        'utf8',
+      ),
+    ).toBe('real install');
+  });
+
+  it('removes a node_modules that is itself a link, and returns 1', () => {
+    workspaceLink(join(worktree, 'node_modules'), join(main, 'node_modules'));
+    expect(removeLinkedModules(worktree)).toBe(1);
+    expect(existsSync(join(worktree, 'node_modules'))).toBe(false);
+    expect(
+      readFileSync(join(main, 'node_modules', 'left-pad', 'index.js'), 'utf8'),
+    ).toBe('main left-pad');
+  });
+});
+
+describe('findLinks', () => {
+  it('returns nothing for a tree without links', () => {
+    write(join(worktree, 'a', 'b.txt'), 'b');
+    expect(findLinks(worktree)).toEqual([]);
+  });
+
+  it('lists each link, at any depth, without following it', () => {
+    write(join(worktree, 'a', 'b.txt'), 'b');
+    workspaceLink(
+      join(worktree, 'a', 'link'),
+      join(main, 'node_modules', 'left-pad'),
+    );
+    workspaceLink(join(worktree, 'top'), join(main, 'node_modules', '@scope'));
+    expect(findLinks(worktree).sort()).toEqual(
+      [join(worktree, 'a', 'link'), join(worktree, 'top')].sort(),
+    );
   });
 });
 

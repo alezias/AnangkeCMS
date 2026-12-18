@@ -1,17 +1,21 @@
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MARKER } from './lib/link-modules.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MARKER, removeLinkedModules } from './lib/link-modules.ts';
 import {
   guardLinked,
   linkWorktree,
@@ -19,6 +23,29 @@ import {
   newWorktree,
   removeWorktree,
 } from './worktree.ts';
+
+// Set by a test to make every unlink or rmdir of a path containing this text throw, so a
+// remove can be made to fail partway through the unlinking.
+const unlinkFault = vi.hoisted(() => ({ path: '' }));
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  const failIfInjected = (path: unknown): void => {
+    if (unlinkFault.path !== '' && String(path).includes(unlinkFault.path))
+      throw new Error(`injected unlink failure at ${String(path)}`);
+  };
+  return {
+    ...actual,
+    rmdirSync: (...args: Parameters<typeof actual.rmdirSync>) => {
+      failIfInjected(args[0]);
+      return actual.rmdirSync(...args);
+    },
+    unlinkSync: (...args: Parameters<typeof actual.unlinkSync>) => {
+      failIfInjected(args[0]);
+      return actual.unlinkSync(...args);
+    },
+  };
+});
 
 // Each test runs in its own temp folder: a real git repo with one commit on `main`, and
 // a node_modules folder that the commit does not track (as in the real repo).
@@ -30,6 +57,38 @@ function git(cwd: string, args: string[]): string {
   if (result.status !== 0)
     throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
   return result.stdout.trim();
+}
+
+function write(path: string, content: string): void {
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, content);
+}
+
+// A junction (a directory link on Windows), as link-modules makes them.
+function linkDir(target: string, path: string): void {
+  symlinkSync(target, path, process.platform === 'win32' ? 'junction' : 'dir');
+}
+
+// Every entry under dir, one line each. Links are listed as links and never followed; the .git
+// file of a worktree, or the .git folder of main, is left out.
+function snapshot(dir: string): string[] {
+  const lines: string[] = [];
+  const walk = (current: string, rel: string): void => {
+    for (const name of readdirSync(current).sort()) {
+      if (rel === '' && name === '.git') continue;
+      const path = join(current, name);
+      const entry = join(rel, name);
+      const info = lstatSync(path);
+      if (info.isSymbolicLink()) {
+        lines.push(`link ${entry} -> ${readlinkSync(path)}`);
+      } else if (info.isDirectory()) {
+        lines.push(`dir ${entry}`);
+        walk(path, entry);
+      } else lines.push(`file ${entry} ${readFileSync(path, 'utf8')}`);
+    }
+  };
+  walk(dir, '');
+  return lines;
 }
 
 beforeEach(() => {
@@ -60,6 +119,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  unlinkFault.path = '';
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -136,6 +196,83 @@ describe('newWorktree and removeWorktree', () => {
   });
 });
 
+describe('removeWorktree deletes only the worktree', () => {
+  it('keeps every main file after remove', () => {
+    write(join(main, 'node_modules', 'other-pkg', 'index.js'), 'main other');
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const before = snapshot(main);
+    removeWorktree(main, dir, false);
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('keeps every main file when an unlink throws partway, and a second remove finishes', () => {
+    write(join(main, 'node_modules', 'other-pkg', 'index.js'), 'main other');
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const before = snapshot(main);
+    unlinkFault.path = 'other-pkg';
+    expect(() => removeWorktree(main, dir, false)).toThrow(
+      `injected unlink failure at ${join(realpathSync.native(dir), 'node_modules', 'other-pkg')}`,
+    );
+    unlinkFault.path = '';
+    expect(snapshot(main)).toEqual(before);
+    expect(readdirSync(join(dir, 'node_modules')).sort()).toEqual([
+      MARKER,
+      'other-pkg',
+    ]);
+    // Git still lists main and the worktree: nothing was removed or pruned.
+    expect(
+      git(main, ['worktree', 'list', '--porcelain'])
+        .split('\n')
+        .filter((line) => line.startsWith('worktree ')),
+    ).toHaveLength(2);
+    removeWorktree(main, dir, false);
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('refuses a link left outside node_modules, even with --force, and keeps main', () => {
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const before = snapshot(main);
+    const stray = join(realpathSync.native(dir), 'stray');
+    linkDir(join(main, 'node_modules', 'left-pad'), stray);
+    expect(() => removeWorktree(main, dir, true)).toThrow(
+      `${stray} is a link still in the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
+    );
+    expect(lstatSync(stray).isSymbolicLink()).toBe(true);
+    expect(snapshot(main)).toEqual(before);
+    expect(existsSync(dir)).toBe(true);
+  });
+
+  it('refuses the main checkout, with or without --force', () => {
+    const mainReal = realpathSync.native(main);
+    const before = snapshot(main);
+    const refusal = `${mainReal} is the main checkout; worktree.ts never removes or relinks it`;
+    expect(() => removeWorktree(main, main, false)).toThrow(refusal);
+    expect(() => removeWorktree(main, main, true)).toThrow(refusal);
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('refuses a folder that is not a worktree of this repository', () => {
+    const folder = join(main, 'node_modules', 'left-pad');
+    const before = snapshot(main);
+    expect(() => removeWorktree(main, folder, true)).toThrow(
+      `${realpathSync.native(folder)} is not a worktree of this repository`,
+    );
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('removes a worktree whose node_modules is its own install', () => {
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    removeLinkedModules(dir);
+    write(join(dir, 'node_modules', 'own', 'index.js'), 'own install');
+    const before = snapshot(main);
+    removeWorktree(main, dir, false);
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
+  });
+});
+
 describe('lockfileMismatch', () => {
   it('reports the lockfile when it differs from main', () => {
     const dir = join(root, 'other');
@@ -168,10 +305,9 @@ describe('lockfileMismatch', () => {
 });
 
 describe('linkWorktree', () => {
-  it('refuses a real node_modules, and replaces it with replace = true', () => {
-    const dir = join(root, 'wt');
-    mkdirSync(join(dir, 'node_modules', 'real'), { recursive: true });
-    writeFileSync(join(dir, 'node_modules', 'real', 'index.js'), 'own install');
+  // A folder with the same dependency files as main, so the lockfile check passes.
+  function makeFolder(dir: string): void {
+    mkdirSync(dir, { recursive: true });
     writeFileSync(
       join(dir, 'package.json'),
       readFileSync(join(main, 'package.json')),
@@ -180,14 +316,39 @@ describe('linkWorktree', () => {
       join(dir, 'package-lock.json'),
       readFileSync(join(main, 'package-lock.json')),
     );
+  }
+
+  it('refuses a real node_modules, even with replace = true, and keeps it', () => {
+    const dir = join(root, 'wt');
+    makeFolder(dir);
+    write(join(dir, 'node_modules', 'real', 'index.js'), 'own install');
     expect(() => linkWorktree(main, dir, false)).toThrow(
       /exists and is not a linked folder/,
     );
+    expect(() => linkWorktree(main, dir, true)).toThrow(
+      `${join(dir, 'node_modules')} has no ${MARKER} marker, so this module did not link it; refusing to remove it`,
+    );
+    expect(
+      readFileSync(join(dir, 'node_modules', 'real', 'index.js'), 'utf8'),
+    ).toBe('own install');
+  });
+
+  it('replaces a linked node_modules with replace = true', () => {
+    const dir = join(root, 'wt');
+    makeFolder(dir);
+    linkWorktree(main, dir, false);
     linkWorktree(main, dir, true);
-    expect(existsSync(join(dir, 'node_modules', 'real'))).toBe(false);
     expect(
       readFileSync(join(dir, 'node_modules', 'left-pad', 'index.js'), 'utf8'),
     ).toBe('main left-pad');
+  });
+
+  it('refuses the main checkout with replace, and keeps every main file', () => {
+    const before = snapshot(main);
+    expect(() => linkWorktree(main, main, true)).toThrow(
+      `${main} is the main checkout; worktree.ts never removes or relinks it`,
+    );
+    expect(snapshot(main)).toEqual(before);
   });
 });
 
