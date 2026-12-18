@@ -9,6 +9,8 @@ import {
   isScrollToMessage,
   type MediaInfo,
   type PageMessage,
+  PROBE_KINDS,
+  type ProbeKind,
   type ProbeToken,
   type RenderResponse,
 } from 'preview-protocol';
@@ -154,13 +156,8 @@ export function startProbe(deps: {
   const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
-  const PROBE_KINDS: ReadonlySet<string> = new Set([
-    'string',
-    'number',
-    'link',
-    'image',
-    'markdown',
-  ]);
+  const isProbeKind = (value: unknown): value is ProbeKind =>
+    PROBE_KINDS.some((kind) => kind === value);
   const isProbePath = (value: unknown): value is FieldPath =>
     Array.isArray(value) &&
     value.every((part) => typeof part === 'string' || typeof part === 'number');
@@ -168,8 +165,7 @@ export function startProbe(deps: {
     isRecord(value) &&
     typeof value.document === 'string' &&
     isProbePath(value.path) &&
-    typeof value.kind === 'string' &&
-    PROBE_KINDS.has(value.kind);
+    isProbeKind(value.kind);
   const isProbeResult = (
     value: unknown,
   ): value is {

@@ -51,12 +51,23 @@ export interface ImagePlaceholder {
   src: string;
 }
 
+/** The kinds of a probe-placed field, in one list. `ProbeKind` is derived from
+ *  it, and the bridge checks the kinds of a probe's answer against it, so a kind
+ *  is added here and nowhere else. */
+export const PROBE_KINDS = [
+  'string',
+  'number',
+  'link',
+  'image',
+  'markdown',
+] as const;
+
 /** How a probe-placed field renders, so the bridge can validate a locator
  *  against the field's current value before using it. `string` covers the string
  *  and text kinds; `image` covers the `image()` kind and public-image strings;
  *  `markdown` the body and markdown fields; image and markdown rely on the tag
  *  check alone. */
-export type ProbeKind = 'string' | 'number' | 'link' | 'image' | 'markdown';
+export type ProbeKind = (typeof PROBE_KINDS)[number];
 
 /** One mappable field the probe render replaced: the token it put in the page's
  *  HTML, and the document and field path it stands for. The token carries no
