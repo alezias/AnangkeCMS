@@ -1,17 +1,27 @@
 // Generated at build time by src/integration.ts.
+declare module 'virtual:preview-static' {
+  /** Folder of the build manifests (documents.json, routes.json, schema.json),
+   *  inside the bundle. The build writes them when it is done; routes read them
+   *  at run time. */
+  export const manifestDir: string;
+  /** The site's `base` and `trailingSlash`. */
+  export const urlRules: {
+    base: string;
+    trailingSlash: 'always' | 'never' | 'ignore';
+  };
+}
+
 declare module 'virtual:preview-site' {
   import type { ImageMetadata } from 'astro';
 
   /** Every image under the site's src/, keyed by its project-relative path. */
   export const images: Record<string, ImageMetadata>;
-  /** Folder of the build manifests (documents.json, routes.json, schema.json),
-   *  inside the bundle. The build writes them when it is done; routes read them
-   *  at run time. */
+  /** Re-exported from virtual:preview-static. */
   export const manifestDir: string;
   /** The site's page components (`src/pages/**`: .astro, .md, .mdx, .html), loaded on demand, keyed
    *  by project path with a leading slash (`/src/pages/index.astro`). */
   export const pages: Record<string, () => Promise<unknown>>;
-  /** The site's `base` and `trailingSlash`. */
+  /** Re-exported from virtual:preview-static. */
   export const urlRules: {
     base: string;
     trailingSlash: 'always' | 'never' | 'ignore';

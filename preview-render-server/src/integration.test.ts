@@ -19,7 +19,9 @@ import previewRenderServer, {
   jsString,
   normalizeId,
   RESOLVED_ID,
+  RESOLVED_STATIC_ID,
   regionWrappers,
+  STATIC_ID,
   siteModule,
   VIRTUAL_ID,
   wrapperSource,
@@ -158,9 +160,16 @@ const hook = (plugin: Plugin, name: 'resolveId' | 'load') =>
 describe('siteModule (virtual:preview-site)', () => {
   const plugin = siteModule(site);
   const source = hook(plugin, 'load').call({}, RESOLVED_ID) as string;
+  const staticSource = hook(plugin, 'load').call(
+    {},
+    RESOLVED_STATIC_ID,
+  ) as string;
 
-  it('resolves only the virtual id', () => {
+  it('resolves only the virtual ids', () => {
     expect(hook(plugin, 'resolveId').call({}, VIRTUAL_ID)).toBe(RESOLVED_ID);
+    expect(hook(plugin, 'resolveId').call({}, STATIC_ID)).toBe(
+      RESOLVED_STATIC_ID,
+    );
     expect(hook(plugin, 'resolveId').call({}, './other.ts')).toBeUndefined();
     expect(hook(plugin, 'load').call({}, '/some/file.ts')).toBeUndefined();
   });
@@ -169,8 +178,11 @@ describe('siteModule (virtual:preview-site)', () => {
     expect(source).toContain(
       "export const pages = { ...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}') };",
     );
-    expect(source).toContain(
+    expect(staticSource).toContain(
       'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
+    );
+    expect(source).toContain(
+      'export { manifestDir, urlRules } from "virtual:preview-static";',
     );
   });
 
@@ -181,14 +193,14 @@ describe('siteModule (virtual:preview-site)', () => {
   });
 
   it('exports the manifest folder, found relative to the bundle', () => {
-    expect(source).toContain(
+    expect(staticSource).toContain(
       "export const manifestDir = bundleFolder('manifest', import.meta.url);",
     );
-    expect(source).not.toContain(posix(site.manifestDir));
+    expect(staticSource).not.toContain(posix(site.manifestDir));
   });
 
   it('imports the bundle folder helper from its own file', () => {
-    expect(source).toContain(
+    expect(staticSource).toContain(
       `import { bundleFolder } from "${posix(path.join(import.meta.dirname, 'bundle-folder.ts'))}";`,
     );
   });
@@ -991,12 +1003,10 @@ describe('siteModule details', () => {
       hook(siteModule(mini, ...args), 'load').call({}, RESOLVED_ID) as string
     ).split('\n');
   const common = [
-    "export const manifestDir = bundleFolder('manifest', import.meta.url);",
+    'export { manifestDir, urlRules } from "virtual:preview-static";',
     "export const pages = { ...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}') };",
-    'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
   ];
   const head = [
-    `import { bundleFolder } from ${quoted(path.join(import.meta.dirname, 'bundle-folder.ts'))};`,
     `import image0 from ${quoted(path.join(miniRoot, 'src/a.png'))};`,
     'export const images = { "src/a.png": image0 };',
   ];
@@ -1035,11 +1045,24 @@ describe('siteModule details', () => {
     ]);
   });
 
-  it('reads the URL rules when the module is loaded, not before', () => {
+  it('generates exactly the build facts in the static module, which imports nothing of the site', () => {
+    const astroConfig = path.join(miniRoot, 'astro.config.mjs');
+    const contentConfig = path.join(miniRoot, 'src/content.config.ts');
+    const plugin = siteModule(mini, contentConfig, astroConfig);
+    expect(
+      (hook(plugin, 'load').call({}, RESOLVED_STATIC_ID) as string).split('\n'),
+    ).toEqual([
+      `import { bundleFolder } from ${quoted(path.join(import.meta.dirname, 'bundle-folder.ts'))};`,
+      "export const manifestDir = bundleFolder('manifest', import.meta.url);",
+      'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
+    ]);
+  });
+
+  it('reads the URL rules when the static module is loaded, not before', () => {
     let rules = { base: '/', trailingSlash: 'ignore' };
     const plugin = siteModule(mini, undefined, undefined, () => rules);
     rules = { base: '/docs', trailingSlash: 'always' };
-    expect(hook(plugin, 'load').call({}, RESOLVED_ID)).toContain(
+    expect(hook(plugin, 'load').call({}, RESOLVED_STATIC_ID)).toContain(
       'export const urlRules = {"base":"/docs","trailingSlash":"always"};',
     );
   });
@@ -1051,6 +1074,10 @@ describe('siteModule details', () => {
       hook(plugin, 'resolveId').call({}, `${VIRTUAL_ID}x`),
     ).toBeUndefined();
     expect(hook(plugin, 'load').call({}, `${RESOLVED_ID}x`)).toBeUndefined();
+    expect(hook(plugin, 'resolveId').call({}, `${STATIC_ID}x`)).toBeUndefined();
+    expect(
+      hook(plugin, 'load').call({}, `${RESOLVED_STATIC_ID}x`),
+    ).toBeUndefined();
   });
 
   it('numbers the images and keys each by its project path', () => {
@@ -1388,7 +1415,10 @@ describe('previewRenderServer build hooks', () => {
         trailingSlash: 'always',
       },
     });
-    const source = hook(plugins[0]!, 'load').call({}, RESOLVED_ID) as string;
+    const source = hook(plugins[0]!, 'load').call(
+      {},
+      RESOLVED_STATIC_ID,
+    ) as string;
     expect(source).toContain(
       'export const urlRules = {"base":"/docs","trailingSlash":"always"};',
     );
@@ -1532,7 +1562,10 @@ describe('previewRenderServer survivors', () => {
 
   it('serves the default URL rules until Astro has resolved its config', async () => {
     const { plugins } = await runSetup({ ...site, ...outputs() });
-    const source = hook(plugins[0]!, 'load').call({}, RESOLVED_ID) as string;
+    const source = hook(plugins[0]!, 'load').call(
+      {},
+      RESOLVED_STATIC_ID,
+    ) as string;
     expect(source).toContain(
       'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
     );

@@ -37,6 +37,10 @@ import type { ResolvedSiteConfig } from './types.ts';
 
 export const VIRTUAL_ID = 'virtual:preview-site';
 export const RESOLVED_ID = `\0${VIRTUAL_ID}`;
+/** The small module of build facts (the manifest folder, the URL rules). It imports none of the site's code, so a route that
+ *  needs only these facts, such as /__preview/config, loads in a moment. */
+export const STATIC_ID = 'virtual:preview-static';
+export const RESOLVED_STATIC_ID = `\0${STATIC_ID}`;
 const IMAGE_EXTENSIONS = new Set([
   '.png',
   '.jpg',
@@ -476,20 +480,15 @@ export function siteModule(
     name: 'preview-render-server:regions',
     resolveId(id) {
       if (id === VIRTUAL_ID) return RESOLVED_ID;
+      if (id === STATIC_ID) return RESOLVED_STATIC_ID;
     },
     load(id) {
+      if (id === RESOLVED_STATIC_ID)
+        return staticModuleSource(root, urlRules());
       if (id !== RESOLVED_ID) return;
 
       // `lines` collects the import statements; the exports below use them.
       const lines: string[] = [];
-      // The helper that finds the bundle folder from this module's own URL.
-      const bundleFolderFile = path.join(
-        import.meta.dirname,
-        'bundle-folder.ts',
-      );
-      lines.push(
-        `import { bundleFolder } from ${importPath(root, bundleFolderFile)};`,
-      );
       // Importing an image makes Vite emit it and gives back its ImageMetadata.
       const imageEntries = findImages(path.join(root, 'src')).map((file, i) => {
         lines.push(`import image${i} from ${importPath(root, file)};`);
@@ -499,8 +498,7 @@ export function siteModule(
       return [
         ...lines,
         `export const images = { ${imageEntries.join(', ')} };`,
-        // Relative to the bundle, not absolute paths from the build machine.
-        "export const manifestDir = bundleFolder('manifest', import.meta.url);",
+        `export { manifestDir, urlRules } from ${jsString(STATIC_ID)};`,
         // The site's pages, loaded on demand by the render route: the src/pages files, then each page an integration
         // injected (an explicit import, so the page is bundled under the key of its route's component).
         `export const pages = { ${[
@@ -510,7 +508,6 @@ export function siteModule(
               `${jsString(`/${page.component}`)}: () => import(${importPath(root, page.file)})`,
           ),
         ].join(', ')} };`,
-        `export const urlRules = ${JSON.stringify(urlRules())};`,
         // The site's markdown config (remark/rehype plugins, Shiki), for Markdown drafts.
         contentConfig && astroConfigFile
           ? `import siteConfig from ${importPath(root, astroConfigFile)}; export const markdownConfig = siteConfig?.markdown;`
@@ -522,6 +519,20 @@ export function siteModule(
       ].join('\n');
     },
   };
+}
+
+/** The source of `virtual:preview-static`: the manifest folder, found at run time relative to the bundle (not an absolute
+ *  path from the build machine), and the site's URL rules. It imports only the bundle folder helper. */
+export function staticModuleSource(
+  root: string,
+  urlRules: { base: string; trailingSlash: string },
+): string {
+  const bundleFolderFile = path.join(import.meta.dirname, 'bundle-folder.ts');
+  return [
+    `import { bundleFolder } from ${importPath(root, bundleFolderFile)};`,
+    "export const manifestDir = bundleFolder('manifest', import.meta.url);",
+    `export const urlRules = ${JSON.stringify(urlRules)};`,
+  ].join('\n');
 }
 
 /** The site's astro.config file, if it has one. */

@@ -2,7 +2,9 @@
 // preview-config.ts). The origins are read from process.env on every request, so
 // the node answers the value it runs with; bundle.json is read once and cached.
 
-import { manifestDir } from 'virtual:preview-site';
+// The small build-facts module, not virtual:preview-site: that one loads the site's images and content config, and the
+// node answers this route before any of them is needed.
+import { manifestDir } from 'virtual:preview-static';
 import type { APIRoute } from 'astro';
 import {
   type BundleIdentity,
