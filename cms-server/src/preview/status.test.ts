@@ -10,6 +10,7 @@ const READY: ReturnType<Supervisor['status']> = {
   state: 'ready',
   port: 4401,
   bundleId: 'b-1',
+  launches: 1,
   failures: 0,
   error: null,
 };

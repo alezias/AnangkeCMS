@@ -132,6 +132,7 @@ function harness(
       state: options.nodeState ?? ('ready' as const),
       port: 4401,
       bundleId: null,
+      launches: 1,
       failures: 0,
       error: null,
     })),
@@ -1476,16 +1477,18 @@ async function modeOf(base: string): Promise<string> {
   return body.renderMode;
 }
 
-/** Sets what the supervisor reports for the node. */
+/** Sets what the supervisor reports for the node. A new `launches` is a restart, even on the same bundle. */
 function setNodeStatus(
   h: ReturnType<typeof harness>,
   state: ReturnType<Supervisor['status']>['state'],
   bundleId: string | null,
+  launches = 1,
 ): void {
   vi.mocked(h.supervisor.status).mockReturnValue({
     state,
     port: 4401,
     bundleId,
+    launches,
     failures: 0,
     error: null,
   });
@@ -1714,6 +1717,32 @@ describe('run: the render mode through the preview node', () => {
       await new Promise((resolve) => setTimeout(resolve, 2_500));
       expect(node.calls).toEqual(['/__preview/warm', '/__preview/validate']);
       expect(await modeOf(base)).toBe('shared');
+    } finally {
+      endNode(h);
+      await running.stop();
+    }
+  });
+
+  it('a restart on the same bundle between two status reads clears the decided mode, and the poll asks the new node again', async () => {
+    const port = await freePort();
+    const node = stubPreviewNode('shared');
+    const h = cmsOn(port);
+    const running = await run(['site/cms.config.ts'], {}, h.deps);
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      expect(await requestPreviewUrl(base, port)).toBe(200);
+      expect(await modeOf(base)).toBe('shared');
+      // The node restarts on the bundle it runs: another process, so the mode the last one held is not known.
+      setNodeStatus(h, 'ready', null, 2);
+      expect(await modeOf(base)).toBe('auto (checking)');
+      // The poll asks the new node, and the status shows what it decides.
+      node.answer = 'fresh';
+      await vi.waitFor(() => expect(node.calls).toHaveLength(2), {
+        timeout: 5_000,
+      });
+      await vi.waitFor(async () => expect(await modeOf(base)).toBe('fresh'), {
+        timeout: 5_000,
+      });
     } finally {
       endNode(h);
       await running.stop();

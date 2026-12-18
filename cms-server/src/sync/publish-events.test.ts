@@ -313,6 +313,7 @@ function rig(builderOn = true, buildCheck: BuildCheck = 'never') {
         state: 'ready',
         port: 4401,
         bundleId: null,
+        launches: 1,
         failures: 0,
         error: null,
       }),

@@ -85,6 +85,7 @@ describe('createApp', () => {
             state: 'stopped',
             port: 0,
             bundleId: null,
+            launches: 0,
             failures: 0,
             error: null,
           }),

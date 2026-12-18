@@ -598,6 +598,7 @@ describe('saveChanges: the publish gate', () => {
         state: 'ready',
         port: 4401,
         bundleId: null,
+        launches: 1,
         failures: 0,
         error: null,
       }),
