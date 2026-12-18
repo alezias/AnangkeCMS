@@ -58,7 +58,6 @@ export const en: Strings = {
   publishingLine: 'Publishing…',
   waitingForPreview: 'Waiting for the preview to finish updating…',
   publishNeedsRestore: 'Wait while your drafts are restored.',
-  publishNeedsIdle: 'Wait for the current action to finish.',
   publishNeedsConflicts: 'Resolve the conflicting drafts to publish.',
   publishNeedsSave: 'Save your changes to publish them.',
   changesetHeading: 'Saved changes',

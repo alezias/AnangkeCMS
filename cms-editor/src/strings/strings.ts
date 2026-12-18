@@ -69,7 +69,6 @@ export interface Strings {
   readonly waitingForPreview: string;
   /** The line under a disabled Publish: the one cause that applies. */
   readonly publishNeedsRestore: string;
-  readonly publishNeedsIdle: string;
   readonly publishNeedsConflicts: string;
   readonly publishNeedsSave: string;
   readonly changesetHeading: string;

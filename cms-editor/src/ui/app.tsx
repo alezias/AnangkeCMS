@@ -18,10 +18,7 @@ import {
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
-import type {
-  PublishBlock,
-  SaveWorkflow,
-} from '../model/save-workflow.ts';
+import type { PublishBlock, SaveWorkflow } from '../model/save-workflow.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
@@ -210,9 +207,9 @@ export function App({
     publishing: strings.publishingLine,
     waiting: strings.waitingForPreview,
   };
-  const publishReasons: Record<PublishBlock, string> = {
+  // A busy button says so itself (its running label and aria-busy), so that cause has no line.
+  const publishReasons: Record<Exclude<PublishBlock, 'busy'>, string> = {
     restoring: strings.publishNeedsRestore,
-    busy: strings.publishNeedsIdle,
     conflict: strings.publishNeedsConflicts,
     unsaved: strings.publishNeedsSave,
   };
@@ -221,7 +218,8 @@ export function App({
   const publishReason =
     workflow !== undefined &&
     !workflow.canPublish.value &&
-    publishBlock !== undefined
+    publishBlock !== undefined &&
+    publishBlock !== 'busy'
       ? publishReasons[publishBlock]
       : undefined;
   // The line that tells what the preview is doing stays on screen. The others only read out: the button shows the same words.

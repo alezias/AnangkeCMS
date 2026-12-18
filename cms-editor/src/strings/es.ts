@@ -62,7 +62,6 @@ export const es: Strings = {
   publishingLine: 'Publicando…',
   waitingForPreview: 'Esperando a que la vista previa termine de actualizarse…',
   publishNeedsRestore: 'Espera a que se restauren tus borradores.',
-  publishNeedsIdle: 'Espera a que termine la acción en curso.',
   publishNeedsConflicts: 'Resuelve los borradores en conflicto para publicar.',
   publishNeedsSave: 'Guarda tus cambios para publicarlos.',
   changesetHeading: 'Cambios guardados',

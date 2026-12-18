@@ -2169,17 +2169,29 @@ describe('App: the reason under a disabled Publish', () => {
 
   it.each<[PublishBlock, string]>([
     ['restoring', en.publishNeedsRestore],
-    ['busy', en.publishNeedsIdle],
     ['conflict', en.publishNeedsConflicts],
     ['unsaved', en.publishNeedsSave],
-  ])('shows its own line for the cause %s and ties it to the button', (block, text) => {
+  ])(
+    'shows its own line for the cause %s and ties it to the button',
+    (block, text) => {
+      const { root, publish } = reasonApp({
+        canPublish: false,
+        publishBlock: block,
+      });
+      const line = root.querySelector('#publish-reason');
+      expect(line?.textContent).toBe(text);
+      expect(publish.getAttribute('aria-describedby')).toBe('publish-reason');
+      expect(blocked(publish)).toBe(true);
+    },
+  );
+
+  it('shows no line and no description for the busy cause, which the button shows itself', () => {
     const { root, publish } = reasonApp({
       canPublish: false,
-      publishBlock: block,
+      publishBlock: 'busy',
     });
-    const line = root.querySelector('#publish-reason');
-    expect(line?.textContent).toBe(text);
-    expect(publish.getAttribute('aria-describedby')).toBe('publish-reason');
+    expect(root.querySelector('#publish-reason')).toBeNull();
+    expect(publish.hasAttribute('aria-describedby')).toBe(false);
     expect(blocked(publish)).toBe(true);
   });
 

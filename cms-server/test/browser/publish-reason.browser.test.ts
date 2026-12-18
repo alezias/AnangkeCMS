@@ -83,9 +83,30 @@ describe('the reason under a disabled Publish', () => {
         expect(await publish.getAttribute('aria-describedby')).toBe(
           'publish-reason',
         );
+        // Records every text the line takes from the click on: a busy Save must show no line other than the unsaved one.
+        await page.evaluate(() => {
+          const seen: string[] = [];
+          (window as unknown as { seenReasons: string[] }).seenReasons = seen;
+          new MutationObserver(() => {
+            const text = document.querySelector('#publish-reason')?.textContent;
+            if (text !== undefined && text !== null) seen.push(text);
+          }).observe(document.body, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+          });
+        });
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await reason.waitFor({ state: 'detached' });
-        expect(await publish.getAttribute('aria-disabled')).toBe('false');
+        const seen = await page.evaluate(
+          () => (window as unknown as { seenReasons: string[] }).seenReasons,
+        );
+        expect(
+          seen.filter((text) => text !== 'Save your changes to publish them.'),
+        ).toStrictEqual([]);
+        await page
+          .locator('button[aria-disabled="false"]', { hasText: 'Publish' })
+          .waitFor();
         expect(await publish.getAttribute('aria-describedby')).toBeNull();
       } finally {
         await context.close();
