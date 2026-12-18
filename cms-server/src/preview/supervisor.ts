@@ -67,7 +67,7 @@ export interface SupervisorOptions {
   readonly now?: () => number;
   /** Waits `ms` milliseconds. Used for the poll, the backoff and the grace period. */
   readonly sleep?: (ms: number) => Promise<void>;
-  /** How long one node may take to answer with its bundleId. Default 20 s. */
+  /** How long one node may take to answer with its bundleId. Default 30 s. */
   readonly readyTimeoutMs?: number;
   /** The pause between two readiness polls. Default 200 ms. */
   readonly pollMs?: number;
@@ -188,7 +188,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   const reloadPaths = options.reloadPaths ?? [];
   const now = options.now ?? (() => Date.now());
   const sleep = options.sleep ?? defaultSleep;
-  const readyTimeoutMs = options.readyTimeoutMs ?? 20_000;
+  const readyTimeoutMs = options.readyTimeoutMs ?? 30_000;
   const pollMs = options.pollMs ?? 200;
   const graceMs = options.graceMs ?? 5_000;
   const log = options.log ?? logger;
