@@ -11,6 +11,8 @@ import { fieldMarkOf, hasBodyLocator } from '../model/field-map.ts';
 import { DRAFT_PAUSE_MS } from '../preview/controller.ts';
 import { RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
 import { en } from '../strings/en.ts';
+import { es } from '../strings/es.ts';
+import type { Strings } from '../strings/strings.ts';
 import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
 
 const ORIGIN = 'http://preview.localhost:4401';
@@ -112,6 +114,7 @@ function harness(
     clickToField?: boolean;
     saveClickToField?: (on: boolean) => void;
     holdOverlay?: boolean;
+    strings?: () => Strings;
   } = {},
 ): Harness {
   let status: unknown = options.status ?? statusBody('starting');
@@ -139,7 +142,7 @@ function harness(
   };
   const deps: ShellDeps = {
     fetchImpl: options.holdOverlay === true ? holding : api.fetchImpl,
-    strings: en,
+    strings: options.strings ?? (() => en),
     timeZone: 'UTC',
     frameWindow: () => (options.frameMissing === true ? undefined : frame),
     win: {
@@ -339,7 +342,7 @@ function heldPreview() {
   });
   const shell = createShell({
     fetchImpl,
-    strings: en,
+    strings: () => en,
     timeZone: 'UTC',
     frameWindow: () => undefined,
     win: { addEventListener() {}, removeEventListener() {} },
@@ -509,6 +512,46 @@ describe('the shell and the node', () => {
     });
   });
 
+  it('writes the status bar and the node text again in the language shown now, at relabel', async () => {
+    let texts: Strings = en;
+    const h = harness({
+      status: statusBody('starting', {
+        changesetSize: 1,
+        renderMode: 'fresh',
+        lastSync: '2026-12-06T10:05:09Z',
+      }),
+      strings: () => texts,
+    });
+    h.shell.start();
+    await settle();
+    expect(h.shell.view.value.status?.saved).toBe('1 document changed');
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.status).toStrictEqual({
+      saved: '1 documento cambiado',
+      build: undefined,
+      sync: 'Sincronizado a las 10:05:09',
+      isolation: 'Modo de vista previa: limpio',
+      building: false,
+    });
+    expect(h.shell.view.value.frameText).toBe(
+      'El nodo de vista previa se está iniciando.',
+    );
+  });
+
+  it('writes the waiting text again at relabel before any status, and no frame text once the node is ready', async () => {
+    let texts: Strings = en;
+    const h = harness({ status: statusBody('ready'), strings: () => texts });
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.frameText).toBe(es.frameWaiting);
+    expect(h.shell.view.value.status).toBeUndefined();
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.relabel();
+    expect(h.shell.view.value.frameText).toBeUndefined();
+  });
+
   it('keeps the frame text of a node that is not ready, and clears it when ready', async () => {
     const h = harness({ status: statusBody('starting') });
     h.shell.start();
@@ -541,6 +584,9 @@ describe('the shell and the node', () => {
     h.fireTimers();
     await settle();
     expect(urlCalls(h)).toHaveLength(1);
+    expect(h.shell.view.value.status?.saved).toBeUndefined();
+    h.shell.relabel();
+    expect(h.shell.view.value.frameText).toBeUndefined();
     expect(h.shell.view.value.status?.saved).toBeUndefined();
   });
 
@@ -2528,7 +2574,7 @@ describe('the shell and the node', () => {
     const timers: { run: () => void; ms: number; done: boolean }[] = [];
     const shell = createShell({
       fetchImpl,
-      strings: en,
+      strings: () => en,
       timeZone: 'UTC',
       frameWindow: () => frame,
       win: {
@@ -3800,7 +3846,7 @@ describe('the shell and a save build', () => {
     });
     const shell = createShell({
       fetchImpl,
-      strings: en,
+      strings: () => en,
       timeZone: 'UTC',
       frameWindow: () => undefined,
       win: { addEventListener() {}, removeEventListener() {} },

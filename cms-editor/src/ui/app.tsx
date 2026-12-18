@@ -26,7 +26,7 @@ import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 import { Frame } from './frame.tsx';
 import { SidePanel } from './side-panel.tsx';
-import { StatusBar } from './status-bar.tsx';
+import { type LanguageChoice, StatusBar } from './status-bar.tsx';
 
 type RevealChoice = 'detect' | 'body' | 'field';
 
@@ -44,6 +44,8 @@ export interface AppProps {
   /** The requests the form's widgets make. */
   readonly services: FieldServices;
   readonly strings: Strings;
+  /** The language shown and the action that changes it: the status bar's language select. Without it there is no select. */
+  readonly language?: Omit<LanguageChoice, 'label'>;
   readonly siteName: ReadonlySignal<string>;
   readonly workflow?: SaveWorkflow;
   readonly restoration?: DraftRestoration;
@@ -62,6 +64,7 @@ export function App({
   session,
   services,
   strings,
+  language,
   siteName,
   workflow,
   restoration,
@@ -461,6 +464,9 @@ export function App({
         view={view}
         reportProblem={strings.reportProblem}
         reportProblemHint={strings.reportProblemHint}
+        {...(language === undefined
+          ? {}
+          : { language: { ...language, label: strings.languageLabel } })}
       />
     </main>
   );

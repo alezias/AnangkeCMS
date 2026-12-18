@@ -1,7 +1,6 @@
 // What the status bar shows of GET /api/status: the saved changes, the build with its first error
 // line, the sync, the render mode, and the preview node's state. Pure: the answer and the texts go in, the texts come out.
 import type { StatusAnswerBody } from 'cms-contract';
-import { timeOf } from '../strings/format.ts';
 import type { Strings } from '../strings/strings.ts';
 
 /** The node part of a status answer. */
@@ -73,7 +72,7 @@ export function statusViewOf(
           ? undefined
           : lastSync === null
             ? strings.neverSynced
-            : strings.synced(timeOf(lastSync, timeZone)),
+            : strings.synced(lastSync, timeZone),
     isolation:
       renderMode === undefined
         ? undefined

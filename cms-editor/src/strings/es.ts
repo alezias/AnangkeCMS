@@ -1,0 +1,288 @@
+// The Spanish texts of the editor, a chunk of its own that locales.ts loads when Spanish is chosen. Every key of `Strings`
+// is here; the type refuses a gap. Data only: numbers, plurals and times go through format.ts and Intl with this file's own
+// tag. A name passed in (a collection, a document, a type) follows a fixed noun and a colon, so no word has to agree with it.
+import { numberOf, timeOf } from './format.ts';
+import type { Strings } from './strings.ts';
+
+const LOCALE = 'es';
+
+export const es: Strings = {
+  appTitle: 'Editor',
+  previewTitle: 'Vista previa del sitio',
+  documentsHeading: 'Documentos de esta página',
+  noDocuments: 'Esta página no lee ningún documento.',
+  readsWholeCollection: (collection) =>
+    `Esta página lee todos los documentos de la colección: ${collection}.`,
+  readNotShownGroup: (count) =>
+    `También los lee esta página (no se muestran): ${count}`,
+  metadataGroup: (count) => `Usados en los metadatos de la página: ${count}`,
+  contentHeading: 'Todo el contenido',
+  contentSearchLabel: 'Buscar contenido',
+  contentLoading: 'Cargando…',
+  contentSearching: 'Buscando en las colecciones…',
+  contentEmpty: 'Todavía no hay documentos en esta colección.',
+  contentSchemaFailed: 'No se pudieron cargar las colecciones de este sitio.',
+  contentLoadFailed: (collection) =>
+    `No se pudieron cargar los documentos de la colección: ${collection}.`,
+  contentMatches: (count) => {
+    const one = new Intl.PluralRules(LOCALE).select(count) === 'one';
+    return one
+      ? `${numberOf(count, LOCALE)} documento coincide.`
+      : `${numberOf(count, LOCALE)} documentos coinciden.`;
+  },
+  contentNoMatches: (query) => `Ningún documento coincide con «${query}».`,
+  newDocument: 'Nuevo documento',
+  newDocumentCollection: 'Colección',
+  newDocumentTitle: 'Título',
+  newDocumentId: (id) => `Id: ${id}`,
+  newDocumentNoId:
+    'El título necesita al menos una letra o un dígito para formar un id.',
+  createDocument: 'Crear',
+  deleteDocument: 'Eliminar',
+  confirmDelete: (key) => `¿Eliminar ${key}? Su archivo se quitará del sitio.`,
+  confirmDeleteAction: 'Sí, eliminar',
+  badgeUnsaved: 'Sin guardar',
+  badgeError: 'Error',
+  badgeReadOnly: 'Solo lectura',
+  badgeBuildTime: 'Al compilar',
+  breadcrumbLabel: 'Ruta de navegación',
+  breadcrumbPage: 'Página',
+  breadcrumbItem: (position) => `Elemento ${position}`,
+  breadcrumbEmptyName: '(nombre vacío)',
+  savePublishLabel: 'Guardar y publicar',
+  save: 'Guardar',
+  publish: 'Publicar',
+  saving: 'Guardando',
+  saved: 'Guardado',
+  publishing: 'Publicando',
+  published: 'Publicado',
+  savingLine: 'Guardando…',
+  savedLine: 'Guardado.',
+  savedUpdatingLine: 'Guardado. La vista previa se está actualizando.',
+  publishingLine: 'Publicando…',
+  waitingForPreview: 'Esperando a que la vista previa termine de actualizarse…',
+  changesetHeading: 'Cambios guardados',
+  keepMine: 'Conservar los míos',
+  discardMine: 'Descartar los míos',
+  changeStates: {
+    created: 'Creado',
+    modified: 'Modificado',
+    deleted: 'Eliminado',
+  },
+  draftsNotKept: 'Los borradores no se están guardando en este navegador.',
+  missingDrafts: 'Borradores de documentos que ya no existen',
+  copyDraft: 'Copiar como JSON',
+  discardDraft: 'Descartar',
+  retryDrafts: 'Volver a cargar los borradores',
+  frameWaiting:
+    'La vista previa se abrirá cuando el nodo de vista previa esté listo.',
+  nodeStopped: 'El nodo de vista previa está detenido.',
+  nodeStarting: 'El nodo de vista previa se está iniciando.',
+  nodeRestarting: 'El nodo de vista previa se está reiniciando.',
+  nodeFailed: (line) => `El nodo de vista previa falló: ${line}`,
+  previewUnanswered:
+    'La vista previa no respondió. Es probable que este navegador bloquee la cookie de la vista previa: usa un navegador basado en Chromium (Chrome, Edge, Brave). Si ya usas uno, pulsa Recargar vista previa.',
+  reloadPreview: 'Recargar vista previa',
+  clickToField: 'Clic para editar',
+  notCmsOrigin:
+    'Abre el editor en origins.cms. Esta dirección es otro origen, donde la vista previa y el guardado no funcionan.',
+  previewMismatch:
+    'El paquete de la vista previa usa otra versión del protocolo: actualiza la vista previa o actualiza el editor.',
+  pageReady: (path) => `Página lista: ${path}`,
+  rendered: (path, ms) =>
+    `Página ${path} renderizada en ${numberOf(ms, LOCALE)} ms`,
+  imagePlaceholder: 'falta una imagen, se muestra un marcador',
+  markdownPlugins:
+    'Markdown mostrado sin los plugins ni el resaltado del sitio',
+  renderFailed: (path, text) => `No se pudo renderizar ${path}: ${text}`,
+  renderTimeout:
+    'El renderizado tardó demasiado y se detuvo. Recarga la vista previa para intentarlo de nuevo.',
+  renderWorkerFailed: (line) => `El código del sitio no se cargó: ${line}`,
+  requestFailed: (text) => `No se pudo conectar con el servidor: ${text}`,
+  publicImageMissingWarning:
+    'Una imagen que usa este documento no está en la carpeta pública',
+  warningFallback: (code) => `Aviso: ${code}`,
+  mediaCollisionIssue: 'Ya hay otra imagen con este nombre. Elige otra imagen.',
+  stagedImageMissingIssue: 'La imagen subida ya no está. Vuelve a subirla.',
+  saveRenderRefused:
+    'la vista previa no puede renderizar esta página con tus cambios; no se puede guardar hasta que se renderice',
+  saveRequiredEmpty:
+    'hay un campo obligatorio vacío; complétalo antes de guardar',
+  saveRequiredUnchecked:
+    'no se pudieron comprobar los campos obligatorios; vuelve a intentar guardar',
+  saveConflict:
+    'Cambió desde que lo abriste. Recarga para tomar la versión guardada, o conserva la tuya.',
+  documentExists: (key) => `«${key}» ya existe. Elige otro título.`,
+  documentDeleted: (key) => `Se eliminó ${key}.`,
+  referencedByDeveloper: (document, referrers) =>
+    `${document} se usa en ${referrers.join(', ')}. Alguien del equipo de desarrollo tiene que cambiarlos primero.`,
+  referencedBySave: (document, referrers) =>
+    `${document} se usa en ${referrers.join(', ')}. Quita esas referencias y vuelve a guardar.`,
+  referencedByPublish: (document, referrers) =>
+    `${document} se usa en ${referrers.join(', ')}. Quita esas referencias y vuelve a publicar.`,
+  referencedByDelete: (document, referrers) =>
+    `${document} se usa en ${referrers.join(', ')}. Quita esas referencias y vuelve a eliminar.`,
+  saveNetworkFailed: (text) =>
+    `No se pudo conectar con el servidor (${text}). Recarga antes de volver a guardar.`,
+  saveShapeFailed:
+    'No se entendió la respuesta del servidor. Recarga antes de volver a guardar.',
+  saveHttpFailed: (status, text) => `No se guardó (${status}): ${text}`,
+  saveInvalid: 'No se guardó: hay un campo no válido.',
+  saveFailed: 'No se pudo guardar y no se conservó nada. Inténtalo de nuevo.',
+  saveCommitted:
+    'Se guardó, pero no se pudieron leer las nuevas revisiones. Recarga antes de volver a guardar.',
+  saveNotDone: 'No se guardó. Inténtalo de nuevo.',
+  saveNoBundle: 'El sitio todavía no está compilado, así que no se guardó.',
+  saveDuringPublish:
+    'Hay una publicación en curso. Vuelve a guardar cuando termine.',
+  publishNetworkFailed: (text) =>
+    `No se pudo conectar con el servidor (${text}). Recarga antes de volver a publicar.`,
+  publishShapeFailed:
+    'No se entendió la respuesta del servidor. Recarga antes de volver a publicar.',
+  publishHttpFailed: (status, text) => `No se publicó (${status}): ${text}`,
+  publishNothing: 'No hay nada que publicar. Nada difiere de upstream.',
+  publishDone: (commit) => `Publicado: ${commit}.`,
+  publishOverwrote: (key, commit) =>
+    `Se sobrescribió el cambio de upstream en ${key} (de ${commit}).`,
+  publishRenamed: (key, from, to) =>
+    `${key} se renombró de ${from} a ${to}. Revísalo antes de volver a publicar: se enviaría un duplicado por el cambio de nombre.`,
+  publishBuildCheckSkipped:
+    'El código de upstream no compila, así que se omitió la comprobación de compilación.',
+  publishInvalid: 'No se publicó: hay un documento no válido.',
+  publishBuildFailed: (message, firstError) =>
+    `${message} Primer error: ${firstError}`,
+  publishBusy:
+    'El repositorio está ocupado, así que no se publicó nada. Inténtalo de nuevo.',
+  publishPreviewUpdating:
+    'La vista previa todavía se está actualizando, así que no se publicó nada. Inténtalo de nuevo cuando termine.',
+  publishUpstreamChanged:
+    'El código de upstream cambió mientras se publicaba, así que no se publicó nada. Tus cambios guardados se conservan. Inténtalo de nuevo.',
+  publishInProgress:
+    'Hay otra publicación en curso, así que no se publicó nada. Inténtalo de nuevo cuando termine.',
+  publishRemoteMoved:
+    'El remoto cambió mientras se publicaba, así que no se publicó nada. Tus cambios guardados se conservan. Vuelve a publicar.',
+  publishNoBundle:
+    'El sitio todavía no está compilado, así que no se publicó nada.',
+  savedChanges: (count) => {
+    if (count === 0) return 'Ningún documento cambiado';
+    const one = new Intl.PluralRules(LOCALE).select(count) === 'one';
+    return one
+      ? `${numberOf(count, LOCALE)} documento cambiado`
+      : `${numberOf(count, LOCALE)} documentos cambiados`;
+  },
+  buildStates: {
+    off: 'Compilaciones desactivadas',
+    idle: 'Ninguna compilación en curso',
+    building: 'Compilando el sitio',
+  },
+  buildFailed: (line) => `Falló la compilación: ${line}`,
+  synced: (iso, timeZone) =>
+    `Sincronizado a las ${timeOf(iso, LOCALE, timeZone)}`,
+  neverSynced: 'Todavía sin sincronizar',
+  syncFailed: (line) => `Falló la sincronización: ${line}`,
+  isolation: (mode) => `Modo de vista previa: ${mode}`,
+  isolationModes: {
+    fresh: 'limpio',
+    shared: 'compartido',
+    'auto (checking)': 'automático, comprobando',
+  },
+  editingDocument: (key) => `Editando ${key}`,
+  notOnThisPage: 'No está en esta página',
+  notOnThisPageHint:
+    'Este documento tiene cambios sin guardar, así que sigue abierto.',
+  closeDocument: 'Cerrar',
+  noDocumentOpen: 'Elige un documento de la lista para editarlo aquí.',
+  documentFailed: (text) => `No se pudo abrir el documento: ${text}`,
+  draftChanged: 'Este documento cambió desde que empezaste este borrador.',
+  readOnlyCollection:
+    'Esta colección es de solo lectura: sus documentos se muestran, pero no se pueden cambiar aquí.',
+  readOnlyFormat:
+    'El editor no escribe este formato de archivo, así que el documento no se puede cambiar aquí.',
+  appliesAfterRebuild:
+    'Se ve en la vista previa después de una actualización que empieza al guardar.',
+  appliesAfterRebuildSome:
+    'Los cambios en algunos campos de este documento se ven en la vista previa después de una actualización que empieza al guardar.',
+  bodyPreviewAfterSave: 'El cuerpo se previsualiza después de guardar.',
+  addBodyText: 'Añadir texto al cuerpo',
+  bodyNotShown: 'Esta página no muestra este texto',
+  showInPreview: 'Mostrar en la vista previa',
+  notShownOnPage: 'No se muestra en esta página',
+  usedInMetadata: 'se usa en los metadatos de la página',
+  hiddenOnPage: 'oculto en esta página',
+  notFoundOnPage: 'no se encontró en esta página',
+  clickNoMatch: (text) => `Ningún campo coincide con «${text}».`,
+  clickMatches: (text) => `Varios campos coinciden con «${text}»:`,
+  clickMatchesLabel: 'Campos que coinciden',
+  clickMatch: (document, field) => `${document}: ${field}`,
+  fieldPathLabel: (labels) => labels.join(' › '),
+  valueMismatch:
+    'Este valor no se ajusta al campo que describe su esquema, así que se edita como JSON.',
+  requiredField: 'Este campo es obligatorio.',
+  requiredMark: 'obligatorio',
+  invalidJson: (text) => `JSON no válido: ${text}`,
+  otherFields: 'Otros campos',
+  clearChoice: 'Ninguno',
+  addItem: 'Añadir elemento',
+  removeItem: 'Quitar',
+  moveUp: 'Subir',
+  moveDown: 'Bajar',
+  moveUpItem: (position) => `Subir el elemento ${position}`,
+  moveDownItem: (position) => `Bajar el elemento ${position}`,
+  removeItemAt: (position) => `Quitar el elemento ${position}`,
+  addBlock: (type) => `Añadir bloque: ${type}`,
+  blockType: (type) => `Bloque: ${type}`,
+  refusedKey:
+    'El editor no puede escribir esta clave, así que este campo es de solo lectura.',
+  yes: 'Sí',
+  no: 'No',
+  documentUnreadable: (text) => `No se pudo leer este archivo: ${text}`,
+  rootFallbackNote: (discriminator) =>
+    `Falta ${discriminator} o no nombra ningún tipo de documento, así que el documento se edita como JSON.`,
+  documentType: 'Tipo',
+  lastValidVersion:
+    'Se muestra la última versión válida: el borrador no se ajusta a su esquema. Los campos que no se ajustan están marcados.',
+  thumbnailOf: (path) => `Miniatura de ${path}`,
+  clearImage: 'Quitar imagen',
+  uploadingImage: 'Subiendo la imagen…',
+  chooseImage: 'Elegir imagen',
+  useWebAddress: 'Usar una dirección web',
+  clearPublicImage: 'Quitar',
+  copyPath: 'Copiar ruta',
+  pathCopied: 'Ruta copiada',
+  pathCopyFailed: 'No se pudo copiar la ruta. Selecciónala y cópiala tú.',
+  externalImage: 'Imagen externa',
+  openExternal: 'Abrir',
+  openExternalNamed: (host) =>
+    `Abrir la imagen de ${host} en una pestaña nueva`,
+  webAddressLabel: 'Dirección web',
+  useAddress: 'Usar esta dirección',
+  cancel: 'Cancelar',
+  webAddressRefused:
+    'Escribe una dirección que empiece por https://. No se pueden usar direcciones que empiecen por http:, javascript: o data:.',
+  pickerTitle: 'Elige una imagen',
+  searchImages: 'Buscar imágenes',
+  imagesLoading: 'Cargando imágenes…',
+  imagesFailed: (text) => `No se pudieron cargar las imágenes: ${text}`,
+  tryAgain: 'Reintentar',
+  noPublicImages: 'No hay imágenes en la carpeta pública.',
+  noMatchingImages: (query) => `Ninguna imagen coincide con «${query}».`,
+  listTruncated: (count) =>
+    `La lista se detiene en ${count} imágenes, así que algunas no se muestran.`,
+  imageListLabel: 'Imágenes de la carpeta pública',
+  selectedImage: 'Seleccionada',
+  showingRange: (from, to, total) => `Mostrando de ${from} a ${to} de ${total}`,
+  previousPage: 'Página anterior',
+  nextPage: 'Página siguiente',
+  pageOfPages: (page, pages) => `Página ${page} de ${pages}`,
+  useThisImage: 'Usar esta imagen',
+  pendingImage: (name) => `Seleccionada: ${name}`,
+  imageFileMissing: 'no se encontró el archivo',
+  imageUploadFailed: (text) => `No se subió la imagen: ${text}`,
+  choicesFailed: (text) => `No se pudieron cargar las opciones: ${text}`,
+  reportProblem: 'Informar de un problema',
+  reportProblemHint:
+    'Descarga la configuración de este CMS y la primera línea de cada error. Lee el archivo antes de adjuntarlo a una incidencia: las incidencias de este repositorio son públicas.',
+  openItsPage: 'Abrir su página',
+  openItsPageOf: (key) => `Abrir su página: ${key}`,
+  languageLabel: 'Idioma',
+};

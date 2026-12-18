@@ -1,5 +1,6 @@
 // The browser entry: builds the shell on the page's own window and mounts the App into #app. The server writes the site name
-// into data-site (cms-server/src/editor/dist.ts). Excluded from mutation testing: the browser tests drive it.
+// into data-site (cms-server/src/editor/dist.ts). The editor's language is resolved and loaded before the first render.
+// Excluded from mutation testing: the browser tests drive it.
 import { computed, signal } from '@preact/signals';
 import { render } from 'preact';
 import { getCollection, getPublicImages, getSchema } from './api/api.ts';
@@ -7,6 +8,12 @@ import { readClickToEdit, writeClickToEdit } from './model/click-to-edit.ts';
 import { createDocumentSession } from './model/document-session.ts';
 import { createDraftStore } from './model/draft-store.ts';
 import { dataOf, isMarkdown } from './model/field-values.ts';
+import {
+  createLocaleSwitch,
+  loadLocale,
+  readStoredLocale,
+  resolveLocale,
+} from './model/locale.ts';
 import { getPath } from './model/paths.ts';
 import {
   browserStorage,
@@ -16,7 +23,7 @@ import {
 import { createDraftRestoration } from './model/restore-drafts.ts';
 import { createSaveWorkflow } from './model/save-workflow.ts';
 import { createShell, scheduleTimeout } from './shell/shell.ts';
-import { en } from './strings/en.ts';
+import type { Locale } from './strings/locales.ts';
 import { App } from './ui/app.tsx';
 import { hasEmptyRequired } from './ui/fields/required-check.ts';
 
@@ -27,9 +34,26 @@ if (root) {
   const storage = browserStorage();
   const persister = createDraftPersister(site, { storage });
   const stored = readStoredDrafts(site, storage);
+  // Loaded before the first render, so the editor never shows English first and then the chosen language. A language that
+  // does not load leaves the editor in English, with the error logged once.
+  const initial = await loadLocale(
+    resolveLocale(readStoredLocale(storage), navigator.languages),
+  );
+  const setLang = (locale: string) => {
+    document.documentElement.lang = locale;
+  };
+  setLang(initial.locale);
+  const languages = createLocaleSwitch({
+    initial,
+    storage,
+    setLang,
+    relabel: () => shell.relabel(),
+  });
+  // Every text is read through this when it is made, so a change of language applies to the next one.
+  const strings = () => languages.current.peek().strings;
   const shell = createShell({
     fetchImpl: window.fetch.bind(window),
-    strings: en,
+    strings,
     frameWindow: () =>
       (document.getElementById('preview') as HTMLIFrameElement | null)
         ?.contentWindow ?? undefined,
@@ -49,7 +73,7 @@ if (root) {
     fetchImpl: window.fetch.bind(window),
     store: drafts,
     drafts: stored,
-    strings: () => en,
+    strings,
     remove: (key) => persister.remove(key),
     changed: () => {
       shell.draftsChanged();
@@ -63,7 +87,7 @@ if (root) {
   const workflow = createSaveWorkflow({
     fetchImpl: window.fetch.bind(window),
     store: drafts,
-    strings: () => en,
+    strings,
     restored: restoration.ready,
     renderFailed: shell.renderFailed,
     requiredEmpty: async (key, value) => {
@@ -109,24 +133,32 @@ if (root) {
     listCollection: (collection: string) =>
       getCollection(window.fetch.bind(window), collection),
   };
-  render(
-    <App
-      shell={shell}
-      workflow={workflow}
-      restoration={restoration}
-      persistence={persister.status}
-      drafts={drafts}
-      session={session}
-      services={services}
-      contentTree={{
-        readSchema: () => getSchema(window.fetch.bind(window)),
-        listCollection: services.listCollection,
-      }}
-      strings={en}
-      siteName={signal(site)}
-    />,
-    root,
-  );
+  const contentTree = {
+    readSchema: () => getSchema(window.fetch.bind(window)),
+    listCollection: services.listCollection,
+  };
+  const siteName = signal(site);
+  const choose = (locale: Locale) => void languages.choose(locale);
+  /** Reads the language, so a change of it renders the App once with the new texts. */
+  function Root() {
+    const { locale, strings: texts } = languages.current.value;
+    return (
+      <App
+        shell={shell}
+        workflow={workflow}
+        restoration={restoration}
+        persistence={persister.status}
+        drafts={drafts}
+        session={session}
+        services={services}
+        contentTree={contentTree}
+        strings={texts}
+        language={{ current: locale, choose }}
+        siteName={siteName}
+      />
+    );
+  }
+  render(<Root />, root);
   shell.start();
   void restoration.restore();
   void workflow.refreshChanges();

@@ -104,7 +104,8 @@ interface MessageSource {
 
 export interface ShellDeps {
   readonly fetchImpl: FetchLike;
-  readonly strings: Strings;
+  /** The texts of the language shown, read each time a text is made, so a change of language applies to the next one. */
+  readonly strings: () => Strings;
   /** The time zone of the sync time. Undefined: the browser's. */
   readonly timeZone?: string;
   /** The frame's window, or undefined while there is no frame. */
@@ -147,6 +148,8 @@ export interface Shell {
   readonly clickToField: ReadonlySignal<boolean>;
   /** Turns click-to-field on or off and tells the preview. */
   setClickToField(on: boolean): void;
+  /** Writes the texts made from the last status (the status bar, the frame's note) again in the language shown now. */
+  relabel(): void;
   /** The documents Save refuses while the page's newest answer is a render failure. */
   readonly renderFailed: ReadonlySignal<readonly string[]>;
   /** Asks the page to scroll to a field. Resolves with the page's answer, or `'no'` when the request cannot be sent. */
@@ -203,7 +206,7 @@ export function createShell(deps: ShellDeps): Shell {
   const initial: ShellView = {
     originOnly: false,
     frameSrc: undefined,
-    frameText: strings.frameWaiting,
+    frameText: strings().frameWaiting,
     unanswered: false,
     path: undefined,
     documents: [],
@@ -300,6 +303,8 @@ export function createShell(deps: ShellDeps): Shell {
   let path = '/';
   /** True while the node is ready. The frame loads at the step to ready, and again after each one. */
   let nodeReady = false;
+  /** The last status body, so the texts made from it can be written again in another language. */
+  let lastStatus: StatusAnswerBody | undefined;
   /** True once the frame was asked for a URL in this ready period, so a status read does not ask again. */
   let frameAsked = false;
   /** The bundle the node reported at the last ready status, and the one the frame was last loaded with. */
@@ -469,7 +474,7 @@ export function createShell(deps: ShellDeps): Shell {
         update({
           path: event.path,
           unanswered: false,
-          message: { level: 'ok', text: strings.pageReady(event.path) },
+          message: { level: 'ok', text: strings().pageReady(event.path) },
         });
         return;
       case 'mismatch':
@@ -482,7 +487,9 @@ export function createShell(deps: ShellDeps): Shell {
         renderRun = undefined;
         forgetPending();
         settleScrolls('no');
-        update({ message: { level: 'error', text: strings.previewMismatch } });
+        update({
+          message: { level: 'error', text: strings().previewMismatch },
+        });
         return;
       case 'shown':
         acceptShown(event);
@@ -522,7 +529,7 @@ export function createShell(deps: ShellDeps): Shell {
           : NO_IMAGE_STATE;
         const message: ShellMessage = {
           level: 'ok',
-          text: strings.rendered(event.path, event.renderMs),
+          text: strings().rendered(event.path, event.renderMs),
         };
         deps.pageRendered?.(
           event.documents,
@@ -544,9 +551,9 @@ export function createShell(deps: ShellDeps): Shell {
           collections: event.collections,
           lastValid: false,
           draftErrors: errorsShown(),
-          placeholder: placeholders ? strings.imagePlaceholder : undefined,
+          placeholder: placeholders ? strings().imagePlaceholder : undefined,
           markdownPlugins: event.limits.includes('markdown-plugins')
-            ? strings.markdownPlugins
+            ? strings().markdownPlugins
             : undefined,
           message,
         });
@@ -572,7 +579,7 @@ export function createShell(deps: ShellDeps): Shell {
           message: {
             level: 'error',
             text: renderFailureText(
-              strings,
+              strings(),
               event.path,
               event.status,
               event.message,
@@ -635,7 +642,7 @@ export function createShell(deps: ShellDeps): Shell {
       update({
         message: {
           level: 'error',
-          text: strings.requestFailed(overlay.failure.text),
+          text: strings().requestFailed(overlay.failure.text),
         },
       });
   }
@@ -668,7 +675,7 @@ export function createShell(deps: ShellDeps): Shell {
       update({
         message: {
           level: 'error',
-          text: strings.requestFailed(answer.failure.text),
+          text: strings().requestFailed(answer.failure.text),
         },
       });
       return 'failed';
@@ -700,10 +707,11 @@ export function createShell(deps: ShellDeps): Shell {
     // Only a read that started after the save reaches here (status.ts restart). The server starts a save's build before it
     // answers the save, so such a read that finds no build running means none runs: the notice ends.
     if (body.build?.state !== 'building') rebuildAsked = false;
+    lastStatus = body;
     update({
-      status: statusViewOf(body, strings, timeZone),
+      status: statusViewOf(body, strings(), timeZone),
       updating: rebuildAsked,
-      frameText: nodeReady ? undefined : nodeTextOf(strings, node),
+      frameText: nodeReady ? undefined : nodeTextOf(strings(), node),
     });
     if (!nodeReady) {
       frameAsked = false;
@@ -747,6 +755,19 @@ export function createShell(deps: ShellDeps): Shell {
     click,
     clickToField,
     renderFailed,
+    relabel() {
+      if (view.peek().originOnly) return;
+      if (lastStatus === undefined) {
+        update({ frameText: strings().frameWaiting });
+        return;
+      }
+      update({
+        status: statusViewOf(lastStatus, strings(), timeZone),
+        frameText: nodeReady
+          ? undefined
+          : nodeTextOf(strings(), lastStatus.node),
+      });
+    },
     setClickToField(on) {
       clickToField.value = on;
       deps.saveClickToField?.(on);
