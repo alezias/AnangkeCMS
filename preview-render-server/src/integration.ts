@@ -382,6 +382,7 @@ export function writeRegionWrappers({
   for (const [name, region] of Object.entries(regions)) {
     const component = path.resolve(root, region.component);
     const wrapper = path.join(regionsDir, `${name}.astro`);
+    fs.mkdirSync(path.dirname(wrapper), { recursive: true });
     fs.writeFileSync(wrapper, wrapperSource(name, component));
     wrappers.set(normalizeId(component), toPosix(wrapper));
   }

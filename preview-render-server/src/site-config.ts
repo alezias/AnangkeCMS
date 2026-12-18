@@ -47,13 +47,15 @@ export async function loadSiteConfig(
  *  manifests are inside the output folder. The region wrapper folder
  *  sits next to it, named after it, so two outputs never share one. An override
  *  replaces `root` or `outDir` (its path is resolved against the current
- *  folder). Pure (no file access), so it's the part tests cover. */
+ *  folder). It also throws on a region name that the wrapper cannot carry (see
+ *  REGION_NAME). Pure (no file access), so it's the part tests cover. */
 export function resolveSiteConfig(
   config: SiteConfig,
   configDir: string,
   buildDir = BUILD_DIR,
   overrides: SiteOverrides = {},
 ): ResolvedSiteConfig {
+  assertRegionNames(config.regions);
   const root =
     overrides.root === undefined
       ? path.resolve(configDir, config.root)
@@ -128,6 +130,24 @@ function isWithin(inner: string, outer: string): boolean {
     rel === '' ||
     (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
   );
+}
+
+/** The characters a region name may use. The name goes into an HTML attribute
+ *  (`data-preview-region`) and a file name (`<name>.astro`), and JSON.stringify
+ *  does not escape for HTML, so a quote, `<`, `>`, `&` or a space could break the
+ *  wrapper's markup. */
+const REGION_NAME = /^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/;
+
+/** Throws when a region name has a character outside REGION_NAME, naming the
+ *  region so the site's author can find it. */
+function assertRegionNames(regions: SiteConfig['regions']): void {
+  for (const name of Object.keys(regions)) {
+    if (!REGION_NAME.test(name)) {
+      throw new Error(
+        `Region ${JSON.stringify(name)} in the site config has a name that is not allowed. A region name may contain only ASCII letters, digits, "-" and "_", with "/" only between two such parts.`,
+      );
+    }
+  }
 }
 
 /** A folder next to `outDir` whose name is `outDir`'s name plus `-suffix`,

@@ -940,6 +940,20 @@ describe('writeRegionWrappers details', () => {
   });
 });
 
+describe('writeRegionWrappers nested names', () => {
+  it('creates the folder of a region name that contains a slash', () => {
+    const out = outputs();
+    writeRegionWrappers({
+      root,
+      regions: { 'landing/hero': { component: 'src/components/Nav.astro' } },
+      regionsDir: out.regionsDir,
+    });
+    expect(fs.existsSync(path.join(out.regionsDir, 'landing/hero.astro'))).toBe(
+      true,
+    );
+  });
+});
+
 describe('regionWrappers details', () => {
   const component = posix(path.join(root, 'src/components/Nav.astro'));
   const wrapper = posix(path.join(tmp, 'regions-x/nav.astro'));
