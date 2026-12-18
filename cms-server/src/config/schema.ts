@@ -83,6 +83,10 @@ const permalink = z.string().superRefine((value, ctx) => {
     return refuse('permalink must start with a single "/"');
   if (value.includes('://') || value.includes('\\'))
     return refuse('permalink must be a path: no scheme, host or backslash');
+  if ([...value].some((char) => char.charCodeAt(0) < 0x20 || char === '\x7f'))
+    return refuse('permalink must not contain control characters');
+  if (value.includes('//'))
+    return refuse('permalink must not contain an empty path segment ("//")');
   if (value.includes('?') || value.includes('#'))
     return refuse('permalink must not contain "?" or "#"');
   if (value.split('/').includes('..'))

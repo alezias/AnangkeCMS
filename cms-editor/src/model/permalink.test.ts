@@ -16,7 +16,7 @@ describe('permalinkOf', () => {
     );
   });
 
-  it('cannot leave the path through the id', () => {
+  it("leaves a `..` segment of the id as it is (the server's path check and the preview origin keep the page on the site), and encodes a backslash and a colon", () => {
     expect(permalinkOf('/blog/{id}', '../x')).toBe('/blog/../x');
     expect(permalinkOf('/blog/{id}', 'a\\b')).toBe('/blog/a%5Cb');
     expect(permalinkOf('/blog/{id}', 'a:b')).toBe('/blog/a%3Ab');

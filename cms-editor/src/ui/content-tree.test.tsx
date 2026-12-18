@@ -964,4 +964,14 @@ describe('ContentTree "Open its page"', () => {
     must(buttonIn(root, 'blog/a b')).dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
   });
+
+  it('gives no row and no button to a dirty key that is not in the list', async () => {
+    const { root } = await openBlog('/blog/{id}', {
+      onOpenPage: vi.fn(),
+      dirty: ['blog/draft-only'],
+    });
+    expect(rowOf(root, 'document:blog/draft-only')).toBeNull();
+    expect(buttonIn(root, 'blog/draft-only')).toBeNull();
+    expect(root.querySelectorAll('.tree-open-page')).toHaveLength(1);
+  });
 });
