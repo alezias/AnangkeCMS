@@ -227,9 +227,10 @@ export async function run(
   // next warm-up due and restarts the mode poll, so the status does not stay checking once the poll has finished. The first
   // read is the baseline.
   let seenNode: string | null = null;
+  // The launch count tells a restart on the same bundle apart: that node is another process, so its mode is not known.
   const nodeKeyOf = (): string => {
     const node = supervisor.status();
-    return `${node.state} ${node.bundleId ?? ''}`;
+    return `${node.state} ${node.bundleId ?? ''} ${node.launches}`;
   };
   // The node a decided mode was read from. A headerless answer from that same node keeps the mode: a save that was checked
   // while the node was still deciding can come back after the node decided, with no header.

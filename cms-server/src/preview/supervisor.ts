@@ -96,6 +96,8 @@ interface SupervisorStatus {
   readonly port: number;
   /** The bundle the supervisor runs or is starting, or null when stopped. */
   readonly bundleId: string | null;
+  /** How many node processes the supervisor has started, restarts included. A new value is a new node, even on the same bundle. */
+  readonly launches: number;
   /** Crashes and failed readiness checks in a row (reset after 60 s up). */
   readonly failures: number;
   readonly error: string | null;
@@ -206,6 +208,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   let child: NodeChild | undefined;
   // Bumped by every start, swap and stop. A loop of an older generation ends.
   let generation = 0;
+  let launches = 0;
   let failures = 0;
   let readyAt = 0;
   let lastError: string | null = null;
@@ -231,6 +234,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     const forwarder = createStderrForwarder(log, redactor);
     // The clock and the free memory of the start phases are read only with the dev switch.
     const started = timed ? { since: now(), free: os.freemem() } : undefined;
+    launches += 1;
     const spawned = spawnNode(
       process.execPath,
       [startScript, siteConfig, '--out', bundle.dir],
@@ -455,6 +459,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       state,
       port,
       bundleId: target?.bundleId ?? null,
+      launches,
       failures,
       error: lastError,
     }),

@@ -434,6 +434,7 @@ describe('createSupervisor start', () => {
       state: 'ready',
       port: PORT,
       bundleId: 'a',
+      launches: 1,
       failures: 0,
       error: null,
     });
@@ -470,6 +471,7 @@ describe('createSupervisor start', () => {
       state: 'failed',
       port: PORT,
       bundleId: 'a',
+      launches: 5,
       failures: 5,
       error:
         'Bundle a did not answer GET /__preview/config with its bundleId within 100 ms',
@@ -552,6 +554,7 @@ describe('createSupervisor start', () => {
       state: 'stopped',
       port: PORT,
       bundleId: null,
+      launches: 1,
       failures: 0,
       error: null,
     });
@@ -630,6 +633,26 @@ describe('createSupervisor failure count', () => {
     expect(supervisor.status().failures).toBe(2);
   });
 
+  it('counts every node it starts, so a restart on the same bundle is a new launch', async () => {
+    // The first node dies at once; the second serves the same bundle.
+    const fake = rig({
+      dies: (_dir, index) =>
+        index === 0 ? { code: 1, signal: null, stderr: '' } : undefined,
+    });
+    const supervisor = make(fake);
+    expect(supervisor.status().launches).toBe(0);
+    expect(await supervisor.start(A)).toEqual({ ok: true });
+    expect(fake.world.children).toHaveLength(2);
+    expect(supervisor.status()).toEqual({
+      state: 'ready',
+      port: PORT,
+      bundleId: 'a',
+      launches: 2,
+      failures: 1,
+      error: null,
+    });
+  });
+
   it.each([
     [59_999, [1_000, 2_000, 4_000]],
     [60_000, [1_000, 2_000, 1_000]],
@@ -679,6 +702,7 @@ describe('createSupervisor swap', () => {
       state: 'ready',
       port: PORT,
       bundleId: 'b',
+      launches: 2,
       failures: 0,
       error: null,
     });
@@ -721,6 +745,7 @@ describe('createSupervisor swap', () => {
       state: 'ready',
       port: PORT,
       bundleId: 'a',
+      launches: 3,
       failures: 0,
       error: null,
     });
@@ -757,6 +782,7 @@ describe('createSupervisor with the real defaults', () => {
         state: 'ready',
         port,
         bundleId: 'a',
+        launches: 1,
         failures: 0,
         error: null,
       });
@@ -765,6 +791,7 @@ describe('createSupervisor with the real defaults', () => {
         state: 'stopped',
         port,
         bundleId: null,
+        launches: 1,
         failures: 0,
         error: null,
       });
@@ -796,6 +823,7 @@ describe('createSupervisor with the real defaults', () => {
         state: 'ready',
         port,
         bundleId: 'crash',
+        launches: 2,
         failures: 1,
         error: null,
       });
@@ -821,6 +849,7 @@ describe('createSupervisor with the real defaults', () => {
         state: 'restarting',
         port,
         bundleId: 'a',
+        launches: 1,
         failures: 1,
         error: `The preview node exited (code none, signal none): spawn ${process.execPath} ENOENT`,
       });

@@ -114,6 +114,7 @@ function fakeSupervisor(answers: {
       state: 'ready' as const,
       port: 4401,
       bundleId: null,
+      launches: 1,
       failures: 0,
       error: null,
     })),

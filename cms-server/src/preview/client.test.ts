@@ -57,6 +57,7 @@ function statusOf(
       state: 'failed',
       port: PORT,
       bundleId: null,
+      launches: 1,
       failures: 1,
       error: nodeError,
     }),
