@@ -135,13 +135,30 @@ describe('the Save button of a document opened and set back at /editor/ on the C
 
         // The click reaches the handler, which refuses it: nothing is sent.
         await saveButton(page).click({ force: true });
-        // A request, if one were sent, starts within this time; the count is read after it.
+        // The fixed wait bounds only this absence check: a save that was going to start has started within it. The
+        // positive control below shows the listener does see a save.
         await page.waitForTimeout(1_000);
         await browserExpect(saveButton(page)).toHaveAttribute(
           'aria-disabled',
           'true',
         );
         expect(saves).toEqual([]);
+        // Positive control: a real change makes Save enabled, and its click sends one save. The listener must see that
+        // save, or the empty list above proves nothing.
+        await controlOf(page, /^Title/).pressSequentially(' (edited)');
+        await browserExpect(saveButton(page)).toHaveAttribute(
+          'aria-disabled',
+          'false',
+        );
+        const sent = page.waitForRequest(
+          (request) =>
+            request.method() === 'PUT' &&
+            request.url().endsWith('/api/changes'),
+        );
+        await saveButton(page).click();
+        await sent;
+        await page.getByText('Saved.', { exact: true }).waitFor();
+        expect(saves).toEqual([`${cmsOrigin}/api/changes`]);
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();
@@ -185,13 +202,29 @@ describe('the Save button of a document opened and set back at /editor/ on the C
         await typeAndRestore(page, controlOf(page, /^Name/), ' (edited)');
 
         await saveButton(page).click({ force: true });
-        // A request, if one were sent, starts within this time; the count is read after it.
+        // The fixed wait bounds only this absence check: a save that was going to start has started within it. The
+        // positive control below shows the listener does see a save.
         await page.waitForTimeout(1_000);
         await browserExpect(saveButton(page)).toHaveAttribute(
           'aria-disabled',
           'true',
         );
         expect(saves).toEqual([]);
+        // Positive control, as in the post test: a real change makes Save enabled, and its click sends one save.
+        await controlOf(page, /^Name/).pressSequentially(' (edited)');
+        await browserExpect(saveButton(page)).toHaveAttribute(
+          'aria-disabled',
+          'false',
+        );
+        const sent = page.waitForRequest(
+          (request) =>
+            request.method() === 'PUT' &&
+            request.url().endsWith('/api/changes'),
+        );
+        await saveButton(page).click();
+        await sent;
+        await page.getByText('Saved.', { exact: true }).waitFor();
+        expect(saves).toEqual([`${cmsOrigin}/api/changes`]);
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();

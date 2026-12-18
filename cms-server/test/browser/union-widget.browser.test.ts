@@ -1,7 +1,8 @@
 // Browser. Chromium opens the shell at /editor/ on cms.localhost and adds a block of each
-// sample type to landing/product through the "Add <type> block" buttons. Each new block gets its fields filled, and the preview
-// on preview.localhost shows the edits. A second test moves a block up and removes one, and the legends show the order. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not
-// import cms-editor (a cms-server test never does).
+// sample type to landing/product through the "Add <type> block" buttons. Each new block gets its fields filled, and the
+// preview on preview.localhost shows the edits. A second test moves a block up and removes one, and the legends show the
+// order. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor (a
+// cms-server test never does).
 import {
   type Browser,
   type BrowserContext,
