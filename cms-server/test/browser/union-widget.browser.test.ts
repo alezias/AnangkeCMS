@@ -1,6 +1,6 @@
 // Browser. Chromium opens the shell at /editor/ on cms.localhost and adds a block of each
 // sample type to landing/product through the "Add <type> block" buttons. Each new block gets its fields filled, and the preview
-// on preview.localhost shows the edits. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not
+// on preview.localhost shows the edits. A second test moves a block up and removes one, and the legends show the order. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not
 // import cms-editor (a cms-server test never does).
 import {
   type Browser,
@@ -117,6 +117,21 @@ function fieldIn(scope: Locator, key: string): Locator {
   return scope.locator(`input[id$="-${key}"], textarea[id$="-${key}"]`).first();
 }
 
+/**
+ * The Move or Remove button `label` of the block at `position` (1-based) of a block list. A block's own buttons are direct
+ * children of its row; the buttons of the lists inside the block are not, so they are not matched.
+ */
+function blockButton(
+  blocks: Locator,
+  position: number,
+  label: string,
+): Locator {
+  return blocks
+    .locator(':scope > div')
+    .nth(position - 1)
+    .locator(`:scope > button[aria-label="${label}"]`);
+}
+
 /** Fills the first item of a services block: its title and content, and one image (a file of the site). */
 async function fillServices(block: Locator): Promise<void> {
   await block.getByRole('button', { name: 'Add item', exact: true }).click();
@@ -219,4 +234,58 @@ describe('the union widget at /editor/ on the CMS origin', () => {
       }
     });
   }, 240_000);
+
+  it('moves a block of the landing page up and removes another, and the legends keep the new order', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const pageErrors: string[] = [];
+        page.on('pageerror', (error) => pageErrors.push(error.message));
+        await page.goto(`${cmsOrigin}/editor/`);
+        await statusLine(page, /^Rendered \/ in /).waitFor();
+
+        await goTo(page, previewOrigin, PATH);
+        await frameOf(page, previewOrigin).waitForURL(`**${PATH}`);
+        await statusLine(page, /^Rendered \/landing\/product in /).waitFor();
+        await page
+          .locator('aside li', { hasText: PAGE })
+          .getByRole('button')
+          .click();
+        await page.getByRole('heading', { name: `Editing ${PAGE}` }).waitFor();
+
+        const blocks = page.getByRole('group', { name: /^Blocks/ });
+        const legends = blocks
+          .locator('legend')
+          .filter({ hasText: /^Block: / });
+        await browserExpect(legends).toHaveCount(6);
+        expect(await legends.allTextContents()).toEqual([
+          'Block: banner',
+          'Block: highlight',
+          'Block: pricing',
+          'Block: testimonials',
+          'Block: faq',
+          'Block: cta',
+        ]);
+
+        // The pricing block moves up, above the highlight.
+        await blockButton(blocks, 3, 'Move item 3 up').click();
+        await browserExpect(legends.nth(1)).toHaveText('Block: pricing');
+
+        // The testimonials block is now the fourth, and it is removed.
+        await blockButton(blocks, 4, 'Remove item 4').click();
+        await browserExpect(legends).toHaveCount(5);
+        expect(await legends.allTextContents()).toEqual([
+          'Block: banner',
+          'Block: pricing',
+          'Block: highlight',
+          'Block: faq',
+          'Block: cta',
+        ]);
+        expect(pageErrors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
 });
