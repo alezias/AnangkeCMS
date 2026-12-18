@@ -53,13 +53,55 @@ function pageLang(page: Page): Promise<string> {
   return page.evaluate(() => document.documentElement.lang);
 }
 
+/** Counts, in the editor's window, the renders the preview reports, so a test can tell that none happened. */
+async function countRenders(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    if (window.top !== window) return;
+    const counter = { renders: 0 };
+    (window as unknown as { counter: typeof counter }).counter = counter;
+    window.addEventListener('message', (event) => {
+      const data: unknown = event.data;
+      if (
+        typeof data === 'object' &&
+        data !== null &&
+        (data as { type?: unknown }).type === 'preview:rendered'
+      )
+        counter.renders += 1;
+    });
+  });
+}
+
+function rendersOf(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      (window as unknown as { counter: { renders: number } }).counter.renders,
+  );
+}
+
+/** The number of renders once none has come for a second: the page's first renders come a few hundred ms apart. */
+async function settledRenders(page: Page): Promise<number> {
+  let before = await rendersOf(page);
+  for (;;) {
+    await page.waitForTimeout(1000);
+    const now = await rendersOf(page);
+    if (now === before && now > 0) return now;
+    before = now;
+  }
+}
+
+/** The text of the status bar's message line. */
+function messageText(page: Page): Promise<string | null> {
+  return page.locator('footer p[data-level]').textContent();
+}
+
 describe('the language of the editor at /editor/', () => {
-  it('switches to Spanish and back from the status bar, without a reload', async () => {
+  it('switches to Spanish and back from the status bar, without a reload, and writes the render line again without a render', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext({
         locale: 'en-US',
       });
       try {
+        await countRenders(context);
         const page = await context.newPage();
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -73,12 +115,25 @@ describe('the language of the editor at /editor/', () => {
         await page.evaluate(() => {
           (window as unknown as { languageMark: number }).languageMark = 1;
         });
+        // The render line of the last render, once no other render follows it for a second.
+        const renders = await settledRenders(page);
+        const english = (await messageText(page)) ?? '';
+        const ms = /^Rendered \/ in ([\d,.]+) ms$/.exec(english)?.[1];
+        if (ms === undefined) throw new Error(`no render line: ${english}`);
+        const spanishMs = new Intl.NumberFormat('es').format(
+          Number(ms.replaceAll(',', '')),
+        );
 
         await page.getByLabel('Language').selectOption('es');
         await page
           .getByRole('heading', { name: 'Documentos de esta página' })
           .waitFor();
         expect(await pageLang(page)).toBe('es');
+        // The same render, written again in Spanish: no render happened since.
+        expect(await messageText(page)).toBe(
+          `Página / renderizada en ${spanishMs} ms`,
+        );
+        expect(await rendersOf(page)).toBe(renders);
         await page
           .getByRole('button', { name: 'Guardar', exact: true })
           .waitFor();
@@ -95,6 +150,8 @@ describe('the language of the editor at /editor/', () => {
           .waitFor();
         expect(await pageLang(page)).toBe('en');
         await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
+        expect(await messageText(page)).toBe(english);
+        expect(await rendersOf(page)).toBe(renders);
         expect(
           await page.evaluate(
             () => (window as unknown as { languageMark?: number }).languageMark,
@@ -104,6 +161,50 @@ describe('the language of the editor at /editor/', () => {
           await page.evaluate(() => localStorage.getItem('avc:v1:locale')),
         ).toBe('en');
         expect(pageErrors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('stays in English and says so in the status bar when the Spanish texts do not load', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext({
+        locale: 'en-US',
+      });
+      try {
+        await context.route(/\/editor\/es-[\w-]+\.js$/, (route) =>
+          route.abort(),
+        );
+        const page = await context.newPage();
+        const logged: string[] = [];
+        page.on('console', (message) => {
+          if (
+            message.type() === 'error' &&
+            message.text().includes('cms-editor:')
+          )
+            logged.push(message.text());
+        });
+        await page.goto(`${cmsOrigin}/editor/`);
+        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await page.getByLabel('Language').selectOption('es');
+        await page
+          .locator('footer p[data-level="error"]', {
+            hasText: 'Could not load that language.',
+          })
+          .waitFor();
+        expect(await pageLang(page)).toBe('en');
+        expect(await page.getByLabel('Language').inputValue()).toBe('en');
+        await page
+          .getByRole('heading', { name: 'Documents on this page' })
+          .waitFor();
+        expect(
+          await page.evaluate(() => localStorage.getItem('avc:v1:locale')),
+        ).toBeNull();
+        expect(logged).toHaveLength(1);
+        expect(
+          logged[0]?.startsWith('cms-editor: the texts of "es" did not load'),
+        ).toBe(true);
       } finally {
         await context.close();
       }

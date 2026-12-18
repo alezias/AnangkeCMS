@@ -272,4 +272,5 @@ export const en: Strings = {
   openItsPage: 'Open its page',
   openItsPageOf: (key) => `Open its page: ${key}`,
   languageLabel: 'Language',
+  languageLoadFailed: 'Could not load that language.',
 };

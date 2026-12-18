@@ -202,10 +202,11 @@ describe('createLocaleSwitch', () => {
     expect(setLang).toHaveBeenCalledExactlyOnceWith('en');
   });
 
-  it('keeps the language when the load fails, logs it, and renders the select again', async () => {
+  it('keeps the language when the load fails, logs it, tells the user, and renders the select again', async () => {
     const storage = memoryStorage();
     const setLang = vi.fn();
     const log = vi.fn();
+    const failed = vi.fn();
     const error = new Error('chunk missing');
     const initial = { locale: 'en' as const, strings: en };
     const languages = createLocaleSwitch({
@@ -214,6 +215,7 @@ describe('createLocaleSwitch', () => {
       setLang,
       load: () => Promise.reject(error),
       log,
+      failed,
     });
     const updates: unknown[] = [];
     const stop = effect(() => {
@@ -230,17 +232,20 @@ describe('createLocaleSwitch', () => {
     expect(updates[1]).toStrictEqual(initial);
     expect(storage.map.size).toBe(0);
     expect(setLang).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledOnce();
   });
 
   it('does not touch the language when a failed load is older than a newer choice', async () => {
     const held = heldLoader();
     const log = vi.fn();
+    const failed = vi.fn();
     const languages = createLocaleSwitch({
       initial: { locale: 'en', strings: en },
       storage: null,
       setLang: vi.fn(),
       load: held.load,
       log,
+      failed,
     });
     const first = languages.choose('es');
     const second = languages.choose('es');
@@ -251,5 +256,6 @@ describe('createLocaleSwitch', () => {
     await first;
     expect(languages.current.value).toBe(shown);
     expect(log).toHaveBeenCalledOnce();
+    expect(failed).not.toHaveBeenCalled();
   });
 });

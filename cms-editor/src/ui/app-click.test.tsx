@@ -208,6 +208,7 @@ function mount(
     clickToField: signal(false),
     setClickToField: vi.fn(),
     relabel: vi.fn(),
+    report: vi.fn(),
     scrollTo: vi.fn(async () => 'yes' as const),
     renderFailed: signal<readonly string[]>([]),
     saveRefused: vi.fn(),

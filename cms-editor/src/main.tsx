@@ -48,6 +48,7 @@ if (root) {
     storage,
     setLang,
     relabel: () => shell.relabel(),
+    failed: () => shell.report('error', (texts) => texts.languageLoadFailed),
   });
   // Every text is read through this when it is made, so a change of language applies to the next one.
   const strings = () => languages.current.peek().strings;

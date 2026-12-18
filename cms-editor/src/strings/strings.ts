@@ -289,4 +289,6 @@ export interface Strings {
   readonly openItsPageOf: (key: string) => string;
   /** The label of the status bar's language select. The languages themselves are named in their own language (locales.ts). */
   readonly languageLabel: string;
+  /** The status bar's message when the texts of a chosen language did not load: the editor stays in the language shown. */
+  readonly languageLoadFailed: string;
 }

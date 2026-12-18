@@ -3,6 +3,89 @@ import { en } from './en.ts';
 import { es } from './es.ts';
 import type { Strings } from './strings.ts';
 
+/** The keys of `Strings` whose value is a function. */
+type FunctionKey = {
+  [K in keyof Strings]: Strings[K] extends (...args: never[]) => string
+    ? K
+    : never;
+}[keyof Strings];
+
+/** The arguments a member is called with, and the parts of each result that must be in it (by default, each argument). */
+interface Probe<K extends FunctionKey> {
+  readonly args: Parameters<Strings[K]>;
+  readonly shows?: readonly string[];
+}
+
+/** A probe for every function member, with arguments of its real kinds. Each text and number is one no other probe uses, so
+ *  a result that drops an argument, or shows another, is caught. TypeScript refuses a member without a probe. */
+const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
+  readsWholeCollection: { args: ['col-probe'] },
+  readNotShownGroup: { args: [37] },
+  metadataGroup: { args: [38] },
+  contentLoadFailed: { args: ['col-load-probe'] },
+  contentMatches: { args: [3] },
+  contentNoMatches: { args: ['query-probe'] },
+  newDocumentId: { args: ['id-probe'] },
+  confirmDelete: { args: ['blog/delete-probe'] },
+  breadcrumbItem: { args: [41] },
+  nodeFailed: { args: ['node-line-probe'] },
+  pageReady: { args: ['/ready-probe'] },
+  rendered: { args: ['/rendered-probe', 42] },
+  renderFailed: { args: ['/failed-probe', 'render-text-probe'] },
+  renderWorkerFailed: { args: ['worker-line-probe'] },
+  requestFailed: { args: ['request-text-probe'] },
+  warningFallback: { args: ['warning-code-probe'] },
+  documentExists: { args: ['blog/exists-probe'] },
+  documentDeleted: { args: ['blog/deleted-probe'] },
+  referencedByDeveloper: { args: ['blog/dev-probe', ['blog/r1', 'blog/r2']] },
+  referencedBySave: { args: ['blog/save-probe', ['blog/r3', 'blog/r4']] },
+  referencedByPublish: { args: ['blog/pub-probe', ['blog/r5', 'blog/r6']] },
+  referencedByDelete: { args: ['blog/del-probe', ['blog/r7', 'blog/r8']] },
+  saveNetworkFailed: { args: ['save-net-probe'] },
+  saveHttpFailed: { args: [418, 'save-http-probe'] },
+  publishNetworkFailed: { args: ['pub-net-probe'] },
+  publishHttpFailed: { args: [419, 'pub-http-probe'] },
+  publishDone: { args: ['commit-probe'] },
+  publishOverwrote: { args: ['blog/over-probe', 'over-commit-probe'] },
+  publishRenamed: { args: ['blog/rename-probe', 'from-probe', 'to-probe'] },
+  publishBuildFailed: { args: ['build-message-probe', 'first-error-probe'] },
+  savedChanges: { args: [5] },
+  buildFailed: { args: ['build-line-probe'] },
+  synced: { args: ['2026-12-06T10:05:09Z', 'UTC'], shows: ['10:05:09'] },
+  syncFailed: { args: ['sync-line-probe'] },
+  isolation: { args: ['mode-probe'] },
+  editingDocument: { args: ['blog/editing-probe'] },
+  documentFailed: { args: ['document-text-probe'] },
+  clickNoMatch: { args: ['click-none-probe'] },
+  clickMatches: { args: ['click-many-probe'] },
+  clickMatch: { args: ['blog/match-probe', 'field-probe'] },
+  fieldPathLabel: { args: [['label-a-probe', 'label-b-probe']] },
+  invalidJson: { args: ['json-text-probe'] },
+  moveUpItem: { args: [43] },
+  moveDownItem: { args: [44] },
+  removeItemAt: { args: [45] },
+  addBlock: { args: ['add-type-probe'] },
+  blockType: { args: ['block-type-probe'] },
+  documentUnreadable: { args: ['unreadable-probe'] },
+  rootFallbackNote: { args: ['discriminator-probe'] },
+  thumbnailOf: { args: ['/thumb-probe.png'] },
+  openExternalNamed: { args: ['host-probe.example'] },
+  imagesFailed: { args: ['images-text-probe'] },
+  noMatchingImages: { args: ['images-query-probe'] },
+  listTruncated: { args: [5001] },
+  showingRange: { args: [46, 47, 48] },
+  pageOfPages: { args: [6, 9] },
+  pendingImage: { args: ['pending-probe.png'] },
+  imageUploadFailed: { args: ['upload-text-probe'] },
+  choicesFailed: { args: ['choices-text-probe'] },
+  openItsPageOf: { args: ['blog/open-probe'] },
+};
+
+/** The parts each probe's result must show: its own list, or every text and number of its arguments. */
+function shownBy(probe: Probe<FunctionKey>): string[] {
+  return [...(probe.shows ?? probe.args.flat().map((value) => String(value)))];
+}
+
 /** The keys of a language, with each nested table's keys as `table.key`, sorted. */
 function keysOf(strings: Strings): string[] {
   return Object.entries(strings)
@@ -45,11 +128,51 @@ describe('es, against en', () => {
   });
 });
 
+describe.each([
+  ['en', en],
+  ['es', es],
+] as const)('every text with an argument of %s', (_name, strings) => {
+  it('has a probe for each function member, and no probe for another key', () => {
+    const members = Object.entries(strings)
+      .filter(([, value]) => typeof value === 'function')
+      .map(([key]) => key)
+      .sort();
+    expect(members).toStrictEqual(Object.keys(PROBES).sort());
+  });
+
+  it.each(Object.entries(PROBES) as [FunctionKey, Probe<FunctionKey>][])(
+    'writes %s with each of its arguments in it',
+    (key, probe) => {
+      const member = strings[key] as (...args: unknown[]) => unknown;
+      const text = member(...probe.args);
+      expect(typeof text).toBe('string');
+      expect((text as string).length).toBeGreaterThan(
+        shownBy(probe).join('').length,
+      );
+      expect(
+        shownBy(probe).filter((part) => !(text as string).includes(part)),
+      ).toStrictEqual([]);
+    },
+  );
+
+  it('writes each member differently from every other, for the same probes', () => {
+    const texts = (
+      Object.entries(PROBES) as [FunctionKey, Probe<FunctionKey>][]
+    ).map(([key, probe]) =>
+      (strings[key] as (...args: unknown[]) => string)(...probe.args),
+    );
+    expect(new Set(texts).size).toBe(texts.length);
+  });
+});
+
 describe('es', () => {
   it('says the number of matches with the singular for one, in the Spanish number form', () => {
     expect(es.contentMatches(1)).toBe('1 documento coincide.');
     expect(es.contentMatches(2)).toBe('2 documentos coinciden.');
     expect(es.contentMatches(12345)).toBe('12.345 documentos coinciden.');
+    expect(es.contentMatches(0)).toBe('0 documentos coinciden.');
+    expect(es.contentMatches(1000000)).toBe('1.000.000 documentos coinciden.');
+    expect(es.contentMatches(1.5)).toBe('1,5 documentos coinciden.');
   });
 
   it('says the number of saved changes, with its own text for none', () => {
@@ -57,6 +180,7 @@ describe('es', () => {
     expect(es.savedChanges(1)).toBe('1 documento cambiado');
     expect(es.savedChanges(2)).toBe('2 documentos cambiados');
     expect(es.savedChanges(10000)).toBe('10.000 documentos cambiados');
+    expect(es.savedChanges(1000000)).toBe('1.000.000 documentos cambiados');
   });
 
   it('formats the render time and the sync time with its own tag', () => {

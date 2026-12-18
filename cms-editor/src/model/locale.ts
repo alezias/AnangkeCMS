@@ -96,6 +96,8 @@ export interface LocaleSwitchDeps {
   readonly setLang: (locale: Locale) => void;
   /** Rewrites the texts made before the switch (the status bar), in the same update as the switch. */
   readonly relabel?: () => void;
+  /** Tells the user that a chosen language did not load (a status message); the editor stays in the language shown. */
+  readonly failed?: () => void;
   readonly load?: LoadStrings;
   readonly log?: LogFailure;
 }
@@ -104,7 +106,8 @@ export interface LocaleSwitch {
   /** The language shown and its texts. Every view reads its texts from here, so one change of it changes them all. */
   readonly current: ReadonlySignal<LoadedLocale>;
   /** Loads `locale`, then shows it in one update, keeps the choice and sets the page's language. When only an older choice's
-   *  load ends after a newer one, the older is dropped. When the load fails, the language stays and the error is logged. */
+   *  load ends after a newer one, the older is dropped. When the load fails, the language stays, the error is logged and
+   *  `failed` is called. */
   choose(locale: Locale): Promise<void>;
 }
 
@@ -123,8 +126,10 @@ export function createLocaleSwitch(deps: LocaleSwitchDeps): LocaleSwitch {
         strings = await load(locale);
       } catch (error) {
         log(failureLine(locale), error);
+        if (mine !== seq) return;
         // A new object, so a select that shows the failed choice goes back to the language shown.
-        if (mine === seq) current.value = { ...current.peek() };
+        current.value = { ...current.peek() };
+        deps.failed?.();
         return;
       }
       if (mine !== seq) return;
