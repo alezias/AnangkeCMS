@@ -168,7 +168,7 @@ stages media.
   `ClientRouter` navigation, the bridge sends `preview:ready` with the new path
   and the editor answers with the drafts it holds.
 - **Protocol version.** `preview:ready` and `preview:draft` carry
-  `PROTOCOL_VERSION` (2). On a mismatch the bridge reports an error instead of
+  `PROTOCOL_VERSION` (3). On a mismatch the bridge reports an error instead of
   guessing (D14).
 - **Editor origins are runtime config.** They are no longer a field of the site
   config or an argument of the inline script. The node reads them from
@@ -209,14 +209,24 @@ editor and the render route's answers all use it.
 | Direction | Message |
 |---|---|
 | page → editor | `{ type: 'preview:ready', path, protocol }` |
-| editor → page | `{ type: 'preview:draft', protocol, documents, media }` |
+| editor → page | `{ type: 'preview:draft', protocol, documents, media, draftId? }` |
 | page → editor | `{ type: 'preview:rendered', path, documents, limits, renderMs }` |
 | page → editor | `{ type: 'preview:error', path, status, message, errors? }` |
+| editor → page | `{ type: 'preview:edit-clicks', on }` turns click to field on and off (off at each page load) |
+| page → editor | `{ type: 'preview:click', document?, path?, text, tag }` a click on an element, with the field it maps to when known |
+| editor → page | `{ type: 'preview:scroll-to', requestId, document, path }` scrolls a field into view (Show in preview) |
+| page → editor | `{ type: 'preview:scroll-result', requestId, found }` where `found` is `yes`, `hidden` or `no` |
+| page → editor | `{ type: 'preview:shown', path, documents, complete, draftId? }` the fields a probe render located on the page |
+
+Protocol 3 is the version that adds the last five messages and the optional `draftId`, which the editor sends with a draft and the bridge echoes in its answers, so a late answer is matched to the draft it belongs to. Protocol 3 is fixed at the first release that ships it (`v0.1.0`): after that tag, any change to a message's shape or to what a path means needs a version bump. A preview bundle built before a protocol change must be rebuilt; the editor refuses a mismatch instead of guessing.
+
+A **probe render** is a second render in which the overlay replaces each field it hands to the page by a short token, so the bridge can find the element that shows each field. That is how Show in preview and click to field locate a field without the site's markup knowing about the CMS. The map is capped at 5,000 tokens (`complete: false` when it is reached).
 
 `documents` maps a document key to its raw value (`null` means deleted in the
 draft). `media` holds the metadata of images that aren't in the bundle (D12).
 `limits` lists what a render could not show: `mdx-body`, `schema-refinement`,
-`markdown-plugins`, `code-language:<name>`. `markdown-plugins` means a Markdown
+`image-placeholder`, `markdown-plugins`, `code-language:<name>`. `image-placeholder`
+means an empty or unresolved draft image shows the bundle's smallest image. `markdown-plugins` means a Markdown
 draft rendered as plain Markdown, without the site's plugins and highlighting:
 a plugin threw, or the site's astro.config (which holds its `markdown` config)
 failed to load. The worker logs that load error once, with its first line, and

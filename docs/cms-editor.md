@@ -1,0 +1,62 @@
+# The editor
+
+This page describes `cms-editor/`, the browser editor: what it is made of, how a change travels from a form field to the preview and to git, and how to add a language. How the whole system fits together is in [how it works](how-it-works.md); the server it talks to is in [CMS server](cms-server.md); the renderer behind the preview frame is in [preview render server](preview-render-server.md).
+
+## What it is
+
+A single-page app written in Preact with signals. It is its own package, `cms-editor`, and imports only `cms-contract` (the shapes of the CMS server's answers), `preview-contract` and Preact. `cms-server` builds it with Rolldown into `cms-editor/dist/` and serves it from `/editor/` with long-lived cache headers on the hashed file names. A manifest lists every output file, so a new chunk needs no server change. The editor never touches a file: every read and write goes through the CMS server's HTTP API.
+
+The page has four parts: a **side panel** (the content tree, and the documents the previewed page read), the **preview frame** in the middle, the **form** of the open document, and a **status bar**.
+
+## How a change travels
+
+1. **Open.** The editor asks `GET /api/site` and `GET /api/status` and waits until the preview node is `ready` before it loads the frame, then asks `GET /api/preview-url` for the frame's address. The user browses the site inside the frame; on each page the bridge (a script the preview adds to every page) announces `preview:ready`, and the render answers with the documents the page read.
+2. **Edit.** The form edits a **draft**: the unsaved value of a document, held by the editor and mirrored to `localStorage`. A draft survives a reload, and a draft whose document changed underneath is flagged.
+3. **Preview.** 120 ms after the last change, the editor sends the whole overlay of drafts to the bridge (`preview:draft`). The bridge fetches a render from the preview node and patches the page. A page the site marks for **reload** is reloaded instead, with a longer wait (1000 ms), because a patch cannot bring back a widget that a script built.
+4. **Save.** Save checks the dirty documents against the schema (a required field left empty is refused at once, naming the field) and sends them to the CMS server, which writes them to its clone. Nothing leaves the machine yet.
+5. **Publish.** Publish sends the saved changes; the server turns them into one commit on the site's remote. The status bar shows what the server says, including the first line of a failed build.
+
+Save and Publish show their state in words (saving, saved, publishing, published), so it is clear when a save has started a rebuild and Publish is waiting for it.
+
+## The parts
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Field tree | `cms-contract/src/field-tree.ts` | Turns a document's schema (or, with no schema, its saved value) into a tree of typed fields. A field the editor cannot type gets the JSON box, for that field alone. |
+| Draft store | `src/model/draft-store.ts`, `persist.ts` | Drafts, their persistence, and restoring them after a reload. |
+| Document session | `src/model/document-session.ts` | The open document: its tree, its value, its errors. The form is rebuilt after a commit from the JSON box. |
+| Widgets | `src/ui/fields/` | Text, number, date, boolean, list, group, union, image, reference, public image and JSON fields; a registry chooses one per node. |
+| Content tree | `src/ui/content-tree.tsx` | Collections and documents; create and delete a document; an "Open its page" action for a collection that has a permalink. |
+| Breadcrumbs, reveal | `src/ui/breadcrumbs.tsx`, `src/model/expand-state.ts` | Where you are, and a step that opens the collapsed groups on the way to a field. |
+| Preview controller | `src/shell/shell.ts` | Owns the frame: the page-load handshake, the overlay, render answers, the status line, **Show in preview** and **Click to edit**. |
+| Status bar | `src/ui/status-bar.tsx` | Document count, build and sync state, the language select, Report a problem. |
+| Strings | `src/strings/` | Every text the editor shows. |
+
+**Show in preview** scrolls the preview to the field being edited. **Click to edit** (off by default, remembered per browser) turns a click in the preview into a jump to the field that shows that text. Both ask the bridge through the protocol described in [preview render server](preview-render-server.md#message-protocol).
+
+## Strings and languages
+
+Every text the editor shows is a key of one typed dictionary, `Strings` (`src/strings/strings.ts`). English (`en.ts`) is in the entry chunk and is the fallback. Spanish (`es.ts`) is its own chunk, loaded with a dynamic `import()` when it is chosen. The choice is stored in `localStorage`; with none stored, each entry of `navigator.languages` is matched by its base tag against the registry (`es-MX` gives `es`), then English. The editor waits for the language before it mounts, so no English flashes first.
+
+Rules that keep it tidy:
+
+- One whole message per key. A text with numbers or names is a function member, and plurals go through `Intl.PluralRules` inside the member. Components build no sentences from fragments and make no `Intl` calls; formatting goes through `format.ts`, with the locale as an argument.
+- Text the server wrote (a render failure, a validation message from the site's schema, git and build output) is shown as the server wrote it, in English. That is a stated limitation.
+- Messages already on screen when the language is switched are rewritten, except the answers of a save or a publish, which keep their language until the next action.
+- The content of the site is never translated.
+
+### How to add a language
+
+1. Add the tag to `Locale`, to `LOCALES`, to `localeNames` (the language's own name) and to the registry in `src/strings/locales.ts`.
+2. Copy `es.ts` to `<tag>.ts` and translate it. It is typed `Strings`, so `tsc` lists every missing key and wrong argument list. Pass the language's own tag to `format.ts`.
+3. Run `npx vitest run cms-editor/src/strings`. The parity test checks both directions (no key missing, no key extra) and the argument kinds, and the probe table calls every function member.
+4. The build test checks that the new language is its own chunk, listed in the manifest and absent from the entry chunk.
+
+From then on, any change that adds an editor string adds its text in every language in the same change; the parity test fails otherwise. Moving to a translation library becomes worth it when a translator needs a file format (JSON or XLIFF) or about four languages make manual parity costly. The locale files hold data only, so that move is mechanical.
+
+## Known limits
+
+- Chromium-based browsers only. Safari shows no preview, and the editor says so.
+- Data documents (`data:` entries) have no schema: they get a typed form inferred from the saved value, with no enum, image, reference or required rule. A field that is null, empty or of mixed kinds gets the JSON box.
+- Free text from the server stays English (see above).
+- Two tabs on one document: drafts live in `localStorage`, which both tabs share, and there is no locking. A tab that sees the other change a document it holds as dirty marks the form "being edited in another tab"; the last write wins.

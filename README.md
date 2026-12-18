@@ -2,7 +2,7 @@
 
 A visual editor for Astro sites that keep their content in files. Edit a document in a form, watch the page change in a live preview, then publish your changes as one git commit to your site's repository.
 
-> **Alpha.** It runs, and it is missing things. Read [Known limits](#known-limits) before you judge it.
+> **MVP (`v0.1.0`).** It runs, and it has known limits. Read [Known limits](#known-limits) before you judge it.
 
 ![The AnangkeCMS editor: the list of documents on the left, the site preview on the right](.github/assets/editor.png)
 
@@ -38,7 +38,7 @@ Run the CMS against a site you already build with Astro. The walk-through, from 
 
 - Chrome, Edge and Brave only. Safari shows no preview; Firefox is untested.
 - The preview updates about a moment after you stop typing; **Reload preview** forces it. Widgets that keep state may reset.
-- No content view yet (browse collections, create and delete documents). English only.
+- The editor is in English and Spanish; text that comes from the server (build errors, schema messages) stays in English. See the [release notes](docs/releases/v0.1.0.md#known-limitations) for the full list.
 - Developed on Windows 11. Linux is covered by CI; macOS has a weekly smoke run.
 
 ## How it is built
@@ -54,7 +54,7 @@ An npm workspace of small packages. The editor is Preact; the servers are Node a
 | [`preview-contract`](preview-contract), [`preview-protocol`](preview-protocol) | The wire formats between editor, server and renderer |
 | [`sample-site`](sample-site) | The Astro site the demo edits |
 
-How it works and why: [how it works](docs/how-it-works.md) and [decisions](docs/decisions.md). Reference: [CMS server](docs/cms-server.md), [preview render server](docs/preview-render-server.md). Working on the code: [development](docs/development.md). All pages: [docs](docs/README.md).
+How it works and why: [how it works](docs/how-it-works.md) and [decisions](docs/decisions.md). Reference: [editor](docs/cms-editor.md), [CMS server](docs/cms-server.md), [preview render server](docs/preview-render-server.md). Working on the code: [development](docs/development.md). All pages: [docs](docs/README.md).
 
 ## Contributing
 
