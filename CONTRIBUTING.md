@@ -1,6 +1,6 @@
 # Contributing to AnangkeCMS
 
-Thanks for looking. The project is an alpha with one maintainer, so this page is short and says plainly what helps.
+Thanks for looking. The project is an early release with one maintainer, so this page is short and says plainly what helps.
 
 ## Report a bug
 
@@ -11,7 +11,7 @@ Issues are public. Read the diagnostics file before you attach it and remove any
 
 ## Suggest a feature
 
-Open an issue and choose **Feature request**. Describe the problem you want solved before the solution. The alpha has known gaps (see "Known limits" in the [README](README.md)); check them first.
+Open an issue and choose **Feature request**. Describe the problem you want solved before the solution. The release has known gaps (see "Known limits" in the [README](README.md)); check them first.
 
 ## Send a pull request
 

@@ -2,7 +2,7 @@
 
 This runs the AnangkeCMS editor on the sample site, on your machine, in one command. Then it shows how to use it on your own site, how to report a problem, and what is known to be missing.
 
-The project is in an **alpha**: it runs, and it is missing things. Read [Known issues](#known-issues) before you judge it.
+This is the first MVP (`v0.1.0`): it runs, and it still has known limits. Read [Known issues](#known-issues) and the [release notes](releases/v0.1.0.md) before you judge it.
 
 ## 1. Prerequisites
 
@@ -51,7 +51,8 @@ The CMS writes its log as JSON lines in the same terminal. The first start also 
 2. **Edit a field.** The form on the right shows the fields of the document. Change a text. The frame updates a moment later.
 3. **Save.** Press **Save**. The status bar counts the documents you saved. Nothing has left your machine yet.
 4. **Publish.** Press **Publish**. Your saved changes become one commit on the `main` branch of `.dev/remote.git`. Check it with `git -C .dev/remote.git log --oneline`.
-5. **If the preview does not change**, press **Reload preview**. If the frame stays empty and the editor says the preview did not answer, your browser is probably not Chromium-based.
+5. **Open a document from the tree.** The side panel also lists every collection and document of the site. A collection with a page address offers **Open its page**; the **language select** in the status bar switches the editor between English and Spanish.
+6. **If the preview does not change**, press **Reload preview**. If the frame stays empty and the editor says the preview did not answer, your browser is probably not Chromium-based.
 
 ## 5. Your own site (experimental)
 
@@ -65,9 +66,11 @@ The walk-through for your own site, from `npm ci` to the first page, is in [run 
 - **Safari:** the preview does not show. Use Chrome, Edge or Brave.
 - **Firefox:** untested.
 - **First load:** a 401 on the first editor load after a start. Reload the page. Not reproduced yet.
-- **Widgets that keep state** may reset when the preview updates: the page is patched in after you stop typing, and **Reload preview** forces a full reload.
-- **Typing on long pages:** on the development machine, typing latency was 301 to 563 ms at the 95th percentile, against a 250 ms budget.
+- **Widgets that keep state** may reset when the preview updates on a page the site did not mark for reload: the page is patched in after you stop typing, and **Reload preview** forces a full reload.
+- **Spanish** is a first pass, and text that comes from the server (save refusals, build errors, schema messages) stays in English.
 - **Date-times** are shown in your local time zone.
+
+The full list is in the [release notes](releases/v0.1.0.md#known-limitations).
 
 If you hit something not on this list, report it (next section).
 
