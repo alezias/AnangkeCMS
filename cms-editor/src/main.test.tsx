@@ -1,0 +1,250 @@
+// @vitest-environment happy-dom
+// The entry point, run as the page runs it. The test imports main.tsx, which mounts the App into #app and wires the save
+// workflow to the document session, then clicks through the form against a fake server. The Save check is the one main.tsx
+// passes to the workflow, so a change there is seen here.
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { requiredEmptyMessage } from './api/messages.ts';
+import { en } from './strings/en.ts';
+
+/** The fake server's answer to the request now in flight. It stays installed for the file: the editor's status polling of an earlier test keeps reading it. */
+let answer: (url: string, init?: RequestInit) => Promise<Response> = async () =>
+  Response.json(
+    { error: 'not-stubbed', message: 'Not stubbed' },
+    { status: 404 },
+  );
+
+beforeAll(() => {
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+    answer(url, init),
+  );
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
+
+/** The schema of `shapes`: a `box` object that needs a label. */
+const SHAPES = {
+  type: 'object',
+  properties: {
+    box: {
+      type: 'object',
+      required: ['label'],
+      properties: { label: { type: 'string' } },
+    },
+  },
+};
+
+/** The fake server of one test: the `shapes` collection with `shapes/repaired`, whose `box` is not an object, and the save answers. Each save body is recorded. */
+function serverOf(
+  saves: unknown[],
+): (url: string, init?: RequestInit) => Promise<Response> {
+  return async (url, init) => {
+    const { pathname, searchParams } = new URL(url, 'http://cms.test');
+    if (init?.method === 'PUT' && pathname === '/api/changes') {
+      saves.push(
+        typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+      );
+      return Response.json({
+        revisions: { 'shapes/repaired': 's11' },
+        warnings: [],
+        rebuild: false,
+      });
+    }
+    if (pathname === '/api/site')
+      return Response.json({
+        site: 'sample-site',
+        previewOrigin: 'http://preview.localhost:4401',
+        renderIsolation: { mode: 'fresh', spares: 0, idleMinutes: 10 },
+        versions: { avc: 'test', protocol: 1, astro: null, node: '26' },
+        reloadPaths: [],
+      });
+    if (pathname === '/api/status')
+      return Response.json({
+        bundle: { bundleId: 'bundle-1', siteCommit: null },
+        builder: 'off',
+        build: { state: 'off', error: null, failedCommit: null },
+        node: { state: 'ready', bundleId: 'bundle-1', error: null },
+        lastSync: null,
+        syncError: null,
+        renamed: [],
+        changesetSize: 0,
+        publish: { state: 'idle', error: null },
+        renderMode: 'fresh',
+        renderSpares: 0,
+        errors: {
+          protocolMismatch: null,
+          upstreamBuildFailed: null,
+          swap: null,
+        },
+      });
+    if (pathname === '/api/schema')
+      return Response.json({
+        collections: [{ name: 'shapes', schema: SHAPES }],
+      });
+    if (pathname === '/api/changes')
+      return Response.json({
+        documents: [],
+        createdRecords: [],
+        fileErrors: [],
+      });
+    if (
+      pathname === '/api/documents' &&
+      searchParams.get('key') === 'shapes/repaired'
+    )
+      return Response.json({
+        key: 'shapes/repaired',
+        format: 'json',
+        editable: true,
+        revision: 's10',
+        buildTime: false,
+        value: { box: 'not an object' },
+      });
+    if (
+      pathname === '/api/documents' &&
+      searchParams.get('collection') === 'shapes'
+    )
+      return Response.json({
+        documents: [
+          {
+            key: 'shapes/repaired',
+            revision: 's10',
+            format: 'json',
+            editable: true,
+            buildTime: false,
+            title: 'shapes/repaired',
+          },
+        ],
+      });
+    return Response.json(
+      { error: 'not-stubbed', message: 'Not stubbed' },
+      { status: 404 },
+    );
+  };
+}
+
+/** Mounts the entry point on a page of this site. Each test has its own site, so the drafts it stores in storage are its own. */
+async function mountEntry(site: string): Promise<HTMLElement> {
+  const app = document.createElement('div');
+  app.id = 'app';
+  app.dataset.site = site;
+  document.body.replaceChildren(app);
+  // The entry point runs when its module is evaluated, so each test evaluates it again.
+  vi.resetModules();
+  await import('./main.tsx');
+  return app;
+}
+
+/** Lets the effects run and their answers render: two frames, then a turn of the event loop. */
+async function settle(): Promise<void> {
+  for (let frame = 0; frame < 2; frame += 1) {
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
+  }
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+/** Settles the page until the condition holds, and fails when it does not hold after a while. */
+async function until(condition: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (condition()) return;
+    await settle();
+  }
+  throw new Error('the condition did not hold');
+}
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error('not found');
+  return value;
+}
+
+/** Clicks the element once it is on the page: the content tree and the form answer after the server does. */
+async function clickWhenShown(
+  root: HTMLElement,
+  selector: string,
+): Promise<void> {
+  await until(() => root.querySelector(selector) !== null);
+  must(root.querySelector<HTMLElement>(selector)).click();
+  await settle();
+}
+
+/** The textarea or input of the field with this label, once the form shows it. */
+function controlOf(root: HTMLElement, label: string): HTMLElement {
+  const field = [...root.querySelectorAll<HTMLElement>('.field')].find(
+    (item) => item.querySelector('.label')?.firstChild?.textContent === label,
+  );
+  return must(field?.querySelector<HTMLElement>('input, textarea, select'));
+}
+
+/** Types into a field the way the browser does: its value, then an input event. */
+function typeInto(control: HTMLElement, text: string): void {
+  (control as HTMLTextAreaElement).value = text;
+  control.dispatchEvent(new Event('input'));
+}
+
+/** Whether a button refuses a press: `disabled`, or `aria-disabled` on the Save button. */
+function blocked(button: HTMLButtonElement): boolean {
+  return button.disabled || button.getAttribute('aria-disabled') === 'true';
+}
+
+function saveButtonOf(root: HTMLElement): HTMLButtonElement {
+  return must(root.querySelector<HTMLButtonElement>('.save-actions > button'));
+}
+
+/** The texts of the refusals shown on the page. */
+function alertsOf(root: HTMLElement): (string | null)[] {
+  return [...root.querySelectorAll('[role="alert"]')].map(
+    (alert) => alert.textContent,
+  );
+}
+
+/** Opens `shapes/repaired` from the content tree, and waits until its form shows the `Box` field. */
+async function openRepairedDocument(root: HTMLElement): Promise<void> {
+  await clickWhenShown(root, '.content-tree-toggle');
+  await clickWhenShown(root, '[data-tree-id="collection:shapes"]');
+  await clickWhenShown(root, '[data-tree-id="document:shapes/repaired"]');
+  await until(() => root.querySelector('section.form') !== null);
+}
+
+describe('the entry point: Save after a JSON box commit that repairs a container', () => {
+  it('sends the repaired value when Save follows a commit that makes the container valid', async () => {
+    const saves: unknown[] = [];
+    answer = serverOf(saves);
+    const root = await mountEntry('repair-saved');
+    await openRepairedDocument(root);
+    typeInto(controlOf(root, 'Box'), '{"label":"Ok"}');
+    await settle();
+    await until(() => !blocked(saveButtonOf(root)));
+    saveButtonOf(root).click();
+    await until(() => saves.length > 0);
+    expect(saves).toEqual([
+      {
+        changes: [
+          {
+            document: 'shapes/repaired',
+            baseRevision: 's10',
+            data: { box: { label: 'Ok' } },
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('refuses Save, with no save request, when the repair leaves a required field empty', async () => {
+    const saves: unknown[] = [];
+    answer = serverOf(saves);
+    const root = await mountEntry('repair-refused');
+    await openRepairedDocument(root);
+    typeInto(controlOf(root, 'Box'), '{"label":""}');
+    await settle();
+    await until(() => !blocked(saveButtonOf(root)));
+    saveButtonOf(root).click();
+    // The refusal names its document: the App writes it as `field: text`.
+    const refusal = requiredEmptyMessage('shapes/repaired', en);
+    const shown = `${refusal.field}: ${refusal.text}`;
+    await until(() => alertsOf(root).includes(shown));
+    expect(alertsOf(root).filter((text) => text === shown)).toHaveLength(1);
+    expect(saves).toEqual([]);
+  });
+});
