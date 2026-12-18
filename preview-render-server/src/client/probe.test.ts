@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 
-import type { PageMessage, ProbeToken } from 'preview-protocol';
+import {
+  type PageMessage,
+  PROBE_KINDS,
+  type ProbeToken,
+} from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProbeBridge } from './probe.ts';
 import { sameLocator, startProbe } from './probe.ts';
@@ -651,6 +655,68 @@ describe('startProbe: scheduling, request and answer paths', () => {
       },
     ]);
   });
+
+  it.each(PROBE_KINDS)(
+    'accepts a token of kind %s, a kind of the protocol list',
+    async (kind) => {
+      const h = setup();
+      h.fetch.mockResolvedValue(
+        Response.json({
+          ...probePayload(),
+          probe: {
+            tokens: { xcms1x: { document: 'blog/a', path: ['title'], kind } },
+            capped: false,
+          },
+        }),
+      );
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': {} },
+        media: {},
+      });
+      h.idle();
+      await flush();
+      expect(h.sent).toEqual([
+        {
+          type: 'preview:shown',
+          path: '/blog/a',
+          documents: {
+            'blog/a': { body: [['title']], head: [], allocated: [['title']] },
+          },
+          complete: true,
+        },
+      ]);
+    },
+  );
+
+  it.each(['String', 'boolean', '', 'toString', '__proto__'])(
+    'answers complete: false on a token of kind %j, which the protocol list does not have',
+    async (kind) => {
+      const h = setup();
+      h.fetch.mockResolvedValue(
+        Response.json({
+          ...probePayload(),
+          probe: {
+            tokens: { xcms1x: { document: 'blog/a', path: ['title'], kind } },
+            capped: false,
+          },
+        }),
+      );
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': {} },
+        media: {},
+      });
+      h.idle();
+      await flush();
+      expect(h.sent).toEqual([
+        {
+          type: 'preview:shown',
+          path: '/blog/a',
+          documents: {},
+          complete: false,
+        },
+      ]);
+    },
+  );
 
   it('clears the probing flag after a failure so the page can probe again', async () => {
     const h = setup();
