@@ -321,7 +321,10 @@ example `src/lib/content.ts`), or wrap the plugin's data access in such a module
   - `500`: a render error, with the message for the editor.
 - **`POST /__preview/validate`**: the same body, no render. `200` or `422`.
 - **`POST /__preview/warm`**: loads the Markdown pipeline and the code
-  languages ahead of the first draft render (about 700 ms, +100 MB).
+  languages ahead of the first draft render (about 700 ms, +100 MB), on a site
+  whose collections may hold Markdown or MDX bodies. Only that pipeline loads the
+  site's `markdown` config, and with it the whole astro.config (a dynamic import
+  of `virtual:preview-markdown`); on any other site the warm call loads nothing.
 - **Any other method** gets `405`. There are no routes that write the site or
   return saved content.
 - **Why cross-site requests can't get in:** another origin can't send a JSON or
@@ -329,7 +332,9 @@ example `src/lib/content.ts`), or wrap the plugin's data access in such a module
   `Sec-Fetch-Site` check refuses the rest.
 - **`GET /__preview/config`**: `{ editorOrigins, bundleId, protocolVersion }`
   (see "The live preview loop"); `500` with the reason when
-  `PREVIEW_EDITOR_ORIGINS` or `bundle.json` is invalid.
+  `PREVIEW_EDITOR_ORIGINS` or `bundle.json` is invalid. It loads only the build
+  facts (`virtual:preview-static`: the manifest folder and the URL rules), none of
+  the site's modules, so the node answers it as soon as it listens.
 - **Preview builds only:** the site's normal `npm run build` is plain static,
   with no routes, no wrappers, no shim and no bridge.
 

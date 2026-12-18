@@ -45,7 +45,8 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
   overlay against the schemas. The logic is in `src/render/` (route matching,
   getStaticPaths and `paginate`, document discovery, handlers).
 - `src/warmup-route.ts`: `POST /__preview/warm` loads the Markdown renderer and
-  the code languages ahead of the first draft render.
+  the code languages ahead of the first draft render, on a site with Markdown or
+  MDX bodies (the renderer loads the site's markdown config on first use).
 - `src/preview-config-route.ts`: `GET /__preview/config` answers the editor
   origins (from `PREVIEW_EDITOR_ORIGINS`), the bundle id and the protocol version.
 - `src/serve/`: the front server that `start.ts` puts around the built
