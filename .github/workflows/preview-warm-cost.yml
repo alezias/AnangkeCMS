@@ -12,9 +12,10 @@ on:
         options: [astrowind, own-astro]
         default: astrowind
       astrowind_ref:
-        description: AstroWind commit or tag to clone
+        description: AstroWind commit or tag to clone (pinned by default, so runs are comparable)
         type: string
-        default: main
+        # onwidget/astrowind main on 2026-12-17.
+        default: 14e1a691f80548dcc36370847b1a02c0d0b12821
 
 permissions:
   contents: read
@@ -31,6 +32,8 @@ jobs:
       PORT: '4471'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
