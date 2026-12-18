@@ -202,7 +202,7 @@ function controlOf(node: FieldNode): string {
   switch (node.kind) {
     case 'string':
       return node.publicImage === true
-        ? '.actions button'
+        ? `.actions button[aria-label="${en.chooseImage}"]`
         : 'input[type="text"]';
     case 'text':
     case 'markdown':
