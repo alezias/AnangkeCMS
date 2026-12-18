@@ -34,9 +34,20 @@ function isInside(path: string, dir: string): boolean {
 }
 
 // Removes a link itself. A junction is a directory on Windows, so it needs rmdir; nothing is followed.
-function unlinkLink(path: string): void {
+export function unlinkLink(path: string): void {
   if (process.platform === 'win32') rmdirSync(path);
   else unlinkSync(path);
+}
+
+// True when the link at path points to a folder inside root. A dangling link points nowhere, so it is not.
+export function linkPointsInside(link: string, root: string): boolean {
+  let target: string;
+  try {
+    target = realpathSync(link);
+  } catch {
+    return false;
+  }
+  return isInside(target, realpathSync(root));
 }
 
 function junction(target: string, path: string, summary: LinkSummary): void {
@@ -126,39 +137,70 @@ export function linkModules(
     );
   }
   mkdirSync(dst, { recursive: true });
+  // The marker comes first, so a link that fails partway leaves a folder that removeLinkedModules accepts.
+  writeFileSync(join(dst, MARKER), 'linked by scripts/worktree.ts\n');
   const summary: LinkSummary = { linked: 0, copied: 0 };
   linkLevel(src, dst, mainReal, worktreeRoot, summary);
-  writeFileSync(
-    join(dst, MARKER),
-    'linked by scripts/worktree.ts (WORKPLAN 2.1n)\n',
-  );
   return summary;
 }
 
-// Removes worktreeRoot/node_modules. Links are removed as links and never followed, so the main
-// checkout's packages are untouched. Returns the number of entries removed.
-export function removeLinkedModules(worktreeRoot: string): number {
+// True when worktreeRoot/node_modules is this module's: a link, or a folder with the marker.
+export function isLinkedModules(worktreeRoot: string): boolean {
   const dst = join(worktreeRoot, 'node_modules');
-  if (!existsSync(dst) && !isLink(dst)) return 0;
+  return isLink(dst) || existsSync(join(dst, MARKER));
+}
+
+// Removes worktreeRoot/node_modules. Links are removed as links and never followed, so the main
+// checkout's packages are untouched. A folder without the marker is a real install this module did
+// not make, so it is refused. Returns the number of entries removed.
+export function removeLinkedModules(
+  worktreeRoot: string,
+  unlink: (path: string) => void = unlinkLink,
+): number {
+  const dst = join(worktreeRoot, 'node_modules');
+  if (isLink(dst)) {
+    unlink(dst);
+    return 1;
+  }
+  if (!existsSync(dst)) return 0;
+  if (!existsSync(join(dst, MARKER))) {
+    throw new Error(
+      `${dst} has no ${MARKER} marker, so this module did not link it; refusing to remove it`,
+    );
+  }
   let removed = 0;
   const walk = (dir: string): void => {
     for (const name of readdirSync(dir)) {
+      // The marker is removed last, so a removal that fails partway leaves a folder that can be finished.
+      if (dir === dst && name === MARKER) continue;
       const path = join(dir, name);
       removed += 1;
-      if (isLink(path)) unlinkLink(path);
+      if (isLink(path)) unlink(path);
       else if (lstatSync(path).isDirectory()) {
         walk(path);
         rmdirSync(path);
       } else unlinkSync(path);
     }
   };
-  if (isLink(dst)) {
-    unlinkLink(dst);
-    return 1;
-  }
   walk(dst);
+  unlinkSync(join(dst, MARKER));
   rmdirSync(dst);
-  return removed + 1;
+  return removed + 2;
+}
+
+// Every junction and symlink under dir, found with lstat. A link is listed but never followed.
+export function findLinks(dir: string): string[] {
+  const found: string[] = [];
+  const walk = (current: string): void => {
+    for (const name of readdirSync(current)) {
+      const path = join(current, name);
+      const info = lstatSync(path);
+      if (info.isSymbolicLink()) found.push(path);
+      else if (info.isDirectory()) walk(path);
+    }
+  };
+  walk(dir);
+  return found;
 }
 
 // The private internal record is cloned to <main>/internal (git-ignored). A worktree gets a junction

@@ -1,21 +1,32 @@
 // Worktrees for task branches. Run from the repo root:
 //   npm run worktree -- new <id> <slug> [--own-install]   add task/<id>-<slug> from main, then link
-//   npm run worktree -- link [<dir>] [--replace]           build or refresh node_modules junctions
-//                                                          (--replace: first remove the folder's own node_modules)
-//   npm run worktree -- remove <dir> [--force]             unlink, then git worktree remove (keeps the branch)
-//   npm run worktree -- guard                              exits 1 in a linked worktree (root preinstall)
+//   npm run worktree -- link <dir> [--replace]             build or refresh node_modules junctions
+//                                                          (--replace: first remove the folder's linked node_modules)
+//   npm run worktree -- remove <dir> [--force]             unlink, delete the folder, then git worktree prune (keeps the branch)
+//   npm run worktree -- guard                              exits 1 in a linked worktree (root preinstall; it only warns)
+// remove and link never touch the main checkout, and remove only deletes a worktree of this repo.
 // The folders live in <CMSProject>\avc-wt\<id>, next to the repo. See docs/development.md, "Worktrees".
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  findLinks,
   hasRealInternal,
+  isLinkedModules,
   linkInternal,
   linkModules,
+  linkPointsInside,
   MARKER,
   removeInternalLink,
   removeLinkedModules,
+  unlinkLink,
 } from './lib/link-modules.ts';
 
 const ID = /^\d+\.\d+[a-z]$/;
@@ -141,24 +152,129 @@ export function newWorktree(
   return dir;
 }
 
-// `replace` first removes the folder's own node_modules (never main's), for a worktree whose
-// install pruned the links or was run by hand.
+// True when dir is the main checkout, compared by realpath so a junction or another spelling is caught too.
+function isMainCheckout(mainRoot: string, dir: string): boolean {
+  return (
+    existsSync(dir) &&
+    realpathSync.native(dir) === realpathSync.native(mainRoot)
+  );
+}
+
+interface ListedWorktree {
+  readonly path: string;
+  readonly locked: boolean;
+}
+
+// The folders git lists as worktrees of the repo, main included, as real paths, and whether git reports each locked.
+function listedWorktrees(mainRoot: string): ListedWorktree[] {
+  const listed: ListedWorktree[] = [];
+  for (const block of gitText(mainRoot, [
+    'worktree',
+    'list',
+    '--porcelain',
+  ]).split(/\r?\n\r?\n/)) {
+    const lines = block.split(/\r?\n/);
+    const head = lines.find((line) => line.startsWith('worktree '));
+    if (head === undefined) continue;
+    const path = head.slice('worktree '.length);
+    if (!existsSync(path)) continue;
+    listed.push({
+      path: realpathSync.native(path),
+      locked: lines.some(
+        (line) => line === 'locked' || line.startsWith('locked '),
+      ),
+    });
+  }
+  return listed;
+}
+
+// True when the worktree's index holds a submodule (a gitlink, mode 160000), which git worktree remove refuses.
+function holdsSubmodule(worktree: string): boolean {
+  return gitText(worktree, ['ls-files', '--stage'])
+    .split('\n')
+    .some((line) => line.startsWith('160000 '));
+}
+
+// The merge or rebase still in progress in the worktree, or undefined. Its state lives in the worktree's own git
+// folder, so deleting the folder loses it. git itself removes a clean worktree that is in one of these; remove refuses.
+function operationInProgress(worktree: string): string | undefined {
+  const states: readonly (readonly [string, string])[] = [
+    ['MERGE_HEAD', 'a merge'],
+    ['rebase-merge', 'a rebase'],
+    ['rebase-apply', 'a rebase'],
+  ];
+  for (const [gitPath, label] of states) {
+    const path = resolve(
+      worktree,
+      gitText(worktree, ['rev-parse', '--git-path', gitPath]),
+    );
+    if (existsSync(path)) return label;
+  }
+  return undefined;
+}
+
+// `replace` first removes the folder's own linked node_modules; a real install is refused.
 export function linkWorktree(
   mainRoot: string,
   dir: string,
   replace: boolean,
 ): void {
   const abs = resolve(dir);
+  if (isMainCheckout(mainRoot, abs)) {
+    throw new Error(
+      `${abs} is the main checkout; worktree.ts never removes or relinks it`,
+    );
+  }
   if (replace) removeLinkedModules(abs);
   setUp(mainRoot, abs, false);
+}
+
+// The steps of removeWorktree that a test replaces to simulate a failure. The defaults are the real ones.
+export interface RemoveSteps {
+  readonly unlink: (path: string) => void;
+  readonly deleteFolder: (path: string) => void;
+}
+
+function deleteTree(path: string): void {
+  rmSync(path, { recursive: true, force: true });
 }
 
 export function removeWorktree(
   mainRoot: string,
   dir: string,
   force: boolean,
+  steps: Partial<RemoveSteps> = {},
 ): void {
-  const abs = resolve(dir);
+  const { unlink = unlinkLink, deleteFolder = deleteTree } = steps;
+  const abs = existsSync(dir) ? realpathSync.native(dir) : resolve(dir);
+  if (isMainCheckout(mainRoot, abs)) {
+    throw new Error(
+      `${abs} is the main checkout; worktree.ts never removes or relinks it`,
+    );
+  }
+  const listed = listedWorktrees(mainRoot).find(
+    (worktree) => worktree.path === abs,
+  );
+  if (listed === undefined) {
+    throw new Error(`${abs} is not a worktree of this repository`);
+  }
+  // git refuses a locked worktree unless it is locked twice and forced. remove refuses it even with --force.
+  if (listed.locked) {
+    throw new Error(
+      `${abs} is locked; run git worktree unlock ${abs} first. remove refuses a locked worktree, even with --force`,
+    );
+  }
+  const operation = operationInProgress(abs);
+  if (!force && operation !== undefined) {
+    throw new Error(
+      `${abs} has ${operation} in progress; finish or abort it, or pass --force`,
+    );
+  }
+  if (!force && holdsSubmodule(abs)) {
+    throw new Error(
+      `${abs} contains a submodule, which git worktree remove also refuses; pass --force to remove it`,
+    );
+  }
   if (!force && hasRealInternal(abs)) {
     throw new Error(
       `${join(abs, 'internal')} is a real folder, not a link, and removing the worktree would delete it; move its files out, or pass --force`,
@@ -170,18 +286,37 @@ export function removeWorktree(
     );
   }
   removeInternalLink(abs);
-  const removed = removeLinkedModules(abs);
-  console.log(`unlinked ${removed} entries from ${join(abs, 'node_modules')}`);
-  gitText(mainRoot, ['worktree', 'remove', ...(force ? ['--force'] : []), abs]);
+  // A node_modules without the marker is a real install: it is not unlinked here, and the scan below
+  // refuses if it still holds a link.
+  if (isLinkedModules(abs)) {
+    const removed = removeLinkedModules(abs, unlink);
+    console.log(
+      `unlinked ${removed} entries from ${join(abs, 'node_modules')}`,
+    );
+  }
+  // npm's workspace links of an own install point into the worktree: they are removed as links. Any
+  // other link is refused before a link is removed, so a refusal leaves every link in place.
+  const links = findLinks(abs);
+  const outside = links.find((link) => !linkPointsInside(link, abs));
+  if (outside !== undefined) {
+    throw new Error(
+      `${outside} is a link that does not point inside the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
+    );
+  }
+  for (const link of links) unlink(link);
+  // The folder goes before git sees it: git worktree remove would follow a link left in it.
+  deleteFolder(abs);
+  gitText(mainRoot, ['worktree', 'prune']);
 }
 
-// Exit code for the root preinstall: 1 when the folder is a linked worktree.
+// Exit code for the root preinstall: 1 when the folder is a linked worktree. npm 11 runs preinstall
+// after the packages are installed, so this only warns: the install has already replaced the links.
 export function guardLinked(dir: string): number {
   if (!existsSync(join(dir, 'node_modules', MARKER))) return 0;
   console.error(
     'This worktree shares node_modules with main (linked by `npm run worktree`). An install here ' +
-      'removes the shared links and reinstalls this worktree alone. For a task that changes dependencies, ' +
-      'use `new --own-install`. To go back to the shared packages, run `link --replace`.',
+      'replaced the shared links with this worktree alone. For a task that changes dependencies, ' +
+      'use `new --own-install`. To go back to the shared packages, run `link <dir> --replace`.',
   );
   return 1;
 }
@@ -214,11 +349,9 @@ function main(argv: string[]): number {
         return 0;
       }
       case 'link':
-        linkWorktree(
-          mainCheckout(process.cwd()),
-          args[0] ?? process.cwd(),
-          replace,
-        );
+        if (args[0] === undefined)
+          throw new Error('usage: link <dir> [--replace]');
+        linkWorktree(mainCheckout(process.cwd()), args[0], replace);
         return 0;
       case 'remove': {
         if (args[0] === undefined)
