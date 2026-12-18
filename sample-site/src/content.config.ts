@@ -371,10 +371,18 @@ const fixturesUnionCollection = defineCollection({
   ]),
 });
 
+// The two test-only collections exist only in a build with SAMPLE_SITE_FIXTURES=1, as their pages do.
+const fixtureCollections =
+  process.env.SAMPLE_SITE_FIXTURES === "1"
+    ? {
+        fixtures: fixturesCollection,
+        "fixtures-union": fixturesUnionCollection,
+      }
+    : {};
+
 // Export collections
 export const collections = {
-  fixtures: fixturesCollection,
-  "fixtures-union": fixturesUnionCollection,
+  ...fixtureCollections,
   homepage: homepageCollection,
   authors: authorsCollection,
   testimonials: testimonialsCollection,

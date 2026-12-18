@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { unified } from "@astrojs/markdown-remark";
 import mdx from "@astrojs/mdx";
 import react from "@astrojs/react";
@@ -9,6 +10,41 @@ import remarkCollapse from "remark-collapse";
 import remarkToc from "remark-toc";
 import config from "./src/config/config.json";
 import theme from "./src/config/theme.json";
+
+// Test-only pages (src/fixture-pages) are routes under /fixtures only when the build has SAMPLE_SITE_FIXTURES=1.
+// Without the flag the demo has no fixture page.
+const fixturePages = {
+  name: "sample-site-fixtures",
+  hooks: {
+    "astro:config:setup": ({ injectRoute, updateConfig }) => {
+      const fixtures = process.env.SAMPLE_SITE_FIXTURES === "1";
+      // The preview node runs with no such variable, so the content config must not read it at run time: the build
+      // writes its value into the code instead.
+      updateConfig({
+        vite: {
+          define: {
+            "process.env.SAMPLE_SITE_FIXTURES": JSON.stringify(fixtures ? "1" : ""),
+          },
+        },
+        // Each flag keeps its own content store. Astro does not drop the fixture entries of a store when the flag changes,
+        // so a build reading a store that the other flag wrote would list the fixture documents.
+        cacheDir: new URL(
+          fixtures ? "./node_modules/.astro-fixtures/" : "./node_modules/.astro-demo/",
+          import.meta.url,
+        ),
+      });
+      if (!fixtures) return;
+      const folder = new URL("./src/fixture-pages/", import.meta.url);
+      for (const file of readdirSync(folder)) {
+        if (!file.endsWith(".astro")) continue;
+        injectRoute({
+          pattern: `/fixtures/${file.slice(0, -".astro".length)}`,
+          entrypoint: new URL(file, folder),
+        });
+      }
+    },
+  },
+};
 
 // Helper to parse font string format: "FontName:wght@400;500;600;700"
 function parseFontString(fontStr) {
@@ -55,6 +91,7 @@ export default defineConfig({
   vite: { plugins: [tailwindcss()] },
   fonts: fontsConfig,
   integrations: [
+    fixturePages,
     react(),
     sitemap(),
     AutoImport({

@@ -76,6 +76,8 @@ export default function previewRenderServer(
   // after the build has cleared outDir (see clearBundle).
   let schemaManifest: ReturnType<typeof shapeSchemas> | undefined;
   let routesManifest: ReturnType<typeof shapeRoutes> | undefined;
+  // The pages that site integrations injected, known once the routes are resolved; the virtual module imports them.
+  let injectedPageList: InjectedPage[] = [];
   // Where the build keeps its content data store.
   let cacheDir = path.join(site.root, 'node_modules', '.astro');
   let urlRules = { base: '/', trailingSlash: 'ignore' };
@@ -151,6 +153,7 @@ export default function previewRenderServer(
                 contentConfig,
                 findAstroConfig(site.root),
                 () => urlRules,
+                () => injectedPageList,
               ),
               regionWrappers(wrappers),
               ...(contentConfig
@@ -230,6 +233,7 @@ export default function previewRenderServer(
       },
       'astro:routes:resolved': ({ routes }) => {
         routesManifest = shapeRoutes(routes, site.root);
+        injectedPageList = injectedPages(routes, site.root);
       },
       // The content data store is complete once the build is done, and so is
       // the outDir clean-up, so the manifests are written from here on.
@@ -315,7 +319,7 @@ export function devRoutes(
 /** The page script that starts the bridge (client/bridge.ts). The editor
  *  origins come from GET /__preview/config at run time, not from the build. */
 export function bridgeScript(bridgeFile: string): string {
-  return `import { startBridge } from ${JSON.stringify(bridgeFile)}; startBridge(window, window.fetch.bind(window));`;
+  return `import { startBridge } from ${jsString(bridgeFile)}; startBridge(window, window.fetch.bind(window));`;
 }
 
 /** Removes everything directly inside `outDir`, so a new build starts from an
@@ -368,7 +372,7 @@ export function writeRegionWrappers({
 export function wrapperSource(name: string, component: string): string {
   return [
     '---',
-    `import Region from ${JSON.stringify(toPosix(component))};`,
+    `import Region from ${jsString(toPosix(component))};`,
     '---',
     `<div style="display: contents" data-preview-region=${JSON.stringify(name)}><Region {...Astro.props} /></div>`,
     '',
@@ -405,6 +409,51 @@ export function regionWrappers(wrappers: Map<string, string>): Plugin {
   };
 }
 
+/** A page that a site integration injected with `injectRoute`: its component (relative to the site's root, as routes.json
+ *  names it) and its file. */
+export interface InjectedPage {
+  component: string;
+  file: string;
+}
+
+/** The fields of an Astro resolved route that `injectedPages` reads. */
+export interface InjectedRouteInput {
+  pattern: string;
+  entrypoint: string | URL;
+  type: string;
+  origin: string;
+}
+
+const PAGE_FILE = /\.(astro|md|mdx)$/;
+
+/** The pages that site integrations injected. Astro marks an injected route `external`; the routes of src/pages have
+ *  origin `project` and are not listed here, the glob already lists them. The preview's own routes (`/__…`) and endpoints
+ *  are left out, and so is a page whose file does not exist, so such a site builds as it did without the page. `exists`
+ *  is the file check, fs.existsSync by default. */
+export function injectedPages(
+  routes: InjectedRouteInput[],
+  root: string,
+  exists: (file: string) => boolean = fs.existsSync,
+): InjectedPage[] {
+  const pages: InjectedPage[] = [];
+  for (const route of routes) {
+    if (
+      route.origin !== 'external' ||
+      route.type !== 'page' ||
+      route.pattern.startsWith('/__')
+    )
+      continue;
+    const file = toPosix(
+      route.entrypoint instanceof URL
+        ? fileURLToPath(route.entrypoint)
+        : path.resolve(root, route.entrypoint),
+    );
+    if (PAGE_FILE.test(file) && exists(file))
+      pages.push({ component: toPosix(path.relative(root, file)), file });
+  }
+  return pages;
+}
+
 /** Vite plugin that generates the `virtual:preview-site` module (typed in
  *  virtual.d.ts): the region components with their image folder, every
  *  image under the site's `src/` (so draft paths can become ImageMetadata),
@@ -420,6 +469,8 @@ export function siteModule(
     base: '/',
     trailingSlash: 'ignore',
   }),
+  /** The pages that site integrations injected, known once the routes are resolved. */
+  injected: () => InjectedPage[] = () => [],
 ): Plugin {
   return {
     name: 'preview-render-server:regions',
@@ -442,7 +493,7 @@ export function siteModule(
       // Importing an image makes Vite emit it and gives back its ImageMetadata.
       const imageEntries = findImages(path.join(root, 'src')).map((file, i) => {
         lines.push(`import image${i} from ${importPath(root, file)};`);
-        return `${JSON.stringify(toPosix(path.relative(root, file)))}: image${i}`;
+        return `${jsString(toPosix(path.relative(root, file)))}: image${i}`;
       });
 
       return [
@@ -450,8 +501,15 @@ export function siteModule(
         `export const images = { ${imageEntries.join(', ')} };`,
         // Relative to the bundle, not absolute paths from the build machine.
         "export const manifestDir = bundleFolder('manifest', import.meta.url);",
-        // The site's pages, loaded on demand by the render route.
-        "export const pages = import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}');",
+        // The site's pages, loaded on demand by the render route: the src/pages files, then each page an integration
+        // injected (an explicit import, so the page is bundled under the key of its route's component).
+        `export const pages = { ${[
+          "...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}')",
+          ...injected().map(
+            (page) =>
+              `${jsString(`/${page.component}`)}: () => import(${importPath(root, page.file)})`,
+          ),
+        ].join(', ')} };`,
         `export const urlRules = ${JSON.stringify(urlRules())};`,
         // The site's markdown config (remark/rehype plugins, Shiki), for Markdown drafts.
         contentConfig && astroConfigFile
@@ -459,7 +517,7 @@ export function siteModule(
           : 'export const markdownConfig = undefined;',
         // The content config compiled with the flavor 2 stubs (schemaStubs).
         contentConfig
-          ? `export { collections as cmsCollections } from ${JSON.stringify(`${toPosix(path.resolve(root, contentConfig))}?${STUB_QUERY}`)};`
+          ? `export { collections as cmsCollections } from ${jsString(`${toPosix(path.resolve(root, contentConfig))}?${STUB_QUERY}`)};`
           : 'export const cmsCollections = undefined;',
       ].join('\n');
     },
@@ -498,7 +556,17 @@ function imageManifest(root: string): ImageRecord[] {
 }
 
 function importPath(root: string, file: string): string {
-  return JSON.stringify(toPosix(path.resolve(root, file)));
+  return jsString(toPosix(path.resolve(root, file)));
+}
+
+/** A JavaScript string literal for `value`, for code this file writes. JSON quoting escapes quotes, backslashes and line
+ *  breaks. JSON leaves the angle brackets and the two line separators as they are, so they are written as escapes too:
+ *  the literal then cannot end or change the code around it, whatever the path holds. */
+export function jsString(value: string): string {
+  return JSON.stringify(value).replace(
+    /[<>\u2028\u2029]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
 }
 
 /** Vite ids use forward slashes and may carry a ?query; Windows paths are

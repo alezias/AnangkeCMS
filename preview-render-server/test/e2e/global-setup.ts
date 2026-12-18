@@ -17,9 +17,12 @@ declare module 'vitest' {
 let preview: PreviewServer | undefined;
 
 export async function setup(project: TestProject) {
-  preview = await startPreviewServer('sites/sample-site.config.ts', {
-    PREVIEW_EDITOR_ORIGINS: 'https://editor.example http://localhost:3000',
-  });
+  preview = await startPreviewServer(
+    'sites/sample-site.config.ts',
+    { PREVIEW_EDITOR_ORIGINS: 'https://editor.example http://localhost:3000' },
+    // The end-to-end tests read the sample site's test-only collection, so this build has it.
+    { fixtures: true },
+  );
   project.provide('baseUrl', preview.baseUrl);
   project.provide('buildDir', preview.buildDir);
 }

@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import vm from 'node:vm';
 import { stringify } from 'devalue';
 import { bundleJsonSchema, SCHEMA_VERSION } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
-import type { Plugin } from 'vite';
+import { type Plugin, parseAst } from 'vite';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import previewRenderServer, {
   bridgeScript,
@@ -13,6 +14,9 @@ import previewRenderServer, {
   devRoutes,
   findAstroConfig,
   findImages,
+  type InjectedPage,
+  injectedPages,
+  jsString,
   normalizeId,
   RESOLVED_ID,
   regionWrappers,
@@ -163,7 +167,7 @@ describe('siteModule (virtual:preview-site)', () => {
 
   it('lists the site pages and the URL rules for the render route', () => {
     expect(source).toContain(
-      "export const pages = import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}');",
+      "export const pages = { ...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}') };",
     );
     expect(source).toContain(
       'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
@@ -202,6 +206,198 @@ describe('siteModule (virtual:preview-site)', () => {
     expect(withConfig).toContain(
       `export { collections as cmsCollections } from "${posix(config)}?preview-cms-schema";`,
     );
+  });
+});
+
+// The routes an integration injects, as the resolved-routes hook gives them, with the preview's own among them.
+const pagesFolder = path.join(root, 'src/fixture-pages');
+const injectedRoutes = [
+  {
+    pattern: '/fixtures/sorted',
+    type: 'page',
+    origin: 'external',
+    params: [],
+    entrypoint: 'src/fixture-pages/sorted.astro',
+  },
+  {
+    pattern: '/fixtures/[slug]',
+    type: 'page',
+    origin: 'external',
+    params: ['slug'],
+    entrypoint: pathToFileURL(path.join(pagesFolder, '[slug].astro')),
+  },
+  {
+    pattern: '/fixtures/notes',
+    type: 'page',
+    origin: 'external',
+    params: [],
+    entrypoint: 'src/fixture-pages/notes.md',
+  },
+  {
+    pattern: '/fixtures/helper',
+    type: 'page',
+    origin: 'external',
+    params: [],
+    entrypoint: 'src/fixture-pages/helper.ts',
+  },
+  {
+    pattern: '/api/menu',
+    type: 'endpoint',
+    origin: 'external',
+    params: [],
+    entrypoint: 'src/api/menu.ts',
+  },
+  {
+    pattern: '/__preview/anchor',
+    type: 'page',
+    origin: 'external',
+    params: [],
+    entrypoint: new URL('./render/renderers-anchor.astro', import.meta.url),
+  },
+  {
+    pattern: '/__preview/render',
+    type: 'endpoint',
+    origin: 'external',
+    params: [],
+    entrypoint: new URL('./render-route.ts', import.meta.url),
+  },
+  {
+    pattern: '/__dev/memory',
+    type: 'page',
+    origin: 'external',
+    params: [],
+    entrypoint: new URL('./dev/memory-route.astro', import.meta.url),
+  },
+  {
+    pattern: '/',
+    type: 'page',
+    origin: 'project',
+    params: [],
+    entrypoint: 'src/pages/index.astro',
+  },
+];
+
+describe('injectedPages', () => {
+  it('keeps the injected pages (.astro, .md, .mdx) and leaves out the preview, endpoints, file routes and other files', () => {
+    expect(injectedPages(injectedRoutes, root, () => true)).toStrictEqual([
+      {
+        component: 'src/fixture-pages/sorted.astro',
+        file: posix(path.join(pagesFolder, 'sorted.astro')),
+      },
+      {
+        component: 'src/fixture-pages/[slug].astro',
+        file: posix(path.join(pagesFolder, '[slug].astro')),
+      },
+      {
+        component: 'src/fixture-pages/notes.md',
+        file: posix(path.join(pagesFolder, 'notes.md')),
+      },
+    ]);
+  });
+
+  it('leaves out an injected page whose file does not exist', () => {
+    const exists = (file: string) => !file.endsWith('notes.md');
+    expect(
+      injectedPages(injectedRoutes, root, exists).map((page) => page.component),
+    ).toStrictEqual([
+      'src/fixture-pages/sorted.astro',
+      'src/fixture-pages/[slug].astro',
+    ]);
+  });
+
+  it('checks the disk by default: a site without the files has no injected page', () => {
+    const empty = path.join(tmp, 'no-files-site');
+    expect(injectedPages(injectedRoutes, empty)).toStrictEqual([]);
+  });
+});
+
+// A page route of the given entrypoint, as the resolved-routes hook gives it.
+const pageRoute = (entrypoint: string) => ({
+  pattern: '/fixtures/x',
+  type: 'page',
+  origin: 'external',
+  params: [],
+  entrypoint,
+});
+
+// The virtual module of the site, with these injected pages.
+const moduleWith = (pages: InjectedPage[]): string =>
+  hook(
+    siteModule(site, undefined, undefined, undefined, () => pages),
+    'load',
+  ).call({}, RESOLVED_ID) as string;
+
+describe('jsString', () => {
+  it.each([
+    'a"b',
+    "a'b",
+    'a\\b',
+    'line\nbreak',
+    'separators\u2028\u2029',
+    '</script>*/',
+  ])('writes %s as a literal that reads back as the same text', (value) => {
+    const literal = jsString(value);
+    expect(literal).not.toMatch(/[<>\u2028\u2029]/);
+    expect(vm.runInNewContext(literal)).toBe(value);
+  });
+});
+
+describe('a hostile page path in the virtual module', () => {
+  // Quotes, a comment end, a line break, a separator, markup, and a statement that would run if the literal ended.
+  const hostile =
+    'src/fixture-pages/x"\n*/\u2028</script>";globalThis.pwned = 1; //.astro';
+
+  it('stays inside its string literals: the module has the statements of one with a safe path', () => {
+    const [safe] = injectedPages(
+      [pageRoute('src/fixture-pages/sorted.astro')],
+      root,
+      () => true,
+    );
+    const [page] = injectedPages([pageRoute(hostile)], root, () => true);
+    const source = moduleWith([page!]);
+    expect(parseAst(source).body).toHaveLength(
+      parseAst(moduleWith([safe!])).body.length,
+    );
+    expect(source).not.toMatch(/[\u2028\u2029]|<\/script>/);
+  });
+
+  it('keys the page and imports it under the path itself, read back from the literal', () => {
+    const [page] = injectedPages([pageRoute(hostile)], root, () => true);
+    const key = `/${page!.component}`;
+    expect(vm.runInNewContext(jsString(key))).toBe(key);
+    expect(vm.runInNewContext(jsString(page!.file))).toBe(page!.file);
+    expect(moduleWith([page!])).toContain(
+      `${jsString(key)}: () => import(${jsString(page!.file)})`,
+    );
+  });
+});
+
+describe('the pages of site integrations in the virtual module', () => {
+  it('imports each injected page under its route component, and no route of the preview', async () => {
+    fs.mkdirSync(pagesFolder, { recursive: true });
+    for (const file of ['sorted.astro', '[slug].astro', 'notes.md'])
+      fs.writeFileSync(path.join(pagesFolder, file), '');
+    const integration = previewRenderServer(site, siteAstro);
+    const routesResolved = integration.hooks[
+      'astro:routes:resolved'
+    ] as unknown as (options: object) => void;
+    routesResolved({ routes: injectedRoutes });
+    const setup = integration.hooks['astro:config:setup'] as unknown as (
+      options: object,
+    ) => Promise<void>;
+    const updateConfig = vi.fn();
+    await setup({ injectRoute: vi.fn(), injectScript: vi.fn(), updateConfig });
+
+    const plugins = updateConfig.mock.calls[0]![0].vite!.plugins as Plugin[];
+    const regions = plugins.find(
+      (plugin) => plugin.name === 'preview-render-server:regions',
+    )!;
+    const source = hook(regions, 'load').call({}, RESOLVED_ID) as string;
+    const entry = (file: string) => posix(path.join(pagesFolder, file));
+    expect(source).toContain(
+      `export const pages = { ...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}'), "/src/fixture-pages/sorted.astro": () => import("${entry('sorted.astro')}"), "/src/fixture-pages/[slug].astro": () => import("${entry('[slug].astro')}"), "/src/fixture-pages/notes.md": () => import("${entry('notes.md')}") };`,
+    );
+    expect(source).not.toMatch(/__preview|__dev|helper|api\/menu/);
   });
 });
 
@@ -796,7 +992,7 @@ describe('siteModule details', () => {
     ).split('\n');
   const common = [
     "export const manifestDir = bundleFolder('manifest', import.meta.url);",
-    "export const pages = import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}');",
+    "export const pages = { ...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}') };",
     'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
   ];
   const head = [

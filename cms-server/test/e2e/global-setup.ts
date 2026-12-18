@@ -30,7 +30,8 @@ export async function setup(project: TestProject) {
   fs.mkdirSync(path.join(CMS_DIR, '.build'), { recursive: true });
   workDir = fs.mkdtempSync(path.join(CMS_DIR, '.build', 'supervisor-e2e-'));
   const bundleDir = path.join(workDir, 'bundle');
-  const env: NodeJS.ProcessEnv = { ...process.env };
+  // The browser and end-to-end suites use the sample site's test-only pages, so this build includes them.
+  const env: NodeJS.ProcessEnv = { ...process.env, SAMPLE_SITE_FIXTURES: '1' };
   for (const name of AGENT_VARS) delete env[name];
   const build = spawnSync(
     process.execPath,

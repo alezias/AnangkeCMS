@@ -19,9 +19,11 @@ const INHERITED = new Set([
 // resolver (preview-render-server/src/site-astro.ts), which runs in the build child; the canary sets it for one leg.
 // PREVIEW_DEV must not be added here: at build time it adds the dev routes to the bundle (integration.ts), and at run time
 // it only turns on the [timing] lines, which the supervisor gives the node by its own environment.
+// SAMPLE_SITE_FIXTURES adds the sample site's test-only pages to a build. It is unset in production, where no page is added.
 const BUILD_INHERITED = new Set([
   'NODE_OPTIONS',
   'PREVIEW_ALLOW_PRERELEASE_ASTRO',
+  'SAMPLE_SITE_FIXTURES',
 ]);
 
 /**
