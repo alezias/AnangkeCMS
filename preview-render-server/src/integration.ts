@@ -543,7 +543,7 @@ export function siteModule(
 /** The source of `virtual:preview-static`: the manifest folder, found at run time relative to the bundle (not an absolute
  *  path from the build machine), the site's URL rules and whether it has Markdown bodies. It imports only the bundle
  *  folder helper. */
-export function staticModuleSource(
+function staticModuleSource(
   root: string,
   urlRules: { base: string; trailingSlash: string },
   markdownBodies: boolean,
