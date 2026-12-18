@@ -31,7 +31,7 @@ export type Limit =
   | 'mdx-body' // an MDX draft shows its saved body
   | 'schema-refinement' // a schema refinement threw instead of returning false
   | 'image-placeholder' // an empty or unresolved draft image shows the bundle's smallest image; the render names no document
-  | 'markdown-plugins' // a Markdown plugin failed; the draft rendered without plugins
+  | 'markdown-plugins' // a Markdown plugin failed, or the site's markdown config did not load; the draft rendered without plugins
   | `code-language:${string}`; // a fence in a language not highlighted until publish
 
 /** Whether a limit is an image placeholder. */

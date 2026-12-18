@@ -216,7 +216,14 @@ editor and the render route's answers all use it.
 `documents` maps a document key to its raw value (`null` means deleted in the
 draft). `media` holds the metadata of images that aren't in the bundle (D12).
 `limits` lists what a render could not show: `mdx-body`, `schema-refinement`,
-`markdown-plugins`, `code-language:<name>`.
+`markdown-plugins`, `code-language:<name>`. `markdown-plugins` means a Markdown
+draft rendered as plain Markdown, without the site's plugins and highlighting:
+a plugin threw, or the site's astro.config (which holds its `markdown` config)
+failed to load. The worker logs that load error once, with its first line, and
+the editor's status bar shows a note while the last render has the limit. The
+warm call loads the markdown config only for a glob collection whose pattern can
+match Markdown or MDX; Markdown bodies from a custom (non-glob) loader are not
+preloaded, and the first draft render of such a body loads the config.
 
 ## Where the draft lives
 
@@ -321,7 +328,10 @@ example `src/lib/content.ts`), or wrap the plugin's data access in such a module
   - `500`: a render error, with the message for the editor.
 - **`POST /__preview/validate`**: the same body, no render. `200` or `422`.
 - **`POST /__preview/warm`**: loads the Markdown pipeline and the code
-  languages ahead of the first draft render (about 700 ms, +100 MB).
+  languages ahead of the first draft render (about 700 ms, +100 MB), on a site
+  whose collections may hold Markdown or MDX bodies. Only that pipeline loads the
+  site's `markdown` config, and with it the whole astro.config (a dynamic import
+  of `virtual:preview-markdown`); on any other site the warm call loads nothing.
 - **Any other method** gets `405`. There are no routes that write the site or
   return saved content.
 - **Why cross-site requests can't get in:** another origin can't send a JSON or
@@ -329,7 +339,9 @@ example `src/lib/content.ts`), or wrap the plugin's data access in such a module
   `Sec-Fetch-Site` check refuses the rest.
 - **`GET /__preview/config`**: `{ editorOrigins, bundleId, protocolVersion }`
   (see "The live preview loop"); `500` with the reason when
-  `PREVIEW_EDITOR_ORIGINS` or `bundle.json` is invalid.
+  `PREVIEW_EDITOR_ORIGINS` or `bundle.json` is invalid. It loads only the build
+  facts (`virtual:preview-static`: the manifest folder and the URL rules), none of
+  the site's modules, so the node answers it as soon as it listens.
 - **Preview builds only:** the site's normal `npm run build` is plain static,
   with no routes, no wrappers, no shim and no bridge.
 

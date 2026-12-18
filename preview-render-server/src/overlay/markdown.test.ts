@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createOverlayContext, runWithOverlay } from './context.ts';
-import { createMarkdownRenderer } from './markdown.ts';
+import { createMarkdownRenderer, loggedConfigLoad } from './markdown.ts';
 
 const fakeRenderer = () => ({
   render: vi.fn(async (body: string) => ({
@@ -147,5 +147,114 @@ describe('plugin failure', () => {
     const context = createOverlayContext();
     await runWithOverlay(context, () => render({ body: 'b', data: {} }));
     expect(context.limits.size).toBe(0);
+  });
+});
+
+// The site's markdown config is a dynamic import: the options arrive as a promise, read when the processor is built.
+describe('markdown options that load on first use', () => {
+  it('reads the options only when the first draft renders, once, and builds the processor with them', async () => {
+    const create = vi.fn(async () => fakeRenderer()) as never;
+    const options = { gfm: true };
+    const load = vi.fn(async () => options);
+    const render = createMarkdownRenderer(load, undefined, create);
+    expect(load).not.toHaveBeenCalled();
+    await render({ body: 'a', data: {} });
+    await render({ body: 'b', data: {} });
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith(options);
+  });
+
+  it('warmUp reads the options too', async () => {
+    const create = vi.fn(async () => fakeRenderer()) as never;
+    const load = vi.fn(async () => ({ gfm: false }));
+    const render = createMarkdownRenderer(load, undefined, create);
+    await render.warmUp();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith({ gfm: false });
+  });
+
+  it('options that fail to load give a plain render with the markdown-plugins limit, then a new try on the next render', async () => {
+    const plain = fakeRenderer();
+    const full = fakeRenderer();
+    const create = vi.fn(async (options?: { remarkPlugins?: unknown[] }) =>
+      options?.remarkPlugins?.length === 0 ? plain : full,
+    );
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('config failed'))
+      .mockRejectedValueOnce(new Error('config failed'))
+      .mockResolvedValue({ gfm: true });
+    const render = createMarkdownRenderer(load, undefined, create as never);
+    const first = createOverlayContext();
+    await runWithOverlay(first, () => render({ body: 'a', data: {} }));
+    expect(plain.render).toHaveBeenCalledWith('a', { frontmatter: {} });
+    expect(create).toHaveBeenCalledWith({
+      syntaxHighlight: false,
+      remarkPlugins: [],
+      rehypePlugins: [],
+    });
+    expect([...first.limits]).toEqual(['markdown-plugins']);
+    const second = createOverlayContext();
+    await runWithOverlay(second, () => render({ body: 'b', data: {} }));
+    expect(full.render).toHaveBeenCalledWith('b', { frontmatter: {} });
+    expect(second.limits.size).toBe(0);
+  });
+});
+
+describe('loggedConfigLoad', () => {
+  it('passes a loaded config through and logs nothing', async () => {
+    const log = vi.fn();
+    const load = loggedConfigLoad(async () => ({ gfm: true }), log);
+    expect(await load()).toEqual({ gfm: true });
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('logs the first line of the first failure, once per process, and throws each failure on', async () => {
+    const log = vi.fn();
+    const errors = [
+      new Error('Cannot find package "remark-x"\n    at resolve (file.js:1:1)'),
+      new Error('a second failure'),
+    ];
+    let call = 0;
+    const load = loggedConfigLoad(async () => {
+      throw errors[call++];
+    }, log);
+    await expect(load()).rejects.toBe(errors[0]);
+    await expect(load()).rejects.toBe(errors[1]);
+    expect(log.mock.calls).toEqual([
+      [
+        '[preview] the site\'s markdown config did not load, so Markdown drafts render without it: Cannot find package "remark-x"',
+      ],
+    ]);
+  });
+
+  it('writes to console.error by default', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const load = loggedConfigLoad(async () => {
+      throw new Error('broken config');
+    });
+    await expect(load()).rejects.toThrow('broken config');
+    expect(error).toHaveBeenCalledWith(
+      "[preview] the site's markdown config did not load, so Markdown drafts render without it: broken config",
+    );
+  });
+
+  it('a renderer whose config fails to load logs once over two renders, each with the markdown-plugins limit', async () => {
+    const log = vi.fn();
+    const plain = fakeRenderer();
+    const render = createMarkdownRenderer(
+      loggedConfigLoad(async () => {
+        throw new Error('config threw');
+      }, log),
+      undefined,
+      (async () => plain) as never,
+    );
+    for (const body of ['a', 'b']) {
+      const context = createOverlayContext();
+      await runWithOverlay(context, () => render({ body, data: {} }));
+      expect([...context.limits]).toEqual(['markdown-plugins']);
+    }
+    expect(log).toHaveBeenCalledTimes(1);
   });
 });

@@ -20,6 +20,7 @@ const EMPTY: ShellView = {
   lastValid: false,
   draftErrors: [],
   placeholder: undefined,
+  markdownPlugins: undefined,
   status: undefined,
   updating: false,
   message: undefined,
@@ -48,6 +49,28 @@ describe('StatusBar', () => {
     expect(
       [...root.querySelectorAll('li')].map((item) => item.textContent),
     ).toStrictEqual(['image missing, placeholder shown']);
+  });
+
+  it('shows the Markdown note after the placeholder part', () => {
+    const root = document.createElement('div');
+    render(
+      <StatusBar
+        view={{
+          ...EMPTY,
+          placeholder: 'image missing, placeholder shown',
+          markdownPlugins:
+            "Markdown shown without the site's plugins and highlighting",
+        }}
+        {...REPORT}
+      />,
+      root,
+    );
+    expect(
+      [...root.querySelectorAll('li')].map((item) => item.textContent),
+    ).toStrictEqual([
+      'image missing, placeholder shown',
+      "Markdown shown without the site's plugins and highlighting",
+    ]);
   });
 
   it('lists the parts the status reports, and leaves out the others', () => {

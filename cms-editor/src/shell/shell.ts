@@ -68,6 +68,9 @@ export interface ShellView {
   readonly draftErrors: readonly FieldError[];
   /** The status bar's text while the last render showed a placeholder for an empty or unresolved image, else undefined. */
   readonly placeholder: string | undefined;
+  /** The status bar's text while the last render showed a Markdown body without the site's Markdown settings (a plugin
+   *  failed, or the site's markdown config did not load), else undefined. */
+  readonly markdownPlugins: string | undefined;
   readonly status: StatusView | undefined;
   /** True from a save of this page that asked for a build, until a status read finds no build running. */
   readonly updating: boolean;
@@ -206,6 +209,7 @@ export function createShell(deps: ShellDeps): Shell {
     lastValid: false,
     draftErrors: [],
     placeholder: undefined,
+    markdownPlugins: undefined,
     status: undefined,
     updating: false,
     message: undefined,
@@ -501,6 +505,9 @@ export function createShell(deps: ShellDeps): Shell {
           lastValid: false,
           draftErrors: errorsShown(),
           placeholder: placeholders ? strings.imagePlaceholder : undefined,
+          markdownPlugins: event.limits.includes('markdown-plugins')
+            ? strings.markdownPlugins
+            : undefined,
           message,
         });
         return;

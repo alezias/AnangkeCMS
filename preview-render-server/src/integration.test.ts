@@ -14,12 +14,17 @@ import previewRenderServer, {
   devRoutes,
   findAstroConfig,
   findImages,
+  hasMarkdownBodies,
   type InjectedPage,
   injectedPages,
   jsString,
+  MARKDOWN_ID,
   normalizeId,
   RESOLVED_ID,
+  RESOLVED_MARKDOWN_ID,
+  RESOLVED_STATIC_ID,
   regionWrappers,
+  STATIC_ID,
   siteModule,
   VIRTUAL_ID,
   wrapperSource,
@@ -158,9 +163,16 @@ const hook = (plugin: Plugin, name: 'resolveId' | 'load') =>
 describe('siteModule (virtual:preview-site)', () => {
   const plugin = siteModule(site);
   const source = hook(plugin, 'load').call({}, RESOLVED_ID) as string;
+  const staticSource = hook(plugin, 'load').call(
+    {},
+    RESOLVED_STATIC_ID,
+  ) as string;
 
-  it('resolves only the virtual id', () => {
+  it('resolves only the virtual ids', () => {
     expect(hook(plugin, 'resolveId').call({}, VIRTUAL_ID)).toBe(RESOLVED_ID);
+    expect(hook(plugin, 'resolveId').call({}, STATIC_ID)).toBe(
+      RESOLVED_STATIC_ID,
+    );
     expect(hook(plugin, 'resolveId').call({}, './other.ts')).toBeUndefined();
     expect(hook(plugin, 'load').call({}, '/some/file.ts')).toBeUndefined();
   });
@@ -169,8 +181,11 @@ describe('siteModule (virtual:preview-site)', () => {
     expect(source).toContain(
       "export const pages = { ...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}') };",
     );
-    expect(source).toContain(
+    expect(staticSource).toContain(
       'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
+    );
+    expect(source).toContain(
+      'export { manifestDir, urlRules } from "virtual:preview-static";',
     );
   });
 
@@ -181,14 +196,14 @@ describe('siteModule (virtual:preview-site)', () => {
   });
 
   it('exports the manifest folder, found relative to the bundle', () => {
-    expect(source).toContain(
+    expect(staticSource).toContain(
       "export const manifestDir = bundleFolder('manifest', import.meta.url);",
     );
-    expect(source).not.toContain(posix(site.manifestDir));
+    expect(staticSource).not.toContain(posix(site.manifestDir));
   });
 
   it('imports the bundle folder helper from its own file', () => {
-    expect(source).toContain(
+    expect(staticSource).toContain(
       `import { bundleFolder } from "${posix(path.join(import.meta.dirname, 'bundle-folder.ts'))}";`,
     );
   });
@@ -991,12 +1006,10 @@ describe('siteModule details', () => {
       hook(siteModule(mini, ...args), 'load').call({}, RESOLVED_ID) as string
     ).split('\n');
   const common = [
-    "export const manifestDir = bundleFolder('manifest', import.meta.url);",
+    'export { manifestDir, urlRules } from "virtual:preview-static";',
     "export const pages = { ...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}') };",
-    'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
   ];
   const head = [
-    `import { bundleFolder } from ${quoted(path.join(import.meta.dirname, 'bundle-folder.ts'))};`,
     `import image0 from ${quoted(path.join(miniRoot, 'src/a.png'))};`,
     'export const images = { "src/a.png": image0 };',
   ];
@@ -1005,41 +1018,77 @@ describe('siteModule details', () => {
     expect(load()).toEqual([
       ...head,
       ...common,
-      'export const markdownConfig = undefined;',
       'export const cmsCollections = undefined;',
     ]);
   });
 
-  it('imports the markdown config of the astro config, but only with both a content config and an astro config', () => {
+  it('never imports the astro config, even with a content config and an astro config', () => {
     const astroConfig = path.join(miniRoot, 'astro.config.mjs');
     const contentConfig = path.join(miniRoot, 'src/content.config.ts');
-    const markdown = `import siteConfig from ${quoted(astroConfig)}; export const markdownConfig = siteConfig?.markdown;`;
     const collections = `export { collections as cmsCollections } from ${JSON.stringify(`${posix(contentConfig)}?preview-cms-schema`)};`;
     expect(load(contentConfig, astroConfig)).toEqual([
       ...head,
       ...common,
-      markdown,
       collections,
-    ]);
-    expect(load(contentConfig, undefined)).toEqual([
-      ...head,
-      ...common,
-      'export const markdownConfig = undefined;',
-      collections,
-    ]);
-    expect(load(undefined, astroConfig)).toEqual([
-      ...head,
-      ...common,
-      'export const markdownConfig = undefined;',
-      'export const cmsCollections = undefined;',
     ]);
   });
 
-  it('reads the URL rules when the module is loaded, not before', () => {
+  it('puts the markdown config of the astro config in its own module, but only with both a content config and an astro config', () => {
+    const astroConfig = path.join(miniRoot, 'astro.config.mjs');
+    const contentConfig = path.join(miniRoot, 'src/content.config.ts');
+    const markdownOf = (content?: string, astro?: string) => {
+      const plugin = siteModule(mini, content, astro);
+      expect(hook(plugin, 'resolveId').call({}, MARKDOWN_ID)).toBe(
+        RESOLVED_MARKDOWN_ID,
+      );
+      return hook(plugin, 'load').call({}, RESOLVED_MARKDOWN_ID);
+    };
+    expect(markdownOf(contentConfig, astroConfig)).toBe(
+      `import siteConfig from ${quoted(astroConfig)}; export const markdownConfig = siteConfig?.markdown;`,
+    );
+    expect(markdownOf(contentConfig, undefined)).toBe(
+      'export const markdownConfig = undefined;',
+    );
+    expect(markdownOf(undefined, astroConfig)).toBe(
+      'export const markdownConfig = undefined;',
+    );
+  });
+
+  it('generates exactly the build facts in the static module, which imports nothing of the site', () => {
+    const astroConfig = path.join(miniRoot, 'astro.config.mjs');
+    const contentConfig = path.join(miniRoot, 'src/content.config.ts');
+    const plugin = siteModule(mini, contentConfig, astroConfig);
+    expect(
+      (hook(plugin, 'load').call({}, RESOLVED_STATIC_ID) as string).split('\n'),
+    ).toEqual([
+      `import { bundleFolder } from ${quoted(path.join(import.meta.dirname, 'bundle-folder.ts'))};`,
+      "export const manifestDir = bundleFolder('manifest', import.meta.url);",
+      'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
+      'export const markdownBodies = false;',
+    ]);
+  });
+
+  it('reads whether the site has Markdown bodies when the static module is loaded, not before', () => {
+    let bodies = false;
+    const plugin = siteModule(
+      mini,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => bodies,
+    );
+    bodies = true;
+    expect(hook(plugin, 'load').call({}, RESOLVED_STATIC_ID)).toContain(
+      'export const markdownBodies = true;',
+    );
+  });
+
+  it('reads the URL rules when the static module is loaded, not before', () => {
     let rules = { base: '/', trailingSlash: 'ignore' };
     const plugin = siteModule(mini, undefined, undefined, () => rules);
     rules = { base: '/docs', trailingSlash: 'always' };
-    expect(hook(plugin, 'load').call({}, RESOLVED_ID)).toContain(
+    expect(hook(plugin, 'load').call({}, RESOLVED_STATIC_ID)).toContain(
       'export const urlRules = {"base":"/docs","trailingSlash":"always"};',
     );
   });
@@ -1051,6 +1100,70 @@ describe('siteModule details', () => {
       hook(plugin, 'resolveId').call({}, `${VIRTUAL_ID}x`),
     ).toBeUndefined();
     expect(hook(plugin, 'load').call({}, `${RESOLVED_ID}x`)).toBeUndefined();
+    expect(hook(plugin, 'resolveId').call({}, `${STATIC_ID}x`)).toBeUndefined();
+    expect(
+      hook(plugin, 'load').call({}, `${RESOLVED_STATIC_ID}x`),
+    ).toBeUndefined();
+    expect(
+      hook(plugin, 'resolveId').call({}, `${MARKDOWN_ID}x`),
+    ).toBeUndefined();
+    expect(
+      hook(plugin, 'load').call({}, `${RESOLVED_MARKDOWN_ID}x`),
+    ).toBeUndefined();
+  });
+
+  describe('hasMarkdownBodies', () => {
+    const glob = (pattern: string) => ({
+      posts: { loader: { kind: 'glob' as const, pattern } },
+    });
+
+    it.each([
+      '**/*.md',
+      '**/*.mdx',
+      '**/*.markdown',
+      '**/*.MD',
+      '**/[^_]*.{md,mdx}',
+      '**/*.{json,md}',
+      '**/*',
+      '*',
+      '**/*.*',
+      '**/*,**/*.json',
+      '**/*.json,**/*.md',
+    ])('says yes for a glob of %s', (pattern) => {
+      expect(hasMarkdownBodies(glob(pattern))).toBe(true);
+    });
+
+    it.each([
+      '**/*.json',
+      '**/*.{json,yaml}',
+      '**/*.yml',
+      '**/*.mdown',
+      '**/*.amd',
+      '**/*.json,**/*.toml',
+      'notes/*.txt',
+    ])('says no for a glob of %s', (pattern) => {
+      expect(hasMarkdownBodies(glob(pattern))).toBe(false);
+    });
+
+    it('says no for a file loader, whatever its name, and for a collection without a loader', () => {
+      expect(
+        hasMarkdownBodies({
+          quotes: { loader: { kind: 'file', pattern: 'src/notes.md' } },
+          inline: { loader: undefined },
+          bare: {},
+        }),
+      ).toBe(false);
+    });
+
+    it('says yes when any one collection has Markdown bodies', () => {
+      expect(
+        hasMarkdownBodies({
+          quotes: { loader: { kind: 'file', pattern: 'src/quotes.json' } },
+          ...glob('**/*.md'),
+        }),
+      ).toBe(true);
+      expect(hasMarkdownBodies({})).toBe(false);
+    });
   });
 
   it('numbers the images and keys each by its project path', () => {
@@ -1210,6 +1323,10 @@ describe('previewRenderServer setup', () => {
     expect(
       fs.existsSync(path.join(out.manifestDir, 'content-config.flavor1.mjs')),
     ).toBe(true);
+    // Its posts collection globs **/*.md, so the warm call loads the markdown config.
+    expect(
+      hook(plugins[0]!, 'load').call({}, RESOLVED_STATIC_ID) as string,
+    ).toContain('export const markdownBodies = true;');
   });
 
   it('writes schema.json for a collection that has no loader', async () => {
@@ -1388,7 +1505,10 @@ describe('previewRenderServer build hooks', () => {
         trailingSlash: 'always',
       },
     });
-    const source = hook(plugins[0]!, 'load').call({}, RESOLVED_ID) as string;
+    const source = hook(plugins[0]!, 'load').call(
+      {},
+      RESOLVED_STATIC_ID,
+    ) as string;
     expect(source).toContain(
       'export const urlRules = {"base":"/docs","trailingSlash":"always"};',
     );
@@ -1532,10 +1652,15 @@ describe('previewRenderServer survivors', () => {
 
   it('serves the default URL rules until Astro has resolved its config', async () => {
     const { plugins } = await runSetup({ ...site, ...outputs() });
-    const source = hook(plugins[0]!, 'load').call({}, RESOLVED_ID) as string;
+    const source = hook(plugins[0]!, 'load').call(
+      {},
+      RESOLVED_STATIC_ID,
+    ) as string;
     expect(source).toContain(
       'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
     );
+    // No content config, so no collection holds a Markdown body.
+    expect(source).toContain('export const markdownBodies = false;');
   });
 
   it('enforces the region wrappers plugin before the others', async () => {

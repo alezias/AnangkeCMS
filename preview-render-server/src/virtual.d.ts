@@ -1,27 +1,42 @@
 // Generated at build time by src/integration.ts.
+declare module 'virtual:preview-static' {
+  /** Folder of the build manifests (documents.json, routes.json, schema.json),
+   *  inside the bundle. The build writes them when it is done; routes read them
+   *  at run time. */
+  export const manifestDir: string;
+  /** The site's `base` and `trailingSlash`. */
+  export const urlRules: {
+    base: string;
+    trailingSlash: 'always' | 'never' | 'ignore';
+  };
+  /** Whether a collection may hold Markdown or MDX bodies (hasMarkdownBodies). */
+  export const markdownBodies: boolean;
+}
+
+declare module 'virtual:preview-markdown' {
+  /** The `markdown` option of the site's astro.config, plugins included. */
+  export const markdownConfig:
+    | import('@astrojs/markdown-remark').AstroMarkdownOptions
+    | undefined;
+}
+
 declare module 'virtual:preview-site' {
   import type { ImageMetadata } from 'astro';
 
   /** Every image under the site's src/, keyed by its project-relative path. */
   export const images: Record<string, ImageMetadata>;
-  /** Folder of the build manifests (documents.json, routes.json, schema.json),
-   *  inside the bundle. The build writes them when it is done; routes read them
-   *  at run time. */
+  /** Re-exported from virtual:preview-static. */
   export const manifestDir: string;
   /** The site's page components (`src/pages/**`: .astro, .md, .mdx, .html), loaded on demand, keyed
    *  by project path with a leading slash (`/src/pages/index.astro`). */
   export const pages: Record<string, () => Promise<unknown>>;
-  /** The site's `base` and `trailingSlash`. */
+  /** Re-exported from virtual:preview-static. */
   export const urlRules: {
     base: string;
     trailingSlash: 'always' | 'never' | 'ignore';
   };
   /** The site's collections compiled with the flavor 2 stubs, for the
    *  shim to parse drafts with. Undefined when the site has no content config. */
-  /** The `markdown` option of the site's astro.config, plugins included. */
-  export const markdownConfig:
-    | import('@astrojs/markdown-remark').AstroMarkdownOptions
-    | undefined;
   export const cmsCollections:
     | Record<string, import('./schema/stubs-flavor2.ts').CollectionInfo>
     | undefined;

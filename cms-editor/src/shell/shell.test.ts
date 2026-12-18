@@ -382,6 +382,7 @@ describe('the shell and the node', () => {
       lastValid: false,
       draftErrors: [],
       placeholder: undefined,
+      markdownPlugins: undefined,
       status: undefined,
       updating: false,
       message: undefined,
@@ -2587,6 +2588,40 @@ describe('the shell and the frame', () => {
     );
     rendered([]);
     expect(h.shell.view.value.placeholder).toBeUndefined();
+  });
+
+  it('shows the Markdown note while the last render showed a body without the site markdown settings, and drops it on a render without that limit', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const rendered = (limits: string[]) =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: {
+          type: 'preview:rendered',
+          path: '/blog/a',
+          documents: ['blog/a'],
+          limits,
+          renderMs: 4,
+        },
+      });
+    rendered(['markdown-plugins']);
+    expect(h.shell.view.value.markdownPlugins).toBe(
+      "Markdown shown without the site's plugins and highlighting",
+    );
+    expect(h.shell.view.value.placeholder).toBeUndefined();
+    rendered(['code-language:cpp']);
+    expect(h.shell.view.value.markdownPlugins).toBeUndefined();
+    rendered(['image-placeholder', 'markdown-plugins']);
+    expect({
+      markdownPlugins: h.shell.view.value.markdownPlugins,
+      placeholder: h.shell.view.value.placeholder,
+    }).toEqual({
+      markdownPlugins:
+        "Markdown shown without the site's plugins and highlighting",
+      placeholder: 'image missing, placeholder shown',
+    });
   });
 
   it('lists the documents of a render that shows a placeholder, and none once a render shows none', async () => {

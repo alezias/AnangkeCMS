@@ -83,6 +83,7 @@ export const en: Strings = {
   pageReady: (path) => `Page ready: ${path}`,
   rendered: (path, ms) => `Rendered ${path} in ${numberOf(ms)} ms`,
   imagePlaceholder: 'image missing, placeholder shown',
+  markdownPlugins: "Markdown shown without the site's plugins and highlighting",
   renderFailed: (path, text) => `Could not render ${path}: ${text}`,
   renderTimeout:
     'The render ran too long and was stopped. Reload the preview to try again.',
