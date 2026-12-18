@@ -14,6 +14,7 @@ import {
   readStoredLocale,
   resolveLocale,
 } from './model/locale.ts';
+import { createOtherTabEdits } from './model/other-tab-edits.ts';
 import { getPath } from './model/paths.ts';
 import {
   browserStorage,
@@ -33,6 +34,13 @@ if (root) {
   const site = root.dataset.site ?? '';
   const storage = browserStorage();
   const persister = createDraftPersister(site, { storage });
+  // Another tab's write to a draft this tab holds dirty flags that document's form. The page has no teardown, so the
+  // listener stays for the life of the page, as the persister's own listeners do.
+  const otherTab = createOtherTabEdits({
+    site,
+    target: window,
+    dirtyKeys: drafts.dirtyKeysChanged(),
+  });
   const stored = readStoredDrafts(site, storage);
   // Loaded before the first render, so the editor never shows English first and then the chosen language. A language that
   // does not load leaves the editor in English, with the error logged once.
@@ -150,6 +158,7 @@ if (root) {
         restoration={restoration}
         persistence={persister.status}
         drafts={drafts}
+        otherTab={otherTab}
         session={session}
         services={services}
         contentTree={contentTree}

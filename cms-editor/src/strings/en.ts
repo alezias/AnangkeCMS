@@ -182,6 +182,8 @@ export const en: Strings = {
   noDocumentOpen: 'Choose a document in the list to edit it here.',
   documentFailed: (text) => `Could not open the document: ${text}`,
   draftChanged: 'This document changed since you started this draft.',
+  editedInAnotherTab:
+    'This document is being edited in another tab. The tab that saves last wins.',
   readOnlyCollection:
     'This collection is read-only: its documents are shown, and cannot be changed here.',
   readOnlyFormat:
