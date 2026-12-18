@@ -2,13 +2,13 @@
 
 This runs the AnangkeCMS editor on the sample site, on your machine, in one command. Then it shows how to use it on your own site, how to report a problem, and what is known to be missing.
 
-This is the first MVP (`v0.1.0`): it runs, and it still has known limits. Read [Known issues](#known-issues) and the [release notes](releases/v0.1.0.md) before you judge it.
+This is the first MVP (`v0.1.0`): it runs, and it still has known limits. Read [Known issues](#6-known-issues) and the [release notes](releases/v0.1.0.md) before you judge it.
 
 ## 1. Prerequisites
 
 - **Node 26** (see `.node-version`). Check with `node --version`.
 - **git** on your PATH. Check with `git --version`.
-- **A Chromium-based browser**: Chrome, Edge or Brave. See [Browsers](#browsers).
+- **A Chromium-based browser**: Chrome, Edge or Brave. See [Browsers](#2-browsers).
 - **Ports 4400 and 4401 free.** `npm run demo` checks them and says which one is in use.
 
 Developed on Windows 11. The main checks run on Linux in CI; a macOS smoke run is weekly.

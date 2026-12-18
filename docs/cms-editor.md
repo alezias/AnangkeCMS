@@ -4,7 +4,7 @@ This page describes `cms-editor/`, the browser editor: what it is made of, how a
 
 ## What it is
 
-A single-page app written in Preact with signals. It is its own package, `cms-editor`, and imports only `cms-contract` (the shapes of the CMS server's answers), `preview-contract` and Preact. `cms-server` builds it with Rolldown into `cms-editor/dist/` and serves it from `/editor/` with long-lived cache headers on the hashed file names. A manifest lists every output file, so a new chunk needs no server change. The editor never touches a file: every read and write goes through the CMS server's HTTP API.
+A single-page app written in Preact with signals. It is its own package, `cms-editor`, and imports only `cms-contract` (the shapes of the CMS server's answers), `preview-contract` (types only), `preview-protocol` (the messages of the preview frame), Preact and its signals. `cms-server` builds it with Rolldown into `cms-editor/dist/` and serves it from `/editor/` with long-lived cache headers on the hashed file names. A manifest lists every output file, so a new chunk needs no server change. The editor never touches a file: every read and write goes through the CMS server's HTTP API.
 
 The page has four parts: a **side panel** (the content tree, and the documents the previewed page read), the **preview frame** in the middle, the **form** of the open document, and a **status bar**.
 
