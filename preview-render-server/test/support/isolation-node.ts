@@ -52,6 +52,8 @@ export async function startIsolationNode(
         HOST: '127.0.0.1',
         PORT: String(port),
         PREVIEW_INSECURE: '1',
+        // The [timing] lines, which a test reads to see that a worker has warmed up or what limit a render had.
+        PREVIEW_DEV: '1',
       },
       // stdin stays a pipe: start.ts exits when it closes (stdin-exit.ts).
       stdio: ['pipe', 'pipe', 'pipe'],

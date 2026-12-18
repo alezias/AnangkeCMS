@@ -68,6 +68,32 @@ async function decidedMode(base: string): Promise<string | null> {
   return null;
 }
 
+/** Polls until `ready` holds, for up to 30 s. The node writes its timing lines to a pipe, which can trail its HTTP answers. */
+async function until(ready: () => boolean, what: string): Promise<void> {
+  for (let attempt = 0; attempt < 300; attempt++) {
+    if (ready()) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+/** Starts the two default spares of a fresh node by a warm call, and waits until both have written their warm-up line: a render
+ *  after this takes a ready worker. */
+async function warmSpares(node: IsolationNode): Promise<void> {
+  const warm = await fetch(`${node.baseUrl}/__preview/warm`, {
+    method: 'POST',
+  });
+  expect(warm.status).toBe(204);
+  await until(
+    () =>
+      node
+        .output()
+        .split('\n')
+        .filter((line) => line.startsWith('[timing] warm ')).length >= 2,
+    'the two spares to warm up',
+  );
+}
+
 const POSTS = ['posts/one', 'posts/three', 'posts/two'];
 
 describe('fixture A: the home page keeps a collection in module state', () => {
@@ -169,6 +195,8 @@ describe('fixture B: only /archive keeps state', () => {
 
   it('stops a render that hangs at the timeout and answers render-timeout', async () => {
     const node = await start('isolation-b', 'fresh');
+    // The spares are warm, so the render takes a ready worker and has the 10 s render limit.
+    await warmSpares(node);
     const started = Date.now();
     const hung = await render(node.baseUrl, '/hang');
     const took = Date.now() - started;
@@ -179,8 +207,32 @@ describe('fixture B: only /archive keeps state', () => {
     });
     expect(took).toBeGreaterThanOrEqual(10_000);
     expect(took).toBeLessThan(25_000);
+    await until(
+      () => node.output().includes(' state=ready limit=10000'),
+      'the render line of the hung render',
+    );
     // The node and the pool are fine: the next page renders.
     expect((await render(node.baseUrl, '/')).status).toBe(200);
+  }, 60_000);
+
+  it('gives a render that takes a worker not yet warm the 30 s step limit', async () => {
+    // No warm call: the first render takes a spare that is still loading, and its first render pays the warm-up, so it has
+    // the step limit (30 s) instead of the render limit (10 s).
+    const node = await start('isolation-b', 'fresh');
+    const started = Date.now();
+    const hung = await render(node.baseUrl, '/hang');
+    const took = Date.now() - started;
+    expect(hung.status).toBe(504);
+    expect(hung.json).toMatchObject({
+      error: 'render-timeout',
+      code: 'render-timeout',
+    });
+    expect(took).toBeGreaterThanOrEqual(30_000);
+    expect(took).toBeLessThan(45_000);
+    await until(
+      () => node.output().includes(' state=loading limit=30000'),
+      'the render line of the hung render',
+    );
   }, 60_000);
 });
 
