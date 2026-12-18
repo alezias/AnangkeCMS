@@ -110,6 +110,73 @@ describe('resolveSiteConfig with overrides', () => {
   });
 });
 
+describe('resolveSiteConfig region names', () => {
+  /** Resolves the config with `regions` replaced by the given table. */
+  function withRegions(regions: SiteConfig['regions']) {
+    return resolveSiteConfig(
+      { ...config, regions },
+      path.resolve('/work/server/sites'),
+      path.resolve('/work/server/.build'),
+    );
+  }
+
+  /** The error a region name that is not allowed throws. */
+  function refusal(name: string): Error {
+    return new Error(
+      `Region ${JSON.stringify(name)} in the site config has a name that is not allowed. A region name may contain only ASCII letters, digits, "-", "_" and "/".`,
+    );
+  }
+
+  it.each([
+    'blocks',
+    'Hero',
+    '0',
+    'nav-main',
+    'footer_2',
+    'landing/blocks',
+    'a/b/c',
+  ])('accepts the region name %j', (name) => {
+    const resolved = withRegions({
+      [name]: { component: 'src/components/Region.astro' },
+    });
+    expect(resolved.regions).toEqual({
+      [name]: { component: 'src/components/Region.astro' },
+    });
+  });
+
+  it('accepts a site with no regions', () => {
+    expect(withRegions({}).regions).toEqual({});
+  });
+
+  it.each([
+    '',
+    'my region',
+    ' blocks',
+    'blocks\n',
+    'a"b',
+    "a'b",
+    'a<b',
+    'a>b',
+    'a&b',
+    'a.b',
+    'a\\b',
+    'café',
+  ])('refuses the region name %j and names it', (name) => {
+    expect(() =>
+      withRegions({ [name]: { component: 'src/components/Region.astro' } }),
+    ).toThrow(refusal(name));
+  });
+
+  it('names the offending region when the others are valid', () => {
+    expect(() =>
+      withRegions({
+        blocks: { component: 'src/components/BlockList.astro' },
+        'nav bar': { component: 'src/components/Nav.astro' },
+      }),
+    ).toThrow(refusal('nav bar'));
+  });
+});
+
 describe('loadSiteConfig', () => {
   it('applies command-line overrides on top of the config file', async () => {
     const site = await loadSiteConfig(
