@@ -338,7 +338,8 @@ describe('createRenderPool: timeout', () => {
     const harness = new Harness({
       render: () => new Promise<never>(() => undefined),
     });
-    const pool = poolOf(harness, 'fresh', { renderTimeoutMs: 10_000 });
+    // The render takes a spare that is still loading, so it has the step limit.
+    const pool = poolOf(harness, 'fresh', { stepTimeoutMs: 10_000 });
     const answer = pool.render(jobFor('/slow'));
     const result = expect(answer).rejects.toMatchObject({
       code: 'render-timeout',
@@ -399,6 +400,97 @@ describe('createRenderPool: timeout', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     await answer;
     expect(harness.workers[0]?.terminations).toEqual([true]);
+  });
+});
+
+describe('createRenderPool: the render limit by the worker state', () => {
+  const MB = 1_048_576;
+
+  beforeEach(() => {
+    // Date is faked as well, so the milliseconds of a timing line are the fake clock's.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A render that answers after 15 s of the fake clock. */
+  const slowReply = () =>
+    new Promise<WorkerReply>((resolve) =>
+      setTimeout(() => resolve(replyWith(1)), 15_000),
+    );
+
+  /** A pool that writes its timing lines into `lines`, and the render lines among them. */
+  function timedPool(
+    harness: Harness,
+    mode: PoolOptions['mode'],
+    lines: string[],
+    extra: Partial<PoolOptions> = {},
+  ): RenderPool {
+    return poolOf(harness, mode, {
+      now: Date.now,
+      freeMemory: () => 300 * MB,
+      timing: (line) => lines.push(line),
+      ...extra,
+    });
+  }
+  const renderLines = (lines: string[]) =>
+    lines.filter((line) => line.includes(' render '));
+
+  it('lets a fresh render on a warming worker run for 15 s, under the step limit of 30 s', async () => {
+    const warmGate = deferred<void>();
+    const harness = new Harness({
+      warm: () => warmGate.promise,
+      render: slowReply,
+    });
+    const lines: string[] = [];
+    const pool = timedPool(harness, 'fresh', lines);
+    await pool.warm();
+    await settle();
+    // w1 is warming (held) and w2 is loaded: the render takes the one that is warming.
+    const answer = pool.render(jobFor('/heavy'));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect((await answer).status).toBe(200);
+    expect(renderLines(lines)).toEqual([
+      '[timing] render 15000ms rss=100 free=300 mode=fresh state=warming limit=30000',
+    ]);
+    warmGate.resolve();
+  });
+
+  it('stops a fresh render on a ready worker at the render limit: 15 s is stopped at 10 s', async () => {
+    const harness = new Harness({ render: slowReply });
+    const lines: string[] = [];
+    const pool = timedPool(harness, 'fresh', lines);
+    await pool.warm();
+    await settle();
+    const answer = expect(pool.render(jobFor('/heavy'))).rejects.toMatchObject({
+      code: 'render-timeout',
+      message: 'The render of /heavy took more than 10 s and was stopped',
+    });
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(harness.workers[0]?.terminations).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    await answer;
+    expect(renderLines(lines)).toEqual([
+      '[timing] render 10000ms rss=100 free=300 mode=fresh state=ready limit=10000',
+    ]);
+  });
+
+  it('stops a shared render at the render limit: 15 s is stopped at 10 s', async () => {
+    const harness = new Harness({ render: slowReply });
+    const lines: string[] = [];
+    const pool = timedPool(harness, 'shared', lines);
+    const answer = expect(pool.render(jobFor('/heavy'))).rejects.toMatchObject({
+      code: 'render-timeout',
+      message: 'The render of /heavy took more than 10 s and was stopped',
+    });
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(harness.workers[0]?.terminations).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    await answer;
+    expect(renderLines(lines)).toEqual([
+      '[timing] render 10000ms rss=100 free=300 mode=shared state=ready limit=10000',
+    ]);
   });
 });
 
@@ -1438,7 +1530,7 @@ describe('createRenderPool: timing lines', () => {
     await pool.render(jobFor('/a'));
     expect(lines).toEqual([
       '[timing] load 0ms rss=100 free=300 mode=fresh importMs=40',
-      '[timing] render 0ms rss=100 free=300 mode=fresh state=cold',
+      '[timing] render 0ms rss=100 free=300 mode=fresh state=cold limit=30000',
     ]);
   });
 
@@ -1448,7 +1540,7 @@ describe('createRenderPool: timing lines', () => {
     expect(lines).toEqual([
       '[timing] load 0ms rss=100 free=300 mode=shared importMs=40',
       '[timing] warm 0ms rss=100 free=300 mode=shared',
-      '[timing] render 0ms rss=100 free=300 mode=shared state=ready',
+      '[timing] render 0ms rss=100 free=300 mode=shared state=ready limit=10000',
     ]);
   });
 
@@ -1456,9 +1548,9 @@ describe('createRenderPool: timing lines', () => {
     const { pool, lines } = timed(new Harness(), 'auto');
     await pool.render(jobFor('/a'));
     expect(lines.filter((line) => line.includes(' render '))).toEqual([
-      '[timing] render 0ms rss=100 free=300 mode=shared state=ready check=1',
-      '[timing] render 0ms rss=100 free=300 mode=shared state=ready check=2',
-      '[timing] render 0ms rss=100 free=300 mode=shared state=ready',
+      '[timing] render 0ms rss=100 free=300 mode=shared state=ready limit=30000 check=1',
+      '[timing] render 0ms rss=100 free=300 mode=shared state=ready limit=30000 check=2',
+      '[timing] render 0ms rss=100 free=300 mode=shared state=ready limit=10000',
     ]);
   });
 
@@ -1487,7 +1579,7 @@ describe('createRenderPool: timing lines', () => {
       });
       const { pool, lines } = timed(harness, 'fresh', {
         spares: 0,
-        renderTimeoutMs: 10_000,
+        stepTimeoutMs: 10_000,
         now: Date.now,
       });
       const result = expect(pool.render(jobFor('/slow'))).rejects.toMatchObject(
@@ -1499,7 +1591,7 @@ describe('createRenderPool: timing lines', () => {
       await vi.advanceTimersByTimeAsync(10_000);
       await result;
       expect(lines.at(-1)).toBe(
-        '[timing] render 10000ms rss=100 free=300 mode=fresh state=cold',
+        '[timing] render 10000ms rss=100 free=300 mode=fresh state=cold limit=10000',
       );
     } finally {
       vi.useRealTimers();
@@ -1563,7 +1655,7 @@ describe('createRenderPool: timing lines', () => {
       });
       const { pool } = timed(harness, 'fresh', {
         spares: 0,
-        renderTimeoutMs: 10_000,
+        stepTimeoutMs: 10_000,
         now: Date.now,
         timing: () => {
           throw new Error('the sink failed');
