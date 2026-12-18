@@ -216,7 +216,14 @@ editor and the render route's answers all use it.
 `documents` maps a document key to its raw value (`null` means deleted in the
 draft). `media` holds the metadata of images that aren't in the bundle (D12).
 `limits` lists what a render could not show: `mdx-body`, `schema-refinement`,
-`markdown-plugins`, `code-language:<name>`.
+`markdown-plugins`, `code-language:<name>`. `markdown-plugins` means a Markdown
+draft rendered as plain Markdown, without the site's plugins and highlighting:
+a plugin threw, or the site's astro.config (which holds its `markdown` config)
+failed to load. The worker logs that load error once, with its first line, and
+the editor's status bar shows a note while the last render has the limit. The
+warm call loads the markdown config only for a glob collection whose pattern can
+match Markdown or MDX; Markdown bodies from a custom (non-glob) loader are not
+preloaded, and the first draft render of such a body loads the config.
 
 ## Where the draft lives
 

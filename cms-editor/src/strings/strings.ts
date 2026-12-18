@@ -96,6 +96,8 @@ export interface Strings {
   readonly rendered: (path: string, ms: number) => string;
   /** The status bar's part while a render showed a placeholder for an empty or unresolved image. */
   readonly imagePlaceholder: string;
+  /** The status bar's part while a render showed a Markdown body without the site's plugins and highlighting. */
+  readonly markdownPlugins: string;
   readonly renderFailed: (path: string, text: string) => string;
   readonly renderTimeout: string;
   readonly renderWorkerFailed: (line: string) => string;

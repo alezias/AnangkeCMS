@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createOverlayContext, runWithOverlay } from './context.ts';
-import { createMarkdownRenderer } from './markdown.ts';
+import { createMarkdownRenderer, loggedConfigLoad } from './markdown.ts';
 
 const fakeRenderer = () => ({
   render: vi.fn(async (body: string) => ({
@@ -199,5 +199,62 @@ describe('markdown options that load on first use', () => {
     await runWithOverlay(second, () => render({ body: 'b', data: {} }));
     expect(full.render).toHaveBeenCalledWith('b', { frontmatter: {} });
     expect(second.limits.size).toBe(0);
+  });
+});
+
+describe('loggedConfigLoad', () => {
+  it('passes a loaded config through and logs nothing', async () => {
+    const log = vi.fn();
+    const load = loggedConfigLoad(async () => ({ gfm: true }), log);
+    expect(await load()).toEqual({ gfm: true });
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('logs the first line of the first failure, once per process, and throws each failure on', async () => {
+    const log = vi.fn();
+    const errors = [
+      new Error('Cannot find package "remark-x"\n    at resolve (file.js:1:1)'),
+      new Error('a second failure'),
+    ];
+    let call = 0;
+    const load = loggedConfigLoad(async () => {
+      throw errors[call++];
+    }, log);
+    await expect(load()).rejects.toBe(errors[0]);
+    await expect(load()).rejects.toBe(errors[1]);
+    expect(log.mock.calls).toEqual([
+      [
+        '[preview] the site\'s markdown config did not load, so Markdown drafts render without it: Cannot find package "remark-x"',
+      ],
+    ]);
+  });
+
+  it('writes to console.error by default', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const load = loggedConfigLoad(async () => {
+      throw new Error('broken config');
+    });
+    await expect(load()).rejects.toThrow('broken config');
+    expect(error).toHaveBeenCalledWith(
+      "[preview] the site's markdown config did not load, so Markdown drafts render without it: broken config",
+    );
+  });
+
+  it('a renderer whose config fails to load logs once over two renders, each with the markdown-plugins limit', async () => {
+    const log = vi.fn();
+    const plain = fakeRenderer();
+    const render = createMarkdownRenderer(
+      loggedConfigLoad(async () => {
+        throw new Error('config threw');
+      }, log),
+      undefined,
+      (async () => plain) as never,
+    );
+    for (const body of ['a', 'b']) {
+      const context = createOverlayContext();
+      await runWithOverlay(context, () => render({ body, data: {} }));
+      expect([...context.limits]).toEqual(['markdown-plugins']);
+    }
+    expect(log).toHaveBeenCalledTimes(1);
   });
 });

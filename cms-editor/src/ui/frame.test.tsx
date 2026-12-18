@@ -20,6 +20,7 @@ const EMPTY: ShellView = {
   lastValid: false,
   draftErrors: [],
   placeholder: undefined,
+  markdownPlugins: undefined,
   status: undefined,
   updating: false,
   message: undefined,

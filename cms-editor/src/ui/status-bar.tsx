@@ -29,6 +29,7 @@ export function StatusBar({
     status?.sync,
     status?.isolation,
     view.placeholder,
+    view.markdownPlugins,
   ].filter((text): text is string => text !== undefined);
   return (
     <footer>

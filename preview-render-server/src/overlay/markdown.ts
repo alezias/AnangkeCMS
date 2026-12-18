@@ -15,6 +15,7 @@ import {
   unescapeHTML,
 } from 'astro/runtime/server/index.js';
 import { restrictLanguages } from '../languages.ts';
+import { firstLine } from '../pool/errors.ts';
 import { currentOverlay } from './context.ts';
 
 /** `markdownOptions` gives the site's `markdown` config, or a promise of it: it is called when the processor is first
@@ -101,4 +102,27 @@ export function createMarkdownRenderer(
   };
 
   return Object.assign(render, { warmUp });
+}
+
+/** Wraps the load of the site's markdown config. The first failure is written to `log`, with the first line of its error
+ *  (the node's log redacts what a worker writes); a later failure in the same process is not logged again. The error is
+ *  thrown on, so the render falls back to plain Markdown with the `markdown-plugins` limit. */
+export function loggedConfigLoad<T>(
+  load: () => Promise<T>,
+  log: (line: string) => void = (line) => console.error(line),
+): () => Promise<T> {
+  let logged = false;
+  return async () => {
+    try {
+      return await load();
+    } catch (error) {
+      if (!logged) {
+        logged = true;
+        log(
+          `[preview] the site's markdown config did not load, so Markdown drafts render without it: ${firstLine(error)}`,
+        );
+      }
+      throw error;
+    }
+  };
 }
