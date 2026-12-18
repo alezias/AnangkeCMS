@@ -685,3 +685,19 @@ describe('yamlCodec.write', () => {
     ).toBe('a: 1\n__proto__: y\n');
   });
 });
+
+describe('yamlCodec: a key the value does not name', () => {
+  it('keeps the key and its value when another key of the file is written', () => {
+    const text = 'name: Ana\nlegacy:\n  since: 2019\n';
+    const value = {
+      ...(yamlCodec.parse(text) as Record<string, unknown>),
+      name: 'Anna',
+    };
+    const written = yamlCodec.write(text, value);
+    expect(written).toBe('name: Anna\nlegacy:\n  since: 2019\n');
+    expect(yamlCodec.parse(written)).toStrictEqual({
+      name: 'Anna',
+      legacy: { since: 2019 },
+    });
+  });
+});
