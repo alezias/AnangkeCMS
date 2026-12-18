@@ -1,5 +1,6 @@
 // How the form shows the body of a Markdown or MDX document: from what the site says about the body (does its page show
-// the text?) and from the text in the draft. Existing text is never hidden. Pure.
+// the text?) and from the text in the draft. A body under the `hidden` hint that has text is shown collapsed: a closed details
+// element under a note, which the author can open. Pure.
 
 /** The site's word about the body: its page shows it, or never does. Absent: the site said nothing. */
 export type BodyHint = 'shown' | 'hidden';
