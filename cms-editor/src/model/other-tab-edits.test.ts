@@ -1,6 +1,7 @@
+import { effect, signal } from '@preact/signals';
 import { describe, expect, it } from 'vitest';
 import { createDraftStore, type DraftStore } from './draft-store.ts';
-import { createOtherTabEdits } from './other-tab-edits.ts';
+import { createOtherTabEdits, type OtherTabEdits } from './other-tab-edits.ts';
 
 /** A storage event as another tab's write makes it. Node has no StorageEvent, so the key is set on a plain Event. */
 function storageEvent(key: string | null): Event {
@@ -18,6 +19,25 @@ function setup() {
     dirtyKeys: store.dirtyKeysChanged(),
   });
   return { store, target, edits };
+}
+
+/** Opens a document in the store and changes it, so this tab holds it dirty. */
+function dirtyDocument(store: DraftStore, documentKey: string): void {
+  store.open(documentKey, { revision: 'r1', value: { title: 'Old' } });
+  store.set(documentKey, ['title'], 'New');
+}
+
+/** Counts the runs of an effect that reads one document's flag. Each run is a notification to a subscriber. */
+function notificationsOf(
+  edits: OtherTabEdits,
+  documentKey: string,
+): () => number {
+  let runs = 0;
+  effect(() => {
+    edits.has(documentKey);
+    runs += 1;
+  });
+  return () => runs;
 }
 
 describe('createOtherTabEdits: flags', () => {
@@ -56,6 +76,34 @@ describe('createOtherTabEdits: flags', () => {
     expect(edits.has('a')).toBe(false);
   });
 
+  it('keeps the flag of another document when one document is cleared', () => {
+    const { store, edits } = setup();
+    dirtyDocument(store, 'b');
+    store.set('a', ['title'], 'New');
+    edits.flag('a');
+    edits.flag('b');
+    edits.clear('a');
+    expect(edits.has('a')).toBe(false);
+    expect(edits.has('b')).toBe(true);
+  });
+
+  it('does not notify subscribers when a document is flagged again', () => {
+    const { store, edits } = setup();
+    store.set('a', ['title'], 'New');
+    const notifications = notificationsOf(edits, 'a');
+    edits.flag('a');
+    edits.flag('a');
+    expect(notifications()).toBe(2);
+  });
+
+  it('does not notify subscribers when a document that is not flagged is cleared', () => {
+    const { store, edits } = setup();
+    store.set('a', ['title'], 'New');
+    const notifications = notificationsOf(edits, 'a');
+    edits.clear('a');
+    expect(notifications()).toBe(1);
+  });
+
   it('keeps a flag while the document stays dirty after a further edit here', () => {
     const { store, edits } = setup();
     store.set('a', ['title'], 'New');
@@ -82,6 +130,20 @@ describe('createOtherTabEdits: clearing', () => {
       expect(edits.has('a')).toBe(false);
     },
   );
+
+  it('keeps the flag of a document that stays dirty when another document stops being dirty', () => {
+    const dirtyKeys = signal<readonly string[]>(['a', 'b']);
+    const edits = createOtherTabEdits({
+      site: 'acme',
+      target: new EventTarget(),
+      dirtyKeys,
+    });
+    edits.flag('a');
+    edits.flag('b');
+    dirtyKeys.value = ['b'];
+    expect(edits.has('a')).toBe(false);
+    expect(edits.has('b')).toBe(true);
+  });
 });
 
 describe('createOtherTabEdits: storage events', () => {

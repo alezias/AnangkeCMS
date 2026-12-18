@@ -32,9 +32,9 @@ export function createOtherTabEdits(deps: OtherTabEditsDeps): OtherTabEdits {
   const has = (documentKey: string): boolean => flagged.value.has(documentKey);
 
   const flag = (documentKey: string | undefined): void => {
-    if (documentKey === undefined) return;
+    if (documentKey === undefined || !dirtyKeys.peek().includes(documentKey))
+      return;
     if (flagged.peek().has(documentKey)) return;
-    if (!dirtyKeys.peek().includes(documentKey)) return;
     flagged.value = new Set([...flagged.peek(), documentKey]);
   };
 
