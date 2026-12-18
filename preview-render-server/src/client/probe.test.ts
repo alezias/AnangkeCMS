@@ -345,6 +345,90 @@ describe('startProbe: a probe render', () => {
     });
   });
 
+  // The shell's half of these cases is in cms-editor's shell.test.ts ("a probe answer that comes before the run of its
+  // key opens"): it holds or takes this one answer, since the bridge does not probe the unchanged key again.
+  it.each([
+    {
+      name: 'another key, answered before the next draft renders',
+      renders: [
+        { reads: ['blog/a'], draftId: 1 },
+        { reads: ['blog/b'], draftId: 2 },
+      ],
+      answered: 'before' as const,
+      next: { reads: ['blog/b'], draftId: 3 },
+      drafts: [1, 2],
+    },
+    {
+      name: 'another key, answered after the next draft renders',
+      renders: [
+        { reads: ['blog/a'], draftId: 1 },
+        { reads: ['blog/b'], draftId: 2 },
+      ],
+      answered: 'after' as const,
+      next: { reads: ['blog/b'], draftId: 3 },
+      drafts: [1, 2],
+    },
+    {
+      name: 'the same key, answered before the next draft renders',
+      renders: [{ reads: ['blog/b'], draftId: 1 }],
+      answered: 'before' as const,
+      next: { reads: ['blog/b'], draftId: 2 },
+      drafts: [1],
+    },
+    {
+      name: 'the same key, answered after the next draft renders',
+      renders: [{ reads: ['blog/b'], draftId: 1 }],
+      answered: 'after' as const,
+      next: { reads: ['blog/b'], draftId: 2 },
+      drafts: [1],
+    },
+  ])(
+    'probes a key once, for the draft it started with: $name',
+    async ({ renders, answered, next, drafts }) => {
+      harness = setup();
+      const h = harness;
+      const shownDrafts = () =>
+        h.sent.flatMap((m) => (m.type === 'preview:shown' ? [m.draftId] : []));
+      let release: (response: Response) => void = () => undefined;
+      for (const [index, item] of renders.entries()) {
+        h.fetch.mockReturnValueOnce(
+          new Promise<Response>((resolve) => {
+            release = resolve;
+          }),
+        );
+        h.probe.rendered('/blog/a', item.reads, {
+          documents: {},
+          media: {},
+          draftId: item.draftId,
+        });
+        h.idle();
+        await vi.waitFor(() =>
+          expect(h.fetch).toHaveBeenCalledTimes(index + 1),
+        );
+        // Every probe but the last answers at once; the last answers before or after the next draft renders.
+        if (index < renders.length - 1) {
+          release(probeAnswer());
+          await vi.waitFor(() => expect(shownDrafts()).toHaveLength(index + 1));
+        }
+      }
+      const renderNext = () =>
+        h.probe.rendered('/blog/a', next.reads, {
+          documents: {},
+          media: {},
+          draftId: next.draftId,
+        });
+      if (answered === 'after') renderNext();
+      release(probeAnswer());
+      await vi.waitFor(() => expect(shownDrafts()).toHaveLength(drafts.length));
+      if (answered === 'before') renderNext();
+      // The next draft has the probed key: no probe is scheduled or sent for it.
+      expect(h.idleCallbacks).toHaveLength(0);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(h.fetch).toHaveBeenCalledTimes(renders.length);
+      expect(shownDrafts()).toStrictEqual(drafts);
+    },
+  );
+
   it('answers with the draft of the render the probe starts after, and no draft id for a render without one', async () => {
     harness = setup();
     harness.probe.rendered('/blog/a', ['blog/a'], {

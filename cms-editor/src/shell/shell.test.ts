@@ -1846,7 +1846,7 @@ describe('the shell and the node', () => {
     );
   });
 
-  it('pins the known limit: the answer of a non-current draft of another key is dropped, and the page with no evidence for its key', async () => {
+  it('drops the evidence of the old key at a render of another key, and takes the answer of its first non-current draft once that key opens its run', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
@@ -1878,7 +1878,7 @@ describe('the shell and the node', () => {
     expect(fieldMarkOf(h.shell.shown.value, 'blog/a', ['title'], TITLE)).toBe(
       'not-shown',
     );
-    // Draft 2 (key B) renders non-current and ends the run; draft 3 (key B) renders current and starts a run at 3.
+    // Draft 2 (key B) renders non-current and ends the run; draft 3 (key B) renders current and opens the run from 2.
     sendDraft(h);
     sendDraft(h);
     h.deliver({
@@ -1891,18 +1891,8 @@ describe('the shell and the node', () => {
       origin: ORIGIN,
       data: renderedOf('/blog', ['blog/b'], [], 3),
     });
-    // Draft 3 changed the key: no answer for key B has come yet, so the evidence of key A is gone. The answer of draft 2
-    // is outside the run of its key, and is dropped: no split, no negative mark, and no document of key B is installed.
-    h.deliver({
-      source: h.frame,
-      origin: ORIGIN,
-      data: shownOf(
-        '/blog',
-        { 'blog/b': { body: [], head: [], allocated: [['title']] } },
-        true,
-        2,
-      ),
-    });
+    // Draft 3 changed the key: no answer for key B has come yet, so the evidence of key A is gone: no split, no negative
+    // mark, and no document of key B.
     expect(h.shell.evidence.value).toBeUndefined();
     expect(
       splitDocuments(['blog/a', 'blog/c'], h.shell.evidence.value, new Set())
@@ -1914,6 +1904,265 @@ describe('the shell and the node', () => {
     // "Show in preview" keeps the body locator of key A's shown field: the bridge answers that request itself.
     expect(hasBodyLocator(h.shell.shown.value, 'blog/c', ['title'])).toBe(true);
     expect(h.shell.shown.value?.documents.has('blog/b')).toBe(false);
+    // The bridge probed key B once, for draft 2: its answer lies in the run [2, 3] and is the evidence of key B.
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: shownOf(
+        '/blog',
+        { 'blog/b': { body: [], head: [], allocated: [['title']] } },
+        true,
+        2,
+      ),
+    });
+    expect(
+      splitDocuments(['blog/b'], h.shell.evidence.value, new Set()).notShown,
+    ).toStrictEqual(['blog/b']);
+    expect(fieldMarkOf(h.shell.shown.value, 'blog/b', ['title'], TITLE)).toBe(
+      'not-shown',
+    );
+  });
+
+  describe('a probe answer that comes before the run of its key opens', () => {
+    /** A complete answer for blog/b: its title is allocated and not shown, so it carries a negative claim. */
+    const notShownOf = (document: string, draftId: number) =>
+      shownOf(
+        '/blog',
+        { [document]: { body: [], head: [], allocated: [['title']] } },
+        true,
+        draftId,
+      );
+
+    async function started(): Promise<Harness> {
+      const h = harness({ status: statusBody('ready') });
+      h.shell.start();
+      await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+      h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+      return h;
+    }
+
+    const render = (h: Harness, documents: string[], draftId: number): void =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: renderedOf('/blog', documents, [], draftId),
+      });
+
+    const answer = (h: Harness, document: string, draftId: number): void =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: notShownOf(document, draftId),
+      });
+
+    /** The split and the mark that the answer for blog/b sets, or nothing when no answer for key B was taken. */
+    const claims = (h: Harness) => ({
+      notShown: splitDocuments(['blog/b'], h.shell.evidence.value, new Set())
+        .notShown,
+      mark: fieldMarkOf(h.shell.shown.value, 'blog/b', ['title'], TITLE),
+    });
+    const NONE = { notShown: [], mark: undefined };
+    const TAKEN = { notShown: ['blog/b'], mark: 'not-shown' };
+
+    it('another key: holds the answer of the non-current draft, and replays it when a current render of its key opens the run', async () => {
+      const h = await started();
+      // Draft 1 (key A) is current. Draft 2 (key B) renders non-current, since draft 3 (key B) is already sent.
+      sendDraft(h);
+      render(h, ['blog/a'], 1);
+      sendDraft(h);
+      sendDraft(h);
+      render(h, ['blog/b'], 2);
+      // The bridge's one probe of key B answers for draft 2 before draft 3 renders: no current render has key B yet.
+      answer(h, 'blog/b', 2);
+      expect(claims(h)).toStrictEqual(NONE);
+      render(h, ['blog/b'], 3);
+      expect(claims(h)).toStrictEqual(TAKEN);
+    });
+
+    it('another key: takes the answer of the non-current draft when it comes after a current render of its key', async () => {
+      const h = await started();
+      sendDraft(h);
+      render(h, ['blog/a'], 1);
+      sendDraft(h);
+      sendDraft(h);
+      render(h, ['blog/b'], 2);
+      render(h, ['blog/b'], 3);
+      expect(claims(h)).toStrictEqual(NONE);
+      answer(h, 'blog/b', 2);
+      expect(claims(h)).toStrictEqual(TAKEN);
+    });
+
+    it('same key, no run open: holds the answer of the non-current first draft, and replays it when the next draft opens the run', async () => {
+      const h = await started();
+      // Draft 2 is sent before draft 1 renders: draft 1 (key K) renders non-current with no run open.
+      sendDraft(h);
+      sendDraft(h);
+      render(h, ['blog/b'], 1);
+      answer(h, 'blog/b', 1);
+      expect(claims(h)).toStrictEqual(NONE);
+      render(h, ['blog/b'], 2);
+      expect(claims(h)).toStrictEqual(TAKEN);
+    });
+
+    it('same key, no run open: takes the answer of the non-current first draft when it comes after the next draft opens the run', async () => {
+      const h = await started();
+      sendDraft(h);
+      sendDraft(h);
+      render(h, ['blog/b'], 1);
+      render(h, ['blog/b'], 2);
+      expect(claims(h)).toStrictEqual(NONE);
+      answer(h, 'blog/b', 1);
+      expect(claims(h)).toStrictEqual(TAKEN);
+    });
+
+    it('opens the run from the first non-current draft of its key, not a later one', async () => {
+      const h = await started();
+      sendDraft(h);
+      sendDraft(h);
+      sendDraft(h);
+      render(h, ['blog/b'], 1);
+      render(h, ['blog/b'], 2);
+      render(h, ['blog/b'], 3);
+      answer(h, 'blog/b', 1);
+      expect(claims(h)).toStrictEqual(TAKEN);
+    });
+
+    it('replays the held answer once: a newer answer of the run is not replaced by it at a later render', async () => {
+      const h = await started();
+      sendDraft(h);
+      sendDraft(h);
+      render(h, ['blog/b'], 1);
+      answer(h, 'blog/b', 1);
+      render(h, ['blog/b'], 2);
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: shownOf(
+          '/blog',
+          { 'blog/b': { body: [['title']], head: [], allocated: [['title']] } },
+          true,
+          2,
+        ),
+      });
+      const newest = h.shell.evidence.value;
+      expect(newest?.documents.get('blog/b')?.body).toStrictEqual([['title']]);
+      sendDraft(h);
+      render(h, ['blog/b'], 3);
+      expect(h.shell.evidence.value).toBe(newest);
+    });
+
+    it('keeps the held answer of the pending start when a late answer from before it arrives', async () => {
+      const h = await started();
+      // Drafts 1 (key A) and 2 (key B) render non-current: the pending start moves to draft 2.
+      sendDraft(h);
+      sendDraft(h);
+      sendDraft(h);
+      render(h, ['blog/a'], 1);
+      render(h, ['blog/b'], 2);
+      answer(h, 'blog/b', 2);
+      // The answer of draft 1 (key A) is older than the pending start: it is not held in place of draft 2's.
+      answer(h, 'blog/a', 1);
+      render(h, ['blog/b'], 3);
+      expect(claims(h)).toStrictEqual(TAKEN);
+      expect(h.shell.evidence.value?.documents.has('blog/a')).toBe(false);
+    });
+
+    it('drops the held answer when a render of another key comes before its run opens', async () => {
+      const h = await started();
+      sendDraft(h);
+      sendDraft(h);
+      sendDraft(h);
+      render(h, ['blog/b'], 1);
+      answer(h, 'blog/b', 1);
+      // Draft 2 (key C) renders non-current: key B's pending start and its held answer are gone.
+      render(h, ['blog/c'], 2);
+      render(h, ['blog/b'], 3);
+      expect(claims(h)).toStrictEqual(NONE);
+      // A later answer of draft 1 is outside the run [3, 3] of key B.
+      answer(h, 'blog/b', 1);
+      expect(claims(h)).toStrictEqual(NONE);
+    });
+
+    it('drops the held answer when a current render of another key opens its run first', async () => {
+      const h = await started();
+      sendDraft(h);
+      sendDraft(h);
+      render(h, ['blog/b'], 1);
+      answer(h, 'blog/b', 1);
+      render(h, ['blog/c'], 2);
+      expect(claims(h)).toStrictEqual(NONE);
+      expect(h.shell.evidence.value).toBeUndefined();
+    });
+
+    it('drops the held answer at a page load, so a render of the new page instance cannot replay it', async () => {
+      const h = await started();
+      sendDraft(h);
+      sendDraft(h);
+      render(h, ['blog/b'], 1);
+      answer(h, 'blog/b', 1);
+      h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+      sendDraft(h);
+      render(h, ['blog/b'], 3);
+      expect(claims(h)).toStrictEqual(NONE);
+      expect(h.shell.evidence.value).toBeUndefined();
+    });
+
+    it('drops the held answer at a bundle change, so a render of the new bundle cannot replay it', async () => {
+      const h = await started();
+      sendDraft(h);
+      sendDraft(h);
+      render(h, ['blog/b'], 1);
+      answer(h, 'blog/b', 1);
+      h.setStatus({
+        bundle: null,
+        node: { state: 'ready', bundleId: 'b2', error: null },
+      });
+      for (const timer of h.timers)
+        if (!timer.cancelled && !timer.done && timer.ms >= STATUS_POLL_MS) {
+          timer.done = true;
+          timer.run();
+        }
+      await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(2));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      render(h, ['blog/b'], 2);
+      expect(claims(h)).toStrictEqual(NONE);
+      // The new bundle's own answer for the render is still taken.
+      answer(h, 'blog/b', 2);
+      expect(claims(h)).toStrictEqual(TAKEN);
+    });
+
+    it('drops the held answer at a mismatch', async () => {
+      const h = await started();
+      sendDraft(h);
+      sendDraft(h);
+      render(h, ['blog/b'], 1);
+      answer(h, 'blog/b', 1);
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: { type: 'preview:ready', path: '/blog', protocol: 1 },
+      });
+      render(h, ['blog/b'], 2);
+      expect(claims(h)).toStrictEqual(NONE);
+    });
+
+    it('holds no answer without a draft id', async () => {
+      const h = await started();
+      sendDraft(h);
+      sendDraft(h);
+      render(h, ['blog/b'], 1);
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: shownOf(
+          '/blog',
+          { 'blog/b': { body: [], head: [], allocated: [['title']] } },
+          true,
+        ),
+      });
+      render(h, ['blog/b'], 2);
+      expect(claims(h)).toStrictEqual(NONE);
+    });
   });
 
   it('drops the split and the negative marks when a render changes the key, and keeps both for a same-key render', async () => {
