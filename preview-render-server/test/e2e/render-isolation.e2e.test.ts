@@ -33,13 +33,17 @@ interface Answer {
   json: any;
 }
 
-async function render(base: string, page: string): Promise<Answer> {
+async function render(
+  base: string,
+  page: string,
+  documents: Record<string, unknown> = {},
+): Promise<Answer> {
   const response = await fetch(
     `${base}/__preview/render?path=${encodeURIComponent(page)}`,
     {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: '{"documents":{},"media":{}}',
+      body: JSON.stringify({ documents, media: {} }),
     },
   );
   const text = await response.text();
@@ -95,6 +99,22 @@ async function warmSpares(node: IsolationNode): Promise<void> {
 }
 
 const POSTS = ['posts/one', 'posts/three', 'posts/two'];
+// An overlay that edits one Markdown document: `data` is its front matter and `body` its text, as a draft holds them.
+const EDITED_ONE = {
+  'posts/one': {
+    data: { title: 'Edited first post' },
+    body: 'Body of one, edited.\n',
+  },
+};
+// The titles the fixtures list with posts/one edited, sorted.
+const EDITED_TITLES = ['Edited first post', 'Post three', 'Post two'];
+
+/** The text of each `<li>` in a fixture's page, in order. */
+function listedTitles(html: string): string[] {
+  return [...html.matchAll(/<li>([^<]*)<\/li>/g)].map(
+    (match) => match[1] ?? '',
+  );
+}
 
 describe('fixture A: the home page keeps a collection in module state', () => {
   it('lists the same documents on three renders under fresh', async () => {
@@ -137,6 +157,45 @@ describe('fixture A: the home page keeps a collection in module state', () => {
     expect(await decidedMode(node.baseUrl)).toBe('fresh');
   }, 90_000);
 
+  it('shows an edited document on three renders under fresh', async () => {
+    const node = await start('isolation-a', 'fresh');
+    const answers = [];
+    for (let i = 0; i < 3; i++)
+      answers.push(await render(node.baseUrl, '/', EDITED_ONE));
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200]);
+    expect(answers.map((a) => [...a.json.documents].sort())).toEqual([
+      POSTS,
+      POSTS,
+      POSTS,
+    ]);
+    expect(answers.map((a) => a.mode)).toEqual(['fresh', 'fresh', 'fresh']);
+    for (const a of answers) {
+      expect(listedTitles(a.json.html).sort()).toEqual(EDITED_TITLES);
+    }
+  }, 60_000);
+
+  it('shows an edited document on three renders under auto, which finds the state at the warm-up and renders fresh', async () => {
+    const node = await start('isolation-a', 'auto');
+    const warm = await fetch(`${node.baseUrl}/__preview/warm`, {
+      method: 'POST',
+    });
+    expect(warm.status).toBe(204);
+    const answers = [];
+    for (let i = 0; i < 3; i++)
+      answers.push(await render(node.baseUrl, '/', EDITED_ONE));
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200]);
+    expect(answers.map((a) => [...a.json.documents].sort())).toEqual([
+      POSTS,
+      POSTS,
+      POSTS,
+    ]);
+    expect(answers.map((a) => a.mode)).toEqual(['fresh', 'fresh', 'fresh']);
+    for (const a of answers) {
+      expect(listedTitles(a.json.html).sort()).toEqual(EDITED_TITLES);
+    }
+    expect(await decidedMode(node.baseUrl)).toBe('fresh');
+  }, 90_000);
+
   it('would list the documents once and then none under shared: the state is real', async () => {
     const node = await start('isolation-a', 'shared');
     const counts = [];
@@ -161,6 +220,46 @@ describe('fixture A: the home page keeps a collection in module state', () => {
 });
 
 describe('fixture B: only /archive keeps state', () => {
+  it('shows an edited document on three renders of /archive under fresh', async () => {
+    const node = await start('isolation-b', 'fresh');
+    const answers = [];
+    for (let i = 0; i < 3; i++)
+      answers.push(await render(node.baseUrl, '/archive', EDITED_ONE));
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200]);
+    expect(answers.map((a) => [...a.json.documents].sort())).toEqual([
+      POSTS,
+      POSTS,
+      POSTS,
+    ]);
+    expect(answers.map((a) => a.mode)).toEqual(['fresh', 'fresh', 'fresh']);
+    for (const a of answers) {
+      expect(listedTitles(a.json.html).sort()).toEqual(EDITED_TITLES);
+    }
+  }, 60_000);
+
+  it('shows an edited document on every render of /archive under auto: the shared render, then the fresh ones it switches to', async () => {
+    const node = await start('isolation-b', 'auto');
+    const warm = await fetch(`${node.baseUrl}/__preview/warm`, {
+      method: 'POST',
+    });
+    expect(warm.status).toBe(204);
+    const answers = [];
+    for (let i = 0; i < 3; i++)
+      answers.push(await render(node.baseUrl, '/archive', EDITED_ONE));
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200]);
+    expect(answers.map((a) => a.mode)).toEqual(['shared', 'fresh', 'fresh']);
+    expect(answers.map((a) => [...a.json.documents].sort())).toEqual([
+      POSTS,
+      POSTS,
+      POSTS,
+    ]);
+    for (const a of answers) {
+      expect(listedTitles(a.json.html).sort()).toEqual(EDITED_TITLES);
+    }
+    // The second render found no state in the shared worker and switched the site, so the verdict now reads fresh.
+    expect(await decidedMode(node.baseUrl)).toBe('fresh');
+  }, 90_000);
+
   it('is switched to fresh at run time under auto, and the request that found it is rendered again', async () => {
     const node = await start('isolation-b', 'auto');
     const warm = await fetch(`${node.baseUrl}/__preview/warm`, {
