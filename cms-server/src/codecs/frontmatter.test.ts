@@ -481,3 +481,24 @@ describe('markdownCodec and Astro', () => {
     expect(ours.code).toBe(theirs.code);
   });
 });
+
+describe('markdownCodec: a key the value does not name', () => {
+  it('keeps the key and its value, and the body, when another key of the frontmatter is written', () => {
+    const text = '---\ntitle: Post A\nlegacy:\n  since: 2019\n---\nBody A\n';
+    const parsed = markdownCodec.parse(text) as {
+      data: Record<string, unknown>;
+      body: string;
+    };
+    const written = markdownCodec.write(text, {
+      data: { ...parsed.data, title: 'Post A revised' },
+      body: parsed.body,
+    });
+    expect(written).toBe(
+      '---\ntitle: Post A revised\nlegacy:\n  since: 2019\n---\nBody A\n',
+    );
+    expect(markdownCodec.parse(written)).toStrictEqual({
+      data: { title: 'Post A revised', legacy: { since: 2019 } },
+      body: 'Body A\n',
+    });
+  });
+});

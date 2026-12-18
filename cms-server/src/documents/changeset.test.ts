@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   type CollectionSchemaJson,
@@ -20,6 +20,7 @@ import { openRepo, type Repo } from '../git/ops.ts';
 import { ensureRepo } from '../git/repo.ts';
 import type { Logger } from '../log.ts';
 import { beforeOf, changesetOf, changesetWithTombstones } from './changeset.ts';
+import { planWrite } from './plan-write.ts';
 
 // Each test makes its own remote and clone, so one test takes a few git calls.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
@@ -1186,6 +1187,45 @@ describe('beforeOf: the values of the changed documents at the merge base', () =
     ]);
     expect(await beforeOf({ bundle, repo: h.repo, changeset })).toStrictEqual(
       new Map(),
+    );
+  });
+});
+
+describe('a save of a document with a key the schema does not name', () => {
+  it('commits the key with its value when a save edits another field of the document', async () => {
+    const h = await harness({
+      [BLOG_A]: '---\ntitle: Post A\nlegacy:\n  since: 2019\n---\nBody A\n',
+    });
+    const bundle = bundleOf();
+    // The editor sends the whole value it opened, the key it does not name included.
+    const ops = await planWrite(
+      [
+        {
+          op: 'update',
+          key: 'blog/post-a',
+          value: {
+            data: { title: 'Post A revised', legacy: { since: 2019 } },
+            body: 'Body A\n',
+          },
+        },
+      ],
+      {
+        readText: (path) =>
+          readFile(join(h.siteFolder, path), 'utf8').catch(() => null),
+        documents: bundle.documents,
+        collections: bundle.collections,
+        config: { collections: {} },
+      },
+    );
+    for (const op of ops)
+      if (op.op === 'write') await edit(h, op.path, op.text);
+    await save(
+      h,
+      ops.map((op) => op.path),
+      'Edit the title',
+    );
+    expect(await git(h.repoDir, ['show', `HEAD:site/${BLOG_A}`])).toBe(
+      '---\ntitle: Post A revised\nlegacy:\n  since: 2019\n---\nBody A\n',
     );
   });
 });

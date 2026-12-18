@@ -455,3 +455,21 @@ describe('jsonCodec.write: the sample site data documents', () => {
     expect(jsonCodec.write(added, value)).toBe(text);
   });
 });
+
+describe('jsonCodec: a key the value does not name', () => {
+  it('keeps the key and its value when another key of the file is written', () => {
+    const text = '{\n  "name": "Ana",\n  "legacy": { "since": 2019 }\n}\n';
+    const value = {
+      ...(jsonCodec.parse(text) as Record<string, unknown>),
+      name: 'Anna',
+    };
+    const written = jsonCodec.write(text, value);
+    expect(written).toBe(
+      '{\n  "name": "Anna",\n  "legacy": { "since": 2019 }\n}\n',
+    );
+    expect(jsonCodec.parse(written)).toStrictEqual({
+      name: 'Anna',
+      legacy: { since: 2019 },
+    });
+  });
+});
