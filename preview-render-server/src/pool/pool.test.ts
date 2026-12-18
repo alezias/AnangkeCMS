@@ -494,6 +494,175 @@ describe('createRenderPool: the render limit by the worker state', () => {
   });
 });
 
+describe('createRenderPool: a spare taken while it warms', () => {
+  let clock = 0;
+  beforeEach(() => {
+    clock = 1_000_000;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const hang = (): Promise<never> => new Promise<never>(() => undefined);
+  const BACKOFF_LINE =
+    '[preview] 3 render workers in a row did not warm up in time: no spare is started for 60 s, and renders start a worker of their own';
+
+  function slowPool(harness: Harness, logged: string[] = []): RenderPool {
+    return poolOf(harness, 'fresh', {
+      renderTimeoutMs: 10_000,
+      stepTimeoutMs: 30_000,
+      warmBackoffMs: 60_000,
+      now: () => clock,
+      log: (m) => logged.push(m),
+    });
+  }
+
+  it('lets the render finish when the warm-up passes the step limit, and does not stop its worker', async () => {
+    const harness = new Harness({
+      warm: (w) => (w.id === 1 ? hang() : undefined),
+      render: () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve(replyWith(1)), 25_000),
+        ),
+    });
+    const logged: string[] = [];
+    const pool = slowPool(harness, logged);
+    await pool.warm();
+    await settle();
+    await vi.advanceTimersByTimeAsync(10_000);
+    // w1 is warming: the render takes it, and its warm-up passes the step limit 20 s later.
+    const answer = pool.render(jobFor('/p'));
+    await settle();
+    expect(harness.workers[0]?.rendered).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await settle();
+    expect(harness.workers[0]?.terminations).toEqual([]);
+    // The warm step gave the lifecycle back: the next spare warms.
+    expect(harness.events).toContain('w2 warm start');
+    expect(logged).toEqual([
+      '[preview] a render worker did not warm up: The worker did not warm up in time',
+    ]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect((await answer).status).toBe(200);
+    await settle();
+    // Ended gracefully, once it answered.
+    expect(harness.workers[0]?.terminations).toEqual([false]);
+  });
+
+  it('retires a spare whose warm-up times out before a render takes it', async () => {
+    const harness = new Harness({ warm: hang });
+    const pool = slowPool(harness);
+    await pool.warm();
+    await settle();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await settle();
+    expect(harness.workers[0]?.terminations).toEqual([true]);
+    expect(harness.workers[1]?.terminations).toEqual([]);
+  });
+
+  it('stops starting spares for a while after three warm-ups in a row time out, and says so once', async () => {
+    const harness = new Harness({ warm: hang });
+    const logged: string[] = [];
+    const pool = slowPool(harness, logged);
+    await pool.warm();
+    await settle();
+    // w1 and w2 time out and are retired.
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settle();
+    expect(harness.workers.map((w) => w.terminations)).toEqual([
+      [true],
+      [true],
+    ]);
+    expect(logged).not.toContain(BACKOFF_LINE);
+    // The render starts a worker of its own (w3) and two spares (w4, w5); w4's warm-up is the third timeout.
+    expect((await pool.render(jobFor('/a'))).status).toBe(200);
+    await settle();
+    expect(harness.workers).toHaveLength(5);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await settle();
+    expect(logged.filter((m) => m === BACKOFF_LINE)).toHaveLength(1);
+    // w5 times out too and is retired: no spare is left, and none is started.
+    await vi.advanceTimersByTimeAsync(30_000);
+    await settle();
+    expect(harness.workers[4]?.terminations).toEqual([true]);
+    expect((await pool.render(jobFor('/b'))).status).toBe(200);
+    await settle();
+    expect(harness.workers).toHaveLength(6);
+    expect(harness.workers[5]?.rendered).toHaveLength(1);
+    clock += 59_999;
+    expect((await pool.render(jobFor('/c'))).status).toBe(200);
+    await settle();
+    expect(harness.workers).toHaveLength(7);
+    // The pause is over: the next render starts the spares again.
+    clock += 1;
+    expect((await pool.render(jobFor('/d'))).status).toBe(200);
+    await settle();
+    expect(harness.workers).toHaveLength(10);
+    expect(logged.filter((m) => m === BACKOFF_LINE)).toHaveLength(1);
+  });
+
+  it('counts the timeouts again from zero after a warm-up succeeds', async () => {
+    const harness = new Harness({
+      warm: (w) => (w.id === 4 ? undefined : hang()),
+    });
+    const logged: string[] = [];
+    const pool = slowPool(harness, logged);
+    await pool.warm();
+    await settle();
+    // Two timeouts (w1, w2), then w4 warms up.
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settle();
+    await pool.render(jobFor('/a'));
+    await settle();
+    // w5 times out (one in a row); a render takes the ready w4 and w6 replaces it, then times out (two in a row).
+    await vi.advanceTimersByTimeAsync(30_000);
+    await settle();
+    await pool.render(jobFor('/b'));
+    await settle();
+    expect(harness.workers[3]?.rendered).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await settle();
+    expect(harness.workers[5]?.terminations).toEqual([true]);
+    expect(logged).not.toContain(BACKOFF_LINE);
+    // A spare is still started at the next render: the pool does not pause.
+    await pool.render(jobFor('/c'));
+    await settle();
+    expect(harness.workers.length).toBeGreaterThan(7);
+  });
+  it('counts the timeouts again from zero after a warm-up fails', async () => {
+    const harness = new Harness({
+      warm: (w) =>
+        w.id === 5 ? Promise.reject(new Error('no highlighter')) : hang(),
+    });
+    const logged: string[] = [];
+    const pool = poolOf(harness, 'fresh', {
+      spares: 1,
+      renderTimeoutMs: 10_000,
+      stepTimeoutMs: 30_000,
+      warmBackoffMs: 60_000,
+      now: () => clock,
+      log: (m) => logged.push(m),
+    });
+    await pool.warm();
+    await settle();
+    // Each render starts a worker of its own and one spare: the spares w1, w3, w7 and w9 time out, w5 fails between them.
+    for (const page of ['/a', '/b', '/c', '/d']) {
+      await vi.advanceTimersByTimeAsync(30_000);
+      await settle();
+      await pool.render(jobFor(page));
+      await settle();
+    }
+    await vi.advanceTimersByTimeAsync(30_000);
+    await settle();
+    expect(harness.workers).toHaveLength(9);
+    expect(logged).not.toContain(BACKOFF_LINE);
+    await pool.render(jobFor('/e'));
+    await settle();
+    expect(harness.workers).toHaveLength(11);
+  });
+});
+
 describe('createRenderPool: a worker that fails to load', () => {
   let now = 0;
   beforeEach(() => {

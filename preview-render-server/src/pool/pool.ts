@@ -68,6 +68,8 @@ export interface PoolOptions {
   readonly renderTimeoutMs?: number;
   /** The longest a worker may take to load or to warm. Default 30 s. */
   readonly stepTimeoutMs?: number;
+  /** How long no spare is started after the warm-ups of 3 spares in a row timed out. Default 5 minutes. */
+  readonly warmBackoffMs?: number;
   /** Warm spares kept under `fresh`. Default 2. */
   readonly spares?: number;
   /** How long the editing session lasts with no render or warm call; then every worker exits. Default 15 minutes. */
@@ -113,6 +115,14 @@ const DEFAULT_STEP_TIMEOUT_MS = 30_000;
 const DEFAULT_SPARES = 2;
 const CLOSED_MESSAGE = 'The preview node is shutting down';
 const DEFAULT_IDLE_MS = 15 * 60_000;
+/** Warm-ups of spares that time out in a row before the pool stops starting spares for a while. */
+const WARM_TIMEOUTS_IN_A_ROW = 3;
+const DEFAULT_WARM_BACKOFF_MS = 5 * 60_000;
+
+/** A load or a warm-up that passed the step limit. */
+class StepTimeout extends Error {}
+
+type WarmOutcome = 'warm' | 'failed' | 'timeout';
 
 type SpareState = 'loading' | 'loaded' | 'warming' | 'ready';
 
@@ -177,6 +187,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   const stepTimeoutMs = options.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
   const spareTarget = options.spares ?? DEFAULT_SPARES;
   const idleMs = options.idleMs ?? DEFAULT_IDLE_MS;
+  const warmBackoffMs = options.warmBackoffMs ?? DEFAULT_WARM_BACKOFF_MS;
   const now = options.now ?? Date.now;
   const log = options.log ?? ((message) => console.error(message));
   const timing = options.timing;
@@ -198,6 +209,9 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   /** The last worker that failed to load, and how many loads failed in a row. */
   let failure: { message: string; retryAt: number } | null = null;
   let failures = 0;
+  /** Warm-ups of spares that timed out in a row, and until when no spare is started after too many. */
+  let warmTimeouts = 0;
+  let sparesPausedUntil = 0;
   let running = false;
   /** Warm calls in flight: a session with a warm-up in flight does not end. */
   let warming = 0;
@@ -241,22 +255,25 @@ export function createRenderPool(options: PoolOptions): RenderPool {
 
   // ---- lifecycle steps ---------------------------------------------------------------------
 
-  /** `work` against a limit. A worker that passes it is stopped inside the step, which already holds the lifecycle. */
+  /** `work` against a limit. A worker that passes it or fails is stopped inside the step, which already holds the lifecycle,
+   *  unless `mayStop` says a render now uses it: then the work is abandoned and the worker left to the render. */
   async function limited(
     handle: WorkerHandle,
     work: Promise<void>,
     what: string,
+    mayStop: () => boolean = () => true,
   ): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(
-        () => reject(new Error(`The worker did not ${what} in time`)),
+        () => reject(new StepTimeout(`The worker did not ${what} in time`)),
         stepTimeoutMs,
       );
     });
     try {
       await Promise.race([work, limit]);
     } catch (error) {
+      if (!mayStop()) throw error;
       stopping.add(handle);
       await handle.terminate(true);
       throw error;
@@ -318,21 +335,22 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     failures = 0;
   }
 
-  /** The warm call, inside a step that already holds the lifecycle. A failing warm-up is logged: the worker still renders. */
+  /** The warm call, inside a step that already holds the lifecycle. A failing warm-up is logged. */
   async function warmStep(
     handle: WorkerHandle,
     mode: WorkerMode,
-  ): Promise<boolean> {
+    mayStop?: () => boolean,
+  ): Promise<WarmOutcome> {
     try {
       await timedStep('warm', handle, mode, () =>
-        limited(handle, handle.warm(), 'warm up'),
+        limited(handle, handle.warm(), 'warm up', mayStop),
       );
-      return true;
+      return 'warm';
     } catch (error) {
       if (!closed) {
         log(`[preview] a render worker did not warm up: ${firstLine(error)}`);
       }
-      return false;
+      return error instanceof StepTimeout ? 'timeout' : 'failed';
     }
   }
 
@@ -410,7 +428,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
       ready: loadWorker(handle, 'normal', 'shared')
         .then(() => lifecycle.run(() => warmStep(handle, 'shared')))
         .then((warmed) => {
-          entry.warmed = warmed;
+          entry.warmed = warmed === 'warm';
           return entry;
         }),
     };
@@ -502,19 +520,40 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     );
   }
 
-  /** The warm step of a spare: skipped when a render took the spare before its turn. */
+  /** The warm step of a spare: skipped when a render took the spare before its turn. A render that takes the spare while it
+   *  warms owns the worker: the warm-up is abandoned at the step limit and never stops it. */
   async function warmSpare(spare: Spare): Promise<void> {
     const warmed = await lifecycle.run(async () => {
       if (spare.taken || closed) return undefined;
       spare.state = 'warming';
-      return warmStep(spare.handle, 'fresh');
+      return warmStep(spare.handle, 'fresh', () => !spare.taken);
     });
+    if (warmed !== undefined) countWarm(warmed);
     if (warmed !== undefined && !spare.taken) spare.state = 'ready';
   }
 
-  /** Starts spares until the target, unless the pool is closed, not fresh, or backing off a failed load. */
+  /** Counts the warm-ups of spares that time out in a row: too many, and no spare is started for `warmBackoffMs`. Any other
+   *  outcome breaks the row. */
+  function countWarm(outcome: WarmOutcome): void {
+    if (outcome !== 'timeout') {
+      warmTimeouts = 0;
+      return;
+    }
+    if (closed) return;
+    warmTimeouts += 1;
+    if (warmTimeouts < WARM_TIMEOUTS_IN_A_ROW) return;
+    warmTimeouts = 0;
+    sparesPausedUntil = now() + warmBackoffMs;
+    log(
+      `[preview] ${WARM_TIMEOUTS_IN_A_ROW} render workers in a row did not warm up in time: no spare is started for ${warmBackoffMs / 1000} s, and renders start a worker of their own`,
+    );
+  }
+
+  /** Starts spares until the target, unless the pool is closed, not fresh, backing off a failed load, or pausing after
+   *  warm-ups that timed out. */
   function topUp(): void {
     if (closed || !started || effective !== 'fresh') return;
+    if (now() < sparesPausedUntil) return;
     while (spares.length < spareTarget && !backedOff()) startSpare();
   }
 
