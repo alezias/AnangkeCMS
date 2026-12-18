@@ -68,8 +68,36 @@ const origin = z.string().transform((value, ctx) => {
 // it is the create-able part of the format union in preview-contract/src/manifest.ts,
 // without the read-only `toml` and `other`.
 const newEntryFormat = z.enum(['json', 'md', 'mdx', 'yaml']);
+
+const PERMALINK_PLACEHOLDER = '{id}';
+
+/**
+ * A permalink template: the path of a document's page on the site, with `{id}` where the document id goes. It is a path on
+ * the preview origin, so it starts with one `/`, names no scheme and no host, and has no query, fragment or `..` segment.
+ */
+const permalink = z.string().superRefine((value, ctx) => {
+  const refuse = (message: string): void => {
+    ctx.addIssue({ code: 'custom', message });
+  };
+  if (!value.startsWith('/') || value.startsWith('//'))
+    return refuse('permalink must start with a single "/"');
+  if (value.includes('://') || value.includes('\\'))
+    return refuse('permalink must be a path: no scheme, host or backslash');
+  if ([...value].some((char) => char.charCodeAt(0) < 0x20 || char === '\x7f'))
+    return refuse('permalink must not contain control characters');
+  if (value.includes('//'))
+    return refuse('permalink must not contain an empty path segment ("//")');
+  if (value.includes('?') || value.includes('#'))
+    return refuse('permalink must not contain "?" or "#"');
+  if (value.split('/').includes('..'))
+    return refuse('permalink must not contain ".."');
+  if (value.split(PERMALINK_PLACEHOLDER).length !== 2)
+    return refuse('permalink must contain exactly one {id}');
+});
+
 const CollectionEntry = z.strictObject({
   newEntryFormat: newEntryFormat.optional(),
+  permalink: permalink.optional(),
 });
 
 // Collection names come from the user. `z.record` writes each key with `obj[key] = value`,

@@ -266,4 +266,6 @@ export const en: Strings = {
   reportProblem: 'Report a problem',
   reportProblemHint:
     'Downloads the setup of this CMS and the first line of each error. Read the file before you attach it to an issue: issues in this repo are public.',
+  openItsPage: 'Open its page',
+  openItsPageOf: (key) => `Open its page: ${key}`,
 };

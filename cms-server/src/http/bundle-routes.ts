@@ -46,6 +46,7 @@ export function registerBundleRoutes(
           name,
           ...entry,
           ...newEntryFormatOf(collections, name),
+          ...permalinkOf(collections, name),
         })),
         dataCollections: dataCollectionsOf(bundle),
       } satisfies SchemaBody),
@@ -112,6 +113,17 @@ function newEntryFormatOf(
     ? collections[name]?.newEntryFormat
     : undefined;
   return format === undefined ? {} : { newEntryFormat: format };
+}
+
+/** The permalink template the site config names for a collection, as a part of its schema entry. Empty when it names none. */
+function permalinkOf(
+  collections: CmsConfig['collections'],
+  name: string,
+): { readonly permalink?: string } {
+  const template = Object.hasOwn(collections, name)
+    ? collections[name]?.permalink
+    : undefined;
+  return template === undefined ? {} : { permalink: template };
 }
 
 /** GET /api/documents: `key` (one document) wins over `collection`, which lists a collection. */

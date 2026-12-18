@@ -242,6 +242,20 @@ describe('the schema-less data collections', () => {
     expect(schemaAnswerSchema.parse(body)).toEqual(body);
   });
 
+  it('takes a collection with a permalink, and one without, as an older server sends', () => {
+    const withLink = {
+      collections: [{ name: 'posts', permalink: '/blog/{id}' }],
+    };
+    expect(schemaAnswerSchema.parse(withLink)).toEqual(withLink);
+    const without = { collections: [{ name: 'posts', schema: {} }] };
+    expect(schemaAnswerSchema.parse(without)).toEqual(without);
+    expect(
+      schemaAnswerSchema.safeParse({
+        collections: [{ name: 'posts', permalink: 3 }],
+      }).success,
+    ).toBe(false);
+  });
+
   it('takes the data collections beside the schema collections', () => {
     const body = {
       collections: [{ name: 'posts', schema: {} }],

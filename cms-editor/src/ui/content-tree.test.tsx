@@ -878,3 +878,100 @@ describe('the content tree: the open and create paths', () => {
     expect(listCollection).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ContentTree "Open its page"', () => {
+  /** Opens the tree and the blog collection, over a schema where `blog` has this permalink (and `faq` has none). */
+  async function openBlog(
+    permalink: string | undefined,
+    overrides: Partial<ContentTreeProps> = {},
+  ) {
+    const readSchema = vi.fn(
+      async (): Promise<ApiResult<SchemaBody>> => ({
+        ok: true,
+        body: {
+          collections: [
+            permalink === undefined
+              ? { name: 'blog' }
+              : { name: 'blog', permalink },
+            { name: 'faq' },
+          ],
+        },
+      }),
+    );
+    const mounted = mount(
+      { readSchema, ...overrides },
+      {
+        blog: [item('blog/a b', 'Alpha')],
+        faq: [item('faq/q', 'Question')],
+      },
+    );
+    toggleOf(mounted.root).click();
+    await flush();
+    must(
+      mounted.root.querySelector<HTMLElement>(
+        '[data-tree-id="collection:blog"] > .tree-row',
+      ),
+    ).click();
+    await flush();
+    must(
+      mounted.root.querySelector<HTMLElement>(
+        '[data-tree-id="collection:faq"] > .tree-row',
+      ),
+    ).click();
+    await flush();
+    return mounted;
+  }
+
+  const buttonIn = (root: HTMLElement, key: string) =>
+    root.querySelector<HTMLButtonElement>(
+      `[data-tree-id="document:${key}"] .tree-open-page`,
+    );
+
+  it('offers the button on a document of a collection with a permalink, and not on another collection', async () => {
+    const { root } = await openBlog('/blog/{id}', { onOpenPage: vi.fn() });
+    expect(buttonIn(root, 'blog/a b')?.textContent).toBe('Open its page');
+    expect(buttonIn(root, 'blog/a b')?.getAttribute('aria-label')).toBe(
+      'Open its page: blog/a b',
+    );
+    expect(buttonIn(root, 'faq/q')).toBeNull();
+  });
+
+  it('shows no button when no collection has a permalink', async () => {
+    const { root } = await openBlog(undefined, { onOpenPage: vi.fn() });
+    expect(root.querySelector('.tree-open-page')).toBeNull();
+  });
+
+  it('shows no button without a way to open a page', async () => {
+    const { root } = await openBlog('/blog/{id}');
+    expect(root.querySelector('.tree-open-page')).toBeNull();
+  });
+
+  it('opens the encoded path of the document, and not the document in the form', async () => {
+    const onOpenPage = vi.fn();
+    const { root, props } = await openBlog('/blog/{id}', { onOpenPage });
+    must(buttonIn(root, 'blog/a b')).click();
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith('/blog/a%20b');
+    expect(props.onOpen).not.toHaveBeenCalled();
+  });
+
+  it('keeps Enter on the button from reaching the tree, which would select the row', async () => {
+    const { root } = await openBlog('/blog/{id}', { onOpenPage: vi.fn() });
+    const event = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    must(buttonIn(root, 'blog/a b')).dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('gives no row and no button to a dirty key that is not in the list', async () => {
+    const { root } = await openBlog('/blog/{id}', {
+      onOpenPage: vi.fn(),
+      dirty: ['blog/draft-only'],
+    });
+    expect(rowOf(root, 'document:blog/draft-only')).toBeNull();
+    expect(buttonIn(root, 'blog/draft-only')).toBeNull();
+    expect(root.querySelectorAll('.tree-open-page')).toHaveLength(1);
+  });
+});

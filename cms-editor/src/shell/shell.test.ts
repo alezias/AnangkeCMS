@@ -3691,6 +3691,33 @@ describe('the shell and the browser check (9.4)', () => {
     await settle();
     expect(urlCalls(h)).toStrictEqual([]);
   });
+
+  it('opens a page of the site: the URL asked for is that path, and the frame is on the page that answers', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.frameLoaded();
+    h.shell.openPage('/blog/2025/a%20b');
+    await vi.waitFor(() =>
+      expect(urlCalls(h)).toStrictEqual([
+        '/api/preview-url?path=%2F',
+        '/api/preview-url?path=%2Fblog%2F2025%2Fa%2520b',
+      ]),
+    );
+    // The page the frame is on changes only when the page answers, so a reload before then asks for the old one.
+    h.shell.reload();
+    await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(3));
+    expect(urlCalls(h)[2]).toBe('/api/preview-url?path=%2F');
+  });
+
+  it('does nothing on openPage while the node is not ready', async () => {
+    const h = harness({ status: statusBody('starting') });
+    h.shell.start();
+    await settle();
+    h.shell.openPage('/blog/a');
+    await settle();
+    expect(urlCalls(h)).toStrictEqual([]);
+  });
 });
 
 describe('the shell stops', () => {

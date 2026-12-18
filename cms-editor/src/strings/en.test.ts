@@ -205,4 +205,9 @@ describe('en', () => {
     expect(en.savedChanges(2)).toBe('2 documents changed');
     expect(en.savedChanges(1000)).toBe('1,000 documents changed');
   });
+
+  it('has the texts of "Open its page", the name of the button holding the visible text', () => {
+    expect(en.openItsPage).toBe('Open its page');
+    expect(en.openItsPageOf('blog/a')).toBe('Open its page: blog/a');
+  });
 });

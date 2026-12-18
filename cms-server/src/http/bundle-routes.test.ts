@@ -159,6 +159,23 @@ describe('GET /api/schema', () => {
     expect(formats.get('authors')).toBeUndefined();
   });
 
+  it('names the permalink of a collection when the site config names one, and none for the others', async () => {
+    const app = createTestApp({
+      ...fakeAppDeps(),
+      bundle: directoryBundleSource(FIXTURE_BUNDLE),
+      workingCopy: sample,
+      collections: { blog: { permalink: '/blog/{id}' } },
+    });
+    const body = (await (await app.request('/api/schema')).json()) as {
+      collections: Array<{ name: string; permalink?: string }>;
+    };
+    const links = new Map(
+      body.collections.map((entry) => [entry.name, entry.permalink]),
+    );
+    expect(links.get('blog')).toBe('/blog/{id}');
+    expect(links.get('authors')).toBeUndefined();
+  });
+
   it('lists the collections of schema.json, in the file order', async () => {
     const response = await appOver(FIXTURE_BUNDLE).request('/api/schema');
     expect(response.status).toBe(200);
