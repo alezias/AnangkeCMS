@@ -277,6 +277,16 @@ footer p[data-level="ok"] {
   margin: 0;
 }
 
+/* The language select: at the end of the bar, its label and select wrapping apart rather than widening it. */
+footer .language {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: baseline;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+
 /* The form of the open document: under the documents, in the editing pane. */
 .editor-pane > .form {
   display: grid;

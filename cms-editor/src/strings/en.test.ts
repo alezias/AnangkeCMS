@@ -192,7 +192,11 @@ describe('en', () => {
       'Could not reach the server: offline',
     );
     expect(en.buildFailed('Error: x')).toBe('Build failed: Error: x');
-    expect(en.synced('10:05:09')).toBe('Synced at 10:05:09');
+    expect(en.synced('2026-12-06T10:05:09Z', 'UTC')).toBe('Synced at 10:05:09');
+    expect(en.synced('2026-12-06T10:05:09Z', 'Asia/Tokyo')).toBe(
+      'Synced at 19:05:09',
+    );
+    expect(en.synced('not a date')).toBe('Synced at not a date');
     expect(en.syncFailed('git fetch failed')).toBe(
       'Sync failed: git fetch failed',
     );
@@ -209,5 +213,9 @@ describe('en', () => {
   it('has the texts of "Open its page", the name of the button holding the visible text', () => {
     expect(en.openItsPage).toBe('Open its page');
     expect(en.openItsPageOf('blog/a')).toBe('Open its page: blog/a');
+  });
+
+  it('has the label of the language select', () => {
+    expect(en.languageLabel).toBe('Language');
   });
 });

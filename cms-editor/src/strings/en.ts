@@ -1,6 +1,9 @@
-// The English texts of the editor (the alpha's only language). Every key of `Strings` is here; the type refuses a gap.
+// The English texts of the editor, in the entry chunk: the fallback language. Every key of `Strings` is here; the type
+// refuses a gap. Data only: numbers, plurals and times go through format.ts and Intl with this file's own tag.
 import { numberOf, timeOf } from './format.ts';
 import type { Strings } from './strings.ts';
+
+const LOCALE = 'en';
 
 export const en: Strings = {
   appTitle: 'Editor',
@@ -19,10 +22,10 @@ export const en: Strings = {
   contentLoadFailed: (collection) =>
     `Could not load the documents of ${collection}.`,
   contentMatches: (count) => {
-    const one = new Intl.PluralRules('en').select(count) === 'one';
+    const one = new Intl.PluralRules(LOCALE).select(count) === 'one';
     return one
-      ? `${numberOf(count)} document matches.`
-      : `${numberOf(count)} documents match.`;
+      ? `${numberOf(count, LOCALE)} document matches.`
+      : `${numberOf(count, LOCALE)} documents match.`;
   },
   contentNoMatches: (query) => `No documents match "${query}".`,
   newDocument: 'New document',
@@ -81,7 +84,7 @@ export const en: Strings = {
   previewMismatch:
     'The preview bundle speaks another protocol version: update the preview, or update the editor.',
   pageReady: (path) => `Page ready: ${path}`,
-  rendered: (path, ms) => `Rendered ${path} in ${numberOf(ms)} ms`,
+  rendered: (path, ms) => `Rendered ${path} in ${numberOf(ms, LOCALE)} ms`,
   imagePlaceholder: 'image missing, placeholder shown',
   markdownPlugins: "Markdown shown without the site's plugins and highlighting",
   renderFailed: (path, text) => `Could not render ${path}: ${text}`,
@@ -154,8 +157,8 @@ export const en: Strings = {
   publishNoBundle: 'The site is not built yet, so nothing was published.',
   savedChanges: (count) => {
     if (count === 0) return 'No documents changed';
-    const one = new Intl.PluralRules('en').select(count) === 'one';
-    return `${numberOf(count)} ${one ? 'document' : 'documents'} changed`;
+    const one = new Intl.PluralRules(LOCALE).select(count) === 'one';
+    return `${numberOf(count, LOCALE)} ${one ? 'document' : 'documents'} changed`;
   },
   buildStates: {
     off: 'Builds are off',
@@ -163,7 +166,7 @@ export const en: Strings = {
     building: 'Building the site',
   },
   buildFailed: (line) => `Build failed: ${line}`,
-  synced: (time) => `Synced at ${timeOf(time)}`,
+  synced: (iso, timeZone) => `Synced at ${timeOf(iso, LOCALE, timeZone)}`,
   neverSynced: 'Not synced yet',
   syncFailed: (line) => `Sync failed: ${line}`,
   isolation: (mode) => `Preview mode: ${mode}`,
@@ -268,4 +271,6 @@ export const en: Strings = {
     'Downloads the setup of this CMS and the first line of each error. Read the file before you attach it to an issue: issues in this repo are public.',
   openItsPage: 'Open its page',
   openItsPageOf: (key) => `Open its page: ${key}`,
+  languageLabel: 'Language',
+  languageLoadFailed: 'Could not load that language.',
 };

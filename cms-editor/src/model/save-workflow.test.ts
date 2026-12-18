@@ -7,6 +7,9 @@ import {
   requiredEmptyMessage,
   requiredUncheckedMessage,
 } from '../api/messages.ts';
+import { en } from '../strings/en.ts';
+import { es } from '../strings/es.ts';
+import type { Strings } from '../strings/strings.ts';
 import type { ActionPhase } from './action-states.ts';
 import { createDraftStore } from './draft-store.ts';
 import { CONFIRM_MS, createSaveWorkflow } from './save-workflow.ts';
@@ -63,6 +66,35 @@ describe('save workflow', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(refresh).toHaveBeenCalledOnce();
     expect(workflow.busy.value).toBe(false);
+  });
+  it('writes its messages in the language shown when they are made, and keeps them in it until the next action', async () => {
+    // A save or publish answer is not kept, so a change of language does not write its messages again: they stay in the
+    // language they were made in until the next save, delete or publish replaces them.
+    let texts: Strings = en;
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : Response.json({ commit: null, overwritten: [], renamed: [] }),
+    );
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      strings: () => texts,
+    });
+    await workflow.publish();
+    const english = workflow.messages.value.map((message) => message.text);
+    expect(english).toStrictEqual([en.publishNothing]);
+    texts = es;
+    expect(
+      workflow.messages.value.map((message) => message.text),
+    ).toStrictEqual(english);
+    await workflow.publish();
+    expect(
+      workflow.messages.value.map((message) => message.text),
+    ).toStrictEqual([es.publishNothing]);
   });
   it('refuses a document of a page whose newest render failed, and saves the other dirty documents', async () => {
     const store = createDraftStore();

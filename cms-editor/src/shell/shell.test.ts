@@ -11,6 +11,8 @@ import { fieldMarkOf, hasBodyLocator } from '../model/field-map.ts';
 import { DRAFT_PAUSE_MS } from '../preview/controller.ts';
 import { RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
 import { en } from '../strings/en.ts';
+import { es } from '../strings/es.ts';
+import type { Strings } from '../strings/strings.ts';
 import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
 
 const ORIGIN = 'http://preview.localhost:4401';
@@ -112,6 +114,7 @@ function harness(
     clickToField?: boolean;
     saveClickToField?: (on: boolean) => void;
     holdOverlay?: boolean;
+    strings?: () => Strings;
   } = {},
 ): Harness {
   let status: unknown = options.status ?? statusBody('starting');
@@ -139,7 +142,7 @@ function harness(
   };
   const deps: ShellDeps = {
     fetchImpl: options.holdOverlay === true ? holding : api.fetchImpl,
-    strings: en,
+    strings: options.strings ?? (() => en),
     timeZone: 'UTC',
     frameWindow: () => (options.frameMissing === true ? undefined : frame),
     win: {
@@ -339,7 +342,7 @@ function heldPreview() {
   });
   const shell = createShell({
     fetchImpl,
-    strings: en,
+    strings: () => en,
     timeZone: 'UTC',
     frameWindow: () => undefined,
     win: { addEventListener() {}, removeEventListener() {} },
@@ -509,6 +512,180 @@ describe('the shell and the node', () => {
     });
   });
 
+  it('writes the status bar and the node text again in the language shown now, at relabel', async () => {
+    let texts: Strings = en;
+    const h = harness({
+      status: statusBody('starting', {
+        changesetSize: 1,
+        renderMode: 'fresh',
+        lastSync: '2026-12-06T10:05:09Z',
+      }),
+      strings: () => texts,
+    });
+    h.shell.start();
+    await settle();
+    expect(h.shell.view.value.status?.saved).toBe('1 document changed');
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.status).toStrictEqual({
+      saved: '1 documento cambiado',
+      build: undefined,
+      sync: 'Sincronizado a las 10:05:09',
+      isolation: 'Modo de vista previa: limpio',
+      building: false,
+    });
+    expect(h.shell.view.value.frameText).toBe(
+      'El nodo de vista previa se está iniciando.',
+    );
+  });
+
+  it('writes the waiting text again at relabel before any status, and no frame text once the node is ready', async () => {
+    let texts: Strings = en;
+    const h = harness({ status: statusBody('ready'), strings: () => texts });
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.frameText).toBe(es.frameWaiting);
+    expect(h.shell.view.value.status).toBeUndefined();
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.relabel();
+    expect(h.shell.view.value.frameText).toBeUndefined();
+  });
+
+  it('writes the last render message and the image and Markdown notes again in the language shown now, at relabel', async () => {
+    let texts: Strings = en;
+    const h = harness({ status: statusBody('ready'), strings: () => texts });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: ['blog/a'],
+        limits: ['image-placeholder', 'markdown-plugins'],
+        renderMs: 12345,
+      },
+    });
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'ok',
+      text: 'Rendered /blog in 12,345 ms',
+    });
+    texts = es;
+    h.shell.relabel();
+    expect({
+      message: h.shell.view.value.message,
+      placeholder: h.shell.view.value.placeholder,
+      markdownPlugins: h.shell.view.value.markdownPlugins,
+    }).toStrictEqual({
+      message: { level: 'ok', text: 'Página /blog renderizada en 12.345 ms' },
+      placeholder: 'falta una imagen, se muestra un marcador',
+      markdownPlugins:
+        'Markdown mostrado sin los plugins ni el resaltado del sitio',
+    });
+    texts = en;
+    h.shell.relabel();
+    expect(h.shell.view.value.message?.text).toBe(
+      'Rendered /blog in 12,345 ms',
+    );
+    expect(h.shell.view.value.placeholder).toBe(
+      'image missing, placeholder shown',
+    );
+  });
+
+  it('writes the page-ready message again at relabel, and leaves out notes a render did not show', async () => {
+    let texts: Strings = en;
+    const h = harness({ status: statusBody('ready'), strings: () => texts });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'ok',
+      text: 'Página lista: /blog',
+    });
+    expect(h.shell.view.value.placeholder).toBeUndefined();
+    expect(h.shell.view.value.markdownPlugins).toBeUndefined();
+  });
+
+  it('writes a render failure again at relabel, with the server text as the server wrote it', async () => {
+    let texts: Strings = en;
+    const h = harness({ status: statusBody('ready'), strings: () => texts });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:error',
+        path: '/blog',
+        status: 500,
+        message: '{"message":"title is not a string"}',
+      },
+    });
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: 'Could not render /blog: title is not a string',
+    });
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: 'No se pudo renderizar /blog: title is not a string',
+    });
+  });
+
+  it('writes a failed overlay read again at relabel, with the server text as it is', async () => {
+    let texts: Strings = en;
+    const state = {
+      overlay: { status: 500, body: { message: 'bad overlay' } },
+    };
+    const h = harness({
+      status: statusBody('starting'),
+      strings: () => texts,
+      replies: (url) =>
+        url.startsWith('/api/overlay')
+          ? state.overlay
+          : { status: 200, body: statusBody('starting') },
+    });
+    await h.shell.refreshOverlay();
+    expect(h.shell.view.value.message?.text).toBe(
+      'Could not reach the server: bad overlay',
+    );
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: 'No se pudo conectar con el servidor: bad overlay',
+    });
+  });
+
+  it('shows a reported message, and writes it again at relabel', () => {
+    let texts: Strings = en;
+    const h = harness({ strings: () => texts });
+    h.shell.report('error', (strings) => strings.languageLoadFailed);
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: 'Could not load that language.',
+    });
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: 'No se pudo cargar ese idioma.',
+    });
+  });
+
+  it('shows no message at relabel when there was none', () => {
+    let texts: Strings = en;
+    const h = harness({ strings: () => texts });
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.message).toBeUndefined();
+  });
+
   it('keeps the frame text of a node that is not ready, and clears it when ready', async () => {
     const h = harness({ status: statusBody('starting') });
     h.shell.start();
@@ -541,6 +718,9 @@ describe('the shell and the node', () => {
     h.fireTimers();
     await settle();
     expect(urlCalls(h)).toHaveLength(1);
+    expect(h.shell.view.value.status?.saved).toBeUndefined();
+    h.shell.relabel();
+    expect(h.shell.view.value.frameText).toBeUndefined();
     expect(h.shell.view.value.status?.saved).toBeUndefined();
   });
 
@@ -2528,7 +2708,7 @@ describe('the shell and the node', () => {
     const timers: { run: () => void; ms: number; done: boolean }[] = [];
     const shell = createShell({
       fetchImpl,
-      strings: en,
+      strings: () => en,
       timeZone: 'UTC',
       frameWindow: () => frame,
       win: {
@@ -3800,7 +3980,7 @@ describe('the shell and a save build', () => {
     });
     const shell = createShell({
       fetchImpl,
-      strings: en,
+      strings: () => en,
       timeZone: 'UTC',
       frameWindow: () => undefined,
       win: { addEventListener() {}, removeEventListener() {} },

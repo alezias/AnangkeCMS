@@ -94,6 +94,16 @@ describe('buildEditor', () => {
     ) as EditorManifest;
     const script = await readFile(path.join(dir, manifest.entry), 'utf8');
     expect(script).toContain('Editor');
+    // English is in the entry, the fallback; Spanish is a chunk of its own, listed in the manifest and absent from the entry.
+    expect(script).toContain('Save and publish');
+    expect(script).not.toContain('Guardar y publicar');
+    const spanish = manifest.files.filter((name) =>
+      /^es-[\w-]+\.js$/.test(name),
+    );
+    expect(spanish).toHaveLength(1);
+    const chunk = await readFile(path.join(dir, spanish[0] ?? ''), 'utf8');
+    expect(chunk).toContain('Guardar y publicar');
+    expect(chunk).not.toContain('Save and publish');
   });
 });
 

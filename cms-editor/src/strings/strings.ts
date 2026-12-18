@@ -1,7 +1,7 @@
-// The editor's texts. Every text a view shows is a key of `Strings`. A text with a number, a
-// name or a time is a function, and dates and numbers go through Intl (format.ts). A second language is one more object of
-// this type, and TypeScript refuses one that misses a key. Technical text from below the editor (a build's error line) stays
-// as the server wrote it.
+// The editor's texts. Every text a view shows is a key of `Strings`, named by what it means. A text with a number, a
+// name or a time is a function, and dates and numbers go through Intl (format.ts) with the language's own tag. Each language
+// is one object of this type (en.ts, es.ts; locales.ts lists them), and TypeScript refuses one that misses a key. Technical
+// text from below the editor (a build's error line) stays as the server wrote it.
 
 /** The states of the build, as the status bar labels them (`build.state` of GET /api/status, without `failed`'s line). */
 type BuildLabel = 'off' | 'idle' | 'building' | 'failed';
@@ -165,7 +165,8 @@ export interface Strings {
   readonly savedChanges: (count: number) => string;
   readonly buildStates: Readonly<Record<Exclude<BuildLabel, 'failed'>, string>>;
   readonly buildFailed: (line: string) => string;
-  readonly synced: (time: string) => string;
+  /** The last sync: the ISO time from the server, and the time zone to show it in (undefined: the browser's). */
+  readonly synced: (iso: string, timeZone?: string) => string;
   readonly neverSynced: string;
   readonly syncFailed: (line: string) => string;
   readonly isolation: (mode: string) => string;
@@ -286,4 +287,8 @@ export interface Strings {
   /** A document row's button that loads the document's page in the preview, and its accessible name (the row's key is the argument). */
   readonly openItsPage: string;
   readonly openItsPageOf: (key: string) => string;
+  /** The label of the status bar's language select. The languages themselves are named in their own language (locales.ts). */
+  readonly languageLabel: string;
+  /** The status bar's message when the texts of a chosen language did not load: the editor stays in the language shown. */
+  readonly languageLoadFailed: string;
 }

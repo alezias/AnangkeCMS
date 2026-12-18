@@ -104,7 +104,8 @@ interface MessageSource {
 
 export interface ShellDeps {
   readonly fetchImpl: FetchLike;
-  readonly strings: Strings;
+  /** The texts of the language shown, read each time a text is made, so a change of language applies to the next one. */
+  readonly strings: () => Strings;
   /** The time zone of the sync time. Undefined: the browser's. */
   readonly timeZone?: string;
   /** The frame's window, or undefined while there is no frame. */
@@ -147,6 +148,14 @@ export interface Shell {
   readonly clickToField: ReadonlySignal<boolean>;
   /** Turns click-to-field on or off and tells the preview. */
   setClickToField(on: boolean): void;
+  /** Writes every text the editor made for the status bar and the frame (the status parts, the last message, the image and
+   *  Markdown notes, the frame's note) again in the language shown now. Text the server wrote inside them stays as it is. */
+  relabel(): void;
+  /** Shows a message of the editor in the status bar, written from the texts so that `relabel` can write it again. */
+  report(
+    level: ShellMessage['level'],
+    text: (strings: Strings) => string,
+  ): void;
   /** The documents Save refuses while the page's newest answer is a render failure. */
   readonly renderFailed: ReadonlySignal<readonly string[]>;
   /** Asks the page to scroll to a field. Resolves with the page's answer, or `'no'` when the request cannot be sent. */
@@ -203,7 +212,7 @@ export function createShell(deps: ShellDeps): Shell {
   const initial: ShellView = {
     originOnly: false,
     frameSrc: undefined,
-    frameText: strings.frameWaiting,
+    frameText: strings().frameWaiting,
     unanswered: false,
     path: undefined,
     documents: [],
@@ -300,6 +309,18 @@ export function createShell(deps: ShellDeps): Shell {
   let path = '/';
   /** True while the node is ready. The frame loads at the step to ready, and again after each one. */
   let nodeReady = false;
+  /** The last status body, so the texts made from it can be written again in another language. */
+  let lastStatus: StatusAnswerBody | undefined;
+  /** The level of the last message and how to write it from the texts: its data (a path, a render time, the server's text)
+   *  is held in the function, so `relabel` can write it again in another language. */
+  let lastMessage:
+    | {
+        readonly level: ShellMessage['level'];
+        readonly text: (strings: Strings) => string;
+      }
+    | undefined;
+  /** What the newest successful render showed: an image placeholder, a Markdown body without the site's plugins. */
+  let limits = { placeholder: false, markdownPlugins: false };
   /** True once the frame was asked for a URL in this ready period, so a status read does not ask again. */
   let frameAsked = false;
   /** The bundle the node reported at the last ready status, and the one the frame was last loaded with. */
@@ -469,7 +490,7 @@ export function createShell(deps: ShellDeps): Shell {
         update({
           path: event.path,
           unanswered: false,
-          message: { level: 'ok', text: strings.pageReady(event.path) },
+          message: messageOf('ok', (texts) => texts.pageReady(event.path)),
         });
         return;
       case 'mismatch':
@@ -482,7 +503,9 @@ export function createShell(deps: ShellDeps): Shell {
         renderRun = undefined;
         forgetPending();
         settleScrolls('no');
-        update({ message: { level: 'error', text: strings.previewMismatch } });
+        update({
+          message: messageOf('error', (texts) => texts.previewMismatch),
+        });
         return;
       case 'shown':
         acceptShown(event);
@@ -520,10 +543,8 @@ export function createShell(deps: ShellDeps): Shell {
               srcs: event.placeholders,
             }
           : NO_IMAGE_STATE;
-        const message: ShellMessage = {
-          level: 'ok',
-          text: strings.rendered(event.path, event.renderMs),
-        };
+        const renderedText = (texts: Strings) =>
+          texts.rendered(event.path, event.renderMs);
         deps.pageRendered?.(
           event.documents,
           renderedPath !== undefined && renderedPath !== event.path,
@@ -539,16 +560,17 @@ export function createShell(deps: ShellDeps): Shell {
         renderErrors = [];
         renderedPath = event.path;
         imageState.value = nextImage;
+        limits = {
+          placeholder: placeholders,
+          markdownPlugins: event.limits.includes('markdown-plugins'),
+        };
         update({
           documents: event.documents,
           collections: event.collections,
           lastValid: false,
           draftErrors: errorsShown(),
-          placeholder: placeholders ? strings.imagePlaceholder : undefined,
-          markdownPlugins: event.limits.includes('markdown-plugins')
-            ? strings.markdownPlugins
-            : undefined,
-          message,
+          ...limitTextsOf(strings()),
+          message: messageOf('ok', renderedText),
         });
         // A render that opened the run from the pending start replays the answer held for it.
         const held = heldAnswer;
@@ -569,15 +591,9 @@ export function createShell(deps: ShellDeps): Shell {
           ...(event.status === 422
             ? { lastValid: true, draftErrors: errorsShown() }
             : {}),
-          message: {
-            level: 'error',
-            text: renderFailureText(
-              strings,
-              event.path,
-              event.status,
-              event.message,
-            ),
-          },
+          message: messageOf('error', (texts) =>
+            renderFailureText(texts, event.path, event.status, event.message),
+          ),
         });
     }
   }
@@ -622,6 +638,27 @@ export function createShell(deps: ShellDeps): Shell {
     return answer;
   }
 
+  /** A message for the view, kept as its writer too, so `relabel` can write it again in another language. */
+  function messageOf(
+    level: ShellMessage['level'],
+    text: (texts: Strings) => string,
+  ): ShellMessage {
+    lastMessage = { level, text };
+    return { level, text: text(strings()) };
+  }
+
+  /** The status bar's notes about what the newest successful render showed, in the given texts. */
+  function limitTextsOf(
+    texts: Strings,
+  ): Pick<ShellView, 'placeholder' | 'markdownPlugins'> {
+    return {
+      placeholder: limits.placeholder ? texts.imagePlaceholder : undefined,
+      markdownPlugins: limits.markdownPlugins
+        ? texts.markdownPlugins
+        : undefined,
+    };
+  }
+
   /** Fetches the overlay and hands it to the controller, which sends it to the frame. A failure shows its message.
    *  An answer whose request is no longer the newest changes nothing, so a newer read's overlay is never replaced. */
   async function refreshOverlay(): Promise<void> {
@@ -633,10 +670,9 @@ export function createShell(deps: ShellDeps): Shell {
       sendDrafts();
     } else
       update({
-        message: {
-          level: 'error',
-          text: strings.requestFailed(overlay.failure.text),
-        },
+        message: messageOf('error', (texts) =>
+          texts.requestFailed(overlay.failure.text),
+        ),
       });
   }
 
@@ -666,10 +702,9 @@ export function createShell(deps: ShellDeps): Shell {
         return 'applied';
       }
       update({
-        message: {
-          level: 'error',
-          text: strings.requestFailed(answer.failure.text),
-        },
+        message: messageOf('error', (texts) =>
+          texts.requestFailed(answer.failure.text),
+        ),
       });
       return 'failed';
     }
@@ -700,10 +735,11 @@ export function createShell(deps: ShellDeps): Shell {
     // Only a read that started after the save reaches here (status.ts restart). The server starts a save's build before it
     // answers the save, so such a read that finds no build running means none runs: the notice ends.
     if (body.build?.state !== 'building') rebuildAsked = false;
+    lastStatus = body;
     update({
-      status: statusViewOf(body, strings, timeZone),
+      status: statusViewOf(body, strings(), timeZone),
       updating: rebuildAsked,
-      frameText: nodeReady ? undefined : nodeTextOf(strings, node),
+      frameText: nodeReady ? undefined : nodeTextOf(strings(), node),
     });
     if (!nodeReady) {
       frameAsked = false;
@@ -747,6 +783,32 @@ export function createShell(deps: ShellDeps): Shell {
     click,
     clickToField,
     renderFailed,
+    relabel() {
+      if (view.peek().originOnly) return;
+      const texts = strings();
+      update({
+        ...limitTextsOf(texts),
+        ...(lastMessage === undefined
+          ? {}
+          : {
+              message: {
+                level: lastMessage.level,
+                text: lastMessage.text(texts),
+              },
+            }),
+        ...(lastStatus === undefined
+          ? { frameText: texts.frameWaiting }
+          : {
+              status: statusViewOf(lastStatus, texts, timeZone),
+              frameText: nodeReady
+                ? undefined
+                : nodeTextOf(texts, lastStatus.node),
+            }),
+      });
+    },
+    report(level, text) {
+      update({ message: messageOf(level, text) });
+    },
     setClickToField(on) {
       clickToField.value = on;
       deps.saveClickToField?.(on);

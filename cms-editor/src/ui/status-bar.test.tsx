@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { render } from 'preact';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ShellView } from '../shell/shell.ts';
 import { StatusBar } from './status-bar.tsx';
 
@@ -130,5 +130,64 @@ describe('StatusBar', () => {
     expect(root.querySelector('span')?.textContent).toBe(
       'Read the file first.',
     );
+  });
+
+  it('shows no language select without a language choice', () => {
+    const root = document.createElement('div');
+    render(<StatusBar view={EMPTY} {...REPORT} />, root);
+    expect(root.querySelector('select')).toBeNull();
+  });
+
+  it('lists each language in its own name, shows the current one, and chooses another on change', () => {
+    const root = document.createElement('div');
+    const choose = vi.fn();
+    render(
+      <StatusBar
+        view={EMPTY}
+        {...REPORT}
+        language={{ label: 'Language', current: 'es', choose }}
+      />,
+      root,
+    );
+    const label = root.querySelector('label.language');
+    expect(label?.firstChild?.textContent).toBe('Language');
+    const select = root.querySelector('select');
+    if (select === null) throw new Error('no select');
+    expect(label?.contains(select)).toBe(true);
+    expect(
+      [...select.querySelectorAll('option')].map((option) => [
+        option.value,
+        option.lang,
+        option.textContent,
+      ]),
+    ).toStrictEqual([
+      ['en', 'en', 'English'],
+      ['es', 'es', 'Español'],
+    ]);
+    expect(select.value).toBe('es');
+    select.value = 'en';
+    select.dispatchEvent(new Event('change'));
+    expect(choose).toHaveBeenCalledExactlyOnceWith('en');
+  });
+
+  it('chooses nothing for a value that is not a language', () => {
+    const root = document.createElement('div');
+    const choose = vi.fn();
+    render(
+      <StatusBar
+        view={EMPTY}
+        {...REPORT}
+        language={{ label: 'Language', current: 'en', choose }}
+      />,
+      root,
+    );
+    const select = root.querySelector('select');
+    if (select === null) throw new Error('no select');
+    const odd = document.createElement('option');
+    odd.value = 'constructor';
+    select.append(odd);
+    select.value = 'constructor';
+    select.dispatchEvent(new Event('change'));
+    expect(choose).not.toHaveBeenCalled();
   });
 });
