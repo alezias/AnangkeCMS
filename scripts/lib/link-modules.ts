@@ -153,10 +153,13 @@ export function isLinkedModules(worktreeRoot: string): boolean {
 // Removes worktreeRoot/node_modules. Links are removed as links and never followed, so the main
 // checkout's packages are untouched. A folder without the marker is a real install this module did
 // not make, so it is refused. Returns the number of entries removed.
-export function removeLinkedModules(worktreeRoot: string): number {
+export function removeLinkedModules(
+  worktreeRoot: string,
+  unlink: (path: string) => void = unlinkLink,
+): number {
   const dst = join(worktreeRoot, 'node_modules');
   if (isLink(dst)) {
-    unlinkLink(dst);
+    unlink(dst);
     return 1;
   }
   if (!existsSync(dst)) return 0;
@@ -172,7 +175,7 @@ export function removeLinkedModules(worktreeRoot: string): number {
       if (dir === dst && name === MARKER) continue;
       const path = join(dir, name);
       removed += 1;
-      if (isLink(path)) unlinkLink(path);
+      if (isLink(path)) unlink(path);
       else if (lstatSync(path).isDirectory()) {
         walk(path);
         rmdirSync(path);

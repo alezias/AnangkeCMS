@@ -14,8 +14,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MARKER, removeLinkedModules } from './lib/link-modules.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MARKER, removeLinkedModules, unlinkLink } from './lib/link-modules.ts';
 import {
   guardLinked,
   linkWorktree,
@@ -23,29 +23,6 @@ import {
   newWorktree,
   removeWorktree,
 } from './worktree.ts';
-
-// Set by a test to make every unlink or rmdir of a path containing this text throw, so a
-// remove can be made to fail partway through the unlinking.
-const unlinkFault = vi.hoisted(() => ({ path: '' }));
-
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs')>();
-  const failIfInjected = (path: unknown): void => {
-    if (unlinkFault.path !== '' && String(path).includes(unlinkFault.path))
-      throw new Error(`injected unlink failure at ${String(path)}`);
-  };
-  return {
-    ...actual,
-    rmdirSync: (...args: Parameters<typeof actual.rmdirSync>) => {
-      failIfInjected(args[0]);
-      return actual.rmdirSync(...args);
-    },
-    unlinkSync: (...args: Parameters<typeof actual.unlinkSync>) => {
-      failIfInjected(args[0]);
-      return actual.unlinkSync(...args);
-    },
-  };
-});
 
 // Each test runs in its own temp folder: a real git repo with one commit on `main`, and
 // a node_modules folder that the commit does not track (as in the real repo).
@@ -119,7 +96,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  unlinkFault.path = '';
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -210,11 +186,15 @@ describe('removeWorktree deletes only the worktree', () => {
     write(join(main, 'node_modules', 'other-pkg', 'index.js'), 'main other');
     const dir = newWorktree(main, '2.9z', 'demo', false);
     const before = snapshot(main);
-    unlinkFault.path = 'other-pkg';
-    expect(() => removeWorktree(main, dir, false)).toThrow(
-      `injected unlink failure at ${join(realpathSync.native(dir), 'node_modules', 'other-pkg')}`,
+    const failing = join(realpathSync.native(dir), 'node_modules', 'other-pkg');
+    const unlink = (path: string): void => {
+      if (path === failing)
+        throw new Error(`injected unlink failure at ${path}`);
+      unlinkLink(path);
+    };
+    expect(() => removeWorktree(main, dir, false, { unlink })).toThrow(
+      `injected unlink failure at ${failing}`,
     );
-    unlinkFault.path = '';
     expect(snapshot(main)).toEqual(before);
     expect(readdirSync(join(dir, 'node_modules')).sort()).toEqual([
       MARKER,
@@ -229,6 +209,47 @@ describe('removeWorktree deletes only the worktree', () => {
     removeWorktree(main, dir, false);
     expect(existsSync(dir)).toBe(false);
     expect(snapshot(main)).toEqual(before);
+  });
+
+  it('a rerun with --force finishes after the folder stayed locked, and git forgets the worktree', () => {
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const before = snapshot(main);
+    const locked = (): void => {
+      throw new Error('EBUSY: resource busy or locked');
+    };
+    expect(() =>
+      removeWorktree(main, dir, false, { deleteFolder: locked }),
+    ).toThrow('EBUSY: resource busy or locked');
+    // The links are gone and the folder is still there, but git's record is not pruned yet.
+    expect(existsSync(dir)).toBe(true);
+    expect(snapshot(main)).toEqual(before);
+    removeWorktree(main, dir, true);
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
+    expect(
+      git(main, ['worktree', 'list', '--porcelain'])
+        .split('\n')
+        .filter((line) => line.startsWith('worktree ')),
+    ).toHaveLength(1);
+  });
+
+  it('a rerun with --force still refuses a link left outside the worktree', () => {
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const before = snapshot(main);
+    const locked = (): void => {
+      throw new Error('EBUSY: resource busy or locked');
+    };
+    expect(() =>
+      removeWorktree(main, dir, false, { deleteFolder: locked }),
+    ).toThrow('EBUSY: resource busy or locked');
+    const stray = join(realpathSync.native(dir), 'stray');
+    linkDir(join(main, 'node_modules', 'left-pad'), stray);
+    expect(() => removeWorktree(main, dir, true)).toThrow(
+      `${stray} is a link that does not point inside the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
+    );
+    expect(lstatSync(stray).isSymbolicLink()).toBe(true);
+    expect(snapshot(main)).toEqual(before);
+    expect(existsSync(dir)).toBe(true);
   });
 
   it('refuses a link left outside node_modules, even with --force, and keeps main', () => {

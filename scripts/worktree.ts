@@ -186,11 +186,23 @@ export function linkWorktree(
   setUp(mainRoot, abs, false);
 }
 
+// The steps of removeWorktree that a test replaces to simulate a failure. The defaults are the real ones.
+export interface RemoveSteps {
+  readonly unlink: (path: string) => void;
+  readonly deleteFolder: (path: string) => void;
+}
+
+function deleteTree(path: string): void {
+  rmSync(path, { recursive: true, force: true });
+}
+
 export function removeWorktree(
   mainRoot: string,
   dir: string,
   force: boolean,
+  steps: Partial<RemoveSteps> = {},
 ): void {
+  const { unlink = unlinkLink, deleteFolder = deleteTree } = steps;
   const abs = existsSync(dir) ? realpathSync.native(dir) : resolve(dir);
   if (isMainCheckout(mainRoot, abs)) {
     throw new Error(
@@ -214,7 +226,7 @@ export function removeWorktree(
   // A node_modules without the marker is a real install: it is not unlinked here, and the scan below
   // refuses if it still holds a link.
   if (isLinkedModules(abs)) {
-    const removed = removeLinkedModules(abs);
+    const removed = removeLinkedModules(abs, unlink);
     console.log(
       `unlinked ${removed} entries from ${join(abs, 'node_modules')}`,
     );
@@ -228,9 +240,9 @@ export function removeWorktree(
       `${outside} is a link that does not point inside the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
     );
   }
-  for (const link of links) unlinkLink(link);
+  for (const link of links) unlink(link);
   // The folder goes before git sees it: git worktree remove would follow a link left in it.
-  rmSync(abs, { recursive: true, force: true });
+  deleteFolder(abs);
   gitText(mainRoot, ['worktree', 'prune']);
 }
 
