@@ -909,7 +909,7 @@ describe('createSupervisor: state and readiness', () => {
     expect(supervisor.status().state).toBe('failed');
   });
 
-  it('uses 200 ms polls, a 20 s readiness timeout and a 5 s grace period when none are given', async () => {
+  it('uses 200 ms polls, a 30 s readiness timeout and a 5 s grace period when none are given', async () => {
     const fake = rig({ serves: () => null });
     const supervisor = createSupervisor({
       ...BASE,
@@ -923,7 +923,7 @@ describe('createSupervisor: state and readiness', () => {
     expect(await supervisor.start(A)).toEqual({
       ok: false,
       error:
-        'Bundle a did not answer GET /__preview/config with its bundleId within 20000 ms',
+        'Bundle a did not answer GET /__preview/config with its bundleId within 30000 ms',
     });
     expect(fake.world.sleeps[0]).toBe(200);
     expect(fake.world.sleeps).toContain(5_000);

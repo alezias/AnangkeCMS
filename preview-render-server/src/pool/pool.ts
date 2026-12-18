@@ -63,7 +63,8 @@ export interface WorkerHandle {
 export interface PoolOptions {
   readonly mode: RenderIsolation;
   readonly createWorker: () => WorkerHandle;
-  /** The longest a render may run before its worker is stopped. Default 10 s. */
+  /** The longest a render may run before its worker is stopped. Default 10 s. A fresh render that takes a worker whose warm-up has
+   *  not completed gets `stepTimeoutMs` instead. */
   readonly renderTimeoutMs?: number;
   /** The longest a worker may take to load or to warm. Default 30 s. */
   readonly stepTimeoutMs?: number;
@@ -444,7 +445,11 @@ export function createRenderPool(options: PoolOptions): RenderPool {
         entry.handle,
         'shared',
         () => renderIn(entry.handle, job, limitMs),
-        () => ({ state: entry.warmed ? 'ready' : 'loaded', check }),
+        () => ({
+          state: entry.warmed ? 'ready' : 'loaded',
+          limit: limitMs,
+          check,
+        }),
       );
     } catch (error) {
       retireShared(entry);
@@ -541,14 +546,16 @@ export function createRenderPool(options: PoolOptions): RenderPool {
 
   async function renderFresh(job: RenderJob): Promise<WorkerReply> {
     const { handle, state } = await takeWorker();
+    // A worker whose warm-up has not completed spends its first render on the warm-up, so it gets the step limit.
+    const limitMs = state === 'ready' ? renderTimeoutMs : stepTimeoutMs;
     let answered = false;
     try {
       const reply = await timedStep(
         'render',
         handle,
         'fresh',
-        () => renderIn(handle, job, renderTimeoutMs),
-        () => ({ state }),
+        () => renderIn(handle, job, limitMs),
+        () => ({ state, limit: limitMs }),
       );
       answered = true;
       return reply;
