@@ -27,7 +27,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          cache: npm
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            preview-render-server/test/fixtures/own-astro-site/package-lock.json
       - name: The private internal record must not be tracked
         run: test -z "$(git ls-files -- ':(icase)internal')" || { echo 'internal/ is tracked; run git rm -r --cached internal' >&2; exit 1; }
       - name: Install osv-scanner (pinned version, checksum checked)
@@ -88,7 +91,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          cache: npm
+          cache: 'npm'
           cache-dependency-path: |
             package-lock.json
             preview-render-server/test/fixtures/own-astro-site/package-lock.json
@@ -146,7 +149,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          cache: npm
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            preview-render-server/test/fixtures/own-astro-site/package-lock.json
       - name: CI git identity (the git tests commit)
         run: |
           git config --global user.name "AnangkeCMS CI"
