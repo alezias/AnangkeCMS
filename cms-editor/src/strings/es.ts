@@ -194,6 +194,8 @@ export const es: Strings = {
   noDocumentOpen: 'Elige un documento de la lista para editarlo aquí.',
   documentFailed: (text) => `No se pudo abrir el documento: ${text}`,
   draftChanged: 'Este documento cambió desde que empezaste este borrador.',
+  editedInAnotherTab:
+    'Este documento se está editando en otra pestaña. Gana la pestaña que guarde al final.',
   readOnlyCollection:
     'Esta colección es de solo lectura: sus documentos se muestran, pero no se pueden cambiar aquí.',
   readOnlyFormat:

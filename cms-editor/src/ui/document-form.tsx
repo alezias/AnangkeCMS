@@ -44,6 +44,7 @@ import {
 } from '../model/image-marks.ts';
 import { initialValue } from '../model/initial-value.ts';
 import { keyOf, newBlockOf } from '../model/new-block.ts';
+import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { type FieldPath, getPath, setPath } from '../model/paths.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import type { ScrollOutcome } from '../preview/controller.ts';
@@ -79,6 +80,8 @@ export interface DocumentFormProps {
     document: string,
     path: PreviewPath,
   ) => Promise<ScrollOutcome>;
+  /** The documents another tab has written while this tab holds them dirty. Without it the form shows no such notice. */
+  readonly otherTab?: OtherTabEdits | undefined;
 }
 
 interface FieldMapProps {
@@ -106,6 +109,7 @@ export function DocumentForm({
   strings,
   shown,
   onScrollTo,
+  otherTab,
 }: DocumentFormProps) {
   const open = session.current.value;
   const failure = session.failure.value;
@@ -289,6 +293,9 @@ export function DocumentForm({
         </div>
       )}
       {open.restoredChanged && <p role="alert">{strings.draftChanged}</p>}
+      {otherTab?.has(open.key) === true && (
+        <p role="status">{strings.editedInAnotherTab}</p>
+      )}
       {open.unreadable !== undefined && (
         <p role="alert">{strings.documentUnreadable(open.unreadable)}</p>
       )}

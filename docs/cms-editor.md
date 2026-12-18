@@ -59,4 +59,4 @@ From then on, any change that adds an editor string adds its text in every langu
 - Chromium-based browsers only. Safari shows no preview, and the editor says so.
 - Data documents (`data:` entries) have no schema: they get a typed form inferred from the saved value, with no enum, image, reference or required rule. A field that is null, empty or of mixed kinds gets the JSON box.
 - Free text from the server stays English (see above).
-- Two tabs on one document: drafts live in `localStorage`, which both tabs share, and there is no locking, so the last write wins.
+- Two tabs on one document: drafts live in `localStorage`, which both tabs share. There is no locking: the last tab to write wins. A tab that holds a document dirty shows "This document is being edited in another tab" on its form when another tab writes that document's draft, and the notice goes when this tab's copy is saved, discarded or deleted. Another tab's removal of the draft (its save or discard) shows the notice too.

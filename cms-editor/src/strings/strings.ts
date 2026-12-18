@@ -179,6 +179,8 @@ export interface Strings {
   readonly noDocumentOpen: string;
   readonly documentFailed: (text: string) => string;
   readonly draftChanged: string;
+  /** The notice on the form of a document that another tab writes while this tab holds it dirty. */
+  readonly editedInAnotherTab: string;
   readonly readOnlyCollection: string;
   readonly readOnlyFormat: string;
   /** The note above the form of a file read at build time as a whole (`*`). */

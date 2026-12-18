@@ -15,6 +15,7 @@ import {
   type TextFieldMatch,
   textMatchesOf,
 } from '../model/field-text-match.ts';
+import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
 import type { SaveWorkflow } from '../model/save-workflow.ts';
@@ -57,6 +58,8 @@ export interface AppProps {
     ContentTreeProps,
     'readSchema' | 'listCollection'
   >;
+  /** The documents another tab writes while this tab holds them dirty: the form of each shows a notice. */
+  readonly otherTab?: OtherTabEdits;
 }
 
 export function App({
@@ -71,6 +74,7 @@ export function App({
   persistence,
   drafts,
   contentTree,
+  otherTab,
 }: AppProps) {
   // The Save and Publish confirmations have timers: the teardown of the App clears them.
   useEffect(() => () => workflow?.dispose(), [workflow]);
@@ -457,6 +461,7 @@ export function App({
           previewOrigin={originOf(view.frameSrc)}
           services={services}
           strings={strings}
+          otherTab={otherTab}
         />
       </div>
       <Frame view={view} shell={shell} strings={strings} />
