@@ -127,6 +127,12 @@ describe('en', () => {
     expect(en.waitingForPreview).toBe(
       'Waiting for the preview to finish updating…',
     );
+    expect(en.publishNeedsRestore).toBe('Wait while your drafts are restored.');
+    expect(en.publishNeedsIdle).toBe('Wait for the current action to finish.');
+    expect(en.publishNeedsConflicts).toBe(
+      'Resolve the conflicting drafts to publish.',
+    );
+    expect(en.publishNeedsSave).toBe('Save your changes to publish them.');
     expect(en.changesetHeading).toBe('Saved changes');
     expect(en.keepMine).toBe('Keep mine');
     expect(en.discardMine).toBe('Discard mine');

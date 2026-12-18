@@ -30,7 +30,10 @@ import {
   createDraftRestoration,
   type DraftRestoration,
 } from '../model/restore-drafts.ts';
-import { createSaveWorkflow } from '../model/save-workflow.ts';
+import {
+  createSaveWorkflow,
+  type PublishBlock,
+} from '../model/save-workflow.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
 import { App } from './app.tsx';
@@ -1295,6 +1298,7 @@ describe('App', () => {
           savePublishLabel: 'controls',
           save: 'save-label',
           publish: 'publish-label',
+          publishNeedsConflicts: 'reason-label',
           changesetHeading: 'changes-label',
           keepMine: 'keep-label',
           discardMine: 'discard-label',
@@ -1305,7 +1309,7 @@ describe('App', () => {
     );
     const controls = root.querySelector('section[aria-label="controls"]');
     expect(controls?.textContent).toBe(
-      'save-labelpublish-labelchanges-labelblog/a: warning-labelkeep-labeldiscard-label',
+      'save-labelpublish-labelreason-labelchanges-labelblog/a: warning-labelkeep-labeldiscard-label',
     );
   });
   it('shows the title, the site name, the side panel, the frame and the status bar', async () => {
@@ -2120,6 +2124,122 @@ describe('the App without a save workflow, and without a restoration', () => {
       'blog/new-post',
       'New post',
       undefined,
+    );
+  });
+});
+
+describe('App: the reason under a disabled Publish', () => {
+  function reasonApp(
+    override: { canPublish: boolean; publishBlock: PublishBlock | undefined },
+    seed: (store: ReturnType<typeof createDraftStore>) => void = () => {},
+  ) {
+    const store = createDraftStore();
+    seed(store);
+    const base = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store,
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const workflow = {
+      ...base,
+      canPublish: signal(override.canPublish),
+      publishBlock: signal(override.publishBlock),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shellWith(EMPTY).shell}
+        session={sessionStub()}
+        services={servicesStub()}
+        workflow={workflow}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    const publish = must(
+      [...root.querySelectorAll('button')].find(
+        (button) => button.textContent === en.publish,
+      ),
+    );
+    return { root, publish };
+  }
+
+  it.each<[PublishBlock, string]>([
+    ['restoring', en.publishNeedsRestore],
+    ['busy', en.publishNeedsIdle],
+    ['conflict', en.publishNeedsConflicts],
+    ['unsaved', en.publishNeedsSave],
+  ])('shows its own line for the cause %s and ties it to the button', (block, text) => {
+    const { root, publish } = reasonApp({
+      canPublish: false,
+      publishBlock: block,
+    });
+    const line = root.querySelector('#publish-reason');
+    expect(line?.textContent).toBe(text);
+    expect(publish.getAttribute('aria-describedby')).toBe('publish-reason');
+    expect(blocked(publish)).toBe(true);
+  });
+
+  it('shows no line and no description while Publish is enabled', () => {
+    const { root, publish } = reasonApp({
+      canPublish: true,
+      publishBlock: undefined,
+    });
+    expect(root.querySelector('#publish-reason')).toBeNull();
+    expect(publish.hasAttribute('aria-describedby')).toBe(false);
+    expect(blocked(publish)).toBe(false);
+  });
+
+  it('shows no line while Publish is enabled, whatever cause is named', () => {
+    const { root, publish } = reasonApp({
+      canPublish: true,
+      publishBlock: 'unsaved',
+    });
+    expect(root.querySelector('#publish-reason')).toBeNull();
+    expect(publish.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('shows no line when Publish is disabled with no cause named', () => {
+    const { root, publish } = reasonApp({
+      canPublish: false,
+      publishBlock: undefined,
+    });
+    expect(root.querySelector('#publish-reason')).toBeNull();
+    expect(publish.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('follows a real workflow: the unsaved line while a draft is open, none once there is none', async () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r', value: 1 });
+    const workflow = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store,
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shellWith(EMPTY).shell}
+        session={sessionStub()}
+        services={servicesStub()}
+        workflow={workflow}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    expect(root.querySelector('#publish-reason')).toBeNull();
+    await act(() => {
+      store.set('a', [], 2);
+      workflow.changed();
+    });
+    expect(root.querySelector('#publish-reason')?.textContent).toBe(
+      en.publishNeedsSave,
     );
   });
 });
