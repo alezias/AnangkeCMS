@@ -102,6 +102,66 @@ export interface Strings {
   readonly renderTimeout: string;
   readonly renderWorkerFailed: (line: string) => string;
   readonly requestFailed: (text: string) => string;
+  /** The answers to a save, a delete and a publish (api/messages.ts). Text the server wrote (a failure's message, a validation
+   *  issue's message) is passed in and stays as the server wrote it. A list of documents is an array, joined by the member. */
+  readonly publicImageMissingWarning: string;
+  /** The warning of a code this editor has no text for. */
+  readonly warningFallback: (code: string) => string;
+  readonly mediaCollisionIssue: string;
+  readonly stagedImageMissingIssue: string;
+  readonly saveRenderRefused: string;
+  readonly saveRequiredEmpty: string;
+  readonly saveRequiredUnchecked: string;
+  readonly saveConflict: string;
+  /** A document id that is taken: the content tree's refusal of a new document, and the server's `exists`. */
+  readonly documentExists: (key: string) => string;
+  readonly documentDeleted: (key: string) => string;
+  /** The refusal of a document other documents refer to: they change first (by a developer, or by removing the references). */
+  readonly referencedByDeveloper: (
+    document: string,
+    referrers: readonly string[],
+  ) => string;
+  readonly referencedBySave: (
+    document: string,
+    referrers: readonly string[],
+  ) => string;
+  readonly referencedByPublish: (
+    document: string,
+    referrers: readonly string[],
+  ) => string;
+  readonly referencedByDelete: (
+    document: string,
+    referrers: readonly string[],
+  ) => string;
+  /** A failed save with no code: no answer, an answer that is not the contract's, and another answer. */
+  readonly saveNetworkFailed: (text: string) => string;
+  readonly saveShapeFailed: string;
+  readonly saveHttpFailed: (status: number, text: string) => string;
+  readonly saveInvalid: string;
+  readonly saveFailed: string;
+  readonly saveCommitted: string;
+  readonly saveNotDone: string;
+  readonly saveNoBundle: string;
+  readonly saveDuringPublish: string;
+  /** A failed publish with no code, as for a save. */
+  readonly publishNetworkFailed: (text: string) => string;
+  readonly publishShapeFailed: string;
+  readonly publishHttpFailed: (status: number, text: string) => string;
+  /** The answers of a publish that went through: the commit (or nothing to publish), then the warnings. */
+  readonly publishNothing: string;
+  readonly publishDone: (commit: string) => string;
+  readonly publishOverwrote: (key: string, commit: string) => string;
+  readonly publishRenamed: (key: string, from: string, to: string) => string;
+  readonly publishBuildCheckSkipped: string;
+  readonly publishInvalid: string;
+  /** The failed build of a publish: the server's message, then the first error line it found. */
+  readonly publishBuildFailed: (message: string, firstError: string) => string;
+  readonly publishBusy: string;
+  readonly publishPreviewUpdating: string;
+  readonly publishUpstreamChanged: string;
+  readonly publishInProgress: string;
+  readonly publishRemoteMoved: string;
+  readonly publishNoBundle: string;
   readonly savedChanges: (count: number) => string;
   readonly buildStates: Readonly<Record<Exclude<BuildLabel, 'failed'>, string>>;
   readonly buildFailed: (line: string) => string;

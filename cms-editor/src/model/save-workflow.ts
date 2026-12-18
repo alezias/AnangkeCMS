@@ -26,6 +26,8 @@ import {
   saveFailureMessages,
   saveMessages,
 } from '../api/messages.ts';
+import { en } from '../strings/en.ts';
+import type { Strings } from '../strings/strings.ts';
 import type { ActionPhase } from './action-states.ts';
 import type { DraftEntry, DraftStore } from './draft-store.ts';
 
@@ -105,8 +107,11 @@ export function createSaveWorkflow(deps: {
   readonly onRebuildAsked?: () => void;
   /** Runs `run` after `ms` and returns a function that cancels it. The default is `setTimeout`. */
   readonly schedule?: (run: () => void, ms: number) => () => void;
+  /** The texts of the messages, read each time a message is made, so a change of language reaches the next one. The default is English. */
+  readonly strings?: () => Strings;
 }): SaveWorkflow {
   const schedule = deps.schedule ?? scheduleTimeout;
+  const strings = deps.strings ?? (() => en);
   /** Set by dispose: a request that answers after it still applies its result, but shows no confirmation and starts no timer. */
   let disposed = false;
   const busy = signal(false);
@@ -126,7 +131,7 @@ export function createSaveWorkflow(deps: {
   async function refreshChanges() {
     const answer = await getChanges(deps.fetchImpl);
     if (answer.ok) changes.value = answer.body.documents;
-    else messages.value = failureMessages(answer.failure);
+    else messages.value = failureMessages(answer.failure, strings());
   }
   /** A finished request keeps its past-tense label for CONFIRM_MS, then its button is idle. A new request or an edit ends it sooner. */
   function confirmation(state: Signal<ActionPhase>) {
@@ -206,7 +211,7 @@ export function createSaveWorkflow(deps: {
         if (revision !== null && value === undefined) {
           const answer = await getDocument(deps.fetchImpl, key);
           if (!answer.ok) {
-            messages.value = failureMessages(answer.failure);
+            messages.value = failureMessages(answer.failure, strings());
             return;
           }
           revision = answer.body.revision;
@@ -239,7 +244,7 @@ export function createSaveWorkflow(deps: {
         // A document of a page whose newest render failed is not saved: the preview has no render of its value.
         const refusals = dirty
           .filter(([document]) => failed.has(document))
-          .map(([document]) => renderFailedMessage(document));
+          .map(([document]) => renderFailedMessage(document, strings()));
         // A document that leaves a required field empty is not saved: the site's check accepts an empty text.
         const candidates = dirty.filter(([document]) => !failed.has(document));
         // Without a check there is nothing to wait for, so the request starts at once.
@@ -261,8 +266,10 @@ export function createSaveWorkflow(deps: {
           )
           .map(([document]) => document);
         refusals.push(
-          ...empty.map((document) => requiredEmptyMessage(document)),
-          ...unchecked.map((document) => requiredUncheckedMessage(document)),
+          ...empty.map((document) => requiredEmptyMessage(document, strings())),
+          ...unchecked.map((document) =>
+            requiredUncheckedMessage(document, strings()),
+          ),
         );
         const sent = dirty.filter(
           ([document]) =>
@@ -308,11 +315,11 @@ export function createSaveWorkflow(deps: {
             );
           messages.value = [
             ...refusals,
-            ...saveFailureMessages(answer.failure, created),
+            ...saveFailureMessages(answer.failure, created, strings()),
           ];
           return;
         }
-        messages.value = [...refusals, ...saveMessages(answer.body)];
+        messages.value = [...refusals, ...saveMessages(answer.body, strings())];
         for (const change of changes) {
           if (!Object.hasOwn(answer.body.revisions, change.document)) continue;
           const revision = answer.body.revisions[change.document];
@@ -356,7 +363,7 @@ export function createSaveWorkflow(deps: {
             if (answer.failure.code === 'conflict')
               for (const conflict of answer.failure.body.documents)
                 addConflict(conflict);
-            messages.value = deleteFailureMessages(answer.failure);
+            messages.value = deleteFailureMessages(answer.failure, strings());
             return;
           }
           rebuild = answer.body.rebuild;
@@ -364,7 +371,7 @@ export function createSaveWorkflow(deps: {
         deps.store.forget(key);
         deps.persist(key);
         deps.removed?.(key);
-        messages.value = [deletedMessage(key)];
+        messages.value = [deletedMessage(key, strings())];
         changed();
         // A delete can start a build, as a save does. The page is told before the status is read again, so a read that
         // started earlier does not end the update notice.
@@ -384,8 +391,8 @@ export function createSaveWorkflow(deps: {
       try {
         const answer = await publishChanges(deps.fetchImpl);
         messages.value = answer.ok
-          ? publishMessages(answer.body)
-          : publishFailureMessages(answer.failure);
+          ? publishMessages(answer.body, strings())
+          : publishFailureMessages(answer.failure, strings());
         if (answer.ok) {
           // A publish with nothing to publish keeps its message, and nothing was published, so there is no confirmation.
           if (answer.body.commit === null) publishState.value = 'idle';

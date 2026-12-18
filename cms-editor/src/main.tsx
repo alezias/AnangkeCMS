@@ -49,6 +49,7 @@ if (root) {
     fetchImpl: window.fetch.bind(window),
     store: drafts,
     drafts: stored,
+    strings: () => en,
     remove: (key) => persister.remove(key),
     changed: () => {
       shell.draftsChanged();
@@ -62,6 +63,7 @@ if (root) {
   const workflow = createSaveWorkflow({
     fetchImpl: window.fetch.bind(window),
     store: drafts,
+    strings: () => en,
     restored: restoration.ready,
     renderFailed: shell.renderFailed,
     requiredEmpty: async (key, value) => {

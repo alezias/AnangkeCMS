@@ -1,13 +1,16 @@
-// The text the editor shows for each answer of a save, and for each failed request. A message has a level,
-// which the page colors, and a field when it belongs next to one document's form. The module names no DOM type.
+// The messages the editor shows for each answer of a save, a delete and a publish, and for each failed request. A message has
+// a level, which the page colors, and a field when it belongs next to one document's form. The module names no DOM type and
+// holds no text of its own: each text is a key of `Strings`, read when the message is made. Text the server wrote passes
+// through as it came.
 import type {
   ChangedDocument,
   ErrorFields,
   PublishBody,
   SaveBody,
 } from 'cms-contract';
+import { en } from '../strings/en.ts';
+import type { Strings } from '../strings/strings.ts';
 import type { ApiFailure, CodedFailure } from './api.ts';
-import { type PublishStatus, previewNotReadyText } from './status.ts';
 
 type MessageLevel = 'ok' | 'warning' | 'error';
 
@@ -35,62 +38,59 @@ export function changeMessage(
   return `${change.key}: ${states[change.status]}`;
 }
 
-// Keys from the server are looked up in a Map, so a code like `constructor` is not found in a plain object.
-const WARNING_TEXT = new Map<string, string>([
-  [
-    'public-image-missing',
-    'An image this document uses is not in the public folder',
-  ],
-]);
+/** The text of a warning code of a save, or the fallback for a code this editor has no text for. Keys from the server are
+ *  compared, not looked up in an object, so a code like `constructor` is not found by accident. */
+function warningText(code: string, strings: Strings): string {
+  return code === 'public-image-missing'
+    ? strings.publicImageMissingWarning
+    : strings.warningFallback(code);
+}
 
-const ISSUE_TEXT = new Map<string, string>([
-  [
-    'media-collision',
-    'Another image already has this name. Pick another image.',
-  ],
-  ['staged-image-missing', 'The uploaded image is gone. Upload it again.'],
-]);
+/** The text of a validation issue: this editor's own text for a code it knows, and the server's message for any other. */
+function issueText(
+  issue: { readonly code?: string | undefined; readonly message: string },
+  strings: Strings,
+): string {
+  if (issue.code === 'media-collision') return strings.mediaCollisionIssue;
+  if (issue.code === 'staged-image-missing')
+    return strings.stagedImageMissingIssue;
+  return issue.message;
+}
 
 /** The messages of a saved answer: each warning (warnings never block a save), next to its document. The save itself is the
  *  Save button's state and the live line under it, which say whether a build follows. */
-export function saveMessages(body: SaveBody): Message[] {
+export function saveMessages(body: SaveBody, strings: Strings = en): Message[] {
   return body.warnings.map((warning) =>
     at(
       'warning',
-      withPath(
-        WARNING_TEXT.get(warning.code) ?? `Warning: ${warning.code}`,
-        warning.path,
-      ),
+      withPath(warningText(warning.code, strings), warning.path),
       warning.key,
     ),
   );
 }
 
 /** The refusal of a dirty document of a page whose render failed: Save waits until the page renders again. */
-export function renderFailedMessage(key: string): Message {
-  return at(
-    'error',
-    "the preview can't render this page with your changes; Save is blocked until it renders",
-    key,
-  );
+export function renderFailedMessage(
+  key: string,
+  strings: Strings = en,
+): Message {
+  return at('error', strings.saveRenderRefused, key);
 }
 
 /** The refusal of a dirty document that leaves a required field empty: the form marks the field. */
-export function requiredEmptyMessage(key: string): Message {
-  return at(
-    'error',
-    'a required field is empty; fill it in before you save',
-    key,
-  );
+export function requiredEmptyMessage(
+  key: string,
+  strings: Strings = en,
+): Message {
+  return at('error', strings.saveRequiredEmpty, key);
 }
 
 /** The refusal of a dirty document whose required fields could not be checked: the draft stays, and Save can be tried again. */
-export function requiredUncheckedMessage(key: string): Message {
-  return at(
-    'error',
-    'the required fields could not be checked; try Save again',
-    key,
-  );
+export function requiredUncheckedMessage(
+  key: string,
+  strings: Strings = en,
+): Message {
+  return at('error', strings.saveRequiredUnchecked, key);
 }
 
 /**
@@ -101,53 +101,53 @@ export function requiredUncheckedMessage(key: string): Message {
 export function saveFailureMessages(
   failure: ApiFailure,
   created: ReadonlySet<string>,
+  strings: Strings = en,
 ): Message[] {
-  if (failure.code !== 'conflict') return failureMessages(failure);
+  if (failure.code !== 'conflict') return failureMessages(failure, strings);
   return failure.body.documents.map((doc) =>
     created.has(doc.key)
-      ? at('error', existsText(doc.key), doc.key)
-      : at('error', CONFLICT_TEXT, doc.key),
+      ? at('error', existsText(doc.key, strings), doc.key)
+      : at('error', strings.saveConflict, doc.key),
   );
 }
 
 /** The messages of a failed request. A 409 `conflict` names each document, which the page answers with its reload and keep buttons. */
-export function failureMessages(failure: ApiFailure): Message[] {
-  if (failure.code === undefined) return [at('error', plainText(failure))];
-  return codedMessages(failure);
+export function failureMessages(
+  failure: ApiFailure,
+  strings: Strings = en,
+): Message[] {
+  if (failure.code === undefined)
+    return [at('error', plainText(failure, strings))];
+  return codedMessages(failure, strings);
 }
 
-function plainText(failure: ApiFailure): string {
+function plainText(failure: ApiFailure, strings: Strings): string {
   switch (failure.kind) {
     case 'network':
-      return `Could not reach the server (${failure.text}). Reload before you save again.`;
+      return strings.saveNetworkFailed(failure.text);
     case 'shape':
-      return "The server's answer was not understood. Reload before you save again.";
+      return strings.saveShapeFailed;
     case 'http':
-      return `The save did not happen (${failure.status}): ${failure.text}`;
+      return strings.saveHttpFailed(failure.status, failure.text);
   }
 }
 
-function codedMessages(failure: CodedFailure): Message[] {
+function codedMessages(failure: CodedFailure, strings: Strings): Message[] {
   switch (failure.code) {
     case 'conflict':
       return failure.body.documents.map((doc) =>
-        at('error', CONFLICT_TEXT, doc.key),
+        at('error', strings.saveConflict, doc.key),
       );
     case 'invalid':
       if (failure.body.errors.length === 0)
-        return [at('error', 'The save did not happen: a field is invalid.')];
+        return [at('error', strings.saveInvalid)];
       return failure.body.errors.map((issue) =>
-        at(
-          'error',
-          withPath(
-            ISSUE_TEXT.get(issue.code ?? '') ?? issue.message,
-            issue.path,
-          ),
-          issue.key,
-        ),
+        at('error', withPath(issueText(issue, strings), issue.path), issue.key),
       );
     case 'exists':
-      return [at('error', existsText(failure.body.key), failure.body.key)];
+      return [
+        at('error', existsText(failure.body.key, strings), failure.body.key),
+      ];
     case 'file-missing':
     case 'read-only':
     case 'unwritable':
@@ -158,33 +158,27 @@ function codedMessages(failure: CodedFailure): Message[] {
       return [at('error', failure.body.message, failure.body.key)];
     case 'referenced-by':
       return [
-        at('error', referrersText(failure.body, 'save'), failure.body.document),
+        at(
+          'error',
+          referrersText(failure.body, 'save', strings),
+          failure.body.document,
+        ),
       ];
     case 'save-failed':
-      return [at('error', 'The save failed, and nothing was kept. Try again.')];
+      return [at('error', strings.saveFailed)];
     case 'save-committed':
-      return [
-        at(
-          'error',
-          'The save was written, but the new revisions could not be read. Reload before you save again.',
-        ),
-      ];
+      return [at('error', strings.saveCommitted)];
     case 'busy':
     case 'preview-unavailable':
-      return [at('error', 'The save did not happen. Try again.')];
+      return [at('error', strings.saveNotDone)];
     case 'no-bundle':
-      return [
-        at('error', 'The site is not built yet, so the save did not happen.'),
-      ];
+      return [at('error', strings.saveNoBundle)];
     // A publish is running. The same code answers a save made during one.
     case 'publish-in-progress':
-      return [at('error', 'A publish is running. Save again when it ends.')];
+      return [at('error', strings.saveDuringPublish)];
     default:
       return [
-        at(
-          'error',
-          `The save did not happen (${failure.status}): ${failure.text}`,
-        ),
+        at('error', strings.saveHttpFailed(failure.status, failure.text)),
       ];
   }
 }
@@ -196,103 +190,113 @@ export function failureText(what: string, failure: ApiFailure): string {
     : `${what}: ${failure.text}`;
 }
 
-/** The text of a `referenced-by` refusal: the document is used by others, which change first. `again` is the action to repeat. */
-const CONFLICT_TEXT =
-  'Changed since you opened it. Reload to take the saved version, or keep yours.';
-
 /** The text of a document id that is taken: the content tree's refusal of a new document, and the server's `exists`. */
-export function existsText(key: string): string {
-  return `"${key}" already exists. Pick another title.`;
+export function existsText(key: string, strings: Strings = en): string {
+  return strings.documentExists(key);
 }
 
 /** The message of a document deleted: the Save section shows it, as it shows a save's answer. */
-export function deletedMessage(key: string): Message {
-  return at('ok', `Deleted ${key}.`);
+export function deletedMessage(key: string, strings: Strings = en): Message {
+  return at('ok', strings.documentDeleted(key));
 }
 
 /** The messages of a delete that did not happen: a document other documents refer to names them, and any other failure is the save's text. */
-export function deleteFailureMessages(failure: ApiFailure): Message[] {
+export function deleteFailureMessages(
+  failure: ApiFailure,
+  strings: Strings = en,
+): Message[] {
   if (failure.code === 'referenced-by')
     return [
-      at('error', referrersText(failure.body, 'delete'), failure.body.document),
+      at(
+        'error',
+        referrersText(failure.body, 'delete', strings),
+        failure.body.document,
+      ),
     ];
-  return failureMessages(failure);
+  return failureMessages(failure, strings);
 }
 
+/** The text of a `referenced-by` refusal: the document is used by others, which change first. `again` is the action to repeat. */
 function referrersText(
   body: ErrorFields<'referenced-by'>,
   again: 'save' | 'publish' | 'delete',
+  strings: Strings,
 ): string {
-  const list = body.referrers.join(', ');
-  return body.needsDeveloper
-    ? `${body.document} is used by ${list}. A developer has to change those first.`
-    : `${body.document} is used by ${list}. Remove those references, then ${again} again.`;
+  if (body.needsDeveloper)
+    return strings.referencedByDeveloper(body.document, body.referrers);
+  switch (again) {
+    case 'save':
+      return strings.referencedBySave(body.document, body.referrers);
+    case 'publish':
+      return strings.referencedByPublish(body.document, body.referrers);
+    case 'delete':
+      return strings.referencedByDelete(body.document, body.referrers);
+  }
 }
 
 /** The messages of a publish that answered 200: the commit (or "nothing to publish"), then each warning. */
-export function publishMessages(body: PublishBody): Message[] {
+export function publishMessages(
+  body: PublishBody,
+  strings: Strings = en,
+): Message[] {
   const published =
     body.commit === null
-      ? at('ok', 'Nothing to publish. Nothing differs from upstream.')
-      : at('ok', `Published ${body.commit.slice(0, 7)}.`);
+      ? at('ok', strings.publishNothing)
+      : at('ok', strings.publishDone(body.commit.slice(0, 7)));
   const overwritten = body.overwritten.map((entry) =>
     at(
       'warning',
-      `Overwrote the upstream change to ${entry.key} (from ${entry.commit.slice(0, 7)}).`,
+      strings.publishOverwrote(entry.key, entry.commit.slice(0, 7)),
     ),
   );
   // A rename duplicate would be pushed by the next publish, so the warning asks for a check first.
   const renamed = body.renamed.map((entry) =>
-    at(
-      'warning',
-      `${entry.key} was renamed from ${entry.from} to ${entry.to}. Check it before you publish again: a rename duplicate would be pushed.`,
-    ),
+    at('warning', strings.publishRenamed(entry.key, entry.from, entry.to)),
   );
   const skipped =
     body.buildCheckSkipped === undefined
       ? []
-      : [
-          at(
-            'warning',
-            'The upstream code does not build, so the build check was skipped.',
-          ),
-        ];
+      : [at('warning', strings.publishBuildCheckSkipped)];
   return [published, ...overwritten, ...renamed, ...skipped];
 }
 
 /** The messages of a failed publish. A code of the publish stage has its own text; an answer with no code gets its status and text. */
-export function publishFailureMessages(failure: ApiFailure): Message[] {
+export function publishFailureMessages(
+  failure: ApiFailure,
+  strings: Strings = en,
+): Message[] {
   if (failure.code === undefined)
-    return [at('error', plainPublishText(failure))];
-  return codedPublishMessages(failure);
+    return [at('error', plainPublishText(failure, strings))];
+  return codedPublishMessages(failure, strings);
 }
 
 /** The text of a failed publish with no code: no answer, an answer that is not the contract's, or another answer. */
-function plainPublishText(failure: ApiFailure): string {
+function plainPublishText(failure: ApiFailure, strings: Strings): string {
   switch (failure.kind) {
     case 'network':
-      return `Could not reach the server (${failure.text}). Reload before you publish again.`;
+      return strings.publishNetworkFailed(failure.text);
     case 'shape':
-      return "The server's answer was not understood. Reload before you publish again.";
+      return strings.publishShapeFailed;
     case 'http':
-      return `The publish did not happen (${failure.status}): ${failure.text}`;
+      return strings.publishHttpFailed(failure.status, failure.text);
   }
 }
 
 /** The messages of a publish answer with a code of the table. Each code of the publish stage is listed, then a default. */
-function codedPublishMessages(failure: CodedFailure): Message[] {
+function codedPublishMessages(
+  failure: CodedFailure,
+  strings: Strings,
+): Message[] {
   switch (failure.code) {
     case 'referenced-by':
-      return [at('error', referrersText(failure.body, 'publish'))];
+      return [at('error', referrersText(failure.body, 'publish', strings))];
     case 'invalid':
       if (failure.body.errors.length === 0)
-        return [
-          at('error', 'The publish did not happen: a document is invalid.'),
-        ];
+        return [at('error', strings.publishInvalid)];
       return failure.body.errors.map((issue) =>
         at(
           'error',
-          `${issue.key}: ${withPath(ISSUE_TEXT.get(issue.code ?? '') ?? issue.message, issue.path)}`,
+          `${issue.key}: ${withPath(issueText(issue, strings), issue.path)}`,
         ),
       );
     case 'build-failed': {
@@ -300,7 +304,9 @@ function codedPublishMessages(failure: CodedFailure): Message[] {
       return [
         at(
           'error',
-          firstError ? `${message} First error: ${firstError}` : message,
+          firstError
+            ? strings.publishBuildFailed(message, firstError)
+            : message,
         ),
       ];
     }
@@ -310,81 +316,20 @@ function codedPublishMessages(failure: CodedFailure): Message[] {
     case 'publish-failed':
       return [at('error', failure.body.message)];
     case 'busy':
-      return [
-        at(
-          'error',
-          'The repository is busy, so nothing was published. Try again.',
-        ),
-      ];
+      return [at('error', strings.publishBusy)];
     case 'build-in-progress':
-      return [
-        at(
-          'error',
-          'The preview is still updating, so nothing was published. Try again once the update is done.',
-        ),
-      ];
+      return [at('error', strings.publishPreviewUpdating)];
     case 'upstream-changed':
-      return [
-        at(
-          'error',
-          'The upstream code changed while the publish ran, so nothing was published. Your saves are kept. Try again.',
-        ),
-      ];
+      return [at('error', strings.publishUpstreamChanged)];
     case 'publish-in-progress':
-      return [
-        at(
-          'error',
-          'Another publish is running, so nothing was published. Try again when it ends.',
-        ),
-      ];
+      return [at('error', strings.publishInProgress)];
     case 'remote-moved':
-      return [
-        at(
-          'error',
-          'The remote moved while the publish ran, so nothing was published. Your saves are kept. Publish again.',
-        ),
-      ];
+      return [at('error', strings.publishRemoteMoved)];
     case 'no-bundle':
-      return [
-        at('error', 'The site is not built yet, so nothing was published.'),
-      ];
+      return [at('error', strings.publishNoBundle)];
     default:
       return [
-        at(
-          'error',
-          `The publish did not happen (${failure.status}): ${failure.text}`,
-        ),
+        at('error', strings.publishHttpFailed(failure.status, failure.text)),
       ];
   }
-}
-
-/** The messages of the publish state the status reports: a publish running, the last publish that failed, an upstream build error, and the preview node not ready (why Save is off). */
-export function statusMessages(status: PublishStatus): Message[] {
-  const messages: Message[] = [];
-  const notReady = previewNotReadyText(status.node);
-  if (notReady !== '') messages.push(at('warning', notReady));
-  if (status.state === 'publishing')
-    messages.push(
-      at(
-        'warning',
-        'A publish is running. Save and Publish are off until it ends.',
-      ),
-    );
-  if (status.state === 'failed')
-    messages.push(
-      at(
-        'error',
-        status.error === null
-          ? 'The last publish failed.'
-          : `The last publish failed: ${status.error}`,
-      ),
-    );
-  if (status.upstreamBuildFailed !== null)
-    messages.push(
-      at(
-        'warning',
-        `The upstream code does not build (commit ${status.upstreamBuildFailed.sha.slice(0, 7)}): ${status.upstreamBuildFailed.firstError}`,
-      ),
-    );
-  return messages;
 }

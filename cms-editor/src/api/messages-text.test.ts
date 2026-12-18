@@ -1,7 +1,10 @@
 // The texts the editor shows for a save, a delete, a publish and a failed request, byte for byte. A message moves from
 // one place to another only if this file stays green: the strings are the contract with the person who reads them.
+import { readFileSync } from 'node:fs';
 import type { ErrorCode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
+import { en } from '../strings/en.ts';
+import type { Strings } from '../strings/strings.ts';
 import type { ApiFailure } from './api.ts';
 import {
   deletedMessage,
@@ -450,5 +453,131 @@ describe('publish messages', () => {
         coded('build-failed', { message: 'Build failed.', firstError: '' }),
       ),
     ).toEqual([{ level: 'error', text: 'Build failed.' }]);
+  });
+});
+
+/** A dictionary whose every text is its own key, so a message that still holds English of its own shows. */
+function marked(): Strings {
+  const entries = Object.entries(en).map(([key, value]) => [
+    key,
+    typeof value === 'function'
+      ? () => `[${key}]`
+      : typeof value === 'string'
+        ? `[${key}]`
+        : value,
+  ]);
+  return Object.fromEntries(entries) as Strings;
+}
+
+describe('the dictionary the messages read', () => {
+  it('gives every text of a message from the dictionary it is handed', () => {
+    const strings = marked();
+    const conflict = coded('conflict', { documents: [{ key: 'blog/a' }] }, 409);
+    const texts = [
+      ...saveMessages(
+        {
+          warnings: [{ key: 'k', code: 'public-image-missing', path: [] }],
+        } as unknown as Parameters<typeof saveMessages>[0],
+        strings,
+      ),
+      renderFailedMessage('k', strings),
+      requiredEmptyMessage('k', strings),
+      requiredUncheckedMessage('k', strings),
+      deletedMessage('k', strings),
+      ...saveFailureMessages(conflict, new Set(['blog/a']), strings),
+      ...deleteFailureMessages(
+        coded('referenced-by', { document: 'd', referrers: [] }),
+        strings,
+      ),
+      ...failureMessages(plain('network', 0), strings),
+      ...failureMessages(plain('shape', 0), strings),
+      ...failureMessages(plain('http', 500), strings),
+      ...failureMessages(
+        coded('conflict', { documents: [{ key: 'k' }] }),
+        strings,
+      ),
+      ...failureMessages(coded('invalid', { errors: [] }), strings),
+      ...failureMessages(coded('save-failed', {}), strings),
+      ...failureMessages(coded('save-committed', {}), strings),
+      ...failureMessages(coded('busy', {}), strings),
+      ...failureMessages(coded('no-bundle', {}), strings),
+      ...failureMessages(coded('publish-in-progress', {}), strings),
+      ...failureMessages(coded('misdirected', {}), strings),
+      ...publishMessages(
+        {
+          commit: 'abcdef0123',
+          overwritten: [{ key: 'k', commit: 'abcdef0123' }],
+          renamed: [{ key: 'k', from: 'a', to: 'b' }],
+          buildCheckSkipped: 'upstream-broken',
+        } as Parameters<typeof publishMessages>[0],
+        strings,
+      ),
+      ...publishMessages(
+        { commit: null, overwritten: [], renamed: [] } as Parameters<
+          typeof publishMessages
+        >[0],
+        strings,
+      ),
+      ...publishFailureMessages(plain('network', 0), strings),
+      ...publishFailureMessages(plain('shape', 0), strings),
+      ...publishFailureMessages(plain('http', 500), strings),
+      ...publishFailureMessages(coded('invalid', { errors: [] }), strings),
+      ...publishFailureMessages(
+        coded('build-failed', { message: 'm', firstError: 'e' }),
+        strings,
+      ),
+      ...publishFailureMessages(coded('busy', {}), strings),
+      ...publishFailureMessages(coded('build-in-progress', {}), strings),
+      ...publishFailureMessages(coded('upstream-changed', {}), strings),
+      ...publishFailureMessages(coded('publish-in-progress', {}), strings),
+      ...publishFailureMessages(coded('remote-moved', {}), strings),
+      ...publishFailureMessages(coded('no-bundle', {}), strings),
+      ...publishFailureMessages(coded('misdirected', {}), strings),
+      ...publishFailureMessages(
+        coded('referenced-by', { document: 'd', referrers: [] }),
+        strings,
+      ),
+    ].map((message) => message.text);
+    expect(texts.filter((text) => !/^\[[A-Za-z]+\]$/.test(text))).toEqual([]);
+    expect(existsText('k', strings)).toBe('[documentExists]');
+  });
+
+  it('shows a code it has no text for with the dictionary fallback', () => {
+    const strings = {
+      ...en,
+      warningFallback: (code: string) => `Aviso: ${code}`,
+    };
+    expect(
+      saveMessages(
+        {
+          warnings: [{ key: 'k', code: 'x', path: [] }],
+        } as unknown as Parameters<typeof saveMessages>[0],
+        strings,
+      )[0]?.text,
+    ).toBe('Aviso: x');
+  });
+});
+
+describe('messages.ts', () => {
+  it('holds no English the person reads: a string literal with a word of its own fails here', () => {
+    const source = readFileSync(
+      new URL('./messages.ts', import.meta.url),
+      'utf8',
+    )
+      .replace(/^import [\s\S]*? from '[^']*';$/gm, '')
+      .replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+    const literals = source.match(
+      /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g,
+    );
+    const english = (literals ?? []).filter((literal) => {
+      const inner = literal.slice(1, -1);
+      const text = literal.startsWith('`')
+        ? inner.replace(/\$\{[^}]*\}/g, '')
+        : inner;
+      return (
+        /[A-Za-z]+[ ,.:;!?'][A-Za-z]/.test(text) || /^[A-Z][a-z]+$/.test(text)
+      );
+    });
+    expect(english).toEqual([]);
   });
 });
