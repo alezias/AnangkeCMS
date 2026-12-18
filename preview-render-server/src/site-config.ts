@@ -136,7 +136,7 @@ function isWithin(inner: string, outer: string): boolean {
  *  (`data-preview-region`) and a file name (`<name>.astro`), and JSON.stringify
  *  does not escape for HTML, so a quote, `<`, `>`, `&` or a space could break the
  *  wrapper's markup. */
-const REGION_NAME = /^[A-Za-z0-9_/-]+$/;
+const REGION_NAME = /^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/;
 
 /** Throws when a region name has a character outside REGION_NAME, naming the
  *  region so the site's author can find it. */
@@ -144,7 +144,7 @@ function assertRegionNames(regions: SiteConfig['regions']): void {
   for (const name of Object.keys(regions)) {
     if (!REGION_NAME.test(name)) {
       throw new Error(
-        `Region ${JSON.stringify(name)} in the site config has a name that is not allowed. A region name may contain only ASCII letters, digits, "-", "_" and "/".`,
+        `Region ${JSON.stringify(name)} in the site config has a name that is not allowed. A region name may contain only ASCII letters, digits, "-" and "_", with "/" only between two such parts.`,
       );
     }
   }

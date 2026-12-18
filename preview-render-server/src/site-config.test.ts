@@ -123,7 +123,7 @@ describe('resolveSiteConfig region names', () => {
   /** The error a region name that is not allowed throws. */
   function refusal(name: string): Error {
     return new Error(
-      `Region ${JSON.stringify(name)} in the site config has a name that is not allowed. A region name may contain only ASCII letters, digits, "-", "_" and "/".`,
+      `Region ${JSON.stringify(name)} in the site config has a name that is not allowed. A region name may contain only ASCII letters, digits, "-" and "_", with "/" only between two such parts.`,
     );
   }
 
@@ -161,6 +161,10 @@ describe('resolveSiteConfig region names', () => {
     'a.b',
     'a\\b',
     'café',
+    'a//b',
+    'a/',
+    '/a',
+    '/',
   ])('refuses the region name %j and names it', (name) => {
     expect(() =>
       withRegions({ [name]: { component: 'src/components/Region.astro' } }),
