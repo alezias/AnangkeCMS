@@ -28,6 +28,8 @@ interface TreeViewProps<T extends TreeItem<T>> {
   readonly items: readonly T[];
   /** What a row shows: the label, or the label with a badge. The row's `title` is always the label. */
   readonly renderLabel?: (item: T) => ComponentChildren;
+  /** A control at the end of a row, outside the label's clip, so a long label does not hide it. Its click and keys are its own. */
+  readonly renderAction?: (item: T) => ComponentChildren;
   /** The open parents, when the caller keeps the expansion. */
   readonly expanded?: ReadonlySet<string>;
   /** The open parents at first, when the tree keeps its own expansion. */
@@ -44,6 +46,7 @@ export function TreeView<T extends TreeItem<T>>({
   'aria-label': ariaLabel,
   items,
   renderLabel = labelText,
+  renderAction,
   expanded: controlledExpanded,
   defaultExpanded,
   onExpandedChange,
@@ -203,6 +206,7 @@ export function TreeView<T extends TreeItem<T>>({
             <span class="tree-label" title={item.label}>
               {renderLabel(item)}
             </span>
+            {renderAction?.(item)}
           </div>
           {open && (
             <fieldset class="tree-group">

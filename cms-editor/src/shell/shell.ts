@@ -177,6 +177,8 @@ export interface Shell {
   refreshOverlay(): Promise<void>;
   /** The Reload preview button: asks for a new URL and loads the frame again, when the node is ready. */
   reload(): void;
+  /** Loads a path of the site in the frame, as a link click would: the page's own load resets what belongs to the old page. */
+  openPage(path: string): void;
 }
 
 /** The real timer: `setTimeout`, cancelled with `clearTimeout`. */
@@ -646,13 +648,15 @@ export function createShell(deps: ShellDeps): Shell {
 
   /** Asks for the overlay and a fresh URL, then points the frame at it. A refusal for another origin shows its one message.
    *  A request still waiting when another starts, or when the status leaves its bundle, returns 'stale' and changes nothing. */
-  async function openPreview(): Promise<'applied' | 'failed' | 'stale'> {
+  async function openPreview(
+    target: string = path,
+  ): Promise<'applied' | 'failed' | 'stale'> {
     const seq = ++previewSeq;
     const request = { bundleId: nodeBundleId };
     pendingPreview = request;
     await refreshOverlay();
     if (seq !== previewSeq) return 'stale';
-    const answer = await getPreviewUrl(fetchImpl, path);
+    const answer = await getPreviewUrl(fetchImpl, target);
     if (seq !== previewSeq) return 'stale';
     pendingPreview = undefined;
     if (request.bundleId !== nodeBundleId) return 'stale';
@@ -815,6 +819,10 @@ export function createShell(deps: ShellDeps): Shell {
     reload() {
       if (!nodeReady || view.value.originOnly) return;
       void openPreview();
+    },
+    openPage(target) {
+      if (!nodeReady || view.value.originOnly) return;
+      void openPreview(target);
     },
   };
 }

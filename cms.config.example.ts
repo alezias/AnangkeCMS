@@ -9,4 +9,6 @@ export default {
     cms: 'http://cms.localhost:4400',
     preview: 'http://preview.localhost:4401',
   },
+  // Optional, per collection: the page of a document, for the "Open its page" button of the content tree.
+  collections: { blog: { permalink: '/blog/{id}' } },
 };

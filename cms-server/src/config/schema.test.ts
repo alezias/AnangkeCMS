@@ -71,6 +71,14 @@ describe('parseConfig defaults', () => {
     expect(parseConfig(full)).toEqual(full);
   });
 
+  it('keeps a collection permalink', () => {
+    const parsed = parseConfig({
+      ...minimal(),
+      collections: { post: { permalink: '/blog/{id}' } },
+    });
+    expect(parsed.collections).toEqual({ post: { permalink: '/blog/{id}' } });
+  });
+
   it('keeps an empty collection entry without a format', () => {
     const parsed = parseConfig({ ...minimal(), collections: { notes: {} } });
     expect(parsed.collections).toEqual({ notes: {} });
@@ -322,6 +330,35 @@ describe('parseConfig rejections', () => {
         collections: { posts: { newEntryFormat: 'toml' } },
       }),
     ).toEqual(['custom']);
+  });
+
+  it.each([
+    ['blog/{id}', 'permalink must start with a single "/"'],
+    ['//host/{id}', 'permalink must start with a single "/"'],
+    ['', 'permalink must start with a single "/"'],
+    [
+      '/https://host/{id}',
+      'permalink must be a path: no scheme, host or backslash',
+    ],
+    ['/a\\b/{id}', 'permalink must be a path: no scheme, host or backslash'],
+    ['/blog/{id}?x=1', 'permalink must not contain "?" or "#"'],
+    ['/blog/{id}#top', 'permalink must not contain "?" or "#"'],
+    ['/blog/../{id}', 'permalink must not contain ".."'],
+    ['/blog/post', 'permalink must contain exactly one {id}'],
+    ['/blog/{id}/{id}', 'permalink must contain exactly one {id}'],
+  ])('refuses the permalink %j', (template, message) => {
+    expect(
+      rejection({
+        ...minimal(),
+        collections: { post: { permalink: template } },
+      }),
+    ).toEqual([{ path: 'collections.post.permalink', message }]);
+  });
+
+  it('refuses a permalink that is not a string', () => {
+    expect(
+      rejection({ ...minimal(), collections: { post: { permalink: 4 } } }),
+    ).toHaveLength(1);
   });
 
   it('refuses a missing origin', () => {

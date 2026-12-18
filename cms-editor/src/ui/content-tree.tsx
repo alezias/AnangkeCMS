@@ -22,6 +22,7 @@ import {
   creatableCollections,
   rootTypesOf,
 } from '../model/document-actions.ts';
+import { pagePathOfKey } from '../model/permalink.ts';
 import type { Strings } from '../strings/strings.ts';
 import { ContentCreate } from './content-create.tsx';
 import { TreeView } from './tree/tree-view.tsx';
@@ -42,6 +43,8 @@ export interface ContentTreeProps {
   readonly errored: readonly string[];
   /** Opens a document from its row. */
   readonly onOpen: (key: string) => void;
+  /** Loads a page of the site in the preview. Without it a row has no "Open its page", whatever the permalinks. */
+  readonly onOpenPage?: (path: string) => void;
   /** Opens a new document, with its key and title. Without it the tree offers no "New document". */
   readonly onCreate?: (key: string, title: string, type?: string) => void;
   /** The saved changes. Each time they change (a save, a delete or a publish), the collections read so far are read again. */
@@ -60,6 +63,8 @@ type SchemaState =
       readonly creatable: readonly string[];
       /** The types of each collection whose root is a union, by its name: the new form asks for one of them. */
       readonly rootTypes: ReadonlyMap<string, readonly string[]>;
+      /** The permalink template of each collection that has one, by its name. */
+      readonly permalinks: ReadonlyMap<string, string>;
     }
   | { readonly kind: 'failed' };
 
@@ -93,6 +98,7 @@ export function ContentTree({
   dirty,
   errored,
   onOpen,
+  onOpenPage,
   onCreate,
   changes,
   openCount,
@@ -169,6 +175,13 @@ export function ContentTree({
                     ? []
                     : [[entry.name, types] as const];
                 }),
+              ),
+              permalinks: new Map(
+                answer.body.collections.flatMap((entry) =>
+                  entry.permalink === undefined
+                    ? []
+                    : [[entry.name, entry.permalink] as const],
+                ),
               ),
             }
           : { kind: 'failed' },
@@ -260,6 +273,29 @@ export function ContentTree({
     );
   }
 
+  /** "Open its page" on a document of a collection with a permalink. A new document that is not saved yet has no row. */
+  function renderAction(node: ContentNode): JSX.Element | null {
+    if (node.kind !== 'document' || onOpenPage === undefined) return null;
+    if (schema.kind !== 'ready') return null;
+    const page = pagePathOfKey(schema.permalinks, node.key);
+    if (page === undefined) return null;
+    return (
+      <button
+        type="button"
+        class="tree-open-page"
+        aria-label={strings.openItsPageOf(node.key)}
+        onClick={(event) => {
+          // The row's own click opens the document in the form; this one only moves the preview.
+          event.stopPropagation();
+          onOpenPage(page);
+        }}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
+        {strings.openItsPage}
+      </button>
+    );
+  }
+
   function selectRow(id: string): void {
     const node = model.nodes.get(id);
     if (node !== undefined && node.kind === 'document') onOpen(node.key);
@@ -338,6 +374,7 @@ export function ContentTree({
           aria-label={strings.contentHeading}
           items={model.roots}
           renderLabel={renderLabel}
+          renderAction={renderAction}
           expanded={searching ? searchExpanded : expanded}
           onExpandedChange={changeExpanded}
           selectedId={selectedId}

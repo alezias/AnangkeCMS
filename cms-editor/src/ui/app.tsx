@@ -363,6 +363,7 @@ export function App({
                     }
                   },
                   openCount: () => session.openCount(),
+                  onOpenPage: (path) => shell.openPage(path),
                   // A new document waits for the draft restoration, as an open does: its key may hold a stored draft not yet restored.
                   onCreate: (key, title, type) => {
                     if (restoration === undefined || restoration.ready.value) {

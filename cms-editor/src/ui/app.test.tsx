@@ -77,6 +77,7 @@ function shellWith(view: ShellView, evidence?: ShownFields) {
     start: () => () => undefined,
     frameLoaded: vi.fn(),
     reload: vi.fn(),
+    openPage: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     uploadImage: vi.fn(),

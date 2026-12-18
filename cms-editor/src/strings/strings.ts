@@ -223,4 +223,7 @@ export interface Strings {
   /** The status bar's link that downloads GET /api/diagnostics, and the line under it. */
   readonly reportProblem: string;
   readonly reportProblemHint: string;
+  /** A document row's button that loads the document's page in the preview, and its accessible name (the row's key is the argument). */
+  readonly openItsPage: string;
+  readonly openItsPageOf: (key: string) => string;
 }

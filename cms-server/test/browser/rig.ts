@@ -48,6 +48,8 @@ export async function withRig(
     remote,
     previewSiteConfig: 'preview-render-server/sites/sample-site.config.ts',
     origins: { cms: cmsOrigin, preview: previewOrigin },
+    // The blog posts have their page at /blog/<id>; no other collection has a permalink.
+    collections: { blog: { permalink: '/blog/{id}' } },
   });
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   let running: Running | undefined;

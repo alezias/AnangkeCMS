@@ -689,6 +689,14 @@ dialog.picker p {
   font-weight: 600;
 }
 
+.tree-open-page {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 0 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+
 /* The content tree's section heading: a disclosure button that turns like a tree toggle. */
 .content-tree-toggle {
   display: flex;
