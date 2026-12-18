@@ -17,6 +17,7 @@ import {
   hasRealInternal,
   linkInternal,
   linkModules,
+  linkPointsInside,
   MARKER,
   removeInternalLink,
   removeLinkedModules,
@@ -192,6 +193,26 @@ describe('removeLinkedModules', () => {
     expect(
       readFileSync(join(main, 'node_modules', 'left-pad', 'index.js'), 'utf8'),
     ).toBe('main left-pad');
+  });
+});
+
+describe('linkPointsInside', () => {
+  it('is true for a link into the folder, and false for one outside it', () => {
+    write(join(worktree, 'pkg', 'index.js'), 'pkg');
+    workspaceLink(join(worktree, 'inside'), join(worktree, 'pkg'));
+    workspaceLink(
+      join(worktree, 'outside'),
+      join(main, 'node_modules', 'left-pad'),
+    );
+    expect(linkPointsInside(join(worktree, 'inside'), worktree)).toBe(true);
+    expect(linkPointsInside(join(worktree, 'outside'), worktree)).toBe(false);
+  });
+
+  it('is false for a dangling link', () => {
+    write(join(root, 'gone', 'x.md'), 'x');
+    workspaceLink(join(worktree, 'dangling'), join(root, 'gone'));
+    rmSync(join(root, 'gone'), { recursive: true });
+    expect(linkPointsInside(join(worktree, 'dangling'), worktree)).toBe(false);
   });
 });
 

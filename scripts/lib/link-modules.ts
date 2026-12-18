@@ -34,9 +34,20 @@ function isInside(path: string, dir: string): boolean {
 }
 
 // Removes a link itself. A junction is a directory on Windows, so it needs rmdir; nothing is followed.
-function unlinkLink(path: string): void {
+export function unlinkLink(path: string): void {
   if (process.platform === 'win32') rmdirSync(path);
   else unlinkSync(path);
+}
+
+// True when the link at path points to a folder inside root. A dangling link points nowhere, so it is not.
+export function linkPointsInside(link: string, root: string): boolean {
+  let target: string;
+  try {
+    target = realpathSync(link);
+  } catch {
+    return false;
+  }
+  return isInside(target, realpathSync(root));
 }
 
 function junction(target: string, path: string, summary: LinkSummary): void {

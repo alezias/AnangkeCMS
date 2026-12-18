@@ -237,7 +237,7 @@ describe('removeWorktree deletes only the worktree', () => {
     const stray = join(realpathSync.native(dir), 'stray');
     linkDir(join(main, 'node_modules', 'left-pad'), stray);
     expect(() => removeWorktree(main, dir, true)).toThrow(
-      `${stray} is a link still in the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
+      `${stray} is a link that does not point inside the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
     );
     expect(lstatSync(stray).isSymbolicLink()).toBe(true);
     expect(snapshot(main)).toEqual(before);
@@ -262,14 +262,46 @@ describe('removeWorktree deletes only the worktree', () => {
     expect(snapshot(main)).toEqual(before);
   });
 
-  it('removes a worktree whose node_modules is its own install', () => {
+  it('removes a worktree whose own install links a workspace package inside it', () => {
+    // Git-ignored, as the real repo ignores its workspace folders, so the worktree stays clean.
+    writeFileSync(join(main, '.git', 'info', 'exclude'), 'cms-server\n');
     const dir = newWorktree(main, '2.9z', 'demo', false);
     removeLinkedModules(dir);
-    write(join(dir, 'node_modules', 'own', 'index.js'), 'own install');
+    write(join(dir, 'node_modules', 'left-pad', 'index.js'), 'own left-pad');
+    write(join(dir, 'cms-server', 'index.ts'), 'own server');
+    linkDir(join(dir, 'cms-server'), join(dir, 'node_modules', 'cms-server'));
     const before = snapshot(main);
     removeWorktree(main, dir, false);
     expect(existsSync(dir)).toBe(false);
     expect(snapshot(main)).toEqual(before);
+  });
+
+  it('refuses an own install with a link to a folder outside the worktree, removes no link, and keeps that folder', () => {
+    writeFileSync(join(main, '.git', 'info', 'exclude'), 'cms-server\n');
+    write(join(main, 'preview-protocol', 'src', 'index.ts'), 'main protocol');
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    removeLinkedModules(dir);
+    write(join(dir, 'node_modules', 'left-pad', 'index.js'), 'own left-pad');
+    write(join(dir, 'cms-server', 'index.ts'), 'own server');
+    linkDir(join(dir, 'cms-server'), join(dir, 'node_modules', 'cms-server'));
+    linkDir(
+      join(main, 'preview-protocol'),
+      join(dir, 'node_modules', 'preview-protocol'),
+    );
+    const outside = join(
+      realpathSync.native(dir),
+      'node_modules',
+      'preview-protocol',
+    );
+    const before = snapshot(main);
+    expect(() => removeWorktree(main, dir, false)).toThrow(
+      `${outside} is a link that does not point inside the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
+    );
+    expect(snapshot(main)).toEqual(before);
+    expect(
+      lstatSync(join(dir, 'node_modules', 'cms-server')).isSymbolicLink(),
+    ).toBe(true);
+    expect(existsSync(dir)).toBe(true);
   });
 });
 

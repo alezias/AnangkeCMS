@@ -22,9 +22,11 @@ import {
   isLinkedModules,
   linkInternal,
   linkModules,
+  linkPointsInside,
   MARKER,
   removeInternalLink,
   removeLinkedModules,
+  unlinkLink,
 } from './lib/link-modules.ts';
 
 const ID = /^\d+\.\d+[a-z]$/;
@@ -217,12 +219,16 @@ export function removeWorktree(
       `unlinked ${removed} entries from ${join(abs, 'node_modules')}`,
     );
   }
+  // npm's workspace links of an own install point into the worktree: they are removed as links. Any
+  // other link is refused before a link is removed, so a refusal leaves every link in place.
   const links = findLinks(abs);
-  if (links.length > 0) {
+  const outside = links.find((link) => !linkPointsInside(link, abs));
+  if (outside !== undefined) {
     throw new Error(
-      `${links[0]} is a link still in the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
+      `${outside} is a link that does not point inside the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
     );
   }
+  for (const link of links) unlinkLink(link);
   // The folder goes before git sees it: git worktree remove would follow a link left in it.
   rmSync(abs, { recursive: true, force: true });
   gitText(mainRoot, ['worktree', 'prune']);
