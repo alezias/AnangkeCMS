@@ -89,6 +89,69 @@ export const en: Strings = {
     'The render ran too long and was stopped. Reload the preview to try again.',
   renderWorkerFailed: (line) => `The site's code did not load: ${line}`,
   requestFailed: (text) => `Could not reach the server: ${text}`,
+  publicImageMissingWarning:
+    'An image this document uses is not in the public folder',
+  warningFallback: (code) => `Warning: ${code}`,
+  mediaCollisionIssue:
+    'Another image already has this name. Pick another image.',
+  stagedImageMissingIssue: 'The uploaded image is gone. Upload it again.',
+  saveRenderRefused:
+    "the preview can't render this page with your changes; Save is blocked until it renders",
+  saveRequiredEmpty: 'a required field is empty; fill it in before you save',
+  saveRequiredUnchecked:
+    'the required fields could not be checked; try Save again',
+  saveConflict:
+    'Changed since you opened it. Reload to take the saved version, or keep yours.',
+  documentExists: (key) => `"${key}" already exists. Pick another title.`,
+  documentDeleted: (key) => `Deleted ${key}.`,
+  referencedByDeveloper: (document, referrers) =>
+    `${document} is used by ${referrers.join(', ')}. A developer has to change those first.`,
+  referencedBySave: (document, referrers) =>
+    `${document} is used by ${referrers.join(', ')}. Remove those references, then save again.`,
+  referencedByPublish: (document, referrers) =>
+    `${document} is used by ${referrers.join(', ')}. Remove those references, then publish again.`,
+  referencedByDelete: (document, referrers) =>
+    `${document} is used by ${referrers.join(', ')}. Remove those references, then delete again.`,
+  saveNetworkFailed: (text) =>
+    `Could not reach the server (${text}). Reload before you save again.`,
+  saveShapeFailed:
+    "The server's answer was not understood. Reload before you save again.",
+  saveHttpFailed: (status, text) =>
+    `The save did not happen (${status}): ${text}`,
+  saveInvalid: 'The save did not happen: a field is invalid.',
+  saveFailed: 'The save failed, and nothing was kept. Try again.',
+  saveCommitted:
+    'The save was written, but the new revisions could not be read. Reload before you save again.',
+  saveNotDone: 'The save did not happen. Try again.',
+  saveNoBundle: 'The site is not built yet, so the save did not happen.',
+  saveDuringPublish: 'A publish is running. Save again when it ends.',
+  publishNetworkFailed: (text) =>
+    `Could not reach the server (${text}). Reload before you publish again.`,
+  publishShapeFailed:
+    "The server's answer was not understood. Reload before you publish again.",
+  publishHttpFailed: (status, text) =>
+    `The publish did not happen (${status}): ${text}`,
+  publishNothing: 'Nothing to publish. Nothing differs from upstream.',
+  publishDone: (commit) => `Published ${commit}.`,
+  publishOverwrote: (key, commit) =>
+    `Overwrote the upstream change to ${key} (from ${commit}).`,
+  publishRenamed: (key, from, to) =>
+    `${key} was renamed from ${from} to ${to}. Check it before you publish again: a rename duplicate would be pushed.`,
+  publishBuildCheckSkipped:
+    'The upstream code does not build, so the build check was skipped.',
+  publishInvalid: 'The publish did not happen: a document is invalid.',
+  publishBuildFailed: (message, firstError) =>
+    `${message} First error: ${firstError}`,
+  publishBusy: 'The repository is busy, so nothing was published. Try again.',
+  publishPreviewUpdating:
+    'The preview is still updating, so nothing was published. Try again once the update is done.',
+  publishUpstreamChanged:
+    'The upstream code changed while the publish ran, so nothing was published. Your saves are kept. Try again.',
+  publishInProgress:
+    'Another publish is running, so nothing was published. Try again when it ends.',
+  publishRemoteMoved:
+    'The remote moved while the publish ran, so nothing was published. Your saves are kept. Publish again.',
+  publishNoBundle: 'The site is not built yet, so nothing was published.',
   savedChanges: (count) => {
     if (count === 0) return 'No documents changed';
     const one = new Intl.PluralRules('en').select(count) === 'one';

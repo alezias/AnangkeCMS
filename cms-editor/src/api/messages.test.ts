@@ -17,7 +17,6 @@ import {
   renderFailedMessage,
   saveFailureMessages,
   saveMessages,
-  statusMessages,
 } from './messages.ts';
 
 describe('changeMessage', () => {
@@ -687,104 +686,6 @@ describe('a save made during a publish', () => {
         text: 'A publish is running. Save again when it ends.',
       },
     ]);
-  });
-});
-
-describe('statusMessages', () => {
-  it('shows nothing while idle with no upstream error', () => {
-    expect(
-      statusMessages({ state: 'idle', error: null, upstreamBuildFailed: null }),
-    ).toEqual([]);
-  });
-
-  it('shows nothing when the status has no publish part', () => {
-    expect(
-      statusMessages({
-        state: undefined,
-        error: null,
-        upstreamBuildFailed: null,
-      }),
-    ).toEqual([]);
-  });
-
-  it('warns that a publish is running, and that Save and Publish are off', () => {
-    expect(
-      statusMessages({
-        state: 'publishing',
-        error: null,
-        upstreamBuildFailed: null,
-      }),
-    ).toEqual([
-      {
-        level: 'warning',
-        text: 'A publish is running. Save and Publish are off until it ends.',
-      },
-    ]);
-  });
-
-  it('shows the error of the last publish that failed', () => {
-    expect(
-      statusMessages({
-        state: 'failed',
-        error: 'The remote refused the push',
-        upstreamBuildFailed: null,
-      }),
-    ).toEqual([
-      {
-        level: 'error',
-        text: 'The last publish failed: The remote refused the push',
-      },
-    ]);
-  });
-
-  it('says the last publish failed when no error is kept', () => {
-    expect(
-      statusMessages({
-        state: 'failed',
-        error: null,
-        upstreamBuildFailed: null,
-      }),
-    ).toEqual([{ level: 'error', text: 'The last publish failed.' }]);
-  });
-
-  it('warns about an upstream build error, with the commit that does not build', () => {
-    expect(
-      statusMessages({
-        state: 'idle',
-        error: null,
-        upstreamBuildFailed: {
-          sha: 'a1b2c3d4e5f6',
-          firstError: 'Unexpected token',
-        },
-      }),
-    ).toEqual([
-      {
-        level: 'warning',
-        text: 'The upstream code does not build (commit a1b2c3d): Unexpected token',
-      },
-    ]);
-  });
-
-  it('shows why Save is off while the preview node is not ready', () => {
-    expect(
-      statusMessages({
-        state: 'idle',
-        error: null,
-        upstreamBuildFailed: null,
-        node: 'restarting',
-      }),
-    ).toEqual([{ level: 'warning', text: 'Preview is restarting' }]);
-  });
-
-  it('shows nothing for a ready preview node', () => {
-    expect(
-      statusMessages({
-        state: 'idle',
-        error: null,
-        upstreamBuildFailed: null,
-        node: 'ready',
-      }),
-    ).toEqual([]);
   });
 });
 

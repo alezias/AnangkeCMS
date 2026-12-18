@@ -1,6 +1,8 @@
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import { type FetchLike, getDocument } from '../api/api.ts';
 import { failureMessages, type Message } from '../api/messages.ts';
+import { en } from '../strings/en.ts';
+import type { Strings } from '../strings/strings.ts';
 import type { DraftStore } from './draft-store.ts';
 import type { StoredDraftRecord } from './persist.ts';
 
@@ -24,7 +26,10 @@ export function createDraftRestoration(deps: {
     revision: string | null,
     value: unknown,
   ) => void;
+  /** The texts of the messages, read each time a message is made. The default is English. */
+  readonly strings?: () => Strings;
 }): DraftRestoration {
+  const strings = deps.strings ?? (() => en);
   const pending = signal(false);
   const ready = signal(deps.drafts.length === 0);
   const errors = signal<readonly Message[]>([]);
@@ -67,10 +72,12 @@ export function createDraftRestoration(deps: {
               absent.push(draft);
             else
               failures.push(
-                ...failureMessages(answer.failure).map((message) => ({
-                  ...message,
-                  field: draft.documentKey,
-                })),
+                ...failureMessages(answer.failure, strings()).map(
+                  (message) => ({
+                    ...message,
+                    field: draft.documentKey,
+                  }),
+                ),
               );
             continue;
           }

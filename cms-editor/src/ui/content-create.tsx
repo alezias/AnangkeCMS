@@ -83,7 +83,7 @@ export function ContentCreate({
       return;
     }
     if (answer.body.documents.some((item) => item.key === key)) {
-      setRefusal(existsText(key));
+      setRefusal(existsText(key, strings));
       return;
     }
     onCreate(key, title.trim(), type);

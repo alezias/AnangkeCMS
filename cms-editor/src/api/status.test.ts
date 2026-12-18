@@ -4,7 +4,6 @@ import type { FetchLike } from './api.ts';
 import {
   type PublishStatus,
   previewChanging,
-  previewNotReadyText,
   publishStatusOf,
   STATUS_IDLE_POLL_MS,
   STATUS_POLL_MS,
@@ -158,19 +157,6 @@ describe('previewChanging', () => {
     { build: 'failed' },
   ] as const)('is false for %o', (part) => {
     expect(previewChanging(statusWith(part))).toBe(false);
-  });
-});
-
-describe('previewNotReadyText', () => {
-  it.each([
-    [undefined, ''],
-    ['ready', ''],
-    ['starting', 'Preview is starting'],
-    ['restarting', 'Preview is restarting'],
-    ['stopped', 'Preview is not ready'],
-    ['failed', 'Preview is not ready'],
-  ] as const)('gives the text for node %s', (node, text) => {
-    expect(previewNotReadyText(node)).toBe(text);
   });
 });
 

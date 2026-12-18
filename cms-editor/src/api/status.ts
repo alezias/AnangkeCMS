@@ -61,15 +61,6 @@ export function previewChanging(status: PublishStatus): boolean {
   );
 }
 
-/** Why Save is off while the preview node is not ready, for the button's tooltip. Empty when the node is ready or not reported:
- *  the preview refuses a save then, so the button waits for it. */
-export function previewNotReadyText(node: NodeState | undefined): string {
-  if (node === undefined || node === 'ready') return '';
-  if (node === 'starting') return 'Preview is starting';
-  if (node === 'restarting') return 'Preview is restarting';
-  return 'Preview is not ready';
-}
-
 /** The status after a failed publish: its failed state is shown as idle, so the status line does not repeat the error that
  *  the publish's own answer shows. The upstream build error stays. */
 export function withoutFailedPublish(status: PublishStatus): PublishStatus {
