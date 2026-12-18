@@ -6,7 +6,7 @@ Each statement here was checked against the code on 2026-12-04. Where this file 
 
 ## In one sentence
 
-One Node process, single tenant, serves the editor page and a JSON API on the CMS origin, keeps a git clone of the site's remote, saves each change as a local commit, publishes the saved changes as one commit on the remote, and runs the preview node (the renderer) as a child process that it builds, swaps and supervises.
+One Node process, single tenant, serves the built editor and a JSON API on the CMS origin, keeps a git clone of the site's remote, saves each change as a local commit, publishes the saved changes as one commit on the remote, and runs the preview node (the renderer) as a child process that it builds, swaps and supervises.
 
 ## The processes
 
@@ -14,7 +14,7 @@ One Node process, single tenant, serves the editor page and a JSON API on the CM
   BROWSER                                CMS HOST (one machine)
   ─────────────────────                  ────────────────────────────────────────────────────────────
                                           cms-server  (Node, Hono)            127.0.0.1:<origins.cms port>
-  editor tab ──── origins.cms ──────────▶  /                 the editor page, its CSS and script
+  editor tab ──── origins.cms ──────────▶  /, /editor/       the built editor (page and hashed files)
    (served by cms-server)                  /api/*            schema, documents, changes, media,
         │                                                    overlay, preview-url, status, publish
         │                                  /media/staging/*  uploaded images, until a save moves them
@@ -53,7 +53,7 @@ cms-server/src/
 ├─ server.ts             the HTTP listener on 127.0.0.1; answers 500 `internal_error` for what no route caught
 ├─ config/               cms.config.ts schema (Zod, strict) and loader
 ├─ http/                 the only place that imports Hono: one file per route group, plus guards and the editor page routes
-├─ editor/               the test editor: page, CSS and script served at `/`
+├─ editor/               reads the built editor (`cms-editor/dist/`); `http/` serves it at `/` and `/editor/`
 ├─ diagnostics/          GET /api/diagnostics: the report, its redaction (by value, paths relative to the site) and the remote's URL
 ├─ site/                 the versions GET /api/site and the diagnostics report: the CMS, the protocol, the site's Astro, Node
 ├─ bundle/               reads a bundle's manifests (`documents.json`, `schema.json`, `bundle.json`); the bundle store
@@ -69,7 +69,7 @@ cms-server/src/
 cms-contract/src/        the wire shapes: request and answer schemas and the error table (leaf package, Zod only)
 ```
 
-Rules the dependency checker enforces: only `http/` imports `hono`; only `git/` and `preview/` import `child_process`; the editor imports only `cms-contract` and `preview-protocol`; `cms-server` and the renderer meet only through `preview-contract` and `preview-protocol`.
+Rules the dependency checker enforces: only `http/` imports `hono`; only `git/` and `preview/` import `child_process`; the `cms-editor` package imports only `cms-contract`, `preview-contract`, `preview-protocol` and Preact; `cms-server` and the renderer meet only through `preview-contract` and `preview-protocol`.
 
 ## Start-up and the preview node
 
@@ -267,7 +267,7 @@ Every request must carry a `Host` that names this CMS (`localhost`, `127.0.0.1`,
 
 | Route | Does | Answers |
 | --- | --- | --- |
-| `GET /`, `/editor.css`, `/editor.js` | The test editor, with a CSP that frames only `origins.preview` and lets nothing frame it | 200 |
+| `GET /`, `/editor/`, `/editor/<file>` | The built editor (`cms-editor/dist/`; the page is never cached, the hashed files for a year), with a CSP that frames only `origins.preview` and lets nothing frame it | 200 |
 | `GET /api/schema` | The collections of the bundle, each with its loader, JSON Schema, `error` and `readOnly`, and `dataCollections`: the folders of the `data:` documents (`data:src/config`), which have no entry in `schema.json`. The prefix `data:` is reserved: a bundle whose `schema.json` names a collection that starts with it is refused | 200, 503 `no-bundle`, 500 `bundle-invalid` |
 | `GET /api/documents?collection=` | The list: key, file, revision, format, `editable`, `buildTime` and `title`, the display name (the `title`, else the `name`, else the first string field, else the id; always set). A `data:` collection (`data:src/config`, as `GET /api/schema` lists it) holds the `data:` documents of that folder, and their `title` is the file name (`menu.json`). The list also reads the changes of `cms/work`: a document a save created is listed, and one a save deleted is left out, without waiting for a build | 200, 400 `missing-query`, 404 `unknown-collection` (also for a `data:` folder with no documents), 500 `changes-unavailable`, plus the bundle errors |
 | `GET /api/documents?key=` | One document with its value (`{ data, body }` for Markdown and MDX) | 200 (a file that does not parse carries `error` and no value), 404 `unknown-document` or `document-missing`, 500 `changes-unavailable` |
