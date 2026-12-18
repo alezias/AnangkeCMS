@@ -1,0 +1,127 @@
+# Manual measurement of the preview's fresh-mode warm cost on CI hardware. Not a gate. It builds one site with
+# PREVIEW_DEV=1, starts the preview node in fresh mode and prints the [timing] lines: node start, spare load and warm,
+# renders on ready spares, then an editing burst. Read-only token: no secret is needed.
+name: preview warm cost
+
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: own-astro (the fixture, a small config) or astrowind (a heavy config with many integrations)
+        type: choice
+        options: [astrowind, own-astro]
+        default: astrowind
+      astrowind_ref:
+        description: AstroWind commit or tag to clone
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: fresh-mode warm cost (${{ inputs.site }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PREVIEW_DEV: '1'
+      PREVIEW_INSECURE: '1'
+      PREVIEW_EDITOR_ORIGINS: http://cms.localhost:4499
+      PORT: '4471'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            preview-render-server/test/fixtures/own-astro-site/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Machine
+        run: |
+          nproc
+          free -m
+          uptime
+          node --version
+      - name: Prepare the own-Astro fixture
+        if: inputs.site == 'own-astro'
+        # The fixture's own site config does not set fresh mode, so a config next to it in .measure/ does.
+        run: |
+          npm run fixture:deps
+          mkdir -p .measure
+          cat > .measure/own-astro.config.ts <<'CONFIG'
+          export default { root: '../preview-render-server/test/fixtures/own-astro-site', regions: {}, port: 4471, renderIsolation: 'fresh' };
+          CONFIG
+          {
+            echo "SITE_DIR=$GITHUB_WORKSPACE/preview-render-server/test/fixtures/own-astro-site"
+            echo "SITE_CONFIG=$GITHUB_WORKSPACE/.measure/own-astro.config.ts"
+            echo "PAGES=/"
+          } >> "$GITHUB_ENV"
+      - name: Prepare AstroWind (cloned into the workspace; site:deps installs its packages there)
+        if: inputs.site == 'astrowind'
+        env:
+          REF: ${{ inputs.astrowind_ref }}
+        run: |
+          git clone --quiet https://github.com/onwidget/astrowind.git .measure/astrowind
+          git -C .measure/astrowind checkout --quiet "$REF"
+          npm run site:deps -- .measure/astrowind
+          cat > .measure/astrowind.config.ts <<'CONFIG'
+          export default { root: './astrowind', regions: {}, port: 4471, renderIsolation: 'fresh' };
+          CONFIG
+          {
+            echo "SITE_DIR=$GITHUB_WORKSPACE/.measure/astrowind"
+            echo "SITE_CONFIG=$GITHUB_WORKSPACE/.measure/astrowind.config.ts"
+            echo "PAGES=/,/homes/saas,/astrowind-template-in-depth"
+          } >> "$GITHUB_ENV"
+      - name: Build the preview bundle
+        # From the site folder: AstroWind reads ./src/config.yaml relative to the working folder.
+        working-directory: ${{ env.SITE_DIR }}
+        run: |
+          start=$(date +%s)
+          node "$GITHUB_WORKSPACE/preview-render-server/src/build.ts" "$SITE_CONFIG" --out "$GITHUB_WORKSPACE/preview-render-server/.build/measure" --dev
+          echo "build took $(( $(date +%s) - start )) s"
+      - name: Drive the node
+        working-directory: ${{ env.SITE_DIR }}
+        run: |
+          cat > "$RUNNER_TEMP/drive.mjs" <<'DRIVE'
+          import { spawn } from 'node:child_process';
+          const [startTs, config, out] = process.argv.slice(2);
+          const base = `http://localhost:${process.env.PORT}`;
+          const pages = process.env.PAGES.split(',');
+          const t0 = Date.now();
+          const lines = [];
+          const node = spawn(process.execPath, [startTs, config, '--out', out, '--port', process.env.PORT], { stdio: ['pipe', 'inherit', 'pipe'] });
+          node.stderr.on('data', (b) => { for (const l of b.toString().split('\n')) if (l.trim()) { lines.push(l); console.log(String(Date.now() - t0).padStart(7), l); } });
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const until = async (ok, max) => { const b = Date.now(); while (!ok() && Date.now() - b < max) await sleep(50); };
+          const warms = () => lines.filter((l) => l.startsWith('[timing] warm ')).length;
+          let exited = false;
+          node.on('exit', () => { exited = true; });
+          for (;;) {
+            try { if ((await fetch(`${base}/__preview/config`)).ok) break; } catch {}
+            if (exited || Date.now() - t0 > 120000) { console.log('the node never answered /__preview/config'); process.exit(1); }
+            await sleep(25);
+          }
+          console.log('CONFIG answered at', Date.now() - t0, 'ms');
+          const post = async (url) => { const b = Date.now(); const r = await fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"documents":{},"media":{}}' }); await r.text(); return `${r.status} ${Date.now() - b}ms ${r.headers.get('server-timing') ?? ''}`; };
+          const render = async (i) => { const page = pages[i % pages.length]; console.log('RENDER', page, await post(`/__preview/render?path=${encodeURIComponent(page)}`)); };
+          await post('/__preview/warm');
+          // Renders on ready spares: each waits until a spare has warmed.
+          await until(() => warms() >= 2, 180000);
+          for (let i = 0; i < 6; i++) { await until(() => warms() >= i + 2, 120000); await render(i); }
+          // An editing burst: a render every 2 s, whatever the spares are doing.
+          for (let i = 0; i < 8; i++) { const b = Date.now(); await render(i); await sleep(Math.max(0, 2000 - (Date.now() - b))); }
+          node.stdin.end();
+          await new Promise((r) => node.on('exit', r));
+          DRIVE
+          node "$RUNNER_TEMP/drive.mjs" "$GITHUB_WORKSPACE/preview-render-server/src/start.ts" "$SITE_CONFIG" "$GITHUB_WORKSPACE/preview-render-server/.build/measure" | tee "$RUNNER_TEMP/warm-cost.log"
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-warm-cost-${{ inputs.site }}
+          path: ${{ runner.temp }}/warm-cost.log
+          retention-days: 30
