@@ -13,7 +13,7 @@ The page has four parts: a **side panel** (the content tree, and the documents t
 1. **Open.** The editor asks `GET /api/site` and `GET /api/status` and waits until the preview node is `ready` before it loads the frame, then asks `GET /api/preview-url` for the frame's address. The user browses the site inside the frame; on each page the bridge (a script the preview adds to every page) announces `preview:ready`, and the render answers with the documents the page read.
 2. **Edit.** The form edits a **draft**: the unsaved value of a document, held by the editor and mirrored to `localStorage`. A draft survives a reload, and a draft whose document changed underneath is flagged.
 3. **Preview.** 120 ms after the last change, the editor sends the whole overlay of drafts to the bridge (`preview:draft`). The bridge fetches a render from the preview node and patches the page. A page the site marks for **reload** is reloaded instead, with a longer wait (1000 ms), because a patch cannot bring back a widget that a script built.
-4. **Save.** Save checks the dirty documents against the schema (a required field left empty is refused at once, naming the field) and sends them to the CMS server, which writes them to its clone. Nothing leaves the machine yet.
+4. **Save.** Save checks the dirty documents against the schema (a required field left empty is refused at once: the form marks the empty field and a message next to the document says to fill it in) and sends them to the CMS server, which writes them to its clone. Nothing leaves the machine yet.
 5. **Publish.** Publish sends the saved changes; the server turns them into one commit on the site's remote. The status bar shows what the server says, including the first line of a failed build.
 
 Save and Publish show their state in words (saving, saved, publishing, published), so it is clear when a save has started a rebuild and Publish is waiting for it.
@@ -59,4 +59,4 @@ From then on, any change that adds an editor string adds its text in every langu
 - Chromium-based browsers only. Safari shows no preview, and the editor says so.
 - Data documents (`data:` entries) have no schema: they get a typed form inferred from the saved value, with no enum, image, reference or required rule. A field that is null, empty or of mixed kinds gets the JSON box.
 - Free text from the server stays English (see above).
-- Two tabs on one document: drafts live in `localStorage`, which both tabs share, and there is no locking. A tab that sees the other change a document it holds as dirty marks the form "being edited in another tab"; the last write wins.
+- Two tabs on one document: drafts live in `localStorage`, which both tabs share, and there is no locking. the last write wins.
