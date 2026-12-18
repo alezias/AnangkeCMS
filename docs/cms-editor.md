@@ -59,4 +59,4 @@ From then on, any change that adds an editor string adds its text in every langu
 - Chromium-based browsers only. Safari shows no preview, and the editor says so.
 - Data documents (`data:` entries) have no schema: they get a typed form inferred from the saved value, with no enum, image, reference or required rule. A field that is null, empty or of mixed kinds gets the JSON box.
 - Free text from the server stays English (see above).
-- Two tabs on one document: drafts live in `localStorage`, which both tabs share, and there is no locking. the last write wins.
+- Two tabs on one document: drafts live in `localStorage`, which both tabs share, and there is no locking, so the last write wins.
