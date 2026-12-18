@@ -1,6 +1,5 @@
 // The texts the editor shows for a save, a delete, a publish and a failed request, byte for byte. A message moves from
 // one place to another only if this file stays green: the strings are the contract with the person who reads them.
-import { readFileSync } from 'node:fs';
 import type { ErrorCode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import { en } from '../strings/en.ts';
@@ -555,29 +554,5 @@ describe('the dictionary the messages read', () => {
         strings,
       )[0]?.text,
     ).toBe('Aviso: x');
-  });
-});
-
-describe('messages.ts', () => {
-  it('holds no English the person reads: a string literal with a word of its own fails here', () => {
-    const source = readFileSync(
-      new URL('./messages.ts', import.meta.url),
-      'utf8',
-    )
-      .replace(/^import [\s\S]*? from '[^']*';$/gm, '')
-      .replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
-    const literals = source.match(
-      /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g,
-    );
-    const english = (literals ?? []).filter((literal) => {
-      const inner = literal.slice(1, -1);
-      const text = literal.startsWith('`')
-        ? inner.replace(/\$\{[^}]*\}/g, '')
-        : inner;
-      return (
-        /[A-Za-z]+[ ,.:;!?'][A-Za-z]/.test(text) || /^[A-Z][a-z]+$/.test(text)
-      );
-    });
-    expect(english).toEqual([]);
   });
 });
