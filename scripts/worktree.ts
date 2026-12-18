@@ -160,14 +160,57 @@ function isMainCheckout(mainRoot: string, dir: string): boolean {
   );
 }
 
-// The realpath of each folder git lists as a worktree of the repo, main included.
-function worktreePaths(mainRoot: string): string[] {
-  return gitText(mainRoot, ['worktree', 'list', '--porcelain'])
+interface ListedWorktree {
+  readonly path: string;
+  readonly locked: boolean;
+}
+
+// The folders git lists as worktrees of the repo, main included, as real paths, and whether git reports each locked.
+function listedWorktrees(mainRoot: string): ListedWorktree[] {
+  const listed: ListedWorktree[] = [];
+  for (const block of gitText(mainRoot, [
+    'worktree',
+    'list',
+    '--porcelain',
+  ]).split(/\r?\n\r?\n/)) {
+    const lines = block.split(/\r?\n/);
+    const head = lines.find((line) => line.startsWith('worktree '));
+    if (head === undefined) continue;
+    const path = head.slice('worktree '.length);
+    if (!existsSync(path)) continue;
+    listed.push({
+      path: realpathSync.native(path),
+      locked: lines.some(
+        (line) => line === 'locked' || line.startsWith('locked '),
+      ),
+    });
+  }
+  return listed;
+}
+
+// True when the worktree's index holds a submodule (a gitlink, mode 160000), which git worktree remove refuses.
+function holdsSubmodule(worktree: string): boolean {
+  return gitText(worktree, ['ls-files', '--stage'])
     .split('\n')
-    .filter((line) => line.startsWith('worktree '))
-    .map((line) => line.slice('worktree '.length))
-    .filter((path) => existsSync(path))
-    .map((path) => realpathSync.native(path));
+    .some((line) => line.startsWith('160000 '));
+}
+
+// The merge or rebase still in progress in the worktree, or undefined. Its state lives in the worktree's own git
+// folder, so deleting the folder loses it. git itself removes a clean worktree that is in one of these; remove refuses.
+function operationInProgress(worktree: string): string | undefined {
+  const states: readonly (readonly [string, string])[] = [
+    ['MERGE_HEAD', 'a merge'],
+    ['rebase-merge', 'a rebase'],
+    ['rebase-apply', 'a rebase'],
+  ];
+  for (const [gitPath, label] of states) {
+    const path = resolve(
+      worktree,
+      gitText(worktree, ['rev-parse', '--git-path', gitPath]),
+    );
+    if (existsSync(path)) return label;
+  }
+  return undefined;
 }
 
 // `replace` first removes the folder's own linked node_modules; a real install is refused.
@@ -209,8 +252,28 @@ export function removeWorktree(
       `${abs} is the main checkout; worktree.ts never removes or relinks it`,
     );
   }
-  if (!worktreePaths(mainRoot).includes(abs)) {
+  const listed = listedWorktrees(mainRoot).find(
+    (worktree) => worktree.path === abs,
+  );
+  if (listed === undefined) {
     throw new Error(`${abs} is not a worktree of this repository`);
+  }
+  // git refuses a locked worktree unless it is locked twice and forced. remove refuses it even with --force.
+  if (listed.locked) {
+    throw new Error(
+      `${abs} is locked; run git worktree unlock ${abs} first. remove refuses a locked worktree, even with --force`,
+    );
+  }
+  const operation = operationInProgress(abs);
+  if (!force && operation !== undefined) {
+    throw new Error(
+      `${abs} has ${operation} in progress; finish or abort it, or pass --force`,
+    );
+  }
+  if (!force && holdsSubmodule(abs)) {
+    throw new Error(
+      `${abs} contains a submodule, which git worktree remove also refuses; pass --force to remove it`,
+    );
   }
   if (!force && hasRealInternal(abs)) {
     throw new Error(

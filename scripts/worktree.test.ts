@@ -326,6 +326,119 @@ describe('removeWorktree deletes only the worktree', () => {
   });
 });
 
+// Stages everything in cwd and commits it, with a fixed identity so no global git config is needed.
+function commit(cwd: string, message: string): void {
+  git(cwd, ['add', '-A']);
+  git(cwd, [
+    '-c',
+    'user.name=fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    'commit',
+    '-q',
+    '-m',
+    message,
+  ]);
+}
+
+describe('removeWorktree refuses what git worktree remove refuses', () => {
+  it('refuses a locked worktree, with or without --force, and touches nothing', () => {
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    git(main, ['worktree', 'lock', dir]);
+    const abs = realpathSync.native(dir);
+    const refusal = `${abs} is locked; run git worktree unlock ${abs} first. remove refuses a locked worktree, even with --force`;
+    const mainBefore = snapshot(main);
+    const worktreeBefore = snapshot(dir);
+    expect(() => removeWorktree(main, dir, false)).toThrow(refusal);
+    expect(() => removeWorktree(main, dir, true)).toThrow(refusal);
+    expect(snapshot(dir)).toEqual(worktreeBefore);
+    expect(snapshot(main)).toEqual(mainBefore);
+  });
+
+  it('removes a worktree once git worktree unlock has run', () => {
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    git(main, ['worktree', 'lock', dir]);
+    git(main, ['worktree', 'unlock', dir]);
+    removeWorktree(main, dir, false);
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it('refuses a worktree with a submodule unless --force', () => {
+    const sub = join(root, 'sub');
+    write(join(sub, 's.txt'), 's');
+    git(sub, ['init', '-q', '-b', 'main']);
+    commit(sub, 'sub');
+    git(main, [
+      '-c',
+      'protocol.file.allow=always',
+      'submodule',
+      'add',
+      '-q',
+      sub,
+      'subm',
+    ]);
+    commit(main, 'add submodule');
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    git(dir, [
+      '-c',
+      'protocol.file.allow=always',
+      'submodule',
+      'update',
+      '--init',
+      '-q',
+    ]);
+    const abs = realpathSync.native(dir);
+    expect(() => removeWorktree(main, dir, false)).toThrow(
+      `${abs} contains a submodule, which git worktree remove also refuses; pass --force to remove it`,
+    );
+    expect(existsSync(join(dir, 'subm', 's.txt'))).toBe(true);
+    removeWorktree(main, dir, true);
+    expect(existsSync(dir)).toBe(false);
+    // Submodule commands are slow on Windows; the default 5 s timeout is too short for this test.
+  }, 30_000);
+
+  it('refuses a worktree with a clean merge in progress unless --force', () => {
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const task = 'task/2.9z-demo';
+    git(dir, ['checkout', '-q', '-b', 'other']);
+    write(join(dir, 'n.txt'), 'same');
+    commit(dir, 'other');
+    git(dir, ['checkout', '-q', task]);
+    write(join(dir, 'n.txt'), 'same');
+    commit(dir, 'task');
+    git(dir, ['merge', '--no-commit', '--no-ff', 'other']);
+    expect(git(dir, ['status', '--porcelain'])).toBe('');
+    const abs = realpathSync.native(dir);
+    expect(() => removeWorktree(main, dir, false)).toThrow(
+      `${abs} has a merge in progress; finish or abort it, or pass --force`,
+    );
+    expect(existsSync(join(dir, 'node_modules', MARKER))).toBe(true);
+    removeWorktree(main, dir, true);
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it('refuses a worktree with a clean rebase in progress unless --force', () => {
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    write(join(dir, 'd.txt'), 'd');
+    commit(dir, 'd');
+    // main moves on, so the rebase replays the commit and then stops at the exec.
+    write(join(main, 'm.txt'), 'm');
+    commit(main, 'm');
+    const rebase = spawnSync('git', ['rebase', '--exec', 'false', 'main'], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    expect(rebase.status).not.toBe(0);
+    expect(git(dir, ['status', '--porcelain'])).toBe('');
+    const abs = realpathSync.native(dir);
+    expect(() => removeWorktree(main, dir, false)).toThrow(
+      `${abs} has a rebase in progress; finish or abort it, or pass --force`,
+    );
+    removeWorktree(main, dir, true);
+    expect(existsSync(dir)).toBe(false);
+  });
+});
+
 describe('lockfileMismatch', () => {
   it('reports the lockfile when it differs from main', () => {
     const dir = join(root, 'other');
