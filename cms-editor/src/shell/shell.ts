@@ -264,6 +264,15 @@ export function createShell(deps: ShellDeps): Shell {
         undrafted: boolean;
       }
     | undefined;
+  /** The start of a run no current render has opened yet: the probe key and the draft id of the first non-current render
+   *  of that key while no run was open. The bridge probes a key once, for the render its probe started with, so the run
+   *  that a current render of this key opens starts from this draft. Any render of another key clears it. */
+  let pendingStart:
+    | { readonly key: string; readonly draftId: number }
+    | undefined;
+  /** The one probe answer held for the pending start: its draft id lies from the pending start on, and it came before a
+   *  current render of that key opened the run. That render replays it through the normal acceptance. */
+  let heldAnswer: Extract<PreviewEvent, { kind: 'shown' }> | undefined;
   const failedDocumentsOfPage = (): readonly string[] => [
     ...new Set([...readsOfPage, ...openedFromPage]),
   ];
@@ -342,16 +351,24 @@ export function createShell(deps: ShellDeps): Shell {
   /** Follows the run of renders that share one probe key. A render of another key, current or not, ends the run. A current
    *  render of the run's key extends it, or starts a run if none is open. A non-current render of the run's key extends it
    *  too: its probe key is the run's, and a render of another key would have ended the run first, so every draft id in the
-   *  run has this key. A current render without a draft id marks the run undrafted. */
+   *  run has this key. A current render without a draft id marks the run undrafted. A non-current render with no run open
+   *  sets the pending start, and the run a current render of its key opens starts from it. */
   function observeRender(
     current: boolean,
     draftId: number | undefined,
     key: string,
   ): void {
     if (renderRun !== undefined && renderRun.key !== key) renderRun = undefined;
+    if (pendingStart !== undefined && pendingStart.key !== key) forgetPending();
     if (renderRun === undefined) {
-      if (!current) return;
-      renderRun = { key, first: undefined, last: undefined, undrafted: false };
+      if (!current) {
+        if (pendingStart === undefined && draftId !== undefined)
+          pendingStart = { key, draftId };
+        return;
+      }
+      const start = pendingStart?.draftId;
+      pendingStart = undefined;
+      renderRun = { key, first: start, last: start, undrafted: false };
     }
     if (draftId === undefined) {
       if (current) renderRun.undrafted = true;
@@ -396,6 +413,31 @@ export function createShell(deps: ShellDeps): Shell {
     return Object.keys(answer.documents).every((key) => reads.has(key));
   }
 
+  /** Clears the pending start and the answer held for it. */
+  function forgetPending(): void {
+    pendingStart = undefined;
+    heldAnswer = undefined;
+  }
+
+  /** Installs a probe answer when it answers the newest current render. Otherwise it is held when it may be the answer of
+   *  the pending start's run, which no current render has opened yet; any other answer is dropped. */
+  function acceptShown(event: Extract<PreviewEvent, { kind: 'shown' }>): void {
+    const render = latestRender;
+    if (render === undefined || !answersLatestRender(event)) {
+      if (
+        pendingStart !== undefined &&
+        event.draftId !== undefined &&
+        event.draftId >= pendingStart.draftId
+      )
+        heldAnswer = event;
+      return;
+    }
+    const next = shownFieldsOf(event.path, event.documents, event.complete);
+    shown.value = next;
+    evidence.value = event.complete ? next : undefined;
+    shownKey = evidenceKeyOf(nodeBundleId, render.key);
+  }
+
   /** Puts a bridge event on the view. A `superseded` render (409) is not shown: a newer render took its place. */
   function react(event: PreviewEvent): void {
     switch (event.kind) {
@@ -405,6 +447,7 @@ export function createShell(deps: ShellDeps): Shell {
         // A page load is a new bridge: nothing it sends can answer a render it has not made yet.
         latestRender = undefined;
         renderRun = undefined;
+        forgetPending();
         // A new page load clears the probe's field map until its next probe answers, and ends waits of a page that moved on.
         shown.value = undefined;
         settleScrolls('no');
@@ -435,18 +478,13 @@ export function createShell(deps: ShellDeps): Shell {
         shownKey = undefined;
         latestRender = undefined;
         renderRun = undefined;
+        forgetPending();
         settleScrolls('no');
         update({ message: { level: 'error', text: strings.previewMismatch } });
         return;
-      case 'shown': {
-        const render = latestRender;
-        if (render === undefined || !answersLatestRender(event)) return;
-        const next = shownFieldsOf(event.path, event.documents, event.complete);
-        shown.value = next;
-        evidence.value = event.complete ? next : undefined;
-        shownKey = evidenceKeyOf(nodeBundleId, render.key);
+      case 'shown':
+        acceptShown(event);
         return;
-      }
       case 'click':
         click.value = {
           type: 'preview:click',
@@ -510,6 +548,10 @@ export function createShell(deps: ShellDeps): Shell {
             : undefined,
           message,
         });
+        // A render that opened the run from the pending start replays the answer held for it.
+        const held = heldAnswer;
+        heldAnswer = undefined;
+        if (held !== undefined) acceptShown(held);
         return;
       }
       case 'failed':
@@ -645,6 +687,7 @@ export function createShell(deps: ShellDeps): Shell {
     // A new bundle is a new bridge: the renders and answers of the old one no longer apply.
     if (nodeBundleId !== previousBundleId) {
       renderRun = undefined;
+      forgetPending();
       latestRender = undefined;
       forgetNegativeClaims();
       // An overlay read that started for the old bundle must not install after the change, even when no new read follows.
