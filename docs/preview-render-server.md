@@ -376,6 +376,7 @@ What a preview build writes, and what `cms-server` and the node read:
    │                          and its revision at build time
    ├─ schema.json           the collections: loader, JSON Schema, read-only flag, body hint
    ├─ routes.json           the site's routes (the render route matches against it)
+   │                          Pages injected by site integrations (`injectRoute`) render drafts too: the build imports each one.
    ├─ images.json           every image under src/: path and a hash of its bytes (D12)
    ├─ build-time.json       the fields that build code reads, per file (D1);
    │                          `cms-server`'s `auto` build check reads it

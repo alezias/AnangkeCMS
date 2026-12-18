@@ -1,5 +1,9 @@
 import type { SiteConfig } from '../src/types.ts';
 
+// The test-only fixtures (their pages and their collection) are in a build made with SAMPLE_SITE_FIXTURES=1 only. A name
+// in readOnlyCollections or uiHints that is no part of the build is a warning, so the demo build lists neither.
+const fixtures = process.env.SAMPLE_SITE_FIXTURES === '1';
+
 // The richer sample site (bigspring template plus additions). No regions yet:
 // page rendering replaces regions and comes with a content overlay.
 export default {
@@ -22,7 +26,7 @@ export default {
 
   // The test-only fixtures collection is not sample content,
   // so the editor must not list it.
-  readOnlyCollections: ['fixtures'],
+  readOnlyCollections: fixtures ? ['fixtures'] : [],
 
   // UI hints for the CMS forms. `[]` marks array items; the landing hint applies to every block type with a title.
   uiHints: {
@@ -34,7 +38,9 @@ export default {
     // The images of a services block are public paths too: each item of the `images` list. `[]` marks the list items.
     'landing.blocks[].items[].images[]': { widget: 'public-image' },
     'landing.blocks[].title': { label: 'Heading' },
-    'fixtures.entries[].image': { widget: 'public-image' },
+    ...(fixtures
+      ? { 'fixtures.entries[].image': { widget: 'public-image' } }
+      : {}),
   },
 
   // The homepage collection's page never shows the Markdown body of its document: the form folds an existing body away

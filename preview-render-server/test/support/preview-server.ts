@@ -34,23 +34,29 @@ export function childEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return env;
 }
 
+/** What a build of the sample site includes beyond the site itself. `fixtures`
+ *  builds its test-only pages and collections (SAMPLE_SITE_FIXTURES=1); a build
+ *  without it is the demo's. */
+export interface PreviewBuildOptions {
+  fixtures?: boolean;
+}
+
 /** `siteConfig` is relative to the preview-render-server folder. `serverEnv`
  *  goes to the running server only (the build does not read it): the editor
- *  origins are read at run time. */
+ *  origins are read at run time. `options` are for the build alone. */
 export async function startPreviewServer(
   siteConfig: string,
   serverEnv: NodeJS.ProcessEnv = {},
+  options: PreviewBuildOptions = {},
 ): Promise<PreviewServer> {
   // Inside the workspace, not the OS temp folder: the build resolves its npm
   // packages from node_modules, during prerendering and at runtime.
   fs.mkdirSync(path.join(SERVER_DIR, '.build'), { recursive: true });
   const buildDir = fs.mkdtempSync(path.join(SERVER_DIR, '.build', 'e2e-'));
-  // SAMPLE_SITE_FIXTURES adds the sample site's test-only pages; the other sites built here ignore it.
-  const env = childEnv({
-    PREVIEW_BUILD_DIR: buildDir,
-    PREVIEW_DEV: '1',
-    SAMPLE_SITE_FIXTURES: '1',
-  });
+  const env = childEnv({ PREVIEW_BUILD_DIR: buildDir, PREVIEW_DEV: '1' });
+  // A developer's own setting must not add the fixtures to a build that did not ask for them.
+  if (options.fixtures === true) env.SAMPLE_SITE_FIXTURES = '1';
+  else delete env.SAMPLE_SITE_FIXTURES;
 
   const build = spawnSync(process.execPath, ['src/build.ts', siteConfig], {
     cwd: SERVER_DIR,

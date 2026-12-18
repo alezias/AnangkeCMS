@@ -76,6 +76,8 @@ export default function previewRenderServer(
   // after the build has cleared outDir (see clearBundle).
   let schemaManifest: ReturnType<typeof shapeSchemas> | undefined;
   let routesManifest: ReturnType<typeof shapeRoutes> | undefined;
+  // The pages that site integrations injected, known once the routes are resolved; the virtual module imports them.
+  let injectedPageList: InjectedPage[] = [];
   // Where the build keeps its content data store.
   let cacheDir = path.join(site.root, 'node_modules', '.astro');
   let urlRules = { base: '/', trailingSlash: 'ignore' };
@@ -151,6 +153,7 @@ export default function previewRenderServer(
                 contentConfig,
                 findAstroConfig(site.root),
                 () => urlRules,
+                () => injectedPageList,
               ),
               regionWrappers(wrappers),
               ...(contentConfig
@@ -230,6 +233,7 @@ export default function previewRenderServer(
       },
       'astro:routes:resolved': ({ routes }) => {
         routesManifest = shapeRoutes(routes, site.root);
+        injectedPageList = injectedPages(routes, site.root);
       },
       // The content data store is complete once the build is done, and so is
       // the outDir clean-up, so the manifests are written from here on.
@@ -405,6 +409,47 @@ export function regionWrappers(wrappers: Map<string, string>): Plugin {
   };
 }
 
+/** A page that a site integration injected with `injectRoute`: its component (relative to the site's root, as routes.json
+ *  names it) and its file. */
+export interface InjectedPage {
+  component: string;
+  file: string;
+}
+
+/** The fields of an Astro resolved route that `injectedPages` reads. */
+export interface InjectedRouteInput {
+  pattern: string;
+  entrypoint: string | URL;
+  type: string;
+  origin: string;
+}
+
+const PAGE_FILE = /\.(astro|md|mdx)$/;
+
+/** The pages that site integrations injected. Astro marks an injected route `external`. The preview's own routes (`/__…`)
+ *  and endpoints are left out, and so are the src/pages files, which the glob lists already. */
+export function injectedPages(
+  routes: InjectedRouteInput[],
+  root: string,
+): InjectedPage[] {
+  const pages: InjectedPage[] = [];
+  for (const route of routes) {
+    if (
+      route.origin !== 'external' ||
+      route.type !== 'page' ||
+      route.pattern.startsWith('/__')
+    )
+      continue;
+    const file =
+      route.entrypoint instanceof URL
+        ? fileURLToPath(route.entrypoint)
+        : path.resolve(root, route.entrypoint);
+    if (PAGE_FILE.test(file))
+      pages.push({ component: toPosix(path.relative(root, file)), file });
+  }
+  return pages;
+}
+
 /** Vite plugin that generates the `virtual:preview-site` module (typed in
  *  virtual.d.ts): the region components with their image folder, every
  *  image under the site's `src/` (so draft paths can become ImageMetadata),
@@ -420,6 +465,8 @@ export function siteModule(
     base: '/',
     trailingSlash: 'ignore',
   }),
+  /** The pages that site integrations injected, known once the routes are resolved. */
+  injected: () => InjectedPage[] = () => [],
 ): Plugin {
   return {
     name: 'preview-render-server:regions',
@@ -450,8 +497,15 @@ export function siteModule(
         `export const images = { ${imageEntries.join(', ')} };`,
         // Relative to the bundle, not absolute paths from the build machine.
         "export const manifestDir = bundleFolder('manifest', import.meta.url);",
-        // The site's pages, loaded on demand by the render route.
-        "export const pages = import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}');",
+        // The site's pages, loaded on demand by the render route: the src/pages files, then each page an integration
+        // injected (an explicit import, so the page is bundled under the key of its route's component).
+        `export const pages = { ${[
+          "...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}')",
+          ...injected().map(
+            (page) =>
+              `${JSON.stringify(`/${page.component}`)}: () => import(${importPath(root, page.file)})`,
+          ),
+        ].join(', ')} };`,
         `export const urlRules = ${JSON.stringify(urlRules())};`,
         // The site's markdown config (remark/rehype plugins, Shiki), for Markdown drafts.
         contentConfig && astroConfigFile

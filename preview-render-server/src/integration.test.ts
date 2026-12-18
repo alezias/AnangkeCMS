@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stringify } from 'devalue';
 import { bundleJsonSchema, SCHEMA_VERSION } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
@@ -13,6 +13,7 @@ import previewRenderServer, {
   devRoutes,
   findAstroConfig,
   findImages,
+  injectedPages,
   normalizeId,
   RESOLVED_ID,
   regionWrappers,
@@ -163,7 +164,7 @@ describe('siteModule (virtual:preview-site)', () => {
 
   it('lists the site pages and the URL rules for the render route', () => {
     expect(source).toContain(
-      "export const pages = import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}');",
+      "export const pages = { ...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}') };",
     );
     expect(source).toContain(
       'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
@@ -202,6 +203,119 @@ describe('siteModule (virtual:preview-site)', () => {
     expect(withConfig).toContain(
       `export { collections as cmsCollections } from "${posix(config)}?preview-cms-schema";`,
     );
+  });
+});
+
+// The routes an integration injects, as the resolved-routes hook gives them, with the preview's own among them.
+const pagesFolder = path.join(root, 'src/fixture-pages');
+const injectedRoutes = [
+  {
+    pattern: '/fixtures/sorted',
+    type: 'page',
+    origin: 'external',
+    params: [],
+    entrypoint: 'src/fixture-pages/sorted.astro',
+  },
+  {
+    pattern: '/fixtures/[slug]',
+    type: 'page',
+    origin: 'external',
+    params: ['slug'],
+    entrypoint: pathToFileURL(path.join(pagesFolder, '[slug].astro')),
+  },
+  {
+    pattern: '/fixtures/notes',
+    type: 'page',
+    origin: 'external',
+    params: [],
+    entrypoint: 'src/fixture-pages/notes.md',
+  },
+  {
+    pattern: '/fixtures/helper',
+    type: 'page',
+    origin: 'external',
+    params: [],
+    entrypoint: 'src/fixture-pages/helper.ts',
+  },
+  {
+    pattern: '/api/menu',
+    type: 'endpoint',
+    origin: 'external',
+    params: [],
+    entrypoint: 'src/api/menu.ts',
+  },
+  {
+    pattern: '/__preview/anchor',
+    type: 'page',
+    origin: 'external',
+    params: [],
+    entrypoint: new URL('./render/renderers-anchor.astro', import.meta.url),
+  },
+  {
+    pattern: '/__preview/render',
+    type: 'endpoint',
+    origin: 'external',
+    params: [],
+    entrypoint: new URL('./render-route.ts', import.meta.url),
+  },
+  {
+    pattern: '/__dev/memory',
+    type: 'page',
+    origin: 'external',
+    params: [],
+    entrypoint: new URL('./dev/memory-route.astro', import.meta.url),
+  },
+  {
+    pattern: '/',
+    type: 'page',
+    origin: 'project',
+    params: [],
+    entrypoint: 'src/pages/index.astro',
+  },
+];
+
+describe('injectedPages', () => {
+  it('keeps the injected pages (.astro, .md, .mdx) and leaves out the preview, endpoints, file routes and other files', () => {
+    expect(injectedPages(injectedRoutes, root)).toStrictEqual([
+      {
+        component: 'src/fixture-pages/sorted.astro',
+        file: path.join(pagesFolder, 'sorted.astro'),
+      },
+      {
+        component: 'src/fixture-pages/[slug].astro',
+        file: path.join(pagesFolder, '[slug].astro'),
+      },
+      {
+        component: 'src/fixture-pages/notes.md',
+        file: path.join(pagesFolder, 'notes.md'),
+      },
+    ]);
+  });
+});
+
+describe('the pages of site integrations in the virtual module', () => {
+  it('imports each injected page under its route component, and no route of the preview', async () => {
+    const integration = previewRenderServer(site, siteAstro);
+    const routesResolved = integration.hooks[
+      'astro:routes:resolved'
+    ] as unknown as (options: object) => void;
+    routesResolved({ routes: injectedRoutes });
+    const setup = integration.hooks['astro:config:setup'] as unknown as (
+      options: object,
+    ) => Promise<void>;
+    const updateConfig = vi.fn();
+    await setup({ injectRoute: vi.fn(), injectScript: vi.fn(), updateConfig });
+
+    const plugins = updateConfig.mock.calls[0]![0].vite!.plugins as Plugin[];
+    const regions = plugins.find(
+      (plugin) => plugin.name === 'preview-render-server:regions',
+    )!;
+    const source = hook(regions, 'load').call({}, RESOLVED_ID) as string;
+    const entry = (file: string) => posix(path.join(pagesFolder, file));
+    expect(source).toContain(
+      `export const pages = { ...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}'), "/src/fixture-pages/sorted.astro": () => import("${entry('sorted.astro')}"), "/src/fixture-pages/[slug].astro": () => import("${entry('[slug].astro')}"), "/src/fixture-pages/notes.md": () => import("${entry('notes.md')}") };`,
+    );
+    expect(source).not.toMatch(/__preview|__dev|helper|api\/menu/);
   });
 });
 
@@ -796,7 +910,7 @@ describe('siteModule details', () => {
     ).split('\n');
   const common = [
     "export const manifestDir = bundleFolder('manifest', import.meta.url);",
-    "export const pages = import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}');",
+    "export const pages = { ...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}') };",
     'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
   ];
   const head = [
