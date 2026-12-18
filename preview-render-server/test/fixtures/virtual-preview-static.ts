@@ -8,3 +8,4 @@ export const manifestDir = path.join(
   `preview-manifest-test-${process.pid}`,
 );
 export const urlRules = { base: '/', trailingSlash: 'ignore' as const };
+export const markdownBodies = false;

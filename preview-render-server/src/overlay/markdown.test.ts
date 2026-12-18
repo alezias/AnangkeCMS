@@ -149,3 +149,55 @@ describe('plugin failure', () => {
     expect(context.limits.size).toBe(0);
   });
 });
+
+// The site's markdown config is a dynamic import: the options arrive as a promise, read when the processor is built.
+describe('markdown options that load on first use', () => {
+  it('reads the options only when the first draft renders, once, and builds the processor with them', async () => {
+    const create = vi.fn(async () => fakeRenderer()) as never;
+    const options = { gfm: true };
+    const load = vi.fn(async () => options);
+    const render = createMarkdownRenderer(load, undefined, create);
+    expect(load).not.toHaveBeenCalled();
+    await render({ body: 'a', data: {} });
+    await render({ body: 'b', data: {} });
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith(options);
+  });
+
+  it('warmUp reads the options too', async () => {
+    const create = vi.fn(async () => fakeRenderer()) as never;
+    const load = vi.fn(async () => ({ gfm: false }));
+    const render = createMarkdownRenderer(load, undefined, create);
+    await render.warmUp();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith({ gfm: false });
+  });
+
+  it('options that fail to load give a plain render with the markdown-plugins limit, then a new try on the next render', async () => {
+    const plain = fakeRenderer();
+    const full = fakeRenderer();
+    const create = vi.fn(async (options?: { remarkPlugins?: unknown[] }) =>
+      options?.remarkPlugins?.length === 0 ? plain : full,
+    );
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('config failed'))
+      .mockRejectedValueOnce(new Error('config failed'))
+      .mockResolvedValue({ gfm: true });
+    const render = createMarkdownRenderer(load, undefined, create as never);
+    const first = createOverlayContext();
+    await runWithOverlay(first, () => render({ body: 'a', data: {} }));
+    expect(plain.render).toHaveBeenCalledWith('a', { frontmatter: {} });
+    expect(create).toHaveBeenCalledWith({
+      syntaxHighlight: false,
+      remarkPlugins: [],
+      rehypePlugins: [],
+    });
+    expect([...first.limits]).toEqual(['markdown-plugins']);
+    const second = createOverlayContext();
+    await runWithOverlay(second, () => render({ body: 'b', data: {} }));
+    expect(full.render).toHaveBeenCalledWith('b', { frontmatter: {} });
+    expect(second.limits.size).toBe(0);
+  });
+});

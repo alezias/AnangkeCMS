@@ -14,11 +14,14 @@ import previewRenderServer, {
   devRoutes,
   findAstroConfig,
   findImages,
+  hasMarkdownBodies,
   type InjectedPage,
   injectedPages,
   jsString,
+  MARKDOWN_ID,
   normalizeId,
   RESOLVED_ID,
+  RESOLVED_MARKDOWN_ID,
   RESOLVED_STATIC_ID,
   regionWrappers,
   STATIC_ID,
@@ -1015,34 +1018,40 @@ describe('siteModule details', () => {
     expect(load()).toEqual([
       ...head,
       ...common,
-      'export const markdownConfig = undefined;',
       'export const cmsCollections = undefined;',
     ]);
   });
 
-  it('imports the markdown config of the astro config, but only with both a content config and an astro config', () => {
+  it('never imports the astro config, even with a content config and an astro config', () => {
     const astroConfig = path.join(miniRoot, 'astro.config.mjs');
     const contentConfig = path.join(miniRoot, 'src/content.config.ts');
-    const markdown = `import siteConfig from ${quoted(astroConfig)}; export const markdownConfig = siteConfig?.markdown;`;
     const collections = `export { collections as cmsCollections } from ${JSON.stringify(`${posix(contentConfig)}?preview-cms-schema`)};`;
     expect(load(contentConfig, astroConfig)).toEqual([
       ...head,
       ...common,
-      markdown,
       collections,
     ]);
-    expect(load(contentConfig, undefined)).toEqual([
-      ...head,
-      ...common,
+  });
+
+  it('puts the markdown config of the astro config in its own module, but only with both a content config and an astro config', () => {
+    const astroConfig = path.join(miniRoot, 'astro.config.mjs');
+    const contentConfig = path.join(miniRoot, 'src/content.config.ts');
+    const markdownOf = (content?: string, astro?: string) => {
+      const plugin = siteModule(mini, content, astro);
+      expect(hook(plugin, 'resolveId').call({}, MARKDOWN_ID)).toBe(
+        RESOLVED_MARKDOWN_ID,
+      );
+      return hook(plugin, 'load').call({}, RESOLVED_MARKDOWN_ID);
+    };
+    expect(markdownOf(contentConfig, astroConfig)).toBe(
+      `import siteConfig from ${quoted(astroConfig)}; export const markdownConfig = siteConfig?.markdown;`,
+    );
+    expect(markdownOf(contentConfig, undefined)).toBe(
       'export const markdownConfig = undefined;',
-      collections,
-    ]);
-    expect(load(undefined, astroConfig)).toEqual([
-      ...head,
-      ...common,
+    );
+    expect(markdownOf(undefined, astroConfig)).toBe(
       'export const markdownConfig = undefined;',
-      'export const cmsCollections = undefined;',
-    ]);
+    );
   });
 
   it('generates exactly the build facts in the static module, which imports nothing of the site', () => {
@@ -1055,7 +1064,24 @@ describe('siteModule details', () => {
       `import { bundleFolder } from ${quoted(path.join(import.meta.dirname, 'bundle-folder.ts'))};`,
       "export const manifestDir = bundleFolder('manifest', import.meta.url);",
       'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
+      'export const markdownBodies = false;',
     ]);
+  });
+
+  it('reads whether the site has Markdown bodies when the static module is loaded, not before', () => {
+    let bodies = false;
+    const plugin = siteModule(
+      mini,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => bodies,
+    );
+    bodies = true;
+    expect(hook(plugin, 'load').call({}, RESOLVED_STATIC_ID)).toContain(
+      'export const markdownBodies = true;',
+    );
   });
 
   it('reads the URL rules when the static module is loaded, not before', () => {
@@ -1078,6 +1104,66 @@ describe('siteModule details', () => {
     expect(
       hook(plugin, 'load').call({}, `${RESOLVED_STATIC_ID}x`),
     ).toBeUndefined();
+    expect(
+      hook(plugin, 'resolveId').call({}, `${MARKDOWN_ID}x`),
+    ).toBeUndefined();
+    expect(
+      hook(plugin, 'load').call({}, `${RESOLVED_MARKDOWN_ID}x`),
+    ).toBeUndefined();
+  });
+
+  describe('hasMarkdownBodies', () => {
+    const glob = (pattern: string) => ({
+      posts: { loader: { kind: 'glob' as const, pattern } },
+    });
+
+    it.each([
+      '**/*.md',
+      '**/*.mdx',
+      '**/*.markdown',
+      '**/*.MD',
+      '**/[^_]*.{md,mdx}',
+      '**/*.{json,md}',
+      '**/*',
+      '*',
+      '**/*.*',
+      '**/*,**/*.json',
+      '**/*.json,**/*.md',
+    ])('says yes for a glob of %s', (pattern) => {
+      expect(hasMarkdownBodies(glob(pattern))).toBe(true);
+    });
+
+    it.each([
+      '**/*.json',
+      '**/*.{json,yaml}',
+      '**/*.yml',
+      '**/*.mdown',
+      '**/*.amd',
+      '**/*.json,**/*.toml',
+      'notes/*.txt',
+    ])('says no for a glob of %s', (pattern) => {
+      expect(hasMarkdownBodies(glob(pattern))).toBe(false);
+    });
+
+    it('says no for a file loader, whatever its name, and for a collection without a loader', () => {
+      expect(
+        hasMarkdownBodies({
+          quotes: { loader: { kind: 'file', pattern: 'src/notes.md' } },
+          inline: { loader: undefined },
+          bare: {},
+        }),
+      ).toBe(false);
+    });
+
+    it('says yes when any one collection has Markdown bodies', () => {
+      expect(
+        hasMarkdownBodies({
+          quotes: { loader: { kind: 'file', pattern: 'src/quotes.json' } },
+          ...glob('**/*.md'),
+        }),
+      ).toBe(true);
+      expect(hasMarkdownBodies({})).toBe(false);
+    });
   });
 
   it('numbers the images and keys each by its project path', () => {
@@ -1237,6 +1323,10 @@ describe('previewRenderServer setup', () => {
     expect(
       fs.existsSync(path.join(out.manifestDir, 'content-config.flavor1.mjs')),
     ).toBe(true);
+    // Its posts collection globs **/*.md, so the warm call loads the markdown config.
+    expect(
+      hook(plugins[0]!, 'load').call({}, RESOLVED_STATIC_ID) as string,
+    ).toContain('export const markdownBodies = true;');
   });
 
   it('writes schema.json for a collection that has no loader', async () => {
@@ -1569,6 +1659,8 @@ describe('previewRenderServer survivors', () => {
     expect(source).toContain(
       'export const urlRules = {"base":"/","trailingSlash":"ignore"};',
     );
+    // No content config, so no collection holds a Markdown body.
+    expect(source).toContain('export const markdownBodies = false;');
   });
 
   it('enforces the region wrappers plugin before the others', async () => {

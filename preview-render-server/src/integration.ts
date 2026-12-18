@@ -31,6 +31,7 @@ import {
   schemaStubs,
 } from './schema/config-bundle.ts';
 import { shapeSchemas } from './schema/json-schema.ts';
+import type { LoaderInfo } from './schema/stubs-flavor1.ts';
 import { applyBodyHints, applyUiHints } from './schema/ui-hints.ts';
 import { linkSiteAstro, type SiteAstro } from './site-astro.ts';
 import type { ResolvedSiteConfig } from './types.ts';
@@ -41,6 +42,11 @@ export const RESOLVED_ID = `\0${VIRTUAL_ID}`;
  *  needs only these facts, such as /__preview/config, loads in a moment. */
 export const STATIC_ID = 'virtual:preview-static';
 export const RESOLVED_STATIC_ID = `\0${STATIC_ID}`;
+/** The site's `markdown` config, from its astro.config. Only a dynamic import loads it (overlay/markdown-instance.ts), on the
+ *  first Markdown render or the warm call of a site with Markdown bodies: with a large config (AstroWind) the import is
+ *  about 1,400 modules. */
+export const MARKDOWN_ID = 'virtual:preview-markdown';
+export const RESOLVED_MARKDOWN_ID = `\0${MARKDOWN_ID}`;
 const IMAGE_EXTENSIONS = new Set([
   '.png',
   '.jpg',
@@ -62,8 +68,10 @@ const IMAGE_EXTENSIONS = new Set([
 // - writes the build manifests (bundle.json, schema.json, routes.json,
 //   documents.json with a revision per document, images.json) to
 //   site.manifestDir;
-// - generates a virtual module that hands the routes the site's pages, every
-//   image under src/ and the site's CMS schemas.
+// - generates the virtual modules that hand the routes the site's pages, every
+//   image under src/ and the site's CMS schemas (virtual:preview-site), the
+//   build facts (virtual:preview-static) and the site's markdown config
+//   (virtual:preview-markdown).
 // `siteAstro` is the Astro the site resolves (site-astro.ts). Its package is linked into the bundle, so the render
 // runs the copy the build ran, and its version goes into bundle.json.
 // `bundleId` goes into bundle.json; build.ts passes one (--bundle-id or fresh).
@@ -87,6 +95,8 @@ export default function previewRenderServer(
   let urlRules = { base: '/', trailingSlash: 'ignore' };
   // The Astro config's `site`, recorded in bundle.json only when the site sets one.
   let astroSite: string | undefined;
+  // Whether a collection may hold Markdown or MDX bodies, known once the content config is loaded.
+  let markdownBodies = false;
 
   return {
     name: 'preview-render-server',
@@ -158,6 +168,7 @@ export default function previewRenderServer(
                 findAstroConfig(site.root),
                 () => urlRules,
                 () => injectedPageList,
+                () => markdownBodies,
               ),
               regionWrappers(wrappers),
               ...(contentConfig
@@ -209,6 +220,7 @@ export default function previewRenderServer(
             ]),
           );
           schemaManifest = shapeSchemas(collections, site.readOnlyCollections);
+          markdownBodies = hasMarkdownBodies(collections);
         }
         // The UI hints go onto the field nodes they name. A hint that names no field is a warning with its key.
         schemaManifest = applyUiHints(
@@ -463,7 +475,10 @@ export function injectedPages(
  *  image under the site's `src/` (so draft paths can become ImageMetadata),
  *  and the manifest folder. That folder is found at run time, relative to
  *  the bundle (bundle-folder.ts), so the bundle still works after it is
- *  copied. The routes import it; it exists only during a build. */
+ *  copied. The routes import it; it exists only during a build. It also
+ *  generates `virtual:preview-static` (staticModuleSource) and
+ *  `virtual:preview-markdown` (the site's markdown config, never imported
+ *  statically). */
 export function siteModule(
   { root }: Pick<ResolvedSiteConfig, 'root'>,
   contentConfig?: string,
@@ -475,16 +490,24 @@ export function siteModule(
   }),
   /** The pages that site integrations injected, known once the routes are resolved. */
   injected: () => InjectedPage[] = () => [],
+  /** Whether a collection may hold Markdown or MDX bodies, known once the content config is loaded. */
+  markdownBodies: () => boolean = () => false,
 ): Plugin {
   return {
     name: 'preview-render-server:regions',
     resolveId(id) {
       if (id === VIRTUAL_ID) return RESOLVED_ID;
       if (id === STATIC_ID) return RESOLVED_STATIC_ID;
+      if (id === MARKDOWN_ID) return RESOLVED_MARKDOWN_ID;
     },
     load(id) {
       if (id === RESOLVED_STATIC_ID)
-        return staticModuleSource(root, urlRules());
+        return staticModuleSource(root, urlRules(), markdownBodies());
+      // The site's markdown config (remark/rehype plugins, Shiki), for Markdown drafts.
+      if (id === RESOLVED_MARKDOWN_ID)
+        return contentConfig && astroConfigFile
+          ? `import siteConfig from ${importPath(root, astroConfigFile)}; export const markdownConfig = siteConfig?.markdown;`
+          : 'export const markdownConfig = undefined;';
       if (id !== RESOLVED_ID) return;
 
       // `lines` collects the import statements; the exports below use them.
@@ -508,10 +531,6 @@ export function siteModule(
               `${jsString(`/${page.component}`)}: () => import(${importPath(root, page.file)})`,
           ),
         ].join(', ')} };`,
-        // The site's markdown config (remark/rehype plugins, Shiki), for Markdown drafts.
-        contentConfig && astroConfigFile
-          ? `import siteConfig from ${importPath(root, astroConfigFile)}; export const markdownConfig = siteConfig?.markdown;`
-          : 'export const markdownConfig = undefined;',
         // The content config compiled with the flavor 2 stubs (schemaStubs).
         contentConfig
           ? `export { collections as cmsCollections } from ${jsString(`${toPosix(path.resolve(root, contentConfig))}?${STUB_QUERY}`)};`
@@ -522,17 +541,39 @@ export function siteModule(
 }
 
 /** The source of `virtual:preview-static`: the manifest folder, found at run time relative to the bundle (not an absolute
- *  path from the build machine), and the site's URL rules. It imports only the bundle folder helper. */
+ *  path from the build machine), the site's URL rules and whether it has Markdown bodies. It imports only the bundle
+ *  folder helper. */
 export function staticModuleSource(
   root: string,
   urlRules: { base: string; trailingSlash: string },
+  markdownBodies: boolean,
 ): string {
   const bundleFolderFile = path.join(import.meta.dirname, 'bundle-folder.ts');
   return [
     `import { bundleFolder } from ${importPath(root, bundleFolderFile)};`,
     "export const manifestDir = bundleFolder('manifest', import.meta.url);",
     `export const urlRules = ${JSON.stringify(urlRules)};`,
+    `export const markdownBodies = ${markdownBodies};`,
   ].join('\n');
+}
+
+/** A Markdown or MDX extension in a glob pattern (`*.md`, `*.{md,mdx}`, `*.markdown`). */
+const MARKDOWN_IN_PATTERN = /\b(?:md|mdx|markdown)\b/i;
+/** A pattern whose last part leaves the extension open (`**\/*`, `*.*`), so it matches Markdown files too. */
+const ANY_EXTENSION = /(?:^|[/,])[^/,.]*\*(?:$|,)|\.\*(?:$|,)/;
+
+/** Whether a collection may hold Markdown or MDX bodies: a glob loader whose pattern names one of their extensions or leaves
+ *  the extension open. A file loader holds data entries, which have no body. It may say yes for a pattern that matches no
+ *  Markdown file (a folder named `md`), which only costs a warm-up; it does not say no for one that does. */
+export function hasMarkdownBodies(
+  collections: Record<string, { loader?: LoaderInfo | undefined }>,
+): boolean {
+  return Object.values(collections).some(
+    ({ loader }) =>
+      loader?.kind === 'glob' &&
+      (MARKDOWN_IN_PATTERN.test(loader.pattern) ||
+        ANY_EXTENSION.test(loader.pattern)),
+  );
 }
 
 /** The site's astro.config file, if it has one. */

@@ -17,13 +17,17 @@ import {
 import { restrictLanguages } from '../languages.ts';
 import { currentOverlay } from './context.ts';
 
-/** `markdownOptions` is the site's `markdown` config. `languages` gives the
+/** `markdownOptions` gives the site's `markdown` config, or a promise of it: it is called when the processor is first
+ *  built, not before. `languages` gives the
  *  code languages that may be highlighted (undefined: all); a fence in any other
  *  language renders as plain text and adds `code-language:<name>` to the
  *  render's limits. If a plugin throws, the draft renders without the plugins and
  *  adds `markdown-plugins` to the limits. `create` is only for tests. */
 export function createMarkdownRenderer(
-  markdownOptions: () => AstroMarkdownOptions | undefined,
+  markdownOptions: () =>
+    | AstroMarkdownOptions
+    | undefined
+    | Promise<AstroMarkdownOptions | undefined>,
   languages: () => ReadonlySet<string> | undefined = () => undefined,
   create: typeof createMarkdownProcessor = createMarkdownProcessor,
 ) {
@@ -32,10 +36,13 @@ export function createMarkdownRenderer(
   let processor: Promise<MarkdownRenderer> | undefined;
   // A failed build is not kept: the next render tries again.
   const getProcessor = () =>
-    (processor ??= create(markdownOptions()).catch((error) => {
-      processor = undefined;
-      throw error;
-    }));
+    (processor ??= Promise.resolve()
+      .then(markdownOptions)
+      .then((options) => create(options))
+      .catch((error) => {
+        processor = undefined;
+        throw error;
+      }));
 
   // Plain Markdown without the site's plugins and Shiki: what a draft shows
   // when a plugin throws.
@@ -48,12 +55,18 @@ export function createMarkdownRenderer(
       return await (await getProcessor()).render(source, { frontmatter });
     } catch {
       currentOverlay()?.limits.add('markdown-plugins');
-      fallback ??= create({
-        ...markdownOptions(),
-        syntaxHighlight: false,
-        remarkPlugins: [],
-        rehypePlugins: [],
-      });
+      // A config that fails to load gives the defaults: the draft still renders, as plain Markdown.
+      fallback ??= Promise.resolve()
+        .then(markdownOptions)
+        .catch(() => undefined)
+        .then((options) =>
+          create({
+            ...options,
+            syntaxHighlight: false,
+            remarkPlugins: [],
+            rehypePlugins: [],
+          }),
+        );
       return (await fallback).render(source, { frontmatter });
     }
   };

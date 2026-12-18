@@ -16,6 +16,12 @@ export default getViteConfig(
         'virtual:preview-static': fileURLToPath(
           new URL('./test/fixtures/virtual-preview-static.ts', import.meta.url),
         ),
+        'virtual:preview-markdown': fileURLToPath(
+          new URL(
+            './test/fixtures/virtual-preview-markdown.ts',
+            import.meta.url,
+          ),
+        ),
       },
     },
     test: {

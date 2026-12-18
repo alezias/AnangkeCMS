@@ -8,5 +8,4 @@ export const images: Record<string, ImageMetadata> = {};
 export { manifestDir, urlRules } from './virtual-preview-static.ts';
 export const cmsCollections: Record<string, CollectionInfo> | undefined =
   undefined;
-export const markdownConfig = undefined;
 export const pages: Record<string, () => Promise<any>> = {};
