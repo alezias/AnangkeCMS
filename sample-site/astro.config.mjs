@@ -26,6 +26,12 @@ const fixturePages = {
             "process.env.SAMPLE_SITE_FIXTURES": JSON.stringify(fixtures ? "1" : ""),
           },
         },
+        // Each flag keeps its own content store. Astro does not drop the fixture entries of a store when the flag changes,
+        // so a build reading a store that the other flag wrote would list the fixture documents.
+        cacheDir: new URL(
+          fixtures ? "./node_modules/.astro-fixtures/" : "./node_modules/.astro-demo/",
+          import.meta.url,
+        ),
       });
       if (!fixtures) return;
       const folder = new URL("./src/fixture-pages/", import.meta.url);

@@ -2,10 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import vm from 'node:vm';
 import { stringify } from 'devalue';
 import { bundleJsonSchema, SCHEMA_VERSION } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
-import type { Plugin } from 'vite';
+import { type Plugin, parseAst } from 'vite';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import previewRenderServer, {
   bridgeScript,
@@ -13,7 +14,9 @@ import previewRenderServer, {
   devRoutes,
   findAstroConfig,
   findImages,
+  type InjectedPage,
   injectedPages,
+  jsString,
   normalizeId,
   RESOLVED_ID,
   regionWrappers,
@@ -276,25 +279,104 @@ const injectedRoutes = [
 
 describe('injectedPages', () => {
   it('keeps the injected pages (.astro, .md, .mdx) and leaves out the preview, endpoints, file routes and other files', () => {
-    expect(injectedPages(injectedRoutes, root)).toStrictEqual([
+    expect(injectedPages(injectedRoutes, root, () => true)).toStrictEqual([
       {
         component: 'src/fixture-pages/sorted.astro',
-        file: path.join(pagesFolder, 'sorted.astro'),
+        file: posix(path.join(pagesFolder, 'sorted.astro')),
       },
       {
         component: 'src/fixture-pages/[slug].astro',
-        file: path.join(pagesFolder, '[slug].astro'),
+        file: posix(path.join(pagesFolder, '[slug].astro')),
       },
       {
         component: 'src/fixture-pages/notes.md',
-        file: path.join(pagesFolder, 'notes.md'),
+        file: posix(path.join(pagesFolder, 'notes.md')),
       },
     ]);
+  });
+
+  it('leaves out an injected page whose file does not exist', () => {
+    const exists = (file: string) => !file.endsWith('notes.md');
+    expect(
+      injectedPages(injectedRoutes, root, exists).map((page) => page.component),
+    ).toStrictEqual([
+      'src/fixture-pages/sorted.astro',
+      'src/fixture-pages/[slug].astro',
+    ]);
+  });
+
+  it('checks the disk by default: a site without the files has no injected page', () => {
+    const empty = path.join(tmp, 'no-files-site');
+    expect(injectedPages(injectedRoutes, empty)).toStrictEqual([]);
+  });
+});
+
+// A page route of the given entrypoint, as the resolved-routes hook gives it.
+const pageRoute = (entrypoint: string) => ({
+  pattern: '/fixtures/x',
+  type: 'page',
+  origin: 'external',
+  params: [],
+  entrypoint,
+});
+
+// The virtual module of the site, with these injected pages.
+const moduleWith = (pages: InjectedPage[]): string =>
+  hook(
+    siteModule(site, undefined, undefined, undefined, () => pages),
+    'load',
+  ).call({}, RESOLVED_ID) as string;
+
+describe('jsString', () => {
+  it.each([
+    'a"b',
+    "a'b",
+    'a\\b',
+    'line\nbreak',
+    'separators\u2028\u2029',
+    '</script>*/',
+  ])('writes %s as a literal that reads back as the same text', (value) => {
+    const literal = jsString(value);
+    expect(literal).not.toMatch(/[<>\u2028\u2029]/);
+    expect(vm.runInNewContext(literal)).toBe(value);
+  });
+});
+
+describe('a hostile page path in the virtual module', () => {
+  // Quotes, a comment end, a line break, a separator, markup, and a statement that would run if the literal ended.
+  const hostile =
+    'src/fixture-pages/x"\n*/\u2028</script>";globalThis.pwned = 1; //.astro';
+
+  it('stays inside its string literals: the module has the statements of one with a safe path', () => {
+    const [safe] = injectedPages(
+      [pageRoute('src/fixture-pages/sorted.astro')],
+      root,
+      () => true,
+    );
+    const [page] = injectedPages([pageRoute(hostile)], root, () => true);
+    const source = moduleWith([page!]);
+    expect(parseAst(source).body).toHaveLength(
+      parseAst(moduleWith([safe!])).body.length,
+    );
+    expect(source).not.toMatch(/[\u2028\u2029]|<\/script>/);
+  });
+
+  it('keys the page and imports it under the path itself, read back from the literal', () => {
+    const [page] = injectedPages([pageRoute(hostile)], root, () => true);
+    const key = `/${page!.component}`;
+    expect(vm.runInNewContext(jsString(key))).toBe(key);
+    expect(vm.runInNewContext(jsString(page!.file))).toBe(page!.file);
+    expect(moduleWith([page!])).toContain(
+      `${jsString(key)}: () => import(${jsString(page!.file)})`,
+    );
   });
 });
 
 describe('the pages of site integrations in the virtual module', () => {
   it('imports each injected page under its route component, and no route of the preview', async () => {
+    fs.mkdirSync(pagesFolder, { recursive: true });
+    for (const file of ['sorted.astro', '[slug].astro', 'notes.md'])
+      fs.writeFileSync(path.join(pagesFolder, file), '');
     const integration = previewRenderServer(site, siteAstro);
     const routesResolved = integration.hooks[
       'astro:routes:resolved'

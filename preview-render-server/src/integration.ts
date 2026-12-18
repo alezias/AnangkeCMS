@@ -319,7 +319,7 @@ export function devRoutes(
 /** The page script that starts the bridge (client/bridge.ts). The editor
  *  origins come from GET /__preview/config at run time, not from the build. */
 export function bridgeScript(bridgeFile: string): string {
-  return `import { startBridge } from ${JSON.stringify(bridgeFile)}; startBridge(window, window.fetch.bind(window));`;
+  return `import { startBridge } from ${jsString(bridgeFile)}; startBridge(window, window.fetch.bind(window));`;
 }
 
 /** Removes everything directly inside `outDir`, so a new build starts from an
@@ -372,7 +372,7 @@ export function writeRegionWrappers({
 export function wrapperSource(name: string, component: string): string {
   return [
     '---',
-    `import Region from ${JSON.stringify(toPosix(component))};`,
+    `import Region from ${jsString(toPosix(component))};`,
     '---',
     `<div style="display: contents" data-preview-region=${JSON.stringify(name)}><Region {...Astro.props} /></div>`,
     '',
@@ -426,11 +426,14 @@ export interface InjectedRouteInput {
 
 const PAGE_FILE = /\.(astro|md|mdx)$/;
 
-/** The pages that site integrations injected. Astro marks an injected route `external`. The preview's own routes (`/__…`)
- *  and endpoints are left out, and so are the src/pages files, which the glob lists already. */
+/** The pages that site integrations injected. Astro marks an injected route `external`; the routes of src/pages have
+ *  origin `project` and are not listed here, the glob already lists them. The preview's own routes (`/__…`) and endpoints
+ *  are left out, and so is a page whose file does not exist, so such a site builds as it did without the page. `exists`
+ *  is the file check, fs.existsSync by default. */
 export function injectedPages(
   routes: InjectedRouteInput[],
   root: string,
+  exists: (file: string) => boolean = fs.existsSync,
 ): InjectedPage[] {
   const pages: InjectedPage[] = [];
   for (const route of routes) {
@@ -440,11 +443,12 @@ export function injectedPages(
       route.pattern.startsWith('/__')
     )
       continue;
-    const file =
+    const file = toPosix(
       route.entrypoint instanceof URL
         ? fileURLToPath(route.entrypoint)
-        : path.resolve(root, route.entrypoint);
-    if (PAGE_FILE.test(file))
+        : path.resolve(root, route.entrypoint),
+    );
+    if (PAGE_FILE.test(file) && exists(file))
       pages.push({ component: toPosix(path.relative(root, file)), file });
   }
   return pages;
@@ -489,7 +493,7 @@ export function siteModule(
       // Importing an image makes Vite emit it and gives back its ImageMetadata.
       const imageEntries = findImages(path.join(root, 'src')).map((file, i) => {
         lines.push(`import image${i} from ${importPath(root, file)};`);
-        return `${JSON.stringify(toPosix(path.relative(root, file)))}: image${i}`;
+        return `${jsString(toPosix(path.relative(root, file)))}: image${i}`;
       });
 
       return [
@@ -503,7 +507,7 @@ export function siteModule(
           "...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}')",
           ...injected().map(
             (page) =>
-              `${JSON.stringify(`/${page.component}`)}: () => import(${importPath(root, page.file)})`,
+              `${jsString(`/${page.component}`)}: () => import(${importPath(root, page.file)})`,
           ),
         ].join(', ')} };`,
         `export const urlRules = ${JSON.stringify(urlRules())};`,
@@ -513,7 +517,7 @@ export function siteModule(
           : 'export const markdownConfig = undefined;',
         // The content config compiled with the flavor 2 stubs (schemaStubs).
         contentConfig
-          ? `export { collections as cmsCollections } from ${JSON.stringify(`${toPosix(path.resolve(root, contentConfig))}?${STUB_QUERY}`)};`
+          ? `export { collections as cmsCollections } from ${jsString(`${toPosix(path.resolve(root, contentConfig))}?${STUB_QUERY}`)};`
           : 'export const cmsCollections = undefined;',
       ].join('\n');
     },
@@ -552,7 +556,17 @@ function imageManifest(root: string): ImageRecord[] {
 }
 
 function importPath(root: string, file: string): string {
-  return JSON.stringify(toPosix(path.resolve(root, file)));
+  return jsString(toPosix(path.resolve(root, file)));
+}
+
+/** A JavaScript string literal for `value`, for code this file writes. JSON quoting escapes quotes, backslashes and line
+ *  breaks. JSON leaves the angle brackets and the two line separators as they are, so they are written as escapes too:
+ *  the literal then cannot end or change the code around it, whatever the path holds. */
+export function jsString(value: string): string {
+  return JSON.stringify(value).replace(
+    /[<>\u2028\u2029]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
 }
 
 /** Vite ids use forward slashes and may carry a ?query; Windows paths are
