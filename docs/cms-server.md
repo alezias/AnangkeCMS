@@ -69,7 +69,7 @@ cms-server/src/
 cms-contract/src/        the wire shapes: request and answer schemas and the error table (leaf package, Zod only)
 ```
 
-Rules the dependency checker enforces: only `http/` imports `hono`; only `git/` and `preview/` import `child_process`; the `cms-editor` package imports only `cms-contract`, `preview-contract`, `preview-protocol` and Preact; `cms-server` and the renderer meet only through `preview-contract` and `preview-protocol`.
+Rules the dependency checker enforces: only `http/` imports `hono`; only `git/` and `preview/` import `child_process`; the `cms-editor` package imports only `cms-contract`, `preview-contract` (types only), `preview-protocol`, Preact and `@preact/signals`; `cms-server` and the renderer meet only through `preview-contract` and `preview-protocol`.
 
 ## Start-up and the preview node
 

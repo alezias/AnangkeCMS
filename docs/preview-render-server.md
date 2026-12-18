@@ -731,7 +731,7 @@ The gates, thresholds and how to read them are in
 - **`experimental_AstroContainer`** and Astro's internal content modules can
   change in any release. Pin Astro per bundle and keep the shim small.
 - **Plugin code outside `src/`** that reads `astro:content` shows saved content in previews; see [Plugins and integrations outside `src/`](#plugins-and-integrations-outside-src).
-- **Untested:** the 60 px scroll shift cause, 413 handling in the test editor,
+- **Untested:** the 60 px scroll shift cause, 413 handling in the editor,
   Linux memory and the bundled variant.
 - **The CMS server.** The `cms-server` package that saves and publishes is described in
   [cms-server.md](cms-server.md).
