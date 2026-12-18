@@ -7,7 +7,7 @@ import { stringify } from 'devalue';
 import { bundleJsonSchema, SCHEMA_VERSION } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
 import { type Plugin, parseAst } from 'vite';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import previewRenderServer, {
   bridgeScript,
   clearBundle,
@@ -293,6 +293,10 @@ const injectedRoutes = [
 ];
 
 describe('injectedPages', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('keeps the injected pages (.astro, .md, .mdx) and leaves out the preview, endpoints, file routes and other files', () => {
     expect(injectedPages(injectedRoutes, root, () => true)).toStrictEqual([
       {
@@ -313,16 +317,48 @@ describe('injectedPages', () => {
   it('leaves out an injected page whose file does not exist', () => {
     const exists = (file: string) => !file.endsWith('notes.md');
     expect(
-      injectedPages(injectedRoutes, root, exists).map((page) => page.component),
+      injectedPages(injectedRoutes, root, exists, vi.fn()).map(
+        (page) => page.component,
+      ),
     ).toStrictEqual([
       'src/fixture-pages/sorted.astro',
       'src/fixture-pages/[slug].astro',
     ]);
   });
 
-  it('checks the disk by default: a site without the files has no injected page', () => {
+  it('logs one line naming the route pattern for an injected page whose file does not exist', () => {
+    const warn = vi.fn();
+    const exists = (file: string) => !file.endsWith('notes.md');
+    injectedPages(injectedRoutes, root, exists, warn);
+    expect(warn.mock.calls).toStrictEqual([
+      [
+        'injected page /fixtures/notes is skipped: src/fixture-pages/notes.md does not exist',
+      ],
+    ]);
+  });
+
+  it('logs nothing when every injected page exists', () => {
+    const warn = vi.fn();
+    injectedPages(injectedRoutes, root, () => true, warn);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('checks the disk and warns on the console by default: a site without the files has no injected page', () => {
     const empty = path.join(tmp, 'no-files-site');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(injectedPages(injectedRoutes, empty)).toStrictEqual([]);
+    // The [slug] page is a file URL under the other site, so its name is relative to this site: ../site/…
+    expect(warn.mock.calls).toStrictEqual([
+      [
+        'injected page /fixtures/sorted is skipped: src/fixture-pages/sorted.astro does not exist',
+      ],
+      [
+        'injected page /fixtures/[slug] is skipped: ../site/src/fixture-pages/[slug].astro does not exist',
+      ],
+      [
+        'injected page /fixtures/notes is skipped: src/fixture-pages/notes.md does not exist',
+      ],
+    ]);
   });
 });
 
@@ -413,6 +449,22 @@ describe('the pages of site integrations in the virtual module', () => {
       `export const pages = { ...import.meta.glob('/src/pages/**/*.{astro,md,mdx,html}'), "/src/fixture-pages/sorted.astro": () => import("${entry('sorted.astro')}"), "/src/fixture-pages/[slug].astro": () => import("${entry('[slug].astro')}"), "/src/fixture-pages/notes.md": () => import("${entry('notes.md')}") };`,
     );
     expect(source).not.toMatch(/__preview|__dev|helper|api\/menu/);
+  });
+
+  it('warns through the logger of the routes hook for an injected page that is missing', () => {
+    const warn = vi.fn();
+    const routesResolved = previewRenderServer(site, siteAstro).hooks[
+      'astro:routes:resolved'
+    ] as unknown as (options: object) => void;
+    routesResolved({
+      routes: [pageRoute('src/fixture-pages/gone.astro')],
+      logger: { warn },
+    });
+    expect(warn.mock.calls).toStrictEqual([
+      [
+        'injected page /fixtures/x is skipped: src/fixture-pages/gone.astro does not exist',
+      ],
+    ]);
   });
 });
 

@@ -247,9 +247,14 @@ export default function previewRenderServer(
         urlRules = { base: config.base, trailingSlash: config.trailingSlash };
         astroSite = config.site;
       },
-      'astro:routes:resolved': ({ routes }) => {
+      'astro:routes:resolved': ({ routes, logger }) => {
         routesManifest = shapeRoutes(routes, site.root);
-        injectedPageList = injectedPages(routes, site.root);
+        injectedPageList = injectedPages(
+          routes,
+          site.root,
+          fs.existsSync,
+          (message) => logger.warn(message),
+        );
       },
       // The content data store is complete once the build is done, and so is
       // the outDir clean-up, so the manifests are written from here on.
@@ -444,12 +449,14 @@ const PAGE_FILE = /\.(astro|md|mdx)$/;
 
 /** The pages that site integrations injected. Astro marks an injected route `external`; the routes of src/pages have
  *  origin `project` and are not listed here, the glob already lists them. The preview's own routes (`/__…`) and endpoints
- *  are left out, and so is a page whose file does not exist, so such a site builds as it did without the page. `exists`
- *  is the file check, fs.existsSync by default. */
+ *  are left out, and so is a page whose file does not exist, so such a site builds as it did without the page; `warn`
+ *  gets one line naming that page's route pattern. `exists` is the file check, fs.existsSync by default, and `warn` is
+ *  console.warn by default. */
 export function injectedPages(
   routes: InjectedRouteInput[],
   root: string,
   exists: (file: string) => boolean = fs.existsSync,
+  warn: (message: string) => void = console.warn,
 ): InjectedPage[] {
   const pages: InjectedPage[] = [];
   for (const route of routes) {
@@ -464,8 +471,15 @@ export function injectedPages(
         ? fileURLToPath(route.entrypoint)
         : path.resolve(root, route.entrypoint),
     );
-    if (PAGE_FILE.test(file) && exists(file))
-      pages.push({ component: toPosix(path.relative(root, file)), file });
+    if (!PAGE_FILE.test(file)) continue;
+    const component = toPosix(path.relative(root, file));
+    if (!exists(file)) {
+      warn(
+        `injected page ${route.pattern} is skipped: ${component} does not exist`,
+      );
+      continue;
+    }
+    pages.push({ component, file });
   }
   return pages;
 }
