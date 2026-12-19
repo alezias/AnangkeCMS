@@ -1128,7 +1128,13 @@ dialog.picker p {
   margin-block: 0.75rem;
 }
 
-/* The breadcrumb line above the form: quiet, one wrapping row, a thin separator between the steps. */
+/* The breadcrumb line above the form: quiet, a thin separator between the steps. The line is a grid item of the pane, whose
+   automatic minimum width is the width of its content: without min-width 0 a long trail widens the pane, and the page, instead of
+   folding and clipping inside it. */
+.breadcrumbs {
+  min-width: 0;
+}
+
 .breadcrumbs ol {
   display: flex;
   flex-wrap: wrap;

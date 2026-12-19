@@ -169,4 +169,58 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
       }
     });
   }, 180_000);
+
+  it('keeps the page within a 320 px window when the document has a long name, in a wider font than this machine has', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext({
+        viewport: { width: 320, height: 800 },
+      });
+      try {
+        const page = await context.newPage();
+        await page.goto(`${cmsOrigin}/editor/`);
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
+        await frameOf(page, previewOrigin).evaluate(() => {
+          location.assign('/blog/blog-1');
+        });
+        await frameOf(page, previewOrigin).waitForURL('**/blog/blog-1');
+        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+          state: 'attached',
+        });
+        await page
+          .locator('aside li', { hasText: 'blog/blog-1' })
+          .getByRole('button')
+          .first()
+          .click();
+        await page
+          .locator('section.form[data-document="blog/blog-1"]')
+          .waitFor();
+        const nav = page.getByRole('navigation', { name: 'Breadcrumb' });
+        await browserExpect(nav).toContainText(
+          'What you need to know about Photography',
+        );
+        // A wider font than this machine's, as on another system: the line must not be what widens the page.
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '18px';
+        });
+        const widths = await page.evaluate(() => ({
+          page: document.documentElement.scrollWidth,
+          window: document.documentElement.clientWidth,
+          nav: document
+            .querySelector('nav.breadcrumbs')
+            ?.getBoundingClientRect().width,
+          line: document
+            .querySelector('nav.breadcrumbs ol')
+            ?.getBoundingClientRect().height,
+        }));
+        expect(widths.page).toBeLessThanOrEqual(widths.window);
+        expect(widths.nav).toBeLessThanOrEqual(widths.window);
+        // Still one line.
+        expect(widths.line).toBeLessThan(40);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
 });
