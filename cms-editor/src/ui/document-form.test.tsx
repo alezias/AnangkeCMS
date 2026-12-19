@@ -992,12 +992,12 @@ describe('DocumentForm: messages', () => {
     expect(field?.querySelector('.error')?.textContent).toBe(en.requiredField);
   });
 
-  it('marks the required word beside the label of a required field', async () => {
+  it('marks a required field with a star beside its label', async () => {
     const { root } = await formOf('blog/a');
     expect(
       controlOf(root, 'Title').closest('.field')?.querySelector('.required')
         ?.textContent,
-    ).toBe(` ${en.requiredMark}`);
+    ).toBe('*');
     expect(
       controlOf(root, 'Count').closest('.field')?.querySelector('.required'),
     ).toBeNull();
@@ -1536,11 +1536,11 @@ function storedOf(session: DocumentSession, key: string): unknown {
 }
 
 describe('DocumentForm: groups and lists, their notes, ids and rows', () => {
-  it('marks a required group with the required word, and shows the build-time note above the form', async () => {
+  it('leaves the required word out of a required group heading, and shows the build-time note above the form', async () => {
     const { root } = await formOf('shapes/a');
     expect(
       groupOf(root, 'Settings').querySelector('summary')?.textContent,
-    ).toBe(`Settings ${en.requiredMark}`);
+    ).toBe('Settings');
     expect(root.querySelector('p[role="note"]')?.textContent).toBe(
       en.appliesAfterRebuildSome,
     );
@@ -1589,10 +1589,10 @@ describe('DocumentForm: groups and lists, their notes, ids and rows', () => {
     );
   });
 
-  it('marks a required list with the required word, shows the note above the form and a 422 under it', async () => {
+  it('leaves the required word out of a required list heading, shows the note above the form and a 422 under it', async () => {
     const { root } = await formOf('shapes/a');
     expect(listOf(root, 'Entries').querySelector('legend')?.textContent).toBe(
-      `Entries ${en.requiredMark}`,
+      'Entries',
     );
     expect(root.querySelector('p[role="note"]')?.textContent).toBe(
       en.appliesAfterRebuildSome,

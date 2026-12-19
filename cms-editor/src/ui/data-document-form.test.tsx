@@ -105,7 +105,7 @@ describe('DocumentForm: a data document with no schema entry', () => {
     'opens %s as typed fields, with no json box, and leaves its value as it was read',
     async (name) => {
       const { root, session, original } = await formOf(name);
-      expect(root.querySelector('textarea')).toBeNull();
+      expect(root.querySelector('textarea.json')).toBeNull();
       expect(root.querySelectorAll('input').length).toBeGreaterThan(0);
       expect(session.value.value).toStrictEqual(original);
     },

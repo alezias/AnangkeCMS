@@ -1125,6 +1125,20 @@ describe('createDocumentSession.changedAt', () => {
   });
 });
 
+describe('createDocumentSession.savedAt', () => {
+  it('reads the saved value of the open document at a path, not its draft', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    store.set('blog/a', ['data', 'title'], 'Changed');
+    expect(session.savedAt('blog/a', ['data', 'title'])).toBe('Hello');
+  });
+
+  it('is undefined for a document that is not open', () => {
+    const { session } = sessionWith(fakeFetchWithLoaders());
+    expect(session.savedAt('blog/a', ['data', 'title'])).toBeUndefined();
+  });
+});
+
 /** A response the test answers when it chooses: `answer` waits for `resolve`. */
 function heldAnswer(): {
   readonly answer: Promise<Response>;

@@ -18,6 +18,13 @@ The page has four parts: a **side panel** (the content tree, and the documents t
 
 Save and Publish show their state in words (saving, saved, publishing, published), so it is clear when a save has started a rebuild and Publish is waiting for it.
 
+## Filling in a form
+
+- **Long text.** A string field is an auto-growing text area (one to eight rows, then it scrolls) when its schema or `ui` hints say textarea or multiline, or when its *saved* value is over 60 characters or has a line break. The choice is made when the field first appears in an open document and is never made again while the user types, so typing past 60 characters in an input leaves the input where it is, and the control never changes under the cursor. A field chosen by length alone, with no line break in its saved value, is a one-line value: Enter does nothing in it, and line breaks that arrive by paste or drop become single spaces.
+- **Required.** A required field shows a red `*` after its label (hidden from assistive technology) and `aria-required="true"` on its control. One line at the top of a form that has a starred field says "* Required". Group and list headings carry no mark.
+- **Select with no choice.** An enum with no value and no default shows "Choose an option" as a disabled first choice. Showing it writes nothing: the document is not changed until a real choice is made. A nullable enum keeps its "None" choice, which writes null.
+- **Delete.** For a document whose collection keeps one file per entry, Delete is the last thing in the form: a red text button under a rule. Its confirmation names the document by its readable name (its key while no name is known).
+
 ## Seeing and discarding changes
 
 - **Dots.** A field is *changed* when its draft differs from the saved value (the same structural comparison a no-op save uses). A changed field shows an amber dot after its label, and so does each group or list above it (a group shows it only while collapsed, since an open one shows its fields' own dots). The document's row in the page list and in the content tree shows one too. The dot is an image named "changed", so screen readers say the word; the label's own text does not change. The marks read one signal per field, so a keystroke redraws only the marks that flip, never the form or a field's control.

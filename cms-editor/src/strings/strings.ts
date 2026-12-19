@@ -40,7 +40,7 @@ export interface Strings {
   readonly createDocument: string;
   /** The form's delete action, its confirmation (which names the document), and the confirmation's button. */
   readonly deleteDocument: string;
-  readonly confirmDelete: (key: string) => string;
+  readonly confirmDelete: (name: string) => string;
   readonly confirmDeleteAction: string;
   readonly badgeError: string;
   readonly badgeReadOnly: string;
@@ -224,12 +224,14 @@ export interface Strings {
   /** The note of a field whose value does not fit its kind. */
   readonly valueMismatch: string;
   readonly requiredField: string;
-  /** The word that marks a required field's label. */
-  readonly requiredMark: string;
+  /** The one line at the top of a form with a required field; it says what the star after a label means. */
+  readonly requiredLegend: string;
   readonly invalidJson: (text: string) => string;
   readonly otherFields: string;
   /** The blank choice of a nullable enum: it writes null. */
   readonly clearChoice: string;
+  /** The first choice of an enum's select while it has none (and its schema has no default): it is not a value. */
+  readonly chooseOption: string;
   readonly addItem: string;
   readonly removeItem: string;
   readonly moveUp: string;

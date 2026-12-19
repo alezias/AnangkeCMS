@@ -3,7 +3,7 @@
 // message under the field.
 import { useState } from 'preact/hooks';
 import { jsonTextOf, parseJsonText } from '../../model/field-values.ts';
-import { FieldFrame } from './field-frame.tsx';
+import { FieldFrame, requiredAttr } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 
 export function JsonField(props: FieldProps) {
@@ -21,6 +21,7 @@ export function JsonField(props: FieldProps) {
         value={text}
         disabled={props.disabled}
         aria-invalid={error === undefined ? undefined : 'true'}
+        aria-required={requiredAttr(props.required)}
         onInput={(event) => {
           const next = event.currentTarget.value;
           setText(next);

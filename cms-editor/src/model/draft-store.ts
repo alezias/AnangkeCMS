@@ -53,6 +53,8 @@ export interface DraftStore {
   entry(documentKey: string): ReadonlySignal<DraftEntry> | undefined;
   /** A signal of the value at one field path. It changes only when that path's value changes. */
   field(documentKey: string, path: FieldPath): ReadonlySignal<unknown>;
+  /** The value at a field path as the document was last saved (its base), read now; undefined when the document is not open. */
+  savedAt(documentKey: string, path: FieldPath): unknown;
   /** Sets the value at a field path. Throws when the document is not open. */
   set(documentKey: string, path: FieldPath, value: unknown): void;
   /** A signal that is true while the value at a field path differs from the document's base value (the same structural
@@ -171,6 +173,13 @@ export function createDraftStore(): DraftStore {
         value: next,
         dirty: !sameValue(next, doc.base.peek().value),
       };
+    },
+
+    savedAt(documentKey, path) {
+      const doc = documents.get(documentKey);
+      return doc === undefined
+        ? undefined
+        : getPath(doc.base.peek().value, path);
     },
 
     changed(documentKey, path) {
