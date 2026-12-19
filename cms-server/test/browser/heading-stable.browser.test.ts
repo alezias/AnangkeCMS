@@ -50,7 +50,12 @@ async function measured(page: Page) {
     const field = form?.querySelector('.field input, .field textarea');
     const headingTop = heading?.getBoundingClientRect().top;
     const fieldTop = field?.getBoundingClientRect().top;
+    const tenth = (value: number) => Math.round(value * 10) / 10;
     return {
+      rows: [...document.querySelectorAll('aside li[data-key]')].map((row) =>
+        tenth(row.getBoundingClientRect().height),
+      ),
+      fieldTop: fieldTop === undefined ? null : tenth(fieldTop),
       heading: heading?.textContent ?? null,
       key: key?.textContent ?? null,
       fieldBelowHeading:
@@ -103,6 +108,11 @@ describe('the heading of the open document while the names are on their way', ()
           const after = await measured(page);
           expect(after.key).toBe(KEY);
           expect(after.fieldBelowHeading).toBe(before.fieldBelowHeading);
+          // The rows of the page list are as tall with a name over their key as with the key alone, so nothing under them
+          // (the form included) moves when the names arrive.
+          expect(before.rows.length).toBeGreaterThan(1);
+          expect(after.rows).toStrictEqual(before.rows);
+          expect(after.fieldTop).toBe(before.fieldTop);
           expect(pageErrors).toEqual([]);
         } finally {
           await context.close();
