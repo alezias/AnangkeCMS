@@ -8,19 +8,37 @@ const DATA_PREFIX = 'data:';
 /**
  * The name of a document for a list. A data document (`data:src/config/menu.json`) is named by its file name made readable
  * ("Menu"), never by its values. Any other document is named by its `title`, else its `name`, else its first string field,
- * else its id (the key without its collection). An empty or blank string is not a name, so the next rule is tried.
+ * else its id made readable: an id whose last segment is `index` or `-index` (Astro's index convention) takes the name of its
+ * collection (`collectionLabel` when the site config gives one, else the collection's slug made readable), and any other id
+ * its last segment as words (`blog-1` is "Blog 1"). An empty or blank string is not a name, so the next rule is tried.
  */
-export function documentName(key: string, fields: unknown): string {
+export function documentName(
+  key: string,
+  fields: unknown,
+  collectionLabel?: string,
+): string {
   if (key.startsWith(DATA_PREFIX)) return readableName(key);
-  const id = key.slice(key.indexOf('/') + 1);
-  if (!isRecord(fields)) return id;
-  for (const field of ['title', 'name'] as const) {
-    const named: unknown = Object.hasOwn(fields, field)
-      ? fields[field]
-      : undefined;
-    if (isName(named)) return named;
+  if (isRecord(fields)) {
+    for (const field of ['title', 'name'] as const) {
+      const named: unknown = Object.hasOwn(fields, field)
+        ? fields[field]
+        : undefined;
+      if (isName(named)) return named;
+    }
+    const first = Object.values(fields).find(isName);
+    if (first !== undefined) return first;
   }
-  return Object.values(fields).find(isName) ?? id;
+  return idName(key, collectionLabel);
+}
+
+/** The name an id gives a document that has no text of its own to be named by. */
+function idName(key: string, collectionLabel: string | undefined): string {
+  const slash = key.indexOf('/');
+  const id = key.slice(slash + 1);
+  const last = id.slice(id.lastIndexOf('/') + 1);
+  if (slash !== -1 && (last === 'index' || last === '-index'))
+    return collectionName(key.slice(0, slash), collectionLabel);
+  return wordsOf(last) || id;
 }
 
 /** The name of a collection: the `label` the site config gives it, else its slug made readable (`data:src/config` is "Config"). */
@@ -53,9 +71,14 @@ function readableName(slug: string): string {
   ).replaceAll('\\', '/');
   const file = path.slice(path.lastIndexOf('/') + 1);
   const dot = file.lastIndexOf('.');
-  const stem = dot > 0 ? file.slice(0, dot) : file;
-  const words = stem.replaceAll(/[-_\s]+/g, ' ').trim();
+  const words = wordsOf(dot > 0 ? file.slice(0, dot) : file);
   if (words === '') return slug.startsWith(DATA_PREFIX) ? 'Data' : slug;
+  return words;
+}
+
+/** Text with its separators (`-`, `_`, spaces) as single spaces and its first letter in capitals. Empty when nothing is left. */
+function wordsOf(text: string): string {
+  const words = text.replaceAll(/[-_\s]+/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

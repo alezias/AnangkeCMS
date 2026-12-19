@@ -405,7 +405,7 @@ describe('GET /api/documents?collection=', () => {
           format: 'json',
           editable: false,
           buildTime: false,
-          title: 'define-vars',
+          title: 'Define vars',
         },
       ],
     });
@@ -480,7 +480,7 @@ describe('GET /api/documents?collection=', () => {
           editable: true,
           buildTime: true,
           buildTimeFields: ['*'],
-          title: 'a',
+          title: 'A',
           error: true,
         },
         {
@@ -489,7 +489,7 @@ describe('GET /api/documents?collection=', () => {
           format: 'other',
           editable: false,
           buildTime: false,
-          title: 'b',
+          title: 'B',
           error: true,
         },
       ],
@@ -524,7 +524,7 @@ describe('GET /api/documents?collection=', () => {
           format: 'md',
           editable: true,
           buildTime: false,
-          title: 'a',
+          title: 'A',
           error: true,
         },
       ],
@@ -712,7 +712,7 @@ describe('GET /api/documents?collection= of a data folder', () => {
           format: 'md',
           editable: true,
           buildTime: false,
-          title: 'a',
+          title: 'A',
           error: true,
         },
       ],
@@ -1183,7 +1183,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: false,
           buildTime: false,
-          title: 'c',
+          title: 'C',
         },
       ],
     });
@@ -1223,7 +1223,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 'e',
+          title: 'E',
         },
         {
           key: 'pages/f',
@@ -1232,10 +1232,55 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 'f',
+          title: 'F',
         },
       ],
     });
+  });
+
+  it('names an index document by the label of its collection, else by its slug, and any other id by its last segment as words', async () => {
+    const files = {
+      'src/home.json': '{"count":1}',
+      'src/idx.json': '{}',
+      'src/post.json': '{}',
+    };
+    const dir = await bundleWith([
+      record({ key: 'homepage/-index', file: 'src/home.json', format: 'json' }),
+      record({ key: 'homepage/blog-1', file: 'src/post.json', format: 'json' }),
+      record({ key: 'blog/index', file: 'src/idx.json', format: 'json' }),
+    ]);
+    const root = await tempWorkingCopy(files);
+    const titlesOf = async (
+      collections: Record<string, { label?: string }>,
+      collection: string,
+    ) => {
+      const app = createTestApp({
+        ...fakeAppDeps(),
+        bundle: directoryBundleSource(dir),
+        workingCopy: root,
+        collections,
+      });
+      const body = (await (
+        await app.request(`/api/documents?collection=${collection}`)
+      ).json()) as { documents: { key: string; title: string }[] };
+      return body.documents.map((doc) => [doc.key, doc.title]);
+    };
+    expect(await titlesOf({}, 'homepage')).toEqual([
+      ['homepage/-index', 'Homepage'],
+      ['homepage/blog-1', 'Blog 1'],
+    ]);
+    expect(
+      await titlesOf({ homepage: { label: 'Home page' } }, 'homepage'),
+    ).toEqual([
+      ['homepage/-index', 'Home page'],
+      ['homepage/blog-1', 'Blog 1'],
+    ]);
+    expect(
+      await titlesOf({ homepage: { label: 'Home page' } }, 'blog'),
+    ).toEqual([['blog/index', 'Blog']]);
+    // The list and the editor read the same rule: the title is what the contract function answers for the key.
+    for (const [key, title] of await titlesOf({}, 'homepage'))
+      expect(title).toBe(documentName(key as string, undefined));
   });
 
   it('lists a document whose file does not parse with its id as the name and the error flag, and the other documents as they are', async () => {
@@ -1263,7 +1308,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'md',
           editable: true,
           buildTime: false,
-          title: 'blog-1',
+          title: 'Blog 1',
           error: true,
         },
       ],
@@ -1295,7 +1340,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 't-ana',
+          title: 'T ana',
           error: true,
         },
       ],
@@ -1327,7 +1372,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 'gone',
+          title: 'Gone',
           error: true,
         },
         {
@@ -1337,7 +1382,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 'nope',
+          title: 'Nope',
           error: true,
         },
       ],
@@ -1547,7 +1592,7 @@ describe('GET /api/documents?collection= with the changes of a save', () => {
     expect(
       await (await app.request('/api/documents?collection=blog')).json(),
     ).toMatchObject({
-      documents: [{ key: 'blog/broken', title: 'broken', error: true }],
+      documents: [{ key: 'blog/broken', title: 'Broken', error: true }],
     });
   });
 

@@ -43,15 +43,56 @@ describe('documentName', () => {
     ['an array of strings', ['Ana']],
     ['no value at all', undefined],
   ])('falls back to the id for %s', (_name, value) => {
-    expect(documentName('authors/ana', value)).toBe('ana');
+    expect(documentName('authors/ana', value)).toBe('Ana');
   });
 
-  it('takes the id from the first slash only, so a nested id stays whole', () => {
-    expect(documentName('blog/2025/first', undefined)).toBe('2025/first');
+  it.each<[string, string, string | undefined, string]>([
+    ['homepage/-index', 'homepage', undefined, 'Homepage'],
+    ['homepage/-index', 'homepage', 'The home page', 'The home page'],
+    ['blog/index', 'blog', undefined, 'Blog'],
+    ['blog/index', 'blog', 'Articles', 'Articles'],
+    ['team-members/-index', 'team-members', undefined, 'Team members'],
+    ['docs/guide/-index', 'docs', undefined, 'Docs'],
+    ['docs/guide/index', 'docs', 'Manual', 'Manual'],
+    ['blog/index', 'blog', '   ', 'Blog'],
+  ])(
+    'names the index document %s by its collection %s (label %j): %s',
+    (key, _collection, label, expected) => {
+      expect(documentName(key, {}, label)).toBe(expected);
+    },
+  );
+
+  it('names an index document by a title it has, and ignores the label then', () => {
+    expect(documentName('homepage/-index', { title: 'Welcome' }, 'Home')).toBe(
+      'Welcome',
+    );
   });
 
-  it('uses the whole key as the id when it has no slash', () => {
-    expect(documentName('home', undefined)).toBe('home');
+  it.each<[string, string]>([
+    ['blog/blog-1', 'Blog 1'],
+    ['authors/ana-torres', 'Ana torres'],
+    ['blog/first_post', 'First post'],
+    ['blog/2025/first-post', 'First post'],
+    ['blog/v1.2', 'V1.2'],
+    ['blog/indexes', 'Indexes'],
+    ['blog/my-index', 'My index'],
+    ['blog/---', '---'],
+  ])('makes the last segment of the id %s readable: %s', (key, expected) => {
+    expect(documentName(key, undefined, 'Ignored')).toBe(expected);
+  });
+
+  it('reads an id with no collection as it is, so a key with no slash is its own id made readable', () => {
+    expect(documentName('home-page', undefined)).toBe('Home page');
+    expect(documentName('index', undefined, 'Label')).toBe('Index');
+  });
+
+  it('does not use the label for a data document', () => {
+    expect(documentName('data:src/config/menu.json', undefined, 'Label')).toBe(
+      'Menu',
+    );
+    expect(documentName('data:src/config/index.json', {}, 'Label')).toBe(
+      'Index',
+    );
   });
 
   it('reads a hostile key as data: a __proto__ or constructor field is a field', () => {
@@ -68,7 +109,7 @@ describe('documentName', () => {
       title: 'Inherited',
       name: 'Inherited',
     }) as Record<string, unknown>;
-    expect(documentName('c/id', inherited)).toBe('id');
+    expect(documentName('c/id', inherited)).toBe('Id');
   });
 
   it.each<[string, string]>([

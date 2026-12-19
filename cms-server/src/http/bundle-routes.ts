@@ -56,7 +56,7 @@ export function registerBundleRoutes(
 
   app.get('/api/documents', (c) =>
     withBundle(c, store, (bundle) =>
-      documentsAnswer(c, bundle, workingCopy, repo),
+      documentsAnswer(c, bundle, workingCopy, repo, collections),
     ),
   );
 
@@ -144,6 +144,7 @@ async function documentsAnswer(
   bundle: Bundle,
   workingCopy: string,
   repo: ChangesetRepo | undefined,
+  collections: CmsConfig['collections'],
 ): Promise<Response> {
   const { key, collection } = documentsQuerySchema.parse({
     key: c.req.query('key'),
@@ -191,7 +192,9 @@ async function documentsAnswer(
     );
   }
   const documents = await Promise.all(
-    matching.map((doc) => listItem(workingCopy, doc, reads)),
+    matching.map((doc) =>
+      listItem(workingCopy, doc, reads, labelOf(collections, collection).label),
+    ),
   );
   return c.json({ documents } satisfies { documents: DocumentListItem[] });
 }
@@ -334,6 +337,7 @@ async function listItem(
   workingCopy: string,
   document: DocumentEntry,
   reads: FileReads,
+  collectionLabel: string | undefined,
 ): Promise<DocumentListItem> {
   const { key, file, format, buildTime, buildTimeFields } = document;
   const editable = document.editable !== false;
@@ -343,7 +347,11 @@ async function listItem(
     reads,
     editable,
   );
-  const title = documentName(key, fieldsOf(facts?.value, format));
+  const title = documentName(
+    key,
+    fieldsOf(facts?.value, format),
+    collectionLabel,
+  );
   return {
     key,
     file,
