@@ -1,6 +1,6 @@
 {
   "name": "anangkecms",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0",
   "description": "A visual editor for Astro sites that keep their content in files: edit in a form, preview the real page, publish one git commit.",
   "private": true,
   "license": "Apache-2.0",
