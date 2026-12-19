@@ -32,6 +32,33 @@ describe('the expand state of a document', () => {
     expect(state.entryOf(['a', 0, 'b']).value).toEqual({ open: true });
   });
 
+  it('starts a container closed when its first reader says so, and keeps the state that exists', () => {
+    const state = createExpandState();
+    expect(state.entryOf(['rows', 0], false).value).toEqual({ open: false });
+    // A later read, whatever it says, does not change a state that exists.
+    expect(state.entryOf(['rows', 0]).value).toEqual({ open: false });
+    expect(state.entryOf(['rows', 0], true).value).toEqual({ open: false });
+    state.set(['rows', 1], true);
+    expect(state.entryOf(['rows', 1], false).value).toEqual({ open: true });
+    expect(state.entryOf(['rows', 2]).value).toEqual({ open: true });
+  });
+
+  it('opens a row that started closed, with the rows above it, when it is revealed', () => {
+    const state = createExpandState();
+    expect(state.entryOf(['a', 1], false).value.open).toBe(false);
+    expect(state.entryOf(['a', 1, 'b', 0], false).value.open).toBe(false);
+    state.reveal(['a', 1, 'b', 0, 'c']);
+    expect(state.entryOf(['a', 1]).value.open).toBe(true);
+    expect(state.entryOf(['a', 1, 'b', 0]).value.open).toBe(true);
+  });
+
+  it('forgets a state that started closed when it is reset, and starts from the reader again', () => {
+    const state = createExpandState();
+    state.set(['a', 0], true);
+    state.reset();
+    expect(state.entryOf(['a', 0], false).value.open).toBe(false);
+  });
+
   it('sets only the container it is given', () => {
     const state = createExpandState();
     state.set(['a', 0], false);

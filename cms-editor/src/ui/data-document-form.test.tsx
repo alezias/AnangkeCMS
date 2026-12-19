@@ -88,7 +88,7 @@ function typeInto(control: Element, text: string) {
 /** The fieldset of a list, by its legend. */
 function listOf(root: HTMLElement, legend: string, nth = 0): HTMLElement {
   const found = [...root.querySelectorAll<HTMLElement>('fieldset')].filter(
-    (item) => item.querySelector('legend')?.textContent === legend,
+    (item) => item.querySelector(':scope > legend')?.textContent === legend,
   )[nth];
   if (found === undefined) throw new Error(`no list ${legend}`);
   return found;
@@ -130,6 +130,35 @@ describe('DocumentForm: a data document with no schema entry', () => {
     if (row === undefined) throw new Error('fixture changed');
     row.text = 'Start here';
     expect(session.value.value).toStrictEqual(expected);
+  });
+
+  it('draws the lists of menu.json as closed rows named by the first text of each item, a list inside a row too', async () => {
+    const { root } = await formOf('menu.json');
+    const rowsIn = (list: HTMLElement) => [
+      ...list.querySelectorAll<HTMLElement>(':scope > .list-rows > .list-row'),
+    ];
+    const titles = (rows: HTMLElement[]) =>
+      rows.map((row) => row.querySelector('.row-title')?.textContent);
+    const main = rowsIn(listOf(root, 'Main'));
+    expect(titles(main)).toStrictEqual([
+      'Home',
+      'Blog',
+      'Pricing',
+      'Contact',
+      'FAQ',
+      'Elements',
+    ]);
+    expect(
+      main.map((row) =>
+        row.querySelector(':scope > .row-body')?.hasAttribute('hidden'),
+      ),
+    ).toStrictEqual([true, true, true, true, true, true]);
+    const company = rowsIn(listOf(root, 'Footer'))[0] as HTMLElement;
+    expect(company.querySelector('.row-title')?.textContent).toBe('Company');
+    expect(titles(rowsIn(listOf(company, 'Menu')))).toStrictEqual([
+      'Pricing',
+      'Quick Start',
+    ]);
   });
 
   it('adds a main menu item with an empty value of each field, edits it and removes it', async () => {

@@ -100,13 +100,16 @@ async function addBlock(
   type: 'cta' | 'workflow',
 ): Promise<Locator> {
   const blocks = page.getByRole('group', { name: /^Blocks/ });
-  const legends = blocks.locator('legend').filter({ hasText: /^Block: / });
+  const legends = blocks.locator('.row-block');
   const before = await legends.count();
   await blocks
     .getByRole('button', { name: `Add ${type} block`, exact: true })
     .click();
   await browserExpect(legends).toHaveCount(before + 1);
-  return legends.nth(before).locator('xpath=..');
+  // The block that is added opens.
+  return legends
+    .nth(before)
+    .locator('xpath=ancestor::div[contains(@class, "list-row")][1]');
 }
 
 describe('Save with a missing image on /editor/ on the CMS origin', () => {
@@ -322,9 +325,19 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         // items[].images[]), so a new, empty one is marked beside it, as the cta image is.
         const services = page
           .getByRole('group', { name: /^Blocks/ })
-          .locator('legend')
-          .filter({ hasText: 'Block: services' })
-          .locator('xpath=..');
+          .locator('.list-row')
+          .filter({
+            has: page.locator('.row-block', { hasText: /^services$/ }),
+          })
+          .first();
+        // The blocks of a document that was just opened are closed rows: the services block opens from its toggle.
+        await services.locator(':scope > .row-head > .row-toggle').click();
+        // So are its items: the first one holds the images.
+        await services
+          .locator(':scope > .row-body .list-row')
+          .first()
+          .locator(':scope > .row-head > .row-toggle')
+          .click();
         const images = services.getByRole('group', { name: /^Images/ }).first();
         await images
           .getByRole('button', { name: 'Add item', exact: true })

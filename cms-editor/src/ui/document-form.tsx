@@ -2,6 +2,7 @@
 // "Other fields" as json. The form holds no value: it reads the draft through the session and writes back through it. A 422
 // marks the fields it names; an empty required field is marked before any round trip.
 
+import { computed } from '@preact/signals';
 import {
   branchOf,
   type FieldNode,
@@ -47,13 +48,15 @@ import { type TextShape, textShapeOf } from '../model/long-text.ts';
 import { keyOf, newBlockOf } from '../model/new-block.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { type FieldPath, getPath, setPath } from '../model/paths.ts';
+import { hasRowBody, rowTitleOf } from '../model/row-title.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import type { ScrollOutcome } from '../preview/controller.ts';
 import type { Strings } from '../strings/strings.ts';
+import { cardOf, pulseArrival } from './arrival-pulse.ts';
 import { BodyGate } from './body-gate.tsx';
 import { DocumentDelete } from './document-delete.tsx';
 import { DocumentHeading } from './document-heading.tsx';
-import { type MarkSource, useChangedMark } from './draft-mark.tsx';
+import { useChangedMark } from './draft-mark.tsx';
 import type {
   FieldPreview,
   FieldProps,
@@ -63,6 +66,7 @@ import { WIDGETS, widgetOf } from './fields/registry.ts';
 import { hasRequiredField } from './fields/required-check.ts';
 import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
 import { firstEmptyRequiredOf } from './fields/union.ts';
+import { InlineRow, ListRow, type RowSource } from './list-row.tsx';
 import { targetOf } from './reveal-target.ts';
 
 export interface DocumentFormProps {
@@ -91,7 +95,7 @@ export interface DocumentFormProps {
   readonly nameOf?: ((key: string) => string | undefined) | undefined;
 }
 
-interface FieldMapProps extends MarkSource {
+interface FieldMapProps extends RowSource {
   /** The value at a path of the open document as it was saved, for the choices made when a field first appears. */
   readonly savedAt: (path: FieldPath) => unknown;
   readonly shown: ShownFields | undefined;
@@ -134,6 +138,8 @@ export function DocumentForm({
       formEl.current === null ? undefined : targetOf(formEl.current, requested);
     target?.scrollTo.scrollIntoView?.({ block: 'nearest' });
     target?.focusOn?.focus({ preventScroll: true });
+    const card = target === undefined ? null : cardOf(target.scrollTo);
+    if (card !== null) pulseArrival(card);
     expand.answered(requested);
   }, [requested, expand]);
   // The data of the document as it opened: it names the heading until the names arrive. It is read once per open, so typing
@@ -239,6 +245,8 @@ export function DocumentForm({
     documentKey: open.key,
     generation: open.generation,
     changedAt: (path) => session.changedAt(open.key, path),
+    titleAt: (path, item) =>
+      computed(() => rowTitleOf(item, getPath(session.value.value, path))),
     resultOf: (previewPathKey) => results.get(previewPathKey),
     onScroll: (previewPath, previewPathKey) =>
       scrollPreview(open.key, previewPath, previewPathKey, open.generation),
@@ -452,6 +460,9 @@ interface FieldViewProps {
   readonly inAbsentGroup?: boolean;
   /** The field sits in a list row that was added after the document opened: its text has no saved value to choose its shape from. */
   readonly fresh?: boolean;
+  /** The field is the item of a list row that holds fields: the row draws the header and the wrapper, so this draws the notes and
+   *  the item's fields only. */
+  readonly bare?: boolean;
   readonly services: FieldServices;
 }
 
@@ -478,6 +489,7 @@ function FieldView({
   imageMarks,
   inAbsentGroup = false,
   fresh = false,
+  bare = false,
   services,
 }: FieldViewProps) {
   // The keys of a list's rows, each kept by the array value it belongs to. Made when the list is first shown.
@@ -564,13 +576,14 @@ function FieldView({
   // A group the user closed stays closed on re-render, so a 422 that names a field inside it opens it again. Its
   // state is the document's shared one, by path: a request to open writes a new entry, which the group applies.
   const groupEl = useRef<HTMLDetailsElement>(null);
-  const expansion = expand.entryOf(path).value;
+  const expansion = expand.entryOf(path, !bare).value;
   useLayoutEffect(() => {
     if (groupEl.current !== null) groupEl.current.open = expansion.open;
   }, [expansion]);
   // The group reopens when the 422 under it changes (a new path or message), not on every render: the signature of its
   // messages is the same across unrelated renders, so a collapse the user made is kept.
-  const nestedResult = node.kind === 'group' ? signatureOf(messages) : '';
+  const nestedResult =
+    node.kind === 'group' || bare ? signatureOf(messages) : '';
   useLayoutEffect(() => {
     if (nestedResult === '') return;
     expand.open(path);
@@ -578,17 +591,8 @@ function FieldView({
     if (groupEl.current !== null) groupEl.current.open = true;
   }, [nestedResult]);
   if (node.kind === 'group') {
-    return (
-      <details
-        data-path={pathKeyOf(path)}
-        open={expansion.open}
-        ref={groupEl}
-        onToggle={(event) => expand.set(path, event.currentTarget.open)}
-      >
-        <summary>
-          {node.label}
-          {mark}
-        </summary>
+    const inside = (
+      <>
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
           <p class="error" role="alert">
@@ -625,6 +629,21 @@ function FieldView({
               />
             );
           })}
+      </>
+    );
+    if (bare) return inside;
+    return (
+      <details
+        data-path={pathKeyOf(path)}
+        open={expansion.open}
+        ref={groupEl}
+        onToggle={(event) => expand.set(path, event.currentTarget.open)}
+      >
+        <summary>
+          {node.label}
+          {mark}
+        </summary>
+        {inside}
       </details>
     );
   }
@@ -647,8 +666,8 @@ function FieldView({
     const writeRows = (
       next: readonly unknown[],
       nextKeys: readonly number[],
-    ) => {
-      if (refused) return;
+    ): boolean => {
+      if (refused) return false;
       // The state of each row follows the row to its new place, and a removed row's is dropped.
       const before = registry.keysOf(arrayOf(readStored()));
       expand.moveRows(
@@ -657,6 +676,7 @@ function FieldView({
       );
       registry.record(next, nextKeys);
       onChange(next);
+      return true;
     };
     // The stored rows, their keys, and the place of the row with this key (-1: the stored value has no such row).
     const storedRows = (rowKey: number) => {
@@ -664,9 +684,14 @@ function FieldView({
       const rowKeysNow = registry.keysOf(rows);
       return { rows, rowKeysNow, at: rowKeysNow.indexOf(rowKey) };
     };
+    // The row that is added opens, so its fields can be filled in.
     const addRow = (row: unknown) => {
       const rows = arrayOf(readStored());
-      writeRows([...rows, row], [...registry.keysOf(rows), registry.fresh()]);
+      const written = writeRows(
+        [...rows, row],
+        [...registry.keysOf(rows), registry.fresh()],
+      );
+      if (written) expand.set([...path, rows.length], true);
     };
     // The row with this key moves by `delta` places among the stored rows. A row the stored value lacks, or a move past
     // an end, writes nothing.
@@ -687,8 +712,11 @@ function FieldView({
     };
     // The rows of a union are added by block type: one button for each branch.
     const unionItem = node.item.kind === 'union' ? node.item : undefined;
+    // An item with fields is a row with a header and a body; an item of one value is drawn in place.
+    const withBody = hasRowBody(node.item);
+    const Row = withBody ? ListRow : InlineRow;
     return (
-      <fieldset disabled={blocked} data-path={pathKeyOf(path)}>
+      <fieldset data-path={pathKeyOf(path)}>
         <legend>
           {node.label}
           {mark}
@@ -699,69 +727,74 @@ function FieldView({
             {error}
           </p>
         )}
-        {items.map((item, index) => {
-          // The row's key as it is now. A row keeps its key when it moves, so a write made later finds the row by it.
-          const rowKey = keys[index] ?? -1;
-          return (
-            // The row carries the marker, so focus on its Move and Remove buttons still reports `Item n`.
-            <div key={rowKey} data-field-path={pathKeyOf([...path, index])}>
-              <FieldView
-                id={idOfRow(id, index)}
-                path={[...path, index]}
-                fieldMap={fieldMap}
-                expand={expand}
-                node={node.item}
-                imageMarks={imageMarks}
-                inAbsentGroup={quiet}
-                fresh={fresh || !opened.has(rowKey)}
-                value={item}
-                messages={messages?.within.get(index)}
-                disabled={blocked}
-                previewOrigin={previewOrigin}
-                services={services}
-                strings={strings}
-                onChange={(next) => {
-                  const { rows, rowKeysNow, at } = storedRows(rowKey);
-                  if (at !== -1)
-                    writeRows(
-                      rows.map((entry, i) => (i === at ? next : entry)),
-                      rowKeysNow,
-                    );
-                }}
-                onJsonCommit={onJsonCommit}
-                readStored={() => {
-                  const { rows, at } = storedRows(rowKey);
-                  return at === -1 ? undefined : rows[at];
-                }}
-              />
-              <button
-                type="button"
-                disabled={index === 0}
-                aria-label={strings.moveUpItem(index + 1)}
-                onClick={() => moveBy(rowKey, -1)}
-              >
-                {strings.moveUp}
-              </button>
-              <button
-                type="button"
-                disabled={index === items.length - 1}
-                aria-label={strings.moveDownItem(index + 1)}
-                onClick={() => moveBy(rowKey, 1)}
-              >
-                {strings.moveDown}
-              </button>
-              <button
-                type="button"
-                aria-label={strings.removeItemAt(index + 1)}
-                onClick={() => removeRow(rowKey)}
-              >
-                {strings.removeItem}
-              </button>
-            </div>
-          );
-        })}
+        {items.length > 0 && (
+          <div class="list-rows">
+            {items.map((item, index) => {
+              // The row's key as it is now. A row keeps its key when it moves, so a write made later finds the row by it.
+              const rowKey = keys[index] ?? -1;
+              const rowPath = [...path, index];
+              const rowId = idOfRow(id, index);
+              return (
+                <Row
+                  key={rowKey}
+                  source={fieldMap}
+                  expand={expand}
+                  strings={strings}
+                  item={node.item}
+                  path={rowPath}
+                  id={rowId}
+                  index={index}
+                  count={items.length}
+                  blockType={
+                    unionItem === undefined
+                      ? undefined
+                      : branchOf(unionItem, item)?.type
+                  }
+                  disabled={blocked}
+                  onMove={(delta) => moveBy(rowKey, delta)}
+                  onRemove={() => removeRow(rowKey)}
+                >
+                  <FieldView
+                    id={rowId}
+                    path={rowPath}
+                    fieldMap={fieldMap}
+                    expand={expand}
+                    node={node.item}
+                    imageMarks={imageMarks}
+                    inAbsentGroup={quiet}
+                    fresh={fresh || !opened.has(rowKey)}
+                    bare={withBody}
+                    value={item}
+                    messages={messages?.within.get(index)}
+                    disabled={blocked}
+                    previewOrigin={previewOrigin}
+                    services={services}
+                    strings={strings}
+                    onChange={(next) => {
+                      const { rows, rowKeysNow, at } = storedRows(rowKey);
+                      if (at !== -1)
+                        writeRows(
+                          rows.map((entry, i) => (i === at ? next : entry)),
+                          rowKeysNow,
+                        );
+                    }}
+                    onJsonCommit={onJsonCommit}
+                    readStored={() => {
+                      const { rows, at } = storedRows(rowKey);
+                      return at === -1 ? undefined : rows[at];
+                    }}
+                  />
+                </Row>
+              );
+            })}
+          </div>
+        )}
         {unionItem === undefined ? (
-          <button type="button" onClick={() => addRow(initialValue(node.item))}>
+          <button
+            type="button"
+            disabled={blocked}
+            onClick={() => addRow(initialValue(node.item))}
+          >
             {strings.addItem}
           </button>
         ) : (
@@ -769,6 +802,7 @@ function FieldView({
             <button
               key={branch.type}
               type="button"
+              disabled={blocked}
               onClick={() => {
                 // The new block is the last row; its first empty required field takes the focus. The request is
                 // kept only when the write made the row: a refused add asks for nothing.
@@ -793,12 +827,8 @@ function FieldView({
   }
   // A block: the fields of its branch, without the discriminator, which is set when the block is added.
   if (node.kind === 'union' && block !== undefined) {
-    return (
-      <fieldset data-path={pathKeyOf(path)}>
-        <legend>
-          {strings.blockType(block.type)}
-          {mark}
-        </legend>
+    const inside = (
+      <>
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
           <p class="error" role="alert">
@@ -835,6 +865,16 @@ function FieldView({
               />
             );
           })}
+      </>
+    );
+    if (bare) return inside;
+    return (
+      <fieldset data-path={pathKeyOf(path)}>
+        <legend>
+          {strings.blockType(block.type)}
+          {mark}
+        </legend>
+        {inside}
       </fieldset>
     );
   }

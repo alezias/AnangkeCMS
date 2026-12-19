@@ -104,7 +104,7 @@ function fieldOf(page: Page, label: RegExp): Locator {
 
 /**
  * The Move or Remove button `label` of the block at `position` (1-based) of a block list. A block's own buttons are direct
- * children of its row; the buttons of the lists inside the block are not, so they are not matched.
+ * in the header of its row; the buttons of the lists inside the block are in its body, so they are not matched.
  */
 function blockButton(
   blocks: Locator,
@@ -112,9 +112,9 @@ function blockButton(
   label: string,
 ): Locator {
   return blocks
-    .locator(':scope > div')
+    .locator(':scope > .list-rows > .list-row')
     .nth(position - 1)
-    .locator(`:scope > button[aria-label="${label}"]`);
+    .locator(`:scope > .row-head button[aria-label="${label}"]`);
 }
 
 /** The front matter (parsed) and the body of a Markdown file. */
@@ -197,14 +197,12 @@ describe('the forms of two sample documents at /editor/ on the CMS origin, saved
           .locator(`section.form[data-document="${PRODUCT}"]`)
           .waitFor();
         const blocks = page.getByRole('group', { name: /^Blocks/ });
-        const legends = blocks
-          .locator('legend')
-          .filter({ hasText: /^Block: / });
+        const legends = blocks.locator('.row-block');
         await browserExpect(legends).toHaveCount(6);
         await blockButton(blocks, 2, 'Remove item 2').click();
         await browserExpect(legends).toHaveCount(5);
         await blockButton(blocks, 5, 'Move item 5 up').click();
-        await browserExpect(legends.nth(3)).toHaveText('Block: cta');
+        await browserExpect(legends.nth(3)).toHaveText('cta');
 
         // Save: one request for both documents, and it answers 200.
         const before = (await git(remote, ['rev-parse', 'main'])).trim();

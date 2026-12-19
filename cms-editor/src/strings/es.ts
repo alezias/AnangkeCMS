@@ -255,6 +255,7 @@ export const es: Strings = {
   removeItemAt: (position) => `Quitar el elemento ${position}`,
   addBlock: (type) => `Añadir bloque: ${type}`,
   blockType: (type) => `Bloque: ${type}`,
+  itemTitle: (position) => `Elemento ${position}`,
   refusedKey:
     'El editor no puede escribir esta clave, así que este campo es de solo lectura.',
   yes: 'Sí',

@@ -28,6 +28,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   newDocumentId: { args: ['id-probe'] },
   confirmDelete: { args: ['blog/delete-probe'] },
   breadcrumbItem: { args: [41] },
+  itemTitle: { args: [43] },
   nodeFailed: { args: ['node-line-probe'] },
   pageReady: { args: ['/ready-probe'] },
   rendered: { args: ['/rendered-probe', 42] },

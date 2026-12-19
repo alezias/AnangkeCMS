@@ -145,6 +145,11 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
 
         // The focus gives the field path: the label of the button of the first block (a banner).
         const form = page.locator('section.form');
+        // The first block is a closed row: its toggle opens it, and the group of its button is inside.
+        const firstBlock = form.locator(
+          '.list-row[data-path=\'["blocks",0]\']',
+        );
+        await firstBlock.locator(':scope > .row-head > .row-toggle').click();
         const group = form.locator(
           'details[data-path=\'["blocks",0,"button"]\']',
         );
@@ -189,6 +194,19 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         await nav.getByRole('button', { name: 'button', exact: true }).click();
         await browserExpect(group).toHaveAttribute('open', '');
         await browserExpect(label).toBeFocused();
+
+        // A row that is closed under the focus opens again from its own step, with the focus on its first field. The toggle is
+        // clicked by script, so the focus (and the line) does not move to it.
+        const body = firstBlock.locator(':scope > .row-body');
+        await firstBlock
+          .locator(':scope > .row-head > .row-toggle')
+          .evaluate((el: HTMLElement) => {
+            el.click();
+          });
+        await browserExpect(body).toBeHidden();
+        await nav.getByRole('button', { name: 'Item 1' }).click();
+        await browserExpect(body).toBeVisible();
+        await browserExpect(body.locator(':focus')).toHaveCount(1);
 
         // The page changes: the line shows the new page, or the document has closed with it.
         await goTo(page, previewOrigin, '/');
@@ -289,6 +307,12 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
             // The index document of a collection takes the collection's label as its name.
             const nav = page.getByRole('navigation', { name: 'Breadcrumb' });
             await browserExpect(nav).toContainText(LONG.slice(0, 20));
+            // The first feature is a closed row: its toggle opens it.
+            await page
+              .locator(
+                `.list-row[data-path='["data","feature","features",0]'] > .row-head > .row-toggle`,
+              )
+              .click();
             await page.locator('#field-feature-features-0-name').focus();
             await browserExpect(
               nav.getByRole('button', { name: 'Show the steps in between' }),

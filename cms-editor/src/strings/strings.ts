@@ -251,6 +251,8 @@ export interface Strings {
   readonly addBlock: (type: string) => string;
   /** The legend of a block, which names its type. */
   readonly blockType: (type: string) => string;
+  /** The title of a list row that holds no text to name it: the row's number (the first row is 1) is the argument. */
+  readonly itemTitle: (position: number) => string;
   /** Shown on a field whose key the editor cannot write: the field is read-only. */
   readonly refusedKey: string;
   /** The two values of a nullable boolean's select. */

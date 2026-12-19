@@ -56,8 +56,13 @@ function movedPathOf(
 }
 
 export interface ExpandState {
-  /** The state of the container at a path (open until something closes it). Reading `.value` in a render subscribes to it. */
-  entryOf(path: readonly FieldSegment[]): ReadonlySignal<Expansion>;
+  /** The state of the container at a path. It is open until something closes it, unless the first reader says it starts closed
+   *  (a list row does). Only the first reader decides: a state that exists is not changed by a later read. Reading `.value` in
+   *  a render subscribes to it. */
+  entryOf(
+    path: readonly FieldSegment[],
+    startsOpen?: boolean,
+  ): ReadonlySignal<Expansion>;
   /** Sets the container at a path, and only it. */
   set(path: readonly FieldSegment[], open: boolean): void;
   /** Opens the container at a path and every container above it. */
@@ -73,11 +78,11 @@ export interface ExpandState {
   /** A list was edited: the state of each row follows the row to its new index, and the state of a removed row is dropped, so
    *  no row takes the state of another. `from[i]` is the index the row now at `i` had before (-1: a new row). */
   moveRows(list: readonly FieldSegment[], from: readonly number[]): void;
-  /** Forgets every state and request: the next document starts with every container open. */
+  /** Forgets every state and request: the next document starts again from the start state of each container. */
   reset(): void;
 }
 
-/** A new state: every container is open. */
+/** A new state: every container is open, except the rows of a list, which start closed when their list reads them. */
 export function createExpandState(): ExpandState {
   const entries = new Map<
     string,
@@ -87,11 +92,14 @@ export function createExpandState(): ExpandState {
     }
   >();
   const request = signal<RevealRequest | undefined>(undefined);
-  const entryOf = (path: readonly FieldSegment[]): Signal<Expansion> => {
+  const entryOf = (
+    path: readonly FieldSegment[],
+    startsOpen = true,
+  ): Signal<Expansion> => {
     const key = pathKeyOf(path);
     let held = entries.get(key);
     if (held === undefined) {
-      held = { path, entry: signal<Expansion>({ open: true }) };
+      held = { path, entry: signal<Expansion>({ open: startsOpen }) };
       entries.set(key, held);
     }
     return held.entry;

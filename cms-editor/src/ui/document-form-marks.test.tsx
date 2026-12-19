@@ -307,9 +307,14 @@ describe('the mark of a container', () => {
 
   it('puts the dot on the block of a union whose field changed, and on its list', async () => {
     const { root } = await formOf();
-    const block = listOf(root, 'Block: text');
+    const block = [...root.querySelectorAll<HTMLElement>('.list-row')].find(
+      (row) =>
+        row.querySelector(':scope > .row-head .row-block')?.textContent ===
+        'text',
+    );
+    if (block === undefined) throw new Error('no block text');
     await typeInto(fieldOf(root, 'Text').querySelector('input'), 'hi!');
-    expect(dotsIn(block.querySelector(':scope > legend'))).toHaveLength(1);
+    expect(dotsIn(block.querySelector(':scope > .row-head'))).toHaveLength(1);
     expect(
       dotsIn(listOf(root, 'Blocks').querySelector(':scope > legend')),
     ).toHaveLength(1);
