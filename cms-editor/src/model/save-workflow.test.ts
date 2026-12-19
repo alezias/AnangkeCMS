@@ -688,6 +688,46 @@ describe('save workflow', () => {
     await workflow.publish();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
+  it('names the one cause that disables Publish, in the order restoring, busy, conflict, unsaved', async () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r', value: 1 });
+    const restored = signal(false);
+    let answer: (response: Response) => void = () => undefined;
+    const workflow = createSaveWorkflow({
+      store,
+      restored,
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      fetchImpl: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    store.set('a', [], 2);
+    workflow.changed();
+    expect(workflow.publishBlock.value).toBe('restoring');
+    restored.value = true;
+    expect(workflow.publishBlock.value).toBe('unsaved');
+    workflow.addConflict({ key: 'a', revision: 'r', value: 1 });
+    expect(workflow.publishBlock.value).toBe('conflict');
+    const pending = workflow.resolve('a', 'keep');
+    expect(workflow.busy.value).toBe(true);
+    expect(workflow.publishBlock.value).toBe('busy');
+    answer(Response.json({}));
+    await pending.catch(() => undefined);
+  });
+  it('names no cause while Publish is enabled', () => {
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      fetchImpl: async () => Response.json({}),
+    });
+    expect(workflow.publishBlock.value).toBeUndefined();
+    expect(workflow.canPublish.value).toBe(true);
+  });
   it('turns a save conflict into a choice without losing the draft', async () => {
     const store = createDraftStore();
     store.open('a', { revision: 'r1', value: 'old' });

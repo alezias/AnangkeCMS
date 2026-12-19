@@ -18,7 +18,7 @@ import {
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
-import type { SaveWorkflow } from '../model/save-workflow.ts';
+import type { PublishBlock, SaveWorkflow } from '../model/save-workflow.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
@@ -207,6 +207,21 @@ export function App({
     publishing: strings.publishingLine,
     waiting: strings.waitingForPreview,
   };
+  // A busy button says so itself (its running label and aria-busy), so that cause has no line.
+  const publishReasons: Record<Exclude<PublishBlock, 'busy'>, string> = {
+    restoring: strings.publishNeedsRestore,
+    conflict: strings.publishNeedsConflicts,
+    unsaved: strings.publishNeedsSave,
+  };
+  // Shown only while the button is disabled, and only when a cause is known.
+  const publishBlock = workflow?.publishBlock.value;
+  const publishReason =
+    workflow !== undefined &&
+    !workflow.canPublish.value &&
+    publishBlock !== undefined &&
+    publishBlock !== 'busy'
+      ? publishReasons[publishBlock]
+      : undefined;
   // The line that tells what the preview is doing stays on screen. The others only read out: the button shows the same words.
   const lineShown =
     actions.line === 'savedUpdating' || actions.line === 'waiting';
@@ -290,6 +305,9 @@ export function App({
               <button
                 type="button"
                 aria-disabled={!workflow.canPublish.value}
+                aria-describedby={
+                  publishReason === undefined ? undefined : 'publish-reason'
+                }
                 aria-busy={actions.publish.busy || undefined}
                 onClick={() => void workflow.publish()}
               >
@@ -299,6 +317,11 @@ export function App({
                 {labels.publish[actions.publish.label]}
               </button>
             </div>
+            {publishReason !== undefined && (
+              <p id="publish-reason" className="publish-reason">
+                {publishReason}
+              </p>
+            )}
             <p
               aria-live="polite"
               className={

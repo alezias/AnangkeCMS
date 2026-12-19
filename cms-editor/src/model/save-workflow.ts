@@ -34,10 +34,15 @@ import type { DraftEntry, DraftStore } from './draft-store.ts';
 /** How long a finished Save or Publish keeps its past-tense label before its button is idle again. */
 export const CONFIRM_MS = 2500;
 
+/** Why Publish is off, or the reasons it can be: the first that applies, in the order the user can act on them. */
+export type PublishBlock = 'restoring' | 'busy' | 'conflict' | 'unsaved';
+
 export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
   readonly canSave: ReadonlySignal<boolean>;
   readonly canPublish: ReadonlySignal<boolean>;
+  /** The cause that disables Publish, or undefined while it is enabled. */
+  readonly publishBlock: ReadonlySignal<PublishBlock | undefined>;
   /** Where the last Save is: in flight, finished (its confirmation shows), refused, or idle. */
   readonly saveState: ReadonlySignal<ActionPhase>;
   /** Where the last Publish is, with the same phases. */
@@ -173,19 +178,20 @@ export function createSaveWorkflow(deps: {
       deps.store.dirtyKeys().length > 0
     );
   });
-  const canPublish = computed(() => {
+  const publishBlock = computed((): PublishBlock | undefined => {
     version.value;
-    return (
-      (deps.restored?.value ?? true) &&
-      !busy.value &&
-      conflicts.value.length === 0 &&
-      deps.store.dirtyKeys().length === 0
-    );
+    if (!(deps.restored?.value ?? true)) return 'restoring';
+    if (busy.value) return 'busy';
+    if (conflicts.value.length > 0) return 'conflict';
+    if (deps.store.dirtyKeys().length > 0) return 'unsaved';
+    return undefined;
   });
+  const canPublish = computed(() => publishBlock.value === undefined);
   return {
     busy,
     canSave,
     canPublish,
+    publishBlock,
     saveState,
     publishState,
     messages,
