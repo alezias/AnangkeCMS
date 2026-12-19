@@ -232,6 +232,17 @@ describe('es', () => {
     );
   });
 
+  it('has the texts of the preview toolbar', () => {
+    expect(es.previewWidth).toBe('Ancho');
+    expect(es.previewWidthDesktop).toBe('Escritorio (1024 px)');
+    expect(es.previewWidthTablet).toBe('Tableta (768 px)');
+    expect(es.previewWidthMobile).toBe('Móvil (390 px)');
+    expect(es.previewFit).toBe('Ajustar');
+    expect(es.previewFitHint).toBe(
+      'Reduce la página para que quepa en el panel. Desactivado, se muestra a su tamaño real y se desplaza hacia los lados.',
+    );
+  });
+
   it('names the language select and "Open its page"', () => {
     expect(es.languageLabel).toBe('Idioma');
     expect(es.openItsPage).toBe('Abrir su página');

@@ -34,7 +34,7 @@ import { ChangeItem } from './change-item.tsx';
 import type { ContentTreeProps } from './content-tree.tsx';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
-import { Frame } from './frame.tsx';
+import { Frame, type PreviewControl } from './frame.tsx';
 import { SidePanel } from './side-panel.tsx';
 import { type LanguageChoice, StatusBar } from './status-bar.tsx';
 
@@ -62,6 +62,8 @@ export interface AppProps {
   /** Whether the panel starts hidden (the browser's remembered choice), and the action that keeps a new choice. */
   readonly panelHidden?: boolean;
   readonly onPanelHidden?: (hidden: boolean) => void;
+  /** The preview's width and Fit as the browser kept them, and the action that keeps a new choice. */
+  readonly preview?: PreviewControl;
   readonly workflow?: SaveWorkflow;
   readonly restoration?: DraftRestoration;
   readonly persistence?: DraftPersister['status'];
@@ -90,6 +92,7 @@ export function App({
   version,
   panelHidden: initialPanelHidden = false,
   onPanelHidden,
+  preview,
   workflow,
   restoration,
   persistence,
@@ -658,6 +661,7 @@ export function App({
           toggle: togglePanel,
           toggleRef: panelToggle,
         }}
+        {...(preview === undefined ? {} : { preview })}
       />
       <StatusBar
         view={view}
