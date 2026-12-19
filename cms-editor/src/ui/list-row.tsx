@@ -1,0 +1,166 @@
+// One row of a list. A row of fields has a header and a body: the header is a toggle that names the item (its block type, its
+// title and the dot for a change) with the Move up, Move down and Remove buttons beside it, and the body holds the item's fields
+// and is hidden while the row is closed. The state of the row is the form's shared one, by path, so reveal, click to edit, the
+// breadcrumbs and the opening of a row after an add all open it the same way. A row of one value (a list of texts) has no body:
+// its control is drawn in place between the same buttons.
+import type { ReadonlySignal } from '@preact/signals';
+import type { FieldNode, FieldSegment } from 'cms-contract';
+import type { ComponentChildren } from 'preact';
+import { useMemo } from 'preact/hooks';
+import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
+import { idOfRowBody } from '../model/field-ids.ts';
+import type { FieldPath } from '../model/paths.ts';
+import type { Strings } from '../strings/strings.ts';
+import { type MarkSource, useChangedMark } from './draft-mark.tsx';
+
+/** What a row needs of the form besides the dot's source: the title of the item at a path, as a signal of the draft, so a
+ *  keystroke draws again the one text and not the row. */
+export interface RowSource extends MarkSource {
+  readonly titleAt: (
+    path: FieldPath,
+    item: FieldNode,
+  ) => ReadonlySignal<string>;
+}
+
+interface RowTitleProps {
+  readonly title: ReadonlySignal<string>;
+  readonly position: number;
+  readonly strings: Pick<Strings, 'itemTitle'>;
+}
+
+/** The title text. It reads the signal itself, so a change of the title draws this text only. A row with no text shows its
+ *  position. */
+function RowTitle({ title, position, strings }: RowTitleProps) {
+  const text = title.value;
+  return (
+    <span class="row-title">
+      {text === '' ? strings.itemTitle(position) : text}
+    </span>
+  );
+}
+
+export interface ListRowProps {
+  readonly source: RowSource;
+  readonly expand: ExpandState;
+  readonly strings: Strings;
+  /** The node of the list's items: the title is read by its fields. */
+  readonly item: FieldNode;
+  /** The row's path in the draft, and its id in the form. */
+  readonly path: readonly FieldSegment[];
+  readonly id: string;
+  /** The row's place (the first row is 0) and the number of rows in the list. */
+  readonly index: number;
+  readonly count: number;
+  /** The type of the block a union row holds. */
+  readonly blockType: string | undefined;
+  /** Whether the row's buttons cannot be used: the document or the list is read-only. */
+  readonly disabled: boolean;
+  readonly onMove: (delta: number) => void;
+  readonly onRemove: () => void;
+  /** The row's fields. */
+  readonly children: ComponentChildren;
+}
+
+/** The three buttons of a row. A row keeps its key when it moves, so a handler made for it finds it by key, not by place. */
+function RowButtons({
+  strings,
+  index,
+  count,
+  disabled,
+  onMove,
+  onRemove,
+}: Pick<
+  ListRowProps,
+  'strings' | 'index' | 'count' | 'disabled' | 'onMove' | 'onRemove'
+>) {
+  return (
+    <div class="row-actions">
+      <button
+        type="button"
+        class="row-up"
+        disabled={disabled || index === 0}
+        aria-label={strings.moveUpItem(index + 1)}
+        title={strings.moveUp}
+        onClick={() => onMove(-1)}
+      >
+        {strings.moveUp}
+      </button>
+      <button
+        type="button"
+        class="row-down"
+        disabled={disabled || index === count - 1}
+        aria-label={strings.moveDownItem(index + 1)}
+        title={strings.moveDown}
+        onClick={() => onMove(1)}
+      >
+        {strings.moveDown}
+      </button>
+      <button
+        type="button"
+        class="row-remove"
+        disabled={disabled}
+        aria-label={strings.removeItemAt(index + 1)}
+        title={strings.removeItem}
+        onClick={onRemove}
+      >
+        {strings.removeItem}
+      </button>
+    </div>
+  );
+}
+
+/** A row that holds one value: the control, then the buttons. */
+export function InlineRow(props: ListRowProps) {
+  const { path, children } = props;
+  return (
+    <div class="list-row inline" data-field-path={pathKeyOf(path)}>
+      {children}
+      <RowButtons {...props} />
+    </div>
+  );
+}
+
+/** A row that holds fields: a header that opens and closes the body. */
+export function ListRow(props: ListRowProps) {
+  const { source, expand, strings, item, path, id, index, blockType } = props;
+  const pathKey = pathKeyOf(path);
+  const { documentKey, generation } = source;
+  // The row starts closed. Only the first read decides, so a request to open that came first is kept.
+  const open = expand.entryOf(path, false).value.open;
+  const mark = useChangedMark(source, path, pathKey, strings);
+  // The title element is made once for the row's place, so the form drawing again on a keystroke hands Preact the same element.
+  const title = useMemo(
+    () => (
+      <RowTitle
+        title={source.titleAt(path, item)}
+        position={index + 1}
+        strings={strings}
+      />
+    ),
+    [documentKey, generation, pathKey, item, index, strings],
+  );
+  const bodyId = idOfRowBody(id);
+  return (
+    <div class="list-row" data-field-path={pathKey} data-path={pathKey}>
+      <div class="row-head">
+        <button
+          type="button"
+          class="row-toggle"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => expand.set(path, !open)}
+        >
+          {blockType !== undefined && (
+            <span class="row-block">{blockType}</span>
+          )}
+          {title}
+          {mark}
+        </button>
+        <RowButtons {...props} />
+      </div>
+      <div class="row-body" id={bodyId} hidden={!open}>
+        {props.children}
+      </div>
+    </div>
+  );
+}

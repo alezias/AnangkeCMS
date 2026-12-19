@@ -96,7 +96,12 @@ describe('a 422 on a field of a list item at /editor/ on the CMS origin', () => 
         await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
         // The yearly price of the first plan of the pricing block is cleared, and the preview refuses the draft.
+        // The pricing block and its first plan are closed rows: each opens from its toggle.
         const form = page.locator('section.form');
+        for (const row of ['["blocks",2]', '["blocks",2,"plans",0]'])
+          await form
+            .locator(`.list-row[data-path='${row}'] > .row-head > .row-toggle`)
+            .click();
         const yearly = fieldIn(form, 'price_yearly');
         await yearly.fill('');
         // A number commits on its change event, which the blur sends.

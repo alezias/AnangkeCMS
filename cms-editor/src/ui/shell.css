@@ -523,16 +523,162 @@ footer .language {
   transform: rotate(90deg);
 }
 
-/* A list row: its group above, its move and remove buttons in a row under it. */
-.form fieldset[data-path] > div[data-field-path] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
+/* The rows of a list share its card, a hairline apart. A row of fields has a header (the toggle that names the item, and the
+   buttons that move and remove it) and a body that is hidden while the row is closed. */
+.list-rows {
+  display: grid;
 }
 
-.form fieldset[data-path] > div[data-field-path] > details {
-  flex: 1 1 100%;
+.list-row {
+  min-width: 0;
+  padding-block: 0.375rem;
+}
+
+.list-row + .list-row {
+  border-top: 1px solid var(--rule);
+}
+
+.row-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* The toggle is the title: no button chrome, one line, and the words fold with an ellipsis. */
+.row-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: start;
+  background: transparent;
+  border: 0;
+}
+
+.row-toggle:where(:hover:not(:disabled)) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.row-toggle::before {
+  content: "" / "";
+  flex: none;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0.3rem 0 0.3rem 0.45rem;
+  border-color: transparent transparent transparent currentColor;
+  transition: transform 120ms ease-out;
+}
+
+.row-toggle[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+
+.row-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The block type before the title: quiet, and it keeps its width while the title folds. */
+.row-block {
+  flex: none;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+}
+
+.row-actions {
+  display: flex;
+  flex: none;
+  gap: 0.25rem;
+}
+
+/* The buttons show a sign, so a row keeps one line in a narrow panel. Each keeps its words for assistive technology (its label,
+   and its text, which is not drawn), and its title shows them to the pointer. */
+.row-actions button {
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  font-size: 0;
+  line-height: 1;
+}
+
+.row-actions button::before {
+  font-size: 1rem;
+}
+
+.row-up::before {
+  content: "↑" / "";
+}
+
+.row-down::before {
+  content: "↓" / "";
+}
+
+.row-remove::before {
+  content: "✕" / "";
+}
+
+.row-body {
+  padding: 0.5rem 0 0.25rem 0.375rem;
+}
+
+.row-body[hidden] {
+  display: none;
+}
+
+/* A row of one value: the control, and the buttons beside it at the control's foot. */
+.list-row.inline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+@media (pointer: coarse) {
+  .row-actions button,
+  .row-toggle {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-toggle::before {
+    transition: none;
+  }
+}
+
+/* The arrival pulse: the card of the field the user was brought to shows an accent ring for 400 ms, and the ring fades. It is
+   an outline, so it takes no room and moves nothing. Under reduced motion it stays the whole time and does not fade. */
+[data-arrival] {
+  outline: 2px solid var(--accent);
+  outline-offset: 0.25rem;
+  border-radius: 6px;
+  animation: arrival-fade 400ms ease-out forwards;
+}
+
+@keyframes arrival-fade {
+  to {
+    outline-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-arrival] {
+    animation: none;
+  }
 }
 
 .field {

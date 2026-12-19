@@ -246,8 +246,13 @@ function problemsOf(
       node.kind === 'union'
     ) {
       const tag = node.kind === 'group' ? 'DETAILS' : 'FIELDSET';
-      if (containers.get(key)?.tagName !== tag)
-        problems.push(`${docKey} ${key}: no ${node.kind}`);
+      const container = containers.get(key);
+      // A group or a block in a list is a row; every other container is a group or a list, as before.
+      const isRow = typeof at.at(-1) === 'number' && node.kind !== 'list';
+      const drawn = isRow
+        ? container?.classList.contains('list-row') === true
+        : container?.tagName === tag;
+      if (!drawn) problems.push(`${docKey} ${key}: no ${node.kind}`);
     } else {
       const control = fields.get(key)?.querySelector(controlOf(node));
       if (control === undefined || control === null)

@@ -15,7 +15,7 @@ function byId(root: HTMLElement, id: string): HTMLElement | undefined {
   );
 }
 
-/** Whether a control can take the focus now: enabled, and not inside a group that is closed (a closed group's summary can). */
+/** Whether a control can take the focus now: enabled, and not inside a group or a row that is closed (a closed group's summary can). */
 function isReachable(control: HTMLElement, container: HTMLElement): boolean {
   if (control.matches(':disabled') || control.closest('fieldset[disabled]'))
     return false;
@@ -24,6 +24,7 @@ function isReachable(control: HTMLElement, container: HTMLElement): boolean {
     node !== null && node !== container.parentElement;
     node = node.parentElement
   ) {
+    if (node.hidden) return false;
     if (
       node instanceof HTMLDetailsElement &&
       !node.open &&
@@ -34,19 +35,22 @@ function isReachable(control: HTMLElement, container: HTMLElement): boolean {
   return true;
 }
 
-/** The first control of a container that can take the focus; else its own summary or legend, which takes it by script. */
+/** The first control of a container that can take the focus, not counting the toggle and the buttons of a list row; else its
+ *  own summary, legend or row toggle, which takes it by script. */
 function firstControlOf(container: HTMLElement): HTMLElement | undefined {
   const found = [...container.querySelectorAll<HTMLElement>(CONTROLS)].find(
     (control) =>
-      control.parentElement !== container || control.tagName !== 'SUMMARY'
+      control.closest('.row-head') === null &&
+      (control.parentElement !== container || control.tagName !== 'SUMMARY')
         ? isReachable(control, container)
         : false,
   );
   if (found !== undefined) return found;
   const head = container.querySelector<HTMLElement>(
-    ':scope > summary, :scope > legend',
+    ':scope > summary, :scope > legend, :scope > .row-head > .row-toggle',
   );
-  if (head !== null) head.tabIndex = -1;
+  // A toggle is a button: it takes the focus as it is, and keeps its place in the tab order.
+  if (head !== null && head.tagName !== 'BUTTON') head.tabIndex = -1;
   return head ?? undefined;
 }
 

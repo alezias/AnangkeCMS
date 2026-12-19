@@ -132,6 +132,35 @@ describe('DocumentForm: a data document with no schema entry', () => {
     expect(session.value.value).toStrictEqual(expected);
   });
 
+  it('draws the lists of menu.json as closed rows named by the first text of each item, a list inside a row too', async () => {
+    const { root } = await formOf('menu.json');
+    const rowsIn = (list: HTMLElement) => [
+      ...list.querySelectorAll<HTMLElement>(':scope > .list-rows > .list-row'),
+    ];
+    const titles = (rows: HTMLElement[]) =>
+      rows.map((row) => row.querySelector('.row-title')?.textContent);
+    const main = rowsIn(listOf(root, 'Main'));
+    expect(titles(main)).toStrictEqual([
+      'Home',
+      'Blog',
+      'Pricing',
+      'Contact',
+      'FAQ',
+      'Elements',
+    ]);
+    expect(
+      main.map((row) =>
+        row.querySelector(':scope > .row-body')?.hasAttribute('hidden'),
+      ),
+    ).toStrictEqual([true, true, true, true, true, true]);
+    const company = rowsIn(listOf(root, 'Footer'))[0] as HTMLElement;
+    expect(company.querySelector('.row-title')?.textContent).toBe('Company');
+    expect(titles(rowsIn(listOf(company, 'Menu')))).toStrictEqual([
+      'Pricing',
+      'Quick Start',
+    ]);
+  });
+
   it('adds a main menu item with an empty value of each field, edits it and removes it', async () => {
     const { root, session, original } = await formOf('menu.json');
     const main = listOf(root, 'Main');

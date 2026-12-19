@@ -150,6 +150,7 @@ describe('en', () => {
     expect(en.breadcrumbLabel).toBe('Breadcrumb');
     expect(en.breadcrumbPage).toBe('Page');
     expect(en.breadcrumbItem(3)).toBe('Item 3');
+    expect(en.itemTitle(4)).toBe('Item 4');
     expect(en.breadcrumbEmptyName).toBe('(empty name)');
     expect(en.breadcrumbMore).toBe('Show the steps in between');
     expect(en.frameWaiting).toBe(

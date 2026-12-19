@@ -235,6 +235,7 @@ export const en: Strings = {
   removeItemAt: (position) => `Remove item ${position}`,
   addBlock: (type) => `Add ${type} block`,
   blockType: (type) => `Block: ${type}`,
+  itemTitle: (position) => `Item ${position}`,
   refusedKey: 'The editor cannot write this key, so this field is read-only.',
   yes: 'Yes',
   no: 'No',
