@@ -439,6 +439,8 @@ interface FieldViewProps {
   readonly imageMarks?: ImageMarks | undefined;
   /** The field sits in an optional group that holds no value: its required fields are not missing, so none is marked. */
   readonly inAbsentGroup?: boolean;
+  /** The field sits in a list row that was added after the document opened: its text has no saved value to choose its shape from. */
+  readonly fresh?: boolean;
   readonly services: FieldServices;
 }
 
@@ -464,10 +466,15 @@ function FieldView({
   readStored,
   imageMarks,
   inAbsentGroup = false,
+  fresh = false,
   services,
 }: FieldViewProps) {
   // The keys of a list's rows, each kept by the array value it belongs to. Made when the list is first shown.
   const rowKeys = useRef<RowKeys | undefined>(undefined);
+  const openedRows = useRef<
+    | { readonly generation: number; readonly keys: ReadonlySet<number> }
+    | undefined
+  >(undefined);
   // The dot for a changed field, or for a container with a change inside. It comes from the draft's own signal, not from this render.
   const mark = useChangedMark(fieldMap, path, pathKeyOf(path), strings);
   // How a one-line text is drawn is chosen from the saved value when the field first appears in an open of the document, and
@@ -480,7 +487,7 @@ function FieldView({
     chosen = {
       generation: fieldMap.generation,
       shape:
-        node.kind === 'string' && node.publicImage !== true
+        node.kind === 'string' && node.publicImage !== true && !fresh
           ? textShapeOf(fieldMap.savedAt(path))
           : 'line',
     };
@@ -591,6 +598,7 @@ function FieldView({
                 node={child}
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
+                fresh={fresh}
                 value={getPath(value, [key])}
                 messages={messages?.within.get(key)}
                 disabled={disabled || refused}
@@ -615,6 +623,13 @@ function FieldView({
     const registry = rowKeys.current;
     // The keys of the rows the list shows now. They belong to this array: an array the form has not seen has new keys.
     const keys = registry.keysOf(items);
+    // The rows the list had when it was first shown in this open of the document: a row added later is new.
+    if (openedRows.current?.generation !== fieldMap.generation)
+      openedRows.current = {
+        generation: fieldMap.generation,
+        keys: new Set(keys),
+      };
+    const opened = openedRows.current.keys;
     const blocked = disabled || refused;
     // A write records the keys of the array it stores before it writes, so the render after it, and a handler before that
     // render, find each row by its key. A refused key writes nothing: setPath would throw for it.
@@ -687,6 +702,7 @@ function FieldView({
                 node={node.item}
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
+                fresh={fresh || !opened.has(rowKey)}
                 value={item}
                 messages={messages?.within.get(index)}
                 disabled={blocked}
@@ -792,6 +808,7 @@ function FieldView({
                 node={child}
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
+                fresh={fresh}
                 value={getPath(value, [key])}
                 messages={messages?.within.get(key)}
                 disabled={disabled || refused}

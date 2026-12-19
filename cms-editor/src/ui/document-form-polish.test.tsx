@@ -260,6 +260,30 @@ describe('a string field chosen when the document opens', () => {
     expect(rows).toEqual(['INPUT', 'TEXTAREA']);
   });
 
+  it('opens a row added after the document opened as an input, even where a deleted saved row had long text', async () => {
+    const { root } = await formOf();
+    const list = () =>
+      [...root.querySelectorAll('fieldset')].find(
+        (item) => item.querySelector('legend')?.textContent === 'Lines',
+      ) as HTMLElement;
+    const buttonOf = (label: string) =>
+      [...list().querySelectorAll('button')].find(
+        (button) =>
+          button.getAttribute('aria-label') === label ||
+          button.textContent === label,
+      ) as HTMLButtonElement;
+    expect(
+      [...list().querySelectorAll('input, textarea')].map((c) => c.tagName),
+    ).toEqual(['INPUT', 'TEXTAREA']);
+    buttonOf(en.removeItemAt(2)).click();
+    await settled();
+    buttonOf(en.addItem).click();
+    await settled();
+    expect(
+      [...list().querySelectorAll('input, textarea')].map((c) => c.tagName),
+    ).toEqual(['INPUT', 'INPUT']);
+  });
+
   it('sizes the area to its text on each change, with the border added', async () => {
     const scrollHeight = vi
       .spyOn(HTMLElement.prototype, 'scrollHeight', 'get')
