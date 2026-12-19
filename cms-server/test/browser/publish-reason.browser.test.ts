@@ -26,7 +26,7 @@ async function openPost(
   cmsOrigin: string,
   previewOrigin: string,
   rendered: RegExp,
-  heading: string,
+  key: string,
 ) {
   await page.goto(`${cmsOrigin}/editor/`);
   await page
@@ -44,9 +44,9 @@ async function openPost(
     .waitFor({ state: 'attached' });
   await page
     .locator('aside li', { hasText: post })
-    .getByRole('button', { name: post, exact: true })
+    .getByRole('button', { name: post })
     .click();
-  await page.getByRole('heading', { name: heading }).waitFor();
+  await page.locator(`section.form[data-document="${key}"]`).waitFor();
 }
 
 function title(page: Page) {
@@ -68,7 +68,7 @@ describe('the reason under a disabled Publish', () => {
           cmsOrigin,
           previewOrigin,
           /^Page \/blog\/blog-1 rendered in /,
-          `Editing ${post}`,
+          post,
         );
         const publish = page.getByRole('button', {
           name: 'Publish',
@@ -130,7 +130,7 @@ describe('the reason under a disabled Publish', () => {
           cmsOrigin,
           previewOrigin,
           /^Página \/blog\/blog-1 renderizada en /,
-          `Editando ${post}`,
+          post,
         );
         await title(page).fill('Un borrador');
         const reason = page.locator('#publish-reason');

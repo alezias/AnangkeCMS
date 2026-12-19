@@ -79,9 +79,7 @@ describe('"Open its page" in the editor, on the sample site', () => {
           new RegExp(`^Page /${POST} rendered in `),
         ).waitFor({ state: 'attached' });
         expect(
-          await page
-            .getByRole('heading', { name: `Editing ${POST}`, level: 2 })
-            .count(),
+          await page.locator(`section.form[data-document="${POST}"]`).count(),
         ).toBe(0);
       } finally {
         await context.close();

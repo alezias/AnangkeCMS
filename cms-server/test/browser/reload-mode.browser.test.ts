@@ -53,7 +53,7 @@ async function open(
       .locator('aside li', { hasText: document })
       .getByRole('button')
       .click();
-    await page.getByRole('heading', { name: `Editing ${document}` }).waitFor();
+    await page.locator(`section.form[data-document="${document}"]`).waitFor();
   }
   return { page, frame };
 }

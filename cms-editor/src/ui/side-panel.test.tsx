@@ -391,3 +391,45 @@ describe('SidePanel: the documents the page does not show', () => {
     expect(root.querySelectorAll('aside > details')).toHaveLength(1);
   });
 });
+
+describe('SidePanel names', () => {
+  function rows(nameOf?: (key: string) => string | undefined): string[] {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['blog/a', 'blog/b', 'data:src/config/menu.json']}
+        strings={en}
+        onOpen={vi.fn()}
+        nameOf={nameOf}
+      />,
+      root,
+    );
+    return [...root.querySelectorAll('li[data-key] > button')].map(
+      (button) => button.textContent ?? '',
+    );
+  }
+
+  it('shows each document by its name with its key under it, and by its key where the name is not known', () => {
+    expect(
+      rows((key) =>
+        key === 'blog/a'
+          ? 'First post'
+          : key.startsWith('data:')
+            ? 'Menu'
+            : undefined,
+      ),
+    ).toStrictEqual([
+      'First post blog/a',
+      'blog/b',
+      'Menu data:src/config/menu.json',
+    ]);
+  });
+
+  it('shows the keys when it is given no names', () => {
+    expect(rows()).toStrictEqual([
+      'blog/a',
+      'blog/b',
+      'data:src/config/menu.json',
+    ]);
+  });
+});

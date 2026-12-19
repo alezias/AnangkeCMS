@@ -93,7 +93,7 @@ describe('a 422 on a field of a list item at /editor/ on the CMS origin', () => 
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')
           .click();
-        await page.getByRole('heading', { name: `Editing ${PAGE}` }).waitFor();
+        await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
         // The yearly price of the first plan of the pricing block is cleared, and the preview refuses the draft.
         const form = page.locator('section.form');

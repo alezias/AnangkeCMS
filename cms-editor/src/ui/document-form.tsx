@@ -50,6 +50,7 @@ import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import type { ScrollOutcome } from '../preview/controller.ts';
 import type { Strings } from '../strings/strings.ts';
 import { BodyGate } from './body-gate.tsx';
+import { DocumentHeading } from './document-heading.tsx';
 import type {
   FieldPreview,
   FieldProps,
@@ -82,6 +83,8 @@ export interface DocumentFormProps {
   ) => Promise<ScrollOutcome>;
   /** The documents another tab has written while this tab holds them dirty. Without it the form shows no such notice. */
   readonly otherTab?: OtherTabEdits | undefined;
+  /** The readable name of a document, or undefined while it is not known: the heading shows it, with the key under it. */
+  readonly nameOf?: ((key: string) => string | undefined) | undefined;
 }
 
 interface FieldMapProps {
@@ -110,6 +113,7 @@ export function DocumentForm({
   shown,
   onScrollTo,
   otherTab,
+  nameOf,
 }: DocumentFormProps) {
   const open = session.current.value;
   const failure = session.failure.value;
@@ -259,11 +263,20 @@ export function DocumentForm({
     : messageOf(errorTree, [...keysShownOf(tree.fields), ...others]);
 
   return (
-    <section class="form" ref={formEl} onFocusIn={onFocusIn}>
+    <section
+      class="form"
+      data-document={open.key}
+      ref={formEl}
+      onFocusIn={onFocusIn}
+    >
       {failure !== undefined && (
         <p role="alert">{strings.documentFailed(failure)}</p>
       )}
-      <h2>{strings.editingDocument(open.key)}</h2>
+      <DocumentHeading
+        documentKey={open.key}
+        nameOf={nameOf}
+        strings={strings}
+      />
       {open.removable === true && onRemove !== undefined && (
         <div class="form-delete">
           {confirming === open.key ? (

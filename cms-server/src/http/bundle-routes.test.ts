@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   documentListAnswerSchema,
+  documentName,
   schemaAnswerSchema,
   statusAnswerSchema,
 } from 'cms-contract';
@@ -176,6 +177,39 @@ describe('GET /api/schema', () => {
     expect(links.get('authors')).toBeUndefined();
   });
 
+  it('names the label of a collection when the site config names one, and none for the others', async () => {
+    const app = createTestApp({
+      ...fakeAppDeps(),
+      bundle: directoryBundleSource(FIXTURE_BUNDLE),
+      workingCopy: sample,
+      collections: { blog: { label: 'Articles' } },
+    });
+    const body = (await (await app.request('/api/schema')).json()) as {
+      collections: Array<{ name: string; label?: string }>;
+    };
+    const labels = new Map(
+      body.collections.map((entry) => [entry.name, entry.label]),
+    );
+    expect(labels.get('blog')).toBe('Articles');
+    expect(labels.get('authors')).toBeUndefined();
+    expect(schemaAnswerSchema.safeParse(body).success).toBe(true);
+  });
+
+  it('does not read a label from the prototype of the config for a collection it does not name', async () => {
+    const app = createTestApp({
+      ...fakeAppDeps(),
+      bundle: directoryBundleSource(FIXTURE_BUNDLE),
+      workingCopy: sample,
+      collections: Object.create({ blog: { label: 'Inherited' } }),
+    });
+    const body = (await (await app.request('/api/schema')).json()) as {
+      collections: Array<{ name: string; label?: string }>;
+    };
+    expect(body.collections.map((entry) => entry.label)).not.toContain(
+      'Inherited',
+    );
+  });
+
   it('lists the collections of schema.json, in the file order', async () => {
     const response = await appOver(FIXTURE_BUNDLE).request('/api/schema');
     expect(response.status).toBe(200);
@@ -262,6 +296,38 @@ describe('GET /api/schema', () => {
 });
 
 describe('GET /api/documents?collection=', () => {
+  it('names a document with the contract function, so the editor and the list cannot differ', async () => {
+    const app = appOver(FIXTURE_BUNDLE);
+    const list = async (collection: string) =>
+      (
+        (await (
+          await app.request(`/api/documents?collection=${collection}`)
+        ).json()) as {
+          documents: { key: string; title: string }[];
+        }
+      ).documents;
+    const data = await list('data:src/config');
+    expect(data.length).toBeGreaterThan(0);
+    for (const { key, title } of data)
+      expect(title).toBe(documentName(key, undefined));
+    const blog = await list('blog');
+    expect(blog.slice(0, 3).map(({ key, title }) => [key, title])).toEqual([
+      ['blog/-index', documentName('blog/-index', { title: 'Latest news' })],
+      [
+        'blog/blog-1',
+        documentName('blog/blog-1', {
+          title: 'What you need to know about Photography',
+        }),
+      ],
+      [
+        'blog/blog-2',
+        documentName('blog/blog-2', {
+          title: 'How to make toys from old Olarpaper',
+        }),
+      ],
+    ]);
+  });
+
   it('lists the documents of a collection with their revisions', async () => {
     const response = await appOver(FIXTURE_BUNDLE).request(
       '/api/documents?collection=blog',
@@ -339,7 +405,7 @@ describe('GET /api/documents?collection=', () => {
           format: 'json',
           editable: false,
           buildTime: false,
-          title: 'define-vars',
+          title: 'Define vars',
         },
       ],
     });
@@ -414,7 +480,7 @@ describe('GET /api/documents?collection=', () => {
           editable: true,
           buildTime: true,
           buildTimeFields: ['*'],
-          title: 'a',
+          title: 'A',
           error: true,
         },
         {
@@ -423,7 +489,7 @@ describe('GET /api/documents?collection=', () => {
           format: 'other',
           editable: false,
           buildTime: false,
-          title: 'b',
+          title: 'B',
           error: true,
         },
       ],
@@ -458,7 +524,7 @@ describe('GET /api/documents?collection=', () => {
           format: 'md',
           editable: true,
           buildTime: false,
-          title: 'a',
+          title: 'A',
           error: true,
         },
       ],
@@ -493,7 +559,7 @@ describe('GET /api/documents?collection=', () => {
 });
 
 describe('GET /api/documents?collection= of a data folder', () => {
-  it('lists a Windows-style data key under its folder and names it by its file', async () => {
+  it('lists a Windows-style data key under its folder and names it by its file name made readable', async () => {
     const dir = await bundleWith([
       record({
         key: 'data:src\\windows\\file.json',
@@ -506,7 +572,7 @@ describe('GET /api/documents?collection= of a data folder', () => {
       await app.request('/api/documents?collection=data:src/windows')
     ).json()) as { documents: { key: string; title: string }[] };
     expect(body.documents.map((d) => [d.key, d.title])).toEqual([
-      ['data:src\\windows\\file.json', 'file.json'],
+      ['data:src\\windows\\file.json', 'File'],
     ]);
     const schema = (await (await app.request('/api/schema')).json()) as {
       dataCollections: string[];
@@ -514,7 +580,7 @@ describe('GET /api/documents?collection= of a data folder', () => {
     expect(schema.dataCollections).toEqual(['data:src/windows']);
   });
 
-  it('lists the data documents of a folder, each named by its file', async () => {
+  it('lists the data documents of a folder, each named by its file name made readable', async () => {
     const response = await appOver(FIXTURE_BUNDLE).request(
       '/api/documents?collection=data:src/config',
     );
@@ -535,7 +601,7 @@ describe('GET /api/documents?collection= of a data folder', () => {
             'site.base_path',
             'site.trailing_slash',
           ],
-          title: 'config.json',
+          title: 'Config',
         },
         {
           key: 'data:src/config/menu.json',
@@ -544,7 +610,7 @@ describe('GET /api/documents?collection= of a data folder', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 'menu.json',
+          title: 'Menu',
         },
         {
           key: 'data:src/config/social.json',
@@ -553,7 +619,7 @@ describe('GET /api/documents?collection= of a data folder', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 'social.json',
+          title: 'Social',
         },
         {
           key: 'data:src/config/theme.json',
@@ -563,7 +629,7 @@ describe('GET /api/documents?collection= of a data folder', () => {
           editable: true,
           buildTime: true,
           buildTimeFields: ['*'],
-          title: 'theme.json',
+          title: 'Theme',
         },
       ],
     });
@@ -618,7 +684,7 @@ describe('GET /api/documents?collection= of a data folder', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 'menu.json',
+          title: 'Menu',
           error: true,
         },
       ],
@@ -632,7 +698,7 @@ describe('GET /api/documents?collection= of a data folder', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 'root.json',
+          title: 'Root',
           error: true,
         },
       ],
@@ -646,7 +712,7 @@ describe('GET /api/documents?collection= of a data folder', () => {
           format: 'md',
           editable: true,
           buildTime: false,
-          title: 'a',
+          title: 'A',
           error: true,
         },
       ],
@@ -1117,7 +1183,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: false,
           buildTime: false,
-          title: 'c',
+          title: 'C',
         },
       ],
     });
@@ -1157,7 +1223,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 'e',
+          title: 'E',
         },
         {
           key: 'pages/f',
@@ -1166,10 +1232,55 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 'f',
+          title: 'F',
         },
       ],
     });
+  });
+
+  it('names an index document by the label of its collection, else by its slug, and any other id by its last segment as words', async () => {
+    const files = {
+      'src/home.json': '{"count":1}',
+      'src/idx.json': '{}',
+      'src/post.json': '{}',
+    };
+    const dir = await bundleWith([
+      record({ key: 'homepage/-index', file: 'src/home.json', format: 'json' }),
+      record({ key: 'homepage/blog-1', file: 'src/post.json', format: 'json' }),
+      record({ key: 'blog/index', file: 'src/idx.json', format: 'json' }),
+    ]);
+    const root = await tempWorkingCopy(files);
+    const titlesOf = async (
+      collections: Record<string, { label?: string }>,
+      collection: string,
+    ) => {
+      const app = createTestApp({
+        ...fakeAppDeps(),
+        bundle: directoryBundleSource(dir),
+        workingCopy: root,
+        collections,
+      });
+      const body = (await (
+        await app.request(`/api/documents?collection=${collection}`)
+      ).json()) as { documents: { key: string; title: string }[] };
+      return body.documents.map((doc) => [doc.key, doc.title]);
+    };
+    expect(await titlesOf({}, 'homepage')).toEqual([
+      ['homepage/-index', 'Homepage'],
+      ['homepage/blog-1', 'Blog 1'],
+    ]);
+    expect(
+      await titlesOf({ homepage: { label: 'Home page' } }, 'homepage'),
+    ).toEqual([
+      ['homepage/-index', 'Home page'],
+      ['homepage/blog-1', 'Blog 1'],
+    ]);
+    expect(
+      await titlesOf({ homepage: { label: 'Home page' } }, 'blog'),
+    ).toEqual([['blog/index', 'Blog']]);
+    // The list and the editor read the same rule: the title is what the contract function answers for the key.
+    for (const [key, title] of await titlesOf({}, 'homepage'))
+      expect(title).toBe(documentName(key as string, undefined));
   });
 
   it('lists a document whose file does not parse with its id as the name and the error flag, and the other documents as they are', async () => {
@@ -1197,7 +1308,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'md',
           editable: true,
           buildTime: false,
-          title: 'blog-1',
+          title: 'Blog 1',
           error: true,
         },
       ],
@@ -1229,7 +1340,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 't-ana',
+          title: 'T ana',
           error: true,
         },
       ],
@@ -1261,7 +1372,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 'gone',
+          title: 'Gone',
           error: true,
         },
         {
@@ -1271,7 +1382,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
-          title: 'nope',
+          title: 'Nope',
           error: true,
         },
       ],
@@ -1481,7 +1592,7 @@ describe('GET /api/documents?collection= with the changes of a save', () => {
     expect(
       await (await app.request('/api/documents?collection=blog')).json(),
     ).toMatchObject({
-      documents: [{ key: 'blog/broken', title: 'broken', error: true }],
+      documents: [{ key: 'blog/broken', title: 'Broken', error: true }],
     });
   });
 

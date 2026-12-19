@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { signal } from '@preact/signals';
-import type { DocumentListBody } from 'cms-contract';
+import type { ChangedDocument, DocumentListBody } from 'cms-contract';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
@@ -1326,7 +1326,10 @@ describe('App', () => {
         building: false,
       },
     });
-    expect(root.querySelector('h1')?.textContent).toBe('Editor');
+    expect(root.querySelector('h1')?.textContent).toBe('Acme');
+    expect(
+      root.querySelector('h1 .product-mark')?.getAttribute('aria-hidden'),
+    ).toBe('true');
     expect(root.querySelector('[data-testid="site-name"]')?.textContent).toBe(
       'Acme',
     );
@@ -2254,5 +2257,115 @@ describe('App: the reason under a disabled Publish', () => {
     expect(root.querySelector('#publish-reason')?.textContent).toBe(
       en.publishNeedsSave,
     );
+  });
+});
+
+describe('App with readable names', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  /** The names of the documents as a table: a key not in it is not known yet. */
+  function namesOf(table: Record<string, string>) {
+    return {
+      nameOf: (key: string) =>
+        Object.hasOwn(table, key) ? table[key] : undefined,
+      ensure: vi.fn(),
+      refresh: vi.fn(),
+      list: vi.fn(),
+      reload: vi.fn(),
+    };
+  }
+
+  /** The App over a workflow whose saved changes are `changes`, and over `names`. */
+  function namedApp(
+    names: ReturnType<typeof namesOf>,
+    view: ShellView,
+    changes = signal<readonly ChangedDocument[]>([]),
+  ) {
+    const base = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store: createDraftStore(),
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shellWith(view).shell}
+        session={sessionStub()}
+        services={servicesStub()}
+        workflow={{ ...base, changes }}
+        siteName={signal('site')}
+        strings={en}
+        names={names}
+      />,
+      root,
+    );
+    return { root, changes };
+  }
+
+  it('shows a row of the page list by its name with its key under it, and by its key alone while the name is not known', () => {
+    const { root } = namedApp(namesOf({ 'blog/a': 'First post' }), {
+      ...EMPTY,
+      documents: ['blog/a', 'blog/b'],
+    });
+    const rows = [...root.querySelectorAll('aside li[data-key] > button')];
+    expect(rows.map((row) => row.textContent)).toStrictEqual([
+      'First post blog/a',
+      'blog/b',
+    ]);
+    expect(rows[0]?.querySelector('.doc-name')?.textContent).toBe('First post');
+    expect(rows[0]?.querySelector('.doc-id')?.textContent).toBe('blog/a');
+    expect(rows[1]?.querySelector('.doc-id')).toBeNull();
+  });
+
+  it('names the documents of the saved changes, and uses the key for one it does not know', () => {
+    const { root } = namedApp(
+      namesOf({ 'blog/a': 'First post' }),
+      EMPTY,
+      signal<readonly ChangedDocument[]>([
+        { key: 'blog/a', status: 'modified', baseRevision: 'r' },
+        { key: 'blog/b', status: 'created', baseRevision: null },
+      ]),
+    );
+    const items = [
+      ...root.querySelectorAll('section[aria-label] > ul > li'),
+    ].map((item) => item.textContent);
+    expect(items).toStrictEqual([
+      `First post: ${en.changeStates.modified}`,
+      `blog/b: ${en.changeStates.created}`,
+    ]);
+  });
+
+  it('asks for the names of the page, the saved changes, and nothing twice', async () => {
+    const names = namesOf({});
+    const { changes } = namedApp(
+      names,
+      { ...EMPTY, documents: ['blog/a'] },
+      signal<readonly ChangedDocument[]>([
+        { key: 'faq/q', status: 'created', baseRevision: null },
+      ]),
+    );
+    await settle();
+    expect(names.ensure).toHaveBeenCalledTimes(1);
+    expect(names.ensure).toHaveBeenCalledWith(['blog/a', 'faq/q']);
+    expect(names.refresh).not.toHaveBeenCalled();
+    expect(changes.value).toHaveLength(1);
+  });
+
+  it('reads the names again when the saved changes change, and not for the first value', async () => {
+    const names = namesOf({});
+    const { changes } = namedApp(names, EMPTY);
+    await settle();
+    expect(names.refresh).not.toHaveBeenCalled();
+    await act(() => {
+      changes.value = [
+        { key: 'blog/a', status: 'modified', baseRevision: 'r' },
+      ];
+    });
+    expect(names.refresh).toHaveBeenCalledTimes(1);
+    expect(names.ensure).toHaveBeenLastCalledWith(['blog/a']);
   });
 });

@@ -97,9 +97,7 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
           .locator('aside li', { hasText: AUTHOR })
           .getByRole('button')
           .click();
-        await page
-          .getByRole('heading', { name: `Editing ${AUTHOR}` })
-          .waitFor();
+        await page.locator(`section.form[data-document="${AUTHOR}"]`).waitFor();
 
         // The upload: the file goes to POST /api/media, and the answer's URL is the field's value.
         const avatar = fieldOf(page, /^Avatar/);
@@ -192,7 +190,7 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
           .locator('aside li', { hasText: POST })
           .getByRole('button')
           .click();
-        await page.getByRole('heading', { name: `Editing ${POST}` }).waitFor();
+        await page.locator(`section.form[data-document="${POST}"]`).waitFor();
 
         // The author's select lists the authors by name, and holds the id of the current one.
         const select = fieldOf(page, /^Author/).locator('select');
@@ -242,7 +240,7 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
           .locator('aside li', { hasText: POST })
           .getByRole('button')
           .click();
-        await page.getByRole('heading', { name: `Editing ${POST}` }).waitFor();
+        await page.locator(`section.form[data-document="${POST}"]`).waitFor();
 
         const thumbnail = fieldOf(page, /^Image/).locator('img.thumbnail');
         await browserExpect(thumbnail).toHaveAttribute('src', source, {

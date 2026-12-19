@@ -47,6 +47,11 @@ export interface ContentTreeProps {
   readonly onOpenPage?: (path: string) => void;
   /** Opens a new document, with its key and title. Without it the tree offers no "New document". */
   readonly onCreate?: (key: string, title: string, type?: string) => void;
+  /** The documents of one collection, read again after a change. Without it `listCollection` is used. A read that began before the
+   *  change must not answer it, so a caller that has one passes a function that waits for a read that begins after. */
+  readonly reloadCollection?: (
+    collection: string,
+  ) => Promise<ApiResult<DocumentListBody>>;
   /** The saved changes. Each time they change (a save, a delete or a publish), the collections read so far are read again. */
   readonly changes?: readonly ChangedDocument[] | undefined;
   /** How many documents have been opened so far (the session's count): a new document's submission it supersedes is dropped. */
@@ -65,10 +70,14 @@ type SchemaState =
       readonly rootTypes: ReadonlyMap<string, readonly string[]>;
       /** The permalink template of each collection that has one, by its name. */
       readonly permalinks: ReadonlyMap<string, string>;
+      /** The label the site config gives each collection that has one, by its name. */
+      readonly labels: ReadonlyMap<string, string>;
     }
   | { readonly kind: 'failed' };
 
 const NO_COLLECTIONS: readonly string[] = [];
+
+const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
 const NO_CHANGES: ReadonlyMap<string, boolean> = new Map();
 
@@ -102,6 +111,7 @@ export function ContentTree({
   onCreate,
   changes,
   openCount,
+  reloadCollection = listCollection,
 }: ContentTreeProps) {
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -124,14 +134,21 @@ export function ContentTree({
   const searching = query.trim() !== '';
   const collections =
     schema.kind === 'ready' ? schema.collections : NO_COLLECTIONS;
+  const labels = schema.kind === 'ready' ? schema.labels : NO_LABELS;
 
   const model = useMemo(
     () =>
-      contentTreeOf(collections, lists, query, {
-        loading: strings.contentLoading,
-        empty: strings.contentEmpty,
-      }),
-    [collections, lists, query, strings],
+      contentTreeOf(
+        collections,
+        lists,
+        query,
+        {
+          loading: strings.contentLoading,
+          empty: strings.contentEmpty,
+        },
+        labels,
+      ),
+    [collections, lists, query, strings, labels],
   );
 
   // While a search runs, every row that holds a match is open, as the search draws it. A row the user opens or closes
@@ -183,6 +200,13 @@ export function ContentTree({
                     : [[entry.name, entry.permalink] as const],
                 ),
               ),
+              labels: new Map(
+                answer.body.collections.flatMap((entry) =>
+                  entry.label === undefined
+                    ? []
+                    : [[entry.name, entry.label] as const],
+                ),
+              ),
             }
           : { kind: 'failed' },
       );
@@ -212,7 +236,7 @@ export function ContentTree({
 
   function retryCollection(name: string): void {
     setLists((prev) => withList(prev, name, { kind: 'loading' }));
-    void listCollection(name).then((answer) => {
+    void reloadCollection(name).then((answer) => {
       setLists((prev) =>
         withList(
           prev,
@@ -232,9 +256,8 @@ export function ContentTree({
     if (changesSeen.current === changes) return;
     changesSeen.current = changes;
     for (const name of collections) {
-      const state = lists.get(name);
-      if (state !== undefined && state.kind !== 'loading')
-        retryCollection(name);
+      // A list still loading may be a read that began before the change: it is read again too.
+      if (lists.has(name)) retryCollection(name);
     }
   }, [changes, collections, lists, retryCollection]);
 

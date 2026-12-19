@@ -163,7 +163,7 @@ describe('the side panel of a page that reads more documents than it shows', () 
           .locator(`aside > ul > li[data-key="${SHOWN[0]}"] > button`)
           .click();
         await page
-          .getByRole('heading', { name: `Editing ${SHOWN[0]}` })
+          .locator(`section.form[data-document="${SHOWN[0]}"]`)
           .waitFor();
         await fieldOf(page, /^Title/).fill('Typed title');
         await frame.getByText('Typed title').first().waitFor();
@@ -181,7 +181,7 @@ describe('the side panel of a page that reads more documents than it shows', () 
           .locator(`aside details li[data-key="${NOT_SHOWN[1]}"] > button`)
           .click();
         await page
-          .getByRole('heading', { name: `Editing ${NOT_SHOWN[1]}` })
+          .locator(`section.form[data-document="${NOT_SHOWN[1]}"]`)
           .waitFor();
         await page
           .locator(`aside > ul > li[data-key="${NOT_SHOWN[1]}"]`)

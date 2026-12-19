@@ -36,7 +36,7 @@ it('the carousels of an unmarked page stay initialised after edits, and keep the
         .getByRole('button')
         .click();
       await page
-        .getByRole('heading', { name: 'Editing homepage/-index' })
+        .locator('section.form[data-document="homepage/-index"]')
         .waitFor();
       const carousels = (): Promise<CarouselState[]> =>
         frame.evaluate(() =>

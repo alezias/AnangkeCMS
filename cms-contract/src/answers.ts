@@ -35,6 +35,8 @@ export const schemaAnswerSchema = z.object({
         newEntryFormat: z.enum(['json', 'md', 'mdx', 'yaml']).optional(),
         // The page of a document, as a path with `{id}` for the document id, when the site config names one; additive.
         permalink: z.string().optional(),
+        // The name the site config gives the collection; additive, so an answer of an older server still parses.
+        label: z.string().optional(),
       }),
     )
     .readonly(),

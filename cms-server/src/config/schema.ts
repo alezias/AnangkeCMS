@@ -95,9 +95,24 @@ const permalink = z.string().superRefine((value, ctx) => {
     return refuse('permalink must contain exactly one {id}');
 });
 
+const LABEL_MAX_LENGTH = 80;
+
+/** What a collection is called in the editor: some text, on one line, no longer than 80 characters. */
+const label = z.string().superRefine((value, ctx) => {
+  const refuse = (message: string): void => {
+    ctx.addIssue({ code: 'custom', message });
+  };
+  if (value.trim() === '') return refuse('label must not be empty');
+  if (value.length > LABEL_MAX_LENGTH)
+    return refuse(`label must be at most ${LABEL_MAX_LENGTH} characters`);
+  if ([...value].some((char) => char.charCodeAt(0) < 0x20 || char === '\x7f'))
+    return refuse('label must be one line of text, with no control characters');
+});
+
 const CollectionEntry = z.strictObject({
   newEntryFormat: newEntryFormat.optional(),
   permalink: permalink.optional(),
+  label: label.optional(),
 });
 
 // Collection names come from the user. `z.record` writes each key with `obj[key] = value`,

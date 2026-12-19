@@ -169,7 +169,7 @@ describe('the union widget at /editor/ on the CMS origin', () => {
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')
           .click();
-        await page.getByRole('heading', { name: `Editing ${PAGE}` }).waitFor();
+        await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
         // The blocks: one list, whose block fieldsets are named by their legend ("Block: <type>").
         const blocks = page.getByRole('group', { name: /^Blocks/ });
@@ -263,7 +263,7 @@ describe('the union widget at /editor/ on the CMS origin', () => {
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')
           .click();
-        await page.getByRole('heading', { name: `Editing ${PAGE}` }).waitFor();
+        await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
         const blocks = page.getByRole('group', { name: /^Blocks/ });
         const legends = blocks

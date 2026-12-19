@@ -145,9 +145,7 @@ describe('the content tree in the editor, on the sample site', () => {
           .locator('[data-tree-id="collection:blog"] > .tree-row')
           .click();
         await rowOf(page, POST).click();
-        await page
-          .getByRole('heading', { name: `Editing ${POST}`, level: 2 })
-          .waitFor();
+        await page.locator(`section.form[data-document="${POST}"]`).waitFor();
         await browserExpect(
           rowOf(page, POST).locator('[data-badge="unsaved"]'),
         ).toHaveCount(0);
@@ -181,13 +179,11 @@ describe('the content tree in the editor, on the sample site', () => {
           .locator('[data-tree-id="collection:blog"] > .tree-row')
           .click();
         await rowOf(page, POST).click();
-        await page
-          .getByRole('heading', { name: `Editing ${POST}`, level: 2 })
-          .waitFor();
+        await page.locator(`section.form[data-document="${POST}"]`).waitFor();
 
         await goTo(page, previewOrigin, '/faq');
         await browserExpect(
-          page.getByRole('heading', { name: `Editing ${POST}`, level: 2 }),
+          page.locator(`section.form[data-document="${POST}"]`),
         ).toBeVisible();
         expect(
           await page.getByRole('heading', { name: 'Not on this page' }).count(),

@@ -93,9 +93,7 @@ async function openFromTree(page: Page, key: string): Promise<void> {
       .click();
   }
   await document.click();
-  await page
-    .getByRole('heading', { name: `Editing ${key}`, level: 2 })
-    .waitFor();
+  await page.locator(`section.form[data-document="${key}"]`).waitFor();
 }
 
 /** Opens the content tree, unless it is open: its "New document" button is there once its schema is read. */
@@ -179,9 +177,7 @@ describe('a collection whose root is a discriminated union, at /editor/ on the C
           await form.locator('select').nth(1).selectOption(type);
           await form.locator('input[type="text"]').fill(`New ${type}`);
           await form.getByRole('button', { name: 'Create' }).click();
-          await page
-            .getByRole('heading', { name: `Editing ${key}`, level: 2 })
-            .waitFor();
+          await page.locator(`section.form[data-document="${key}"]`).waitFor();
 
           for (const [field, value] of fill) {
             await fieldOf(page, field).fill(value);

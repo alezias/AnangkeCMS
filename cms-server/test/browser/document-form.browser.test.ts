@@ -95,7 +95,7 @@ describe('the form of the open document at /editor/ on the CMS origin', () => {
           .locator('aside li', { hasText: POST })
           .getByRole('button')
           .click();
-        await page.getByRole('heading', { name: `Editing ${POST}` }).waitFor();
+        await page.locator(`section.form[data-document="${POST}"]`).waitFor();
 
         // A text edit: the title is a one-line field, and the post shows the new title in the frame.
         await fieldOf(page, /^Title/).fill(TITLE);

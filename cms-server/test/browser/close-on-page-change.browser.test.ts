@@ -77,14 +77,14 @@ describe('a document left open when the frame moves to another page', () => {
         await statusLine(page, /^Page \/ rendered in /).waitFor({
           state: 'attached',
         });
-        const opened = (name: string) =>
-          page.getByRole('heading', { name, level: 2 });
+        const opened = (key: string) =>
+          page.locator(`section.form[data-document="${key}"]`);
         const openPost = async () => {
           await page
             .locator('aside li', { hasText: POST })
             .getByRole('button', { name: POST })
             .click();
-          await opened(`Editing ${POST}`).waitFor();
+          await opened(POST).waitFor();
         };
 
         // A clean form, with focus inside it: the next page does not read the post, so the form closes.
@@ -92,7 +92,7 @@ describe('a document left open when the frame moves to another page', () => {
         await openPost();
         await page.locator('section.form input').first().focus();
         await goTo(page, previewOrigin, '/faq');
-        await opened(`Editing ${POST}`).waitFor({ state: 'detached' });
+        await opened(POST).waitFor({ state: 'detached' });
         await browserExpect(
           page.getByRole('heading', { name: 'Documents on this page' }),
         ).toBeFocused();
@@ -103,9 +103,9 @@ describe('a document left open when the frame moves to another page', () => {
         await page.locator('section.form input').first().fill('Draft title');
         await goTo(page, previewOrigin, '/faq');
         await page.getByRole('heading', { name: 'Not on this page' }).waitFor();
-        await opened(`Editing ${POST}`).waitFor();
+        await opened(POST).waitFor();
         await page.getByRole('button', { name: 'Close' }).click();
-        await opened(`Editing ${POST}`).waitFor({ state: 'detached' });
+        await opened(POST).waitFor({ state: 'detached' });
         // Reopened from its row, the draft is still marked: the page does not read it.
         await page
           .locator('aside li', { hasText: POST })
@@ -113,7 +113,7 @@ describe('a document left open when the frame moves to another page', () => {
           .click();
         await page.getByRole('heading', { name: 'Not on this page' }).waitFor();
         await page.getByRole('button', { name: 'Close' }).click();
-        await opened(`Editing ${POST}`).waitFor({ state: 'detached' });
+        await opened(POST).waitFor({ state: 'detached' });
         await browserExpect(
           page.getByRole('heading', { name: 'Documents on this page' }),
         ).toBeFocused();

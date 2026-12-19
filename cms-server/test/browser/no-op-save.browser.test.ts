@@ -127,7 +127,7 @@ describe('the Save button of a document opened and set back at /editor/ on the C
           .locator('aside li', { hasText: POST })
           .getByRole('button')
           .click();
-        await page.getByRole('heading', { name: `Editing ${POST}` }).waitFor();
+        await page.locator(`section.form[data-document="${POST}"]`).waitFor();
 
         // Opened without a change: Save is disabled.
         await browserExpect(saveButton(page)).toHaveAttribute(
@@ -198,9 +198,7 @@ describe('the Save button of a document opened and set back at /editor/ on the C
           .locator('aside li', { hasText: AUTHOR })
           .getByRole('button')
           .click();
-        await page
-          .getByRole('heading', { name: `Editing ${AUTHOR}` })
-          .waitFor();
+        await page.locator(`section.form[data-document="${AUTHOR}"]`).waitFor();
 
         await browserExpect(saveButton(page)).toHaveAttribute(
           'aria-disabled',

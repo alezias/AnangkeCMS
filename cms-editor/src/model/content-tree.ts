@@ -2,7 +2,11 @@
 // inside each, and the search over them. Pure: the view reads the schema and each collection's list, and passes them in.
 // A folder comes from a key: `blog/2025/post` is a document `post` in the folder `2025` of `blog`. Folders are listed before
 // the documents of their level, each group in key order.
-import type { DocumentListItem, SchemaBody } from 'cms-contract';
+import {
+  collectionName,
+  type DocumentListItem,
+  type SchemaBody,
+} from 'cms-contract';
 import { foldText } from './fold-text.ts';
 
 type ContentKind = 'collection' | 'folder' | 'document' | 'status';
@@ -50,6 +54,8 @@ export interface ContentTreeModel {
   /** The parents with rows in this tree. A search opens all of them, so each match shows with its ancestors. */
   readonly parents: ReadonlySet<string>;
 }
+
+const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
 /** The id of a collection's row. */
 export function collectionIdOf(name: string): string {
@@ -163,13 +169,15 @@ function statusNode(collection: string, text: string): ContentNode {
 /**
  * The tree for the collections, given what each list holds. A collection that is not read yet, or still loading, is a parent
  * whose only row says so. While a query runs, a collection with no match is left out, and a collection whose list failed
- * is left out too (the view reports the failure itself).
+ * is left out too (the view reports the failure itself). A collection is shown by its `label` from `labels`, else by its
+ * slug made readable.
  */
 export function contentTreeOf(
   collections: readonly string[],
   lists: ReadonlyMap<string, ListState>,
   query: string,
   texts: ContentTexts,
+  labels: ReadonlyMap<string, string> = NO_LABELS,
 ): ContentTreeModel {
   const needle = foldText(query.trim());
   const searching = needle !== '';
@@ -197,7 +205,7 @@ export function contentTreeOf(
     roots.push({
       id: collectionIdOf(name),
       kind: 'collection',
-      label: name,
+      label: collectionName(name, labels.get(name)),
       expandable: true,
       children,
     });

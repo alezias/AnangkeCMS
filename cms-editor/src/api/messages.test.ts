@@ -28,6 +28,15 @@ describe('changeMessage', () => {
       ),
     ).toBe('blog/a: dos');
   });
+  it('shows the readable name instead of the key when it is given', () => {
+    expect(
+      changeMessage(
+        { key: 'blog/a', status: 'created', baseRevision: null },
+        { created: 'New', modified: 'Edited', deleted: 'Gone' },
+        'My first post',
+      ),
+    ).toBe('My first post: New');
+  });
   it.each([
     ['created', 'Created'],
     ['modified', 'Modified'],

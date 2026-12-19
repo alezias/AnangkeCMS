@@ -72,7 +72,7 @@ describe('the focus of a new block at /editor/ on the CMS origin', () => {
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')
           .click();
-        await page.getByRole('heading', { name: `Editing ${PAGE}` }).waitFor();
+        await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
         // The new block is the last row of the blocks list, so its id is the list's id and its position.
         const blocks = page.getByRole('group', { name: /^Blocks/ });

@@ -94,7 +94,7 @@ describe('buildEditor', () => {
       await readFile(path.join(dir, 'manifest.json'), 'utf8'),
     ) as EditorManifest;
     const script = await readFile(path.join(dir, manifest.entry), 'utf8');
-    expect(script).toContain('Editor');
+    expect(script).toContain('Documents on this page');
     // The version is the workspace's, written into the entry by the build's define; no placeholder is left.
     const rootVersion = (
       JSON.parse(

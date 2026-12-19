@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { fieldCrumbsOf, focusedPathOf } from './breadcrumbs.ts';
+import { fieldCrumbsOf, focusedPathOf, hiddenDepthOf } from './breadcrumbs.ts';
 
 const item = {
   item: (position: number) => `Item ${position}`,
@@ -34,6 +34,39 @@ describe('fieldCrumbsOf', () => {
       ),
     ).toStrictEqual(['0', '__proto__', 'constructor']);
   });
+});
+
+describe('fieldCrumbsOf with hidden steps', () => {
+  it('leaves out the first segments it is told to hide, and keeps the whole path in each step', () => {
+    expect(fieldCrumbsOf(['data', 'hero', 'title'], item, 1)).toStrictEqual([
+      { label: 'hero', path: ['data', 'hero'] },
+      { label: 'title', path: ['data', 'hero', 'title'] },
+    ]);
+  });
+
+  it('has no step when the path is only the hidden part', () => {
+    expect(fieldCrumbsOf(['data'], item, 1)).toStrictEqual([]);
+  });
+
+  it('hides nothing by default', () => {
+    expect(fieldCrumbsOf(['data', 'a'], item)).toHaveLength(2);
+  });
+});
+
+describe('hiddenDepthOf', () => {
+  it.each([
+    ['md', ['data', 'title'], 1],
+    ['mdx', ['data'], 1],
+    ['md', ['title'], 0],
+    ['md', [], 0],
+    ['json', ['data', 'title'], 0],
+    ['yaml', ['data'], 0],
+  ] as const)(
+    'for a %s document at %j hides %i step(s)',
+    (format, path, expected) => {
+      expect(hiddenDepthOf(format, path)).toBe(expected);
+    },
+  );
 });
 
 describe('focusedPathOf', () => {
@@ -82,5 +115,31 @@ describe('focusedPathOf', () => {
           markup(`<div data-field-path='${bad}'><input id="target"></div>`),
         ),
       ).toStrictEqual([]);
+  });
+
+  it.each([
+    ['a button', '<button id="target"></button>'],
+    [
+      'a button with an icon in it',
+      '<button><span id="target"></span></button>',
+    ],
+    ['a link', '<a id="target" href="#">x</a>'],
+    ['a summary', '<details><summary id="target">x</summary></details>'],
+  ])(
+    'gives no path to %s in no field: the line keeps the path it had',
+    (_name, html) => {
+      expect(focusedPathOf(markup(html))).toBeUndefined();
+    },
+  );
+
+  it('still reads a marked path for a button inside a field, and the empty path for a text control in no field', () => {
+    expect(
+      focusedPathOf(
+        markup(
+          '<div data-field-path=\'["a"]\'><button id="target"></button></div>',
+        ),
+      ),
+    ).toStrictEqual(['a']);
+    expect(focusedPathOf(markup('<input id="target">'))).toStrictEqual([]);
   });
 });

@@ -79,6 +79,22 @@ describe('parseConfig defaults', () => {
     expect(parsed.collections).toEqual({ post: { permalink: '/blog/{id}' } });
   });
 
+  it('keeps a collection label as written', () => {
+    const parsed = parseConfig({
+      ...minimal(),
+      collections: { post: { label: ' Blog posts ' } },
+    });
+    expect(parsed.collections).toEqual({ post: { label: ' Blog posts ' } });
+  });
+
+  it('keeps a label of exactly 80 characters', () => {
+    const label = 'a'.repeat(80);
+    expect(
+      parseConfig({ ...minimal(), collections: { post: { label } } })
+        .collections,
+    ).toEqual({ post: { label } });
+  });
+
   it('keeps an empty collection entry without a format', () => {
     const parsed = parseConfig({ ...minimal(), collections: { notes: {} } });
     expect(parsed.collections).toEqual({ notes: {} });
@@ -358,6 +374,28 @@ describe('parseConfig rejections', () => {
         collections: { post: { permalink: template } },
       }),
     ).toEqual([{ path: 'collections.post.permalink', message }]);
+  });
+
+  it.each([
+    ['', 'label must not be empty'],
+    ['   ', 'label must not be empty'],
+    ['a'.repeat(81), 'label must be at most 80 characters'],
+    [
+      'two\nlines',
+      'label must be one line of text, with no control characters',
+    ],
+    ['tab\there', 'label must be one line of text, with no control characters'],
+    ['del\x7f', 'label must be one line of text, with no control characters'],
+  ])('refuses the label %j', (label, message) => {
+    expect(
+      rejection({ ...minimal(), collections: { post: { label } } }),
+    ).toEqual([{ path: 'collections.post.label', message }]);
+  });
+
+  it('refuses a label that is not a string', () => {
+    expect(
+      rejection({ ...minimal(), collections: { post: { label: 4 } } }),
+    ).toHaveLength(1);
   });
 
   it('refuses a permalink that is not a string', () => {

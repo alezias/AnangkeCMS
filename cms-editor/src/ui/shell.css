@@ -84,17 +84,35 @@ main {
   margin-bottom: 0.5rem;
 }
 
+/* The heading is the site's name, behind a small product mark: an accent square with the product's initial. The mark is not read
+   out; the heading is the site name alone. */
 .editor-pane > h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.0625rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.editor-pane > p[data-testid="site-name"] {
-  margin: -0.5rem 0 0;
+.product-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 0.375rem;
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--ink-muted);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.product-mark::before {
+  content: "A" / "";
 }
 
 /* Save and Publish stay in view while the form scrolls under them. */
@@ -326,11 +344,12 @@ button[aria-pressed="true"]::before {
 }
 
 /* The documents the page read: rows, like the tree's, not boxes. A row has no edge, takes a tint under the pointer, and shows
-   the same focus ring as every control. The Discard button beside a row stays a button. */
+   the same focus ring as every control. The Discard button beside a row stays a button. A row is as tall as a name over a key,
+   so the list does not grow, and what is under it does not move, when the names arrive. */
 :where(aside li) > button:first-child {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 2rem;
+  min-height: 2.75rem;
   padding-block: 0.15rem;
   text-align: left;
   overflow-wrap: anywhere;
@@ -1109,7 +1128,13 @@ dialog.picker p {
   margin-block: 0.75rem;
 }
 
-/* The breadcrumb line above the form: quiet, one wrapping row, a thin separator between the steps. */
+/* The breadcrumb line above the form: quiet, a thin separator between the steps. The line is a grid item of the pane, whose
+   automatic minimum width is the width of its content: without min-width 0 a long trail widens the pane, and the page, instead of
+   folding and clipping inside it. */
+.breadcrumbs {
+  min-width: 0;
+}
+
 .breadcrumbs ol {
   display: flex;
   flex-wrap: wrap;
@@ -1130,6 +1155,30 @@ dialog.picker p {
   /* The alternative text after the slash keeps the separator out of the reading. */
   content: "›" / "";
   padding: 0 0.375rem;
+}
+
+/* The trail is always one line, so its height never changes when the focus moves to another field: a step added or taken away
+   must not move the controls under it between a press and its release (a click that lands on the form, not the button). A trail
+   that does not fit overflows and is folded; a step name longer than the line is clipped with an ellipsis, in the last step,
+   which may shrink. The padding and the negative margin leave the focus ring of a step room inside the clip. Only a trail the
+   user has shown in full wraps. */
+.breadcrumbs ol.is-one-line {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  padding: 4px;
+  margin: -4px;
+}
+
+.breadcrumbs ol.is-one-line li {
+  flex: none;
+}
+
+.breadcrumbs ol.is-one-line li:last-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .breadcrumbs li[aria-current] {
@@ -1158,6 +1207,24 @@ dialog.picker p {
 .breadcrumbs button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* A document's key under its readable name, in small muted type: in a row of the page list and under the form's heading. */
+.doc-name {
+  display: block;
+}
+
+.doc-id {
+  display: block;
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.form > h2 + .doc-id {
+  margin-top: -0.5rem;
 }
 
 /* The documents heading takes focus when the form closes under it. */
@@ -1308,4 +1375,29 @@ main[data-panel="hidden"] iframe {
   stroke-width: 1.5;
   stroke-linecap: round;
   pointer-events: none;
+}
+
+/* Once the trail is folded, a step that is a button may still be wider than the line (a long document name). It shrinks, with an
+   ellipsis, far before the current step does, and the fold button never does, so both stay in the line. The ellipsis is on the
+   button itself, not on a clipping box around it, so its focus ring is not cut off. The item is a row, so the separator before it
+   stays on the same line as the button. Before the fold it does not shrink: the line
+   overflowing is what folds it. */
+.breadcrumbs ol.is-one-line.is-folded li.crumb-step {
+  display: flex;
+  flex: 0 100 auto;
+  min-width: 0;
+}
+
+.breadcrumbs ol.is-one-line.is-folded li.crumb-step > button {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The current step of a folded trail does not shrink: shrinking it by a fraction of a pixel is enough to clip its last letter into an
+   ellipsis. It is as wide as the line at most. */
+.breadcrumbs ol.is-one-line.is-folded li:last-child {
+  flex-shrink: 0;
+  max-width: 100%;
 }

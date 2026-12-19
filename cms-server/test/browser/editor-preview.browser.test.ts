@@ -84,7 +84,7 @@ function previewFrameOf(page: Page, previewOrigin: string): Frame {
 /** Opens a document of the page from the side panel, as the editor's list does. */
 async function openDocument(page: Page, key: string): Promise<void> {
   await page.locator('aside li', { hasText: key }).getByRole('button').click();
-  await page.getByRole('heading', { name: `Editing ${key}` }).waitFor();
+  await page.locator(`section.form[data-document="${key}"]`).waitFor();
 }
 
 /** The control (input, text area or select) of the open document's form field whose label starts with `label`. */
