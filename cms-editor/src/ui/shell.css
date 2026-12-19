@@ -119,34 +119,6 @@ main {
   gap: 0.5rem;
 }
 
-.save-actions > button {
-  flex: 1 1 0;
-}
-
-/* Save is the one filled button. Publish is outlined in the accent. */
-.save-actions > button:first-child {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-
-.save-actions > button:last-child {
-  border-color: var(--accent);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.save-actions > button:first-child:hover:not([aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--accent) 85%, var(--ink));
-  border-color: color-mix(in srgb, var(--accent) 85%, var(--ink));
-}
-
-.save-actions > button:last-child:hover:not([aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--accent) 10%, var(--field));
-  border-color: var(--accent);
-}
-
 /* The mark of a busy button: a ring that turns while the request runs, and stands still under reduced motion. */
 .progress-mark {
   display: inline-block;
@@ -208,13 +180,6 @@ aside li {
   align-items: center;
 }
 
-aside li > button:first-child {
-  flex: 1 1 auto;
-  min-width: 0;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-
 section[aria-label] {
   display: flex;
   flex-direction: column;
@@ -268,38 +233,83 @@ button {
   cursor: pointer;
 }
 
-button:hover:not(:disabled, [aria-disabled="true"]) {
+@media (pointer: coarse) {
+  button {
+    min-height: 2.5rem;
+  }
+}
+
+a {
+  color: var(--accent);
+}
+
+/* The states below are written with :where, so that no rule outranks the plainer rules further down the sheet and the cascade
+   follows the order of the file. */
+button:where(:hover:not(:disabled, [aria-disabled="true"])) {
   border-color: var(--ink);
 }
 
 /* Preview tools and the small actions of a field or a list row are quiet: no fill until the pointer is on them. */
-.preview-tools button,
-.field .field-preview button,
-.form fieldset[data-path] button,
-.form-delete button,
-.off-page button,
-.click-matches button,
-aside li > button:not(:first-child) {
+:where(
+    .preview-tools,
+    .field .field-preview,
+    .form fieldset[data-path],
+    .form-delete,
+    .off-page,
+    .click-matches
+  )
+  button,
+:where(aside li) > button:where(:not(:first-child)) {
   background: transparent;
 }
 
-.preview-tools button:hover:not(:disabled),
-.field .field-preview button:hover:not(:disabled),
-.form fieldset[data-path] button:hover:not(:disabled),
-.form-delete button:hover:not(:disabled),
-.off-page button:hover:not(:disabled),
-.click-matches button:hover:not(:disabled),
-aside li > button:not(:first-child):hover:not(:disabled) {
+:where(
+    .preview-tools,
+    .field .field-preview,
+    .form fieldset[data-path],
+    .form-delete,
+    .off-page,
+    .click-matches
+  )
+  button:where(:hover:not(:disabled)),
+:where(aside li) > button:where(:not(:first-child):hover:not(:disabled)) {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
+/* A disabled button is one look, whether it is disabled or aria-disabled: no fill, a dashed outline, muted words, and a
+   not-allowed pointer. The shape (dashed, not solid) carries the state next to the colour. Opacity is not used, because it would
+   dim the outline below 3:1, and Save and Publish are aria-disabled so that they keep their focus, and a busy one keeps its
+   colours, its ring and its label at full contrast. */
+button:where([aria-disabled="true"]:not([aria-busy="true"])),
+button:disabled {
+  color: var(--ink-muted);
+  background: transparent;
+  border: 1px dashed var(--ink-muted);
+  cursor: not-allowed;
+}
+
+button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+:where(button, input, textarea, select, summary, a):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* Delete is red text, not a red fill. It is the first button of the row, so the confirm button is red too and Cancel is not. */
-.form-delete > button:first-of-type {
+:where(.form-delete) > button:first-of-type {
   color: var(--danger);
 }
 
 /* A toggle shows its state in a mark before the label, a filled dot when it is on and a hollow ring when it is off, and in an
    accent tint, so the colour is never the only sign. The mark is not read out: aria-pressed already says it. */
+button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, var(--field));
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
 button[aria-pressed]::before {
   content: "" / "";
   display: inline-block;
@@ -311,44 +321,26 @@ button[aria-pressed]::before {
   vertical-align: 0.05em;
 }
 
-button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--accent) 16%, var(--field));
-  border-color: var(--accent);
-  font-weight: 600;
-}
-
 button[aria-pressed="true"]::before {
   background: currentColor;
 }
 
-/* A disabled button is one look, whether it is disabled or aria-disabled: no fill, a dashed outline, muted words, and a
-   not-allowed pointer. The shape (dashed, not solid) carries the state next to the colour. Opacity is not used, because it would
-   dim the outline below 3:1, and Save and Publish are aria-disabled so that they keep their focus, and a busy one keeps its
-   colours, its ring and its label at full contrast. */
-button:disabled,
-button[aria-disabled="true"]:not([aria-busy="true"]) {
-  color: var(--ink-muted);
+/* The documents the page read: rows, like the tree's, not boxes. A row has no edge, takes a tint under the pointer, and shows
+   the same focus ring as every control. The Discard button beside a row stays a button. */
+:where(aside li) > button:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2rem;
+  padding-block: 0.15rem;
+  text-align: left;
+  overflow-wrap: anywhere;
   background: transparent;
-  border: 1px dashed var(--ink-muted);
-  cursor: not-allowed;
+  border-color: transparent;
 }
 
-button[aria-disabled="true"] {
-  cursor: not-allowed;
-}
-
-button:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible,
-summary:focus-visible,
-a:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-a {
-  color: var(--accent);
+:where(aside li) > button:first-child:where(:hover) {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: transparent;
 }
 
 footer {
@@ -523,11 +515,9 @@ footer .language {
   color: var(--ink-muted);
 }
 
-.field input:not([type="checkbox"]):not([type="radio"]),
-.field textarea,
-.field select,
-.content-search input,
-footer select {
+footer select,
+.field :where(input:not([type="checkbox"], [type="radio"]), textarea, select),
+.content-search input {
   font: inherit;
   box-sizing: border-box;
   max-width: 100%;
@@ -539,25 +529,21 @@ footer select {
   color: var(--ink);
 }
 
-.field input:not([type="checkbox"]):not([type="radio"]):hover,
-.field textarea:hover,
-.field select:hover,
-.content-search input:hover,
-footer select:hover {
-  border-color: var(--ink);
-}
-
 .content-search input {
   width: 100%;
 }
 
+footer select:hover,
+.field
+  :where(input:not([type="checkbox"], [type="radio"]), textarea, select):hover,
+.content-search input:where(:hover) {
+  border-color: var(--ink);
+}
+
 @media (pointer: coarse) {
-  .field input:not([type="checkbox"]):not([type="radio"]),
-  .field textarea,
-  .field select,
-  .content-search input,
   footer select,
-  button {
+  .field :where(input:not([type="checkbox"], [type="radio"]), textarea, select),
+  .content-search input {
     min-height: 2.5rem;
   }
 }
@@ -568,33 +554,6 @@ footer select:hover {
   width: 1.125rem;
   height: 1.125rem;
   margin: 0;
-}
-
-/* A boolean field is one row: the checkbox first, then its label, as the markup already orders them the other way round. */
-.field:has(> input[type="checkbox"]) {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 0.5rem;
-}
-
-.field:has(> input[type="checkbox"]) > input {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.field:has(> input[type="checkbox"]) > label {
-  grid-column: 2;
-  grid-row: 1;
-}
-
-.field:has(> input[type="checkbox"]) > :not(input, label) {
-  grid-column: 1 / -1;
-}
-
-.field textarea.markdown,
-.field textarea.json {
-  font-family: ui-monospace, monospace;
-  font-size: 0.875rem;
 }
 
 .field .required {
@@ -616,7 +575,7 @@ footer select:hover {
   align-items: center;
 }
 
-.field .field-preview button {
+.field :where(.field-preview) button {
   min-height: 1.75rem;
   padding: 0.15rem 0.55rem;
   font-size: 0.8125rem;
@@ -829,6 +788,33 @@ dialog.picker p {
   block-size: 1px;
 }
 
+/* A boolean field is one row: the checkbox first, then its label, as the markup already orders them the other way round. */
+.field:has(> input[type="checkbox"]) {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.5rem;
+}
+
+.field:has(> input[type="checkbox"]) > input {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.field:has(> input[type="checkbox"]) > label {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.field:has(> input[type="checkbox"]) > :not(input, label) {
+  grid-column: 1 / -1;
+}
+
+.field textarea.markdown,
+.field textarea.json {
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+}
+
 .picker-item img {
   display: block;
   inline-size: 100%;
@@ -885,10 +871,16 @@ dialog.picker p {
   align-items: center;
   gap: 0.375rem;
   box-sizing: border-box;
-  min-height: 2rem;
+  min-height: 1.75rem;
   padding-inline-end: 0.5rem;
   border-radius: 6px;
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .tree-row {
+    min-height: 2.5rem;
+  }
 }
 
 .tree-row:hover {
@@ -1174,4 +1166,35 @@ aside h2:focus-visible {
 
 .off-page h3 {
   font-size: 1rem;
+}
+
+/* Save and Publish come last, because their selectors are the most specific. Save is the one filled button and Publish is
+   outlined in the accent. Both rules leave out a button that is aria-disabled and not busy, so it keeps the disabled look
+   above, and a busy one keeps these colours. */
+.save-actions > button:is(:first-child, :last-child) {
+  flex: 1 1 0;
+  font-weight: 600;
+}
+
+.save-actions
+  > button:first-child:is(:not([aria-disabled="true"]), [aria-busy="true"]) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.save-actions
+  > button:last-child:is(:not([aria-disabled="true"]), [aria-busy="true"]) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.save-actions > button:first-child:hover:not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--accent) 85%, var(--ink));
+  border-color: color-mix(in srgb, var(--accent) 85%, var(--ink));
+}
+
+.save-actions > button:last-child:hover:not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--accent) 10%, var(--field));
+  border-color: var(--accent);
 }
