@@ -363,7 +363,7 @@ button[aria-pressed="true"]::before {
 
 /* The documents the page read: rows, like the tree's, not boxes. A row has no edge, takes a tint under the pointer, and shows
    the same focus ring as every control. The Discard button beside a row stays a button. A row is as tall as a name over a key
-   (the two lines at the body's line height of 1.4, the key line in 0.75rem type, the vertical padding and the two borders), so
+   (the two lines at the line height of the row, the key line in its small type, the vertical padding and the two borders), so
    the list does not grow, and what is under it does not move, when the names arrive. */
 :where(aside li) > button:first-child {
   flex: 1 1 auto;
