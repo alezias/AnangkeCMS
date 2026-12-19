@@ -136,6 +136,16 @@ export function DocumentForm({
     target?.focusOn?.focus({ preventScroll: true });
     expand.answered(requested);
   }, [requested, expand]);
+  // The data of the document as it opened: it names the heading until the names arrive. It is read once per open, so typing
+  // in a title does not rename the heading, and a name that arrives later replaces the text without moving the form.
+  const openedData = useRef<{ generation: number; data: unknown } | undefined>(
+    undefined,
+  );
+  if (open !== undefined && openedData.current?.generation !== open.generation)
+    openedData.current = {
+      generation: open.generation,
+      data: dataOf(isMarkdown(open.format), session.value.peek()),
+    };
   // The scroll answers of this open document, by preview path key. A new open keeps no answer of the old one.
   const [scrollState, setScrollState] = useState<ScrollState>({
     generation: undefined,
@@ -281,6 +291,7 @@ export function DocumentForm({
       <DocumentHeading
         documentKey={open.key}
         nameOf={nameOf}
+        fields={openedData.current?.data}
         strings={strings}
       />
       {session.offPage.value && (

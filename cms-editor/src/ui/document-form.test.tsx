@@ -1117,7 +1117,7 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
       'Could not open the document: Unknown document',
     );
     expect(root.querySelector('h2')?.textContent).toBe(
-      en.editingDocument('blog/a'),
+      en.editingDocument('Hello'),
     );
   });
 
@@ -1154,14 +1154,17 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
       });
     });
 
-    it('shows the key alone while the name is not known, or when the name is the key', async () => {
+    it('names the document from its own title, with the key under it, while the name is not known', async () => {
       expect(await headingOf(() => undefined)).toStrictEqual({
-        heading: 'Editing blog/a',
-        id: undefined,
+        heading: 'Editing Hello',
+        id: 'blog/a',
       });
+    });
+
+    it('keeps the key line when the name is the key', async () => {
       expect(await headingOf((key) => key)).toStrictEqual({
         heading: 'Editing blog/a',
-        id: undefined,
+        id: 'blog/a',
       });
     });
 
@@ -1221,11 +1224,79 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
       ).toBe('blog/a');
     });
 
-    it('shows the key alone when it is given no names', async () => {
+    it('names the document from its own title when it is given no names', async () => {
       expect(await headingOf()).toStrictEqual({
-        heading: 'Editing blog/a',
-        id: undefined,
+        heading: 'Editing Hello',
+        id: 'blog/a',
       });
+    });
+
+    it('keeps the name its own title gave when the title is typed over, and takes the name that arrives', async () => {
+      const known = signal<string | undefined>(undefined);
+      const session = createDocumentSession({
+        fetchImpl: fakeFetch(),
+        store: createDraftStore(),
+        changed: vi.fn(),
+      });
+      await session.open('blog/a');
+      const root = document.createElement('div');
+      render(
+        <DocumentForm
+          session={session}
+          errors={[]}
+          previewOrigin={PREVIEW}
+          services={servicesStub()}
+          strings={en}
+          nameOf={() => known.value}
+        />,
+        root,
+      );
+      const heading = root.querySelector('h2');
+      const id = root.querySelector('.form > .doc-id');
+      await act(() => {
+        session.write(['title'], 'Typed over');
+      });
+      expect(heading?.textContent).toBe('Editing Hello');
+      await act(() => {
+        known.value = 'First post';
+      });
+      expect(root.querySelector('h2')).toBe(heading);
+      expect(root.querySelector('.form > .doc-id')).toBe(id);
+      expect(heading?.textContent).toBe('Editing First post');
+    });
+
+    it('names the document again from its own title when another document opens', async () => {
+      const session = createDocumentSession({
+        fetchImpl: fakeFetch(),
+        store: createDraftStore(),
+        changed: vi.fn(),
+      });
+      await session.open('blog/a');
+      const root = document.createElement('div');
+      render(
+        <DocumentForm
+          session={session}
+          errors={[]}
+          previewOrigin={PREVIEW}
+          services={servicesStub()}
+          strings={en}
+        />,
+        root,
+      );
+      expect(root.querySelector('h2')?.textContent).toBe('Editing Hello');
+      await act(async () => {
+        await session.open('blog/md');
+      });
+      // A Markdown document is named by the title of its front matter.
+      expect(root.querySelector('h2')?.textContent).toBe('Editing T');
+      expect(root.querySelector('.form > .doc-id')?.textContent).toBe(
+        'blog/md',
+      );
+      await act(async () => {
+        await session.open('blog/empty');
+      });
+      // A document with no text in it is named by its id made readable.
+      expect(root.querySelector('h2')?.textContent).toBe('Editing Empty');
     });
   });
 
