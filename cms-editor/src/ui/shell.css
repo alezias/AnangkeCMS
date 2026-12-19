@@ -2,25 +2,49 @@
 :root {
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
-  /* One accent, for the everyday action and the focus ring. */
+  /* The colours, light first. Text pairs keep 4.5:1 and the edges of controls, focus rings and the disabled outline keep
+     3:1 in both themes. --rule is for dividers and card edges only: a control's own edge is --edge. */
+  --ink: #1f2a2c;
+  --ink-muted: #5b6a6d;
+  --surface: #f6f8f8;
+  --field: #fff;
+  --rule: #dde3e3;
+  --edge: #707f82;
+  /* One accent, for the everyday action, the focus ring and the current item. */
   --accent: #1d5c63;
-  /* The focus ring needs 3:1 against the page: the accent does on light (7.6:1) and not on dark (2.5:1). */
-  --focus: #1d5c63;
+  --on-accent: #fff;
+  /* Unsaved change. A shade darker than the dark theme's, so amber text keeps 4.5:1 on a light surface. */
+  --draft: #8f5a00;
+  --saved: #2f6f4f;
+  --danger: #b00020;
+  /* The focus ring needs 3:1 against the page and against a card: the accent does in both themes. */
+  --focus: var(--accent);
   /* A narrow desktop: the site is shown this wide, and a smaller window scrolls it rather than squeezing it. */
   --preview-width: 64rem;
-  --rule: color-mix(in srgb, CanvasText 15%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --focus: #8fd0d8;
+    --ink: #e3eaea;
+    --ink-muted: #9aaaad;
+    --surface: #161c1d;
+    --field: #1e2627;
+    --rule: #2c3637;
+    --edge: #7b8b8e;
+    --accent: #7cc4cc;
+    --on-accent: #0f1e20;
+    --draft: #e3a33a;
+    --saved: #7cc79f;
+    --danger: #ff8a8a;
   }
 }
 
 body {
   margin: 0;
-  background: Canvas;
-  color: CanvasText;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  line-height: 1.4;
 }
 
 /* Two panes side by side, filling the window: the editing pane on the left, the preview on the right. */
@@ -41,15 +65,19 @@ main {
   min-height: 0;
   min-width: 0;
   overflow-y: auto;
+  /* The scrollbar's room is kept whether or not it shows, so the fields do not narrow when the form grows past the pane. */
+  scrollbar-gutter: stable;
   /* A focused field scrolls clear of the sticky Save bar above it. */
   scroll-padding-top: 8rem;
   padding: 1rem;
+  background: var(--surface);
   border-right: 1px solid var(--rule);
 }
 
 .editor-pane h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 .editor-pane aside h2 {
@@ -58,11 +86,15 @@ main {
 
 .editor-pane > h1 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1rem;
+  font-weight: 600;
 }
 
 .editor-pane > p[data-testid="site-name"] {
-  margin: 0;
+  margin: -0.5rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ink-muted);
 }
 
 /* Save and Publish stay in view while the form scrolls under them. */
@@ -73,7 +105,8 @@ main {
   max-height: 45vh;
   overflow-y: auto;
   padding: 0.5rem 0;
-  background: Canvas;
+  background: var(--surface);
+  box-shadow: 0 1px 0 var(--rule);
 }
 
 .editor-pane > section[aria-label] ul {
@@ -84,16 +117,6 @@ main {
 .save-actions {
   display: flex;
   gap: 0.5rem;
-}
-
-.save-actions > button {
-  flex: 1 1 0;
-}
-
-.save-actions > button:first-child {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
 }
 
 /* The mark of a busy button: a ring that turns while the request runs, and stands still under reduced motion. */
@@ -157,13 +180,6 @@ aside li {
   align-items: center;
 }
 
-aside li > button:first-child {
-  flex: 1 1 auto;
-  min-width: 0;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-
 section[aria-label] {
   display: flex;
   flex-direction: column;
@@ -180,6 +196,8 @@ section[aria-label] {
   min-width: 0;
   overflow: auto;
   padding: 1rem;
+  /* The margin around the framed page is the surface, so a white page does not glare against a dark editor. */
+  background: var(--surface);
 }
 
 .preview-tools {
@@ -200,6 +218,7 @@ iframe {
   min-height: 0;
   background: Canvas;
   border: 1px solid var(--rule);
+  border-radius: 10px;
 }
 
 /* Controls: a clear target size, a visible focus ring, and a disabled state that is dimmed and not clickable. */
@@ -207,22 +226,65 @@ button {
   min-height: 2.25rem;
   padding: 0.35rem 0.9rem;
   font: inherit;
-  color: CanvasText;
-  background: Canvas;
-  border: 1px solid color-mix(in srgb, CanvasText 40%, transparent);
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--edge);
   border-radius: 6px;
   cursor: pointer;
 }
 
-button:hover:not(:disabled, [aria-disabled="true"]) {
-  border-color: CanvasText;
+@media (pointer: coarse) {
+  button {
+    min-height: 2.5rem;
+  }
 }
 
-/* A real disabled control is dimmed by opacity. Save and Publish are aria-disabled instead, so they keep their focus; opacity
-   would dim their focus ring and a busy label with them. An aria-disabled button is dimmed by its colours, and a busy one keeps
-   its colours, so the label and the ring stay at full contrast. */
+a {
+  color: var(--accent);
+}
+
+/* The states below are written with :where, so that no rule outranks the plainer rules further down the sheet and the cascade
+   follows the order of the file. */
+button:where(:hover:not(:disabled, [aria-disabled="true"])) {
+  border-color: var(--ink);
+}
+
+/* Preview tools and the small actions of a field or a list row are quiet: no fill until the pointer is on them. */
+:where(
+    .preview-tools,
+    .field .field-preview,
+    .form fieldset[data-path],
+    .form-delete,
+    .off-page,
+    .click-matches
+  )
+  button,
+:where(aside li) > button:where(:not(:first-child)) {
+  background: transparent;
+}
+
+:where(
+    .preview-tools,
+    .field .field-preview,
+    .form fieldset[data-path],
+    .form-delete,
+    .off-page,
+    .click-matches
+  )
+  button:where(:hover:not(:disabled)),
+:where(aside li) > button:where(:not(:first-child):hover:not(:disabled)) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+/* A disabled button is one look, whether it is disabled or aria-disabled: no fill, a dashed outline, muted words, and a
+   not-allowed pointer. The shape (dashed, not solid) carries the state next to the colour. Opacity is not used, because it would
+   dim the outline below 3:1, and Save and Publish are aria-disabled so that they keep their focus, and a busy one keeps its
+   colours, its ring and its label at full contrast. */
+button:where([aria-disabled="true"]:not([aria-busy="true"])),
 button:disabled {
-  opacity: 0.5;
+  color: var(--ink-muted);
+  background: transparent;
+  border: 1px dashed var(--ink-muted);
   cursor: not-allowed;
 }
 
@@ -230,23 +292,55 @@ button[aria-disabled="true"] {
   cursor: not-allowed;
 }
 
-button[aria-disabled="true"]:not([aria-busy="true"]) {
-  color: color-mix(in srgb, CanvasText 55%, Canvas);
-}
-
-.save-actions
-  > button:first-child[aria-disabled="true"]:not([aria-busy="true"]) {
-  background: color-mix(in srgb, var(--accent) 30%, Canvas);
-  border-color: color-mix(in srgb, var(--accent) 30%, Canvas);
-  color: CanvasText;
-}
-
-button:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
+:where(button, input, textarea, select, summary, a):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* Delete is red text, not a red fill. It is the first button of the row, so the confirm button is red too and Cancel is not. */
+:where(.form-delete) > button:first-of-type {
+  color: var(--danger);
+}
+
+/* A toggle shows its state in a mark before the label, a filled dot when it is on and a hollow ring when it is off, and in an
+   accent tint, so the colour is never the only sign. The mark is not read out: aria-pressed already says it. */
+button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, var(--field));
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+button[aria-pressed]::before {
+  content: "" / "";
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-inline-end: 0.5em;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  vertical-align: 0.05em;
+}
+
+button[aria-pressed="true"]::before {
+  background: currentColor;
+}
+
+/* The documents the page read: rows, like the tree's, not boxes. A row has no edge, takes a tint under the pointer, and shows
+   the same focus ring as every control. The Discard button beside a row stays a button. */
+:where(aside li) > button:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2rem;
+  padding-block: 0.15rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border-color: transparent;
+}
+
+:where(aside li) > button:first-child:where(:hover) {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: transparent;
 }
 
 footer {
@@ -257,6 +351,10 @@ footer {
   align-items: baseline;
   padding: 0.5rem 1rem;
   border-top: 1px solid var(--rule);
+  background: var(--surface);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ink-muted);
 }
 
 footer ul {
@@ -269,8 +367,13 @@ footer ul {
 }
 
 footer p[data-level="error"] {
-  color: #b00020;
+  color: var(--danger);
+  font-weight: 600;
   margin: 0;
+}
+
+footer p[data-level="error"]::before {
+  content: "✕ " / "";
 }
 
 footer p[data-level="ok"] {
@@ -290,21 +393,108 @@ footer .language {
 /* The form of the open document: under the documents, in the editing pane. */
 .editor-pane > .form {
   display: grid;
-  gap: 0.75rem;
+  gap: 1rem;
   align-content: start;
 }
 
 .form h2 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
+/* A list is a card: an 8 px radius, a rule edge and a 12 px inset. */
 .form fieldset {
   display: grid;
-  gap: 0.75rem;
+  gap: 1rem;
+  min-width: 0;
   margin: 0;
   padding: 0.75rem;
-  border: 1px solid color-mix(in srgb, CanvasText 20%, transparent);
+  background: var(--field);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
+.form legend {
+  padding-inline: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* A group is a card at the first level, and a 2 px rule edge at every level inside a card, so nesting looks the same at
+   each depth and never stacks boxes. */
+.form details {
+  min-width: 0;
+  padding: 0.75rem;
+  background: var(--field);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
+.form :is(details, fieldset) details {
+  padding: 0 0 0 0.75rem;
+  background: none;
+  border: 0;
+  border-left: 2px solid var(--rule);
+  border-radius: 0;
+}
+
+.form :is(details, fieldset) fieldset:not(.tree-group) {
+  padding: 0 0 0 0.75rem;
+  background: none;
+  border: 0;
+  border-left: 2px solid var(--rule);
+  border-radius: 0;
+}
+
+/* Fields are 16 px apart wherever they sit, and 16 px under a group's heading. */
+.form :is(.field, details, fieldset):not(:first-child),
+.form details > :not(summary) {
+  margin-top: 1rem;
+}
+
+.form summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.form summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The disclosure turns like a tree's: a closed triangle, turned a quarter when the group is open. */
+.form summary::before {
+  content: "" / "";
+  flex: none;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0.3rem 0 0.3rem 0.45rem;
+  border-color: transparent transparent transparent currentColor;
+  transition: transform 120ms ease-out;
+}
+
+.form details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+/* A list row: its group above, its move and remove buttons in a row under it. */
+.form fieldset[data-path] > div[data-field-path] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.form fieldset[data-path] > div[data-field-path] > details {
+  flex: 1 1 100%;
 }
 
 .field {
@@ -317,34 +507,65 @@ footer .language {
   gap: 0.25rem;
 }
 
-.field input:not([type="checkbox"]):not([type="radio"]),
-.field textarea,
-.field select {
+/* A label is 14 px, medium weight and muted, so it reads as part of its own input. */
+.field > label,
+.field .label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+footer select,
+.field :where(input:not([type="checkbox"], [type="radio"]), textarea, select),
+.content-search input {
   font: inherit;
   box-sizing: border-box;
   max-width: 100%;
   min-height: 2.25rem;
   padding: 0.35rem 0.5rem;
-  border: 1px solid color-mix(in srgb, CanvasText 40%, transparent);
+  border: 1px solid var(--edge);
   border-radius: 6px;
-  background: Field;
-  color: FieldText;
+  background: var(--field);
+  color: var(--ink);
 }
 
-.field textarea.markdown,
-.field textarea.json {
-  font-family: ui-monospace, monospace;
+.content-search input {
+  width: 100%;
+}
+
+footer select:hover,
+.field
+  :where(input:not([type="checkbox"], [type="radio"]), textarea, select):hover,
+.content-search input:where(:hover) {
+  border-color: var(--ink);
+}
+
+@media (pointer: coarse) {
+  footer select,
+  .field :where(input:not([type="checkbox"], [type="radio"]), textarea, select),
+  .content-search input {
+    min-height: 2.5rem;
+  }
+}
+
+.field input[type="checkbox"],
+.field input[type="radio"] {
+  accent-color: var(--accent);
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
 }
 
 .field .required {
-  color: color-mix(in srgb, CanvasText 60%, transparent);
-  font-size: 0.85em;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
 }
 
 .field .note {
   margin: 0;
-  font-size: 0.85em;
-  color: color-mix(in srgb, CanvasText 60%, transparent);
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
 }
 
 .field .field-preview {
@@ -354,10 +575,10 @@ footer .language {
   align-items: center;
 }
 
-.field .field-preview button {
+.field :where(.field-preview) button {
   min-height: 1.75rem;
   padding: 0.15rem 0.55rem;
-  font-size: 0.85em;
+  font-size: 0.8125rem;
 }
 
 .click-matches {
@@ -378,13 +599,18 @@ footer .language {
 
 .field .hint {
   margin: 0;
-  font-size: 0.85em;
-  color: #b06f00;
+  font-size: 0.8125rem;
+  color: var(--draft);
 }
 
 .field .error {
   margin: 0;
-  color: #b00020;
+  font-size: 0.875rem;
+  color: var(--danger);
+}
+
+.field .error::before {
+  content: "✕ " / "";
 }
 
 .field .thumbnail {
@@ -407,7 +633,8 @@ footer .language {
   min-width: 0;
   overflow-wrap: anywhere;
   font-family: ui-monospace, monospace;
-  font-size: 0.85em;
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
 }
 
 .field .external {
@@ -439,9 +666,9 @@ footer .language {
 
 .field .external .badge {
   padding: 0 0.4rem;
-  border: 1px solid color-mix(in srgb, CanvasText 40%, transparent);
+  border: 1px solid var(--edge);
   border-radius: 6px;
-  font-size: 0.85em;
+  font-size: 0.8125rem;
 }
 
 .field .actions {
@@ -470,10 +697,12 @@ dialog.picker {
   max-height: calc(100vh - 2rem);
   padding: 1rem;
   overflow-y: auto;
-  color: CanvasText;
-  background: Canvas;
+  color: var(--ink);
+  background: var(--surface);
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: 10px;
+  /* A dialog floats over the editor, so it is the one thing here with a shadow. */
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--ink) 25%, transparent);
 }
 
 dialog.picker:modal {
@@ -483,7 +712,7 @@ dialog.picker:modal {
 dialog.picker::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: color-mix(in srgb, CanvasText 45%, transparent);
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
 }
 
 dialog.picker[open] {
@@ -506,16 +735,16 @@ dialog.picker p {
   width: 100%;
   min-height: 2.25rem;
   padding: 0.35rem 0.5rem;
-  border: 1px solid color-mix(in srgb, CanvasText 40%, transparent);
+  border: 1px solid var(--edge);
   border-radius: 6px;
-  background: Field;
-  color: FieldText;
+  background: var(--field);
+  color: var(--ink);
 }
 
 .picker-count,
 .picker-pages span {
-  font-size: 0.85em;
-  color: color-mix(in srgb, CanvasText 70%, transparent);
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
 }
 
 .picker-grid {
@@ -542,7 +771,7 @@ dialog.picker p {
 }
 
 .picker-item:has(input:checked) {
-  border-color: CanvasText;
+  border-color: var(--ink);
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -559,13 +788,40 @@ dialog.picker p {
   block-size: 1px;
 }
 
+/* A boolean field is one row: the checkbox first, then its label, as the markup already orders them the other way round. */
+.field:has(> input[type="checkbox"]) {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.5rem;
+}
+
+.field:has(> input[type="checkbox"]) > input {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.field:has(> input[type="checkbox"]) > label {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.field:has(> input[type="checkbox"]) > :not(input, label) {
+  grid-column: 1 / -1;
+}
+
+.field textarea.markdown,
+.field textarea.json {
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+}
+
 .picker-item img {
   display: block;
   inline-size: 100%;
   aspect-ratio: 1;
   object-fit: cover;
   border-radius: 4px;
-  background: color-mix(in srgb, CanvasText 8%, transparent);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
 .picker-name {
@@ -615,26 +871,36 @@ dialog.picker p {
   align-items: center;
   gap: 0.375rem;
   box-sizing: border-box;
-  min-height: 2rem;
+  min-height: 1.75rem;
   padding-inline-end: 0.5rem;
+  border-radius: 6px;
   cursor: pointer;
 }
 
+@media (pointer: coarse) {
+  .tree-row {
+    min-height: 2.5rem;
+  }
+}
+
 .tree-row:hover {
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .tree-row.is-selected {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-weight: 600;
 }
 
+/* The current document: a 3 px accent bar at the start of its row, and a tint. */
 .tree-row.is-selected::before {
   content: "";
   position: absolute;
-  inset-block: 0;
+  inset-block: 0.25rem;
   inset-inline-start: 0;
-  width: 2px;
-  background: var(--focus);
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 
 .tree-item:focus-visible > .tree-row {
@@ -680,22 +946,31 @@ dialog.picker p {
 .tree-key {
   margin-inline-start: 0.375rem;
   font-size: 0.8125rem;
-  opacity: 0.7;
+  font-weight: 400;
+  color: var(--ink-muted);
 }
 
 .tree-badge {
   display: inline-block;
   margin-inline-start: 0.375rem;
   padding: 0 0.3rem;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--edge);
   border-radius: 0.25rem;
   font-size: 0.75rem;
+  font-weight: 500;
   line-height: 1.25rem;
   vertical-align: middle;
 }
 
+/* An unsaved document says so in a word, in the draft colour, and its edge is solid; an error is bold, in the danger colour. */
+.tree-badge.is-unsaved {
+  border-color: var(--draft);
+  color: var(--draft);
+}
+
 .tree-badge.is-error {
-  border-color: currentColor;
+  border-color: var(--danger);
+  color: var(--danger);
   font-weight: 600;
 }
 
@@ -772,6 +1047,12 @@ dialog.picker p {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .form summary::before {
+    transition: none;
+  }
+}
+
 /* A narrow window: one column, the editing pane then the preview, and the page scrolls down. The preview keeps its own
    height and scrolls sideways inside its pane, so panning the 1024 px site never moves the editor or the status bar. */
 @media (max-width: 60rem) {
@@ -810,7 +1091,7 @@ dialog.picker p {
 
 .body-collapsed > summary {
   cursor: pointer;
-  color: color-mix(in srgb, CanvasText 70%, transparent);
+  color: var(--ink-muted);
 }
 
 .body-collapsed > summary:focus-visible {
@@ -834,7 +1115,8 @@ dialog.picker p {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
 }
 
 .breadcrumbs li {
@@ -846,15 +1128,26 @@ dialog.picker p {
   /* The alternative text after the slash keeps the separator out of the reading. */
   content: "›" / "";
   padding: 0 0.375rem;
-  opacity: 0.6;
 }
 
 .breadcrumbs li[aria-current] {
   font-weight: 600;
+  color: var(--ink);
+}
+
+/* The page's path, as a path: monospace in a quiet chip, so the "/" of the home page reads as a path and not a separator. */
+.crumb-page {
+  padding: 0 0.375rem;
+  font-family: ui-monospace, monospace;
+  background: var(--field);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  color: var(--ink);
 }
 
 .breadcrumbs button {
   all: unset;
+  color: var(--accent);
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 0.15em;
@@ -873,4 +1166,35 @@ aside h2:focus-visible {
 
 .off-page h3 {
   font-size: 1rem;
+}
+
+/* Save and Publish come last, because their selectors are the most specific. Save is the one filled button and Publish is
+   outlined in the accent. Both rules leave out a button that is aria-disabled and not busy, so it keeps the disabled look
+   above, and a busy one keeps these colours. */
+.save-actions > button:is(:first-child, :last-child) {
+  flex: 1 1 0;
+  font-weight: 600;
+}
+
+.save-actions
+  > button:first-child:is(:not([aria-disabled="true"]), [aria-busy="true"]) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.save-actions
+  > button:last-child:is(:not([aria-disabled="true"]), [aria-busy="true"]) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.save-actions > button:first-child:hover:not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--accent) 85%, var(--ink));
+  border-color: color-mix(in srgb, var(--accent) 85%, var(--ink));
+}
+
+.save-actions > button:last-child:hover:not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--accent) 10%, var(--field));
+  border-color: var(--accent);
 }
