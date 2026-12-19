@@ -18,12 +18,21 @@ The page has four parts: a **side panel** (the content tree, and the documents t
 
 Save and Publish show their state in words (saving, saved, publishing, published), so it is clear when a save has started a rebuild and Publish is waiting for it.
 
+## Seeing and discarding changes
+
+- **Dots.** A field is *changed* when its draft differs from the saved value (the same structural comparison a no-op save uses). A changed field shows an amber dot after its label, and so does each group or list above it (a group shows it only while collapsed, since an open one shows its fields' own dots). The document's row in the page list and in the content tree shows one too. The dot is an image named "changed", so screen readers say the word; the label's own text does not change. The marks read one signal per field, so a keystroke redraws only the marks that flip, never the form or a field's control.
+- **Counts.** Save reads "Save (3)", where 3 is the number of changed documents, and the header shows the same count beside the site name.
+- **Typed back.** A value typed back to its saved value is not a change: its dot goes, and when no field of the document differs, its stored draft is removed from `localStorage` and the document leaves the count. Other changed fields of that document are kept. A stored draft that equals the saved document is dropped when it is opened or restored.
+- **Discard changes.** The button next to Save returns the open document to its saved value. It is off, with a reason line under the buttons, while no document is open or the open one has no change. A new document that was never saved is forgotten by a discard, and its form closes.
+- **Undo.** After a discard, the line under the buttons offers "Undo" for 5 seconds. Undo puts back the exact draft, in the form, in `localStorage` and in the preview. After 5 seconds, or after any new edit of that document, the offer is gone and nothing comes back. The row-level Discard in the page list offers the same Undo.
+- **Open row.** The open document's row in the page list carries `aria-current="true"` and the tree's selected style (a tint and an accent bar). The tree marks its open row with `aria-selected`.
+
 ## The parts
 
 | Part | Where | What it does |
 | --- | --- | --- |
 | Field tree | `cms-contract/src/field-tree.ts` | Turns a document's schema (or, with no schema, its saved value) into a tree of typed fields. A field the editor cannot type gets the JSON box, for that field alone. |
-| Draft store | `src/model/draft-store.ts`, `persist.ts` | Drafts, their persistence, and restoring them after a reload. |
+| Draft store | `src/model/draft-store.ts`, `persist.ts`, `discard-undo.ts` | Drafts, the per-field changed signals behind the dots, their persistence, restoring them after a reload, and the undo of a discard. |
 | Document session | `src/model/document-session.ts` | The open document: its tree, its value, its errors. The form is rebuilt after a commit from the JSON box. |
 | Widgets | `src/ui/fields/` | Text, number, date, boolean, list, group, union, image, reference, public image and JSON fields; a registry chooses one per node. |
 | Document names | `src/model/document-names.ts`, `cms-contract/src/display-name.ts` | The readable name of each document for the page list, the heading, the breadcrumbs and the saved changes: the `title` of its collection list, read once per collection and again after a save. The names come from one function in cms-contract, which the server uses for that `title`, so the two cannot differ. Until a list arrives a document shows its key; the key stays in small muted type under the name. |
