@@ -87,9 +87,7 @@ describe('a restored draft that breaks the render on /editor/ on the CMS origin'
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await restoreBrokenDraft(page, cmsOrigin);
-        await statusLine(page, /^Could not render \//).waitFor({
-          state: 'attached',
-        });
+        await statusLine(page, /^Could not render \//).waitFor();
         const site =
           (await page.locator('#app').getAttribute('data-site')) ?? '';
         expect(await storedDrafts(page)).toEqual([

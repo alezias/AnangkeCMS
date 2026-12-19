@@ -113,11 +113,11 @@ function workflowWith(canSave: boolean) {
 
 const mounted: HTMLElement[] = [];
 
-function mount(props: Partial<AppProps> = {}) {
+async function mount(props: Partial<AppProps> = {}) {
   const root = document.createElement('div');
   mounted.push(root);
   // act runs the effects, so the key listener is set when the test presses a key.
-  act(() => {
+  await act(() => {
     render(
       <App
         shell={shellOf(EMPTY)}
@@ -136,13 +136,13 @@ function mount(props: Partial<AppProps> = {}) {
   return root;
 }
 
-function press(init: KeyboardEventInit): KeyboardEvent {
+async function press(init: KeyboardEventInit): Promise<KeyboardEvent> {
   const event = new KeyboardEvent('keydown', {
     bubbles: true,
     cancelable: true,
     ...init,
   });
-  act(() => {
+  await act(() => {
     document.dispatchEvent(event);
   });
   return event;
@@ -154,9 +154,9 @@ function toggleOf(root: HTMLElement): HTMLButtonElement {
   return button;
 }
 
-afterEach(() => {
+afterEach(async () => {
   for (const root of mounted.splice(0)) {
-    act(() => {
+    await act(() => {
       render(null, root);
     });
     root.remove();
@@ -167,34 +167,36 @@ afterEach(() => {
 describe('Ctrl or Command with S', () => {
   it.each([{ ctrlKey: true }, { metaKey: true }])(
     'saves once when Save is enabled, and stops the browser dialog (%j)',
-    (modifier) => {
+    async (modifier) => {
       const workflow = workflowWith(true);
-      mount({ workflow });
-      const event = press({ key: 's', ...modifier });
+      await mount({ workflow });
+      const event = await press({ key: 's', ...modifier });
       expect(workflow.save).toHaveBeenCalledOnce();
       expect(event.defaultPrevented).toBe(true);
     },
   );
 
-  it('does nothing when Save is disabled, and still stops the browser dialog', () => {
+  it('does nothing when Save is disabled, and still stops the browser dialog', async () => {
     const workflow = workflowWith(false);
-    mount({ workflow });
-    const event = press({ key: 's', ctrlKey: true });
+    await mount({ workflow });
+    const event = await press({ key: 's', ctrlKey: true });
     expect(workflow.save).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(true);
   });
 
-  it('stops the browser dialog when there is no workflow at all', () => {
-    mount();
-    expect(press({ key: 's', ctrlKey: true }).defaultPrevented).toBe(true);
+  it('stops the browser dialog when there is no workflow at all', async () => {
+    await mount();
+    expect((await press({ key: 's', ctrlKey: true })).defaultPrevented).toBe(
+      true,
+    );
   });
 
-  it('follows Save as it changes, without a new listener', () => {
+  it('follows Save as it changes, without a new listener', async () => {
     const workflow = workflowWith(false);
-    mount({ workflow });
-    press({ key: 's', ctrlKey: true });
+    await mount({ workflow });
+    await press({ key: 's', ctrlKey: true });
     workflow.canSave.value = true;
-    press({ key: 's', ctrlKey: true });
+    await press({ key: 's', ctrlKey: true });
     expect(workflow.save).toHaveBeenCalledOnce();
   });
 
@@ -203,39 +205,39 @@ describe('Ctrl or Command with S', () => {
     { key: 's', ctrlKey: true, shiftKey: true },
     { key: 's', ctrlKey: true, altKey: true },
     { key: 'a', ctrlKey: true },
-  ])('leaves %j alone', (init) => {
+  ])('leaves %j alone', async (init) => {
     const workflow = workflowWith(true);
-    mount({ workflow });
-    const event = press(init);
+    await mount({ workflow });
+    const event = await press(init);
     expect(workflow.save).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(false);
   });
 
-  it('stops listening when the App goes away', () => {
+  it('stops listening when the App goes away', async () => {
     const workflow = workflowWith(true);
-    const root = mount({ workflow });
-    act(() => {
+    const root = await mount({ workflow });
+    await act(() => {
       render(null, root);
     });
-    const event = press({ key: 's', ctrlKey: true });
+    const event = await press({ key: 's', ctrlKey: true });
     expect(workflow.save).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(false);
   });
 });
 
 describe('the Save button', () => {
-  it('shows the shortcut and declares it', () => {
+  it('shows the shortcut and declares it', async () => {
     vi.stubGlobal('navigator', { ...navigator, platform: 'Win32' });
-    const root = mount({ workflow: workflowWith(true) });
+    const root = await mount({ workflow: workflowWith(true) });
     const save = root.querySelector('.save-actions > button');
     expect(save?.getAttribute('data-shortcut')).toBe('Ctrl+S');
     expect(save?.getAttribute('aria-keyshortcuts')).toBe('Control+S Meta+S');
     expect(save?.textContent).toBe('Save');
   });
 
-  it('shows Command S on an Apple platform', () => {
+  it('shows Command S on an Apple platform', async () => {
     vi.stubGlobal('navigator', { ...navigator, platform: 'MacIntel' });
-    const root = mount({ workflow: workflowWith(true) });
+    const root = await mount({ workflow: workflowWith(true) });
     expect(
       root
         .querySelector('.save-actions > button')
@@ -243,8 +245,8 @@ describe('the Save button', () => {
     ).toBe('⌘S');
   });
 
-  it('does not give Publish a shortcut', () => {
-    const root = mount({ workflow: workflowWith(true) });
+  it('does not give Publish a shortcut', async () => {
+    const root = await mount({ workflow: workflowWith(true) });
     const publish = root.querySelectorAll('.save-actions > button')[1];
     expect(publish?.hasAttribute('data-shortcut')).toBe(false);
     expect(publish?.hasAttribute('aria-keyshortcuts')).toBe(false);
@@ -252,15 +254,15 @@ describe('the Save button', () => {
 });
 
 describe('the panel', () => {
-  it('is shown by default, and the toggle names what it does', () => {
-    const root = mount();
+  it('is shown by default, and the toggle names what it does', async () => {
+    const root = await mount();
     expect(root.querySelector('main')?.hasAttribute('data-panel')).toBe(false);
     expect(root.querySelector('.editor-pane')?.id).toBe('editor-pane');
     expect(toggleOf(root).textContent).toBe('Hide panel');
   });
 
-  it('starts hidden when the remembered choice says so', () => {
-    const root = mount({ panelHidden: true });
+  it('starts hidden when the remembered choice says so', async () => {
+    const root = await mount({ panelHidden: true });
     expect(root.querySelector('main')?.getAttribute('data-panel')).toBe(
       'hidden',
     );
@@ -268,17 +270,17 @@ describe('the panel', () => {
     expect(toggleOf(root).getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('hides and shows by the button, reports each choice, and keeps the focus on the toggle', () => {
+  it('hides and shows by the button, reports each choice, and keeps the focus on the toggle', async () => {
     const onPanelHidden = vi.fn();
-    const root = mount({ onPanelHidden });
+    const root = await mount({ onPanelHidden });
     const toggle = toggleOf(root);
-    act(() => toggle.click());
+    await act(() => toggle.click());
     expect(root.querySelector('main')?.getAttribute('data-panel')).toBe(
       'hidden',
     );
     expect(onPanelHidden).toHaveBeenLastCalledWith(true);
     expect(document.activeElement).toBe(toggle);
-    act(() => toggle.click());
+    await act(() => toggle.click());
     expect(root.querySelector('main')?.hasAttribute('data-panel')).toBe(false);
     expect(onPanelHidden).toHaveBeenLastCalledWith(false);
     expect(onPanelHidden).toHaveBeenCalledTimes(2);
@@ -286,16 +288,16 @@ describe('the panel', () => {
 
   it.each([{ ctrlKey: true }, { metaKey: true }])(
     'hides and shows by the shortcut (%j), moves the focus to the toggle and stops the browser',
-    (modifier) => {
+    async (modifier) => {
       const onPanelHidden = vi.fn();
-      const root = mount({ onPanelHidden });
-      const first = press({ key: '\\', ...modifier });
+      const root = await mount({ onPanelHidden });
+      const first = await press({ key: '\\', ...modifier });
       expect(first.defaultPrevented).toBe(true);
       expect(root.querySelector('main')?.getAttribute('data-panel')).toBe(
         'hidden',
       );
       expect(document.activeElement).toBe(toggleOf(root));
-      press({ key: '\\', ...modifier });
+      await press({ key: '\\', ...modifier });
       expect(root.querySelector('main')?.hasAttribute('data-panel')).toBe(
         false,
       );
@@ -303,20 +305,20 @@ describe('the panel', () => {
     },
   );
 
-  it('toggles without a listener for the choice', () => {
-    const root = mount();
-    act(() => toggleOf(root).click());
+  it('toggles without a listener for the choice', async () => {
+    const root = await mount();
+    await act(() => toggleOf(root).click());
     expect(root.querySelector('main')?.getAttribute('data-panel')).toBe(
       'hidden',
     );
   });
 
-  it('shows the product and its version at the end of the panel, and nothing without a version', () => {
-    const root = mount({ version: '1.2.3' });
+  it('shows the product and its version at the end of the panel, and nothing without a version', async () => {
+    const root = await mount({ version: '1.2.3' });
     const pane = root.querySelector('.editor-pane');
     expect(pane?.lastElementChild?.className).toBe('panel-version');
     expect(pane?.lastElementChild?.textContent).toBe('AnangkeCMS 1.2.3');
-    const bare = mount();
+    const bare = await mount();
     expect(bare.querySelector('.panel-version')).toBeNull();
   });
 });
