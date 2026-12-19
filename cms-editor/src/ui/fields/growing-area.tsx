@@ -56,6 +56,9 @@ export function GrowingArea(props: GrowingAreaProps) {
           if (!props.singleLine || clean === pasted) return;
           event.preventDefault();
           const target = event.currentTarget;
+          // The browser's own insertion keeps the undo history and fires the input event, which writes the value.
+          if (document.execCommand?.('insertText', false, clean) === true)
+            return;
           const { selectionStart: from, selectionEnd: to, value } = target;
           const next = value.slice(0, from) + clean + value.slice(to);
           target.value = next;
@@ -64,8 +67,12 @@ export function GrowingArea(props: GrowingAreaProps) {
         }}
         onInput={(event) => {
           const target = event.currentTarget;
-          if (props.singleLine && oneLine(target.value) !== target.value)
+          if (props.singleLine && oneLine(target.value) !== target.value) {
+            // Setting the value moves the caret to the end; the text keeps its length, so the caret goes back where it was.
+            const { selectionStart: from, selectionEnd: to } = target;
             target.value = oneLine(target.value);
+            target.setSelectionRange(from, to);
+          }
           write(target.value);
         }}
       />

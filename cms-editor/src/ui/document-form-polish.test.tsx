@@ -274,6 +274,16 @@ describe('a string field chosen when the document opens', () => {
     scrollHeight.mockRestore();
   });
 
+  it('keeps the caret where it was when line breaks that arrive by input are turned into spaces', async () => {
+    const { root } = await formOf();
+    const area = controlOf(root, 'Subtitle') as HTMLTextAreaElement;
+    area.value = `${LONG.slice(0, 5)}a\nb${LONG.slice(5)}`;
+    area.setSelectionRange(8, 8);
+    area.dispatchEvent(new Event('input'));
+    expect(area.value).toBe(`${LONG.slice(0, 5)}a b${LONG.slice(5)}`);
+    expect([area.selectionStart, area.selectionEnd]).toEqual([8, 8]);
+  });
+
   it('grows with its text, from one row to eight', async () => {
     const { root } = await formOf();
     const area = controlOf(root, 'Multi') as HTMLTextAreaElement;

@@ -190,4 +190,85 @@ describe('the form polish at /editor/ on the CMS origin', () => {
       }
     });
   }, 180_000);
+  it('opens a saved long one-line title as a text area that refuses Enter and keeps the caret where line breaks come in', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        await openPost(page, cmsOrigin, previewOrigin);
+        const text =
+          'A single line title that is a good deal longer than sixty characters';
+        await fieldOf(page, /^Title/).fill(text);
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
+        await page.getByText('Saved.', { exact: true }).waitFor();
+        // Closed and opened again: the saved value is long, so the title is now the one-line text area.
+        await page.reload();
+        await openPost(page, cmsOrigin, previewOrigin);
+        const title = fieldOf(page, /^Title/);
+        expect(await title.evaluate((node) => node.tagName)).toBe('TEXTAREA');
+        await title.evaluate((node) => {
+          (window as unknown as { held: Element }).held = node;
+        });
+        const state = () =>
+          title.evaluate((node) => {
+            const area = node as HTMLTextAreaElement;
+            return {
+              value: area.value,
+              start: area.selectionStart,
+              end: area.selectionEnd,
+              same:
+                (window as unknown as { held: Element }).held === node &&
+                document.activeElement === node,
+            };
+          });
+        const caretAt = (at: number) =>
+          title.evaluate((node, position) => {
+            (node as HTMLTextAreaElement).setSelectionRange(position, position);
+          }, at);
+
+        // (1) Enter does nothing.
+        await title.click();
+        await caretAt(10);
+        await page.keyboard.press('Enter');
+        expect(await state()).toEqual({
+          value: text,
+          start: 10,
+          end: 10,
+          same: true,
+        });
+
+        // (2) A paste with a line break, mid-text, inserts spaces and leaves the caret right after them.
+        await title.evaluate((node) => {
+          const data = new DataTransfer();
+          data.setData('text/plain', 'a\nb');
+          node.dispatchEvent(
+            new ClipboardEvent('paste', {
+              clipboardData: data,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        });
+        const pasted = `${text.slice(0, 10)}a b${text.slice(10)}`;
+        expect(await state()).toEqual({
+          value: pasted,
+          start: 13,
+          end: 13,
+          same: true,
+        });
+
+        // (3) Text with a line break that comes in as input (not a paste): spaces, and the caret stays right after it.
+        await caretAt(20);
+        await page.keyboard.insertText('x\ny');
+        expect(await state()).toEqual({
+          value: `${pasted.slice(0, 20)}x y${pasted.slice(20)}`,
+          start: 23,
+          end: 23,
+          same: true,
+        });
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
 });
