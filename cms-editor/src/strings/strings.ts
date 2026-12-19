@@ -19,8 +19,14 @@ export interface Strings {
   readonly readNotShownGroup: (count: number) => string;
   /** The summary of the collapsed group of documents the page uses only in its metadata, with their count. */
   readonly metadataGroup: (count: number) => string;
-  /** The side panel's second section: every collection, folder and document, collapsed at first. */
+  /** The list view's second tab, and the name of its tree: every collection, folder and document, collapsed at first. */
   readonly contentHeading: string;
+  /** The list view's first tab: the documents the page reads. The second tab is named by `contentHeading`. */
+  readonly tabOnThisPage: string;
+  /** The name of the list view's two tabs, as one group. */
+  readonly tabsLabel: string;
+  /** The button at the top of the document view that closes it and shows the list again, with the name of the tab it came from. */
+  readonly backToList: (tab: string) => string;
   readonly contentSearchLabel: string;
   readonly contentLoading: string;
   readonly contentSearching: string;

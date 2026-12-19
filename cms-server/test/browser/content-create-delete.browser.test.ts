@@ -54,7 +54,7 @@ async function fillNewDocument(
   collection: string,
   title: string,
 ): Promise<void> {
-  await page.getByRole('button', { name: 'All content' }).click();
+  await page.getByRole('tab', { name: 'All content' }).click();
   await page.getByRole('button', { name: 'New document' }).click();
   await newForm(page).locator('select').first().selectOption(collection);
   await newForm(page).locator('input[type="text"]').fill(title);
@@ -231,7 +231,7 @@ describe('creating and deleting a document in the content tree, on the sample si
           state: 'attached',
         });
 
-        await page.getByRole('button', { name: 'All content' }).click();
+        await page.getByRole('tab', { name: 'All content' }).click();
         await page
           .locator('[data-tree-id="collection:authors"] > .tree-row')
           .click();
@@ -295,7 +295,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         });
 
         // The blog list is read when its row opens, so the tree holds it before the save.
-        await page.getByRole('button', { name: 'All content' }).click();
+        await page.getByRole('tab', { name: 'All content' }).click();
         await page
           .locator('[data-tree-id="collection:blog"] > .tree-row')
           .click();
@@ -313,6 +313,8 @@ describe('creating and deleting a document in the content tree, on the sample si
             .locator('section[aria-label="Save and publish"] li')
             .filter({ hasText: /: Created$/ }),
         ).toHaveCount(1, { timeout: 15_000 });
+        // Back shows the tree again, in the tab the document was made from.
+        await page.locator('.panel-back').click();
         // The save changed the saved changes, so the tree reads the blog list again: the document is in it, and no build ran.
         await browserExpect(
           page.locator(`[data-tree-id="document:${NEW_KEY}"]`),

@@ -189,6 +189,9 @@ describe('the forms of two sample documents at /editor/ on the CMS origin, saved
         await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
           { state: 'attached' },
         );
+        // The document that is open hides the list: Back closes it first, and its draft stays.
+        if ((await page.locator('.panel-back').count()) > 0)
+          await page.locator('.panel-back').click();
         await page
           .locator('aside li', { hasText: PRODUCT })
           .getByRole('button')

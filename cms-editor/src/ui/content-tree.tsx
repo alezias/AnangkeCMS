@@ -1,5 +1,5 @@
-// The content tree of the side panel ("All content"): collapsed at first, then every collection of the bundle with its
-// folders and documents. The schema is read when the section first opens; a collection's documents are read when it opens
+// The content tree of the side panel (the "All content" tab): every collection of the bundle with its folders and documents,
+// collapsed at first. The schema is read when the tab is first shown; a collection's documents are read when it opens
 // (or when a search runs over all of them). A document row shows its state as badges. A document opened from here is pinned:
 // the page's moves do not close it (the session's `OpenOptions`).
 import type {
@@ -30,6 +30,8 @@ import { TreeView } from './tree/tree-view.tsx';
 
 export interface ContentTreeProps {
   readonly strings: Strings;
+  /** True while the tab that holds the tree is shown: the schema is read the first time it is. */
+  readonly active: boolean;
   /** The collections of the bundle and its `data:` folders (`GET /api/schema`). */
   readonly readSchema: () => Promise<ApiResult<SchemaBody>>;
   /** The documents of one collection (`GET /api/documents?collection=`). */
@@ -102,6 +104,7 @@ function badge(kind: string, text: string): JSX.Element {
 
 export function ContentTree({
   strings,
+  active,
   readSchema,
   listCollection,
   openKey,
@@ -114,7 +117,6 @@ export function ContentTree({
   openCount,
   reloadCollection = listCollection,
 }: ContentTreeProps) {
-  const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [schema, setSchema] = useState<SchemaState>({ kind: 'idle' });
   const [lists, setLists] = useState<ReadonlyMap<string, ListState>>(
@@ -177,7 +179,7 @@ export function ContentTree({
   }
 
   useEffect(() => {
-    if (!open || schema.kind !== 'idle') return;
+    if (!active || schema.kind !== 'idle') return;
     setSchema({ kind: 'loading' });
     void readSchema().then((answer) => {
       setSchema(
@@ -212,7 +214,7 @@ export function ContentTree({
           : { kind: 'failed' },
       );
     });
-  }, [open, schema.kind, readSchema]);
+  }, [active, schema.kind, readSchema]);
 
   // A collection is read when its row opens, or at once for every collection while a search runs. A read that is done or
   // in flight is in the lists, so it is not asked again.
@@ -327,18 +329,7 @@ export function ContentTree({
 
   return (
     <div class="content-tree">
-      <h2>
-        <button
-          type="button"
-          class="content-tree-toggle"
-          aria-expanded={open}
-          aria-controls="content-tree-body"
-          onClick={() => setOpen(!open)}
-        >
-          {strings.contentHeading}
-        </button>
-      </h2>
-      <div id="content-tree-body" hidden={!open}>
+      <div id="content-tree-body">
         <label class="content-search">
           <span>{strings.contentSearchLabel}</span>
           <span class="search-field">

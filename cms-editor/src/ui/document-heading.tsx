@@ -25,7 +25,9 @@ export function DocumentHeading({
   const name = nameOf?.(documentKey) ?? documentName(documentKey, fields);
   return (
     <>
-      <h2>{strings.editingDocument(name)}</h2>
+      <h2 tabIndex={-1} data-document-heading>
+        {strings.editingDocument(name)}
+      </h2>
       <p class="doc-id">{documentKey}</p>
     </>
   );

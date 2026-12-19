@@ -71,13 +71,13 @@ function fakeServices(
 }
 
 function mount(
-  overrides: Partial<ContentTreeProps> = {},
+  overrides: Partial<Omit<ContentTreeProps, 'active'>> = {},
   lists: Record<string, readonly DocumentListItem[] | 'fail'> = {},
 ) {
   const root = document.createElement('div');
   document.body.append(root);
   const services = fakeServices(lists);
-  const props: ContentTreeProps = {
+  const props: Omit<ContentTreeProps, 'active'> = {
     strings: en,
     ...services,
     dirty: [],
@@ -85,12 +85,17 @@ function mount(
     onOpen: vi.fn(),
     ...overrides,
   };
-  render(<ContentTree {...props} />, root);
+  const draw = (active: boolean): void =>
+    render(<ContentTree {...props} active={active} />, root);
+  draw(false);
+  tabs.set(root, draw);
   return { root, props, ...services };
 }
 
-const toggleOf = (root: HTMLElement) =>
-  must(root.querySelector<HTMLButtonElement>('.content-tree-toggle'));
+/** Each mounted tree's way to be drawn again as the shown tab (true) or the hidden one (false). */
+const tabs = new Map<HTMLElement, (active: boolean) => void>();
+const showTree = (root: HTMLElement): void => must(tabs.get(root))(true);
+const hideTree = (root: HTMLElement): void => must(tabs.get(root))(false);
 const rowOf = (root: HTMLElement, id: string) =>
   root.querySelector<HTMLElement>(`[data-tree-id="${id}"]`);
 const searchOf = (root: HTMLElement) =>
@@ -122,27 +127,22 @@ function typeIntoSearch(root: HTMLElement, text: string): void {
 }
 
 describe('ContentTree', () => {
-  it('is collapsed at first, and reads nothing until it opens', () => {
+  it('reads nothing until its tab is shown', () => {
     const { root, readSchema, listCollection } = mount();
-    expect(toggleOf(root).getAttribute('aria-expanded')).toBe('false');
     expect(paragraphsOf(root)).not.toContain('Loading…');
-    expect(
-      must(root.querySelector('#content-tree-body')).hasAttribute('hidden'),
-    ).toBe(true);
     expect(readSchema).not.toHaveBeenCalled();
     expect(listCollection).not.toHaveBeenCalled();
   });
 
-  it('reads the schema when it opens, and a collection when its row opens', async () => {
+  it('reads the schema when its tab is first shown, and a collection when its row opens', async () => {
     const { root, readSchema, listCollection } = mount(
       {},
       {
         blog: [item('blog/a', 'Alpha')],
       },
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
-    expect(toggleOf(root).getAttribute('aria-expanded')).toBe('true');
     expect(readSchema).toHaveBeenCalledTimes(1);
     expect(rowOf(root, 'collection:blog')).not.toBeNull();
     expect(rowOf(root, 'collection:faq')).not.toBeNull();
@@ -165,7 +165,7 @@ describe('ContentTree', () => {
         ],
       },
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(rowOf(root, 'collection:blog')).click();
     await flush();
@@ -198,7 +198,7 @@ describe('ContentTree', () => {
       { openKey: 'blog/a', onOpen },
       { blog: [item('blog/a', 'Alpha'), item('blog/b', 'Bravo')] },
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(rowOf(root, 'collection:blog')).click();
     await flush();
@@ -218,7 +218,7 @@ describe('ContentTree', () => {
         faq: [item('faq/q', 'Question')],
       },
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     typeIntoSearch(root, 'abaco');
     await flush();
@@ -244,7 +244,7 @@ describe('ContentTree', () => {
         blog: [item('blog/a', 'Ábaco'), item('blog/b', 'Abaco two')],
       },
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     typeIntoSearch(root, 'abaco');
     await flush();
@@ -255,7 +255,7 @@ describe('ContentTree', () => {
 
   it('says when no document matches the query', async () => {
     const { root } = mount({}, { blog: [item('blog/a', 'Alpha')] });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     typeIntoSearch(root, ' zzz ');
     await flush();
@@ -266,7 +266,7 @@ describe('ContentTree', () => {
 
   it('shows a collection that failed to load, and reads it again from Try again', async () => {
     const { root, listCollection } = mount({}, { blog: 'fail' });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(rowOf(root, 'collection:blog')).click();
     await flush();
@@ -285,7 +285,7 @@ describe('ContentTree', () => {
       ok: false,
       failure: { kind: 'network', status: 0, text: 'offline' },
     });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     expect(must(root.querySelector('[role="alert"]')).textContent).toBe(
       'Could not load the collections of this site. Try again',
@@ -305,7 +305,7 @@ describe('ContentTree', () => {
         blog: [item('blog/2025/abaco', 'Ábaco'), item('blog/b', 'Bravo')],
       },
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     typeIntoSearch(root, 'abaco');
     await flush();
@@ -350,15 +350,13 @@ describe('ContentTree', () => {
     expect(rowOf(root, 'document:blog/2025/abaco')).not.toBeNull();
   });
 
-  it('reads the schema once, reads a collection once, and closing the section hides it', async () => {
+  it('reads the schema once, reads a collection once, and hiding the tab and showing it again reads nothing more', async () => {
     const { root, readSchema, listCollection } = mount(
       {},
       { blog: [item('blog/a', 'Alpha')] },
     );
-    const body = must(root.querySelector('#content-tree-body'));
-    toggleOf(root).click();
+    showTree(root);
     await flush();
-    expect(body.hasAttribute('hidden')).toBe(false);
     must(rowOf(root, 'collection:blog')).click();
     await flush();
     must(rowOf(root, 'collection:blog')).click();
@@ -366,11 +364,9 @@ describe('ContentTree', () => {
     must(rowOf(root, 'collection:blog')).click();
     await flush();
     expect(listCollection).toHaveBeenCalledTimes(1);
-    toggleOf(root).click();
+    hideTree(root);
     await flush();
-    expect(toggleOf(root).getAttribute('aria-expanded')).toBe('false');
-    expect(body.hasAttribute('hidden')).toBe(true);
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     expect(readSchema).toHaveBeenCalledTimes(1);
     expect(rowOf(root, 'document:blog/a')).not.toBeNull();
@@ -386,7 +382,7 @@ describe('ContentTree', () => {
         ],
       },
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     typeIntoSearch(root, 'alpha');
     await flush();
@@ -409,7 +405,7 @@ describe('ContentTree', () => {
       {},
       { blog: [item('blog/a', 'Alpha')] },
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     typeIntoSearch(root, '   ');
     await flush();
@@ -429,7 +425,7 @@ describe('ContentTree', () => {
           answer = resolve;
         }),
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     expect(paragraphsOf(root)).toContain('Loading…');
     answer({ ok: true, body: { collections: [{ name: 'blog' }] } });
@@ -449,7 +445,7 @@ describe('ContentTree', () => {
             })
           : Promise.resolve(answerOf([item('blog/a', 'Ábaco')])),
     });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     typeIntoSearch(root, 'abaco');
     await flush();
@@ -465,7 +461,7 @@ describe('ContentTree', () => {
 
   it('names a collection that failed during a search, and not once the search is cleared', async () => {
     const { root } = mount({}, { blog: 'fail', faq: [] });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     typeIntoSearch(root, 'x');
     await flush();
@@ -482,7 +478,7 @@ describe('ContentTree', () => {
       listCollection: () =>
         new Promise<ApiResult<DocumentListBody>>(() => undefined),
     });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(rowOf(root, 'collection:blog')).click();
     await flush();
@@ -496,7 +492,7 @@ describe('ContentTree', () => {
     );
     listCollection.mockResolvedValueOnce(FAILURE);
     const { root } = mount({ listCollection });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(rowOf(root, 'collection:blog')).click();
     await flush();
@@ -522,7 +518,7 @@ describe('ContentTree', () => {
         ],
       },
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(rowOf(root, 'collection:blog')).click();
     await flush();
@@ -557,7 +553,7 @@ describe('ContentTree', () => {
   it('opens a document from its row with Enter, and a collection row opens nothing', async () => {
     const onOpen = vi.fn();
     const { root } = mount({ onOpen }, { blog: [item('blog/a', 'Alpha')] });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     const blogRow = must(rowOf(root, 'collection:blog'));
     blogRow.focus();
@@ -578,7 +574,7 @@ describe('ContentTree', () => {
 
   it('gives the search box a placeholder and a decorative search icon before it', async () => {
     const { root } = mount({}, { blog: [item('blog/a', 'Alpha')] });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     const input = searchOf(root);
     expect(input.placeholder).toBe('Search pages and entries');
@@ -590,7 +586,7 @@ describe('ContentTree', () => {
 
   it('clears the search with Escape only when there is a query, and leaves other keys alone', async () => {
     const { root } = mount({}, { blog: [item('blog/a', 'Alpha')] });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     typeIntoSearch(root, 'abc');
     await flush();
@@ -622,7 +618,7 @@ describe('ContentTree', () => {
 
   it('keeps a row the user closes during a search closed, and a new query opens its matches again', async () => {
     const { root } = mount({}, { blog: [item('blog/2025/abaco', 'Ábaco')] });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     typeIntoSearch(root, 'abaco');
     await flush();
@@ -642,7 +638,7 @@ describe('ContentTree', () => {
 
   it('opens a match by default when the same query is typed again after it was cleared', async () => {
     const { root } = mount({}, { blog: [item('blog/2025/abaco', 'Ábaco')] });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     typeIntoSearch(root, 'abaco');
     await flush();
@@ -669,7 +665,7 @@ describe('ContentTree', () => {
         ],
       },
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     typeIntoSearch(root, 'abaco');
     await flush();
@@ -693,7 +689,7 @@ describe('ContentTree', () => {
       {},
       { blog: [item('blog/2025/abaco', 'Ábaco'), item('blog/b', 'Bravo')] },
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(rowOf(root, 'collection:blog')).click();
     await flush();
@@ -714,7 +710,7 @@ describe('ContentTree', () => {
 
   it('says a collection with no documents is empty', async () => {
     const { root } = mount({}, { faq: [] });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(rowOf(root, 'collection:faq')).click();
     await flush();
@@ -752,7 +748,7 @@ describe('the content tree: new documents and changed documents', () => {
       readSchema: SCHEMA_WITH_LOADERS,
       onCreate: vi.fn(),
     });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     buttonNamed(root, en.newDocument).click();
     await flush();
@@ -764,7 +760,7 @@ describe('the content tree: new documents and changed documents', () => {
 
   it('offers no New document when the tree has no way to open a new document', async () => {
     const { root } = mount({ readSchema: SCHEMA_WITH_LOADERS });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     expect(
       [...root.querySelectorAll('button')].some(
@@ -778,7 +774,7 @@ describe('the content tree: new documents and changed documents', () => {
       { changes: [] },
       { blog: [item('blog/a', 'A')] },
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(
       root.querySelector<HTMLElement>(
@@ -787,10 +783,10 @@ describe('the content tree: new documents and changed documents', () => {
     ).click();
     await flush();
     const read = listCollection.mock.calls.length;
-    render(<ContentTree {...props} changes={props.changes} />, root);
+    render(<ContentTree {...props} active changes={props.changes} />, root);
     await flush();
     expect(listCollection.mock.calls.length).toBe(read);
-    render(<ContentTree {...props} changes={[]} />, root);
+    render(<ContentTree {...props} active changes={[]} />, root);
     await flush();
     expect(listCollection.mock.calls.length).toBe(read + 1);
     expect(listCollection).toHaveBeenLastCalledWith('blog');
@@ -824,7 +820,7 @@ describe('the content tree: the open and create paths', () => {
   it('opens nothing when a collection row is selected', async () => {
     const onOpen = vi.fn();
     const { root } = mount({ onOpen }, { blog: [item('blog/a', 'A')] });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(
       root.querySelector<HTMLElement>(
@@ -837,7 +833,7 @@ describe('the content tree: the open and create paths', () => {
 
   it('offers no New document when no collection takes a new file', async () => {
     const { root } = mount({ readSchema: PLAIN, onCreate: vi.fn() });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     expect(buttonOf(root, en.newDocument)).toBeUndefined();
   });
@@ -845,7 +841,7 @@ describe('the content tree: the open and create paths', () => {
   it('closes the form when a document is created from it', async () => {
     const onCreate = vi.fn();
     const { root } = mount({ readSchema: LOADERS, onCreate }, { blog: [] });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(buttonOf(root, en.newDocument)).click();
     await flush();
@@ -871,7 +867,7 @@ describe('the content tree: the open and create paths', () => {
 
   it('closes the form when it is cancelled', async () => {
     const { root } = mount({ readSchema: LOADERS, onCreate: vi.fn() });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(buttonOf(root, en.newDocument)).click();
     await flush();
@@ -892,7 +888,7 @@ describe('the content tree: the open and create paths', () => {
       listCollection: names.list,
       reloadCollection: names.reload,
     });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(
       root.querySelector<HTMLElement>(
@@ -902,7 +898,7 @@ describe('the content tree: the open and create paths', () => {
     await flush();
     // The read of the blog began before the save and has not answered.
     expect(held).toHaveLength(1);
-    render(<ContentTree {...props} changes={[]} />, root);
+    render(<ContentTree {...props} active changes={[]} />, root);
     await flush();
     // The save is done: the older read answers with the names from before it, and a read that began after it answers next.
     held[0]?.(answerOf([item('blog/a', 'Old name')]));
@@ -920,7 +916,7 @@ describe('the content tree: the open and create paths', () => {
     const listCollection = vi.fn(async () => answerOf([item('blog/a', 'A')]));
     const reloadCollection = vi.fn(async () => answerOf([item('blog/a', 'B')]));
     const { root, props } = mount({ listCollection, reloadCollection });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(
       root.querySelector<HTMLElement>(
@@ -930,7 +926,7 @@ describe('the content tree: the open and create paths', () => {
     await flush();
     expect(listCollection).toHaveBeenCalledTimes(1);
     expect(reloadCollection).not.toHaveBeenCalled();
-    render(<ContentTree {...props} changes={[]} />, root);
+    render(<ContentTree {...props} active changes={[]} />, root);
     await flush();
     expect(reloadCollection).toHaveBeenCalledExactlyOnceWith('blog');
     expect(listCollection).toHaveBeenCalledTimes(1);
@@ -940,7 +936,7 @@ describe('the content tree: the open and create paths', () => {
   it('reads again with the reader of the first read when it is given no reloader', async () => {
     const listCollection = vi.fn(async () => answerOf([item('blog/a', 'A')]));
     const { root, props } = mount({ listCollection });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     must(
       root.querySelector<HTMLElement>(
@@ -948,7 +944,7 @@ describe('the content tree: the open and create paths', () => {
       ),
     ).click();
     await flush();
-    render(<ContentTree {...props} changes={[]} />, root);
+    render(<ContentTree {...props} active changes={[]} />, root);
     await flush();
     expect(listCollection).toHaveBeenCalledTimes(2);
   });
@@ -980,7 +976,7 @@ describe('ContentTree "Open its page"', () => {
         faq: [item('faq/q', 'Question')],
       },
     );
-    toggleOf(mounted.root).click();
+    showTree(mounted.root);
     await flush();
     must(
       mounted.root.querySelector<HTMLElement>(
@@ -1068,7 +1064,7 @@ describe('ContentTree collection names', () => {
         },
       }),
     });
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     expect(labelOf(root, 'blog')).toBe('Articles');
     expect(labelOf(root, 'team-members')).toBe('Team members');
@@ -1077,7 +1073,7 @@ describe('ContentTree collection names', () => {
 
   it('shows the slug made readable for an answer of an older server, which has no label', async () => {
     const { root } = mount();
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     expect(labelOf(root, 'blog')).toBe('Blog');
     expect(labelOf(root, 'faq')).toBe('Faq');
@@ -1088,7 +1084,7 @@ describe('ContentTree collection names', () => {
       {},
       { blog: [item('blog/first-post', 'Hello world')], faq: [] },
     );
-    toggleOf(root).click();
+    showTree(root);
     await flush();
     typeIntoSearch(root, 'hello');
     await flush();

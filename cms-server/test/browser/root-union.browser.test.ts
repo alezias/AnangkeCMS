@@ -98,9 +98,12 @@ async function openFromTree(page: Page, key: string): Promise<void> {
 
 /** Opens the content tree, unless it is open: its "New document" button is there once its schema is read. */
 async function openTree(page: Page): Promise<void> {
+  // The document that is open hides the tree: Back closes it first, and its draft stays.
+  const back = page.locator('.panel-back');
+  if ((await back.count()) > 0) await back.click();
   const create = page.getByRole('button', { name: 'New document' });
   if (!(await create.isVisible())) {
-    await page.getByRole('button', { name: 'All content' }).click();
+    await page.getByRole('tab', { name: 'All content' }).click();
   }
   await create.waitFor();
 }

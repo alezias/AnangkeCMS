@@ -93,7 +93,7 @@ async function openPage(
 /** The keys of the documents in the side panel's main list, in order. */
 function listedKeys(page: Page): Promise<string[]> {
   return page
-    .locator('aside > ul > li')
+    .locator('#list-panel-page > ul > li')
     .evaluateAll((items) =>
       items.map((item) => item.getAttribute('data-key') ?? ''),
     );
@@ -102,7 +102,7 @@ function listedKeys(page: Page): Promise<string[]> {
 /** The collapsed group whose summary starts with `label`: its summary text, whether it is open, and its document keys. */
 async function groupOf(page: Page, label: string) {
   const group = page
-    .locator('aside > details')
+    .locator('#list-panel-page > details')
     .filter({ has: page.locator('summary', { hasText: label }) });
   await group.waitFor();
   return group.evaluate((element) => ({
@@ -160,7 +160,9 @@ describe('the side panel of a page that reads more documents than it shows', () 
         const frame = await openPage(page, cmsOrigin, previewOrigin, PAGE);
         await groupOf(page, 'Also read by this page (not shown)');
         await page
-          .locator(`aside > ul > li[data-key="${SHOWN[0]}"] > button`)
+          .locator(
+            `#list-panel-page > ul > li[data-key="${SHOWN[0]}"] > button`,
+          )
           .click();
         await page
           .locator(`section.form[data-document="${SHOWN[0]}"]`)
@@ -168,12 +170,14 @@ describe('the side panel of a page that reads more documents than it shows', () 
         await fieldOf(page, /^Title/).fill('Typed title');
         await frame.getByText('Typed title').first().waitFor();
         expect(await listedKeys(page)).toStrictEqual([...SHOWN, ...CONFIG]);
+        // Back shows the list again, with the typed title kept as a draft.
+        await page.locator('.panel-back').click();
         expect(
           (await groupOf(page, 'Also read by this page (not shown)')).keys,
         ).toStrictEqual(NOT_SHOWN);
         // A collapsed document, once it is open, is listed with the others: the form's document is never collapsed.
         await page
-          .locator('aside > details > summary', {
+          .locator('#list-panel-page > details > summary', {
             hasText: 'Also read by this page (not shown)',
           })
           .click();
@@ -183,9 +187,10 @@ describe('the side panel of a page that reads more documents than it shows', () 
         await page
           .locator(`section.form[data-document="${NOT_SHOWN[1]}"]`)
           .waitFor();
+        // The open document hides the list, so its row is looked for in the page, not on screen.
         await page
-          .locator(`aside > ul > li[data-key="${NOT_SHOWN[1]}"]`)
-          .waitFor();
+          .locator(`#list-panel-page > ul > li[data-key="${NOT_SHOWN[1]}"]`)
+          .waitFor({ state: 'attached' });
         expect(await listedKeys(page)).toStrictEqual([
           SHOWN[0],
           SHOWN[1],

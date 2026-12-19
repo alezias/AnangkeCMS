@@ -80,10 +80,6 @@ main {
   font-weight: 600;
 }
 
-.editor-pane aside h2 {
-  margin-bottom: 0.5rem;
-}
-
 /* The heading is the site's name, behind a small product mark: an accent square with the product's initial. The mark is not read
    out; the heading is the site name alone. */
 .editor-header > h1 {
@@ -196,10 +192,6 @@ main {
 
 aside {
   min-width: 0;
-}
-
-aside h2 {
-  font-size: 1rem;
 }
 
 aside ul {
@@ -1043,44 +1035,6 @@ dialog.picker p {
   line-height: 1.25rem;
 }
 
-/* The content tree's section heading: a disclosure button that turns like a tree toggle. */
-.content-tree-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  min-height: 2rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-align: start;
-  cursor: pointer;
-}
-
-.content-tree-toggle:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.content-tree-toggle::before {
-  content: "";
-  flex: none;
-  width: 0;
-  height: 0;
-  border-style: solid;
-  border-width: 0.3rem 0 0.3rem 0.45rem;
-  border-color: transparent transparent transparent currentColor;
-  transition: transform 120ms ease-out;
-}
-
-.content-tree-toggle[aria-expanded="true"]::before {
-  transform: rotate(90deg);
-}
-
 .content-search {
   display: grid;
   gap: 0.25rem;
@@ -1094,12 +1048,6 @@ dialog.picker p {
 
 .content-live:empty {
   margin: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .content-tree-toggle::before {
-    transition: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1267,10 +1215,81 @@ dialog.picker p {
   margin-top: -0.5rem;
 }
 
-/* The documents heading takes focus when the form closes under it. */
-aside h2:focus-visible {
-  outline: 2px solid currentColor;
+/* The list view's two tabs: a rule under the row, and the chosen tab underlined in the accent (a line, so the choice does not rest on
+   colour alone: the chosen tab is also bolder). A tab is a button with no box of its own. */
+.list-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.list-tabs > [role="tab"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: -1px;
+  background: transparent;
+  border-color: transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.list-tabs > [role="tab"]:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: transparent;
+}
+
+.list-tabs > [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.list-tabs > [role="tab"][aria-selected="true"]:hover {
+  border-bottom-color: var(--accent);
+}
+
+/* The top line of the document view: a quiet button, with a chevron before the name of the tab it goes back to. */
+.panel-back {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  min-height: 2rem;
+  padding: 0.15rem 0.6rem 0.15rem 0.4rem;
+  background: transparent;
+  border-color: transparent;
+  color: var(--accent);
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.panel-back:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: transparent;
+}
+
+.back-mark::before {
+  content: "\2039" / "";
+  font-size: 1.25em;
+  line-height: 1;
+}
+
+/* The heading of a document takes the focus when it opens. */
+[data-document-heading]:focus-visible {
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* The matches of a click sit at the top of the panel in both views: they scroll with it and do not stick like the save area. */
+.editor-pane > section.click-matches {
+  position: static;
+  max-height: none;
+  padding: 0;
+  box-shadow: none;
 }
 
 .off-page h3 {
