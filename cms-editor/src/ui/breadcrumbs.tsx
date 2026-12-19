@@ -39,6 +39,14 @@ interface Step {
   readonly act: () => void;
 }
 
+/** The field path the focus last was on, and the open it was seen in. */
+interface Seen {
+  readonly generation: number | undefined;
+  readonly path: readonly FieldSegment[];
+}
+
+const NO_PATH: readonly FieldSegment[] = [];
+
 export function Breadcrumbs({
   session,
   page,
@@ -47,32 +55,67 @@ export function Breadcrumbs({
 }: BreadcrumbsProps) {
   const open = session.current.value;
   // The path is kept with the open it was seen in: another open (even of the same key) shows the document alone again.
-  const [seen, setSeen] = useState<{
-    readonly generation: number | undefined;
-    readonly path: readonly FieldSegment[];
-  }>({ generation: undefined, path: [] });
-  const [width, setWidth] = useState(0);
-  const [folded, setFolded] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const nav = useRef<HTMLElement>(null);
-  const trail = useRef<HTMLOListElement>(null);
-  const firstHidden = useRef<HTMLButtonElement>(null);
-  const focusHidden = useRef(false);
-  const generation = open?.generation;
-  const focused = seen.generation === generation ? seen.path : [];
+  const [seen, setSeen] = useState<Seen | undefined>(undefined);
   useEffect(() => {
     const onFocusIn = (event: FocusEvent): void => {
       const target = event.target;
-      if (target instanceof Element && target.closest(FORM) !== null)
-        setSeen({
-          generation: session.current.peek()?.generation,
-          path: focusedPathOf(target),
-        });
+      if (!(target instanceof Element) || target.closest(FORM) === null) return;
+      const path = focusedPathOf(target);
+      if (path !== undefined)
+        setSeen({ generation: session.current.peek()?.generation, path });
     };
     document.addEventListener('focusin', onFocusIn);
     return () => document.removeEventListener('focusin', onFocusIn);
   }, [session]);
-  const shown = open !== undefined;
+  if (open === undefined) return null;
+  const focused =
+    seen !== undefined && seen.generation === open.generation
+      ? seen.path
+      : NO_PATH;
+  const steps: Step[] = [
+    {
+      id: 'document',
+      label: nameOf?.(open.key) ?? open.key,
+      act: () =>
+        document.querySelector(FORM)?.scrollIntoView?.({ block: 'start' }),
+    },
+    ...fieldCrumbsOf(
+      focused,
+      {
+        item: strings.breadcrumbItem,
+        emptyName: strings.breadcrumbEmptyName,
+      },
+      hiddenDepthOf(open.format, focused),
+    ).map(
+      (crumb): Step => ({
+        id: JSON.stringify(crumb.path),
+        label: crumb.label,
+        act: () => session.expand.reveal(crumb.path),
+      }),
+    ),
+  ];
+  return <Trail steps={steps} page={page} strings={strings} />;
+}
+
+interface TrailProps {
+  readonly steps: readonly Step[];
+  readonly page: string | undefined;
+  readonly strings: Strings;
+}
+
+/**
+ * The line itself, drawn while a document is open. It stays on one line, so its height never changes with the focus. A trail with
+ * three steps or more that overflows is folded (the steps between the first and the last become one "…" button), and a trail the
+ * user showed in full wraps. What was measured and what was shown belong to the trail they were found for (its key, and for the
+ * measure its width too), so a new trail or width starts again from the whole trail without an effect to reset anything.
+ */
+function Trail({ steps, page, strings }: TrailProps) {
+  const [width, setWidth] = useState(0);
+  const [foldedFor, setFoldedFor] = useState<string | undefined>(undefined);
+  const [shownFor, setShownFor] = useState<string | undefined>(undefined);
+  const nav = useRef<HTMLElement>(null);
+  const trail = useRef<HTMLOListElement>(null);
+  const firstHidden = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const line = nav.current;
     if (line === null || typeof ResizeObserver === 'undefined') return;
@@ -81,72 +124,39 @@ export function Breadcrumbs({
     );
     observer.observe(line);
     return () => observer.disconnect();
-  }, [shown]);
-  const steps: Step[] =
-    open === undefined
-      ? []
-      : [
-          {
-            id: 'document',
-            label: nameOf?.(open.key) ?? open.key,
-            act: () =>
-              document
-                .querySelector(FORM)
-                ?.scrollIntoView?.({ block: 'start' }),
-          },
-          ...fieldCrumbsOf(
-            focused,
-            {
-              item: strings.breadcrumbItem,
-              emptyName: strings.breadcrumbEmptyName,
-            },
-            hiddenDepthOf(open.format, focused),
-          ).map(
-            (crumb): Step => ({
-              id: JSON.stringify(crumb.path),
-              label: crumb.label,
-              act: () => session.expand.reveal(crumb.path),
-            }),
-          ),
-        ];
-  // A new trail or a new width starts again from the whole trail, which is then measured (the next effect). Steps the user
-  // showed stay shown when only the width changes, so a scrollbar that appears does not fold them again.
-  const trailKey = steps.map((step) => `${step.id}:${step.label}`).join('\n');
-  useLayoutEffect(() => {
-    setExpanded(false);
-  }, [trailKey]);
-  useLayoutEffect(() => {
-    setFolded(false);
-  }, [trailKey, width]);
+  }, []);
+  const trailKey = JSON.stringify(steps.map((step) => [step.id, step.label]));
+  const measureKey = `${trailKey}|${width}`;
+  const expanded = shownFor === trailKey;
+  const folding = !expanded && foldedFor === measureKey;
   useLayoutEffect(() => {
     const line = trail.current;
-    if (line === null || folded || expanded || steps.length < 3) return;
-    if (line.scrollWidth > line.clientWidth) setFolded(true);
-  }, [trailKey, width, folded, expanded]);
+    if (expanded || folding || steps.length < 3 || line === null) return;
+    if (line.scrollWidth > line.clientWidth) setFoldedFor(measureKey);
+  }, [measureKey, expanded, folding]);
+  // Pressing "…" puts the focus on the first step it showed. The effect runs only when a press sets the trail shown, so coming back to
+  // the same trail later does not take the focus again.
   useLayoutEffect(() => {
-    if (!expanded || !focusHidden.current) return;
-    focusHidden.current = false;
-    firstHidden.current?.focus();
-  }, [expanded]);
-  if (open === undefined) return null;
-  const folding = folded && !expanded;
+    if (shownFor !== undefined) firstHidden.current?.focus();
+  }, [shownFor]);
   const last = steps.length - 1;
   const more = (
     <li key="more">
       <button
         type="button"
         aria-label={strings.breadcrumbMore}
-        onClick={() => {
-          focusHidden.current = true;
-          setExpanded(true);
-        }}
+        onClick={() => setShownFor(trailKey)}
       >
         …
       </button>
     </li>
   );
   const item = (step: Step, index: number) => (
-    <li key={step.id} aria-current={index === last ? 'location' : undefined}>
+    <li
+      key={step.id}
+      aria-current={index === last ? 'location' : undefined}
+      title={index === last ? step.label : undefined}
+    >
       {index === last ? (
         step.label
       ) : (
@@ -162,10 +172,7 @@ export function Breadcrumbs({
   );
   return (
     <nav aria-label={strings.breadcrumbLabel} class="breadcrumbs" ref={nav}>
-      <ol
-        ref={trail}
-        class={steps.length >= 3 && !expanded ? 'is-one-line' : undefined}
-      >
+      <ol ref={trail} class={expanded ? undefined : 'is-one-line'}>
         {page !== undefined && (
           <li>
             {strings.breadcrumbPage} <span class="crumb-page">{page}</span>

@@ -247,6 +247,90 @@ describe('createDocumentNames', () => {
     }
   });
 
+  it('answers a reload with a read that began after it: now when none is on its way, else the one queued for when it ends', async () => {
+    const reader = heldReader();
+    const names = createDocumentNames(reader.read);
+    const idle = names.reload('blog');
+    expect(reader.read).toHaveBeenCalledTimes(1);
+    reader.release('blog', listOf(['blog/a', 'First']));
+    await idle;
+    const early = names.list('blog');
+    const reloaded = names.reload('blog');
+    const again = names.reload('blog');
+    expect(reader.read).toHaveBeenCalledTimes(2);
+    expect(again).toBe(reloaded);
+    expect(reloaded).not.toBe(early);
+    reader.release('blog', listOf(['blog/a', 'Stale']));
+    expect(await early).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(reader.read).toHaveBeenCalledTimes(3));
+    reader.release('blog', listOf(['blog/a', 'Fresh']));
+    const answer = await reloaded;
+    expect(answer.ok && answer.body.documents[0]?.title).toBe('Fresh');
+    expect(names.nameOf('blog/a')).toBe('Fresh');
+  });
+
+  it('gives a reload that waited for a follow-up the failure of that read, and the next read starts again', async () => {
+    const reader = heldReader();
+    const names = createDocumentNames(reader.read);
+    const early = names.list('blog');
+    const reloaded = names.reload('blog');
+    reader.release('blog', listOf(['blog/a', 'Kept']));
+    await early;
+    await vi.waitFor(() => expect(reader.read).toHaveBeenCalledTimes(2));
+    reader.release('blog', FAILED);
+    expect(await reloaded).toBe(FAILED);
+    expect(names.nameOf('blog/a')).toBe('Kept');
+    const next = names.reload('blog');
+    expect(reader.read).toHaveBeenCalledTimes(3);
+    reader.release('blog', listOf(['blog/a', 'Next']));
+    await next;
+    expect(names.nameOf('blog/a')).toBe('Next');
+  });
+
+  it('gives a reload that waited for a follow-up the error of that read when it throws', async () => {
+    let calls = 0;
+    const gates: (() => void)[] = [];
+    const names = createDocumentNames(
+      () =>
+        new Promise<ApiResult<DocumentListBody>>((resolve, reject) => {
+          calls += 1;
+          const call = calls;
+          gates.push(() =>
+            call === 1
+              ? resolve(listOf(['blog/a', 'Kept']))
+              : reject(new Error('network down')),
+          );
+        }),
+    );
+    const early = names.list('blog');
+    const reloaded = names.reload('blog');
+    gates[0]?.();
+    await early;
+    await vi.waitFor(() => expect(calls).toBe(2));
+    gates[1]?.();
+    await expect(reloaded).rejects.toThrow('network down');
+    expect(names.nameOf('blog/a')).toBe('Kept');
+  });
+
+  it('reports no unhandled rejection when the first read of an ensure throws', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      let calls = 0;
+      const names = createDocumentNames(async () => {
+        calls += 1;
+        throw new Error('network down');
+      });
+      names.ensure(['blog/a']);
+      await vi.waitFor(() => expect(calls).toBe(1));
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      expect(names.nameOf('blog/a')).toBeUndefined();
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
   it('answers a list call with the server answer, and keeps no name from a failed one', async () => {
     const names = createDocumentNames(async () => FAILED);
     expect(await names.list('blog')).toBe(FAILED);

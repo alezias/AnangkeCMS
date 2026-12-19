@@ -57,13 +57,18 @@ function pathFromKey(text: string | null): readonly FieldSegment[] | undefined {
   }
 }
 
-/** The field path of what has the focus: the nearest marker above it (a field, a group, a list or a block). A control with
- *  no marker (the Markdown body) is in no field of the tree, so its path is the empty one. */
-export function focusedPathOf(target: Element): readonly FieldSegment[] {
+/** The field path of what has the focus: the nearest marker above it (a field, a group, a list or a block). A text control
+ *  with no marker (the Markdown body) is in no field of the tree, so its path is the empty one. A button, link or summary with
+ *  no marker (Close, Save, Show in preview) is no field at all: undefined, so the line keeps the path it had. The line must not
+ *  change when such a control is pressed, or what is under it moves between the press and the release. */
+export function focusedPathOf(
+  target: Element,
+): readonly FieldSegment[] | undefined {
   const marked = target.closest(
     '[data-field-path], [data-json-path], [data-path]',
   );
-  if (marked === null) return [];
+  if (marked === null)
+    return target.closest('button, a, summary') === null ? [] : undefined;
   return (
     pathFromKey(
       marked.getAttribute('data-field-path') ??

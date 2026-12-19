@@ -149,6 +149,7 @@ if (root) {
   const contentTree = {
     readSchema: () => getSchema(window.fetch.bind(window)),
     listCollection: names.list,
+    reloadCollection: names.reload,
   };
   const siteName = signal(site);
   const panelHidden = readPanelHidden(storage);

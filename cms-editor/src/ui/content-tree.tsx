@@ -47,6 +47,11 @@ export interface ContentTreeProps {
   readonly onOpenPage?: (path: string) => void;
   /** Opens a new document, with its key and title. Without it the tree offers no "New document". */
   readonly onCreate?: (key: string, title: string, type?: string) => void;
+  /** The documents of one collection, read again after a change. Without it `listCollection` is used. A read that began before the
+   *  change must not answer it, so a caller that has one passes a function that waits for a read that begins after. */
+  readonly reloadCollection?: (
+    collection: string,
+  ) => Promise<ApiResult<DocumentListBody>>;
   /** The saved changes. Each time they change (a save, a delete or a publish), the collections read so far are read again. */
   readonly changes?: readonly ChangedDocument[] | undefined;
   /** How many documents have been opened so far (the session's count): a new document's submission it supersedes is dropped. */
@@ -106,6 +111,7 @@ export function ContentTree({
   onCreate,
   changes,
   openCount,
+  reloadCollection = listCollection,
 }: ContentTreeProps) {
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -230,7 +236,7 @@ export function ContentTree({
 
   function retryCollection(name: string): void {
     setLists((prev) => withList(prev, name, { kind: 'loading' }));
-    void listCollection(name).then((answer) => {
+    void reloadCollection(name).then((answer) => {
       setLists((prev) =>
         withList(
           prev,
@@ -250,9 +256,8 @@ export function ContentTree({
     if (changesSeen.current === changes) return;
     changesSeen.current = changes;
     for (const name of collections) {
-      const state = lists.get(name);
-      if (state !== undefined && state.kind !== 'loading')
-        retryCollection(name);
+      // A list still loading may be a read that began before the change: it is read again too.
+      if (lists.has(name)) retryCollection(name);
     }
   }, [changes, collections, lists, retryCollection]);
 

@@ -28,6 +28,10 @@ export interface DocumentNames {
   refresh(): void;
   /** Reads one collection's list from the server and keeps its names. Calls made while one is on its way share it. */
   list: CollectionReader;
+  /** Reads one collection's list again after a change (a save, a delete, a publish) and answers with a read that began after
+   *  the call: when one is on its way, that one may have begun before the change, so the answer is the one more read queued for
+   *  when it ends, the same one `refresh` queues. A view that shows the list uses this to reload it. */
+  reload: CollectionReader;
 }
 
 /** The documents' names, by collection and then by key. */
@@ -37,8 +41,9 @@ export function createDocumentNames(read: CollectionReader): DocumentNames {
   const names = signal<NamesByCollection>(new Map());
   const asked = new Set<string>();
   const onItsWay = new Map<string, ReturnType<CollectionReader>>();
-  /** The collections to read once more when the read on its way ends: a refresh came while it was still waiting. */
-  const again = new Set<string>();
+  /** The collections to read once more when the read on its way ends: a reload came while it was still waiting. Each holds the
+   *  answer of that one more read, for the callers that asked. */
+  const again = new Map<string, Deferred>();
 
   /** Starts a read of a collection. When it ends, a refresh that came during it is answered with one more read, whose
    *  answer is kept after this one's: the names are never older than the newest read that was asked for. */
@@ -55,7 +60,10 @@ export function createDocumentNames(read: CollectionReader): DocumentNames {
       })
       .finally(() => {
         onItsWay.delete(collection);
-        if (again.delete(collection)) quietly(start(collection));
+        const waiting = again.get(collection);
+        if (waiting === undefined) return;
+        again.delete(collection);
+        start(collection).then(waiting.resolve, waiting.reject);
       });
     onItsWay.set(collection, request);
     return request;
@@ -63,6 +71,13 @@ export function createDocumentNames(read: CollectionReader): DocumentNames {
 
   function list(collection: string): ReturnType<CollectionReader> {
     return onItsWay.get(collection) ?? start(collection);
+  }
+
+  function reload(collection: string): ReturnType<CollectionReader> {
+    if (!onItsWay.has(collection)) return start(collection);
+    const queued = again.get(collection) ?? deferred();
+    again.set(collection, queued);
+    return queued.promise;
   }
 
   return {
@@ -83,16 +98,31 @@ export function createDocumentNames(read: CollectionReader): DocumentNames {
       }
     },
     refresh: () => {
-      for (const collection of asked) {
-        if (onItsWay.has(collection)) again.add(collection);
-        else quietly(start(collection));
-      }
+      for (const collection of asked) quietly(reload(collection));
     },
     list,
+    reload,
   };
 }
 
 /** A read nobody waits for: a failure is not reported (the names it would have given stay as they were). */
 function quietly(request: ReturnType<CollectionReader>): void {
   request.catch(() => undefined);
+}
+
+/** The answer of a read that has not started yet, and the way to give it. */
+interface Deferred {
+  readonly promise: ReturnType<CollectionReader>;
+  readonly resolve: (answer: ApiResult<DocumentListBody>) => void;
+  readonly reject: (reason: unknown) => void;
+}
+
+function deferred(): Deferred {
+  let resolve!: Deferred['resolve'];
+  let reject!: Deferred['reject'];
+  const promise = new Promise<ApiResult<DocumentListBody>>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
 }

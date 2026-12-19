@@ -2273,6 +2273,7 @@ describe('App with readable names', () => {
       ensure: vi.fn(),
       refresh: vi.fn(),
       list: vi.fn(),
+      reload: vi.fn(),
     };
   }
 

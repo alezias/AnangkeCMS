@@ -69,7 +69,7 @@ export interface AppProps {
   /** The reads of the content tree ("All content"). Without them the side panel lists the page's documents only. */
   readonly contentTree?: Pick<
     ContentTreeProps,
-    'readSchema' | 'listCollection'
+    'readSchema' | 'listCollection' | 'reloadCollection'
   >;
   /** The documents another tab writes while this tab holds them dirty: the form of each shows a notice. */
   readonly otherTab?: OtherTabEdits;

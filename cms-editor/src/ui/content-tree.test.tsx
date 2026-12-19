@@ -7,6 +7,7 @@ import type {
 import { render } from 'preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../api/api.ts';
+import { createDocumentNames } from '../model/document-names.ts';
 import { en } from '../strings/en.ts';
 import { ContentTree, type ContentTreeProps } from './content-tree.tsx';
 
@@ -871,11 +872,46 @@ describe('the content tree: the open and create paths', () => {
     expect(root.querySelector('form.content-create')).toBeNull();
   });
 
-  it('does not read again a collection whose read is still in flight when the saved changes change', async () => {
-    const listCollection = vi.fn(
-      (): Promise<ApiResult<DocumentListBody>> => new Promise(() => undefined),
+  it('shows the names of the read that began after a save, when a read that began before it ends later', async () => {
+    const held: ((answer: ApiResult<DocumentListBody>) => void)[] = [];
+    const names = createDocumentNames(
+      () =>
+        new Promise<ApiResult<DocumentListBody>>((resolve) => {
+          held.push(resolve);
+        }),
     );
-    const { root, props } = mount({ listCollection });
+    const { root, props } = mount({
+      listCollection: names.list,
+      reloadCollection: names.reload,
+    });
+    toggleOf(root).click();
+    await flush();
+    must(
+      root.querySelector<HTMLElement>(
+        '[data-tree-id="collection:blog"] > .tree-row',
+      ),
+    ).click();
+    await flush();
+    // The read of the blog began before the save and has not answered.
+    expect(held).toHaveLength(1);
+    render(<ContentTree {...props} changes={[]} />, root);
+    await flush();
+    // The save is done: the older read answers with the names from before it, and a read that began after it answers next.
+    held[0]?.(answerOf([item('blog/a', 'Old name')]));
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+    held[1]?.(answerOf([item('blog/a', 'New name')]));
+    await flush();
+    expect(rowOf(root, 'document:blog/a')?.textContent).toContain('New name');
+    expect(rowOf(root, 'document:blog/a')?.textContent).not.toContain(
+      'Old name',
+    );
+    expect(held).toHaveLength(2);
+  });
+
+  it('reads a list that is not in flight again, once, when the saved changes change', async () => {
+    const listCollection = vi.fn(async () => answerOf([item('blog/a', 'A')]));
+    const reloadCollection = vi.fn(async () => answerOf([item('blog/a', 'B')]));
+    const { root, props } = mount({ listCollection, reloadCollection });
     toggleOf(root).click();
     await flush();
     must(
@@ -885,9 +921,28 @@ describe('the content tree: the open and create paths', () => {
     ).click();
     await flush();
     expect(listCollection).toHaveBeenCalledTimes(1);
+    expect(reloadCollection).not.toHaveBeenCalled();
     render(<ContentTree {...props} changes={[]} />, root);
     await flush();
+    expect(reloadCollection).toHaveBeenCalledExactlyOnceWith('blog');
     expect(listCollection).toHaveBeenCalledTimes(1);
+    expect(rowOf(root, 'document:blog/a')?.textContent).toContain('B');
+  });
+
+  it('reads again with the reader of the first read when it is given no reloader', async () => {
+    const listCollection = vi.fn(async () => answerOf([item('blog/a', 'A')]));
+    const { root, props } = mount({ listCollection });
+    toggleOf(root).click();
+    await flush();
+    must(
+      root.querySelector<HTMLElement>(
+        '[data-tree-id="collection:blog"] > .tree-row',
+      ),
+    ).click();
+    await flush();
+    render(<ContentTree {...props} changes={[]} />, root);
+    await flush();
+    expect(listCollection).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -116,4 +116,30 @@ describe('focusedPathOf', () => {
         ),
       ).toStrictEqual([]);
   });
+
+  it.each([
+    ['a button', '<button id="target"></button>'],
+    [
+      'a button with an icon in it',
+      '<button><span id="target"></span></button>',
+    ],
+    ['a link', '<a id="target" href="#">x</a>'],
+    ['a summary', '<details><summary id="target">x</summary></details>'],
+  ])(
+    'gives no path to %s in no field: the line keeps the path it had',
+    (_name, html) => {
+      expect(focusedPathOf(markup(html))).toBeUndefined();
+    },
+  );
+
+  it('still reads a marked path for a button inside a field, and the empty path for a text control in no field', () => {
+    expect(
+      focusedPathOf(
+        markup(
+          '<div data-field-path=\'["a"]\'><button id="target"></button></div>',
+        ),
+      ),
+    ).toStrictEqual(['a']);
+    expect(focusedPathOf(markup('<input id="target">'))).toStrictEqual([]);
+  });
 });
