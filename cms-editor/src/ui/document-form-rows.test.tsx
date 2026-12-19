@@ -155,7 +155,8 @@ async function formOf(
 /** The list that has this label. */
 function listOf(root: HTMLElement, label: string): HTMLElement {
   const list = [...root.querySelectorAll<HTMLElement>('fieldset')].find(
-    (item) => item.querySelector('legend')?.textContent?.startsWith(label),
+    (item) =>
+      item.querySelector(':scope > legend')?.textContent?.startsWith(label),
   );
   if (list === undefined) throw new Error(`no list ${label}`);
   return list;

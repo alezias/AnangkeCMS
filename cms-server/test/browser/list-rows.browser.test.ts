@@ -191,6 +191,31 @@ describe('lists as rows at /editor/ on the CMS origin', () => {
         const faq = rows.nth(4);
         await toggleOf(faq).click();
         await browserExpect(bodyOf(faq)).toBeVisible();
+
+        // The body is a plain block, whatever box a fieldset has: no border, no card padding, no margin.
+        const box = await bodyOf(faq).evaluate((element) => {
+          const styled = getComputedStyle(element);
+          return [
+            element.tagName,
+            styled.display,
+            styled.borderTopWidth,
+            styled.borderLeftWidth,
+            styled.marginTop,
+            styled.paddingLeft,
+          ];
+        });
+        expect(box).toEqual(['FIELDSET', 'block', '0px', '0px', '0px', '6px']);
+        // A fieldset that is disabled disables every control in it, also those of a widget that ignores its own prop.
+        await bodyOf(faq).evaluate((element: HTMLFieldSetElement) => {
+          element.disabled = true;
+        });
+        await browserExpect(
+          bodyOf(faq).locator('input').first(),
+        ).toBeDisabled();
+        await bodyOf(faq).evaluate((element: HTMLFieldSetElement) => {
+          element.disabled = false;
+        });
+        await browserExpect(bodyOf(faq).locator('input').first()).toBeEnabled();
         const questions = rowsOf(faq.getByRole('group', { name: /^Items/ }));
         await browserExpect(questions.first()).toBeVisible();
         for (let at = 0; at < (await questions.count()); at += 1)

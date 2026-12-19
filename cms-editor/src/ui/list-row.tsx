@@ -1,6 +1,6 @@
 // One row of a list. A row of fields has a header and a body: the header is a toggle that names the item (its block type, its
 // title and the dot for a change) with the Move up, Move down and Remove buttons beside it, and the body holds the item's fields
-// and is hidden while the row is closed. The state of the row is the form's shared one, by path, so reveal, click to edit, the
+// and is hidden while the row is closed; the body is a fieldset that is disabled with the list. The state of the row is the form's shared one, by path, so reveal, click to edit, the
 // breadcrumbs and the opening of a row after an add all open it the same way. A row of one value (a list of texts) has no body:
 // its control is drawn in place between the same buttons.
 import type { ReadonlySignal } from '@preact/signals';
@@ -122,7 +122,17 @@ export function InlineRow(props: ListRowProps) {
 
 /** A row that holds fields: a header that opens and closes the body. */
 export function ListRow(props: ListRowProps) {
-  const { source, expand, strings, item, path, id, index, blockType } = props;
+  const {
+    source,
+    expand,
+    strings,
+    item,
+    path,
+    id,
+    index,
+    blockType,
+    disabled,
+  } = props;
   const pathKey = pathKeyOf(path);
   const { documentKey, generation } = source;
   // The row starts closed. Only the first read decides, so a request to open that came first is kept.
@@ -158,9 +168,10 @@ export function ListRow(props: ListRowProps) {
         </button>
         <RowButtons {...props} />
       </div>
-      <div class="row-body" id={bodyId} hidden={!open}>
+      {/* A fieldset, so that a blocked list disables every control in the body, also those of a widget that ignores its own prop. */}
+      <fieldset class="row-body" id={bodyId} hidden={!open} disabled={disabled}>
         {props.children}
-      </div>
+      </fieldset>
     </div>
   );
 }

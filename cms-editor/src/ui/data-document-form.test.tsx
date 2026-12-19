@@ -88,7 +88,7 @@ function typeInto(control: Element, text: string) {
 /** The fieldset of a list, by its legend. */
 function listOf(root: HTMLElement, legend: string, nth = 0): HTMLElement {
   const found = [...root.querySelectorAll<HTMLElement>('fieldset')].filter(
-    (item) => item.querySelector('legend')?.textContent === legend,
+    (item) => item.querySelector(':scope > legend')?.textContent === legend,
   )[nth];
   if (found === undefined) throw new Error(`no list ${legend}`);
   return found;

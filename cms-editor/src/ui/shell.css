@@ -630,11 +630,19 @@ footer .language {
   content: "✕" / "";
 }
 
-.row-body {
+/* The body is a fieldset (it disables its controls with the list), drawn as a plain block: none of the card's or the nested
+   list's box. */
+.form .list-row > fieldset.row-body {
+  display: block;
+  min-inline-size: 0;
+  margin: 0;
   padding: 0.5rem 0 0.25rem 0.375rem;
+  background: none;
+  border: 0;
+  border-radius: 0;
 }
 
-.row-body[hidden] {
+.form .list-row > fieldset.row-body[hidden] {
   display: none;
 }
 
