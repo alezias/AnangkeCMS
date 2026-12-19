@@ -301,7 +301,7 @@ export const es: Strings = {
   detailsLabel: 'Detalles',
   hidePanel: 'Ocultar panel',
   showPanel: 'Mostrar panel',
-  contentSearchPlaceholder: 'Buscar páginas y entradas',
+  contentSearchPlaceholder: 'Buscar páginas e items',
   productVersion: (version) => `AnangkeCMS ${version}`,
   reportProblemHint:
     'Descarga la configuración de este CMS y la primera línea de cada error. Lee el archivo antes de adjuntarlo a una incidencia: las incidencias de este repositorio son públicas.',
