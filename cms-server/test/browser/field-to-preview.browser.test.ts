@@ -79,7 +79,7 @@ async function openPage(
 /** Opens a document of the page from the side panel. */
 async function openDocument(page: Page, key: string): Promise<void> {
   await page.locator(`aside li[data-key="${key}"] > button`).first().click();
-  await page.getByRole('heading', { name: `Editing ${key}` }).waitFor();
+  await page.locator(`section.form[data-document="${key}"]`).waitFor();
 }
 
 /** The form row of the field whose label starts with `label`. */
@@ -272,7 +272,7 @@ describe('click-to-field and show in preview in the editor', () => {
           .getByRole('button', { name: 'Click to edit', pressed: true })
           .waitFor();
         await frame.locator('article h1').click();
-        await page.getByRole('heading', { name: `Editing ${POST}` }).waitFor();
+        await page.locator(`section.form[data-document="${POST}"]`).waitFor();
         await page.waitForFunction(
           () => document.activeElement?.id === 'field-title',
         );

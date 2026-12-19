@@ -91,7 +91,7 @@ async function openPage(
     .locator('aside li', { hasText: target.page })
     .getByRole('button')
     .click();
-  await page.getByRole('heading', { name: `Editing ${target.page}` }).waitFor();
+  await page.locator(`section.form[data-document="${target.page}"]`).waitFor();
 }
 
 /** Adds a block of this type to the page's blocks, and returns the block's form. */

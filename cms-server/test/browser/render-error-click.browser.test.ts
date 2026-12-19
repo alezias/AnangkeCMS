@@ -69,9 +69,7 @@ async function openPage(page: Page, previewOrigin: string): Promise<void> {
     .locator('aside li', { hasText: PRODUCT.page })
     .getByRole('button')
     .click();
-  await page
-    .getByRole('heading', { name: `Editing ${PRODUCT.page}` })
-    .waitFor();
+  await page.locator(`section.form[data-document="${PRODUCT.page}"]`).waitFor();
 }
 
 /**

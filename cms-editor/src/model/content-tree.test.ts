@@ -64,6 +64,13 @@ describe('matchesDocument', () => {
     expect(matchesDocument(post, '2025/aba')).toBe(true);
     expect(matchesDocument(post, 'abacus')).toBe(false);
   });
+
+  it('finds a data document by its readable name and by its key, and not by a word in neither', () => {
+    const menu = item('data:src/config/menu.json', 'Menu');
+    expect(matchesDocument(menu, 'menu')).toBe(true);
+    expect(matchesDocument(menu, 'config/menu.json')).toBe(true);
+    expect(matchesDocument(menu, 'social')).toBe(false);
+  });
 });
 
 describe('contentTreeOf: labels and order', () => {
@@ -97,7 +104,7 @@ describe('contentTreeOf', () => {
     expect(blog).toMatchObject({
       id: collectionIdOf('blog'),
       kind: 'collection',
-      label: 'blog',
+      label: 'Blog',
       expandable: true,
     });
     expect(blog?.children).toStrictEqual([
@@ -203,13 +210,41 @@ describe('contentTreeOf', () => {
     expect(contentTreeOf(['faq'], lists, '', TEXTS).documents).toBe(0);
   });
 
+  it('shows a collection by its label, else by its slug made readable, a data folder by its folder', () => {
+    const labels = new Map([['blog', 'Articles']]);
+    const model = contentTreeOf(
+      ['blog', 'team-members', 'data:src/config'],
+      new Map(),
+      '',
+      TEXTS,
+      labels,
+    );
+    expect(labelsOf(model.roots)).toStrictEqual([
+      'Articles',
+      'Team members',
+      'Config',
+    ]);
+  });
+
+  it('shows a collection by its slug made readable when no labels are given, and for a collection with none', () => {
+    expect(
+      labelsOf(contentTreeOf(['blog'], new Map(), '', TEXTS).roots),
+    ).toStrictEqual(['Blog']);
+    expect(
+      labelsOf(
+        contentTreeOf(['blog'], new Map(), '', TEXTS, new Map([['faq', 'X']]))
+          .roots,
+      ),
+    ).toStrictEqual(['Blog']);
+  });
+
   it('keeps a collection whose list failed as a parent with no rows', () => {
     const lists = new Map<string, ListState>([['blog', { kind: 'failed' }]]);
     const model = contentTreeOf(['blog'], lists, '', TEXTS);
     expect(model.roots[0]).toStrictEqual({
       id: collectionIdOf('blog'),
       kind: 'collection',
-      label: 'blog',
+      label: 'Blog',
       expandable: true,
       children: [],
     });
@@ -226,7 +261,7 @@ describe('contentTreeOf', () => {
     ]);
     const model = contentTreeOf(['blog', 'faq'], lists, ' abaco ', TEXTS);
     expect(model.documents).toBe(1);
-    expect(labelsOf(model.roots)).toStrictEqual(['blog']);
+    expect(labelsOf(model.roots)).toStrictEqual(['Blog']);
     expect([...model.parents].sort()).toStrictEqual([
       collectionIdOf('blog'),
       'folder:blog/2025',

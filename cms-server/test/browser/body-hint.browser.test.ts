@@ -51,7 +51,7 @@ function statusLine(page: Page, text: string | RegExp) {
 /** Opens a document from the side panel of the page the preview shows, and waits for its form. */
 async function openDocument(page: Page, key: string): Promise<void> {
   await page.locator('aside li', { hasText: key }).getByRole('button').click();
-  await page.getByRole('heading', { name: `Editing ${key}` }).waitFor();
+  await page.locator(`section.form[data-document="${key}"]`).waitFor();
 }
 
 describe('the body of a Markdown document at /editor/ on the CMS origin', () => {

@@ -6,7 +6,7 @@ import {
   apiError,
   type DocumentBody,
   type DocumentListItem,
-  documentDisplayName,
+  documentName,
   documentsQuerySchema,
   type SchemaBody,
   type StatusAnswerBody,
@@ -47,6 +47,7 @@ export function registerBundleRoutes(
           ...entry,
           ...newEntryFormatOf(collections, name),
           ...permalinkOf(collections, name),
+          ...labelOf(collections, name),
         })),
         dataCollections: dataCollectionsOf(bundle),
       } satisfies SchemaBody),
@@ -124,6 +125,17 @@ function permalinkOf(
     ? collections[name]?.permalink
     : undefined;
   return template === undefined ? {} : { permalink: template };
+}
+
+/** The label the site config gives a collection, as a part of its schema entry. Empty when it names none: the editor then reads the slug. */
+function labelOf(
+  collections: CmsConfig['collections'],
+  name: string,
+): { readonly label?: string } {
+  const label = Object.hasOwn(collections, name)
+    ? collections[name]?.label
+    : undefined;
+  return label === undefined ? {} : { label };
 }
 
 /** GET /api/documents: `key` (one document) wins over `collection`, which lists a collection. */
@@ -317,7 +329,7 @@ async function documentOf(
   return createdRecords.find((record) => record.key === key);
 }
 
-/** One list item. The revision and error come from the working copy. The title is the display name and is always set: a document with no value (unreadable, or read-only) is named by its id. A `data:` document has no schema, so its file name is its title. */
+/** One list item. The revision and error come from the working copy. The title is the display name and is always set: a document with no value (unreadable, or read-only) is named by its id. A `data:` document has no schema, so its file name, made readable, is its title. */
 async function listItem(
   workingCopy: string,
   document: DocumentEntry,
@@ -331,10 +343,7 @@ async function listItem(
     reads,
     editable,
   );
-  const title =
-    dataCollectionOf(key) === undefined || file === undefined
-      ? documentDisplayName(fieldsOf(facts?.value, format), idOf(key))
-      : fileNameOf(file);
+  const title = documentName(key, fieldsOf(facts?.value, format));
   return {
     key,
     file,
@@ -353,17 +362,6 @@ function fieldsOf(value: unknown, format: DocumentEntry['format']): unknown {
   return (format === 'md' || format === 'mdx') && isRecord(value)
     ? value.data
     : value;
-}
-
-/** The id of a key: the part after its collection (`blog/first` is `first`). A key with no slash is its own id. */
-function idOf(key: string): string {
-  return key.slice(key.indexOf('/') + 1);
-}
-
-/** The last segment of a document file path: `src/config/menu.json` is `menu.json`. */
-function fileNameOf(file: string): string {
-  const path = file.replaceAll('\\', '/');
-  return path.slice(path.lastIndexOf('/') + 1);
 }
 
 /** True for a plain object: not null and not an array. */

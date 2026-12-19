@@ -150,7 +150,7 @@ describe('the forms of two sample documents at /editor/ on the CMS origin, saved
           .locator('aside li', { hasText: POST })
           .getByRole('button')
           .click();
-        await page.getByRole('heading', { name: `Editing ${POST}` }).waitFor();
+        await page.locator(`section.form[data-document="${POST}"]`).waitFor();
 
         // A text field.
         await fieldOf(page, /^Title/)
@@ -194,7 +194,7 @@ describe('the forms of two sample documents at /editor/ on the CMS origin, saved
           .getByRole('button')
           .click();
         await page
-          .getByRole('heading', { name: `Editing ${PRODUCT}` })
+          .locator(`section.form[data-document="${PRODUCT}"]`)
           .waitFor();
         const blocks = page.getByRole('group', { name: /^Blocks/ });
         const legends = blocks

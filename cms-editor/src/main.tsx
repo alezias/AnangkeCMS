@@ -5,6 +5,7 @@ import { computed, signal } from '@preact/signals';
 import { render } from 'preact';
 import { getCollection, getPublicImages, getSchema } from './api/api.ts';
 import { readClickToEdit, writeClickToEdit } from './model/click-to-edit.ts';
+import { createDocumentNames } from './model/document-names.ts';
 import { createDocumentSession } from './model/document-session.ts';
 import { createDraftStore } from './model/draft-store.ts';
 import { dataOf, isMarkdown } from './model/field-values.ts';
@@ -143,9 +144,11 @@ if (root) {
     listCollection: (collection: string) =>
       getCollection(window.fetch.bind(window), collection),
   };
+  // The tree and the names of the documents read each collection through one place, so a list is asked once and its names are kept.
+  const names = createDocumentNames(services.listCollection);
   const contentTree = {
     readSchema: () => getSchema(window.fetch.bind(window)),
-    listCollection: services.listCollection,
+    listCollection: names.list,
   };
   const siteName = signal(site);
   const panelHidden = readPanelHidden(storage);
@@ -164,6 +167,7 @@ if (root) {
         session={session}
         services={services}
         contentTree={contentTree}
+        names={names}
         strings={texts}
         language={{ current: locale, choose }}
         siteName={siteName}

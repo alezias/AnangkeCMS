@@ -14,6 +14,8 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { withRig } from './rig.ts';
 
 const PAGE = 'landing/product';
+/** The name the list gives the document: its title. */
+const NAME = 'Product launch';
 const PATH = '/landing/product';
 
 let browser: Browser | undefined;
@@ -81,12 +83,13 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')
           .click();
-        await page.getByRole('heading', { name: `Editing ${PAGE}` }).waitFor();
+        await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
-        // The page and the document, the document the current step.
+        // The page and the document by its name, the document the current step, as plain text.
         const nav = page.getByRole('navigation', { name: 'Breadcrumb' });
         const steps = nav.getByRole('listitem');
-        await browserExpect(steps).toHaveText([`Page ${PATH}`, PAGE]);
+        await browserExpect(steps).toHaveText([`Page ${PATH}`, NAME]);
+        await browserExpect(nav.getByRole('button')).toHaveCount(0);
         await browserExpect(steps.last()).toHaveAttribute(
           'aria-current',
           'location',
@@ -99,17 +102,40 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         );
         const label = group.locator('input[id$="-label"]').first();
         await label.focus();
+        // The path is long for the line, which is squeezed further: the middle steps fold into one button. Tab reaches it and Enter shows them in place, with the
+        // focus on the first of them.
+        await nav.evaluate((el) => {
+          el.style.width = '250px';
+        });
         await browserExpect(steps).toHaveText([
           `Page ${PATH}`,
-          PAGE,
+          NAME,
+          '…',
+          'label',
+        ]);
+        await nav.getByRole('button', { name: NAME }).focus();
+        await page.keyboard.press('Tab');
+        await browserExpect(
+          nav.getByRole('button', { name: 'Show the steps in between' }),
+        ).toBeFocused();
+        await page.keyboard.press('Enter');
+        await browserExpect(steps).toHaveText([
+          `Page ${PATH}`,
+          NAME,
           'blocks',
           'Item 1',
           'button',
           'label',
         ]);
+        await browserExpect(
+          nav.getByRole('button', { name: 'blocks' }),
+        ).toBeFocused();
 
-        // The user closes the group; its step opens it again and puts the focus on its first control.
-        await group.locator('> summary').click();
+        // The group is closed under the focus (the field keeps its place in the line); its step opens it again and puts the focus on
+        // its first control.
+        await group.evaluate((el: HTMLDetailsElement) => {
+          el.open = false;
+        });
         await browserExpect(group).not.toHaveAttribute('open', '');
         await nav.getByRole('button', { name: 'button', exact: true }).click();
         await browserExpect(group).toHaveAttribute('open', '');

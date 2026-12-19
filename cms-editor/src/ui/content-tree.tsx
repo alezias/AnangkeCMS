@@ -65,10 +65,14 @@ type SchemaState =
       readonly rootTypes: ReadonlyMap<string, readonly string[]>;
       /** The permalink template of each collection that has one, by its name. */
       readonly permalinks: ReadonlyMap<string, string>;
+      /** The label the site config gives each collection that has one, by its name. */
+      readonly labels: ReadonlyMap<string, string>;
     }
   | { readonly kind: 'failed' };
 
 const NO_COLLECTIONS: readonly string[] = [];
+
+const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
 const NO_CHANGES: ReadonlyMap<string, boolean> = new Map();
 
@@ -124,14 +128,21 @@ export function ContentTree({
   const searching = query.trim() !== '';
   const collections =
     schema.kind === 'ready' ? schema.collections : NO_COLLECTIONS;
+  const labels = schema.kind === 'ready' ? schema.labels : NO_LABELS;
 
   const model = useMemo(
     () =>
-      contentTreeOf(collections, lists, query, {
-        loading: strings.contentLoading,
-        empty: strings.contentEmpty,
-      }),
-    [collections, lists, query, strings],
+      contentTreeOf(
+        collections,
+        lists,
+        query,
+        {
+          loading: strings.contentLoading,
+          empty: strings.contentEmpty,
+        },
+        labels,
+      ),
+    [collections, lists, query, strings, labels],
   );
 
   // While a search runs, every row that holds a match is open, as the search draws it. A row the user opens or closes
@@ -181,6 +192,13 @@ export function ContentTree({
                   entry.permalink === undefined
                     ? []
                     : [[entry.name, entry.permalink] as const],
+                ),
+              ),
+              labels: new Map(
+                answer.body.collections.flatMap((entry) =>
+                  entry.label === undefined
+                    ? []
+                    : [[entry.name, entry.label] as const],
                 ),
               ),
             }

@@ -987,3 +987,56 @@ describe('ContentTree "Open its page"', () => {
     expect(root.querySelectorAll('.tree-open-page')).toHaveLength(1);
   });
 });
+
+describe('ContentTree collection names', () => {
+  const labelOf = (root: HTMLElement, name: string) =>
+    must(rowOf(root, `collection:${name}`)).textContent;
+
+  it('shows a collection by the label of the site config, else by its slug made readable, a data folder by its folder', async () => {
+    const { root } = mount({
+      readSchema: async () => ({
+        ok: true,
+        body: {
+          collections: [
+            { name: 'blog', label: 'Articles' },
+            { name: 'team-members' },
+          ],
+          dataCollections: ['data:src/config'],
+        },
+      }),
+    });
+    toggleOf(root).click();
+    await flush();
+    expect(labelOf(root, 'blog')).toBe('Articles');
+    expect(labelOf(root, 'team-members')).toBe('Team members');
+    expect(labelOf(root, 'data:src/config')).toBe('Config');
+  });
+
+  it('shows the slug made readable for an answer of an older server, which has no label', async () => {
+    const { root } = mount();
+    toggleOf(root).click();
+    await flush();
+    expect(labelOf(root, 'blog')).toBe('Blog');
+    expect(labelOf(root, 'faq')).toBe('Faq');
+  });
+
+  it('finds a document by its name and by its key, and shows both in its row', async () => {
+    const { root } = mount(
+      {},
+      { blog: [item('blog/first-post', 'Hello world')], faq: [] },
+    );
+    toggleOf(root).click();
+    await flush();
+    typeIntoSearch(root, 'hello');
+    await flush();
+    const row = must(rowOf(root, 'document:blog/first-post'));
+    expect(row.querySelector('.tree-key')?.textContent).toBe('blog/first-post');
+    expect(row.textContent).toContain('Hello world');
+    typeIntoSearch(root, 'first-post');
+    await flush();
+    expect(rowOf(root, 'document:blog/first-post')).not.toBeNull();
+    typeIntoSearch(root, 'nothing like it');
+    await flush();
+    expect(rowOf(root, 'document:blog/first-post')).toBeNull();
+  });
+});

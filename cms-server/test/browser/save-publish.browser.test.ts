@@ -40,9 +40,9 @@ async function openPost(page: Page, cmsOrigin: string, previewOrigin: string) {
 async function openDocument(page: Page, key: string) {
   await page
     .locator('aside li', { hasText: key })
-    .getByRole('button', { name: key, exact: true })
+    .getByRole('button', { name: key })
     .click();
-  await page.getByRole('heading', { name: `Editing ${key}` }).waitFor();
+  await page.locator(`section.form[data-document="${key}"]`).waitFor();
 }
 
 /** The CMS's own answer to the page's request. Node does not resolve `cms.localhost`, so the fetch goes to 127.0.0.1, which the CMS accepts as a Host. */

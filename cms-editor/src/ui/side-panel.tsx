@@ -7,6 +7,7 @@ import { splitDocuments } from '../model/document-split.ts';
 import type { ShownFields } from '../model/field-map.ts';
 import type { Strings } from '../strings/strings.ts';
 import { ContentTree, type ContentTreeProps } from './content-tree.tsx';
+import { DocumentLabel } from './document-label.tsx';
 
 export interface SidePanelProps {
   readonly documents: readonly string[];
@@ -23,6 +24,8 @@ export interface SidePanelProps {
   readonly onOpen: (key: string) => void;
   /** Discards the draft of a dirty document. */
   readonly onDiscardDraft?: (key: string) => void;
+  /** The readable name of a document, or undefined while it is not known: a row shows it with the key under it. */
+  readonly nameOf?: ((key: string) => string | undefined) | undefined;
   /** The content tree under the page's documents ("All content"). Without it the panel has the page's list only. */
   readonly content?: Omit<ContentTreeProps, 'strings' | 'dirty'> | undefined;
 }
@@ -51,6 +54,7 @@ export function SidePanel({
   strings,
   onOpen,
   onDiscardDraft,
+  nameOf,
   content,
 }: SidePanelProps) {
   const dirty = new Set(dirtyDocuments);
@@ -67,7 +71,7 @@ export function SidePanel({
   const item = (key: string) => (
     <li key={key} data-key={key}>
       <button type="button" onClick={() => onOpen(key)}>
-        {key}
+        <DocumentLabel documentKey={key} name={nameOf?.(key)} />
       </button>
       {dirty.has(key) && onDiscardDraft !== undefined && (
         <button type="button" onClick={() => onDiscardDraft(key)}>

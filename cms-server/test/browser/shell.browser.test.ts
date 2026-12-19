@@ -48,12 +48,20 @@ function statusLine(page: Page, text: string | RegExp) {
 /** The document keys the side panel lists, in order. */
 /** The documents in the side panel's main list, in the order the page read them. */
 function listedDocuments(page: Page): Promise<string[]> {
-  return page.locator('aside > ul > li').allTextContents();
+  return page
+    .locator('aside > ul > li')
+    .evaluateAll((items) =>
+      items.map((item) => item.getAttribute('data-key') ?? ''),
+    );
 }
 
-/** The documents in the side panel's collapsed groups (read, not shown), in the order the page read them. */
+/** The keys of the documents in the side panel's collapsed groups (read, not shown), in the order the page read them. */
 function collapsedDocuments(page: Page): Promise<string[]> {
-  return page.locator('aside details li').allTextContents();
+  return page
+    .locator('aside details li')
+    .evaluateAll((items) =>
+      items.map((item) => item.getAttribute('data-key') ?? ''),
+    );
 }
 
 describe('the shell at /editor/ on the CMS origin', () => {

@@ -7,7 +7,6 @@ import type { Strings } from './strings.ts';
 const LOCALE = 'es';
 
 export const es: Strings = {
-  appTitle: 'Editor',
   previewTitle: 'Vista previa del sitio',
   documentsHeading: 'Documentos de esta página',
   noDocuments: 'Esta página no lee ningún documento.',
@@ -49,6 +48,7 @@ export const es: Strings = {
   breadcrumbPage: 'Página',
   breadcrumbItem: (position) => `Elemento ${position}`,
   breadcrumbEmptyName: '(nombre vacío)',
+  breadcrumbMore: 'Mostrar los pasos intermedios',
   savePublishLabel: 'Guardar y publicar',
   save: 'Guardar',
   publish: 'Publicar',

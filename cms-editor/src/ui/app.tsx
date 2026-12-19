@@ -4,9 +4,9 @@
 import type { ReadonlySignal } from '@preact/signals';
 import type { FieldSegment } from 'cms-contract';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { changeMessage } from '../api/messages.ts';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import { fieldCrumbsOf } from '../model/breadcrumbs.ts';
+import type { DocumentNames } from '../model/document-names.ts';
 import type { DocumentSession } from '../model/document-session.ts';
 import type { DraftStore } from '../model/draft-store.ts';
 import { sameFieldPath } from '../model/field-map.ts';
@@ -29,6 +29,7 @@ import {
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
+import { ChangeItem } from './change-item.tsx';
 import type { ContentTreeProps } from './content-tree.tsx';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
@@ -72,6 +73,8 @@ export interface AppProps {
   >;
   /** The documents another tab writes while this tab holds them dirty: the form of each shows a notice. */
   readonly otherTab?: OtherTabEdits;
+  /** The readable names of the documents. Without it every document is shown by its key. */
+  readonly names?: DocumentNames;
 }
 
 export function App({
@@ -90,6 +93,7 @@ export function App({
   drafts,
   contentTree,
   otherTab,
+  names,
 }: AppProps) {
   // The Save and Publish confirmations have timers: the teardown of the App clears them.
   useEffect(() => () => workflow?.dispose(), [workflow]);
@@ -220,6 +224,26 @@ export function App({
   useEffect(() => {
     setClickResult(undefined);
   }, [view.path]);
+  // The documents this view names: the page's, the dirty ones, the open one and the saved changes. Their collections are read once.
+  const changes = workflow?.changes.value;
+  const listed = [
+    ...view.documents,
+    ...(drafts?.dirtyKeysChanged().value ?? []),
+    ...(changes?.map((change) => change.key) ?? []),
+    ...(session.current.value === undefined ? [] : [session.current.value.key]),
+  ];
+  const listedKey = listed.join('\n');
+  useEffect(() => {
+    names?.ensure(listed);
+  }, [names, listedKey]);
+  // A save, a delete or a publish changes the saved changes: the names are read again. The first value is not a change.
+  const changesSeen = useRef(changes);
+  useEffect(() => {
+    if (changesSeen.current === changes) return;
+    changesSeen.current = changes;
+    names?.refresh();
+  }, [names, changes]);
+  const nameOf = names?.nameOf;
   if (view.originOnly)
     return (
       <main>
@@ -282,8 +306,10 @@ export function App({
             event.target.closest('section.form') !== null;
         }}
       >
-        <h1>{strings.appTitle}</h1>
-        <p data-testid="site-name">{siteName}</p>
+        <h1>
+          <span class="product-mark" aria-hidden="true" />
+          <span data-testid="site-name">{siteName}</span>
+        </h1>
         {persistence !== undefined && persistence.value !== 'kept' && (
           <p role="alert">{strings.draftsNotKept}</p>
         )}
@@ -394,9 +420,12 @@ export function App({
             <h2>{strings.changesetHeading}</h2>
             <ul>
               {workflow.changes.value.map((change) => (
-                <li key={change.key}>
-                  {changeMessage(change, strings.changeStates)}
-                </li>
+                <ChangeItem
+                  key={change.key}
+                  change={change}
+                  nameOf={nameOf}
+                  strings={strings}
+                />
               ))}
             </ul>
             {workflow.conflicts.value.map((conflict) => (
@@ -429,6 +458,7 @@ export function App({
           openDocument={session.current.value?.key}
           wholeCollections={view.collections}
           strings={strings}
+          nameOf={nameOf}
           content={
             contentTree === undefined
               ? undefined
@@ -452,7 +482,7 @@ export function App({
                       void session.create(key, title, type);
                     }
                   },
-                  changes: workflow?.changes.value,
+                  changes,
                 }
           }
           onOpen={(key) => {
@@ -483,7 +513,12 @@ export function App({
             workflow?.changed();
           }}
         />
-        <Breadcrumbs session={session} page={view.path} strings={strings} />
+        <Breadcrumbs
+          session={session}
+          page={view.path}
+          strings={strings}
+          nameOf={nameOf}
+        />
         {clickResult?.kind === 'none' && (
           <p class="click-matches" role="status">
             {strings.clickNoMatch(clickResult.text)}
@@ -536,6 +571,7 @@ export function App({
           services={services}
           strings={strings}
           otherTab={otherTab}
+          nameOf={nameOf}
         />
         {version !== undefined && (
           <p class="panel-version">{strings.productVersion(version)}</p>

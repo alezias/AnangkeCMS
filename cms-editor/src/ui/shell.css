@@ -84,17 +84,35 @@ main {
   margin-bottom: 0.5rem;
 }
 
+/* The heading is the site's name, behind a small product mark: an accent square with the product's initial. The mark is not read
+   out; the heading is the site name alone. */
 .editor-pane > h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.0625rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.editor-pane > p[data-testid="site-name"] {
-  margin: -0.5rem 0 0;
+.product-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 0.375rem;
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--ink-muted);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.product-mark::before {
+  content: "A" / "";
 }
 
 /* Save and Publish stay in view while the form scrolls under them. */
@@ -1132,6 +1150,28 @@ dialog.picker p {
   padding: 0 0.375rem;
 }
 
+/* A trail with room to fold stays on one line while it is measured, so a trail that does not fit overflows and can be folded. The
+   padding and the negative margin leave the focus ring of a step room inside the clip. The last step may shrink and clip, so a
+   name longer than the line never pushes the others out. */
+.breadcrumbs ol.is-one-line {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  padding: 4px;
+  margin: -4px;
+}
+
+.breadcrumbs ol.is-one-line li {
+  flex: none;
+}
+
+.breadcrumbs ol.is-one-line li:last-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .breadcrumbs li[aria-current] {
   font-weight: 600;
   color: var(--ink);
@@ -1158,6 +1198,24 @@ dialog.picker p {
 .breadcrumbs button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* A document's key under its readable name, in small muted type: in a row of the page list and under the form's heading. */
+.doc-name {
+  display: block;
+}
+
+.doc-id {
+  display: block;
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.form > h2 + .doc-id {
+  margin-top: -0.5rem;
 }
 
 /* The documents heading takes focus when the form closes under it. */

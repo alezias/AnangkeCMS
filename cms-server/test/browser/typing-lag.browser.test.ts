@@ -38,7 +38,7 @@ it('typing-lag (measure)', async () => {
         .getByRole('button')
         .click();
       await page
-        .getByRole('heading', { name: 'Editing landing/long' })
+        .locator('section.form[data-document="landing/long"]')
         .waitFor();
       const input = page
         .locator('section.form .field')

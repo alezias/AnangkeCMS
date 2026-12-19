@@ -138,7 +138,6 @@ describe('en', () => {
     expect(en.draftChanged).toBe(
       'This document changed since you started this draft.',
     );
-    expect(en.appTitle).toBe('Editor');
     expect(en.previewTitle).toBe('Site preview');
     expect(en.documentsHeading).toBe('Documents on this page');
     expect(en.noDocuments).toBe('This page reads no documents.');
@@ -151,6 +150,7 @@ describe('en', () => {
     expect(en.breadcrumbPage).toBe('Page');
     expect(en.breadcrumbItem(3)).toBe('Item 3');
     expect(en.breadcrumbEmptyName).toBe('(empty name)');
+    expect(en.breadcrumbMore).toBe('Show the steps in between');
     expect(en.frameWaiting).toBe(
       'The preview opens when the preview node is ready.',
     );

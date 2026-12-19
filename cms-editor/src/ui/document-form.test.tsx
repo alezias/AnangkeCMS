@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { FieldError } from 'preview-protocol';
@@ -1118,6 +1119,114 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
     expect(root.querySelector('h2')?.textContent).toBe(
       en.editingDocument('blog/a'),
     );
+  });
+
+  describe('the heading names the document', () => {
+    async function headingOf(nameOf?: (key: string) => string | undefined) {
+      const session = createDocumentSession({
+        fetchImpl: fakeFetch(),
+        store: createDraftStore(),
+        changed: vi.fn(),
+      });
+      await session.open('blog/a');
+      const root = document.createElement('div');
+      render(
+        <DocumentForm
+          session={session}
+          errors={[]}
+          previewOrigin={PREVIEW}
+          services={servicesStub()}
+          strings={en}
+          nameOf={nameOf}
+        />,
+        root,
+      );
+      return {
+        heading: root.querySelector('h2')?.textContent,
+        id: root.querySelector('.form > .doc-id')?.textContent,
+      };
+    }
+
+    it('shows the readable name with the key under it', async () => {
+      expect(await headingOf(() => 'First post')).toStrictEqual({
+        heading: 'Editing First post',
+        id: 'blog/a',
+      });
+    });
+
+    it('shows the key alone while the name is not known, or when the name is the key', async () => {
+      expect(await headingOf(() => undefined)).toStrictEqual({
+        heading: 'Editing blog/a',
+        id: undefined,
+      });
+      expect(await headingOf((key) => key)).toStrictEqual({
+        heading: 'Editing blog/a',
+        id: undefined,
+      });
+    });
+
+    it('draws only the heading again when a name arrives, so a field being typed in keeps its text', async () => {
+      const known = signal<string | undefined>(undefined);
+      const session = createDocumentSession({
+        fetchImpl: fakeFetch(),
+        store: createDraftStore(),
+        changed: vi.fn(),
+      });
+      await session.open('blog/a');
+      const root = document.createElement('div');
+      render(
+        <DocumentForm
+          session={session}
+          errors={[]}
+          previewOrigin={PREVIEW}
+          services={servicesStub()}
+          strings={en}
+          nameOf={() => known.value}
+        />,
+        root,
+      );
+      const input = root.querySelector<HTMLInputElement>(
+        'section.form input[type="text"]',
+      );
+      if (input === null) throw new Error('no text field');
+      input.value = 'typed, not committed yet';
+      await act(() => {
+        known.value = 'First post';
+      });
+      expect(root.querySelector('h2')?.textContent).toBe('Editing First post');
+      expect(input.value).toBe('typed, not committed yet');
+    });
+
+    it('marks the form with the key of its document, whatever its heading says', async () => {
+      const session = createDocumentSession({
+        fetchImpl: fakeFetch(),
+        store: createDraftStore(),
+        changed: vi.fn(),
+      });
+      await session.open('blog/a');
+      const root = document.createElement('div');
+      render(
+        <DocumentForm
+          session={session}
+          errors={[]}
+          previewOrigin={PREVIEW}
+          services={servicesStub()}
+          strings={en}
+          nameOf={() => 'First post'}
+        />,
+        root,
+      );
+      expect(
+        root.querySelector('section.form')?.getAttribute('data-document'),
+      ).toBe('blog/a');
+    });
+
+    it('shows the key alone when it is given no names', async () => {
+      expect(await headingOf()).toStrictEqual({
+        heading: 'Editing blog/a',
+        id: undefined,
+      });
+    });
   });
 
   it('shows no document and no alert when none is open and none failed', () => {

@@ -30,12 +30,13 @@ function withPath(text: string, path: readonly (string | number)[]): string {
   return path.length === 0 ? text : `${path.join('.')}: ${text}`;
 }
 
-/** A document in the saved changes list, in plain words. */
+/** A document in the saved changes list, in plain words: its readable name when it is known, else its key. */
 export function changeMessage(
   change: ChangedDocument,
   states: Readonly<Record<ChangedDocument['status'], string>>,
+  name?: string,
 ): string {
-  return `${change.key}: ${states[change.status]}`;
+  return `${name ?? change.key}: ${states[change.status]}`;
 }
 
 /** The text of a warning code of a save, or the fallback for a code this editor has no text for. Keys from the server are

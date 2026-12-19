@@ -10,7 +10,6 @@ type BuildLabel = 'off' | 'idle' | 'building' | 'failed';
 type IsolationLabel = 'fresh' | 'shared' | 'auto (checking)';
 
 export interface Strings {
-  readonly appTitle: string;
   readonly previewTitle: string;
   readonly documentsHeading: string;
   readonly noDocuments: string;
@@ -53,6 +52,8 @@ export interface Strings {
   readonly breadcrumbItem: (position: number) => string;
   /** The step of a field whose key is the empty text. */
   readonly breadcrumbEmptyName: string;
+  /** The button that stands for the steps folded out of a trail that does not fit; it shows them when pressed. */
+  readonly breadcrumbMore: string;
   readonly savePublishLabel: string;
   readonly save: string;
   readonly publish: string;

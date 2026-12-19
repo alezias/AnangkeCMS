@@ -276,7 +276,10 @@ describe('the language of the editor at /editor/', () => {
           .getByRole('button')
           .first()
           .click();
-        await page.getByRole('heading', { name: `Editando ${POST}` }).waitFor();
+        await page.locator(`section.form[data-document="${POST}"]`).waitFor();
+        await page
+          .getByRole('heading', { name: 'Editando', exact: false })
+          .waitFor();
         await page
           .getByRole('group', { name: 'Tags' })
           .getByRole('button', { name: 'Añadir elemento' })

@@ -256,6 +256,22 @@ describe('the schema-less data collections', () => {
     ).toBe(false);
   });
 
+  it('takes a collection with a label, and one without, as an older server sends', () => {
+    const withLabel = {
+      collections: [{ name: 'posts', label: 'Articles', schema: {} }],
+    };
+    expect(schemaAnswerSchema.parse(withLabel)).toEqual(withLabel);
+    const without = { collections: [{ name: 'posts', schema: {} }] };
+    const parsed = schemaAnswerSchema.parse(without);
+    expect(parsed).toEqual(without);
+    expect(parsed.collections[0]?.label).toBeUndefined();
+    expect(
+      schemaAnswerSchema.safeParse({
+        collections: [{ name: 'posts', label: 3 }],
+      }).success,
+    ).toBe(false);
+  });
+
   it('takes the data collections beside the schema collections', () => {
     const body = {
       collections: [{ name: 'posts', schema: {} }],

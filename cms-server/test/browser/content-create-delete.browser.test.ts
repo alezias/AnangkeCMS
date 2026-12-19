@@ -63,9 +63,7 @@ async function fillNewDocument(
 /** Creates the new document from the form, and waits for its form to open. */
 async function createNewDocument(page: Page): Promise<void> {
   await newForm(page).getByRole('button', { name: 'Create' }).click();
-  await page
-    .getByRole('heading', { name: `Editing ${NEW_KEY}`, level: 2 })
-    .waitFor();
+  await page.locator(`section.form[data-document="${NEW_KEY}"]`).waitFor();
 }
 
 /** The Delete action of the open document's form, and its confirmation. */
@@ -119,7 +117,7 @@ describe('creating and deleting a document in the content tree, on the sample si
           page.locator('section[aria-label="Save and publish"]'),
         ).toContainText(`Deleted ${NEW_KEY}.`);
         await browserExpect(
-          page.getByRole('heading', { name: `Editing ${NEW_KEY}`, level: 2 }),
+          page.locator(`section.form[data-document="${NEW_KEY}"]`),
         ).toHaveCount(0);
         expect(writes).toStrictEqual([]);
       } finally {
@@ -144,7 +142,7 @@ describe('creating and deleting a document in the content tree, on the sample si
           '"blog/blog-1" already exists. Pick another title.',
         );
         await browserExpect(
-          page.getByRole('heading', { name: 'Editing blog/blog-1', level: 2 }),
+          page.locator('section.form[data-document="blog/blog-1"]'),
         ).toHaveCount(0);
       } finally {
         await context.close();
@@ -168,7 +166,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         await browserExpect(
           page
             .locator('section[aria-label="Save and publish"] li')
-            .filter({ hasText: `${NEW_KEY}: Created` }),
+            .filter({ hasText: /: Created$/ }),
         ).toHaveCount(1);
 
         // The server's answer for a create over the path it now holds: it refuses it with a conflict on that document, as the
@@ -215,7 +213,7 @@ describe('creating and deleting a document in the content tree, on the sample si
           `"${NEW_KEY}" already exists. Pick another title.`,
         );
         await browserExpect(
-          page.getByRole('heading', { name: `Editing ${NEW_KEY}`, level: 2 }),
+          page.locator(`section.form[data-document="${NEW_KEY}"]`),
         ).toHaveCount(0);
       } finally {
         await context.close();
@@ -241,10 +239,7 @@ describe('creating and deleting a document in the content tree, on the sample si
           .locator('[data-tree-id="document:authors/ana-torres"]')
           .click();
         await page
-          .getByRole('heading', {
-            name: 'Editing authors/ana-torres',
-            level: 2,
-          })
+          .locator('section.form[data-document="authors/ana-torres"]')
           .waitFor();
         await deleteOpenDocument(page);
 
@@ -258,10 +253,7 @@ describe('creating and deleting a document in the content tree, on the sample si
           page.locator('section[aria-label="Save and publish"] li'),
         ).toHaveCount(0);
         await browserExpect(
-          page.getByRole('heading', {
-            name: 'Editing authors/ana-torres',
-            level: 2,
-          }),
+          page.locator('section.form[data-document="authors/ana-torres"]'),
         ).toBeVisible();
       } finally {
         await context.close();
@@ -319,7 +311,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         await browserExpect(
           page
             .locator('section[aria-label="Save and publish"] li')
-            .filter({ hasText: `${NEW_KEY}: Created` }),
+            .filter({ hasText: /: Created$/ }),
         ).toHaveCount(1, { timeout: 15_000 });
         // The save changed the saved changes, so the tree reads the blog list again: the document is in it, and no build ran.
         await browserExpect(
@@ -340,7 +332,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         askRebuild = true;
         await page.locator(`[data-tree-id="document:${NEW_KEY}"]`).click();
         await page
-          .getByRole('heading', { name: `Editing ${NEW_KEY}`, level: 2 })
+          .locator(`section.form[data-document="${NEW_KEY}"]`)
           .waitFor();
         await deleteOpenDocument(page);
         await browserExpect(

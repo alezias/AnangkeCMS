@@ -82,7 +82,7 @@ describe('a block with no image at /editor/ on the CMS origin', () => {
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')
           .click();
-        await page.getByRole('heading', { name: `Editing ${PAGE}` }).waitFor();
+        await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
         const blocks = page.getByRole('group', { name: /^Blocks/ });
         const legends = blocks

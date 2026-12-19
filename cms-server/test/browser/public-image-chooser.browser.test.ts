@@ -74,7 +74,7 @@ async function openBannerImage(
     state: 'attached',
   });
   await page.locator('aside li', { hasText: PAGE }).getByRole('button').click();
-  await page.getByRole('heading', { name: `Editing ${PAGE}` }).waitFor();
+  await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
   const banner = page
     .getByRole('group', { name: /^Blocks/ })
     .locator('legend', { hasText: /^Block: banner/ })
