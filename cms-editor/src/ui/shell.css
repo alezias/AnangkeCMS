@@ -1376,3 +1376,28 @@ main[data-panel="hidden"] iframe {
   stroke-linecap: round;
   pointer-events: none;
 }
+
+/* Once the trail is folded, a step that is a button may still be wider than the line (a long document name). It shrinks, with an
+   ellipsis, far before the current step does, and the fold button never does, so both stay in the line. The ellipsis is on the
+   button itself, not on a clipping box around it, so its focus ring is not cut off. The item is a row, so the separator before it
+   stays on the same line as the button. Before the fold it does not shrink: the line
+   overflowing is what folds it. */
+.breadcrumbs ol.is-one-line.is-folded li.crumb-step {
+  display: flex;
+  flex: 0 100 auto;
+  min-width: 0;
+}
+
+.breadcrumbs ol.is-one-line.is-folded li.crumb-step > button {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The current step of a folded trail does not shrink: shrinking it by a fraction of a pixel is enough to clip its last letter into an
+   ellipsis. It is as wide as the line at most. */
+.breadcrumbs ol.is-one-line.is-folded li:last-child {
+  flex-shrink: 0;
+  max-width: 100%;
+}

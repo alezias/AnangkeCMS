@@ -140,6 +140,12 @@ function Trail({ steps, page, strings }: TrailProps) {
     if (shownFor !== undefined) firstHidden.current?.focus();
   }, [shownFor]);
   const last = steps.length - 1;
+  // A folded trail may be wider than the line only by its document step, which then shrinks with an ellipsis (its title has the full name).
+  const lineClass = expanded
+    ? undefined
+    : folding
+      ? 'is-one-line is-folded'
+      : 'is-one-line';
   const more = (
     <li key="more">
       <button
@@ -155,6 +161,7 @@ function Trail({ steps, page, strings }: TrailProps) {
     <li
       key={step.id}
       aria-current={index === last ? 'location' : undefined}
+      class={index === last ? undefined : 'crumb-step'}
       title={index === last ? step.label : undefined}
     >
       {index === last ? (
@@ -162,6 +169,7 @@ function Trail({ steps, page, strings }: TrailProps) {
       ) : (
         <button
           type="button"
+          title={step.label}
           {...(index === 1 ? { ref: firstHidden } : {})}
           onClick={step.act}
         >
@@ -172,7 +180,7 @@ function Trail({ steps, page, strings }: TrailProps) {
   );
   return (
     <nav aria-label={strings.breadcrumbLabel} class="breadcrumbs" ref={nav}>
-      <ol ref={trail} class={expanded ? undefined : 'is-one-line'}>
+      <ol ref={trail} class={lineClass}>
         {page !== undefined && (
           <li>
             {strings.breadcrumbPage} <span class="crumb-page">{page}</span>

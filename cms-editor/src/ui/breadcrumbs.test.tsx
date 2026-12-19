@@ -877,6 +877,59 @@ describe('Breadcrumbs that do not fit', () => {
     ]);
   });
 
+  describe('the classes that let a folded trail shrink its document step', () => {
+    const classesOf = (root: HTMLElement) =>
+      root.querySelector('nav ol')?.getAttribute('class');
+    const stepClasses = (root: HTMLElement) =>
+      [...root.querySelectorAll('nav li')].map((item) =>
+        item.getAttribute('class'),
+      );
+
+    it('marks the line folded only while it is folded', async () => {
+      const { root } = await mounted();
+      expect(classesOf(root)).toBe('is-one-line');
+      focusOn(root, '#field-blocks-1-heading');
+      await settled();
+      expect(classesOf(root)).toBe('is-one-line is-folded');
+      root
+        .querySelector<HTMLButtonElement>(`button[aria-label="${MORE}"]`)
+        ?.click();
+      await settled();
+      expect(classesOf(root)).toBeNull();
+    });
+
+    it('does not mark a trail that fits as folded', async () => {
+      const { root } = await mounted();
+      needs = 50;
+      focusOn(root, '#field-blocks-1-heading');
+      await settled();
+      expect(classesOf(root)).toBe('is-one-line');
+    });
+
+    it('marks each step that is a button, and not the page, the fold button or the current step', async () => {
+      const { root } = await deep();
+      // The page, the document, the fold button and the current step.
+      expect(stepClasses(root)).toStrictEqual([null, 'crumb-step', null, null]);
+    });
+
+    it('gives each step that is a button its full text as a title, and not the fold button', async () => {
+      const { root } = await mounted(
+        '/p',
+        'post/landing',
+        () => 'A document with a name that is long',
+      );
+      focusOn(root, '#field-blocks-1-heading');
+      await settled();
+      const titles = [...root.querySelectorAll('nav li button')].map((button) =>
+        button.getAttribute('title'),
+      );
+      expect(titles).toStrictEqual([
+        'A document with a name that is long',
+        null,
+      ]);
+    });
+  });
+
   it('shows a different trail with the same names in full again only when it is pressed, because it is another trail', async () => {
     const { root } = await mounted();
     pathMarker(root, '["blocks",0,"x"]', 'by-number');

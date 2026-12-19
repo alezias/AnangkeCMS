@@ -37,6 +37,7 @@ export interface Rig {
 export async function withRig(
   bundle: string,
   check: (rig: Rig) => Promise<void>,
+  options: { readonly labels?: Readonly<Record<string, string>> } = {},
 ): Promise<void> {
   const root = await makeTestRoot();
   const configPath = path.join(root, 'cms.config.ts');
@@ -49,7 +50,15 @@ export async function withRig(
     previewSiteConfig: 'preview-render-server/sites/sample-site.config.ts',
     origins: { cms: cmsOrigin, preview: previewOrigin },
     // The blog posts have their page at /blog/<id>; no other collection has a permalink.
-    collections: { blog: { permalink: '/blog/{id}' } },
+    collections: {
+      blog: { permalink: '/blog/{id}' },
+      ...Object.fromEntries(
+        Object.entries(options.labels ?? {}).map(([name, label]) => [
+          name,
+          { label },
+        ]),
+      ),
+    },
   });
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   let running: Running | undefined;

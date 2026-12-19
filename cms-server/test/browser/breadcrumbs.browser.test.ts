@@ -17,6 +17,8 @@ const PAGE = 'landing/product';
 /** The name the list gives the document: its title. */
 const NAME = 'Product launch';
 const PATH = '/landing/product';
+const LONG_LABEL =
+  'Marketing homepage of the Bigspring site for the spring campaign of this year';
 
 let browser: Browser | undefined;
 
@@ -223,4 +225,90 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
       }
     });
   }, 180_000);
+
+  it('shrinks a long document name with an ellipsis, so the fold button and the current step stay in the line, at 1440, 640 and 320 px', async () => {
+    const LONG = LONG_LABEL;
+    await withRig(
+      inject('bundleDir'),
+      async ({ cmsOrigin }) => {
+        for (const width of [1440, 640, 320]) {
+          const context: BrowserContext = await browserOf().newContext({
+            viewport: { width, height: 900 },
+          });
+          try {
+            const page = await context.newPage();
+            await page.goto(`${cmsOrigin}/editor/`);
+            await statusLine(page, /^Page \/ rendered in /).waitFor({
+              state: 'attached',
+            });
+            await page
+              .locator('aside li[data-key="homepage/-index"] > button')
+              .click();
+            await page
+              .locator('section.form[data-document="homepage/-index"]')
+              .waitFor();
+            // The index document of a collection takes the collection's label as its name.
+            const nav = page.getByRole('navigation', { name: 'Breadcrumb' });
+            await browserExpect(nav).toContainText(LONG.slice(0, 20));
+            await page.locator('#field-feature-features-0-name').focus();
+            await browserExpect(
+              nav.getByRole('button', { name: 'Show the steps in between' }),
+            ).toBeVisible();
+            const shape = await page.evaluate(() => {
+              const line = document.querySelector('nav.breadcrumbs ol');
+              if (line === null) return undefined;
+              const box = line.getBoundingClientRect();
+              const inside = (element: Element | null | undefined) => {
+                if (element === null || element === undefined) return false;
+                const rect = element.getBoundingClientRect();
+                return (
+                  rect.left >= box.left - 0.5 && rect.right <= box.right + 0.5
+                );
+              };
+              const items = [...line.querySelectorAll('li')];
+              return {
+                overflow: line.scrollWidth - line.clientWidth,
+                texts: items.map((item) => item.textContent),
+                fold: inside(line.querySelector('button[aria-label]')),
+                current: inside(items.at(-1)),
+                currentWhole: (() => {
+                  const item = items.at(-1);
+                  const text = item?.lastChild;
+                  if (item === undefined || text === null || text === undefined)
+                    return false;
+                  const range = document.createRange();
+                  range.selectNodeContents(text);
+                  return (
+                    range.getBoundingClientRect().right <=
+                    item.getBoundingClientRect().right + 0.01
+                  );
+                })(),
+                documentTitle: line
+                  .querySelector('li button:not([aria-label])')
+                  ?.getAttribute('title'),
+                documentFits: inside(
+                  line.querySelector('li button:not([aria-label])'),
+                ),
+                page:
+                  document.documentElement.scrollWidth <=
+                  document.documentElement.clientWidth,
+              };
+            });
+            expect(shape?.overflow).toBeLessThanOrEqual(0);
+            expect(shape?.texts.at(-1)).toBe('name');
+            expect(shape?.fold).toBe(true);
+            // The current step is not clipped, not even by a fraction of a pixel (which would show as an ellipsis).
+            expect(shape?.currentWhole).toBe(true);
+            expect(shape?.current).toBe(true);
+            expect(shape?.documentFits).toBe(true);
+            expect(shape?.documentTitle).toBe(LONG);
+            expect(shape?.page).toBe(true);
+          } finally {
+            await context.close();
+          }
+        }
+      },
+      { labels: { homepage: LONG_LABEL } },
+    );
+  }, 240_000);
 });
