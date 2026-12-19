@@ -1,0 +1,322 @@
+// @vitest-environment happy-dom
+// The shell around the form: Save's shortcut, the panel's toggle and its remembered state, and the panel's version line.
+import { signal } from '@preact/signals';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import type { ClickMessage } from 'preview-protocol';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  DocumentSession,
+  OpenDocument,
+} from '../model/document-session.ts';
+import { createDraftStore } from '../model/draft-store.ts';
+import { createExpandState } from '../model/expand-state.ts';
+import type { ShownFields } from '../model/field-map.ts';
+import { NO_IMAGE_STATE } from '../model/image-marks.ts';
+import { createSaveWorkflow } from '../model/save-workflow.ts';
+import type { Shell, ShellView } from '../shell/shell.ts';
+import { en } from '../strings/en.ts';
+import { App, type AppProps } from './app.tsx';
+import type { FieldServices } from './fields/field-props.ts';
+
+const EMPTY: ShellView = {
+  originOnly: false,
+  frameSrc: undefined,
+  frameText: undefined,
+  unanswered: false,
+  path: undefined,
+  documents: [],
+  collections: [],
+  lastValid: false,
+  draftErrors: [],
+  placeholder: undefined,
+  markdownPlugins: undefined,
+  status: undefined,
+  updating: false,
+  message: undefined,
+};
+
+function shellOf(view: ShellView): Shell {
+  return {
+    view: signal(view),
+    imageState: signal(NO_IMAGE_STATE),
+    shown: signal<ShownFields | undefined>(undefined),
+    evidence: signal<ShownFields | undefined>(undefined),
+    click: signal<ClickMessage | undefined>(undefined),
+    clickToField: signal(false),
+    setClickToField: vi.fn(),
+    relabel: vi.fn(),
+    report: vi.fn(),
+    scrollTo: vi.fn(async () => 'yes' as const),
+    renderFailed: signal<readonly string[]>([]),
+    saveRefused: vi.fn(),
+    saveAccepted: vi.fn(),
+    buildAsked: vi.fn(),
+    documentEdited: vi.fn(),
+    draftDiscarded: vi.fn(),
+    noteOpened: vi.fn(),
+    start: () => () => undefined,
+    frameLoaded: vi.fn(),
+    reload: vi.fn(),
+    openPage: vi.fn(),
+    draftsChanged: vi.fn(),
+    refreshOverlay: vi.fn(async () => undefined),
+    uploadImage: vi.fn(),
+  };
+}
+
+function sessionStub(): DocumentSession {
+  return {
+    current: signal<OpenDocument | undefined>(undefined),
+    value: signal<unknown>(undefined),
+    failure: signal<string | undefined>(undefined),
+    expand: createExpandState(),
+    offPage: signal(false),
+    dirty: signal(false),
+    removing: signal(false),
+    openCount: () => 0,
+    open: vi.fn(async () => undefined),
+    create: vi.fn(async () => undefined),
+    close: vi.fn(),
+    removed: vi.fn(),
+    pageMoved: vi.fn(),
+    write: vi.fn(),
+    treeOf: async () => undefined,
+    searchable: async () => undefined,
+  };
+}
+
+function servicesStub(): FieldServices {
+  const failure = {
+    ok: false as const,
+    failure: { kind: 'network' as const, status: 0, text: 'no server' },
+  };
+  return {
+    uploadImage: () => Promise.resolve(failure),
+    listPublicImages: () => Promise.reject(new Error('not used')),
+    listCollection: () => Promise.resolve(failure),
+  };
+}
+
+/** A real workflow with its Save and `canSave` replaced, so a test sets whether Save is enabled and counts the calls. */
+function workflowWith(canSave: boolean) {
+  const base = createSaveWorkflow({
+    fetchImpl: async () => Response.json({}),
+    store: createDraftStore(),
+    ready: signal(true),
+    persist: vi.fn(),
+    refresh: vi.fn(async () => undefined),
+  });
+  const save = vi.fn(async () => undefined);
+  return { ...base, save, canSave: signal(canSave) };
+}
+
+const mounted: HTMLElement[] = [];
+
+function mount(props: Partial<AppProps> = {}) {
+  const root = document.createElement('div');
+  mounted.push(root);
+  // act runs the effects, so the key listener is set when the test presses a key.
+  act(() => {
+    render(
+      <App
+        shell={shellOf(EMPTY)}
+        session={sessionStub()}
+        services={servicesStub()}
+        strings={en}
+        siteName={signal('Acme')}
+        {...props}
+      />,
+      root,
+    );
+  });
+  // Attached only for focus, and without the frame: happy-dom cannot load an iframe.
+  root.querySelector('iframe')?.remove();
+  document.body.append(root);
+  return root;
+}
+
+function press(init: KeyboardEventInit): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', {
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
+  act(() => {
+    document.dispatchEvent(event);
+  });
+  return event;
+}
+
+function toggleOf(root: HTMLElement): HTMLButtonElement {
+  const button = root.querySelector<HTMLButtonElement>('.panel-toggle');
+  if (button === null) throw new Error('no panel toggle');
+  return button;
+}
+
+afterEach(() => {
+  for (const root of mounted.splice(0)) {
+    act(() => {
+      render(null, root);
+    });
+    root.remove();
+  }
+  vi.unstubAllGlobals();
+});
+
+describe('Ctrl or Command with S', () => {
+  it.each([{ ctrlKey: true }, { metaKey: true }])(
+    'saves once when Save is enabled, and stops the browser dialog (%j)',
+    (modifier) => {
+      const workflow = workflowWith(true);
+      mount({ workflow });
+      const event = press({ key: 's', ...modifier });
+      expect(workflow.save).toHaveBeenCalledOnce();
+      expect(event.defaultPrevented).toBe(true);
+    },
+  );
+
+  it('does nothing when Save is disabled, and still stops the browser dialog', () => {
+    const workflow = workflowWith(false);
+    mount({ workflow });
+    const event = press({ key: 's', ctrlKey: true });
+    expect(workflow.save).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('stops the browser dialog when there is no workflow at all', () => {
+    mount();
+    expect(press({ key: 's', ctrlKey: true }).defaultPrevented).toBe(true);
+  });
+
+  it('follows Save as it changes, without a new listener', () => {
+    const workflow = workflowWith(false);
+    mount({ workflow });
+    press({ key: 's', ctrlKey: true });
+    workflow.canSave.value = true;
+    press({ key: 's', ctrlKey: true });
+    expect(workflow.save).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { key: 's' },
+    { key: 's', ctrlKey: true, shiftKey: true },
+    { key: 's', ctrlKey: true, altKey: true },
+    { key: 'a', ctrlKey: true },
+  ])('leaves %j alone', (init) => {
+    const workflow = workflowWith(true);
+    mount({ workflow });
+    const event = press(init);
+    expect(workflow.save).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('stops listening when the App goes away', () => {
+    const workflow = workflowWith(true);
+    const root = mount({ workflow });
+    act(() => {
+      render(null, root);
+    });
+    const event = press({ key: 's', ctrlKey: true });
+    expect(workflow.save).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+});
+
+describe('the Save button', () => {
+  it('shows the shortcut and declares it', () => {
+    vi.stubGlobal('navigator', { ...navigator, platform: 'Win32' });
+    const root = mount({ workflow: workflowWith(true) });
+    const save = root.querySelector('.save-actions > button');
+    expect(save?.getAttribute('data-shortcut')).toBe('Ctrl+S');
+    expect(save?.getAttribute('aria-keyshortcuts')).toBe('Control+S Meta+S');
+    expect(save?.textContent).toBe('Save');
+  });
+
+  it('shows Command S on an Apple platform', () => {
+    vi.stubGlobal('navigator', { ...navigator, platform: 'MacIntel' });
+    const root = mount({ workflow: workflowWith(true) });
+    expect(
+      root
+        .querySelector('.save-actions > button')
+        ?.getAttribute('data-shortcut'),
+    ).toBe('⌘S');
+  });
+
+  it('does not give Publish a shortcut', () => {
+    const root = mount({ workflow: workflowWith(true) });
+    const publish = root.querySelectorAll('.save-actions > button')[1];
+    expect(publish?.hasAttribute('data-shortcut')).toBe(false);
+    expect(publish?.hasAttribute('aria-keyshortcuts')).toBe(false);
+  });
+});
+
+describe('the panel', () => {
+  it('is shown by default, and the toggle names what it does', () => {
+    const root = mount();
+    expect(root.querySelector('main')?.hasAttribute('data-panel')).toBe(false);
+    expect(root.querySelector('.editor-pane')?.id).toBe('editor-pane');
+    expect(toggleOf(root).textContent).toBe('Hide panel');
+  });
+
+  it('starts hidden when the remembered choice says so', () => {
+    const root = mount({ panelHidden: true });
+    expect(root.querySelector('main')?.getAttribute('data-panel')).toBe(
+      'hidden',
+    );
+    expect(toggleOf(root).textContent).toBe('Show panel');
+    expect(toggleOf(root).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('hides and shows by the button, reports each choice, and keeps the focus on the toggle', () => {
+    const onPanelHidden = vi.fn();
+    const root = mount({ onPanelHidden });
+    const toggle = toggleOf(root);
+    act(() => toggle.click());
+    expect(root.querySelector('main')?.getAttribute('data-panel')).toBe(
+      'hidden',
+    );
+    expect(onPanelHidden).toHaveBeenLastCalledWith(true);
+    expect(document.activeElement).toBe(toggle);
+    act(() => toggle.click());
+    expect(root.querySelector('main')?.hasAttribute('data-panel')).toBe(false);
+    expect(onPanelHidden).toHaveBeenLastCalledWith(false);
+    expect(onPanelHidden).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])(
+    'hides and shows by the shortcut (%j), moves the focus to the toggle and stops the browser',
+    (modifier) => {
+      const onPanelHidden = vi.fn();
+      const root = mount({ onPanelHidden });
+      const first = press({ key: '\\', ...modifier });
+      expect(first.defaultPrevented).toBe(true);
+      expect(root.querySelector('main')?.getAttribute('data-panel')).toBe(
+        'hidden',
+      );
+      expect(document.activeElement).toBe(toggleOf(root));
+      press({ key: '\\', ...modifier });
+      expect(root.querySelector('main')?.hasAttribute('data-panel')).toBe(
+        false,
+      );
+      expect(onPanelHidden.mock.calls).toEqual([[true], [false]]);
+    },
+  );
+
+  it('toggles without a listener for the choice', () => {
+    const root = mount();
+    act(() => toggleOf(root).click());
+    expect(root.querySelector('main')?.getAttribute('data-panel')).toBe(
+      'hidden',
+    );
+  });
+
+  it('shows the product and its version at the end of the panel, and nothing without a version', () => {
+    const root = mount({ version: '1.2.3' });
+    const pane = root.querySelector('.editor-pane');
+    expect(pane?.lastElementChild?.className).toBe('panel-version');
+    expect(pane?.lastElementChild?.textContent).toBe('AnangkeCMS 1.2.3');
+    const bare = mount();
+    expect(bare.querySelector('.panel-version')).toBeNull();
+  });
+});

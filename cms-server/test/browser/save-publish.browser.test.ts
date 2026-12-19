@@ -24,8 +24,8 @@ async function openPost(page: Page, cmsOrigin: string, previewOrigin: string) {
   await page.goto(`${cmsOrigin}/editor/`);
   await page
     .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Rendered \/ in / })
-    .waitFor();
+    .filter({ hasText: /^Page \/ rendered in / })
+    .waitFor({ state: 'attached' });
   const frame = page
     .frames()
     .find((item) => item.url().startsWith(previewOrigin));
@@ -33,8 +33,8 @@ async function openPost(page: Page, cmsOrigin: string, previewOrigin: string) {
   await frame.evaluate(() => location.assign('/blog/blog-1'));
   await page
     .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Rendered \/blog\/blog-1 in / })
-    .waitFor();
+    .filter({ hasText: /^Page \/blog\/blog-1 rendered in / })
+    .waitFor({ state: 'attached' });
 }
 
 async function openDocument(page: Page, key: string) {

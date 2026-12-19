@@ -531,6 +531,8 @@ footer select,
 
 .content-search input {
   width: 100%;
+  /* Room for the search icon. */
+  padding-inline-start: 1.9rem;
 }
 
 footer select:hover,
@@ -1197,4 +1199,113 @@ aside h2:focus-visible {
 .save-actions > button:last-child:hover:not([aria-disabled="true"]) {
   background: color-mix(in srgb, var(--accent) 10%, var(--field));
   border-color: var(--accent);
+}
+
+/* The status bar's two disclosures. Their bodies float above the bar, so opening one never makes the bar taller. */
+footer details {
+  position: relative;
+}
+
+footer summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+footer summary::-webkit-details-marker {
+  display: none;
+}
+
+footer .status-details > summary::after {
+  content: " ▾" / "";
+}
+
+footer .report-problem > summary {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+footer .disclosure-body {
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  inset-inline-start: 0;
+  z-index: 2;
+  display: grid;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: min(24rem, 90vw);
+  padding: 0.5rem 0.75rem;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  color: var(--ink);
+  font-weight: 400;
+}
+
+footer .report-problem .disclosure-body {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+footer .disclosure-body ul,
+footer .disclosure-body p {
+  margin: 0;
+}
+
+footer .disclosure-body ul {
+  display: grid;
+}
+
+/* Hiding the panel: the preview takes the whole width, and the toggle (in the preview's tools) stays. */
+main[data-panel="hidden"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+main[data-panel="hidden"] > .editor-pane {
+  display: none;
+}
+
+/* With the panel hidden the site fills the window, and still never goes under the desktop width. */
+main[data-panel="hidden"] iframe {
+  width: 100%;
+}
+
+/* The Save button shows its shortcut after its label. It is generated, so the button's name is the label alone. */
+.save-actions > button[data-shortcut]::after {
+  content: attr(data-shortcut) / "";
+  margin-inline-start: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+/* The product and its version, in small muted text at the end of the panel. */
+.panel-version {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+/* The search box: an icon at the start of the field, and room for it in the text. */
+.search-field {
+  position: relative;
+  display: block;
+}
+
+.search-icon {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 0.5rem;
+  translate: 0 -50%;
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  pointer-events: none;
 }

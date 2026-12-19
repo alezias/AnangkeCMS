@@ -63,7 +63,9 @@ describe('the shell at /editor/ on the CMS origin', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         const home = await listedDocuments(page);
         expect(home).toStrictEqual([
           'data:src/config/config.json',
@@ -77,7 +79,9 @@ describe('the shell at /editor/ on the CMS origin', () => {
         // The frame is 1024 px wide, above the sample header's md breakpoint, so the menu is open: click the link.
         const frame = frameOf(page, previewOrigin);
         await frame.locator('a[href="/blog"]:visible').first().click();
-        await statusLine(page, /^Rendered \/blog in /).waitFor();
+        await statusLine(page, /^Page \/blog rendered in /).waitFor({
+          state: 'attached',
+        });
         // The blog page shows four posts of five (pagination 4, newest first): blog-1 is on its second page, read and not
         // shown, so it is in the collapsed group. The main list keeps the order the page read the documents in.
         await page

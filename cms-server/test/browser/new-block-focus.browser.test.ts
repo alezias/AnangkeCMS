@@ -56,14 +56,18 @@ describe('the focus of a new block at /editor/ on the CMS origin', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
 
         // The frame goes to the page, which lists its documents in the side panel; the editor opens the form from there.
         await frameOf(page, previewOrigin).evaluate((next) => {
           location.assign(next);
         }, PATH);
         await frameOf(page, previewOrigin).waitForURL(`**${PATH}`);
-        await statusLine(page, /^Rendered \/landing\/product in /).waitFor();
+        await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
+          { state: 'attached' },
+        );
         await page
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')

@@ -317,16 +317,30 @@ export function ContentTree({
       <div id="content-tree-body" hidden={!open}>
         <label class="content-search">
           <span>{strings.contentSearchLabel}</span>
-          <input
-            type="search"
-            value={query}
-            onInput={(event) => changeQuery(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape' || query === '') return;
-              event.preventDefault();
-              changeQuery('');
-            }}
-          />
+          <span class="search-field">
+            <svg
+              class="search-icon"
+              viewBox="0 0 16 16"
+              width="16"
+              height="16"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <circle cx="6.5" cy="6.5" r="4.5" />
+              <path d="M10 10l4.5 4.5" />
+            </svg>
+            <input
+              type="search"
+              value={query}
+              placeholder={strings.contentSearchPlaceholder}
+              onInput={(event) => changeQuery(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || query === '') return;
+                event.preventDefault();
+                changeQuery('');
+              }}
+            />
+          </span>
         </label>
         {schema.kind === 'ready' &&
         onCreate !== undefined &&

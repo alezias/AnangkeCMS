@@ -570,7 +570,8 @@ describe('the shell and the node', () => {
     });
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'ok',
-      text: 'Rendered /blog in 12,345 ms',
+      text: 'Page /blog rendered in 12,345 ms',
+      chip: '/blog',
     });
     texts = es;
     h.shell.relabel();
@@ -579,16 +580,22 @@ describe('the shell and the node', () => {
       placeholder: h.shell.view.value.placeholder,
       markdownPlugins: h.shell.view.value.markdownPlugins,
     }).toStrictEqual({
-      message: { level: 'ok', text: 'Página /blog renderizada en 12.345 ms' },
+      message: {
+        level: 'ok',
+        text: 'Página /blog renderizada en 12.345 ms',
+        chip: '/blog',
+      },
       placeholder: 'falta una imagen, se muestra un marcador',
       markdownPlugins:
         'Markdown mostrado sin los plugins ni el resaltado del sitio',
     });
     texts = en;
     h.shell.relabel();
-    expect(h.shell.view.value.message?.text).toBe(
-      'Rendered /blog in 12,345 ms',
-    );
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'ok',
+      text: 'Page /blog rendered in 12,345 ms',
+      chip: '/blog',
+    });
     expect(h.shell.view.value.placeholder).toBe(
       'image missing, placeholder shown',
     );
@@ -2987,7 +2994,8 @@ describe('the shell and the frame', () => {
     expect(h.shell.view.value.documents).toStrictEqual(['blog/a', 'authors/b']);
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'ok',
-      text: 'Rendered /blog in 9 ms',
+      text: 'Page /blog rendered in 9 ms',
+      chip: '/blog',
     });
   });
 

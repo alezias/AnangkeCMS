@@ -290,6 +290,16 @@ export interface Strings {
   /** The status bar's link that downloads GET /api/diagnostics, and the line under it. */
   readonly reportProblem: string;
   readonly reportProblemHint: string;
+  /** The accessible name of the "?" that opens the report disclosure, and the name of the "Details" disclosure of the status bar. */
+  readonly reportDisclosureLabel: string;
+  readonly detailsLabel: string;
+  /** The panel's toggle: its name while the panel is shown (it hides it) and while it is hidden (it shows it). */
+  readonly hidePanel: string;
+  readonly showPanel: string;
+  /** The placeholder of the content search box. */
+  readonly contentSearchPlaceholder: string;
+  /** The panel's footer: the product and its version (the argument). */
+  readonly productVersion: (version: string) => string;
   /** A document row's button that loads the document's page in the preview, and its accessible name (the row's key is the argument). */
   readonly openItsPage: string;
   readonly openItsPageOf: (key: string) => string;

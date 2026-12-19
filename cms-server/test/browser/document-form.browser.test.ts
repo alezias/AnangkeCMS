@@ -81,12 +81,16 @@ describe('the form of the open document at /editor/ on the CMS origin', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
 
         // The frame goes to the post, and the editor opens the post's form from the side panel.
         await goTo(page, previewOrigin, '/blog/blog-1');
         await frameOf(page, previewOrigin).waitForURL('**/blog/blog-1');
-        await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
+        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+          state: 'attached',
+        });
         await page
           .locator('aside li', { hasText: POST })
           .getByRole('button')
@@ -102,10 +106,14 @@ describe('the form of the open document at /editor/ on the CMS origin', () => {
 
         // The frame goes on to the blog and back to the post: the draft is still there, since each page gets the drafts.
         await goTo(page, previewOrigin, '/blog');
-        await statusLine(page, /^Rendered \/blog in /).waitFor();
+        await statusLine(page, /^Page \/blog rendered in /).waitFor({
+          state: 'attached',
+        });
         await goTo(page, previewOrigin, '/blog/blog-1');
         await frameOf(page, previewOrigin).waitForURL('**/blog/blog-1');
-        await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
+        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+          state: 'attached',
+        });
         await frameOf(page, previewOrigin)
           .getByText(TITLE)
           .first()

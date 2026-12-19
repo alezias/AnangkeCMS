@@ -19,6 +19,13 @@ import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
 import type { PublishBlock, SaveWorkflow } from '../model/save-workflow.ts';
+import {
+  isApplePlatform,
+  keyshortcutsOf,
+  type Shortcut,
+  saveShortcutLabel,
+  shortcutOf,
+} from '../model/shortcuts.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
@@ -48,6 +55,11 @@ export interface AppProps {
   /** The language shown and the action that changes it: the status bar's language select. Without it there is no select. */
   readonly language?: Omit<LanguageChoice, 'label'>;
   readonly siteName: ReadonlySignal<string>;
+  /** The product version the panel's footer shows. Without it there is no footer line. */
+  readonly version?: string;
+  /** Whether the panel starts hidden (the browser's remembered choice), and the action that keeps a new choice. */
+  readonly panelHidden?: boolean;
+  readonly onPanelHidden?: (hidden: boolean) => void;
   readonly workflow?: SaveWorkflow;
   readonly restoration?: DraftRestoration;
   readonly persistence?: DraftPersister['status'];
@@ -69,6 +81,9 @@ export function App({
   strings,
   language,
   siteName,
+  version,
+  panelHidden: initialPanelHidden = false,
+  onPanelHidden,
   workflow,
   restoration,
   persistence,
@@ -88,6 +103,37 @@ export function App({
       document.getElementById('documents-heading')?.focus();
     focusInForm.current = false;
   }, [formOpen]);
+  // The panel's toggle takes the focus on every change, so a shortcut leaves the focus on a control that is still shown.
+  const [panelHidden, setPanelHidden] = useState(initialPanelHidden);
+  const panelToggle = useRef<HTMLButtonElement>(null);
+  const togglePanel = (): void => {
+    const next = !panelHidden;
+    setPanelHidden(next);
+    onPanelHidden?.(next);
+    panelToggle.current?.focus();
+  };
+  // Ctrl or Command with S saves when Save is enabled; the browser's own save dialog never opens. The listener is set once
+  // and reads the newest actions through the ref.
+  const shortcutActions = useRef<Record<Shortcut, () => void>>({
+    save: () => undefined,
+    panel: () => undefined,
+  });
+  shortcutActions.current = {
+    save: () => {
+      if (workflow?.canSave.peek()) void workflow.save();
+    },
+    panel: togglePanel,
+  };
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const shortcut = shortcutOf(event);
+      if (shortcut === undefined) return;
+      event.preventDefault();
+      shortcutActions.current[shortcut]();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
   const view = shell.view.value;
   const click = shell.click.value;
   const [clickResult, setClickResult] = useState<ClickResult | undefined>(
@@ -226,8 +272,9 @@ export function App({
   const lineShown =
     actions.line === 'savedUpdating' || actions.line === 'waiting';
   return (
-    <main>
+    <main data-panel={panelHidden ? 'hidden' : undefined}>
       <div
+        id="editor-pane"
         className="editor-pane"
         onFocusIn={(event) => {
           focusInForm.current =
@@ -294,6 +341,10 @@ export function App({
               <button
                 type="button"
                 aria-disabled={!workflow.canSave.value}
+                aria-keyshortcuts={keyshortcutsOf('S')}
+                data-shortcut={saveShortcutLabel(
+                  isApplePlatform(navigator.platform),
+                )}
                 aria-busy={actions.save.busy || undefined}
                 onClick={() => void workflow.save()}
               >
@@ -486,12 +537,26 @@ export function App({
           strings={strings}
           otherTab={otherTab}
         />
+        {version !== undefined && (
+          <p class="panel-version">{strings.productVersion(version)}</p>
+        )}
       </div>
-      <Frame view={view} shell={shell} strings={strings} />
+      <Frame
+        view={view}
+        shell={shell}
+        strings={strings}
+        panel={{
+          hidden: panelHidden,
+          toggle: togglePanel,
+          toggleRef: panelToggle,
+        }}
+      />
       <StatusBar
         view={view}
         reportProblem={strings.reportProblem}
         reportProblemHint={strings.reportProblemHint}
+        reportDisclosureLabel={strings.reportDisclosureLabel}
+        detailsLabel={strings.detailsLabel}
         {...(language === undefined
           ? {}
           : { language: { ...language, label: strings.languageLabel } })}

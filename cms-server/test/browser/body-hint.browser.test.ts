@@ -61,7 +61,9 @@ describe('the body of a Markdown document at /editor/ on the CMS origin', () => 
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
 
         // The homepage collection is hidden in the site config: its body is empty, so the form has no body at all.
         await openDocument(page, 'homepage/-index');
@@ -75,7 +77,9 @@ describe('the body of a Markdown document at /editor/ on the CMS origin', () => 
           location.assign(next);
         }, '/blog');
         await frameOf(page, previewOrigin).waitForURL('**/blog');
-        await statusLine(page, /^Rendered \/blog in /).waitFor();
+        await statusLine(page, /^Page \/blog rendered in /).waitFor({
+          state: 'attached',
+        });
         await openDocument(page, 'blog/-index');
         await browserExpect(page.locator('#body-field')).toHaveCount(0);
         await page.getByRole('button', { name: 'Add body text' }).click();

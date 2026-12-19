@@ -15,6 +15,7 @@ import {
   resolveLocale,
 } from './model/locale.ts';
 import { createOtherTabEdits } from './model/other-tab-edits.ts';
+import { readPanelHidden, writePanelHidden } from './model/panel-visibility.ts';
 import { getPath } from './model/paths.ts';
 import {
   browserStorage,
@@ -147,6 +148,7 @@ if (root) {
     listCollection: services.listCollection,
   };
   const siteName = signal(site);
+  const panelHidden = readPanelHidden(storage);
   const choose = (locale: Locale) => void languages.choose(locale);
   /** Reads the language, so a change of it renders the App once with the new texts. */
   function Root() {
@@ -165,6 +167,9 @@ if (root) {
         strings={texts}
         language={{ current: locale, choose }}
         siteName={siteName}
+        version={__PRODUCT_VERSION__}
+        panelHidden={panelHidden}
+        onPanelHidden={(hidden) => writePanelHidden(storage, hidden)}
       />
     );
   }

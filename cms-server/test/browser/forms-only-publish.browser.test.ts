@@ -137,11 +137,15 @@ describe('the forms of two sample documents at /editor/ on the CMS origin, saved
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
 
         // The post: its page is the frame, and the side panel lists the post there.
         await goTo(page, previewOrigin, '/blog/blog-1');
-        await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
+        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+          state: 'attached',
+        });
         await page
           .locator('aside li', { hasText: POST })
           .getByRole('button')
@@ -182,7 +186,9 @@ describe('the forms of two sample documents at /editor/ on the CMS origin, saved
 
         // The product: a block list. Its highlight is removed, and then its call to action moves up.
         await goTo(page, previewOrigin, '/landing/product');
-        await statusLine(page, /^Rendered \/landing\/product in /).waitFor();
+        await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
+          { state: 'attached' },
+        );
         await page
           .locator('aside li', { hasText: PRODUCT })
           .getByRole('button')

@@ -98,7 +98,9 @@ describe('creating and deleting a document in the content tree, on the sample si
           if (request.method() === 'PUT') writes.push(request.url());
         });
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
 
         await fillNewDocument(page, 'blog', 'Spring Notes');
         const options = await newForm(page).locator('option').allTextContents();
@@ -132,7 +134,9 @@ describe('creating and deleting a document in the content tree, on the sample si
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
 
         await fillNewDocument(page, 'blog', 'Blog 1');
         await newForm(page).getByRole('button', { name: 'Create' }).click();
@@ -154,7 +158,9 @@ describe('creating and deleting a document in the content tree, on the sample si
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
 
         await fillNewDocument(page, 'blog', 'Spring Notes');
         await createNewDocument(page);
@@ -200,7 +206,9 @@ describe('creating and deleting a document in the content tree, on the sample si
         // The same create from the form, after a reload: the saved document is in the collection's list, so the form refuses
         // the id before the document opens.
         await page.reload();
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         await fillNewDocument(page, 'blog', 'Spring Notes');
         await newForm(page).getByRole('button', { name: 'Create' }).click();
         await browserExpect(newForm(page).getByRole('alert')).toHaveText(
@@ -221,7 +229,9 @@ describe('creating and deleting a document in the content tree, on the sample si
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
 
         await page.getByRole('button', { name: 'All content' }).click();
         await page
@@ -288,7 +298,9 @@ describe('creating and deleting a document in the content tree, on the sample si
           await route.fulfill({ status: response.status(), json: body });
         });
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
 
         // The blog list is read when its row opens, so the tree holds it before the save.
         await page.getByRole('button', { name: 'All content' }).click();
