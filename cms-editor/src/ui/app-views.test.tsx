@@ -217,17 +217,17 @@ const backOf = (root: HTMLElement) =>
   root.querySelector<HTMLButtonElement>('.panel-back');
 
 describe('the list view', () => {
-  it('shows the two tabs, the first one chosen, and no form, no back button and no breadcrumbs', async () => {
+  it('shows the two tabs, On this page (the second) chosen, and no form, no back button and no breadcrumbs', async () => {
     const { root } = mount();
     await settle();
     const tabs = [...root.querySelectorAll('[role="tab"]')];
     expect(tabs.map((tab) => tab.textContent)).toStrictEqual([
-      'On this page',
       'All content',
+      'On this page',
     ]);
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toStrictEqual([
-      'true',
       'false',
+      'true',
     ]);
     expect(listHidden(root)).toBe(false);
     expect(root.querySelector('section.form')).toBeNull();
@@ -256,10 +256,12 @@ describe('the list view', () => {
     expect(
       must(root.querySelector('#list-panel-all')).hasAttribute('hidden'),
     ).toBe(false);
-    await press('Home');
+    await press('ArrowRight');
     expect(document.activeElement?.id).toBe('list-tab-page');
-    await press('End');
+    await press('Home');
     expect(document.activeElement?.id).toBe('list-tab-all');
+    await press('End');
+    expect(document.activeElement?.id).toBe('list-tab-page');
   });
 });
 

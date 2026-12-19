@@ -63,12 +63,12 @@ describe('SidePanel with the content tree', () => {
     );
     const tabs = [...root.querySelectorAll('[role="tab"]')];
     expect(tabs.map((tab) => tab.textContent)).toStrictEqual([
-      'On this page',
       'All content',
+      'On this page',
     ]);
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toStrictEqual([
-      'true',
       'false',
+      'true',
     ]);
     const panels = [...root.querySelectorAll('[role="tabpanel"]')];
     expect(panels.map((panel) => panel.hasAttribute('hidden'))).toStrictEqual([
@@ -107,8 +107,8 @@ describe('SidePanel with the content tree', () => {
         tab.getAttribute('tabindex'),
       ]),
     ).toStrictEqual([
-      ['false', '-1'],
       ['true', '0'],
+      ['false', '-1'],
     ]);
     expect(
       [...root.querySelectorAll('[role="tabpanel"]')].map((panel) =>
@@ -122,8 +122,8 @@ describe('SidePanel with the content tree', () => {
     ['ArrowRight', 'all', 'page'],
     ['ArrowLeft', 'all', 'page'],
     ['ArrowLeft', 'page', 'all'],
-    ['End', 'page', 'all'],
-    ['Home', 'all', 'page'],
+    ['End', 'all', 'page'],
+    ['Home', 'page', 'all'],
   ] as const)(
     'moves from the %s tab key on %s to %s, and focuses it',
     (key, from, to) => {

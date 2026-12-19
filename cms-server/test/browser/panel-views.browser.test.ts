@@ -128,17 +128,18 @@ describe('the panel views, on the sample site', () => {
         const page = await context.newPage();
         await openEditor(page, cmsOrigin);
         const tabs = page.getByRole('tab');
-        await browserExpect(tabs).toHaveText(['On this page', 'All content']);
-        await browserExpect(tabs.first()).toHaveAttribute(
+        // All content is on the left, On this page is second and the one chosen.
+        await browserExpect(tabs).toHaveText(['All content', 'On this page']);
+        await browserExpect(tabs.nth(1)).toHaveAttribute(
           'aria-selected',
           'true',
         );
         await browserExpect(page.locator('section.form')).toHaveCount(0);
         await browserExpect(page.locator('.panel-back')).toHaveCount(0);
-        await tabs.first().focus();
+        await tabs.nth(1).focus();
         await page.keyboard.press('ArrowRight');
-        await browserExpect(tabs.nth(1)).toBeFocused();
-        await browserExpect(tabs.nth(1)).toHaveAttribute(
+        await browserExpect(tabs.first()).toBeFocused();
+        await browserExpect(tabs.first()).toHaveAttribute(
           'aria-selected',
           'true',
         );
@@ -147,11 +148,11 @@ describe('the panel views, on the sample site', () => {
           page.locator('[data-tree-id="collection:blog"]'),
         ).toBeVisible();
         await page.keyboard.press('ArrowRight');
-        await browserExpect(tabs.first()).toBeFocused();
-        await page.keyboard.press('End');
         await browserExpect(tabs.nth(1)).toBeFocused();
         await page.keyboard.press('Home');
         await browserExpect(tabs.first()).toBeFocused();
+        await page.keyboard.press('End');
+        await browserExpect(tabs.nth(1)).toBeFocused();
         await browserExpect(page.locator('#list-panel-page')).toBeVisible();
       } finally {
         await context.close();

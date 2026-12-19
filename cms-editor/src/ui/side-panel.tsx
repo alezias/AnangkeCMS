@@ -11,10 +11,10 @@ import { ContentTree, type ContentTreeProps } from './content-tree.tsx';
 import { DocumentLabel } from './document-label.tsx';
 import { DraftDot } from './draft-mark.tsx';
 
-/** The two tabs of the list view, in order. */
+/** The two tabs of the list view, in the order they are drawn: the default tab is the second. */
 export type ListTab = 'page' | 'all';
 
-const TABS: readonly ListTab[] = ['page', 'all'];
+const TABS: readonly ListTab[] = ['all', 'page'];
 
 export interface SidePanelProps {
   readonly documents: readonly string[];
