@@ -163,6 +163,14 @@ describe('en', () => {
     );
     expect(en.reloadPreview).toBe('Reload preview');
     expect(en.clickToField).toBe('Click to edit');
+    expect(en.previewWidth).toBe('Width');
+    expect(en.previewWidthDesktop).toBe('Desktop (1024 px)');
+    expect(en.previewWidthTablet).toBe('Tablet (768 px)');
+    expect(en.previewWidthMobile).toBe('Mobile (390 px)');
+    expect(en.previewFit).toBe('Fit');
+    expect(en.previewFitHint).toBe(
+      'Scale the page down to fit the pane. Off, it shows at its real size and scrolls sideways.',
+    );
     expect(en.notCmsOrigin).toBe(
       'Open the editor on origins.cms. This address is another origin, where the preview and saving do not work.',
     );

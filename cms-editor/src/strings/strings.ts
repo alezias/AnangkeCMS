@@ -105,6 +105,13 @@ export interface Strings {
   readonly reloadPreview: string;
   /** The preview tool toggle that turns click-to-field on and off. */
   readonly clickToField: string;
+  /** The preview toolbar: the width select and its three choices, and the Fit toggle with its hint. */
+  readonly previewWidth: string;
+  readonly previewWidthDesktop: string;
+  readonly previewWidthTablet: string;
+  readonly previewWidthMobile: string;
+  readonly previewFit: string;
+  readonly previewFitHint: string;
   /** Shown alone on any origin but origins.cms (the note). */
   readonly notCmsOrigin: string;
   readonly previewMismatch: string;

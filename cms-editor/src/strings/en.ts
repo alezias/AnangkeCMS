@@ -92,6 +92,13 @@ export const en: Strings = {
     'The preview did not answer. This browser probably blocks the preview cookie: use a Chromium-based browser (Chrome, Edge, Brave). If you already do, press Reload preview.',
   reloadPreview: 'Reload preview',
   clickToField: 'Click to edit',
+  previewWidth: 'Width',
+  previewWidthDesktop: 'Desktop (1024 px)',
+  previewWidthTablet: 'Tablet (768 px)',
+  previewWidthMobile: 'Mobile (390 px)',
+  previewFit: 'Fit',
+  previewFitHint:
+    'Scale the page down to fit the pane. Off, it shows at its real size and scrolls sideways.',
   notCmsOrigin:
     'Open the editor on origins.cms. This address is another origin, where the preview and saving do not work.',
   previewMismatch:

@@ -949,6 +949,7 @@ describe('App', () => {
       en.copyDraft,
       en.discardDraft,
       en.hidePanel,
+      en.previewFit,
       en.reloadPreview,
       en.clickToField,
     ]);

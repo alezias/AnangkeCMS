@@ -19,8 +19,6 @@
   --danger: #b00020;
   /* The focus ring needs 3:1 against the page and against a card: the accent does in both themes. */
   --focus: var(--accent);
-  /* A narrow desktop: the site is shown this wide, and a smaller window scrolls it rather than squeezing it. */
-  --preview-width: 64rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -223,14 +221,14 @@ section[aria-label] {
   min-width: 0;
 }
 
-/* The preview pane: its messages and Reload on top, the site under them at a fixed desktop width. */
+/* The preview pane: its toolbar and messages on top, the site under them in a stage that fills the rest. */
 .preview-pane {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   min-height: 0;
   min-width: 0;
-  overflow: auto;
+  overflow: hidden;
   padding: 1rem;
   /* The margin around the framed page is the surface, so a white page does not glare against a dark editor. */
   background: var(--surface);
@@ -243,15 +241,79 @@ section[aria-label] {
   align-items: center;
 }
 
-.preview-tools > p {
+.preview-width {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.preview-width select {
+  font: inherit;
+  box-sizing: border-box;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--ink);
+}
+
+.preview-width select:hover {
+  border-color: var(--ink);
+}
+
+@media (pointer: coarse) {
+  .preview-width select {
+    min-height: 2.5rem;
+  }
+}
+
+/* The page path chip, at the end of the toolbar (or of its last line when the toolbar wraps). A long path is cut with an
+   ellipsis inside the chip; its full text is the title. */
+.preview-page {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.preview-page .crumb-page {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-status {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.preview-status > p {
   margin: 0;
 }
 
-iframe {
+/* The stage holds the frame. The frame has the width chosen in the toolbar and is scaled down from its top left corner when
+   it is wider than the stage (Fit on); the box in the middle is the scaled size, so the stage scrolls by what is seen. With
+   Fit off the box is the real width, and the stage scrolls sideways. A refit is instant: nothing here is animated, so a
+   drag of the window never lags behind its frame. */
+.preview-stage {
   flex: 1 1 auto;
-  width: var(--preview-width);
-  min-width: var(--preview-width);
   min-height: 0;
+  overflow: auto;
+}
+
+.preview-box {
+  position: relative;
+  margin-inline: auto;
+}
+
+.preview-stage iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  transform-origin: 0 0;
   background: Canvas;
   border: 1px solid var(--rule);
   border-radius: 10px;
@@ -1131,7 +1193,6 @@ dialog.picker p {
   .preview-pane {
     height: 80vh;
     min-height: 24rem;
-    overflow: auto;
   }
 }
 
@@ -1383,11 +1444,6 @@ main[data-panel="hidden"] {
 
 main[data-panel="hidden"] > .editor-pane {
   display: none;
-}
-
-/* With the panel hidden the site fills the window, and still never goes under the desktop width. */
-main[data-panel="hidden"] iframe {
-  width: 100%;
 }
 
 /* The Save button shows its shortcut after its label. It is generated, so the button's name is the label alone. */
