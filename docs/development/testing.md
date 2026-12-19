@@ -75,6 +75,14 @@ Stryker runs in CI, not in your task. See [ci-pipeline.md](ci-pipeline.md).
 - Do not run the full Vitest suite or `npm run check` in agent sessions. Run only the test files for the feature you changed.
 - `node -e` and heredocs mangle `\n` and backslashes. Use the Edit or Write tools to change test files, and use absolute paths.
 
+## 9. Browser failure diagnostics
+
+A failing cms-server browser spec can leave what its pages looked like. Set `BROWSER_FAILURE_DIR` to a folder (an absolute path, since the suite runs from `cms-server/`) and run `npm run test:browser -w cms-server`. It is unset by default, and then nothing is recorded. CI sets it to `e2e-output/browser-failures`, which the failed-run artifact `e2e-output` already uploads.
+
+- Per failed test, per browser context `cN` and open page `pN`, the folder gets `<test-name-slug>.cN.pN.png` (full page), `.html` (the DOM), `.url.txt`, `.console.txt` (console messages and page errors, up to the end of the test) and `<test-name-slug>.cN.trace.zip`. A passing test writes nothing; its trace is discarded.
+- Open a trace with `npx playwright show-trace <file>.trace.zip` (actions, DOM snapshots, network and console on a timeline).
+- The code is `test/helpers/failure-diagnostics.ts`, wired in by `withRig`. A spec that opens contexts through `browserOf().newContext()` needs no change; a context closed by the spec stays open until `withRig` has captured it.
+
 ## Checklist for a new test file
 
 - [ ] Fixtures are built per test, not at `describe` level.
