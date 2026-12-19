@@ -5,24 +5,50 @@ import {
   configDefaults,
   defineConfig,
   type TestProjectConfiguration,
+  type TestProjectInlineConfiguration,
 } from 'vitest/config';
 import { UNIT_PROJECTS } from '../../vitest.projects.ts';
 
+const EDITOR_APP_PROJECT = 'cms-editor-app';
+const MAIN_TEST = 'src/main.test.tsx';
+
+function isEditorAppProject(
+  project: TestProjectConfiguration,
+): project is TestProjectInlineConfiguration {
+  return (
+    typeof project === 'object' &&
+    !(project instanceof Promise) &&
+    project.test?.name === EDITOR_APP_PROJECT
+  );
+}
+
 // cms-editor/src/main.test.tsx is left out of this run only: main.tsx is not mutated, and that test re-imports the entry
 // graph per test, which would count every imported module's load-time code as covered by a test that asserts none of it.
-const projects: TestProjectConfiguration[] = UNIT_PROJECTS.map((project) =>
-  typeof project === 'object' &&
-  !(project instanceof Promise) &&
-  project.test?.name === 'cms-editor-app'
-    ? {
-        ...project,
-        test: {
-          ...project.test,
-          exclude: [...configDefaults.exclude, 'src/main.test.tsx'],
-        },
-      }
-    : project,
-);
+// The project is found by name, and a missing project throws, so a rename cannot turn the exclusion off silently.
+function leaveMainTestOut(
+  projects: TestProjectConfiguration[],
+): TestProjectConfiguration[] {
+  if (!projects.some(isEditorAppProject)) {
+    throw new Error(
+      `No Vitest project named "${EDITOR_APP_PROJECT}" in vitest.projects.ts, so ${MAIN_TEST} cannot be left out of the Stryker run.`,
+    );
+  }
+  return projects.map((project) => {
+    if (!isEditorAppProject(project)) return project;
+    return {
+      ...project,
+      test: {
+        ...project.test,
+        exclude: [
+          ...(project.test?.exclude ?? configDefaults.exclude),
+          MAIN_TEST,
+        ],
+      },
+    };
+  });
+}
+
+const projects = leaveMainTestOut(UNIT_PROJECTS);
 
 // Stryker copies the repo into .stryker-tmp/sandbox-*, inside the real checkout. A mutant that
 // changes the cwd of a git call would then find the real repo and could run `checkout --force`
