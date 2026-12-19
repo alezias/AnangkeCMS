@@ -79,6 +79,9 @@ export interface DocumentSession {
   readonly offPage: ReadonlySignal<boolean>;
   /** True while the open document has a draft. Read from the draft, so a save or a discard changes it. */
   readonly dirty: ReadonlySignal<boolean>;
+  /** A signal that is true while the value at a path of an open document differs from the saved one: the mark of a changed
+   *  field, and of each container above it. It notifies only when the answer flips. A document that is not open has none. */
+  changedAt(key: string, path: FieldPath): ReadonlySignal<boolean>;
   /** Opens a document, and reads the schema the first time. */
   open(key: string, options?: OpenOptions): Promise<void>;
   /** How many opens (of a document, or of a new one) have started. It moves at the start of each, before any read, so a
@@ -105,6 +108,9 @@ export interface DocumentSession {
    *  is dropped. Returns whether the write was made. */
   write(path: FieldPath, value: unknown, generation?: number): boolean;
   resolved?(key: string): void;
+  /** A discarded draft was put back: it is stored again and sent to the preview. The form of the document is drawn from it
+   *  again when it is the open one; a new document, whose discard closed its form, opens again. */
+  reinstated?(key: string): void;
   /** The document was discarded: a write made for its open before this is dropped, so an upload that started before the
    *  discard cannot write its value back. */
   discarded?(key: string): void;
@@ -128,6 +134,9 @@ export interface DocumentSessionDeps {
     value: unknown,
   ) => void;
 }
+
+/** The answer for a path of a document that is not open. */
+const NEVER_CHANGED: ReadonlySignal<boolean> = signal(false);
 
 export function createDocumentSession(
   deps: DocumentSessionDeps,
@@ -213,7 +222,7 @@ export function createDocumentSession(
     return { ok: true, entries: collections };
   }
 
-  return {
+  const session: DocumentSession = {
     current,
     value,
     failure,
@@ -221,6 +230,9 @@ export function createDocumentSession(
     offPage,
     dirty,
     removing,
+    // A document that is not open (a new one that was just discarded) has no change to mark: its form is closing.
+    changedAt: (key, path) =>
+      store.entry(key) === undefined ? NEVER_CHANGED : store.changed(key, path),
     openCount() {
       return openStarts;
     },
@@ -314,16 +326,19 @@ export function createDocumentSession(
       }
       const doc = answer.body;
       if (store.entry(doc.key) === undefined) {
+        const stored = deps.storedDraft?.(doc.key);
         const outcome = store.open(
           doc.key,
           { revision: doc.revision ?? '', value: doc.value },
-          deps.storedDraft?.(doc.key),
+          stored,
         );
         if (outcome === 'restored-changed') {
           changedDrafts.add(doc.key);
           deps.restoredChanged?.(doc.key, doc.revision, doc.value);
         }
         if (store.entry(doc.key)?.peek().dirty) changed();
+        // A stored draft that equals the document is no draft: its storage key goes.
+        else if (stored !== undefined) deps.persistDraft?.(doc.key);
       }
       // The tree is built from the draft, the value the form shows: a reopened document keeps what the user wrote.
       const shown = store.entry(doc.key)?.peek().value;
@@ -453,6 +468,28 @@ export function createDocumentSession(
       }
       current.value = { ...open, generation: ++openCount };
     },
+    reinstated(key) {
+      deps.persistDraft?.(key);
+      changed();
+      const open = current.peek();
+      const entry = store.entry(key)?.peek();
+      if (entry === undefined) return;
+      if (open?.key === key) {
+        // The form is drawn again from the draft, as after a discard.
+        const doc = records.get(key);
+        current.value = {
+          ...open,
+          generation: ++openCount,
+          ...(doc === undefined || collections === undefined
+            ? {}
+            : { tree: treeFrom(doc, collections, entry.value) }),
+        };
+        return;
+      }
+      // A new document has no saved copy to show: its discard closed the form, so the draft opens it again.
+      if (open === undefined && entry.baseRevision === null)
+        void session.open(key, { pinned: true });
+    },
     resolved(key) {
       changedDrafts.delete(key);
       const open = current.peek();
@@ -465,6 +502,7 @@ export function createDocumentSession(
       changedDrafts.add(key);
     },
   };
+  return session;
 }
 
 /** The tree of a document for a value. The collection is the key's first segment; a data document's key names no collection, so

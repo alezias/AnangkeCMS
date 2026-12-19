@@ -99,7 +99,7 @@ describe('the reason under a disabled Publish', () => {
             characterData: true,
           });
         });
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         await reason.waitFor({ state: 'detached' });
         const seen = await page.evaluate(
           () => (window as unknown as { seenReasons: string[] }).seenReasons,

@@ -77,7 +77,7 @@ describe('editor save and publish', () => {
             response.url().endsWith('/api/changes') &&
             response.request().method() === 'PUT',
         );
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         expect((await save).status()).toBe(200);
         await page.getByText('Saved.', { exact: true }).waitFor();
         await page.reload();
@@ -197,7 +197,7 @@ describe('editor save and publish', () => {
             body.build = { state: 'building', error: null, failedCommit: null };
           await route.fulfill({ status: response.status(), json: body });
         });
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         await page
           .getByRole('button', { name: 'Saved', exact: true })
           .waitFor();
@@ -205,7 +205,7 @@ describe('editor save and publish', () => {
           .getByText('Saved. The preview is updating.', { exact: true })
           .waitFor();
         building = false;
-        await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).waitFor();
         await page.waitForFunction(
           () =>
             document.querySelector('[aria-live="polite"]')?.textContent === '',

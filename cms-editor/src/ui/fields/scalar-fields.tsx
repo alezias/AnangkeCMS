@@ -1,6 +1,7 @@
 // The widgets of the scalar kinds: one line of text, a text area, Markdown, an enum's select, a number, a
 // boolean and a date in the form its value has (the public image widget has its own file). Each writes through `onChange`.
 // An empty value is null for a nullable field and the empty text for the others.
+import { useRef } from 'preact/hooks';
 import { dateInputOf, dateValueOf } from '../../model/date-value.ts';
 import { FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
@@ -94,15 +95,36 @@ export function SelectField(props: FieldProps) {
 }
 
 export function NumberField(props: FieldProps) {
+  const input = useRef<HTMLInputElement>(null);
+  // The box holds text typed since its last change event, such as a number and its decimal point before the digits that follow.
+  // Another draw of the form, caused by a change elsewhere, must not put the draft's number over it, so the text it holds is the
+  // text it is given again. It keeps the draft's number as it was when the typing began: when that number moves from outside
+  // the box (a restore, another tab's choice), the new number wins and the held text is let go.
+  const typing = useRef<{ readonly began: unknown } | undefined>(undefined);
+  if (
+    typing.current !== undefined &&
+    !Object.is(typing.current.began, props.value)
+  )
+    typing.current = undefined;
+  const shown = typeof props.value === 'number' ? String(props.value) : '';
   return (
     <FieldFrame {...props}>
       <input
+        ref={input}
         id={props.id}
         type="number"
-        value={typeof props.value === 'number' ? String(props.value) : ''}
+        value={
+          typing.current !== undefined && input.current !== null
+            ? input.current.value
+            : shown
+        }
         disabled={props.disabled}
         aria-invalid={props.error === undefined ? undefined : 'true'}
+        onInput={() => {
+          typing.current ??= { began: props.value };
+        }}
         onChange={(event) => {
+          typing.current = undefined;
           const text = event.currentTarget.value;
           if (text === '') props.onChange(props.nullable ? null : '');
           else if (Number.isFinite(Number(text))) props.onChange(Number(text));

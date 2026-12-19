@@ -94,7 +94,7 @@ async function save(page: Page): Promise<void> {
       response.request().method() === 'PUT',
     { timeout: 30_000 },
   );
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
   expect((await saved).status()).toBe(200);
   await page.getByText('Saved.', { exact: true }).waitFor();
 }

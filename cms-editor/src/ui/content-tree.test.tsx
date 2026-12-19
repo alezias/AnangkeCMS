@@ -170,9 +170,13 @@ describe('ContentTree', () => {
     must(rowOf(root, 'collection:blog')).click();
     await flush();
     const alpha = must(rowOf(root, 'document:blog/a'));
-    expect(alpha.querySelector('[data-badge="unsaved"]')?.textContent).toBe(
-      'Unsaved',
+    // A changed document has the amber dot, named "changed", and no badge of its own.
+    expect(alpha.querySelectorAll('.draft-dot')).toHaveLength(1);
+    expect(alpha.querySelector('.draft-dot')?.getAttribute('role')).toBe('img');
+    expect(alpha.querySelector('.draft-dot')?.getAttribute('aria-label')).toBe(
+      'changed',
     );
+    expect(alpha.querySelector('[data-badge="unsaved"]')).toBeNull();
     expect(alpha.querySelector('[data-badge="read-only"]')?.textContent).toBe(
       'Read-only',
     );
@@ -528,7 +532,13 @@ describe('ContentTree', () => {
           '[data-badge]',
         ),
       ].map((badge) => badge.textContent);
-    expect(badgesOf('blog/a')).toStrictEqual(['Unsaved']);
+    expect(badgesOf('blog/a')).toStrictEqual([]);
+    const dotsOf = (key: string) =>
+      must(rowOf(root, `document:${key}`)).querySelectorAll('.draft-dot')
+        .length;
+    expect(dotsOf('blog/a')).toBe(1);
+    for (const key of ['blog/b', 'blog/c', 'blog/d', 'blog/e'])
+      expect(dotsOf(key)).toBe(0);
     expect(badgesOf('blog/b')).toStrictEqual(['Build-time']);
     expect(badgesOf('blog/c')).toStrictEqual(['Read-only']);
     expect(badgesOf('blog/d')).toStrictEqual(['Error']);
@@ -541,9 +551,7 @@ describe('ContentTree', () => {
     ).toBeNull();
     const alpha = must(rowOf(root, 'document:blog/a'));
     expect(alpha.querySelector('.tree-key')?.textContent).toBe('blog/a');
-    expect(alpha.querySelector('[data-badge="unsaved"]')?.className).toBe(
-      'tree-badge is-unsaved',
-    );
+    expect(alpha.querySelector('.draft-dot')?.className).toBe('draft-dot');
   });
 
   it('opens a document from its row with Enter, and a collection row opens nothing', async () => {

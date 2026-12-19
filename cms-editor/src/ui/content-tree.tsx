@@ -25,6 +25,7 @@ import {
 import { pagePathOfKey } from '../model/permalink.ts';
 import type { Strings } from '../strings/strings.ts';
 import { ContentCreate } from './content-create.tsx';
+import { DraftDot } from './draft-mark.tsx';
 import { TreeView } from './tree/tree-view.tsx';
 
 export interface ContentTreeProps {
@@ -37,7 +38,7 @@ export interface ContentTreeProps {
   ) => Promise<ApiResult<DocumentListBody>>;
   /** The key of the open document: its row is selected. */
   readonly openKey?: string | undefined;
-  /** The keys with a dirty draft: each row shows "Unsaved". */
+  /** The keys with a dirty draft: each row shows the amber dot. */
   readonly dirty: readonly string[];
   /** The keys with a field error (a refused save, or a file that does not parse): each row shows "Error". */
   readonly errored: readonly string[];
@@ -285,9 +286,9 @@ export function ContentTree({
     // A row is a few elements, not more: a folder of a thousand documents is drawn in one step.
     return (
       <>
+        {dirtyKeys.has(key) && <DraftDot strings={strings} />}
         {node.label}
         <span class="tree-key">{key}</span>
-        {dirtyKeys.has(key) && badge('unsaved', strings.badgeUnsaved)}
         {(item.error === true || erroredKeys.has(key)) &&
           badge('error', strings.badgeError)}
         {item.editable === false && badge('read-only', strings.badgeReadOnly)}

@@ -213,7 +213,7 @@ describe('the forms of two sample documents at /editor/ on the CMS origin, saved
             response.url().endsWith('/api/changes') &&
             response.request().method() === 'PUT',
         );
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         expect((await save).status()).toBe(200);
         await page.getByText('Saved.', { exact: true }).waitFor();
 

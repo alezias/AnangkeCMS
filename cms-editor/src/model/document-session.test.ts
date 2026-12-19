@@ -207,6 +207,40 @@ describe('createDocumentSession.open', () => {
     session.write(['data', 'title'], 'New');
     expect(persistDraft).toHaveBeenCalledWith('blog/a');
   });
+  it('drops the stored draft of a document that equals the saved value when it opens, and keeps one that differs', async () => {
+    const same = {
+      baseRevision: 'r-a',
+      value: { data: { title: 'Hello' }, body: 'Text' },
+    };
+    const first = sessionWith(fakeFetch());
+    const persistSame = vi.fn();
+    const sameSession = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store: first.store,
+      changed: first.changed,
+      persistDraft: persistSame,
+      storedDraft: () => same,
+    });
+    await sameSession.open('blog/a');
+    expect(persistSame).toHaveBeenCalledExactlyOnceWith('blog/a');
+    expect(first.store.dirtyKeys()).toEqual([]);
+    expect(first.changed).not.toHaveBeenCalled();
+    const second = sessionWith(fakeFetch());
+    const persistDiff = vi.fn();
+    const diffSession = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store: second.store,
+      changed: second.changed,
+      persistDraft: persistDiff,
+      storedDraft: () => ({
+        baseRevision: 'r-a',
+        value: { data: { title: 'Mine' }, body: 'Text' },
+      }),
+    });
+    await diffSession.open('blog/a');
+    expect(persistDiff).not.toHaveBeenCalled();
+    expect(second.changed).toHaveBeenCalledTimes(1);
+  });
   it('reads the document and builds its field tree from the schema of its collection', async () => {
     const fetchImpl = fakeFetch();
     const { session, store } = sessionWith(fetchImpl);
@@ -1009,6 +1043,85 @@ describe('createDocumentSession: a removed or discarded document', () => {
     session.discarded?.('blog/a');
     expect(session.current.value?.key).toBe('blog/a');
     expect(session.current.value?.generation).not.toBe(generation);
+  });
+});
+
+describe('createDocumentSession: a discarded draft put back', () => {
+  it('stores the draft again, sends it to the preview, and draws the open form again', async () => {
+    const { session, store, changed, persistDraft } = sessionWith(
+      fakeFetchWithLoaders(),
+    );
+    await session.open('blog/a');
+    store.set('blog/a', ['data', 'title'], 'Changed');
+    session.discarded?.('blog/a');
+    const generation = session.current.value?.generation;
+    const discarded = store.discard('blog/a');
+    store.reinstate(discarded);
+    persistDraft.mockClear();
+    changed.mockClear();
+    session.reinstated?.('blog/a');
+    expect(persistDraft).toHaveBeenCalledExactlyOnceWith('blog/a');
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(session.current.value?.generation).toBe((generation ?? 0) + 1);
+    expect(session.value.value).toEqual({
+      data: { title: 'Changed' },
+      body: 'Text',
+    });
+  });
+
+  it('opens a new document again when its discard closed the form', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.create('blog/new-post', 'New post');
+    const draft = store.entry('blog/new-post')?.peek().value;
+    session.discarded?.('blog/new-post');
+    const discarded = store.discard('blog/new-post');
+    expect(session.current.value).toBeUndefined();
+    store.reinstate(discarded);
+    session.reinstated?.('blog/new-post');
+    await vi.waitFor(() =>
+      expect(session.current.value?.key).toBe('blog/new-post'),
+    );
+    expect(session.current.value?.pinned).toBe(true);
+    expect(session.value.value).toBe(draft);
+  });
+
+  it('leaves another open document alone', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    store.open('blog/b', { revision: 'r', value: { title: 'B' } });
+    store.set('blog/b', ['title'], 'B!');
+    const generation = session.current.value?.generation;
+    session.reinstated?.('blog/b');
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(session.current.value?.generation).toBe(generation);
+  });
+
+  it('does nothing for a document the store does not hold', async () => {
+    const { session, persistDraft } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    const generation = session.current.value?.generation;
+    session.reinstated?.('blog/gone');
+    expect(session.current.value?.generation).toBe(generation);
+    expect(persistDraft).toHaveBeenCalledWith('blog/gone');
+  });
+});
+
+describe('createDocumentSession.changedAt', () => {
+  it('is true for a changed path of an open document, and false after it is typed back', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    const title = session.changedAt('blog/a', ['data', 'title']);
+    expect(title.value).toBe(false);
+    store.set('blog/a', ['data', 'title'], 'Changed');
+    expect(title.value).toBe(true);
+    store.set('blog/a', ['data', 'title'], 'Hello');
+    expect(title.value).toBe(false);
+  });
+
+  it('is never changed for a document that is not open', () => {
+    const { session } = sessionWith(fakeFetchWithLoaders());
+    expect(session.changedAt('blog/a', ['data', 'title']).value).toBe(false);
   });
 });
 

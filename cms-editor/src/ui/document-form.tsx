@@ -51,6 +51,7 @@ import type { ScrollOutcome } from '../preview/controller.ts';
 import type { Strings } from '../strings/strings.ts';
 import { BodyGate } from './body-gate.tsx';
 import { DocumentHeading } from './document-heading.tsx';
+import { type MarkSource, useChangedMark } from './draft-mark.tsx';
 import type {
   FieldPreview,
   FieldProps,
@@ -87,9 +88,8 @@ export interface DocumentFormProps {
   readonly nameOf?: ((key: string) => string | undefined) | undefined;
 }
 
-interface FieldMapProps {
+interface FieldMapProps extends MarkSource {
   readonly shown: ShownFields | undefined;
-  readonly documentKey: string;
   readonly resultOf: (previewPathKey: string) => ScrollOutcome | undefined;
   readonly onScroll: (path: PreviewPath, previewPathKey: string) => void;
 }
@@ -223,6 +223,8 @@ export function DocumentForm({
   const fieldMap: FieldMapProps = {
     shown,
     documentKey: open.key,
+    generation: open.generation,
+    changedAt: (path) => session.changedAt(open.key, path),
     resultOf: (previewPathKey) => results.get(previewPathKey),
     onScroll: (previewPath, previewPathKey) =>
       scrollPreview(open.key, previewPath, previewPathKey, open.generation),
@@ -469,6 +471,8 @@ function FieldView({
 }: FieldViewProps) {
   // The keys of a list's rows, each kept by the array value it belongs to. Made when the list is first shown.
   const rowKeys = useRef<RowKeys | undefined>(undefined);
+  // The dot for a changed field, or for a container with a change inside. It comes from the draft's own signal, not from this render.
+  const mark = useChangedMark(fieldMap, path, pathKeyOf(path), strings);
   // The field a new block focuses. It is set only when the add was written (see the button). The request ends when
   // the add is undone, or at the first render that shows the row, found or not: a later longer list takes no focus. An
   // effect of an earlier render may run after the click, when the store has the row but the DOM does not: it waits.
@@ -553,6 +557,7 @@ function FieldView({
         <summary>
           {node.label}
           {node.required && ` ${strings.requiredMark}`}
+          {mark}
         </summary>
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
@@ -649,6 +654,7 @@ function FieldView({
         <legend>
           {node.label}
           {node.required && ` ${strings.requiredMark}`}
+          {mark}
         </legend>
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
@@ -751,7 +757,10 @@ function FieldView({
   if (node.kind === 'union' && block !== undefined) {
     return (
       <fieldset data-path={pathKeyOf(path)}>
-        <legend>{strings.blockType(block.type)}</legend>
+        <legend>
+          {strings.blockType(block.type)}
+          {mark}
+        </legend>
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
           <p class="error" role="alert">
@@ -818,6 +827,7 @@ function FieldView({
     previewPathKey,
     preview,
     label: node.label,
+    mark,
     value,
     required: node.required === true,
     nullable: node.nullable === true,

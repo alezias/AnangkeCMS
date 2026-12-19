@@ -313,3 +313,210 @@ describe('createDraftStore: forget and new documents', () => {
     expect(store.entries().size).toBe(0);
   });
 });
+
+describe('createDraftStore: changed', () => {
+  const open = () => {
+    const store = createDraftStore();
+    store.open('a', {
+      revision: 'r1',
+      value: { title: 'A', meta: { author: 'X', tags: ['t1'] }, n: 1 },
+    });
+    return store;
+  };
+
+  it('is false for every path of a document that was just opened', () => {
+    const store = open();
+    for (const path of [[], ['title'], ['meta'], ['meta', 'tags', 0], ['gone']])
+      expect(store.changed('a', path).value).toBe(false);
+  });
+
+  it('is true for the edited path and for each container above it, and false for the others', () => {
+    const store = open();
+    store.set('a', ['meta', 'tags', 0], 't2');
+    expect(store.changed('a', ['meta', 'tags', 0]).value).toBe(true);
+    expect(store.changed('a', ['meta', 'tags']).value).toBe(true);
+    expect(store.changed('a', ['meta']).value).toBe(true);
+    expect(store.changed('a', []).value).toBe(true);
+    expect(store.changed('a', ['meta', 'author']).value).toBe(false);
+    expect(store.changed('a', ['title']).value).toBe(false);
+  });
+
+  it('is false again when the value is typed back, and still true for a field that stays changed', () => {
+    const store = open();
+    const title = store.changed('a', ['title']);
+    const n = store.changed('a', ['n']);
+    store.set('a', ['title'], 'AB');
+    store.set('a', ['n'], 2);
+    store.set('a', ['title'], 'A');
+    expect(title.value).toBe(false);
+    expect(n.value).toBe(true);
+  });
+
+  it('compares an edited list structurally', () => {
+    const store = open();
+    store.set('a', ['meta', 'tags'], ['t1', 't2']);
+    expect(store.changed('a', ['meta']).value).toBe(true);
+    store.set('a', ['meta', 'tags'], ['t1']);
+    expect(store.changed('a', ['meta']).value).toBe(false);
+  });
+
+  it('follows a save, which moves the base to the saved value', () => {
+    const store = open();
+    const title = store.changed('a', ['title']);
+    store.set('a', ['title'], 'B');
+    expect(title.value).toBe(true);
+    store.saved('a', 'r2', {
+      title: 'B',
+      meta: { author: 'X', tags: ['t1'] },
+      n: 1,
+    });
+    expect(title.value).toBe(false);
+  });
+
+  it('follows a reopen over a stored draft', () => {
+    const store = open();
+    const title = store.changed('a', ['title']);
+    store.open(
+      'a',
+      { revision: 'r1', value: { title: 'A' } },
+      { baseRevision: 'r1', value: { title: 'Z' } },
+    );
+    expect(title.value).toBe(true);
+  });
+
+  it('notifies a reader only when the answer flips, not on each keystroke', () => {
+    const store = open();
+    const title = store.changed('a', ['title']);
+    const seen: boolean[] = [];
+    const dispose = effect(() => {
+      seen.push(title.value);
+    });
+    store.set('a', ['title'], 'AB');
+    store.set('a', ['title'], 'ABC');
+    store.set('a', ['n'], 5);
+    expect(seen).toStrictEqual([false, true]);
+    store.set('a', ['title'], 'A');
+    expect(seen).toStrictEqual([false, true, false]);
+    dispose();
+  });
+
+  it('does not look at the base value of a path that did not change when another one does', () => {
+    const store = open();
+    const meta = store.changed('a', ['meta']);
+    const seen: boolean[] = [];
+    const dispose = effect(() => {
+      seen.push(meta.value);
+    });
+    store.set('a', ['title'], 'AB');
+    store.set('a', ['n'], 9);
+    expect(seen).toStrictEqual([false]);
+    dispose();
+  });
+
+  it('treats a path the document lacks as unchanged until a value is written there', () => {
+    const store = open();
+    const added = store.changed('a', ['extra']);
+    expect(added.value).toBe(false);
+    store.set('a', ['extra'], 'x');
+    expect(added.value).toBe(true);
+  });
+
+  it('throws, naming the document, when it is not open', () => {
+    const store = createDraftStore();
+    expect(() => store.changed('missing', ['a'])).toThrowError(
+      new Error('document is not open: missing'),
+    );
+  });
+});
+
+describe('createDraftStore: discard and reinstate', () => {
+  it('hands back the dropped draft and its base', () => {
+    const store = createDraftStore();
+    store.open(
+      'a',
+      { revision: 'r2', value: { title: 'A' } },
+      { baseRevision: 'r1', value: { title: 'B' } },
+    );
+    expect(store.discard('a')).toStrictEqual({
+      documentKey: 'a',
+      draft: { baseRevision: 'r1', value: { title: 'B' } },
+      base: { revision: 'r2', value: { title: 'A' } },
+    });
+  });
+
+  it('reinstates the draft with its own revision, dirty, on the same signal', () => {
+    const store = createDraftStore();
+    store.open(
+      'a',
+      { revision: 'r2', value: { title: 'A' } },
+      { baseRevision: 'r1', value: { title: 'B' } },
+    );
+    const signalBefore = store.entry('a');
+    const discarded = store.discard('a');
+    expect(store.reinstate(discarded)).toBe(true);
+    expect(store.entry('a')).toBe(signalBefore);
+    expect(store.entry('a')?.value).toStrictEqual({
+      baseRevision: 'r1',
+      value: { title: 'B' },
+      dirty: true,
+    });
+  });
+
+  it('reinstates the same value object, so the draft is the one that was dropped', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: { title: 'A' } });
+    store.set('a', ['title'], 'B');
+    const dropped = store.entry('a')?.peek().value;
+    const discarded = store.discard('a');
+    store.reinstate(discarded);
+    expect(store.entry('a')?.peek().value).toBe(dropped);
+  });
+
+  it('counts the document among the dirty keys again', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: 1 });
+    store.set('a', [], 2);
+    const discarded = store.discard('a');
+    expect(store.dirtyKeys()).toStrictEqual([]);
+    store.reinstate(discarded);
+    expect(store.dirtyKeys()).toStrictEqual(['a']);
+  });
+
+  it('refuses when the document was edited after the discard, and leaves that edit', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: { title: 'A' } });
+    store.set('a', ['title'], 'B');
+    const discarded = store.discard('a');
+    store.set('a', ['title'], 'C');
+    expect(store.reinstate(discarded)).toBe(false);
+    expect(store.entry('a')?.peek().value).toStrictEqual({ title: 'C' });
+  });
+
+  it('reinstates a new document that the discard forgot, on the base it had', () => {
+    const store = createDraftStore();
+    store.open(
+      'blog/new',
+      { revision: null, value: undefined },
+      { baseRevision: null, value: { title: 'New' } },
+    );
+    const discarded = store.discard('blog/new');
+    expect(store.reinstate(discarded)).toBe(true);
+    expect(store.entry('blog/new')?.peek()).toStrictEqual({
+      baseRevision: null,
+      value: { title: 'New' },
+      dirty: true,
+    });
+    expect(store.changed('blog/new', ['title']).value).toBe(true);
+  });
+
+  it('does not reinstate a saved document that was forgotten after the discard', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: { title: 'A' } });
+    store.set('a', ['title'], 'B');
+    const discarded = store.discard('a');
+    store.forget('a');
+    expect(store.reinstate(discarded)).toBe(false);
+    expect(store.entry('a')).toBeUndefined();
+    expect(store.dirtyKeys()).toEqual([]);
+  });
+});

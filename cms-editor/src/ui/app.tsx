@@ -6,6 +6,7 @@ import type { FieldSegment } from 'cms-contract';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import { fieldCrumbsOf } from '../model/breadcrumbs.ts';
+import type { DiscardUndo } from '../model/discard-undo.ts';
 import type { DocumentNames } from '../model/document-names.ts';
 import type { DocumentSession } from '../model/document-session.ts';
 import type { DraftStore } from '../model/draft-store.ts';
@@ -75,6 +76,8 @@ export interface AppProps {
   readonly otherTab?: OtherTabEdits;
   /** The readable names of the documents. Without it every document is shown by its key. */
   readonly names?: DocumentNames;
+  /** The undo of a discard: without it a discard cannot be undone. */
+  readonly undo?: DiscardUndo;
 }
 
 export function App({
@@ -94,9 +97,12 @@ export function App({
   contentTree,
   otherTab,
   names,
+  undo,
 }: AppProps) {
   // The Save and Publish confirmations have timers: the teardown of the App clears them.
   useEffect(() => () => workflow?.dispose(), [workflow]);
+  useEffect(() => () => undo?.dispose(), [undo]);
+  const discardButton = useRef<HTMLButtonElement>(null);
   // When the form closes while focus is inside it, focus goes to the documents heading instead of being lost.
   const focusInForm = useRef(false);
   const formOpen = session.current.value !== undefined;
@@ -226,9 +232,11 @@ export function App({
   }, [view.path]);
   // The documents this view names: the page's, the dirty ones, the open one and the saved changes. Their collections are read once.
   const changes = workflow?.changes.value;
+  // The documents that differ from their saved value. The signal notifies when this set changes, not on each keystroke.
+  const changedKeys = drafts?.dirtyKeysChanged().value ?? [];
   const listed = [
     ...view.documents,
-    ...(drafts?.dirtyKeysChanged().value ?? []),
+    ...changedKeys,
     ...(changes?.map((change) => change.key) ?? []),
     ...(session.current.value === undefined ? [] : [session.current.value.key]),
   ];
@@ -259,7 +267,10 @@ export function App({
   });
   const labels = {
     save: {
-      idle: strings.save,
+      idle:
+        changedKeys.length > 0
+          ? strings.saveWithCount(changedKeys.length)
+          : strings.save,
       running: strings.saving,
       done: strings.saved,
     },
@@ -293,8 +304,47 @@ export function App({
       ? publishReasons[publishBlock]
       : undefined;
   // The line that tells what the preview is doing stays on screen. The others only read out: the button shows the same words.
+  // So does a discard that can still be undone.
+  const offered = undo?.offered.value;
   const lineShown =
-    actions.line === 'savedUpdating' || actions.line === 'waiting';
+    actions.line === 'savedUpdating' ||
+    actions.line === 'waiting' ||
+    offered !== undefined;
+  // Discard changes acts on the open document. While it cannot, the line under the buttons says why.
+  const openKey = session.current.value?.key;
+  const discardReason =
+    openKey === undefined
+      ? strings.discardNoDocument
+      : session.dirty.value
+        ? undefined
+        : strings.discardNothingChanged;
+  const canDiscard =
+    openKey !== undefined &&
+    discardReason === undefined &&
+    workflow?.busy.value !== true;
+  /** Discards a document's draft: from its row, or from Discard changes for the open one. */
+  const discardDraft = (key: string): void => {
+    if (workflow?.busy.peek()) return;
+    // A conflicted draft is discarded by the save workflow, which also clears its conflict.
+    if (workflow?.conflicts.peek().some((item) => item.key === key)) {
+      // The workflow drops the conflict only when the discard succeeds; its Save marks go only then.
+      void workflow.resolve(key, 'discard').then(() => {
+        if (!workflow.conflicts.peek().some((item) => item.key === key))
+          shell.draftDiscarded(key);
+      });
+      return;
+    }
+    // Writes made for the open document before this discard, such as an upload in flight, are dropped.
+    session.discarded?.(key);
+    const dropped = drafts?.discard(key);
+    // The draft can come back for a few seconds.
+    if (dropped !== undefined) undo?.offer(dropped);
+    restoration?.discard(key);
+    session.resolved?.(key);
+    shell.draftsChanged();
+    shell.draftDiscarded(key);
+    workflow?.changed();
+  };
   return (
     <main data-panel={panelHidden ? 'hidden' : undefined}>
       <div
@@ -306,10 +356,18 @@ export function App({
             event.target.closest('section.form') !== null;
         }}
       >
-        <h1>
-          <span class="product-mark" aria-hidden="true" />
-          <span data-testid="site-name">{siteName}</span>
-        </h1>
+        <header class="editor-header">
+          <h1>
+            <span class="product-mark" aria-hidden="true" />
+            <span data-testid="site-name">{siteName}</span>
+          </h1>
+          {changedKeys.length > 0 && (
+            <p class="draft-count">
+              <span class="draft-dot" aria-hidden="true" />
+              {strings.changedCount(changedKeys.length)}
+            </p>
+          )}
+        </header>
         {persistence !== undefined && persistence.value !== 'kept' && (
           <p role="alert">{strings.draftsNotKept}</p>
         )}
@@ -381,6 +439,19 @@ export function App({
               </button>
               <button
                 type="button"
+                ref={discardButton}
+                aria-disabled={!canDiscard}
+                aria-describedby={
+                  discardReason === undefined ? undefined : 'discard-reason'
+                }
+                onClick={() => {
+                  if (canDiscard) discardDraft(openKey);
+                }}
+              >
+                {strings.discardChanges}
+              </button>
+              <button
+                type="button"
                 aria-disabled={!workflow.canPublish.value}
                 aria-describedby={
                   publishReason === undefined ? undefined : 'publish-reason'
@@ -394,6 +465,11 @@ export function App({
                 {labels.publish[actions.publish.label]}
               </button>
             </div>
+            {discardReason !== undefined && (
+              <p id="discard-reason" className="discard-reason">
+                {discardReason}
+              </p>
+            )}
             {publishReason !== undefined && (
               <p id="publish-reason" className="publish-reason">
                 {publishReason}
@@ -406,6 +482,21 @@ export function App({
               }
             >
               {lines[actions.line]}
+              {offered !== undefined && (
+                <>
+                  {actions.line !== 'none' && ' '}
+                  {strings.discardedLine}{' '}
+                  <button
+                    type="button"
+                    class="undo-discard"
+                    onClick={() => {
+                      if (undo?.undo() === true) discardButton.current?.focus();
+                    }}
+                  >
+                    {strings.undoDiscard}
+                  </button>
+                </>
+              )}
             </p>
             {workflow.messages.value.map((message, index) => (
               <p
@@ -492,26 +583,7 @@ export function App({
               void session.open(key);
             }
           }}
-          onDiscardDraft={(key) => {
-            if (workflow?.busy.peek()) return;
-            // A conflicted draft is discarded by the save workflow, which also clears its conflict.
-            if (workflow?.conflicts.peek().some((item) => item.key === key)) {
-              // The workflow drops the conflict only when the discard succeeds; its Save marks go only then.
-              void workflow.resolve(key, 'discard').then(() => {
-                if (!workflow.conflicts.peek().some((item) => item.key === key))
-                  shell.draftDiscarded(key);
-              });
-              return;
-            }
-            // Writes made for the open document before this discard, such as an upload in flight, are dropped.
-            session.discarded?.(key);
-            drafts?.discard(key);
-            restoration?.discard(key);
-            session.resolved?.(key);
-            shell.draftsChanged();
-            shell.draftDiscarded(key);
-            workflow?.changed();
-          }}
+          onDiscardDraft={discardDraft}
         />
         <Breadcrumbs
           session={session}

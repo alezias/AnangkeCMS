@@ -8,6 +8,7 @@ import type { ShownFields } from '../model/field-map.ts';
 import type { Strings } from '../strings/strings.ts';
 import { ContentTree, type ContentTreeProps } from './content-tree.tsx';
 import { DocumentLabel } from './document-label.tsx';
+import { DraftDot } from './draft-mark.tsx';
 
 export interface SidePanelProps {
   readonly documents: readonly string[];
@@ -70,8 +71,16 @@ export function SidePanel({
   );
   const item = (key: string) => (
     <li key={key} data-key={key}>
-      <button type="button" onClick={() => onOpen(key)}>
-        <DocumentLabel documentKey={key} name={nameOf?.(key)} />
+      <button
+        type="button"
+        aria-current={key === openDocument ? 'true' : undefined}
+        onClick={() => onOpen(key)}
+      >
+        <DocumentLabel
+          documentKey={key}
+          name={nameOf?.(key)}
+          mark={dirty.has(key) ? <DraftDot strings={strings} /> : undefined}
+        />
       </button>
       {dirty.has(key) && onDiscardDraft !== undefined && (
         <button type="button" onClick={() => onDiscardDraft(key)}>

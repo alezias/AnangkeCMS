@@ -42,7 +42,6 @@ export interface Strings {
   readonly deleteDocument: string;
   readonly confirmDelete: (key: string) => string;
   readonly confirmDeleteAction: string;
-  readonly badgeUnsaved: string;
   readonly badgeError: string;
   readonly badgeReadOnly: string;
   readonly badgeBuildTime: string;
@@ -56,6 +55,18 @@ export interface Strings {
   readonly breadcrumbMore: string;
   readonly savePublishLabel: string;
   readonly save: string;
+  /** Save with the number of changed documents: "Save (3)". */
+  readonly saveWithCount: (count: number) => string;
+  /** The header's count of changed documents. */
+  readonly changedCount: (count: number) => string;
+  /** The text read out for the amber dot on a changed field, container or document. */
+  readonly changedMark: string;
+  /** Discards the open document's changes; the lines under the buttons say why it is off, and the live line offers the undo. */
+  readonly discardChanges: string;
+  readonly discardNothingChanged: string;
+  readonly discardNoDocument: string;
+  readonly discardedLine: string;
+  readonly undoDiscard: string;
   readonly publish: string;
   /** The labels of a button in progress and of one that finished. */
   readonly saving: string;

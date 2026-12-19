@@ -79,6 +79,8 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   imageUploadFailed: { args: ['upload-text-probe'] },
   choicesFailed: { args: ['choices-text-probe'] },
   openItsPageOf: { args: ['blog/open-probe'] },
+  saveWithCount: { args: [51] },
+  changedCount: { args: [52] },
   productVersion: { args: ['9.8.7-probe'] },
 };
 
@@ -174,6 +176,25 @@ describe('es', () => {
     expect(es.contentMatches(0)).toBe('0 documentos coinciden.');
     expect(es.contentMatches(1000000)).toBe('1.000.000 documentos coinciden.');
     expect(es.contentMatches(1.5)).toBe('1,5 documentos coinciden.');
+  });
+
+  it('says the number of changed documents, with the singular for one, and Save with it', () => {
+    expect(es.changedCount(1)).toBe('1 documento con cambios');
+    expect(es.changedCount(2)).toBe('2 documentos con cambios');
+    expect(es.changedCount(12345)).toBe('12.345 documentos con cambios');
+    expect(es.saveWithCount(3)).toBe('Guardar (3)');
+    expect(es.saveWithCount(12345)).toBe('Guardar (12.345)');
+  });
+
+  it('has the texts of the draft marks and of Discard changes, exactly', () => {
+    expect(es.changedMark).toBe('con cambios');
+    expect(es.discardChanges).toBe('Descartar cambios');
+    expect(es.discardNothingChanged).toBe('Este documento no tiene cambios.');
+    expect(es.discardNoDocument).toBe(
+      'Abre un documento para descartar sus cambios.',
+    );
+    expect(es.discardedLine).toBe('Cambios descartados.');
+    expect(es.undoDiscard).toBe('Deshacer');
   });
 
   it('says the number of saved changes, with its own text for none', () => {

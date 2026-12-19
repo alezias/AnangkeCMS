@@ -131,7 +131,7 @@ describe('Save and the form after a render error on /editor/ on the CMS origin',
         await openPage(page, previewOrigin);
 
         const title = page.locator('input#field-title');
-        const save = page.getByRole('button', { name: 'Save', exact: true });
+        const save = page.getByRole('button', { name: /^Save( \(\d+\))?$/ });
         renders.failing = true;
         await title.fill('Refused title');
         await browserExpect(

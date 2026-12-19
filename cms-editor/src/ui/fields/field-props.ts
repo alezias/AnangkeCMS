@@ -1,10 +1,12 @@
 // What a widget gets for one field. A type only: the widgets and the registry both import it, so it
 // stays apart from them (no cycle).
+
 import type {
   DocumentListBody,
   MediaBody,
   PublicMediaBody,
 } from 'cms-contract';
+import type { ComponentChildren } from 'preact';
 import type { ApiResult } from '../../api/api.ts';
 import type { FieldMark } from '../../model/field-map.ts';
 import type { ScrollOutcome } from '../../preview/controller.ts';
@@ -44,6 +46,8 @@ export interface FieldProps {
   /** The preview map's facts about this row; undefined for a row the form renders without it. */
   readonly preview?: FieldPreview;
   readonly label: string;
+  /** The mark after the label that says the field is changed; drawn by its own component, not with the field. */
+  readonly mark?: ComponentChildren;
   /** The field's value in the draft; undefined when the document has none. */
   readonly value: unknown;
   readonly required: boolean;

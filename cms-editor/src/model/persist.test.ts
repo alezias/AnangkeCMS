@@ -7,6 +7,7 @@ import {
   DRAFT_WRITE_PAUSE_MS,
   type DraftStorage,
   draftStorageKey,
+  persistDraftOf,
   readStoredDrafts,
 } from './persist.ts';
 
@@ -396,3 +397,45 @@ function quotaError(): Error {
 function named(name: string): Error {
   return Object.assign(new Error(name), { name });
 }
+
+describe('persistDraftOf', () => {
+  const entryOf = (dirty: boolean) => ({
+    value: { baseRevision: 'r1', value: { title: 'B' }, dirty },
+    peek() {
+      return this.value;
+    },
+  });
+
+  it('queues the entry of a document that differs from its saved value, and removes nothing', () => {
+    const schedule = vi.fn();
+    const remove = vi.fn();
+    const entry = entryOf(true);
+    persistDraftOf(
+      { entry: () => entry as never },
+      { schedule, remove },
+      'blog/a',
+    );
+    expect(schedule).toHaveBeenCalledExactlyOnceWith('blog/a', entry.value);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('removes the stored draft of a document that does not differ, and queues nothing', () => {
+    const schedule = vi.fn();
+    const remove = vi.fn();
+    persistDraftOf(
+      { entry: () => entryOf(false) as never },
+      { schedule, remove },
+      'blog/a',
+    );
+    expect(remove).toHaveBeenCalledExactlyOnceWith('blog/a');
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it('removes the stored draft of a document the store does not hold', () => {
+    const schedule = vi.fn();
+    const remove = vi.fn();
+    persistDraftOf({ entry: () => undefined }, { schedule, remove }, 'blog/a');
+    expect(remove).toHaveBeenCalledExactlyOnceWith('blog/a');
+    expect(schedule).not.toHaveBeenCalled();
+  });
+});

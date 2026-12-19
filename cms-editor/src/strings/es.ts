@@ -40,7 +40,6 @@ export const es: Strings = {
   deleteDocument: 'Eliminar',
   confirmDelete: (key) => `¿Eliminar ${key}? Su archivo se quitará del sitio.`,
   confirmDeleteAction: 'Sí, eliminar',
-  badgeUnsaved: 'Sin guardar',
   badgeError: 'Error',
   badgeReadOnly: 'Solo lectura',
   badgeBuildTime: 'Al compilar',
@@ -51,6 +50,17 @@ export const es: Strings = {
   breadcrumbMore: 'Mostrar los pasos intermedios',
   savePublishLabel: 'Guardar y publicar',
   save: 'Guardar',
+  saveWithCount: (count) => `Guardar (${numberOf(count, LOCALE)})`,
+  changedCount: (count) =>
+    new Intl.PluralRules(LOCALE).select(count) === 'one'
+      ? `${numberOf(count, LOCALE)} documento con cambios`
+      : `${numberOf(count, LOCALE)} documentos con cambios`,
+  changedMark: 'con cambios',
+  discardChanges: 'Descartar cambios',
+  discardNothingChanged: 'Este documento no tiene cambios.',
+  discardNoDocument: 'Abre un documento para descartar sus cambios.',
+  discardedLine: 'Cambios descartados.',
+  undoDiscard: 'Deshacer',
   publish: 'Publicar',
   saving: 'Guardando',
   saved: 'Guardado',
