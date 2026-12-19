@@ -243,7 +243,7 @@ describe('es', () => {
     expect(es.detailsLabel).toBe('Detalles');
     expect(es.hidePanel).toBe('Ocultar panel');
     expect(es.showPanel).toBe('Mostrar panel');
-    expect(es.contentSearchPlaceholder).toBe('Buscar páginas y entradas');
+    expect(es.contentSearchPlaceholder).toBe('Buscar páginas e items');
     expect(es.productVersion('0.1.0')).toBe('AnangkeCMS 0.1.0');
   });
 });
