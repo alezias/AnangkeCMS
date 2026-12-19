@@ -137,7 +137,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
           cta.locator('p.note', { hasText: PLACEHOLDER }),
         ).toBeVisible();
 
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         // The editor refuses the empty required image before any request: the field is marked, the page says why, and
         // nothing is sent. The blocks list shows none of it.
         await browserExpect(
@@ -183,7 +183,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
           cta.locator('p.note', { hasText: PLACEHOLDER }),
         ).toHaveCount(0);
 
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         await page.getByText('Saved.', { exact: true }).waitFor();
         expect(pageErrors).toEqual([]);
       } finally {
@@ -214,7 +214,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         await browserExpect(placeholderLine(page)).toBeVisible();
         await chooseImage(chooseButtonIn(workflow, 'image'), WORKFLOW_IMAGE);
         await browserExpect(placeholderLine(page)).toHaveCount(0);
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         await browserExpect(
           page.getByRole('alert').filter({
             hasText:
@@ -233,7 +233,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         expect(saves).toEqual([]);
         await fieldIn(workflow, 'title').fill('A title');
 
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         await page.getByText('Saved.', { exact: true }).waitFor();
         expect(saves).toHaveLength(1);
         expect(pageErrors).toEqual([]);
@@ -283,7 +283,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
           state: 'attached',
         });
 
-        const save = page.getByRole('button', { name: 'Save', exact: true });
+        const save = page.getByRole('button', { name: /^Save( \(\d+\))?$/ });
         await browserExpect(save).toBeEnabled();
         await save.click();
         await browserExpect(

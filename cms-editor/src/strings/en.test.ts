@@ -232,4 +232,22 @@ describe('en', () => {
   it('has the label of the language select', () => {
     expect(en.languageLabel).toBe('Language');
   });
+
+  it('has the texts of the draft marks and of Discard changes, exactly', () => {
+    expect(en.changedMark).toBe('changed');
+    expect(en.saveWithCount(3)).toBe('Save (3)');
+    expect(en.saveWithCount(12345)).toBe('Save (12,345)');
+    expect(en.changedCount(1)).toBe('1 changed document');
+    expect(en.changedCount(2)).toBe('2 changed documents');
+    expect(en.changedCount(0)).toBe('0 changed documents');
+    expect(en.discardChanges).toBe('Discard changes');
+    expect(en.discardNothingChanged).toBe(
+      'Nothing has changed in this document.',
+    );
+    expect(en.discardNoDocument).toBe(
+      'Open a document to discard its changes.',
+    );
+    expect(en.discardedLine).toBe('Changes discarded.');
+    expect(en.undoDiscard).toBe('Undo');
+  });
 });

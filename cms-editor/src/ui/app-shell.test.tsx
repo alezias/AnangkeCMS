@@ -74,6 +74,7 @@ function sessionStub(): DocumentSession {
     offPage: signal(false),
     dirty: signal(false),
     removing: signal(false),
+    changedAt: () => signal(false),
     openCount: () => 0,
     open: vi.fn(async () => undefined),
     create: vi.fn(async () => undefined),

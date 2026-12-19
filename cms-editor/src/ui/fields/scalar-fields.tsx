@@ -1,6 +1,7 @@
 // The widgets of the scalar kinds: one line of text, a text area, Markdown, an enum's select, a number, a
 // boolean and a date in the form its value has (the public image widget has its own file). Each writes through `onChange`.
 // An empty value is null for a nullable field and the empty text for the others.
+import { useRef } from 'preact/hooks';
 import { dateInputOf, dateValueOf } from '../../model/date-value.ts';
 import { FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
@@ -94,15 +95,27 @@ export function SelectField(props: FieldProps) {
 }
 
 export function NumberField(props: FieldProps) {
+  const input = useRef<HTMLInputElement>(null);
+  // The box holds text typed since its last change event ("1." on the way to "1.5"). Another draw of the form, caused by a change
+  // elsewhere, must not put the draft's number over it, so the text it holds is the text it is given again.
+  const typing = useRef(false);
+  const shown = typeof props.value === 'number' ? String(props.value) : '';
   return (
     <FieldFrame {...props}>
       <input
+        ref={input}
         id={props.id}
         type="number"
-        value={typeof props.value === 'number' ? String(props.value) : ''}
+        value={
+          typing.current && input.current !== null ? input.current.value : shown
+        }
         disabled={props.disabled}
         aria-invalid={props.error === undefined ? undefined : 'true'}
+        onInput={() => {
+          typing.current = true;
+        }}
         onChange={(event) => {
+          typing.current = false;
           const text = event.currentTarget.value;
           if (text === '') props.onChange(props.nullable ? null : '');
           else if (Number.isFinite(Number(text))) props.onChange(Number(text));

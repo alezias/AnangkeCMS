@@ -220,7 +220,7 @@ describe('the missing-file hint of an image field at /editor/ on the CMS origin'
             response.request().method() === 'PUT',
           { timeout: 30_000 },
         );
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         expect((await save).status()).toBe(200);
         await page.getByText('Saved.', { exact: true }).waitFor();
         expect(pageErrors).toEqual([]);

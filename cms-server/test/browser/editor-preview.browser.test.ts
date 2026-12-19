@@ -154,7 +154,7 @@ describe('the editor on the CMS origin drives the preview on its own origin', ()
             response.request().method() === 'PUT' &&
             response.url() === `${cmsOrigin}/api/changes`,
         );
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         const saved = await put;
         expect(saved.status()).toBe(200);
         expect(await saved.json()).toStrictEqual({

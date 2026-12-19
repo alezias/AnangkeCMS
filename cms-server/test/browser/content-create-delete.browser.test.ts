@@ -162,7 +162,7 @@ describe('creating and deleting a document in the content tree, on the sample si
 
         await fillNewDocument(page, 'blog', 'Spring Notes');
         await createNewDocument(page);
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         await browserExpect(
           page
             .locator('section[aria-label="Save and publish"] li')
@@ -307,7 +307,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         await newForm(page).locator('select').first().selectOption('blog');
         await newForm(page).locator('input[type="text"]').fill('Spring Notes');
         await createNewDocument(page);
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         await browserExpect(
           page
             .locator('section[aria-label="Save and publish"] li')

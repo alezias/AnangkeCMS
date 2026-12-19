@@ -95,7 +95,7 @@ function blocked(button: HTMLButtonElement): boolean {
   return button.disabled || button.getAttribute('aria-disabled') === 'true';
 }
 
-/** The App with the save phases and the build given: returns its Save and Publish buttons and every live region. */
+/** The App with the save phases and the build given: returns its Save, Discard changes and Publish buttons and every live region. */
 function actionsOf(
   phases: { save?: ActionPhase; publish?: ActionPhase },
   build: { updating?: boolean; building?: boolean } = {},
@@ -142,7 +142,8 @@ function actionsOf(
   );
   return {
     save: buttons[0],
-    publish: buttons[1],
+    discard: buttons[1],
+    publish: buttons[2],
     live: [...root.querySelectorAll<HTMLElement>('[aria-live]')],
   };
 }
@@ -194,6 +195,7 @@ function sessionStub(open?: OpenDocument) {
     offPage: signal(false),
     dirty: signal(false),
     removing: signal(false),
+    changedAt: () => signal(false),
     openCount: () => 0,
     open: vi.fn(async () => undefined),
     create: vi.fn(async () => undefined),
@@ -1136,7 +1138,8 @@ describe('App', () => {
         'section[aria-label="Save and publish"] button',
       ),
     ];
-    expect(buttons.map(blocked)).toEqual([false, false, false, false]);
+    // Save, Discard changes (nothing is open), Publish and the two conflict choices.
+    expect(buttons.map(blocked)).toEqual([false, true, false, false, false]);
     for (const button of buttons) button.click();
     expect(save).toHaveBeenCalledOnce();
     expect(publish).toHaveBeenCalledOnce();
@@ -1179,7 +1182,7 @@ describe('App', () => {
           'section[aria-label="Save and publish"] button',
         ),
       ].map(blocked),
-    ).toEqual([true, true, true, true]);
+    ).toEqual([true, true, true, true, true]);
   });
   it.each<[ActionPhase, string]>([
     ['idle', en.save],
@@ -1300,6 +1303,8 @@ describe('App', () => {
           save: 'save-label',
           publish: 'publish-label',
           publishNeedsConflicts: 'reason-label',
+          discardChanges: 'discard-changes-label',
+          discardNoDocument: 'no-document-label',
           changesetHeading: 'changes-label',
           keepMine: 'keep-label',
           discardMine: 'discard-label',
@@ -1310,7 +1315,7 @@ describe('App', () => {
     );
     const controls = root.querySelector('section[aria-label="controls"]');
     expect(controls?.textContent).toBe(
-      'save-labelpublish-labelreason-labelchanges-labelblog/a: warning-labelkeep-labeldiscard-label',
+      'save-labeldiscard-changes-labelpublish-labelno-document-labelreason-labelchanges-labelblog/a: warning-labelkeep-labeldiscard-label',
     );
   });
   it('shows the title, the site name, the side panel, the frame and the status bar', async () => {

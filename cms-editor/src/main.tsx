@@ -5,6 +5,7 @@ import { computed, signal } from '@preact/signals';
 import { render } from 'preact';
 import { getCollection, getPublicImages, getSchema } from './api/api.ts';
 import { readClickToEdit, writeClickToEdit } from './model/click-to-edit.ts';
+import { createDiscardUndo } from './model/discard-undo.ts';
 import { createDocumentNames } from './model/document-names.ts';
 import { createDocumentSession } from './model/document-session.ts';
 import { createDraftStore } from './model/draft-store.ts';
@@ -21,6 +22,7 @@ import { getPath } from './model/paths.ts';
 import {
   browserStorage,
   createDraftPersister,
+  persistDraftOf,
   readStoredDrafts,
 } from './model/persist.ts';
 import { createDraftRestoration } from './model/restore-drafts.ts';
@@ -75,11 +77,7 @@ if (root) {
     clickToField: readClickToEdit(storage),
     saveClickToField: (on) => writeClickToEdit(storage, on),
   });
-  const persistDraft = (key: string) => {
-    const entry = drafts.entry(key)?.peek();
-    if (entry?.dirty) persister.schedule(key, entry);
-    else persister.remove(key);
-  };
+  const persistDraft = (key: string) => persistDraftOf(drafts, persister, key);
   const restoration = createDraftRestoration({
     fetchImpl: window.fetch.bind(window),
     store: drafts,
@@ -138,6 +136,11 @@ if (root) {
     restoredChanged: (key, revision, value) =>
       workflow.addConflict({ key, revision, value }),
   });
+  // A discard can be undone for a few seconds: the draft goes back to the store, to storage and to the preview.
+  const undo = createDiscardUndo({
+    store: drafts,
+    reinstated: (key) => session.reinstated?.(key),
+  });
   const services = {
     uploadImage: (file: Blob) => shell.uploadImage(file),
     listPublicImages: () => getPublicImages(window.fetch.bind(window)),
@@ -169,6 +172,7 @@ if (root) {
         services={services}
         contentTree={contentTree}
         names={names}
+        undo={undo}
         strings={texts}
         language={{ current: locale, choose }}
         siteName={siteName}

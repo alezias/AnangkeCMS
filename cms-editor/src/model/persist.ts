@@ -4,7 +4,7 @@
 // keystrokes. A write that fails (quota, or no storage) leaves the draft in memory and sets the status.
 
 import { type ReadonlySignal, signal } from '@preact/signals';
-import type { StoredDraft } from './draft-store.ts';
+import type { DraftStore, StoredDraft } from './draft-store.ts';
 
 /** How long the editor waits after the last change before it writes a draft. */
 export const DRAFT_WRITE_PAUSE_MS = 500;
@@ -49,6 +49,18 @@ export interface DraftPersister {
 /** The localStorage key of one document's draft. */
 export function draftStorageKey(site: string, documentKey: string): string {
   return `avc:v1:${site}:${documentKey}`;
+}
+
+/** Keeps a document's draft in storage as the store holds it now: a document that differs from its saved value is queued for
+ *  a write, and one that does not (typed back, saved, discarded) has its stored draft removed, and its queued write dropped. */
+export function persistDraftOf(
+  store: Pick<DraftStore, 'entry'>,
+  persister: Pick<DraftPersister, 'schedule' | 'remove'>,
+  documentKey: string,
+): void {
+  const entry = store.entry(documentKey)?.peek();
+  if (entry?.dirty === true) persister.schedule(documentKey, entry);
+  else persister.remove(documentKey);
 }
 
 /** This page's localStorage, or null when the browser does not give one (reading the property can throw). */

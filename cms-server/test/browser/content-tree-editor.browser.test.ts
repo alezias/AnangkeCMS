@@ -1,5 +1,5 @@
 // Browser. The content tree of the side panel in the real editor, on the sample site. Every document of the sample is a row
-// of the tree; a row of a changed document shows "Unsaved"; and a document opened from the tree stays open when the frame
+// of the tree; a row of a changed document shows the amber dot; and a document opened from the tree stays open when the frame
 // moves to a page that does not read it (a document opened from the page's list closes then, as the close test checks).
 // The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import {
@@ -147,13 +147,13 @@ describe('the content tree in the editor, on the sample site', () => {
         await rowOf(page, POST).click();
         await page.locator(`section.form[data-document="${POST}"]`).waitFor();
         await browserExpect(
-          rowOf(page, POST).locator('[data-badge="unsaved"]'),
+          rowOf(page, POST).locator('.draft-dot'),
         ).toHaveCount(0);
 
         await page.locator('section.form input').first().fill('Draft title');
         await browserExpect(
-          rowOf(page, POST).locator('[data-badge="unsaved"]'),
-        ).toHaveText('Unsaved');
+          rowOf(page, POST).locator('.draft-dot'),
+        ).toHaveAttribute('aria-label', 'changed');
       } finally {
         await context.close();
       }

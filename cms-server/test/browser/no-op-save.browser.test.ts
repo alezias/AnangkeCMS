@@ -74,7 +74,7 @@ function controlOf(page: Page, label: RegExp): Locator {
 
 /** The Save button. It is `aria-disabled`, not `disabled`, so a click on it reaches the editor's handler. */
 function saveButton(page: Page): Locator {
-  return page.getByRole('button', { name: 'Save', exact: true });
+  return page.getByRole('button', { name: /^Save( \(\d+\))?$/ });
 }
 
 /**

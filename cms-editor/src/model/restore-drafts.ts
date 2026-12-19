@@ -89,6 +89,9 @@ export function createDraftRestoration(deps: {
           );
           if (outcome === 'restored-changed')
             deps.conflict(draft.documentKey, doc.revision, doc.value);
+          // A stored draft that equals the document is no draft: its storage key goes, as it does when a change is typed back.
+          if (deps.store.entry(draft.documentKey)?.peek().dirty !== true)
+            deps.remove(draft.documentKey);
           deps.changed();
         }
         missing.value = absent;

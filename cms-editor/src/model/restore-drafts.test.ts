@@ -242,4 +242,31 @@ describe('stored drafts on load', () => {
     expect(restoration.pending.value).toBe(false);
     expect(restoration.ready.value).toBe(false);
   });
+
+  it('drops the stored key of a draft that equals the document, and keeps the key of one that differs', async () => {
+    const store = createDraftStore();
+    const remove = vi.fn();
+    const restoration = createDraftRestoration({
+      store,
+      drafts: [
+        { documentKey: 'same/a', baseRevision: 'r1', value: { title: 'S' } },
+        { documentKey: 'diff/b', baseRevision: 'r1', value: { title: 'D' } },
+      ],
+      fetchImpl: async (url) =>
+        Response.json({
+          key: decodeURIComponent(url.split('key=')[1] ?? ''),
+          revision: 'r1',
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          value: { title: 'S' },
+        }),
+      changed: vi.fn(),
+      conflict: vi.fn(),
+      remove,
+    });
+    await restoration.restore();
+    expect(remove).toHaveBeenCalledExactlyOnceWith('same/a');
+    expect(store.dirtyKeys()).toEqual(['diff/b']);
+  });
 });

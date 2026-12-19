@@ -12,6 +12,7 @@ export interface FieldFrameProps extends FieldProps {
 export function FieldFrame({
   id,
   label,
+  mark,
   required,
   pathKey,
   previewPathKey,
@@ -33,6 +34,7 @@ export function FieldFrame({
         <span class="label">
           {label}
           {required && <span class="required"> {strings.requiredMark}</span>}
+          {mark}
         </span>
       </label>
       {children}

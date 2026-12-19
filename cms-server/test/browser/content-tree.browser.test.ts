@@ -201,7 +201,7 @@ describe('the content tree with a fixture of 1,000 documents (Chromium)', () => 
     }
   }, 60_000);
 
-  it('shows the state of a document as a badge, and opens the document from its row', async () => {
+  it('shows the state of a document as a dot or a badge, and opens the document from its row', async () => {
     const { context, page } = await openTree();
     try {
       await page.getByRole('button', { name: 'All content' }).click();
@@ -209,8 +209,9 @@ describe('the content tree with a fixture of 1,000 documents (Chromium)', () => 
       const abaco = page.locator(
         '[data-tree-id="document:posts/garden/abaco"]',
       );
-      await browserExpect(abaco.locator('[data-badge="unsaved"]')).toHaveText(
-        'Unsaved',
+      await browserExpect(abaco.locator('.draft-dot')).toHaveAttribute(
+        'aria-label',
+        'changed',
       );
       const locked = page.locator(
         '[data-tree-id="document:posts/notes/locked"]',

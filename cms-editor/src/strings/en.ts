@@ -36,7 +36,6 @@ export const en: Strings = {
   deleteDocument: 'Delete',
   confirmDelete: (key) => `Delete ${key}? Its file is removed from the site.`,
   confirmDeleteAction: 'Delete it',
-  badgeUnsaved: 'Unsaved',
   badgeError: 'Error',
   badgeReadOnly: 'Read-only',
   badgeBuildTime: 'Build-time',
@@ -47,6 +46,17 @@ export const en: Strings = {
   breadcrumbMore: 'Show the steps in between',
   savePublishLabel: 'Save and publish',
   save: 'Save',
+  saveWithCount: (count) => `Save (${numberOf(count, LOCALE)})`,
+  changedCount: (count) =>
+    new Intl.PluralRules(LOCALE).select(count) === 'one'
+      ? `${numberOf(count, LOCALE)} changed document`
+      : `${numberOf(count, LOCALE)} changed documents`,
+  changedMark: 'changed',
+  discardChanges: 'Discard changes',
+  discardNothingChanged: 'Nothing has changed in this document.',
+  discardNoDocument: 'Open a document to discard its changes.',
+  discardedLine: 'Changes discarded.',
+  undoDiscard: 'Undo',
   publish: 'Publish',
   saving: 'Saving',
   saved: 'Saved',

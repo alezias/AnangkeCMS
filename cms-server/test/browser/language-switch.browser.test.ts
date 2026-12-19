@@ -151,7 +151,7 @@ describe('the language of the editor at /editor/', () => {
           .getByRole('heading', { name: 'Documents on this page' })
           .waitFor();
         expect(await pageLang(page)).toBe('en');
-        await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).waitFor();
         expect(await messageText(page)).toBe(english);
         expect(await rendersOf(page)).toBe(renders);
         expect(

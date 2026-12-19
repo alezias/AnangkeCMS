@@ -147,7 +147,7 @@ describe('a collection whose root is a discriminated union, at /editor/ on the C
         await openFromTree(page, `${COLLECTION}/text-note`);
         await fieldOf(page, 'title').fill('Edited note');
         const save = nextSave(page);
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         const body = JSON.stringify((await save.request).postDataJSON());
         expect((await save.answer).status()).toBe(200);
         expect(body).toContain('"kind":"text"');
@@ -183,7 +183,7 @@ describe('a collection whose root is a discriminated union, at /editor/ on the C
             await fieldOf(page, field).fill(value);
           }
           const save = nextSave(page);
-          await page.getByRole('button', { name: 'Save', exact: true }).click();
+          await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
           const body = JSON.stringify((await save.request).postDataJSON());
           expect((await save.answer).status()).toBe(200);
           for (const part of written) expect(body).toContain(part);

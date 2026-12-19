@@ -3,6 +3,7 @@
 // opened with, so opening a document and saving it without an edit sends nothing.
 
 import {
+  batch,
   computed,
   type ReadonlySignal,
   type Signal,
@@ -33,6 +34,13 @@ export interface StoredDraft {
  *  started", with "keep mine" and "discard mine"). */
 type OpenOutcome = 'fresh' | 'restored' | 'restored-changed';
 
+/** What a discard dropped: the draft as it was, and the server's copy it was measured against. */
+export interface DiscardedDraft {
+  readonly documentKey: string;
+  readonly draft: StoredDraft;
+  readonly base: ServerDocument;
+}
+
 export interface DraftStore {
   /** Opens a document. A stored draft is restored over the server's value; without one, the entry is clean. */
   open(
@@ -47,9 +55,17 @@ export interface DraftStore {
   field(documentKey: string, path: FieldPath): ReadonlySignal<unknown>;
   /** Sets the value at a field path. Throws when the document is not open. */
   set(documentKey: string, path: FieldPath, value: unknown): void;
+  /** A signal that is true while the value at a field path differs from the document's base value (the same structural
+   *  equality as `dirty`). A container's path is changed when anything inside it is. It notifies only when the answer flips,
+   *  so a mark that reads it is drawn again on that, not on each keystroke. Throws when the document is not open. */
+  changed(documentKey: string, path: FieldPath): ReadonlySignal<boolean>;
   /** Returns an open document to its server value (the "discard changes"). A document the server does not have yet (a new
-   *  one, never saved) is forgotten instead: it has no server value to return to. Throws when it is not open. */
-  discard(documentKey: string): void;
+   *  one, never saved) is forgotten instead: it has no server value to return to. The draft it dropped comes back, to
+   *  `reinstate`. Throws when it is not open. */
+  discard(documentKey: string): DiscardedDraft;
+  /** Puts a discarded draft back, exactly as it was. False, and nothing is put back, when the document has been edited since
+   *  the discard, so an undo never overwrites newer work. */
+  reinstate(discarded: DiscardedDraft): boolean;
   /** Drops a document's entry, dirty or not: the document was deleted, so its draft has nothing to send. */
   forget(documentKey: string): void;
   /** Accept a saved snapshot as the new base, preserving edits made during the request. */
@@ -64,7 +80,8 @@ export interface DraftStore {
 }
 
 interface OpenDocument {
-  base: ServerDocument;
+  /** The server's copy. A signal, so a mark of a changed field follows a save, which moves the base. */
+  readonly base: Signal<ServerDocument>;
   readonly entry: Signal<DraftEntry>;
 }
 
@@ -102,13 +119,18 @@ export function createDraftStore(): DraftStore {
     };
     const existing = documents.get(documentKey);
     if (existing === undefined) {
-      documents.set(documentKey, { base, entry: signal(entry) });
+      documents.set(documentKey, {
+        base: signal(base),
+        entry: signal(entry),
+      });
       membership.value += 1;
       return;
     }
     // Reopening keeps the same signal, so subscribers see the new value.
-    existing.base = base;
-    existing.entry.value = entry;
+    batch(() => {
+      existing.base.value = base;
+      existing.entry.value = entry;
+    });
   }
 
   function forgetDocument(documentKey: string): void {
@@ -147,21 +169,46 @@ export function createDraftStore(): DraftStore {
       doc.entry.value = {
         baseRevision: current.baseRevision,
         value: next,
-        dirty: !sameValue(next, doc.base.value),
+        dirty: !sameValue(next, doc.base.peek().value),
       };
+    },
+
+    changed(documentKey, path) {
+      const { entry, base } = openedDocument(documentKey);
+      // The field's own value is a computed of its own: an edit elsewhere gives it the same value, so the comparison below
+      // runs for the edited path and its containers only.
+      const field = computed(() => getPath(entry.value.value, path));
+      return computed(
+        () => !sameValue(field.value, getPath(base.value.value, path)),
+      );
     },
 
     discard(documentKey) {
       const doc = openedDocument(documentKey);
-      if (doc.base.revision === null) {
+      const base = doc.base.peek();
+      const { baseRevision, value } = doc.entry.peek();
+      const discarded: DiscardedDraft = {
+        documentKey,
+        draft: { baseRevision, value },
+        base,
+      };
+      if (base.revision === null) {
         forgetDocument(documentKey);
-        return;
+        return discarded;
       }
       doc.entry.value = {
-        baseRevision: doc.base.revision,
-        value: doc.base.value,
+        baseRevision: base.revision,
+        value: base.value,
         dirty: false,
       };
+      return discarded;
+    },
+
+    reinstate({ documentKey, draft, base }) {
+      const doc = documents.get(documentKey);
+      if (doc?.entry.peek().dirty === true) return false;
+      put(documentKey, doc?.base.peek() ?? base, draft);
+      return true;
     },
 
     forget: forgetDocument,
@@ -169,12 +216,14 @@ export function createDraftStore(): DraftStore {
     saved(documentKey, revision, value) {
       const doc = openedDocument(documentKey);
       const current = doc.entry.peek().value;
-      doc.base = { revision, value };
-      doc.entry.value = {
-        baseRevision: revision,
-        value: current,
-        dirty: !sameValue(current, value),
-      };
+      batch(() => {
+        doc.base.value = { revision, value };
+        doc.entry.value = {
+          baseRevision: revision,
+          value: current,
+          dirty: !sameValue(current, value),
+        };
+      });
     },
 
     entries() {
