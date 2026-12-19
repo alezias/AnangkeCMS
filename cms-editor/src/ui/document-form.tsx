@@ -43,6 +43,7 @@ import {
   NO_IMAGE_STATE,
 } from '../model/image-marks.ts';
 import { initialValue } from '../model/initial-value.ts';
+import { type TextShape, textShapeOf } from '../model/long-text.ts';
 import { keyOf, newBlockOf } from '../model/new-block.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { type FieldPath, getPath, setPath } from '../model/paths.ts';
@@ -50,6 +51,7 @@ import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import type { ScrollOutcome } from '../preview/controller.ts';
 import type { Strings } from '../strings/strings.ts';
 import { BodyGate } from './body-gate.tsx';
+import { DocumentDelete } from './document-delete.tsx';
 import { DocumentHeading } from './document-heading.tsx';
 import { type MarkSource, useChangedMark } from './draft-mark.tsx';
 import type {
@@ -58,6 +60,7 @@ import type {
   FieldServices,
 } from './fields/field-props.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
+import { hasRequiredField } from './fields/required-check.ts';
 import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
 import { firstEmptyRequiredOf } from './fields/union.ts';
 import { targetOf } from './reveal-target.ts';
@@ -89,6 +92,8 @@ export interface DocumentFormProps {
 }
 
 interface FieldMapProps extends MarkSource {
+  /** The value at a path of the open document as it was saved, for the choices made when a field first appears. */
+  readonly savedAt: (path: FieldPath) => unknown;
   readonly shown: ShownFields | undefined;
   readonly resultOf: (previewPathKey: string) => ScrollOutcome | undefined;
   readonly onScroll: (path: PreviewPath, previewPathKey: string) => void;
@@ -136,8 +141,6 @@ export function DocumentForm({
     generation: undefined,
     results: new Map(),
   });
-  // The key of the document whose delete is waiting for its confirmation. It names one document, so another one's form has none.
-  const [confirming, setConfirming] = useState<string | undefined>(undefined);
   if (open === undefined)
     return (
       <section class="form">
@@ -221,6 +224,7 @@ export function DocumentForm({
     });
   };
   const fieldMap: FieldMapProps = {
+    savedAt: (path) => session.savedAt(open.key, path),
     shown,
     documentKey: open.key,
     generation: open.generation,
@@ -279,25 +283,6 @@ export function DocumentForm({
         nameOf={nameOf}
         strings={strings}
       />
-      {open.removable === true && onRemove !== undefined && (
-        <div class="form-delete">
-          {confirming === open.key ? (
-            <>
-              <p role="alert">{strings.confirmDelete(open.key)}</p>
-              <button type="button" onClick={() => onRemove(open.key)}>
-                {strings.confirmDeleteAction}
-              </button>
-              <button type="button" onClick={() => setConfirming(undefined)}>
-                {strings.cancel}
-              </button>
-            </>
-          ) : (
-            <button type="button" onClick={() => setConfirming(open.key)}>
-              {strings.deleteDocument}
-            </button>
-          )}
-        </div>
-      )}
       {session.offPage.value && (
         <div class="off-page">
           <h3>{strings.notOnThisPage}</h3>
@@ -319,6 +304,9 @@ export function DocumentForm({
       {rootNote !== undefined && <p role="note">{rootNote}</p>}
       {topMessage !== undefined && <p role="alert">{topMessage}</p>}
       <div key={open.key}>
+        {hasRequiredField(tree) && (
+          <p class="required-legend">{strings.requiredLegend}</p>
+        )}
         {tree.fields
           .filter((node) => !node.hidden)
           .map((node) => (
@@ -415,6 +403,15 @@ export function DocumentForm({
           </fieldset>
         )}
       </div>
+      {open.removable === true && onRemove !== undefined && (
+        <DocumentDelete
+          key={open.key}
+          documentKey={open.key}
+          nameOf={nameOf}
+          onRemove={onRemove}
+          strings={strings}
+        />
+      )}
     </section>
   );
 }
@@ -442,6 +439,8 @@ interface FieldViewProps {
   readonly imageMarks?: ImageMarks | undefined;
   /** The field sits in an optional group that holds no value: its required fields are not missing, so none is marked. */
   readonly inAbsentGroup?: boolean;
+  /** The field sits in a list row that was added after the document opened: its text has no saved value to choose its shape from. */
+  readonly fresh?: boolean;
   readonly services: FieldServices;
 }
 
@@ -467,12 +466,33 @@ function FieldView({
   readStored,
   imageMarks,
   inAbsentGroup = false,
+  fresh = false,
   services,
 }: FieldViewProps) {
   // The keys of a list's rows, each kept by the array value it belongs to. Made when the list is first shown.
   const rowKeys = useRef<RowKeys | undefined>(undefined);
+  const openedRows = useRef<
+    | { readonly generation: number; readonly keys: ReadonlySet<number> }
+    | undefined
+  >(undefined);
   // The dot for a changed field, or for a container with a change inside. It comes from the draft's own signal, not from this render.
   const mark = useChangedMark(fieldMap, path, pathKeyOf(path), strings);
+  // How a one-line text is drawn is chosen from the saved value when the field first appears in an open of the document, and
+  // kept: the control never changes under the cursor, however the text is edited.
+  const shape = useRef<
+    { readonly generation: number; readonly shape: TextShape } | undefined
+  >(undefined);
+  let chosen = shape.current;
+  if (chosen?.generation !== fieldMap.generation) {
+    chosen = {
+      generation: fieldMap.generation,
+      shape:
+        node.kind === 'string' && node.publicImage !== true && !fresh
+          ? textShapeOf(fieldMap.savedAt(path))
+          : 'line',
+    };
+    shape.current = chosen;
+  }
   // The field a new block focuses. It is set only when the add was written (see the button). The request ends when
   // the add is undone, or at the first render that shows the row, found or not: a later longer list takes no focus. An
   // effect of an earlier render may run after the click, when the store has the row but the DOM does not: it waits.
@@ -556,7 +576,6 @@ function FieldView({
       >
         <summary>
           {node.label}
-          {node.required && ` ${strings.requiredMark}`}
           {mark}
         </summary>
         {note !== undefined && <p class="note">{note}</p>}
@@ -579,6 +598,7 @@ function FieldView({
                 node={child}
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
+                fresh={fresh}
                 value={getPath(value, [key])}
                 messages={messages?.within.get(key)}
                 disabled={disabled || refused}
@@ -603,6 +623,13 @@ function FieldView({
     const registry = rowKeys.current;
     // The keys of the rows the list shows now. They belong to this array: an array the form has not seen has new keys.
     const keys = registry.keysOf(items);
+    // The rows the list had when it was first shown in this open of the document: a row added later is new.
+    if (openedRows.current?.generation !== fieldMap.generation)
+      openedRows.current = {
+        generation: fieldMap.generation,
+        keys: new Set(keys),
+      };
+    const opened = openedRows.current.keys;
     const blocked = disabled || refused;
     // A write records the keys of the array it stores before it writes, so the render after it, and a handler before that
     // render, find each row by its key. A refused key writes nothing: setPath would throw for it.
@@ -653,7 +680,6 @@ function FieldView({
       <fieldset disabled={blocked} data-path={pathKeyOf(path)}>
         <legend>
           {node.label}
-          {node.required && ` ${strings.requiredMark}`}
           {mark}
         </legend>
         {note !== undefined && <p class="note">{note}</p>}
@@ -676,6 +702,7 @@ function FieldView({
                 node={node.item}
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
+                fresh={fresh || !opened.has(rowKey)}
                 value={item}
                 messages={messages?.within.get(index)}
                 disabled={blocked}
@@ -781,6 +808,7 @@ function FieldView({
                 node={child}
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
+                fresh={fresh}
                 value={getPath(value, [key])}
                 messages={messages?.within.get(key)}
                 disabled={disabled || refused}
@@ -830,6 +858,7 @@ function FieldView({
     mark,
     value,
     required: node.required === true,
+    textShape: chosen.shape,
     nullable: node.nullable === true,
     disabled: disabled || refused,
     note,

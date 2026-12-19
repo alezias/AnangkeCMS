@@ -38,7 +38,8 @@ export const es: Strings = {
     'El título necesita al menos una letra o un dígito para formar un id.',
   createDocument: 'Crear',
   deleteDocument: 'Eliminar',
-  confirmDelete: (key) => `¿Eliminar ${key}? Su archivo se quitará del sitio.`,
+  confirmDelete: (name) =>
+    `¿Eliminar ${name}? Su archivo se quitará del sitio.`,
   confirmDeleteAction: 'Sí, eliminar',
   badgeError: 'Error',
   badgeReadOnly: 'Solo lectura',
@@ -233,10 +234,11 @@ export const es: Strings = {
   valueMismatch:
     'Este valor no se ajusta al campo que describe su esquema, así que se edita como JSON.',
   requiredField: 'Este campo es obligatorio.',
-  requiredMark: 'obligatorio',
+  requiredLegend: '* Obligatorio',
   invalidJson: (text) => `JSON no válido: ${text}`,
   otherFields: 'Otros campos',
   clearChoice: 'Ninguno',
+  chooseOption: 'Elige una opción',
   addItem: 'Añadir elemento',
   removeItem: 'Quitar',
   moveUp: 'Subir',

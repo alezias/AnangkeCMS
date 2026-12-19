@@ -10,6 +10,7 @@ import type { ComponentChildren } from 'preact';
 import type { ApiResult } from '../../api/api.ts';
 import type { FieldMark } from '../../model/field-map.ts';
 import type { ScrollOutcome } from '../../preview/controller.ts';
+import type { TextShape } from '../../model/long-text.ts';
 import type { Strings } from '../../strings/strings.ts';
 
 /** The requests a widget makes to the CMS. The page passes the real ones; the tests pass fakes. */
@@ -51,6 +52,8 @@ export interface FieldProps {
   /** The field's value in the draft; undefined when the document has none. */
   readonly value: unknown;
   readonly required: boolean;
+  /** How a one-line string field is drawn, chosen when it first appears; undefined is an input. Other kinds ignore it. */
+  readonly textShape?: TextShape;
   /** The schema allows null: clearing the field writes null. */
   readonly nullable: boolean;
   readonly disabled: boolean;

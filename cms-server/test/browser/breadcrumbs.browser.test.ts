@@ -65,6 +65,44 @@ async function goTo(
   }, path);
 }
 
+/**
+ * Waits until the trail has stopped changing: two reads one frame apart give the same steps and the same boxes. The trail is drawn
+ * again when its width or its steps change (the names arriving, a width set by the test), and a button focused during that
+ * redraw can be replaced after the focus. A trail that never settles fails and names the part that moved.
+ */
+async function steadyTrail(page: Page): Promise<void> {
+  const read = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('nav.breadcrumbs li')].map((item) => {
+        const box = item.getBoundingClientRect();
+        return `${item.textContent}|${Math.round(box.left)}|${Math.round(box.width)}`;
+      }),
+    );
+  let before = await read();
+  let moved = '';
+  for (let tries = 0; tries < 50; tries++) {
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(resolve)),
+    );
+    const after = await read();
+    moved = after
+      .flatMap((entry, index) =>
+        entry === before[index]
+          ? []
+          : [`item ${index}: ${before[index]} -> ${entry}`],
+      )
+      .concat(
+        after.length === before.length
+          ? []
+          : [`items ${before.length} -> ${after.length}`],
+      )
+      .join('; ');
+    if (moved === '') return;
+    before = after;
+  }
+  throw new Error(`the breadcrumb trail did not settle: ${moved}`);
+}
+
 describe('the breadcrumb line at /editor/ on the CMS origin', () => {
   it('follows a page change, and a step reveals a nested group the user closed', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
@@ -123,6 +161,7 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
           '…',
           'label',
         ]);
+        await steadyTrail(page);
         await nav.getByRole('button', { name: NAME }).focus();
         await page.keyboard.press('Tab');
         await browserExpect(

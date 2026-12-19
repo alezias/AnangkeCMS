@@ -205,6 +205,7 @@ function sessionStub(open?: OpenDocument) {
     write: vi.fn(),
     treeOf: async () => undefined,
     searchable: async () => undefined,
+    savedAt: () => undefined,
   };
   return session;
 }

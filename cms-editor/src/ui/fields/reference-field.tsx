@@ -8,7 +8,7 @@ import {
   type ReferenceChoice,
   referenceIdOf,
 } from '../../model/reference-choices.ts';
-import { FieldFrame } from './field-frame.tsx';
+import { FieldFrame, requiredAttr } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 
 /** The last read of the choices: the collection it was for, and its choices or its failure. */
@@ -56,6 +56,7 @@ export function ReferenceField(props: FieldProps) {
         id={props.id}
         value={text}
         disabled={props.disabled}
+        aria-required={requiredAttr(props.required)}
         onChange={(event) => {
           const next = event.currentTarget.value;
           props.onChange(next === '' && props.nullable ? null : next);

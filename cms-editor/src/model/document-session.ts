@@ -82,6 +82,8 @@ export interface DocumentSession {
   /** A signal that is true while the value at a path of an open document differs from the saved one: the mark of a changed
    *  field, and of each container above it. It notifies only when the answer flips. A document that is not open has none. */
   changedAt(key: string, path: FieldPath): ReadonlySignal<boolean>;
+  /** The value at a path of an open document as it was saved (not the draft); undefined for a document that is not open. */
+  savedAt(key: string, path: FieldPath): unknown;
   /** Opens a document, and reads the schema the first time. */
   open(key: string, options?: OpenOptions): Promise<void>;
   /** How many opens (of a document, or of a new one) have started. It moves at the start of each, before any read, so a
@@ -233,6 +235,7 @@ export function createDocumentSession(
     // A document that is not open (a new one that was just discarded) has no change to mark: its form is closing.
     changedAt: (key, path) =>
       store.entry(key) === undefined ? NEVER_CHANGED : store.changed(key, path),
+    savedAt: (key, path) => store.savedAt(key, path),
     openCount() {
       return openStarts;
     },
