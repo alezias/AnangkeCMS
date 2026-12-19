@@ -70,9 +70,13 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         await goTo(page, previewOrigin, PATH);
-        await statusLine(page, /^Rendered \/landing\/product in /).waitFor();
+        await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
+          { state: 'attached' },
+        );
         await page
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')
@@ -114,7 +118,9 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         // The page changes: the line shows the new page, or the document has closed with it.
         await goTo(page, previewOrigin, '/');
         await frameOf(page, previewOrigin).waitForURL('**/');
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         await browserExpect
           .poll(async () => {
             const first = nav.getByRole('listitem').first();

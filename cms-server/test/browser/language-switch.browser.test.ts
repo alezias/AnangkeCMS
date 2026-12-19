@@ -106,7 +106,9 @@ describe('the language of the editor at /editor/', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         await page
           .getByRole('heading', { name: 'Documents on this page' })
           .waitFor();
@@ -118,7 +120,7 @@ describe('the language of the editor at /editor/', () => {
         // The render line of the last render, once no other render follows it for a second.
         const renders = await settledRenders(page);
         const english = (await messageText(page)) ?? '';
-        const ms = /^Rendered \/ in ([\d,.]+) ms$/.exec(english)?.[1];
+        const ms = /^Page \/ rendered in ([\d,.]+) ms$/.exec(english)?.[1];
         if (ms === undefined) throw new Error(`no render line: ${english}`);
         const spanishMs = new Intl.NumberFormat('es').format(
           Number(ms.replaceAll(',', '')),
@@ -186,7 +188,9 @@ describe('the language of the editor at /editor/', () => {
             logged.push(message.text());
         });
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         await page.getByLabel('Language').selectOption('es');
         await page
           .locator('footer p[data-level="error"]', {
@@ -228,7 +232,9 @@ describe('the language of the editor at /editor/', () => {
         });
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Página \/ renderizada en /).waitFor();
+        await statusLine(page, /^Página \/ renderizada en /).waitFor({
+          state: 'attached',
+        });
         await page
           .getByRole('heading', { name: 'Documentos de esta página' })
           .waitFor();
@@ -254,7 +260,9 @@ describe('the language of the editor at /editor/', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Página \/ renderizada en /).waitFor();
+        await statusLine(page, /^Página \/ renderizada en /).waitFor({
+          state: 'attached',
+        });
         await frameOf(page, previewOrigin).evaluate(() => {
           location.assign('/blog/blog-1');
         });
@@ -262,7 +270,7 @@ describe('the language of the editor at /editor/', () => {
         await statusLine(
           page,
           /^Página \/blog\/blog-1 renderizada en /,
-        ).waitFor();
+        ).waitFor({ state: 'attached' });
         await page
           .locator('aside li', { hasText: POST })
           .getByRole('button')

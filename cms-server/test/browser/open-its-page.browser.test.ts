@@ -62,7 +62,9 @@ describe('"Open its page" in the editor, on the sample site', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         await page.getByRole('button', { name: 'All content' }).click();
         await page
           .locator('[data-tree-id="collection:blog"] > .tree-row')
@@ -72,7 +74,10 @@ describe('"Open its page" in the editor, on the sample site', () => {
           .click();
 
         await frameOf(page, previewOrigin).waitForURL(`**/${POST}`);
-        await statusLine(page, new RegExp(`^Rendered /${POST} in `)).waitFor();
+        await statusLine(
+          page,
+          new RegExp(`^Page /${POST} rendered in `),
+        ).waitFor({ state: 'attached' });
         expect(
           await page
             .getByRole('heading', { name: `Editing ${POST}`, level: 2 })
@@ -90,7 +95,9 @@ describe('"Open its page" in the editor, on the sample site', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         await page.getByRole('button', { name: 'All content' }).click();
         // `*` on the first collection opens every collection at once.
         await page.locator('[data-tree-id^="collection:"]').first().focus();

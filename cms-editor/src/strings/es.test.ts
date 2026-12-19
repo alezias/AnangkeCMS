@@ -79,6 +79,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   imageUploadFailed: { args: ['upload-text-probe'] },
   choicesFailed: { args: ['choices-text-probe'] },
   openItsPageOf: { args: ['blog/open-probe'] },
+  productVersion: { args: ['9.8.7-probe'] },
 };
 
 /** The parts each probe's result must show: its own list, or every text and number of its arguments. */
@@ -214,5 +215,14 @@ describe('es', () => {
     expect(es.languageLabel).toBe('Idioma');
     expect(es.openItsPage).toBe('Abrir su página');
     expect(es.openItsPageOf('blog/a')).toBe('Abrir su página: blog/a');
+  });
+
+  it('has the texts of the status bar disclosures, the panel toggle, the search box and the version', () => {
+    expect(es.reportDisclosureLabel).toBe('Ayuda e informe de un problema');
+    expect(es.detailsLabel).toBe('Detalles');
+    expect(es.hidePanel).toBe('Ocultar panel');
+    expect(es.showPanel).toBe('Mostrar panel');
+    expect(es.contentSearchPlaceholder).toBe('Buscar páginas y entradas');
+    expect(es.productVersion('0.1.0')).toBe('AnangkeCMS 0.1.0');
   });
 });

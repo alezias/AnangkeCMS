@@ -116,9 +116,13 @@ describe('the Save button of a document opened and set back at /editor/ on the C
             saves.push(request.url());
         });
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         await goTo(page, previewOrigin, '/blog/blog-1');
-        await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
+        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+          state: 'attached',
+        });
         await page
           .locator('aside li', { hasText: POST })
           .getByRole('button')
@@ -182,10 +186,14 @@ describe('the Save button of a document opened and set back at /editor/ on the C
             saves.push(request.url());
         });
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         // The author is read by the blog listing, so the side panel lists it there.
         await goTo(page, previewOrigin, '/blog');
-        await statusLine(page, /^Rendered \/blog in /).waitFor();
+        await statusLine(page, /^Page \/blog rendered in /).waitFor({
+          state: 'attached',
+        });
         await page
           .locator('aside li', { hasText: AUTHOR })
           .getByRole('button')

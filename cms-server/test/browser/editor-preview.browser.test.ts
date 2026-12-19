@@ -49,11 +49,15 @@ function statusLine(page: Page, text: RegExp) {
  * keeps its preview cookie. Resolves once the editor has rendered PAGE.
  */
 async function showPage(page: Page, previewOrigin: string): Promise<void> {
-  await statusLine(page, /^Rendered \/ in /).waitFor();
+  await statusLine(page, /^Page \/ rendered in /).waitFor({
+    state: 'attached',
+  });
   await previewFrameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
   }, PAGE);
-  await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
+  await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+    state: 'attached',
+  });
 }
 
 /** Opens the editor on the CMS origin and shows PAGE in its preview. */

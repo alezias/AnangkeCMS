@@ -25,8 +25,8 @@ it('the carousels of an unmarked page stay initialised after edits, and keep the
       await page.goto(`${cmsOrigin}/editor/`);
       await page
         .locator('footer p[data-level="ok"]')
-        .filter({ hasText: /^Rendered \/ in / })
-        .waitFor();
+        .filter({ hasText: /^Page \/ rendered in / })
+        .waitFor({ state: 'attached' });
       const frame = page
         .frames()
         .find((item) => item.url().startsWith(previewOrigin));

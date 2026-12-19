@@ -79,12 +79,16 @@ describe('a 422 on a field of a list item at /editor/ on the CMS origin', () => 
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
 
         // The frame goes to the page, and the editor opens its form from the side panel.
         await goTo(page, previewOrigin, PATH);
         await frameOf(page, previewOrigin).waitForURL(`**${PATH}`);
-        await statusLine(page, /^Rendered \/landing\/product in /).waitFor();
+        await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
+          { state: 'attached' },
+        );
         await page
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')

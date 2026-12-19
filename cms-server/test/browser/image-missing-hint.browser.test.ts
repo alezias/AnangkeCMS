@@ -76,7 +76,9 @@ async function goTo(
     location.assign(next);
   }, path);
   await frameOf(page, previewOrigin).waitForURL(`**${path}`);
-  await statusLine(page, new RegExp(`^Rendered ${path} in `)).waitFor();
+  await statusLine(page, new RegExp(`^Page ${path} rendered in `)).waitFor({
+    state: 'attached',
+  });
 }
 
 /** Opens a document in the editor's form, from its entry in the side panel. */
@@ -113,7 +115,9 @@ describe('the missing-file hint of an image field at /editor/ on the CMS origin'
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         await goTo(page, previewOrigin, '/blog/blog-1');
         // The stored document holds a path that is not in the listing of public/ and not on disk. The editor reads the
         // document through the API, so the answer is rewritten to hold it, as a file edited by hand would.
@@ -179,7 +183,9 @@ describe('the missing-file hint of an image field at /editor/ on the CMS origin'
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         await goTo(page, previewOrigin, '/blog');
         await openDocument(page, AUTHOR);
 

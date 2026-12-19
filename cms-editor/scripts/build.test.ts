@@ -10,6 +10,7 @@ import {
   type EditorManifest,
   findNodeImports,
   manifestFrom,
+  productVersion,
   pruneStale,
 } from './build.ts';
 
@@ -94,6 +95,15 @@ describe('buildEditor', () => {
     ) as EditorManifest;
     const script = await readFile(path.join(dir, manifest.entry), 'utf8');
     expect(script).toContain('Editor');
+    // The version is the workspace's, written into the entry by the build's define; no placeholder is left.
+    const rootVersion = (
+      JSON.parse(
+        readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+      ) as { version: string }
+    ).version;
+    expect(await productVersion()).toBe(rootVersion);
+    expect(script).toContain(rootVersion);
+    expect(script).not.toContain('__PRODUCT_VERSION__');
     // English is in the entry, the fallback; Spanish is a chunk of its own, listed in the manifest and absent from the entry.
     expect(script).toContain('Save and publish');
     expect(script).not.toContain('Guardar y publicar');

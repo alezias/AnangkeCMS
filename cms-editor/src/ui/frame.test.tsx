@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { signal } from '@preact/signals';
-import { render } from 'preact';
+import { createRef, render } from 'preact';
 import type { ClickMessage } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { ShownFields } from '../model/field-map.ts';
@@ -26,7 +26,10 @@ const EMPTY: ShellView = {
   message: undefined,
 };
 
-function mount(view: ShellView) {
+function mount(
+  view: ShellView,
+  panel: { hidden?: boolean; toggle?: () => void } = {},
+) {
   const shell: Shell = {
     view: signal(view),
     imageState: signal(NO_IMAGE_STATE),
@@ -54,8 +57,17 @@ function mount(view: ShellView) {
     uploadImage: vi.fn(),
   };
   const root = document.createElement('div');
-  render(<Frame view={view} shell={shell} strings={en} />, root);
-  return { root, shell };
+  const toggleRef = createRef<HTMLButtonElement>();
+  const panelProps = {
+    hidden: panel.hidden ?? false,
+    toggle: panel.toggle ?? vi.fn(),
+    toggleRef,
+  };
+  render(
+    <Frame view={view} shell={shell} strings={en} panel={panelProps} />,
+    root,
+  );
+  return { root, shell, toggleRef, panelProps };
 }
 
 describe('Frame', () => {
@@ -93,10 +105,34 @@ describe('Frame', () => {
 
   it('has the Reload preview button, which asks the shell to reload', () => {
     const { root, shell } = mount(EMPTY);
-    const button = root.querySelector('button');
+    const button = [...root.querySelectorAll('button')].find(
+      (item) => item.textContent === en.reloadPreview,
+    );
     expect(button?.textContent).toBe('Reload preview');
     button?.click();
     expect(shell.reload).toHaveBeenCalledOnce();
+  });
+
+  it('has the panel toggle first, named for what it does, with its state and shortcut', () => {
+    const toggle = vi.fn();
+    const { root, toggleRef } = mount(EMPTY, { toggle });
+    const button = root.querySelector('button');
+    expect(button).toBe(toggleRef.current);
+    expect(button?.textContent).toBe('Hide panel');
+    expect(button?.getAttribute('aria-expanded')).toBe('true');
+    expect(button?.getAttribute('aria-controls')).toBe('editor-pane');
+    expect(button?.getAttribute('aria-keyshortcuts')).toBe(
+      'Control+\\ Meta+\\',
+    );
+    button?.click();
+    expect(toggle).toHaveBeenCalledOnce();
+  });
+
+  it('names the toggle Show panel, and not expanded, while the panel is hidden', () => {
+    const { root } = mount(EMPTY, { hidden: true });
+    const button = root.querySelector('button');
+    expect(button?.textContent).toBe('Show panel');
+    expect(button?.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('has the Click to edit toggle, which reports its state and asks the shell to toggle it', async () => {
@@ -114,6 +150,7 @@ describe('Frame', () => {
         view={EMPTY}
         shell={{ ...shell, clickToField: signal(true) }}
         strings={en}
+        panel={{ hidden: false, toggle: vi.fn(), toggleRef: createRef() }}
       />,
       root,
     );

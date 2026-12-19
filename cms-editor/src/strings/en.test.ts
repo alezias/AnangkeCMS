@@ -187,8 +187,8 @@ describe('en', () => {
   it('builds the texts with a name, a number or a line, exactly', () => {
     expect(en.nodeFailed('boom')).toBe('The preview node failed: boom');
     expect(en.pageReady('/blog')).toBe('Page ready: /blog');
-    expect(en.rendered('/blog', 12)).toBe('Rendered /blog in 12 ms');
-    expect(en.rendered('/blog', 1234)).toBe('Rendered /blog in 1,234 ms');
+    expect(en.rendered('/blog', 12)).toBe('Page /blog rendered in 12 ms');
+    expect(en.rendered('/blog', 1234)).toBe('Page /blog rendered in 1,234 ms');
     expect(en.renderFailed('/blog', 'bad')).toBe('Could not render /blog: bad');
     expect(en.renderWorkerFailed('x is not a function')).toBe(
       "The site's code did not load: x is not a function",
@@ -218,6 +218,15 @@ describe('en', () => {
   it('has the texts of "Open its page", the name of the button holding the visible text', () => {
     expect(en.openItsPage).toBe('Open its page');
     expect(en.openItsPageOf('blog/a')).toBe('Open its page: blog/a');
+  });
+
+  it('has the texts of the status bar disclosures, the panel toggle, the search box and the version', () => {
+    expect(en.reportDisclosureLabel).toBe('Help and report a problem');
+    expect(en.detailsLabel).toBe('Details');
+    expect(en.hidePanel).toBe('Hide panel');
+    expect(en.showPanel).toBe('Show panel');
+    expect(en.contentSearchPlaceholder).toBe('Search pages and entries');
+    expect(en.productVersion('0.1.0')).toBe('AnangkeCMS 0.1.0');
   });
 
   it('has the label of the language select', () => {

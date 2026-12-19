@@ -54,12 +54,17 @@ function statusLine(page: Page, text: string | RegExp) {
 
 /** Opens the landing page in the editor's form, from the page's entry in the side panel. */
 async function openPage(page: Page, previewOrigin: string): Promise<void> {
-  await statusLine(page, /^Rendered \/ in /).waitFor();
+  await statusLine(page, /^Page \/ rendered in /).waitFor({
+    state: 'attached',
+  });
   await frameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
   }, PRODUCT.path);
   await frameOf(page, previewOrigin).waitForURL(`**${PRODUCT.path}`);
-  await statusLine(page, new RegExp(`^Rendered ${PRODUCT.path} in `)).waitFor();
+  await statusLine(
+    page,
+    new RegExp(`^Page ${PRODUCT.path} rendered in `),
+  ).waitFor({ state: 'attached' });
   await page
     .locator('aside li', { hasText: PRODUCT.page })
     .getByRole('button')

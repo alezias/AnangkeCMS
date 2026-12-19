@@ -115,9 +115,22 @@ function stylesheetPlugin(): Plugin {
   };
 }
 
-function options(dir: string) {
+/** The CMS's version, from the workspace's root package.json: the one version the product has. */
+export async function productVersion(): Promise<string> {
+  const text = await readFile(
+    fileURLToPath(new URL('../package.json', PACKAGE_DIR)),
+    'utf8',
+  );
+  const { version } = JSON.parse(text) as { version?: unknown };
+  if (typeof version !== 'string')
+    throw new Error('package.json has no version');
+  return version;
+}
+
+function options(dir: string, version: string) {
   return {
     input: ENTRY,
+    transform: { define: { __PRODUCT_VERSION__: JSON.stringify(version) } },
     platform: 'browser' as const,
     logLevel: 'warn' as const,
     plugins: [stylesheetPlugin(), manifestPlugin(dir)],
@@ -138,7 +151,7 @@ export async function buildEditor(
 ): Promise<void> {
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
-  const { output, ...input } = options(dir);
+  const { output, ...input } = options(dir, await productVersion());
   const bundle = await rolldown(input);
   try {
     await bundle.write(output);
@@ -153,7 +166,7 @@ export async function watchEditor(
 ): Promise<void> {
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
-  const watcher = watch(options(dir));
+  const watcher = watch(options(dir, await productVersion()));
   watcher.on('event', async (event) => {
     if (event.code === 'BUNDLE_END') {
       await event.result.close();

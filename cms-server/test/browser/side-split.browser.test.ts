@@ -76,13 +76,17 @@ async function openPage(
   path: string,
 ): Promise<Frame> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Rendered \/ in /).waitFor();
+  await statusLine(page, /^Page \/ rendered in /).waitFor({
+    state: 'attached',
+  });
   const frame = frameOf(page, previewOrigin);
   await frame.evaluate((next) => {
     location.assign(next);
   }, path);
   await frame.waitForURL(`**${path}`);
-  await statusLine(page, new RegExp(`^Rendered ${path} in `)).waitFor();
+  await statusLine(page, new RegExp(`^Page ${path} rendered in `)).waitFor({
+    state: 'attached',
+  });
   return frame;
 }
 

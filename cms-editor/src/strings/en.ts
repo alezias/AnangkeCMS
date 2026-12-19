@@ -87,7 +87,7 @@ export const en: Strings = {
   previewMismatch:
     'The preview bundle speaks another protocol version: update the preview, or update the editor.',
   pageReady: (path) => `Page ready: ${path}`,
-  rendered: (path, ms) => `Rendered ${path} in ${numberOf(ms, LOCALE)} ms`,
+  rendered: (path, ms) => `Page ${path} rendered in ${numberOf(ms, LOCALE)} ms`,
   imagePlaceholder: 'image missing, placeholder shown',
   markdownPlugins: "Markdown shown without the site's plugins and highlighting",
   renderFailed: (path, text) => `Could not render ${path}: ${text}`,
@@ -272,6 +272,12 @@ export const en: Strings = {
   imageUploadFailed: (text) => `The image was not uploaded: ${text}`,
   choicesFailed: (text) => `The choices could not be loaded: ${text}`,
   reportProblem: 'Report a problem',
+  reportDisclosureLabel: 'Help and report a problem',
+  detailsLabel: 'Details',
+  hidePanel: 'Hide panel',
+  showPanel: 'Show panel',
+  contentSearchPlaceholder: 'Search pages and entries',
+  productVersion: (version) => `AnangkeCMS ${version}`,
   reportProblemHint:
     'Downloads the setup of this CMS and the first line of each error. Read the file before you attach it to an issue: issues in this repo are public.',
   openItsPage: 'Open its page',

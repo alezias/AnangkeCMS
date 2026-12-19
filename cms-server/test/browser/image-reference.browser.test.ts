@@ -84,11 +84,15 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
 
         // The author is read by the blog listing, so the side panel lists it there.
         await goTo(page, previewOrigin, '/blog');
-        await statusLine(page, /^Rendered \/blog in /).waitFor();
+        await statusLine(page, /^Page \/blog rendered in /).waitFor({
+          state: 'attached',
+        });
         await page
           .locator('aside li', { hasText: AUTHOR })
           .getByRole('button')
@@ -129,7 +133,9 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
         // The preview shows the upload: on the post, the author's card is the uploaded file itself, not the bundle's
         // placeholder. The frame's image is that URL, and it loads.
         await goTo(page, previewOrigin, '/blog/blog-1');
-        await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
+        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+          state: 'attached',
+        });
         const frame = frameOf(page, previewOrigin);
         await frame.waitForFunction(
           (staged) =>
@@ -175,9 +181,13 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         await goTo(page, previewOrigin, '/blog/blog-1');
-        await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
+        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+          state: 'attached',
+        });
         await page
           .locator('aside li', { hasText: POST })
           .getByRole('button')
@@ -210,9 +220,13 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         await goTo(page, previewOrigin, '/blog/blog-1');
-        await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
+        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+          state: 'attached',
+        });
 
         // blog-1's image is the site path /images/blog-1.jpg. The preview's own page loads the same file in its frame, so the
         // request is taken from the editor's main frame: the thumbnail's request, with the preview cookie it carried.

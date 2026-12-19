@@ -1,6 +1,9 @@
-// The status bar: the saved changes, the build with its first error line, the sync, the render mode, and
-// the last message. Each part is a text from the status view, and a part the server did not report is left out. It also holds
-// the select of the editor's language.
+// The status bar, one line: the saved changes, the build with its first error line, the sync, and an error message.
+// Each part is a text from the status view, and a part the server did not report is left out. The render mode and the last
+// good message (the render line) sit in a "Details" disclosure, and the link that downloads the diagnostics sits in a "?"
+// disclosure, after the notice that says what the file holds, so the notice is read before the download. It also holds the
+// select of the editor's language.
+import type { ComponentChildren } from 'preact';
 import type { ShellMessage, ShellView } from '../shell/shell.ts';
 import {
   isLocale,
@@ -15,9 +18,12 @@ const DIAGNOSTICS_FILE = 'avc-diagnostics.json';
 
 export interface StatusBarProps {
   readonly view: ShellView;
-  /** The link's text and the line under it (strings.reportProblem, strings.reportProblemHint). */
+  /** The link's text and the notice before it (strings.reportProblem, strings.reportProblemHint). */
   readonly reportProblem: string;
   readonly reportProblemHint: string;
+  /** The accessible name of the "?" disclosure that holds them, and the text of the "Details" disclosure. */
+  readonly reportDisclosureLabel: string;
+  readonly detailsLabel: string;
   /** The language select. Without it the bar shows none. */
   readonly language?: LanguageChoice;
 }
@@ -50,22 +56,68 @@ function LanguageSelect({ label, current, choose }: LanguageChoice) {
   );
 }
 
+/** The message's text, with the chip part (the page path) in its own span. A chip the text does not hold shows the text plain. */
 function shownMessage(message: ShellMessage) {
-  return <p data-level={message.level}>{message.text}</p>;
+  const { chip, text } = message;
+  const at = chip === undefined ? -1 : text.indexOf(chip);
+  return (
+    <p data-level={message.level}>
+      {chip === undefined || at < 0 ? (
+        text
+      ) : (
+        <>
+          {text.slice(0, at)}
+          <span class="crumb-page">{chip}</span>
+          {text.slice(at + chip.length)}
+        </>
+      )}
+    </p>
+  );
+}
+
+interface DisclosureProps {
+  readonly className: string;
+  readonly summary: string;
+  /** The accessible name of the summary, when its text ("?") does not say what it opens. */
+  readonly label?: string;
+  readonly children: ComponentChildren;
+}
+
+/** A `<details>` whose body floats above the bar. Escape closes it and returns the focus to its summary. */
+function Disclosure({ className, summary, label, children }: DisclosureProps) {
+  return (
+    <details
+      class={className}
+      onKeyDown={(event) => {
+        const details = event.currentTarget;
+        if (event.key !== 'Escape' || !details.open) return;
+        event.preventDefault();
+        details.open = false;
+        details.querySelector('summary')?.focus();
+      }}
+    >
+      <summary {...(label === undefined ? {} : { 'aria-label': label })}>
+        {summary}
+      </summary>
+      <div class="disclosure-body">{children}</div>
+    </details>
+  );
 }
 
 export function StatusBar({
   view,
   reportProblem,
   reportProblemHint,
+  reportDisclosureLabel,
+  detailsLabel,
   language,
 }: StatusBarProps) {
   const { status, message } = view;
+  const isolation = status?.isolation;
   const parts = [
     status?.saved,
     status?.build,
     status?.sync,
-    status?.isolation,
     view.placeholder,
     view.markdownPlugins,
   ].filter((text): text is string => text !== undefined);
@@ -76,14 +128,28 @@ export function StatusBar({
           <li key={text}>{text}</li>
         ))}
       </ul>
-      {message !== undefined && shownMessage(message)}
-      <div>
+      {message?.level === 'error' && shownMessage(message)}
+      {(isolation !== undefined || message?.level === 'ok') && (
+        <Disclosure className="status-details" summary={detailsLabel}>
+          {isolation !== undefined && (
+            <ul>
+              <li>{isolation}</li>
+            </ul>
+          )}
+          {message?.level === 'ok' && shownMessage(message)}
+        </Disclosure>
+      )}
+      {language !== undefined && <LanguageSelect {...language} />}
+      <Disclosure
+        className="report-problem"
+        summary="?"
+        label={reportDisclosureLabel}
+      >
+        <span>{reportProblemHint}</span>{' '}
         <a href={DIAGNOSTICS_PATH} download={DIAGNOSTICS_FILE}>
           {reportProblem}
-        </a>{' '}
-        <span>{reportProblemHint}</span>
-      </div>
-      {language !== undefined && <LanguageSelect {...language} />}
+        </a>
+      </Disclosure>
     </footer>
   );
 }

@@ -129,7 +129,9 @@ describe('a collection whose root is a discriminated union, at /editor/ on the C
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
 
         await openFromTree(page, `${COLLECTION}/text-note`);
         await browserExpect(fieldOf(page, 'title')).toHaveValue('Text note');
@@ -164,7 +166,9 @@ describe('a collection whose root is a discriminated union, at /editor/ on the C
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         const form = page.locator('form.content-create');
 
         for (const { type, fill, written, titled } of TYPES) {

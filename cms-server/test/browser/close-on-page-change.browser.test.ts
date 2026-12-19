@@ -60,7 +60,9 @@ async function goTo(
     location.assign(next);
   }, path);
   await frameOf(page, previewOrigin).waitForURL(`**${path}`);
-  await statusLine(page, new RegExp(`^Rendered ${path} in `)).waitFor();
+  await statusLine(page, new RegExp(`^Page ${path} rendered in `)).waitFor({
+    state: 'attached',
+  });
 }
 
 describe('a document left open when the frame moves to another page', () => {
@@ -72,7 +74,9 @@ describe('a document left open when the frame moves to another page', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         const opened = (name: string) =>
           page.getByRole('heading', { name, level: 2 });
         const openPost = async () => {

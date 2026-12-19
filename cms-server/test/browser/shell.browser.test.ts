@@ -63,7 +63,17 @@ describe('the shell at /editor/ on the CMS origin', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
+        // The render line sits in the Details disclosure: hidden while it is closed, visible once it is opened.
+        const line = statusLine(page, /^Page \/ rendered in /);
+        expect(await line.isVisible()).toBe(false);
+        await page.locator('footer .status-details > summary').click();
+        await line.waitFor({ state: 'visible' });
+        expect(await line.isVisible()).toBe(true);
+        expect(await line.locator('.crumb-page').textContent()).toBe('/');
+        await page.locator('footer .status-details > summary').click();
         const home = await listedDocuments(page);
         expect(home).toStrictEqual([
           'data:src/config/config.json',
@@ -77,7 +87,9 @@ describe('the shell at /editor/ on the CMS origin', () => {
         // The frame is 1024 px wide, above the sample header's md breakpoint, so the menu is open: click the link.
         const frame = frameOf(page, previewOrigin);
         await frame.locator('a[href="/blog"]:visible').first().click();
-        await statusLine(page, /^Rendered \/blog in /).waitFor();
+        await statusLine(page, /^Page \/blog rendered in /).waitFor({
+          state: 'attached',
+        });
         // The blog page shows four posts of five (pagination 4, newest first): blog-1 is on its second page, read and not
         // shown, so it is in the collapsed group. The main list keeps the order the page read the documents in.
         await page

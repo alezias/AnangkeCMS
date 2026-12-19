@@ -21,8 +21,8 @@ it('typing-lag (measure)', async () => {
       await page.goto(`${cmsOrigin}/editor/`);
       await page
         .locator('footer p[data-level="ok"]')
-        .filter({ hasText: /^Rendered \/ in / })
-        .waitFor();
+        .filter({ hasText: /^Page \/ rendered in / })
+        .waitFor({ state: 'attached' });
       const frame = page
         .frames()
         .find((item) => item.url().startsWith(previewOrigin));
@@ -31,8 +31,8 @@ it('typing-lag (measure)', async () => {
       await frame.waitForURL('**/landing/long');
       await page
         .locator('footer p[data-level="ok"]')
-        .filter({ hasText: /^Rendered \/landing\/long in / })
-        .waitFor();
+        .filter({ hasText: /^Page \/landing\/long rendered in / })
+        .waitFor({ state: 'attached' });
       await page
         .locator('aside li', { hasText: 'landing/long' })
         .getByRole('button')

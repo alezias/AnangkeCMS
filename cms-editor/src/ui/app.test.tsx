@@ -945,6 +945,7 @@ describe('App', () => {
     ).toEqual([
       en.copyDraft,
       en.discardDraft,
+      en.hidePanel,
       en.reloadPreview,
       en.clickToField,
     ]);

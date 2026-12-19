@@ -60,7 +60,9 @@ async function goTo(
     location.assign(next);
   }, path);
   await frameOf(page, previewOrigin).waitForURL(`**${path}`);
-  await statusLine(page, new RegExp(`^Rendered ${path} in `)).waitFor();
+  await statusLine(page, new RegExp(`^Page ${path} rendered in `)).waitFor({
+    state: 'attached',
+  });
 }
 
 /** The row of a document in the content tree. */
@@ -75,7 +77,9 @@ describe('the content tree in the editor, on the sample site', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         // The bundle's own answers name the collections and the documents: the tree must show each of them.
         const { names, keys } = await page.evaluate(async () => {
           const schema = (await (await fetch('/api/schema')).json()) as {
@@ -133,7 +137,9 @@ describe('the content tree in the editor, on the sample site', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         await page.getByRole('button', { name: 'All content' }).click();
         await page
           .locator('[data-tree-id="collection:blog"] > .tree-row')
@@ -164,7 +170,9 @@ describe('the content tree in the editor, on the sample site', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         // The page reads the post; the tree opens it, and the frame then moves to a page that does not read it.
         await goTo(page, previewOrigin, `/${POST}`);
 

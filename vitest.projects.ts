@@ -39,6 +39,8 @@ export const UNIT_PROJECTS: TestProjectConfiguration[] = [
   {
     // The new editor SPA (Preact), built by cms-editor/scripts/build.ts. Its tests run under happy-dom, set per file by a
     // `@vitest-environment` comment. Its `src/api/` files belong to the `cms-editor` Stryker group.
+    // The build replaces this name with the CMS's version (cms-editor/scripts/build.ts); the tests need a value too.
+    define: { __PRODUCT_VERSION__: JSON.stringify('0.0.0-test') },
     test: {
       name: 'cms-editor-app',
       root: 'cms-editor',

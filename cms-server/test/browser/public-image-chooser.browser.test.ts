@@ -63,12 +63,16 @@ async function openBannerImage(
   previewOrigin: string,
 ): Promise<Locator> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Rendered \/ in /).waitFor();
+  await statusLine(page, /^Page \/ rendered in /).waitFor({
+    state: 'attached',
+  });
   await frameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
   }, PATH);
   await frameOf(page, previewOrigin).waitForURL(`**${PATH}`);
-  await statusLine(page, /^Rendered \/landing\/product in /).waitFor();
+  await statusLine(page, /^Page \/landing\/product rendered in /).waitFor({
+    state: 'attached',
+  });
   await page.locator('aside li', { hasText: PAGE }).getByRole('button').click();
   await page.getByRole('heading', { name: `Editing ${PAGE}` }).waitFor();
   const banner = page

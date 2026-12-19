@@ -55,7 +55,9 @@ async function restoreBrokenDraft(
   cmsOrigin: string,
 ): Promise<void> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Rendered \/ in /).waitFor();
+  await statusLine(page, /^Page \/ rendered in /).waitFor({
+    state: 'attached',
+  });
   await page.evaluate(
     async ({ key, prefix }) => {
       const response = await fetch(
@@ -101,7 +103,9 @@ describe('a restored draft that breaks the render on /editor/ on the CMS origin'
         expect(await storedDrafts(page)).toEqual([]);
 
         await page.reload();
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         expect(await storedDrafts(page)).toEqual([]);
         expect(pageErrors).toEqual([]);
       } finally {

@@ -76,12 +76,17 @@ async function openPage(
   previewOrigin: string,
   target: Target = PRODUCT,
 ): Promise<void> {
-  await statusLine(page, /^Rendered \/ in /).waitFor();
+  await statusLine(page, /^Page \/ rendered in /).waitFor({
+    state: 'attached',
+  });
   await frameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
   }, target.path);
   await frameOf(page, previewOrigin).waitForURL(`**${target.path}`);
-  await statusLine(page, new RegExp(`^Rendered ${target.path} in `)).waitFor();
+  await statusLine(
+    page,
+    new RegExp(`^Page ${target.path} rendered in `),
+  ).waitFor({ state: 'attached' });
   await page
     .locator('aside li', { hasText: target.page })
     .getByRole('button')
@@ -254,7 +259,9 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
             saves.push(request.url());
         });
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
         // A draft of the product page with an empty required title, kept in the browser as an earlier session would have.
         await page.evaluate(async (key) => {
           const response = await fetch(
@@ -272,7 +279,9 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
           );
         }, PRODUCT.page);
         await page.reload();
-        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
 
         const save = page.getByRole('button', { name: 'Save', exact: true });
         await browserExpect(save).toBeEnabled();

@@ -29,7 +29,10 @@ async function openPost(
   heading: string,
 ) {
   await page.goto(`${cmsOrigin}/editor/`);
-  await page.locator('footer p[data-level="ok"]').first().waitFor();
+  await page
+    .locator('footer p[data-level="ok"]')
+    .first()
+    .waitFor({ state: 'attached' });
   const frame = page
     .frames()
     .find((item) => item.url().startsWith(previewOrigin));
@@ -38,7 +41,7 @@ async function openPost(
   await page
     .locator('footer p[data-level="ok"]')
     .filter({ hasText: rendered })
-    .waitFor();
+    .waitFor({ state: 'attached' });
   await page
     .locator('aside li', { hasText: post })
     .getByRole('button', { name: post, exact: true })
@@ -64,7 +67,7 @@ describe('the reason under a disabled Publish', () => {
           page,
           cmsOrigin,
           previewOrigin,
-          /^Rendered \/blog\/blog-1 in /,
+          /^Page \/blog\/blog-1 rendered in /,
           `Editing ${post}`,
         );
         const publish = page.getByRole('button', {

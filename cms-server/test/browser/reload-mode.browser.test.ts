@@ -34,8 +34,8 @@ async function open(
   await page.goto(`${cmsOrigin}/editor/`);
   await page
     .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Rendered \/ in / })
-    .waitFor();
+    .filter({ hasText: /^Page \/ rendered in / })
+    .waitFor({ state: 'attached' });
   const frame = page
     .frames()
     .find((item) => item.url().startsWith(previewOrigin));
@@ -45,8 +45,8 @@ async function open(
     await frame.waitForURL(`**${path}`);
     await page
       .locator('footer p[data-level="ok"]')
-      .filter({ hasText: new RegExp(`^Rendered ${path} in `) })
-      .waitFor();
+      .filter({ hasText: new RegExp(`^Page ${path} rendered in `) })
+      .waitFor({ state: 'attached' });
   }
   if (document !== undefined) {
     await page

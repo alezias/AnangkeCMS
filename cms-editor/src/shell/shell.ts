@@ -44,6 +44,8 @@ import { nodeTextOf, type StatusView, statusViewOf } from './status-view.ts';
 export interface ShellMessage {
   readonly level: 'ok' | 'error';
   readonly text: string;
+  /** The part of `text` the bar shows as a chip (the page path of a render), when there is one. */
+  readonly chip?: string;
 }
 
 /** Everything the components show. A new object replaces the old one on each change. */
@@ -317,6 +319,7 @@ export function createShell(deps: ShellDeps): Shell {
     | {
         readonly level: ShellMessage['level'];
         readonly text: (strings: Strings) => string;
+        readonly chip: string | undefined;
       }
     | undefined;
   /** What the newest successful render showed: an image placeholder, a Markdown body without the site's plugins. */
@@ -570,7 +573,7 @@ export function createShell(deps: ShellDeps): Shell {
           lastValid: false,
           draftErrors: errorsShown(),
           ...limitTextsOf(strings()),
-          message: messageOf('ok', renderedText),
+          message: messageOf('ok', renderedText, event.path),
         });
         // A render that opened the run from the pending start replays the answer held for it.
         const held = heldAnswer;
@@ -642,9 +645,14 @@ export function createShell(deps: ShellDeps): Shell {
   function messageOf(
     level: ShellMessage['level'],
     text: (texts: Strings) => string,
+    chip?: string,
   ): ShellMessage {
-    lastMessage = { level, text };
-    return { level, text: text(strings()) };
+    lastMessage = { level, text, chip };
+    return {
+      level,
+      text: text(strings()),
+      ...(chip === undefined ? {} : { chip }),
+    };
   }
 
   /** The status bar's notes about what the newest successful render showed, in the given texts. */
@@ -794,6 +802,9 @@ export function createShell(deps: ShellDeps): Shell {
               message: {
                 level: lastMessage.level,
                 text: lastMessage.text(texts),
+                ...(lastMessage.chip === undefined
+                  ? {}
+                  : { chip: lastMessage.chip }),
               },
             }),
         ...(lastStatus === undefined

@@ -567,6 +567,18 @@ describe('ContentTree', () => {
     expect(onOpen).toHaveBeenCalledWith('blog/a');
   });
 
+  it('gives the search box a placeholder and a decorative search icon before it', async () => {
+    const { root } = mount({}, { blog: [item('blog/a', 'Alpha')] });
+    toggleOf(root).click();
+    await flush();
+    const input = searchOf(root);
+    expect(input.placeholder).toBe('Search pages and entries');
+    const icon = root.querySelector('.search-field > svg.search-icon');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    expect(icon?.getAttribute('focusable')).toBe('false');
+    expect(icon?.nextElementSibling).toBe(input);
+  });
+
   it('clears the search with Escape only when there is a query, and leaves other keys alone', async () => {
     const { root } = mount({}, { blog: [item('blog/a', 'Alpha')] });
     toggleOf(root).click();
