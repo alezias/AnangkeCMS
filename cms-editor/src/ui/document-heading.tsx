@@ -1,27 +1,32 @@
-// The heading of the open document: "Editing <name>", with the document's key under it in small muted type. It is a component
-// of its own so that a name arriving (which changes what `nameOf` answers) draws the heading again and nothing else: the form
-// below it is not drawn again, so a field being typed in keeps its text.
+// The heading of the open document: "Editing <name>", with the document's key under it in small muted type. Both lines are
+// there from the first draw, so the form below never moves when a name arrives: the key is known when the document opens, and
+// the name is read from the document's own fields until the collection's names come, which only change its text. It is a
+// component of its own so that a name arriving (which changes what `nameOf` answers) draws the heading again and nothing
+// else: the form below it is not drawn again, so a field being typed in keeps its text.
+import { documentName } from 'cms-contract';
 import type { Strings } from '../strings/strings.ts';
 
 export interface DocumentHeadingProps {
   readonly documentKey: string;
-  /** The readable name of a document, or undefined while it is not known: the heading then shows the key alone. */
+  /** The readable name of a document, or undefined while it is not known: the heading then names the document from `fields`. */
   readonly nameOf?: ((key: string) => string | undefined) | undefined;
+  /** The data of the document as it was opened, which names it until `nameOf` knows its name (its title, else its id made
+   *  readable). Without it the id alone names the document. */
+  readonly fields?: unknown;
   readonly strings: Strings;
 }
 
 export function DocumentHeading({
   documentKey,
   nameOf,
+  fields,
   strings,
 }: DocumentHeadingProps) {
-  const name = nameOf?.(documentKey);
+  const name = nameOf?.(documentKey) ?? documentName(documentKey, fields);
   return (
     <>
-      <h2>{strings.editingDocument(name ?? documentKey)}</h2>
-      {name !== undefined && name !== documentKey && (
-        <p class="doc-id">{documentKey}</p>
-      )}
+      <h2>{strings.editingDocument(name)}</h2>
+      <p class="doc-id">{documentKey}</p>
     </>
   );
 }
