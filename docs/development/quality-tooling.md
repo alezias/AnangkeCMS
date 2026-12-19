@@ -315,6 +315,14 @@ that behaviour down).
   a new package needs a project entry there as well as `mutate` globs.
   `vitest.related: true` is set so a single-file run (`--mutate <file>`) runs only
   the tests that import that file.
+- **Test left out of the Stryker run:** `cms-editor/src/main.test.tsx`. `main.tsx` is not
+  mutated, and this test re-imports the entry graph (`vi.resetModules()` and `import('./main.tsx')`)
+  inside each test. Under `perTest` coverage that would count every module the entry imports at load
+  time (for example `strings/en.ts`) as covered by a test that asserts none of it. The file is
+  left out of the two Stryker Vitest configs only: `tooling/vitest/vitest.mutation.config.ts` (the
+  whole-repo run) and `tooling/vitest/vitest.mutation.cms-editor-app.config.ts` (the `cms-editor-app`
+  group). `stryker.config.json` cannot hold it: the runner takes only `configFile`, `dir`, `related`
+  and `pool`. The normal unit run (`vitest.projects.ts`) still runs the file.
 - **Where it runs (renderer):** on `preview-render-server/src`, excluding test files, type
   files and the entry scripts and routes that unit tests cannot reach (the
   exclusions mirror the coverage exclusions in `vitest.config.ts`). Tests run

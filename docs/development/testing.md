@@ -67,6 +67,7 @@ Stryker runs in CI, not in your task. See [ci-pipeline.md](ci-pipeline.md).
   - Results are in `reports/stryker-runs/<stamp>/`. Score with the table's `% Mutation score` row for your file; ignore other rows.
 - To check a survivor by hand, apply the mutant in the file, run that test file, then restore the file with `git checkout -- <file>`. Do this only with no Stryker run in progress.
 - Mutants in module-level constants ("static" mutants) often survive under the Vitest runner, because modules are not reloaded for each mutant. Check them by hand and treat them as noise.
+- A test that resets modules and re-imports an entry belongs outside the Stryker run, or must mock the modules it reloads (see [quality-tooling.md](quality-tooling.md)).
 - Floors: coverage floors are per package (root `vitest.config.ts`): 80 lines, 90 functions, 80 branches and 80 statements for every package (see [quality-tooling.md](quality-tooling.md)). Mutation: 75 for the changed set and 80 per changed file (`mutation-diff`), 75 for the whole repo (`mutation-full`); above 90 is healthy.
 
 ## 8. Agent and shell notes
