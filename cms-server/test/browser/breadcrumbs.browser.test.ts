@@ -85,6 +85,14 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
           .click();
         await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
+        // The heading names the document by its title, with its key under it in muted type.
+        await browserExpect(
+          page.getByRole('heading', { name: `Editing ${NAME}`, level: 2 }),
+        ).toBeVisible();
+        await browserExpect(page.locator('section.form > .doc-id')).toHaveText(
+          PAGE,
+        );
+
         // The page and the document by its name, the document the current step, as plain text.
         const nav = page.getByRole('navigation', { name: 'Breadcrumb' });
         const steps = nav.getByRole('listitem');
