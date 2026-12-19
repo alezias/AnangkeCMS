@@ -3,10 +3,14 @@
 // preview's own.
 import net from 'node:net';
 import path from 'node:path';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import { type CmsConfig, parseConfig } from '../../src/config/schema.ts';
 import { type Running, realDeps, run } from '../../src/run.ts';
+import { failureRecorderFromEnv } from '../helpers/failure-diagnostics.ts';
 import { makeTestRoot, removeTestRoot, seedRemote } from '../helpers/git.ts';
+
+// With BROWSER_FAILURE_DIR set, this also makes every Chromium launched by a spec keep its failure diagnostics.
+const failures = failureRecorderFromEnv();
 
 const CMS_DIR = path.resolve(import.meta.dirname, '../..');
 const RENDERER_DIR = path.resolve(CMS_DIR, '../preview-render-server');
@@ -62,6 +66,7 @@ export async function withRig(
   });
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   let running: Running | undefined;
+  let failed = true;
   try {
     running = await run(
       ['--bundle', bundle, configPath],
@@ -81,7 +86,10 @@ export async function withRig(
       },
     );
     await check({ running, cmsOrigin, previewOrigin, remote });
+    failed = false;
   } finally {
+    // Before the servers stop, so the pages are captured as the test left them.
+    await failures?.finish(expect.getState().currentTestName ?? 'test', failed);
     await running?.stop();
     await removeTestRoot(root);
   }
