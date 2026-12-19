@@ -150,6 +150,7 @@ describe('en', () => {
     expect(en.breadcrumbLabel).toBe('Breadcrumb');
     expect(en.breadcrumbPage).toBe('Page');
     expect(en.breadcrumbItem(3)).toBe('Item 3');
+    expect(en.itemTitle(4)).toBe('Item 4');
     expect(en.breadcrumbEmptyName).toBe('(empty name)');
     expect(en.breadcrumbMore).toBe('Show the steps in between');
     expect(en.frameWaiting).toBe(
@@ -163,6 +164,14 @@ describe('en', () => {
     );
     expect(en.reloadPreview).toBe('Reload preview');
     expect(en.clickToField).toBe('Click to edit');
+    expect(en.previewWidth).toBe('Width');
+    expect(en.previewWidthDesktop).toBe('Desktop (1024 px)');
+    expect(en.previewWidthTablet).toBe('Tablet (768 px)');
+    expect(en.previewWidthMobile).toBe('Mobile (390 px)');
+    expect(en.previewFit).toBe('Fit');
+    expect(en.previewFitHint).toBe(
+      'Scale the page down to fit the pane. Off, it shows at its real size and scrolls sideways.',
+    );
     expect(en.notCmsOrigin).toBe(
       'Open the editor on origins.cms. This address is another origin, where the preview and saving do not work.',
     );

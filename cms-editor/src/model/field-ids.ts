@@ -19,6 +19,12 @@ export function idOfRow(list: string, index: number): string {
   return `${list}-${index}`;
 }
 
+/** The id of the body of a list row (the element its toggle controls): the row's id and `%body`. A `%` in an id is always the
+ *  start of two hex digits (every key is URI-encoded), and `bo` is not two, so no field has this id. */
+export function idOfRowBody(row: string): string {
+  return `${row}%body`;
+}
+
 /** The id of a child field: the parent's id, and the child's key encoded (the parent's id is encoded already; a hyphen in a
  *  key is encoded too, so a key like `a-b` cannot take the id of `a` and `b`). Every child id, and every lookup of one (the
  *  focus of a new block), uses this, so a key that needs encoding is found. */

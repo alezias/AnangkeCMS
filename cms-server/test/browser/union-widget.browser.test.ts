@@ -119,8 +119,8 @@ function fieldIn(scope: Locator, key: string): Locator {
 }
 
 /**
- * The Move or Remove button `label` of the block at `position` (1-based) of a block list. A block's own buttons are direct
- * children of its row; the buttons of the lists inside the block are not, so they are not matched.
+ * The Move or Remove button `label` of the block at `position` (1-based) of a block list. A block's own buttons are in the
+ * header of its row; the buttons of the lists inside the block are in its body, so they are not matched.
  */
 function blockButton(
   blocks: Locator,
@@ -128,9 +128,9 @@ function blockButton(
   label: string,
 ): Locator {
   return blocks
-    .locator(':scope > div')
+    .locator(':scope > .list-rows > .list-row')
     .nth(position - 1)
-    .locator(`:scope > button[aria-label="${label}"]`);
+    .locator(`:scope > .row-head button[aria-label="${label}"]`);
 }
 
 /** Fills the first item of a services block: its title and content, and one image (a file of the site). */
@@ -171,14 +171,14 @@ describe('the union widget at /editor/ on the CMS origin', () => {
           .click();
         await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
-        // The blocks: one list, whose block fieldsets are named by their legend ("Block: <type>").
+        // The blocks: one list, whose rows are named by their block type (the type). A block that is added opens.
         const blocks = page.getByRole('group', { name: /^Blocks/ });
-        const legends = blocks
-          .locator('legend')
-          .filter({ hasText: /^Block: / });
+        const legends = blocks.locator('.row-block');
         const existing = await legends.count();
         const blockAt = (position: number) =>
-          legends.nth(position).locator('xpath=..');
+          legends
+            .nth(position)
+            .locator('xpath=ancestor::div[contains(@class, "list-row")][1]');
 
         for (const [index, type] of TYPES.entries()) {
           const add = blocks.getByRole('button', {
@@ -195,9 +195,7 @@ describe('the union widget at /editor/ on the CMS origin', () => {
         const shown: string[] = [];
         const images: [position: number, path: string][] = [];
         for (const [index, type] of TYPES.entries()) {
-          await browserExpect(legends.nth(existing + index)).toHaveText(
-            `Block: ${type}`,
-          );
+          await browserExpect(legends.nth(existing + index)).toHaveText(type);
           const block = blockAt(existing + index);
           if (type === 'services') {
             await fillServices(block);
@@ -266,32 +264,30 @@ describe('the union widget at /editor/ on the CMS origin', () => {
         await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
         const blocks = page.getByRole('group', { name: /^Blocks/ });
-        const legends = blocks
-          .locator('legend')
-          .filter({ hasText: /^Block: / });
+        const legends = blocks.locator('.row-block');
         await browserExpect(legends).toHaveCount(6);
         expect(await legends.allTextContents()).toEqual([
-          'Block: banner',
-          'Block: highlight',
-          'Block: pricing',
-          'Block: testimonials',
-          'Block: faq',
-          'Block: cta',
+          'banner',
+          'highlight',
+          'pricing',
+          'testimonials',
+          'faq',
+          'cta',
         ]);
 
         // The pricing block moves up, above the highlight.
         await blockButton(blocks, 3, 'Move item 3 up').click();
-        await browserExpect(legends.nth(1)).toHaveText('Block: pricing');
+        await browserExpect(legends.nth(1)).toHaveText('pricing');
 
         // The testimonials block is now the fourth, and it is removed.
         await blockButton(blocks, 4, 'Remove item 4').click();
         await browserExpect(legends).toHaveCount(5);
         expect(await legends.allTextContents()).toEqual([
-          'Block: banner',
-          'Block: pricing',
-          'Block: highlight',
-          'Block: faq',
-          'Block: cta',
+          'banner',
+          'pricing',
+          'highlight',
+          'faq',
+          'cta',
         ]);
         expect(pageErrors).toEqual([]);
       } finally {

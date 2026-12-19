@@ -461,7 +461,11 @@ describe('click-to-field and show in preview in the editor', () => {
 
   it('lists the fields that match when the clicked text is repeated', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
-      const context: BrowserContext = await browserOf().newContext();
+      // A window wide enough for the 1024 px frame at its real size: Playwright aims a click inside a scaled frame without the
+      // scale, so a click on the second paragraph would miss it. Clicking in a scaled frame is tested in preview-toolbar.
+      const context: BrowserContext = await browserOf().newContext({
+        viewport: { width: 1600, height: 900 },
+      });
       try {
         const page = await context.newPage();
         const frame = await openPage(

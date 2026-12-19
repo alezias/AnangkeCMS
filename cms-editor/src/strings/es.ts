@@ -101,6 +101,13 @@ export const es: Strings = {
     'La vista previa no respondió. Es probable que este navegador bloquee la cookie de la vista previa: usa un navegador basado en Chromium (Chrome, Edge, Brave). Si ya usas uno, pulsa Recargar vista previa.',
   reloadPreview: 'Recargar vista previa',
   clickToField: 'Clic para editar',
+  previewWidth: 'Ancho',
+  previewWidthDesktop: 'Escritorio (1024 px)',
+  previewWidthTablet: 'Tableta (768 px)',
+  previewWidthMobile: 'Móvil (390 px)',
+  previewFit: 'Ajustar',
+  previewFitHint:
+    'Reduce la página para que quepa en el panel. Desactivado, se muestra a su tamaño real y se desplaza hacia los lados.',
   notCmsOrigin:
     'Abre el editor en origins.cms. Esta dirección es otro origen, donde la vista previa y el guardado no funcionan.',
   previewMismatch:
@@ -251,6 +258,7 @@ export const es: Strings = {
   removeItemAt: (position) => `Quitar el elemento ${position}`,
   addBlock: (type) => `Añadir bloque: ${type}`,
   blockType: (type) => `Bloque: ${type}`,
+  itemTitle: (position) => `Elemento ${position}`,
   refusedKey:
     'El editor no puede escribir esta clave, así que este campo es de solo lectura.',
   yes: 'Sí',

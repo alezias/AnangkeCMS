@@ -1,0 +1,632 @@
+// @vitest-environment happy-dom
+// Lists as rows: one card of rows, each with a header (the item's title, the dot for a change, Move up, Move down and Remove)
+// and a body of fields that opens and closes through the form's shared open state.
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import type { FieldError } from 'preview-protocol';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { FetchLike } from '../api/api.ts';
+import { createDocumentSession } from '../model/document-session.ts';
+import { createDraftStore } from '../model/draft-store.ts';
+import { en } from '../strings/en.ts';
+import { es } from '../strings/es.ts';
+import type { Strings } from '../strings/strings.ts';
+import { DocumentForm } from './document-form.tsx';
+import type { FieldServices } from './fields/field-props.ts';
+
+const SERVICES: FieldServices = {
+  uploadImage: () => Promise.reject(new Error('not used')),
+  listPublicImages: () => Promise.reject(new Error('not used')),
+  listCollection: () => Promise.reject(new Error('not used')),
+};
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    cards: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          note: { type: 'string' },
+          title: { type: 'string' },
+        },
+      },
+    },
+    blocks: {
+      type: 'array',
+      items: {
+        oneOf: [
+          {
+            type: 'object',
+            required: ['type', 'heading'],
+            properties: {
+              type: { const: 'banner' },
+              heading: { type: 'string' },
+              links: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: { label: { type: 'string' } },
+                },
+              },
+            },
+          },
+          {
+            type: 'object',
+            required: ['type'],
+            properties: {
+              type: { const: 'spacer' },
+              size: { type: 'number' },
+            },
+          },
+        ],
+        cmsDiscriminator: 'type',
+      },
+    },
+    tags: { type: 'array', items: { type: 'string' } },
+  },
+};
+
+const VALUE = {
+  cards: [
+    { note: '', title: 'First card' },
+    { note: '', title: '' },
+    { note: 'only a note\nsecond line', title: 'Third card' },
+  ],
+  blocks: [
+    { type: 'banner', heading: 'Welcome', links: [{ label: 'Docs' }] },
+    {
+      type: 'banner',
+      heading: 'Second',
+      links: [{ label: 'One' }, { label: 'Two' }],
+    },
+    { type: 'spacer', size: 4 },
+  ],
+  tags: ['red', 'blue'],
+};
+
+function pagesFetch(readOnly = false): FetchLike {
+  return async (url) => {
+    if (url === '/api/schema')
+      return Response.json({
+        collections: [
+          { name: 'pages', schema: SCHEMA, ...(readOnly ? { readOnly } : {}) },
+        ],
+      });
+    return Response.json({
+      key: 'pages/one',
+      file: 'src/content/pages/one.json',
+      format: 'json',
+      editable: true,
+      buildTime: false,
+      revision: 'r1',
+      value: structuredClone(VALUE),
+    });
+  };
+}
+
+const roots: HTMLElement[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    render(null, root);
+    root.remove();
+  }
+});
+
+/** Lets Preact render what the last change put on the page, and run the effects of that render. */
+const settled = () =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+/** A form of the opened document, on the page (a focus needs the element to be in it). */
+async function formOf(
+  options: {
+    readonly errors?: readonly FieldError[];
+    readonly strings?: Strings;
+    readonly readOnly?: boolean;
+  } = {},
+) {
+  const session = createDocumentSession({
+    fetchImpl: pagesFetch(options.readOnly),
+    store: createDraftStore(),
+    changed: vi.fn(),
+  });
+  await session.open('pages/one');
+  const root = document.createElement('div');
+  document.body.append(root);
+  roots.push(root);
+  const show = (errors: readonly FieldError[] = options.errors ?? []) =>
+    render(
+      <DocumentForm
+        session={session}
+        errors={errors}
+        previewOrigin={undefined}
+        services={SERVICES}
+        strings={options.strings ?? en}
+      />,
+      root,
+    );
+  await act(() => {
+    show();
+  });
+  return { root, session, show };
+}
+
+/** The list that has this label. */
+function listOf(root: HTMLElement, label: string): HTMLElement {
+  const list = [...root.querySelectorAll<HTMLElement>('fieldset')].find(
+    (item) =>
+      item.querySelector(':scope > legend')?.textContent?.startsWith(label),
+  );
+  if (list === undefined) throw new Error(`no list ${label}`);
+  return list;
+}
+
+/** The rows that hold fields, directly in a list. */
+function rowsOf(list: HTMLElement): HTMLElement[] {
+  return [
+    ...list.querySelectorAll<HTMLElement>(':scope > .list-rows > .list-row'),
+  ];
+}
+
+function toggleOf(row: HTMLElement): HTMLButtonElement {
+  const toggle = row.querySelector<HTMLButtonElement>(
+    ':scope > .row-head > .row-toggle',
+  );
+  if (toggle === null) throw new Error('no toggle');
+  return toggle;
+}
+
+function bodyOf(row: HTMLElement): HTMLElement {
+  const body = row.querySelector<HTMLElement>(':scope > .row-body');
+  if (body === null) throw new Error('no body');
+  return body;
+}
+
+/** The title text of a row. */
+function titleOf(row: HTMLElement): string | undefined {
+  return toggleOf(row).querySelector('.row-title')?.textContent ?? undefined;
+}
+
+function typeInto(control: Element, text: string): void {
+  (control as HTMLInputElement).value = text;
+  control.dispatchEvent(new Event('input'));
+}
+
+describe('a list of items with fields', () => {
+  it('is one card of rows, each closed, with its title in the header', async () => {
+    const { root } = await formOf();
+    const cards = listOf(root, 'Cards');
+    expect(cards.querySelectorAll(':scope > .list-rows')).toHaveLength(1);
+    const rows = rowsOf(cards);
+    expect(rows).toHaveLength(3);
+    expect(rows.map(titleOf)).toStrictEqual([
+      'First card',
+      // A row with no text in any field shows its place, and the first text of a row may be in a field that is not the title.
+      'Item 2',
+      'only a note',
+    ]);
+    for (const row of rows) {
+      expect(toggleOf(row).getAttribute('aria-expanded')).toBe('false');
+      expect(bodyOf(row).hidden).toBe(true);
+      expect(toggleOf(row).getAttribute('aria-controls')).toBe(bodyOf(row).id);
+    }
+  });
+
+  it('shows the position of a row that holds no text, and the Spanish word for it in es', async () => {
+    const { root } = await formOf({ strings: es });
+    expect(titleOf(rowsOf(listOf(root, 'Cards'))[1] as HTMLElement)).toBe(
+      'Elemento 2',
+    );
+  });
+
+  it('opens and closes a row from its toggle, and shows its fields while it is open', async () => {
+    const { root, session } = await formOf();
+    const row = rowsOf(listOf(root, 'Cards'))[0] as HTMLElement;
+    await act(() => {
+      toggleOf(row).click();
+    });
+    expect(toggleOf(row).getAttribute('aria-expanded')).toBe('true');
+    expect(bodyOf(row).hidden).toBe(false);
+    expect(session.expand.entryOf(['cards', 0]).value.open).toBe(true);
+    expect(bodyOf(row).querySelectorAll('input, textarea')).toHaveLength(2);
+    await act(() => {
+      toggleOf(row).click();
+    });
+    expect(toggleOf(row).getAttribute('aria-expanded')).toBe('false');
+    expect(bodyOf(row).hidden).toBe(true);
+    expect(session.expand.entryOf(['cards', 0]).value.open).toBe(false);
+  });
+
+  it('keeps the other rows as they are when one opens', async () => {
+    const { root } = await formOf();
+    const rows = rowsOf(listOf(root, 'Cards'));
+    await act(() => {
+      toggleOf(rows[1] as HTMLElement).click();
+    });
+    expect(rows.map((row) => bodyOf(row).hidden)).toStrictEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  it('draws a block with its type before its title', async () => {
+    const { root } = await formOf();
+    const rows = rowsOf(listOf(root, 'Blocks'));
+    expect(
+      rows.map((row) => toggleOf(row).querySelector('.row-block')?.textContent),
+    ).toStrictEqual(['banner', 'banner', 'spacer']);
+    expect(rows.map(titleOf)).toStrictEqual(['Welcome', 'Second', 'Item 3']);
+    // A row of cards has no type to show.
+    expect(
+      rowsOf(listOf(root, 'Cards')).every(
+        (row) => toggleOf(row).querySelector('.row-block') === null,
+      ),
+    ).toBe(true);
+  });
+
+  it('names the buttons of a row by its number, and keeps the Move up of the first row and the Move down of the last disabled', async () => {
+    const { root } = await formOf();
+    const rows = rowsOf(listOf(root, 'Cards'));
+    const names = (row: HTMLElement) =>
+      [...row.querySelectorAll(':scope > .row-head .row-actions button')].map(
+        (button) => button.getAttribute('aria-label'),
+      );
+    expect(names(rows[0] as HTMLElement)).toStrictEqual([
+      'Move item 1 up',
+      'Move item 1 down',
+      'Remove item 1',
+    ]);
+    expect(names(rows[2] as HTMLElement)).toStrictEqual([
+      'Move item 3 up',
+      'Move item 3 down',
+      'Remove item 3',
+    ]);
+    const disabled = (row: HTMLElement) =>
+      [...row.querySelectorAll<HTMLButtonElement>('.row-actions button')].map(
+        (button) => button.disabled,
+      );
+    expect(disabled(rows[0] as HTMLElement)).toStrictEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(disabled(rows[1] as HTMLElement)).toStrictEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(disabled(rows[2] as HTMLElement)).toStrictEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+});
+
+describe('the title of a row', () => {
+  it('follows what is typed, and draws the title text only', async () => {
+    const { root, session } = await formOf();
+    const row = rowsOf(listOf(root, 'Cards'))[0] as HTMLElement;
+    await act(() => {
+      toggleOf(row).click();
+    });
+    const input = bodyOf(row).querySelector<HTMLInputElement>(
+      '#field-cards-0-title',
+    ) as HTMLInputElement;
+    const title = toggleOf(row).querySelector('.row-title');
+    const toggle = toggleOf(row);
+    input.focus();
+    await act(() => {
+      typeInto(input, 'Renamed');
+    });
+    expect(titleOf(row)).toBe('Renamed');
+    expect(
+      (session.value.value as { cards: { title: string }[] }).cards[0]?.title,
+    ).toBe('Renamed');
+    // The control, the toggle and the title element are the same ones: typing resets nothing.
+    expect(bodyOf(row).querySelector('#field-cards-0-title')).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(toggleOf(row)).toBe(toggle);
+    expect(toggleOf(row).querySelector('.row-title')).toBe(title);
+    await act(() => {
+      typeInto(input, '');
+    });
+    expect(titleOf(row)).toBe('Item 1');
+  });
+
+  it('draws the title of the typed row only: no other row, and nothing else of the form, changes on a page that is drawn again', async () => {
+    const { root } = await formOf();
+    const cards = listOf(root, 'Cards');
+    const rows = rowsOf(cards);
+    const row = rows[0] as HTMLElement;
+    await act(() => {
+      toggleOf(row).click();
+    });
+    const input = bodyOf(row).querySelector(
+      '#field-cards-0-title',
+    ) as HTMLInputElement;
+    input.focus();
+    // The first keystroke flips the dots of the row and of the list above it. Later keystrokes flip nothing.
+    await act(() => {
+      typeInto(input, 'First card!');
+    });
+    const text = (element: HTMLElement) =>
+      toggleOf(element).querySelector('.row-title')?.firstChild;
+    const others = rows.slice(1).map(text);
+    const records: MutationRecord[] = [];
+    const watcher = new MutationObserver((seen) => records.push(...seen));
+    watcher.observe(root, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    });
+    await act(() => {
+      typeInto(input, 'First card!!');
+    });
+    await act(() => {
+      typeInto(input, 'First card!!!');
+    });
+    records.push(...watcher.takeRecords());
+    watcher.disconnect();
+    const title = toggleOf(row).querySelector('.row-title') as HTMLElement;
+    // Every change is in the text of the typed row's title.
+    expect(records.length).toBeGreaterThan(0);
+    for (const record of records)
+      expect(title.contains(record.target)).toBe(true);
+    expect(title.textContent).toBe('First card!!!');
+    // The other titles keep their text nodes, and the control keeps the focus.
+    expect(rows.slice(1).map(text)).toStrictEqual(others);
+    for (const [at, node] of others.entries())
+      expect(text(rows[at + 1] as HTMLElement)).toBe(node);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('follows the row when it moves', async () => {
+    const { root } = await formOf();
+    const list = listOf(root, 'Cards');
+    await act(() => {
+      list
+        .querySelector<HTMLButtonElement>('button[aria-label="Move item 3 up"]')
+        ?.click();
+    });
+    expect(rowsOf(list).map(titleOf)).toStrictEqual([
+      'First card',
+      'only a note',
+      'Item 3',
+    ]);
+  });
+});
+
+describe('the dot on a row', () => {
+  it('shows on a closed row with a change inside it, and on no other', async () => {
+    const { root } = await formOf();
+    const rows = rowsOf(listOf(root, 'Cards'));
+    await act(() => {
+      toggleOf(rows[2] as HTMLElement).click();
+    });
+    await act(() => {
+      typeInto(
+        bodyOf(rows[2] as HTMLElement).querySelector(
+          '#field-cards-2-title',
+        ) as Element,
+        'Changed',
+      );
+    });
+    await act(() => {
+      toggleOf(rows[2] as HTMLElement).click();
+    });
+    expect(bodyOf(rows[2] as HTMLElement).hidden).toBe(true);
+    const dots = rows.map(
+      (row) => toggleOf(row).querySelectorAll('.draft-dot').length,
+    );
+    expect(dots).toStrictEqual([0, 0, 1]);
+    expect(
+      toggleOf(rows[2] as HTMLElement)
+        .querySelector('.draft-dot')
+        ?.getAttribute('aria-label'),
+    ).toBe(en.changedMark);
+  });
+
+  it('goes when the change is undone', async () => {
+    const { root } = await formOf();
+    const row = rowsOf(listOf(root, 'Cards'))[0] as HTMLElement;
+    await act(() => {
+      toggleOf(row).click();
+    });
+    const input = bodyOf(row).querySelector('#field-cards-0-title') as Element;
+    await act(() => {
+      typeInto(input, 'x');
+    });
+    expect(toggleOf(row).querySelectorAll('.draft-dot')).toHaveLength(1);
+    await act(() => {
+      typeInto(input, 'First card');
+    });
+    expect(toggleOf(row).querySelectorAll('.draft-dot')).toHaveLength(0);
+  });
+});
+
+describe('adding, moving and removing rows', () => {
+  it('opens the row that is added, and focuses its first empty required field', async () => {
+    const { root, session } = await formOf();
+    const blocks = listOf(root, 'Blocks');
+    const add = [...blocks.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Add banner block',
+    );
+    await act(() => {
+      add?.click();
+    });
+    await settled();
+    const rows = rowsOf(blocks);
+    expect(rows).toHaveLength(4);
+    const added = rows[3] as HTMLElement;
+    expect(toggleOf(added).getAttribute('aria-expanded')).toBe('true');
+    expect(bodyOf(added).hidden).toBe(false);
+    expect(document.activeElement?.id).toBe('field-blocks-3-heading');
+    expect(session.expand.entryOf(['blocks', 3]).value.open).toBe(true);
+    // The rows that were there are closed still.
+    expect(rows.slice(0, 3).map((row) => bodyOf(row).hidden)).toStrictEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it('opens a row added to a list that asks for no focus', async () => {
+    const { root } = await formOf();
+    const cards = listOf(root, 'Cards');
+    const add = [...cards.querySelectorAll(':scope > button')].find(
+      (button) => button.textContent === 'Add item',
+    ) as HTMLButtonElement;
+    await act(() => {
+      add.click();
+    });
+    const rows = rowsOf(cards);
+    expect(rows).toHaveLength(4);
+    expect(bodyOf(rows[3] as HTMLElement).hidden).toBe(false);
+    expect(titleOf(rows[3] as HTMLElement)).toBe('Item 4');
+  });
+
+  it('keeps each row open or closed with the row when it moves, and drops the state of a removed row', async () => {
+    const { root, session } = await formOf();
+    const cards = listOf(root, 'Cards');
+    await act(() => {
+      toggleOf(rowsOf(cards)[2] as HTMLElement).click();
+    });
+    await act(() => {
+      cards
+        .querySelector<HTMLButtonElement>('button[aria-label="Move item 3 up"]')
+        ?.click();
+    });
+    expect(rowsOf(cards).map((row) => bodyOf(row).hidden)).toStrictEqual([
+      true,
+      false,
+      true,
+    ]);
+    expect(session.expand.entryOf(['cards', 1]).value.open).toBe(true);
+    await act(() => {
+      cards
+        .querySelector<HTMLButtonElement>('button[aria-label="Remove item 2"]')
+        ?.click();
+    });
+    expect(rowsOf(cards)).toHaveLength(2);
+    expect(rowsOf(cards).map((row) => bodyOf(row).hidden)).toStrictEqual([
+      true,
+      true,
+    ]);
+  });
+
+  it('disables the buttons of a list of a read-only document, and leaves its rows to open and read', async () => {
+    const { root } = await formOf({ readOnly: true });
+    const cards = listOf(root, 'Cards');
+    const buttons = [
+      ...cards.querySelectorAll<HTMLButtonElement>('button:not(.row-toggle)'),
+    ];
+    expect(buttons.length).toBeGreaterThan(0);
+    expect(buttons.every((button) => button.disabled)).toBe(true);
+    const row = rowsOf(cards)[0] as HTMLElement;
+    expect(toggleOf(row).disabled).toBe(false);
+    await act(() => {
+      toggleOf(row).click();
+    });
+    expect(bodyOf(row).hidden).toBe(false);
+    expect(
+      [...bodyOf(row).querySelectorAll('input')].every(
+        (input) => input.disabled,
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('a list of one value', () => {
+  it('keeps its control in the row, between no header and the buttons, and has nothing to open', async () => {
+    const { root } = await formOf();
+    const tags = listOf(root, 'Tags');
+    const rows = [
+      ...tags.querySelectorAll<HTMLElement>(':scope > .list-rows > .list-row'),
+    ];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.classList.contains('inline')).toBe(true);
+      expect(row.querySelector('.row-toggle')).toBeNull();
+      expect(row.querySelector('.row-body')).toBeNull();
+      expect(row.querySelector('input')?.hidden).toBe(false);
+    }
+    expect(rows.map((row) => row.querySelector('input')?.value)).toStrictEqual([
+      'red',
+      'blue',
+    ]);
+  });
+});
+
+describe('reveal in a list of rows', () => {
+  it('opens every row on the way to a field in a nested list, then focuses it', async () => {
+    const { root, session } = await formOf();
+    const outer = rowsOf(listOf(root, 'Blocks'))[1] as HTMLElement;
+    expect(bodyOf(outer).hidden).toBe(true);
+    session.expand.reveal(['blocks', 1, 'links', 1, 'label']);
+    await settled();
+    expect(bodyOf(outer).hidden).toBe(false);
+    const inner = rowsOf(listOf(outer, 'Links'))[1] as HTMLElement;
+    expect(bodyOf(inner).hidden).toBe(false);
+    expect(toggleOf(inner).getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement?.id).toBe('field-blocks-1-links-1-label');
+    // The other rows stay as they were.
+    expect(
+      bodyOf(rowsOf(listOf(root, 'Blocks'))[0] as HTMLElement).hidden,
+    ).toBe(true);
+    expect(
+      bodyOf(rowsOf(listOf(outer, 'Links'))[0] as HTMLElement).hidden,
+    ).toBe(true);
+  });
+
+  it('opens the row it is asked to reveal, and focuses its first field', async () => {
+    const { root, session } = await formOf();
+    session.expand.reveal(['cards', 2]);
+    await settled();
+    const row = rowsOf(listOf(root, 'Cards'))[2] as HTMLElement;
+    expect(bodyOf(row).hidden).toBe(false);
+    expect(document.activeElement?.id).toBe('field-cards-2-note');
+  });
+
+  it('focuses the first field of a block row it is asked to reveal', async () => {
+    const { root, session } = await formOf();
+    session.expand.reveal(['blocks', 2]);
+    await settled();
+    const row = rowsOf(listOf(root, 'Blocks'))[2] as HTMLElement;
+    expect(bodyOf(row).hidden).toBe(false);
+    expect(document.activeElement?.id).toBe('field-blocks-2-size');
+  });
+
+  it('opens a closed row when a message of the last refused draft names a field inside it', async () => {
+    const errors: FieldError[] = [
+      {
+        key: 'pages/one',
+        path: ['cards', 2, 'title'],
+        message: 'Too long',
+      },
+    ];
+    const { root } = await formOf({ errors });
+    const rows = rowsOf(listOf(root, 'Cards'));
+    expect(rows.map((row) => bodyOf(row).hidden)).toStrictEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(
+      bodyOf(rows[2] as HTMLElement).querySelector('.error')?.textContent,
+    ).toBe('Too long');
+  });
+
+  it('pulses the card of the field it brings the user to, and no other', async () => {
+    const { root, session } = await formOf();
+    session.expand.reveal(['cards', 0, 'title']);
+    await settled();
+    const field = root.querySelector('#field-cards-0-title')?.closest('.field');
+    expect(field?.hasAttribute('data-arrival')).toBe(true);
+    expect(root.querySelectorAll('[data-arrival]')).toHaveLength(1);
+    expect(document.activeElement?.id).toBe('field-cards-0-title');
+  });
+});

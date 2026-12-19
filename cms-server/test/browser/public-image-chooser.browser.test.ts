@@ -75,11 +75,13 @@ async function openBannerImage(
   });
   await page.locator('aside li', { hasText: PAGE }).getByRole('button').click();
   await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
+  // The blocks of a document that was just opened are closed rows: the banner's opens from its toggle.
   const banner = page
     .getByRole('group', { name: /^Blocks/ })
-    .locator('legend', { hasText: /^Block: banner/ })
-    .first()
-    .locator('xpath=..');
+    .locator('.list-row')
+    .filter({ has: page.locator('.row-block', { hasText: /^banner$/ }) })
+    .first();
+  await banner.locator(':scope > .row-head > .row-toggle').click();
   return banner
     .locator('.field')
     .filter({ has: page.locator('.label', { hasText: /^Image/ }) })

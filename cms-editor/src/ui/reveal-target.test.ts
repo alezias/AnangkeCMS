@@ -238,6 +238,43 @@ describe('a container', () => {
     expect(targetOf(root, field('g'))?.focusOn).toBe(el(root, 'a'));
   });
 
+  const row = (state: 'open' | 'closed', fields: string) =>
+    `<div class="list-row" data-field-path='["l",0]' data-path='["l",0]'>
+      <div class="row-head"><button class="row-toggle" id="toggle">Row</button>
+        <div class="row-actions"><button id="up">Move up</button></div></div>
+      <div class="row-body"${state === 'closed' ? ' hidden' : ''}>${fields}</div></div>`;
+
+  it('skips the toggle and the buttons of a row, and takes the first field of its body', () => {
+    const root = formOf(row('open', '<input id="first"><input id="second">'));
+    expect(targetOf(root, field('l', 0))?.focusOn).toBe(el(root, 'first'));
+  });
+
+  it('skips the toggle and the buttons of a row inside the row it asked for', () => {
+    const root = formOf(
+      `<div data-path='["a"]'>${row('open', '<input id="field">')}</div>`,
+    );
+    expect(targetOf(root, field('a'))?.focusOn).toBe(el(root, 'field'));
+  });
+
+  it('counts a field in a row that is closed as out of reach, and takes the toggle of the row', () => {
+    const root = formOf(
+      row(
+        'closed',
+        '<div data-field-path=\'["l",0,"a"]\'><input id="field-l-0-a"></div>',
+      ),
+    );
+    const target = targetOf(root, field('l', 0, 'a'));
+    expect(target?.scrollTo).toBe(el(root, 'field-l-0-a'));
+    expect(target?.focusOn).toBe(el(root, 'toggle'));
+    // The toggle is a button: it keeps its place in the tab order.
+    expect(el(root, 'toggle').tabIndex).toBe(0);
+  });
+
+  it('takes the toggle of a row with no field in its body', () => {
+    const root = formOf(row('open', '<p>none</p>'));
+    expect(targetOf(root, field('l', 0))?.focusOn).toBe(el(root, 'toggle'));
+  });
+
   it('is nothing when it has no control, summary or legend', () => {
     const root = formOf(`<div data-path='["g"]'><p>none</p></div>`);
     expect(targetOf(root, field('g'))).toBeUndefined();

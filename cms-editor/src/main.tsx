@@ -25,6 +25,11 @@ import {
   persistDraftOf,
   readStoredDrafts,
 } from './model/persist.ts';
+import {
+  type PreviewSettings,
+  readPreviewSettings,
+  writePreviewSettings,
+} from './model/preview-width.ts';
 import { createDraftRestoration } from './model/restore-drafts.ts';
 import { createSaveWorkflow } from './model/save-workflow.ts';
 import { createShell, scheduleTimeout } from './shell/shell.ts';
@@ -159,6 +164,11 @@ if (root) {
   };
   const siteName = signal(site);
   const panelHidden = readPanelHidden(storage);
+  const preview = {
+    initial: readPreviewSettings(storage),
+    onChange: (settings: PreviewSettings) =>
+      writePreviewSettings(storage, settings),
+  };
   const choose = (locale: Locale) => void languages.choose(locale);
   /** Reads the language, so a change of it renders the App once with the new texts. */
   function Root() {
@@ -182,6 +192,7 @@ if (root) {
         version={__PRODUCT_VERSION__}
         panelHidden={panelHidden}
         onPanelHidden={(hidden) => writePanelHidden(storage, hidden)}
+        preview={preview}
       />
     );
   }

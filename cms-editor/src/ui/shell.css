@@ -19,8 +19,6 @@
   --danger: #b00020;
   /* The focus ring needs 3:1 against the page and against a card: the accent does in both themes. */
   --focus: var(--accent);
-  /* A narrow desktop: the site is shown this wide, and a smaller window scrolls it rather than squeezing it. */
-  --preview-width: 64rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -215,14 +213,14 @@ section[aria-label] {
   min-width: 0;
 }
 
-/* The preview pane: its messages and Reload on top, the site under them at a fixed desktop width. */
+/* The preview pane: its toolbar and messages on top, the site under them in a stage that fills the rest. */
 .preview-pane {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   min-height: 0;
   min-width: 0;
-  overflow: auto;
+  overflow: hidden;
   padding: 1rem;
   /* The margin around the framed page is the surface, so a white page does not glare against a dark editor. */
   background: var(--surface);
@@ -235,15 +233,79 @@ section[aria-label] {
   align-items: center;
 }
 
-.preview-tools > p {
+.preview-width {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.preview-width select {
+  font: inherit;
+  box-sizing: border-box;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--ink);
+}
+
+.preview-width select:hover {
+  border-color: var(--ink);
+}
+
+@media (pointer: coarse) {
+  .preview-width select {
+    min-height: 2.5rem;
+  }
+}
+
+/* The page path chip, at the end of the toolbar (or of its last line when the toolbar wraps). A long path is cut with an
+   ellipsis inside the chip; its full text is the title. */
+.preview-page {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.preview-page .crumb-page {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-status {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.preview-status > p {
   margin: 0;
 }
 
-iframe {
+/* The stage holds the frame. The frame has the width chosen in the toolbar and is scaled down from its top left corner when
+   it is wider than the stage (Fit on); the box in the middle is the scaled size, so the stage scrolls by what is seen. With
+   Fit off the box is the real width, and the stage scrolls sideways. A refit is instant: nothing here is animated, so a
+   drag of the window never lags behind its frame. */
+.preview-stage {
   flex: 1 1 auto;
-  width: var(--preview-width);
-  min-width: var(--preview-width);
   min-height: 0;
+  overflow: auto;
+}
+
+.preview-box {
+  position: relative;
+  margin-inline: auto;
+}
+
+.preview-stage iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  transform-origin: 0 0;
   background: Canvas;
   border: 1px solid var(--rule);
   border-radius: 10px;
@@ -515,16 +577,170 @@ footer .language {
   transform: rotate(90deg);
 }
 
-/* A list row: its group above, its move and remove buttons in a row under it. */
-.form fieldset[data-path] > div[data-field-path] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
+/* The rows of a list share its card, a hairline apart. A row of fields has a header (the toggle that names the item, and the
+   buttons that move and remove it) and a body that is hidden while the row is closed. */
+.list-rows {
+  display: grid;
 }
 
-.form fieldset[data-path] > div[data-field-path] > details {
-  flex: 1 1 100%;
+.list-row {
+  min-width: 0;
+  padding-block: 0.375rem;
+}
+
+.list-row + .list-row {
+  border-top: 1px solid var(--rule);
+}
+
+.row-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* The toggle is the title: no button chrome, one line, and the words fold with an ellipsis. */
+.row-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: start;
+  background: transparent;
+  border: 0;
+}
+
+.row-toggle:where(:hover:not(:disabled)) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.row-toggle::before {
+  content: "" / "";
+  flex: none;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0.3rem 0 0.3rem 0.45rem;
+  border-color: transparent transparent transparent currentColor;
+  transition: transform 120ms ease-out;
+}
+
+.row-toggle[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+
+.row-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The block type before the title: quiet, and it keeps its width while the title folds. */
+.row-block {
+  flex: none;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+}
+
+.row-actions {
+  display: flex;
+  flex: none;
+  gap: 0.25rem;
+}
+
+/* The buttons show a sign, so a row keeps one line in a narrow panel. Each keeps its words for assistive technology (its label,
+   and its text, which is not drawn), and its title shows them to the pointer. */
+.row-actions button {
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  font-size: 0;
+  line-height: 1;
+}
+
+.row-actions button::before {
+  font-size: 1rem;
+}
+
+.row-up::before {
+  content: "↑" / "";
+}
+
+.row-down::before {
+  content: "↓" / "";
+}
+
+.row-remove::before {
+  content: "✕" / "";
+}
+
+/* The body is a fieldset (it disables its controls with the list), drawn as a plain block: none of the card's or the nested
+   list's box. */
+.form .list-row > fieldset.row-body {
+  display: block;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0.5rem 0 0.25rem 0.375rem;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.form .list-row > fieldset.row-body[hidden] {
+  display: none;
+}
+
+/* A row of one value: the control, and the buttons beside it at the control's foot. */
+.list-row.inline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+@media (pointer: coarse) {
+  .row-actions button,
+  .row-toggle {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-toggle::before {
+    transition: none;
+  }
+}
+
+/* The arrival pulse: the card of the field the user was brought to shows an accent ring for 400 ms, and the ring fades. It is
+   an outline, so it takes no room and moves nothing. Under reduced motion it stays the whole time and does not fade. */
+[data-arrival] {
+  outline: 2px solid var(--accent);
+  outline-offset: 0.25rem;
+  border-radius: 6px;
+  animation: arrival-fade 400ms ease-out forwards;
+}
+
+@keyframes arrival-fade {
+  to {
+    outline-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-arrival] {
+    animation: none;
+  }
 }
 
 .field {
@@ -1079,7 +1295,6 @@ dialog.picker p {
   .preview-pane {
     height: 80vh;
     min-height: 24rem;
-    overflow: auto;
   }
 }
 
@@ -1402,11 +1617,6 @@ main[data-panel="hidden"] {
 
 main[data-panel="hidden"] > .editor-pane {
   display: none;
-}
-
-/* With the panel hidden the site fills the window, and still never goes under the desktop width. */
-main[data-panel="hidden"] iframe {
-  width: 100%;
 }
 
 /* The Save button shows its shortcut after its label. It is generated, so the button's name is the label alone. */

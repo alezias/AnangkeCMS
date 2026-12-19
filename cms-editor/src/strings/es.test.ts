@@ -29,6 +29,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   newDocumentId: { args: ['id-probe'] },
   confirmDelete: { args: ['blog/delete-probe'] },
   breadcrumbItem: { args: [41] },
+  itemTitle: { args: [43] },
   nodeFailed: { args: ['node-line-probe'] },
   pageReady: { args: ['/ready-probe'] },
   rendered: { args: ['/rendered-probe', 42] },
@@ -230,6 +231,17 @@ describe('es', () => {
   it('joins the documents that refer to another one', () => {
     expect(es.referencedBySave('blog/a', ['blog/b', 'blog/c'])).toBe(
       'blog/a se usa en blog/b, blog/c. Quita esas referencias y vuelve a guardar.',
+    );
+  });
+
+  it('has the texts of the preview toolbar', () => {
+    expect(es.previewWidth).toBe('Ancho');
+    expect(es.previewWidthDesktop).toBe('Escritorio (1024 px)');
+    expect(es.previewWidthTablet).toBe('Tableta (768 px)');
+    expect(es.previewWidthMobile).toBe('Móvil (390 px)');
+    expect(es.previewFit).toBe('Ajustar');
+    expect(es.previewFitHint).toBe(
+      'Reduce la página para que quepa en el panel. Desactivado, se muestra a su tamaño real y se desplaza hacia los lados.',
     );
   });
 

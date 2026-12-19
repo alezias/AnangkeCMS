@@ -85,12 +85,12 @@ describe('a block with no image at /editor/ on the CMS origin', () => {
         await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
         const blocks = page.getByRole('group', { name: /^Blocks/ });
-        const legends = blocks
-          .locator('legend')
-          .filter({ hasText: /^Block: / });
+        const legends = blocks.locator('.row-block');
         const existing = await legends.count();
         const blockAt = (position: number) =>
-          legends.nth(position).locator('xpath=..');
+          legends
+            .nth(position)
+            .locator('xpath=ancestor::div[contains(@class, "list-row")][1]');
 
         // A cta block with a title and content, and no image; then a workflow block with a title and no image.
         await blocks

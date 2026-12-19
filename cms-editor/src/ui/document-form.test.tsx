@@ -798,6 +798,27 @@ function fieldsetNamed(root: HTMLElement, legend: string): HTMLElement {
   return field;
 }
 
+/** Whether every control of a list that edits a value is disabled, and there is one to check: the toggle of a row stays usable,
+ *  so a read-only list can still be opened and read. */
+function disabledControlsOf(list: HTMLElement): boolean {
+  const controls = [
+    ...list.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
+      'input, textarea, select, button:not(.row-toggle)',
+    ),
+  ];
+  return controls.length > 0 && controls.every((control) => control.disabled);
+}
+
+/** Whether the Add button and the inputs of a list are enabled. */
+function enabledControlsOf(list: HTMLElement): boolean {
+  const controls = [
+    ...list.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
+      'input, textarea, select, :scope > button',
+    ),
+  ];
+  return controls.length > 0 && controls.every((control) => !control.disabled);
+}
+
 /** The message a list or a group shows itself: a p.error among its own children, not among its rows'. */
 function ownErrorOf(fieldset: HTMLElement): string | undefined {
   return (
@@ -806,11 +827,11 @@ function ownErrorOf(fieldset: HTMLElement): string | undefined {
   );
 }
 
-/** The rows of a list: the blocks directly under its fieldset, one for each item. */
+/** The rows of a list: the rows directly in its row container, one for each item. */
 function rowsOf(list: HTMLElement): HTMLElement[] {
-  return [...list.children].filter(
-    (child): child is HTMLElement => child.tagName === 'DIV',
-  );
+  return [
+    ...list.querySelectorAll<HTMLElement>(':scope > .list-rows > .list-row'),
+  ];
 }
 
 describe('DocumentForm: 422 messages on nested fields and row handlers', () => {
@@ -1690,7 +1711,7 @@ describe('DocumentForm: groups and lists, their notes, ids and rows', () => {
       (root.querySelector('[id="field-items-1"]') as HTMLInputElement).value,
     ).toBe('second');
     const read = await formOf('fixtures/f');
-    expect(listOf(read.root, 'Items').disabled).toBe(true);
+    expect(disabledControlsOf(listOf(read.root, 'Items'))).toBe(true);
   });
 
   it('shows no rows for a list the document lacks or has as null, and adds the empty item to it', async () => {
@@ -1857,11 +1878,11 @@ describe('DocumentForm: the remaining survivors', () => {
 
   it('disables a list under a refused key, and keeps a list of an editable document enabled', async () => {
     const { root } = await formOf('shapes/a');
-    expect(listOf(root, 'ToString').disabled).toBe(true);
+    expect(disabledControlsOf(listOf(root, 'ToString'))).toBe(true);
     expect(listOf(root, 'ToString').querySelector('p.note')?.textContent).toBe(
       en.refusedKey,
     );
-    expect(listOf(root, 'Entries').disabled).toBe(false);
+    expect(enabledControlsOf(listOf(root, 'Entries'))).toBe(true);
   });
 
   it('keeps the other fields when a group child is written, also when two writes come in the same tick', async () => {
@@ -2064,10 +2085,11 @@ function ownButtonsOf(list: HTMLElement, name: string): HTMLButtonElement[] {
   );
 }
 
-/** The block of a union row whose type is this: its fieldset, named by its legend. */
-function blockOf(root: HTMLElement, type: string): HTMLFieldSetElement {
-  const block = [...root.querySelectorAll('fieldset')].find(
-    (field) => field.querySelector('legend')?.textContent === `Block: ${type}`,
+/** The block of a union row whose type is this: its row, named by the block type in its header. */
+function blockOf(root: HTMLElement, type: string): HTMLElement {
+  const block = [...root.querySelectorAll<HTMLElement>('.list-row')].find(
+    (row) =>
+      row.querySelector(':scope > .row-head .row-block')?.textContent === type,
   );
   if (block === undefined) throw new Error(`no block ${type}`);
   return block;
@@ -2238,14 +2260,10 @@ describe('DocumentForm: blocks of a union', () => {
 
   it('shows the fields of a block by its type, without the type, and writes an edit to that block', async () => {
     const { root, session } = await formOf('shapes/blocks');
-    const blocks = [...root.querySelectorAll('legend')]
-      .map((legend) => legend.textContent)
-      .filter((text) => text?.startsWith('Block: '));
-    expect(blocks).toStrictEqual([
-      'Block: text',
-      'Block: count',
-      'Block: pair',
-    ]);
+    const blocks = [...root.querySelectorAll('.row-block')].map(
+      (tag) => tag.textContent,
+    );
+    expect(blocks).toStrictEqual(['text', 'count', 'pair']);
     expect(
       [...root.querySelectorAll('.field .label')].map(
         (label) => label.firstChild?.textContent,
@@ -2330,9 +2348,9 @@ describe('DocumentForm: blocks of a union', () => {
       en.appliesAfterRebuildSome,
     );
     expect(listOf(root, 'Variants').querySelector('p.note')).toBeNull();
-    const block = blockOf(root, 'text');
+    const body = blockOf(root, 'text').querySelector(':scope > .row-body');
     expect(
-      [...block.children].find((child) => child.matches('p.note')),
+      [...(body?.children ?? [])].find((child) => child.matches('p.note')),
     ).toBeUndefined();
   });
 

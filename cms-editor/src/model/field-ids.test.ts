@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { idOf, idOfChild, idOfPath, idOfRow } from './field-ids.ts';
+import {
+  idOf,
+  idOfChild,
+  idOfPath,
+  idOfRow,
+  idOfRowBody,
+} from './field-ids.ts';
 
 describe('the ids of the form', () => {
   it('builds the id of a top-level key, a row and a child', () => {
@@ -23,6 +29,14 @@ describe('the ids of the form', () => {
     );
     expect(idOfPath(['blocks', 0, 'meta', 'x-y'])).toBe(built);
     expect(built).toBe('field-blocks-0-meta-x%2Dy');
+  });
+
+  it('gives a row body an id that no field has', () => {
+    const row = idOfRow(idOf('blocks'), 3);
+    expect(idOfRowBody(row)).toBe('field-blocks-3%body');
+    for (const key of ['body', '%body', '%25body', 'bo', '~body', '0%body'])
+      expect(idOfChild(row, key)).not.toBe(idOfRowBody(row));
+    expect(idOfRowBody(idOfChild(row, 'meta'))).not.toBe(idOfRowBody(row));
   });
 
   it.each([

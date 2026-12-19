@@ -111,6 +111,13 @@ export interface Strings {
   readonly reloadPreview: string;
   /** The preview tool toggle that turns click-to-field on and off. */
   readonly clickToField: string;
+  /** The preview toolbar: the width select and its three choices, and the Fit toggle with its hint. */
+  readonly previewWidth: string;
+  readonly previewWidthDesktop: string;
+  readonly previewWidthTablet: string;
+  readonly previewWidthMobile: string;
+  readonly previewFit: string;
+  readonly previewFitHint: string;
   /** Shown alone on any origin but origins.cms (the note). */
   readonly notCmsOrigin: string;
   readonly previewMismatch: string;
@@ -250,6 +257,8 @@ export interface Strings {
   readonly addBlock: (type: string) => string;
   /** The legend of a block, which names its type. */
   readonly blockType: (type: string) => string;
+  /** The title of a list row that holds no text to name it: the row's number (the first row is 1) is the argument. */
+  readonly itemTitle: (position: number) => string;
   /** Shown on a field whose key the editor cannot write: the field is read-only. */
   readonly refusedKey: string;
   /** The two values of a nullable boolean's select. */
