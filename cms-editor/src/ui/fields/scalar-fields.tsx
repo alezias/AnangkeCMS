@@ -96,8 +96,9 @@ export function SelectField(props: FieldProps) {
 
 export function NumberField(props: FieldProps) {
   const input = useRef<HTMLInputElement>(null);
-  // The box holds text typed since its last change event ("1." on the way to "1.5"). Another draw of the form, caused by a change
-  // elsewhere, must not put the draft's number over it, so the text it holds is the text it is given again.
+  // The box holds text typed since its last change event, such as a number and its decimal point before the digits that follow.
+  // Another draw of the form, caused by a change elsewhere, must not put the draft's number over it, so the text it holds is the
+  // text it is given again.
   const typing = useRef(false);
   const shown = typeof props.value === 'number' ? String(props.value) : '';
   return (
