@@ -64,7 +64,7 @@ export interface DraftStore {
    *  `reinstate`. Throws when it is not open. */
   discard(documentKey: string): DiscardedDraft;
   /** Puts a discarded draft back, exactly as it was. False, and nothing is put back, when the document has been edited since
-   *  the discard, so an undo never overwrites newer work. */
+   *  the discard (an undo never overwrites newer work), or is a saved document that was forgotten since (it was deleted). */
   reinstate(discarded: DiscardedDraft): boolean;
   /** Drops a document's entry, dirty or not: the document was deleted, so its draft has nothing to send. */
   forget(documentKey: string): void;
@@ -207,6 +207,9 @@ export function createDraftStore(): DraftStore {
     reinstate({ documentKey, draft, base }) {
       const doc = documents.get(documentKey);
       if (doc?.entry.peek().dirty === true) return false;
+      // A saved document whose entry is gone was deleted since the discard: its draft has nothing to be a draft of. Only a
+      // document that was never saved, whose discard forgot it, comes back this way.
+      if (doc === undefined && base.revision !== null) return false;
       put(documentKey, doc?.base.peek() ?? base, draft);
       return true;
     },

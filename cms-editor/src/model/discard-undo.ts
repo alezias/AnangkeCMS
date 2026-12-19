@@ -20,6 +20,8 @@ export interface DiscardUndo {
   offer(discarded: DiscardedDraft): void;
   /** Puts the offered draft back and ends the offer. False when nothing is offered, or the document was edited since. */
   undo(): boolean;
+  /** Ends the offer when it is for this document (it was deleted: there is nothing to put back). */
+  forget(documentKey: string): void;
   /** Ends the offer and stops watching the drafts. */
   dispose(): void;
 }
@@ -67,6 +69,9 @@ export function createDiscardUndo(deps: DiscardUndoDeps): DiscardUndo {
       if (!deps.store.reinstate(current)) return false;
       deps.reinstated(current.documentKey);
       return true;
+    },
+    forget(documentKey) {
+      if (offered.peek()?.documentKey === documentKey) end();
     },
     dispose() {
       end();

@@ -152,4 +152,15 @@ describe('the undo of a discard', () => {
       vi.useRealTimers();
     }
   });
+
+  it('ends the offer for a document that is forgotten, and keeps the offer for another', () => {
+    const { store, undo, time } = rig();
+    store.open('blog/b', { revision: 'r1', value: { title: 'X' } });
+    undo.offer(store.discard('blog/a'));
+    undo.forget('blog/b');
+    expect(undo.offered.value).toBeDefined();
+    undo.forget('blog/a');
+    expect(undo.offered.value).toBeUndefined();
+    expect(time.pending()).toBe(0);
+  });
 });

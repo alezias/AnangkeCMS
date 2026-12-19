@@ -121,7 +121,10 @@ if (root) {
     refresh: () => shell.refreshOverlay(),
     resolved: (key) => session.resolved?.(key),
     discarded: (key) => session.discarded?.(key),
-    removed: (key) => session.removed(key),
+    removed: (key) => {
+      undo.forget(key);
+      session.removed(key);
+    },
   });
   const session = createDocumentSession({
     fetchImpl: window.fetch.bind(window),

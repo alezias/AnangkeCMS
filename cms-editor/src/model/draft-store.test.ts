@@ -508,4 +508,15 @@ describe('createDraftStore: discard and reinstate', () => {
     });
     expect(store.changed('blog/new', ['title']).value).toBe(true);
   });
+
+  it('does not reinstate a saved document that was forgotten after the discard', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: { title: 'A' } });
+    store.set('a', ['title'], 'B');
+    const discarded = store.discard('a');
+    store.forget('a');
+    expect(store.reinstate(discarded)).toBe(false);
+    expect(store.entry('a')).toBeUndefined();
+    expect(store.dirtyKeys()).toEqual([]);
+  });
 });

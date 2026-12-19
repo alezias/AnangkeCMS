@@ -124,4 +124,36 @@ describe('NumberField', () => {
     await draw(root, propsOf({ value: 4 }));
     expect(input(root).value).toBe('4');
   });
+
+  it('shows a number that changes from outside while the box holds typed text, and keeps typing from there', async () => {
+    const root = document.createElement('div');
+    mounted.push(root);
+    document.body.append(root);
+    await draw(root, propsOf({ value: 3 }));
+    const box = input(root);
+    box.value = '1.5';
+    box.dispatchEvent(new Event('input'));
+    await draw(root, propsOf({ value: 8 }));
+    expect(input(root).value).toBe('8');
+    // The new text is typed over again: it is held against the number that is now the draft's.
+    input(root).value = '8.5';
+    input(root).dispatchEvent(new Event('input'));
+    await draw(root, propsOf({ value: 8 }));
+    expect(input(root).value).toBe('8.5');
+  });
+
+  it('keeps the text typed after the number the typing began with, however often the form is drawn', async () => {
+    const root = document.createElement('div');
+    mounted.push(root);
+    document.body.append(root);
+    await draw(root, propsOf({ value: 3 }));
+    const box = input(root);
+    box.value = '3.0';
+    box.dispatchEvent(new Event('input'));
+    box.value = '3.05';
+    box.dispatchEvent(new Event('input'));
+    await draw(root, propsOf({ value: 3 }));
+    await draw(root, propsOf({ value: 3 }));
+    expect(input(root).value).toBe('3.05');
+  });
 });

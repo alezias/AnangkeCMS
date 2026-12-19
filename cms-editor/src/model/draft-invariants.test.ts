@@ -180,4 +180,19 @@ describe('a document with drafts on several fields', () => {
       value: { ...BASE, summary: 'Longer' },
     });
   });
+
+  describe('a discard of a document that is then deleted', () => {
+    it('leaves no draft in the store and no key in storage when Undo is pressed', () => {
+      const { store, storage, persister, edit } = wired();
+      edit(['title'], 'Hello!');
+      const discarded = store.discard('blog/a');
+      persistDraftOf(store, persister, 'blog/a');
+      store.forget('blog/a');
+      expect(store.reinstate(discarded)).toBe(false);
+      persistDraftOf(store, persister, 'blog/a');
+      expect(store.entry('blog/a')).toBeUndefined();
+      expect(store.dirtyKeys()).toStrictEqual([]);
+      expect(storage.items.size).toBe(0);
+    });
+  });
 });
