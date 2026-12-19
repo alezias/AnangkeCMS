@@ -85,6 +85,8 @@ describe('a document left open when the frame moves to another page', () => {
             .getByRole('button', { name: POST })
             .click();
           await opened(POST).waitFor();
+          // The name arrives after the form opens and adds a line under the heading: wait for it, so the buttons below have stopped moving.
+          await opened(POST).locator('.doc-id').waitFor();
         };
 
         // A clean form, with focus inside it: the next page does not read the post, so the form closes.
@@ -104,7 +106,7 @@ describe('a document left open when the frame moves to another page', () => {
         await goTo(page, previewOrigin, '/faq');
         await page.getByRole('heading', { name: 'Not on this page' }).waitFor();
         await opened(POST).waitFor();
-        await page.getByRole('button', { name: 'Close' }).click();
+        await page.getByRole('button', { name: 'Close' }).press('Enter');
         await opened(POST).waitFor({ state: 'detached' });
         // Reopened from its row, the draft is still marked: the page does not read it.
         await page

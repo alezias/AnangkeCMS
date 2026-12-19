@@ -22,7 +22,9 @@ export interface DocumentNames {
   nameOf(key: string): string | undefined;
   /** Reads the list of the collection of each key that has not been read yet. A collection is asked once until `refresh`. */
   ensure(keys: readonly string[]): void;
-  /** Reads again every collection read so far: a save, a delete or a publish may have changed a name. */
+  /** Reads again every collection read so far: a save, a delete or a publish may have changed a name. A collection whose read is
+   *  still on its way (it may have started before the change) is read once more when that read ends, however many refreshes come
+   *  meanwhile; the names it gave stay until the newer answer replaces them. */
   refresh(): void;
   /** Reads one collection's list from the server and keeps its names. Calls made while one is on its way share it. */
   list: CollectionReader;
@@ -35,10 +37,12 @@ export function createDocumentNames(read: CollectionReader): DocumentNames {
   const names = signal<NamesByCollection>(new Map());
   const asked = new Set<string>();
   const onItsWay = new Map<string, ReturnType<CollectionReader>>();
+  /** The collections to read once more when the read on its way ends: a refresh came while it was still waiting. */
+  const again = new Set<string>();
 
-  function list(collection: string): ReturnType<CollectionReader> {
-    const running = onItsWay.get(collection);
-    if (running !== undefined) return running;
+  /** Starts a read of a collection. When it ends, a refresh that came during it is answered with one more read, whose
+   *  answer is kept after this one's: the names are never older than the newest read that was asked for. */
+  function start(collection: string): ReturnType<CollectionReader> {
     asked.add(collection);
     const request = read(collection)
       .then((answer) => {
@@ -49,9 +53,16 @@ export function createDocumentNames(read: CollectionReader): DocumentNames {
           );
         return answer;
       })
-      .finally(() => onItsWay.delete(collection));
+      .finally(() => {
+        onItsWay.delete(collection);
+        if (again.delete(collection)) quietly(start(collection));
+      });
     onItsWay.set(collection, request);
     return request;
+  }
+
+  function list(collection: string): ReturnType<CollectionReader> {
+    return onItsWay.get(collection) ?? start(collection);
   }
 
   return {
@@ -68,12 +79,20 @@ export function createDocumentNames(read: CollectionReader): DocumentNames {
       for (const key of keys) {
         const collection = collectionOfKey(key);
         if (collection !== undefined && !asked.has(collection))
-          void list(collection);
+          quietly(list(collection));
       }
     },
     refresh: () => {
-      for (const collection of asked) void list(collection);
+      for (const collection of asked) {
+        if (onItsWay.has(collection)) again.add(collection);
+        else quietly(start(collection));
+      }
     },
     list,
   };
+}
+
+/** A read nobody waits for: a failure is not reported (the names it would have given stay as they were). */
+function quietly(request: ReturnType<CollectionReader>): void {
+  request.catch(() => undefined);
 }

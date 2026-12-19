@@ -24,19 +24,22 @@ const FAILED: ApiResult<DocumentListBody> = {
   failure: { kind: 'network', status: 0, text: 'offline' },
 };
 
-/** A reader whose answers are held until `release` is called with the collection's answer. */
+/** A reader whose answers are held until `release` is called: it answers the oldest read of the collection still waiting. */
 function heldReader() {
-  const held = new Map<string, (answer: ApiResult<DocumentListBody>) => void>();
+  const held = new Map<
+    string,
+    ((answer: ApiResult<DocumentListBody>) => void)[]
+  >();
   const read = vi.fn(
     (collection: string) =>
       new Promise<ApiResult<DocumentListBody>>((resolve) => {
-        held.set(collection, resolve);
+        held.set(collection, [...(held.get(collection) ?? []), resolve]);
       }),
   );
   return {
     read,
     release: (collection: string, answer: ApiResult<DocumentListBody>) =>
-      held.get(collection)?.(answer),
+      held.get(collection)?.shift()?.(answer),
   };
 }
 
@@ -142,12 +145,11 @@ describe('createDocumentNames', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
-  it('shares one request among calls made while it is on its way, and asks again after it ends', async () => {
+  it('shares one request among calls made while it is on its way, and asks again for a later call', async () => {
     const reader = heldReader();
     const names = createDocumentNames(reader.read);
     const first = names.list('blog');
     const second = names.list('blog');
-    names.refresh();
     expect(reader.read).toHaveBeenCalledTimes(1);
     reader.release('blog', listOf(['blog/a', 'A']));
     expect(await first).toBe(await second);
@@ -156,6 +158,93 @@ describe('createDocumentNames', () => {
     reader.release('blog', listOf(['blog/a', 'B']));
     await third;
     expect(names.nameOf('blog/a')).toBe('B');
+  });
+
+  it('reads once more after a read that was on its way when a refresh came, and keeps the newer answer', async () => {
+    const reader = heldReader();
+    const names = createDocumentNames(reader.read);
+    names.ensure(['blog/a']);
+    names.refresh();
+    expect(reader.read).toHaveBeenCalledTimes(1);
+    reader.release('blog', listOf(['blog/a', 'Old title']));
+    await vi.waitFor(() => expect(reader.read).toHaveBeenCalledTimes(2));
+    // The old answer is kept while the newer read is on its way.
+    expect(names.nameOf('blog/a')).toBe('Old title');
+    reader.release('blog', listOf(['blog/a', 'New title']));
+    await vi.waitFor(() => expect(names.nameOf('blog/a')).toBe('New title'));
+    expect(reader.read).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers a call made during the follow-up read with that read, and reads nothing more after it', async () => {
+    const reader = heldReader();
+    const names = createDocumentNames(reader.read);
+    names.ensure(['blog/a']);
+    names.refresh();
+    reader.release('blog', listOf(['blog/a', 'Old']));
+    await vi.waitFor(() => expect(reader.read).toHaveBeenCalledTimes(2));
+    const shared = names.list('blog');
+    expect(reader.read).toHaveBeenCalledTimes(2);
+    reader.release('blog', listOf(['blog/a', 'New']));
+    await shared;
+    await Promise.resolve();
+    expect(reader.read).toHaveBeenCalledTimes(2);
+    expect(names.nameOf('blog/a')).toBe('New');
+  });
+
+  it('turns several refreshes during one read into one follow-up read', async () => {
+    const reader = heldReader();
+    const names = createDocumentNames(reader.read);
+    names.ensure(['blog/a', 'faq/q']);
+    names.refresh();
+    names.refresh();
+    names.refresh();
+    reader.release('blog', listOf(['blog/a', 'One']));
+    reader.release('faq', listOf(['faq/q', 'Q1']));
+    await vi.waitFor(() => expect(reader.read).toHaveBeenCalledTimes(4));
+    reader.release('blog', listOf(['blog/a', 'Two']));
+    reader.release('faq', listOf(['faq/q', 'Q2']));
+    await vi.waitFor(() => expect(names.nameOf('blog/a')).toBe('Two'));
+    await vi.waitFor(() => expect(names.nameOf('faq/q')).toBe('Q2'));
+    await Promise.resolve();
+    expect(reader.read).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps the last good names when the follow-up read fails, and starts a new one for the next refresh', async () => {
+    const reader = heldReader();
+    const names = createDocumentNames(reader.read);
+    names.ensure(['blog/a']);
+    names.refresh();
+    reader.release('blog', listOf(['blog/a', 'Good']));
+    await vi.waitFor(() => expect(reader.read).toHaveBeenCalledTimes(2));
+    reader.release('blog', FAILED);
+    await vi.waitFor(() => expect(names.nameOf('blog/a')).toBe('Good'));
+    await Promise.resolve();
+    names.refresh();
+    expect(reader.read).toHaveBeenCalledTimes(3);
+    reader.release('blog', listOf(['blog/a', 'Better']));
+    await vi.waitFor(() => expect(names.nameOf('blog/a')).toBe('Better'));
+  });
+
+  it('reports no unhandled rejection when a read that nobody waits for throws, and keeps the names', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      let calls = 0;
+      const names = createDocumentNames(async () => {
+        calls += 1;
+        if (calls === 1) return listOf(['blog/a', 'Kept']);
+        throw new Error('network down');
+      });
+      names.ensure(['blog/a']);
+      await vi.waitFor(() => expect(names.nameOf('blog/a')).toBe('Kept'));
+      names.refresh();
+      await vi.waitFor(() => expect(calls).toBe(2));
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      expect(names.nameOf('blog/a')).toBe('Kept');
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
   });
 
   it('answers a list call with the server answer, and keeps no name from a failed one', async () => {
