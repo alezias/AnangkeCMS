@@ -91,7 +91,7 @@ describe('en', () => {
       'This value does not fit the field its schema describes, so it is edited as JSON.',
     );
     expect(en.requiredField).toBe('This field is required.');
-    expect(en.requiredMark).toBe('required');
+    expect(en.requiredLegend).toBe('* Required');
     expect(en.invalidJson('Unexpected end')).toBe(
       'Not valid JSON: Unexpected end',
     );
@@ -106,6 +106,7 @@ describe('en', () => {
       'The editor cannot write this key, so this field is read-only.',
     );
     expect(en.clearChoice).toBe('None');
+    expect(en.chooseOption).toBe('Choose an option');
     expect(en.lastValidVersion).toBe(
       'Showing the last valid version: the draft does not fit its schema. The fields that do not fit are marked.',
     );

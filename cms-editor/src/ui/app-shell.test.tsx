@@ -84,6 +84,7 @@ function sessionStub(): DocumentSession {
     write: vi.fn(),
     treeOf: async () => undefined,
     searchable: async () => undefined,
+    savedAt: () => undefined,
   };
 }
 

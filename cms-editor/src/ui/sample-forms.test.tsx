@@ -203,7 +203,7 @@ function controlOf(node: FieldNode): string {
     case 'string':
       return node.publicImage === true
         ? `.actions button[aria-label="${en.chooseImage}"]`
-        : 'input[type="text"]';
+        : 'input[type="text"], textarea.grow';
     case 'text':
     case 'markdown':
       return 'textarea:not(.json)';

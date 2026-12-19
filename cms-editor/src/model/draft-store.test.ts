@@ -520,3 +520,19 @@ describe('createDraftStore: discard and reinstate', () => {
     expect(store.dirtyKeys()).toEqual([]);
   });
 });
+
+describe('createDraftStore: savedAt', () => {
+  it('reads the saved value at a path, not the draft, and follows a save', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: { box: { note: 'saved' } } });
+    store.set('a', ['box', 'note'], 'typed');
+    expect(store.savedAt('a', ['box', 'note'])).toBe('saved');
+    expect(store.savedAt('a', ['box', 'other'])).toBeUndefined();
+    store.saved('a', 'r2', { box: { note: 'newer' } });
+    expect(store.savedAt('a', ['box', 'note'])).toBe('newer');
+  });
+
+  it('is undefined for a document that is not open', () => {
+    expect(createDraftStore().savedAt('a', [])).toBeUndefined();
+  });
+});

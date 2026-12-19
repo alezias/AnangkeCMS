@@ -247,3 +247,10 @@ describe('es', () => {
     expect(es.productVersion('0.1.0')).toBe('AnangkeCMS 0.1.0');
   });
 });
+
+describe('es: form polish', () => {
+  it('has the legend of the required star and the placeholder of an empty select, exactly', () => {
+    expect(es.requiredLegend).toBe('* Obligatorio');
+    expect(es.chooseOption).toBe('Elige una opción');
+  });
+});

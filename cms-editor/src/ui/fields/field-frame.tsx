@@ -1,4 +1,4 @@
-// The frame every widget sits in: the label (with the word for a required field), the note beside the field and the error
+// The frame every widget sits in: the label (with the star of a required field), the note beside the field and the error
 // under it. The control is inside the label, so the label is the control's name.
 import type { ComponentChildren } from 'preact';
 import type { FieldProps } from './field-props.ts';
@@ -7,6 +7,11 @@ export interface FieldFrameProps extends FieldProps {
   readonly children: ComponentChildren;
   /** A fact about the field's value, shown under it, that does not block saving. */
   readonly hint?: string | undefined;
+}
+
+/** The `aria-required` attribute of a control: "true" for a required field, none otherwise. */
+export function requiredAttr(required: boolean): 'true' | undefined {
+  return required ? 'true' : undefined;
 }
 
 export function FieldFrame({
@@ -33,7 +38,11 @@ export function FieldFrame({
       <label htmlFor={id}>
         <span class="label">
           {label}
-          {required && <span class="required"> {strings.requiredMark}</span>}
+          {required && (
+            <span class="required" aria-hidden="true">
+              *
+            </span>
+          )}
           {mark}
         </span>
       </label>

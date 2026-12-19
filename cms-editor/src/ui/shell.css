@@ -596,9 +596,35 @@ footer select:hover,
 }
 
 .field .required {
-  color: var(--ink-muted);
+  margin-inline-start: 0.2em;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* The line that says what the star means: quiet, above the first field. */
+.required-legend {
+  margin: 0 0 0.5rem;
   font-size: 0.8125rem;
-  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+/* A long or many-line text grows from one row to eight with its text (the form sets its height), then scrolls. The cap is eight
+   lines plus the padding and the border, so a field that is full is exactly eight rows. It does not resize by hand, and nothing
+   about it changes with the focus. */
+.field textarea.grow {
+  display: block;
+  width: 100%;
+  line-height: 1.4;
+  max-height: calc(8lh + 0.7rem + 2px);
+  overflow-y: auto;
+  resize: none;
+}
+
+/* Delete is the last thing in the form, apart from the fields, under a rule. */
+.form-delete {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
 }
 
 .field .note {
