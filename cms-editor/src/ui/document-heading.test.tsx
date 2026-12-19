@@ -4,10 +4,19 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../strings/en.ts';
 import { DocumentHeading } from './document-heading.tsx';
 
-function shown(nameOf?: (key: string) => string | undefined) {
+function shown(
+  nameOf?: (key: string) => string | undefined,
+  fields?: unknown,
+  documentKey = 'blog/a',
+) {
   const root = document.createElement('div');
   render(
-    <DocumentHeading documentKey="blog/a" nameOf={nameOf} strings={en} />,
+    <DocumentHeading
+      documentKey={documentKey}
+      nameOf={nameOf}
+      fields={fields}
+      strings={en}
+    />,
     root,
   );
   return {
@@ -24,10 +33,66 @@ describe('DocumentHeading', () => {
     });
   });
 
-  it('shows the key alone while the name is not known, when the name is the key, and without names', () => {
-    const alone = { heading: 'Editing blog/a', id: undefined };
-    expect(shown(() => undefined)).toStrictEqual(alone);
-    expect(shown((key) => key)).toStrictEqual(alone);
-    expect(shown()).toStrictEqual(alone);
+  it('draws the key line from the first draw, whatever is known of the name', () => {
+    const id = 'blog/a';
+    expect(shown().id).toBe(id);
+    expect(shown(() => undefined).id).toBe(id);
+    expect(shown((key) => key).id).toBe(id);
+    expect(shown(() => 'First post').id).toBe(id);
+  });
+
+  it('names the document from its own fields while the names are not known', () => {
+    expect(shown(() => undefined, { title: 'Own title' }).heading).toBe(
+      'Editing Own title',
+    );
+    expect(shown(undefined, { title: 'Own title' }).heading).toBe(
+      'Editing Own title',
+    );
+  });
+
+  it('names the document by its id made readable when it has no fields to name it', () => {
+    expect(shown(() => undefined, { count: 3 }).heading).toBe('Editing A');
+    expect(shown(undefined, undefined, 'blog/first-post').heading).toBe(
+      'Editing First post',
+    );
+    expect(shown(undefined, undefined, 'homepage/-index').heading).toBe(
+      'Editing Homepage',
+    );
+  });
+
+  it('takes the name the collection gives over the one its own fields give', () => {
+    expect(
+      shown(
+        () => 'Marketing homepage',
+        { title: 'Own title' },
+        'homepage/-index',
+      ),
+    ).toStrictEqual({
+      heading: 'Editing Marketing homepage',
+      id: 'homepage/-index',
+    });
+  });
+
+  it('draws the same two elements before and after the name arrives, and changes only the text', () => {
+    const root = document.createElement('div');
+    const draw = (nameOf?: (key: string) => string | undefined) =>
+      render(
+        <DocumentHeading
+          documentKey="homepage/-index"
+          nameOf={nameOf}
+          strings={en}
+        />,
+        root,
+      );
+    draw(() => undefined);
+    const heading = root.querySelector('h2');
+    const id = root.querySelector('p.doc-id');
+    expect(heading?.textContent).toBe('Editing Homepage');
+    draw(() => 'Marketing homepage');
+    expect(root.querySelector('h2')).toBe(heading);
+    expect(root.querySelector('p.doc-id')).toBe(id);
+    expect(root.querySelectorAll('h2, p').length).toBe(2);
+    expect(heading?.textContent).toBe('Editing Marketing homepage');
+    expect(id?.textContent).toBe('homepage/-index');
   });
 });

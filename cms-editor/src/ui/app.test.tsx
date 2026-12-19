@@ -1884,19 +1884,19 @@ describe('the new-document paths through the real session and workflow', () => {
     const app = mountedApp(serverOf(serverDocs(), () => savedAnswer()));
     await openBlogInTree(app.root);
     await createFromTree(app.root, 'New post');
-    expect(editingOf(app.root)).toBe('Editing blog/new-post');
+    expect(editingOf(app.root)).toBe('Editing New post');
     must(
       app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
     ).click();
     await settle();
-    expect(editingOf(app.root)).toBe('Editing blog/a');
+    expect(editingOf(app.root)).toBe('Editing Hello');
     must(
       app.root.querySelector<HTMLButtonElement>(
         '[data-key="blog/new-post"] button',
       ),
     ).click();
     await settle();
-    expect(editingOf(app.root)).toBe('Editing blog/new-post');
+    expect(editingOf(app.root)).toBe('Editing New post');
     expect(formInputs(app.root).map((input) => input.value)).toContain(
       'New post',
     );
@@ -1969,7 +1969,7 @@ describe('the new-document paths through the real session and workflow', () => {
       ),
     ).click();
     await settle();
-    expect(editingOf(after.root)).toBe('Editing blog/new-post');
+    expect(editingOf(after.root)).toBe('Editing Edited');
     expect(formInputs(after.root).map((input) => input.value)).toContain(
       'Edited',
     );
@@ -2071,10 +2071,10 @@ describe('a new document superseded by another open, through the App', () => {
       app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
     ).click();
     await settle();
-    expect(editingOf(app.root)).toBe('Editing blog/a');
+    expect(editingOf(app.root)).toBe('Editing Hello');
     server.held.resolve(Response.json({ documents: [] }));
     await settle();
-    expect(editingOf(app.root)).toBe('Editing blog/a');
+    expect(editingOf(app.root)).toBe('Editing Hello');
     expect(app.session.current.value?.key).toBe('blog/a');
   });
 
@@ -2092,10 +2092,10 @@ describe('a new document superseded by another open, through the App', () => {
       app.root.querySelector<HTMLButtonElement>('[data-key="blog/a"] button'),
     ).click();
     await settle();
-    expect(editingOf(app.root)).toBe('Editing blog/a');
+    expect(editingOf(app.root)).toBe('Editing Hello');
     server.held.resolve(Response.json({ documents: [] }));
     await settle();
-    expect(editingOf(app.root)).toBe('Editing blog/a');
+    expect(editingOf(app.root)).toBe('Editing Hello');
     expect(app.session.current.value?.key).toBe('blog/a');
   });
 });
@@ -2121,7 +2121,7 @@ describe('the App without a save workflow, and without a restoration', () => {
       app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
     ).click();
     await settle();
-    expect(editingOf(app.root)).toBe('Editing blog/a');
+    expect(editingOf(app.root)).toBe('Editing Hello');
     expect(app.root.querySelector('.form-delete')).toBeNull();
   });
 
