@@ -29,4 +29,42 @@ describe('DocumentLabel', () => {
       '<span class="doc-name"></span> <span class="doc-id">blog/first</span>',
     );
   });
+
+  it('puts a mark first on the line of the name', () => {
+    const root = document.createElement('div');
+    render(
+      <DocumentLabel
+        documentKey="blog/first"
+        name="First post"
+        mark={<b>m</b>}
+      />,
+      root,
+    );
+    expect(root.innerHTML).toBe(
+      '<span class="doc-name"><b>m</b>First post</span> <span class="doc-id">blog/first</span>',
+    );
+  });
+
+  it('puts a mark before the key when the key is the only line', () => {
+    const root = document.createElement('div');
+    render(
+      <DocumentLabel
+        documentKey="blog/first"
+        name={undefined}
+        mark={<b>m</b>}
+      />,
+      root,
+    );
+    expect(root.innerHTML).toBe('<b>m</b>blog/first');
+    const same = document.createElement('div');
+    render(
+      <DocumentLabel
+        documentKey="blog/first"
+        name="blog/first"
+        mark={<b>m</b>}
+      />,
+      same,
+    );
+    expect(same.innerHTML).toBe('<b>m</b>blog/first');
+  });
 });

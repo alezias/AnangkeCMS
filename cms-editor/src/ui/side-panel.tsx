@@ -76,8 +76,11 @@ export function SidePanel({
         aria-current={key === openDocument ? 'true' : undefined}
         onClick={() => onOpen(key)}
       >
-        {dirty.has(key) && <DraftDot strings={strings} />}
-        <DocumentLabel documentKey={key} name={nameOf?.(key)} />
+        <DocumentLabel
+          documentKey={key}
+          name={nameOf?.(key)}
+          mark={dirty.has(key) ? <DraftDot strings={strings} /> : undefined}
+        />
       </button>
       {dirty.has(key) && onDiscardDraft !== undefined && (
         <button type="button" onClick={() => onDiscardDraft(key)}>

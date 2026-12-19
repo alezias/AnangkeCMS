@@ -1253,13 +1253,16 @@ aside h2:focus-visible {
 /* Save and Publish come last, because their selectors are the most specific. Save is the one filled button and Publish is
    outlined in the accent. Both rules leave out a button that is aria-disabled and not busy, so it keeps the disabled look
    above, and a busy one keeps these colours. */
+/* A label never breaks inside a button; when the three do not fit the line, the last one goes down. */
 .save-actions > button:is(:first-child, :last-child) {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .save-actions > button:not(:first-child, :last-child) {
   flex: 1 1 auto;
+  white-space: nowrap;
 }
 
 .save-actions
