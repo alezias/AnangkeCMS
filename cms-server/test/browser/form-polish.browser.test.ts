@@ -181,10 +181,36 @@ describe('the form polish at /editor/ on the CMS origin', () => {
               return [Math.round(box.top - top), Math.round(box.height)];
             });
           });
+        // The form's heading shows the key alone until the collection's names arrive, and then adds the name's key line under
+        // it, which moves every field below by that line. A layout measured before that is not the layout the focus acts on, so
+        // wait for the key line, then for two equal reads one frame apart.
+        await page.locator('section.form .doc-id').waitFor();
+        let steady = await boxes();
+        for (let tries = 0; tries < 50; tries++) {
+          await page.evaluate(
+            () => new Promise((resolve) => requestAnimationFrame(resolve)),
+          );
+          const next = await boxes();
+          if (JSON.stringify(next) === JSON.stringify(steady)) break;
+          steady = next;
+        }
         await fieldOf(page, /^Title/).focus();
         const first = await boxes();
         await fieldOf(page, /^Description/).focus();
-        expect(await boxes()).toEqual(first);
+        const second = await boxes();
+        // Name the box that moved: its index in the list (the breadcrumb, then each field), and its box before and after.
+        const moved = second.flatMap((box, index) =>
+          JSON.stringify(box) === JSON.stringify(first[index])
+            ? []
+            : [{ index, before: first[index], after: box }],
+        );
+        expect({
+          settled: JSON.stringify(first) === JSON.stringify(steady),
+          moved,
+        }).toEqual({
+          settled: true,
+          moved: [],
+        });
       } finally {
         await context.close();
       }
