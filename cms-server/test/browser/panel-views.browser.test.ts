@@ -59,14 +59,6 @@ const rowOf = (page: Page, key: string) =>
 const formOf = (page: Page, key: string) =>
   page.locator(`section.form[data-document="${key}"]`);
 
-/** Whether the focus is on the element the locator finds. */
-async function focused(page: Page, selector: string): Promise<boolean> {
-  return page.evaluate(
-    (css) => document.activeElement === document.querySelector(css),
-    selector,
-  );
-}
-
 /**
  * Where the first field of the open form is, against the pane that scrolls and the window: it is in view without any
  * scrolling when it sits inside both, with the pane at its top and nothing drawn over its middle.
@@ -217,7 +209,7 @@ describe('the panel views, on the sample site', () => {
     });
   }, 180_000);
 
-  it('opens a document from All content, goes back to that tab and focuses the tree row, and goes back to the tab when the row is gone', async () => {
+  it('opens a document from All content, goes back to that tab and focuses the tree row, and keeps the tab chosen', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -236,9 +228,10 @@ describe('the panel views, on the sample site', () => {
         await browserExpect(
           page.getByRole('tab', { name: 'All content' }),
         ).toHaveAttribute('aria-selected', 'true');
-        expect(await focused(page, `[data-tree-id="document:${POST}"]`)).toBe(
-          true,
-        );
+        // The focus lands in an effect after the view is drawn, so it is waited for, not read at once.
+        await browserExpect(
+          page.locator(`[data-tree-id="document:${POST}"]`),
+        ).toBeFocused();
         // The tab chosen is kept: a document of the page list comes back to the tree's tab too.
         await page.getByRole('tab', { name: 'On this page' }).click();
         await rowOf(page, HOME).click();
