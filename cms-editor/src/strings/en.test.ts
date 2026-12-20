@@ -58,9 +58,6 @@ describe('en', () => {
     expect(en.rootFallbackNote('template')).toBe(
       'template is missing or names no document type, so the document is edited as JSON.',
     );
-    expect(en.noDocumentOpen).toBe(
-      'Choose a document in the list to edit it here.',
-    );
     expect(en.documentFailed('gone')).toBe('Could not open the document: gone');
     expect(en.readOnlyCollection).toBe(
       'This collection is read-only: its documents are shown, and cannot be changed here.',
@@ -133,7 +130,6 @@ describe('en', () => {
       'Resolve the conflicting drafts to publish.',
     );
     expect(en.publishNeedsSave).toBe('Save your changes to publish them.');
-    expect(en.changesetHeading).toBe('Saved changes');
     expect(en.keepMine).toBe('Keep mine');
     expect(en.discardMine).toBe('Discard mine');
     expect(en.draftChanged).toBe(
@@ -218,11 +214,10 @@ describe('en', () => {
     expect(en.isolation('fresh')).toBe('Preview mode: fresh');
   });
 
-  it('says the number of saved changes, with the singular for one', () => {
-    expect(en.savedChanges(0)).toBe('No documents changed');
-    expect(en.savedChanges(1)).toBe('1 document changed');
-    expect(en.savedChanges(2)).toBe('2 documents changed');
-    expect(en.savedChanges(1000)).toBe('1,000 documents changed');
+  it('says the number of documents saved and not published', () => {
+    expect(en.savedNotPublished(1)).toBe('1 saved, not published');
+    expect(en.savedNotPublished(2)).toBe('2 saved, not published');
+    expect(en.savedNotPublished(1000)).toBe('1,000 saved, not published');
   });
 
   it('has the texts of "Open its page", the name of the button holding the visible text', () => {

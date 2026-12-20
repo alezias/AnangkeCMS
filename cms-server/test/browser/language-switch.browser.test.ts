@@ -136,7 +136,7 @@ describe('the language of the editor at /editor/', () => {
           .getByRole('button', { name: 'Guardar', exact: true })
           .waitFor();
         await page
-          .locator('footer', { hasText: 'Ningún documento cambiado' })
+          .locator('footer', { hasText: 'Compilaciones desactivadas' })
           .waitFor();
         expect(
           await page.evaluate(() => localStorage.getItem('avc:v1:locale')),

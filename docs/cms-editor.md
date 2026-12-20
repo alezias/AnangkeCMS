@@ -16,7 +16,7 @@ The page has four parts: a **side panel** (the content tree, and the documents t
 4. **Save.** Save checks the dirty documents against the schema (a required field left empty is refused at once: the form marks the empty field and a message next to the document says to fill it in) and sends them to the CMS server, which writes them to its clone. Nothing leaves the machine yet.
 5. **Publish.** Publish sends the saved changes; the server turns them into one commit on the site's remote. The status bar shows what the server says, including the first line of a failed build.
 
-Save and Publish show their state in words (saving, saved, publishing, published), so it is clear when a save has started a rebuild and Publish is waiting for it.
+Save and Publish show their state in words (saving, saved, publishing, published), so it is clear when a save has started a rebuild and Publish is waiting for it. The buttons, their reason lines, the action line and the one-line messages of a save or a publish sit in the **save bar**, pinned to the bottom of the panel under the scroll area, so they are in view in both of the panel's views. The saved changes show there as a chip, "2 saved, not published" (a count of documents saved and not yet published, not the header's count of unsaved drafts); it shows only when something is saved, and it opens the list above the buttons. Escape closes the list and returns the focus to the chip. A draft that conflicts with a change made elsewhere shows at the top of the scroll area, with Keep mine and Discard mine, because it needs the room.
 
 ## Filling in a form
 
@@ -46,7 +46,7 @@ Save and Publish show their state in words (saving, saved, publishing, published
 | Content tree | `src/ui/content-tree.tsx` | Collections (by their `label` in the site config, else their name as words) and documents; create and delete a document; an "Open its page" action for a collection that has a permalink. |
 | Breadcrumbs, reveal | `src/ui/breadcrumbs.tsx`, `src/model/expand-state.ts` | Where you are, and a step that opens the collapsed groups on the way to a field. The last step is plain text; a trail that does not fit folds its middle steps into one `…` button that shows them in place. |
 | Preview controller | `src/shell/shell.ts` | Owns the frame: the page-load handshake, the overlay, render answers, the status line, **Show in preview** and **Click to edit**. |
-| Status bar | `src/ui/status-bar.tsx` | One line: document count, build and sync state, the language select. The render line ("Page `/` rendered in 5 ms") and the preview mode sit in a Details disclosure; Report a problem, with its privacy notice before the download link, sits in a `?` disclosure. |
+| Status bar | `src/ui/status-bar.tsx` | One line: build and sync state, the language select. The render line ("Page `/` rendered in 5 ms") and the preview mode sit in a Details disclosure; Report a problem, with its privacy notice before the download link, sits in a `?` disclosure. |
 | Shell shortcuts | `src/model/shortcuts.ts`, `panel-visibility.ts` | Ctrl or Command with S saves when Save is enabled (the browser's save dialog never opens); with a backslash it hides or shows the editing panel, a choice kept in `localStorage`. The backslash shortcut is not triggered with AltGr, so on layouts where backslash needs AltGr (Spanish, for one) the panel toggle button is the way to hide the panel. The panel's footer shows the product version, written into the bundle by the build. |
 | Strings | `src/strings/` | Every text the editor shows. |
 

@@ -3,7 +3,7 @@
 // It holds no text of its own: each text is a key of `strings`.
 import type { ReadonlySignal } from '@preact/signals';
 import type { FieldSegment } from 'cms-contract';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import { fieldCrumbsOf } from '../model/breadcrumbs.ts';
 import { documentIdOf } from '../model/content-tree.ts';
@@ -32,7 +32,7 @@ import {
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
-import { ChangeItem } from './change-item.tsx';
+import { SavedChanges } from './change-item.tsx';
 import type { ContentTreeProps } from './content-tree.tsx';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
@@ -123,7 +123,9 @@ export function App({
   // closes with the focus in it, the focus goes to the row that opened the document, or else to the tab, instead of being lost.
   const openedFrom = useRef<string | undefined>(undefined);
   const focusInDocument = useRef(false);
-  useEffect(() => {
+  // A layout effect, so the focus is on the row in the same frame the document view goes: for a frame it would sit on the body,
+  // a key pressed then would be lost and a screen reader could read the document before the row.
+  useLayoutEffect(() => {
     if (formOpen) return;
     const active = document.activeElement;
     if (
@@ -382,107 +384,251 @@ export function App({
             event.target.closest('section.form, .panel-back') !== null;
         }}
       >
-        <header class="editor-header">
-          <h1>
-            <span class="product-mark" aria-hidden="true" />
-            <span data-testid="site-name">{siteName}</span>
-          </h1>
-          {changedKeys.length > 0 && (
-            <p class="draft-count">
-              <span class="draft-dot" aria-hidden="true" />
-              {strings.changedCount(changedKeys.length)}
+        <div className="pane-scroll">
+          <header class="editor-header">
+            <h1>
+              <span class="product-mark" aria-hidden="true" />
+              <span data-testid="site-name">{siteName}</span>
+            </h1>
+            {changedKeys.length > 0 && (
+              <p class="draft-count">
+                <span class="draft-dot" aria-hidden="true" />
+                {strings.changedCount(changedKeys.length)}
+              </p>
+            )}
+          </header>
+          {/* A conflict needs the room, so it sits at the top of the scroll area and not in the bar. */}
+          {workflow?.conflicts.value.map((conflict) => (
+            <div class="conflict" key={conflict.key}>
+              <p>
+                {conflict.key}: {strings.draftChanged}
+              </p>
+              <button
+                type="button"
+                disabled={workflow.busy.value}
+                onClick={() => void workflow.resolve(conflict.key, 'keep')}
+              >
+                {strings.keepMine}
+              </button>
+              <button
+                type="button"
+                disabled={workflow.busy.value}
+                onClick={() => void workflow.resolve(conflict.key, 'discard')}
+              >
+                {strings.discardMine}
+              </button>
+            </div>
+          ))}
+          {clickResult?.kind === 'none' && (
+            <p class="click-matches" role="status">
+              {strings.clickNoMatch(clickResult.text)}
             </p>
           )}
-        </header>
-        {clickResult?.kind === 'none' && (
-          <p class="click-matches" role="status">
-            {strings.clickNoMatch(clickResult.text)}
-          </p>
-        )}
-        {clickResult?.kind === 'matches' && (
-          <section class="click-matches" aria-label={strings.clickMatchesLabel}>
-            <p>{strings.clickMatches(clickResult.text)}</p>
-            <ul>
-              {clickResult.matches.map((match) => (
-                <li key={`${match.document}:${JSON.stringify(match.path)}`}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const seq = clickSeq.current + 1;
-                      clickSeq.current = seq;
-                      setClickResult(undefined);
-                      void openAndReveal(
-                        match.document,
-                        match.path,
-                        match.body ? 'body' : 'field',
-                        seq,
-                      );
-                    }}
-                  >
-                    {strings.clickMatch(
-                      match.document,
-                      strings.fieldPathLabel(
-                        fieldLabelsOf(match.path, strings),
-                      ),
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {persistence !== undefined && persistence.value !== 'kept' && (
-          <p role="alert">{strings.draftsNotKept}</p>
-        )}
-        {restoration !== undefined && restoration.errors.value.length > 0 && (
-          <section>
-            {restoration.errors.value.map((message, index) => (
-              <p role="alert" key={`${index}:${message.text}`}>
-                {message.field}: {message.text}
-              </p>
-            ))}
-            <button
-              type="button"
-              disabled={restoration.pending.value}
-              onClick={() => void restoration.restore()}
+          {clickResult?.kind === 'matches' && (
+            <section
+              class="click-matches"
+              aria-label={strings.clickMatchesLabel}
             >
-              {strings.retryDrafts}
-            </button>
-          </section>
-        )}
-        {restoration !== undefined && restoration.missing.value.length > 0 && (
-          <section>
-            <h2>{strings.missingDrafts}</h2>
-            {restoration.missing.value.map((draft) => (
-              <div key={draft.documentKey}>
-                <p>{draft.documentKey}</p>
-                <textarea
-                  readOnly
-                  value={JSON.stringify(draft.value, null, 2)}
-                  aria-label={draft.documentKey}
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    void navigator.clipboard?.writeText(
-                      JSON.stringify(draft.value, null, 2),
-                    )
+              <p>{strings.clickMatches(clickResult.text)}</p>
+              <ul>
+                {clickResult.matches.map((match) => (
+                  <li key={`${match.document}:${JSON.stringify(match.path)}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const seq = clickSeq.current + 1;
+                        clickSeq.current = seq;
+                        setClickResult(undefined);
+                        void openAndReveal(
+                          match.document,
+                          match.path,
+                          match.body ? 'body' : 'field',
+                          seq,
+                        );
+                      }}
+                    >
+                      {strings.clickMatch(
+                        match.document,
+                        strings.fieldPathLabel(
+                          fieldLabelsOf(match.path, strings),
+                        ),
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {persistence !== undefined && persistence.value !== 'kept' && (
+            <p role="alert">{strings.draftsNotKept}</p>
+          )}
+          {restoration !== undefined && restoration.errors.value.length > 0 && (
+            <section>
+              {restoration.errors.value.map((message, index) => (
+                <p role="alert" key={`${index}:${message.text}`}>
+                  {message.field}: {message.text}
+                </p>
+              ))}
+              <button
+                type="button"
+                disabled={restoration.pending.value}
+                onClick={() => void restoration.restore()}
+              >
+                {strings.retryDrafts}
+              </button>
+            </section>
+          )}
+          {restoration !== undefined &&
+            restoration.missing.value.length > 0 && (
+              <section>
+                <h2>{strings.missingDrafts}</h2>
+                {restoration.missing.value.map((draft) => (
+                  <div key={draft.documentKey}>
+                    <p>{draft.documentKey}</p>
+                    <textarea
+                      readOnly
+                      value={JSON.stringify(draft.value, null, 2)}
+                      aria-label={draft.documentKey}
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void navigator.clipboard?.writeText(
+                          JSON.stringify(draft.value, null, 2),
+                        )
+                      }
+                    >
+                      {strings.copyDraft}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => restoration.discard(draft.documentKey)}
+                    >
+                      {strings.discardDraft}
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
+          <SidePanel
+            documents={view.documents}
+            dirtyDocuments={drafts?.dirtyKeysChanged().value ?? []}
+            evidence={shell.evidence.value}
+            openDocument={session.current.value?.key}
+            wholeCollections={view.collections}
+            strings={strings}
+            nameOf={nameOf}
+            content={
+              contentTree === undefined
+                ? undefined
+                : {
+                    ...contentTree,
+                    openKey: session.current.value?.key,
+                    errored: view.draftErrors.map((error) => error.key),
+                    // A document opened from the tree is pinned: a page move does not close it.
+                    onOpen: (key) => {
+                      if (
+                        restoration === undefined ||
+                        restoration.ready.value
+                      ) {
+                        invalidateSearch();
+                        openedFrom.current = key;
+                        void session.open(key, { pinned: true });
+                      }
+                    },
+                    openCount: () => session.openCount(),
+                    onOpenPage: (path) => shell.openPage(path),
+                    // A new document waits for the draft restoration, as an open does: its key may hold a stored draft not yet restored.
+                    onCreate: (key, title, type) => {
+                      if (
+                        restoration === undefined ||
+                        restoration.ready.value
+                      ) {
+                        invalidateSearch();
+                        openedFrom.current = undefined;
+                        void session.create(key, title, type);
+                      }
+                    },
+                    changes,
                   }
-                >
-                  {strings.copyDraft}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => restoration.discard(draft.documentKey)}
-                >
-                  {strings.discardDraft}
-                </button>
-              </div>
-            ))}
-          </section>
-        )}
+            }
+            onOpen={(key) => {
+              if (restoration === undefined || restoration.ready.value) {
+                invalidateSearch();
+                openedFrom.current = key;
+                shell.noteOpened(key);
+                void session.open(key);
+              }
+            }}
+            onDiscardDraft={discardDraft}
+            tab={listTab}
+            onTab={setTab}
+            hidden={formOpen}
+          />
+          {!formOpen && session.failure.value !== undefined && (
+            <p role="alert">{strings.documentFailed(session.failure.value)}</p>
+          )}
+          {formOpen && (
+            <>
+              <button
+                type="button"
+                class="panel-back"
+                aria-label={strings.backToList(listLabel)}
+                onClick={() => session.close()}
+              >
+                <span class="back-mark" aria-hidden="true" />
+                {listLabel}
+              </button>
+              <Breadcrumbs
+                session={session}
+                page={view.path}
+                strings={strings}
+                nameOf={nameOf}
+              />
+              <DocumentForm
+                session={session}
+                onRemove={
+                  workflow === undefined
+                    ? undefined
+                    : (key) => void workflow.remove(key)
+                }
+                errors={view.draftErrors}
+                images={shell.imageState.value}
+                shown={shell.shown.value}
+                onScrollTo={(document, path) => shell.scrollTo(document, path)}
+                previewOrigin={originOf(view.frameSrc)}
+                services={services}
+                strings={strings}
+                otherTab={otherTab}
+                nameOf={nameOf}
+              />
+            </>
+          )}
+          {version !== undefined && (
+            <p class="panel-version">{strings.productVersion(version)}</p>
+          )}
+        </div>
         {workflow !== undefined && (
-          <section aria-label={strings.savePublishLabel}>
+          <section aria-label={strings.savePublishLabel} class="save-bar">
+            {workflow.messages.value.length > 0 && (
+              <div class="bar-messages">
+                {workflow.messages.value.map((message, index) => (
+                  <p
+                    key={`${index}:${message.text}`}
+                    role={message.level === 'error' ? 'alert' : 'status'}
+                  >
+                    {message.field === undefined
+                      ? message.text
+                      : `${message.field}: ${message.text}`}
+                  </p>
+                ))}
+              </div>
+            )}
+            <SavedChanges
+              changes={workflow.changes.value}
+              nameOf={nameOf}
+              strings={strings}
+            />
             {/* aria-disabled, not disabled: a busy button keeps the focus the user put on it. The handlers refuse a call that is not allowed. */}
             <div className="save-actions">
               <button
@@ -561,140 +707,7 @@ export function App({
                 </>
               )}
             </p>
-            {workflow.messages.value.map((message, index) => (
-              <p
-                key={`${index}:${message.text}`}
-                role={message.level === 'error' ? 'alert' : 'status'}
-              >
-                {message.field === undefined
-                  ? message.text
-                  : `${message.field}: ${message.text}`}
-              </p>
-            ))}
-            <h2>{strings.changesetHeading}</h2>
-            <ul>
-              {workflow.changes.value.map((change) => (
-                <ChangeItem
-                  key={change.key}
-                  change={change}
-                  nameOf={nameOf}
-                  strings={strings}
-                />
-              ))}
-            </ul>
-            {workflow.conflicts.value.map((conflict) => (
-              <div key={conflict.key}>
-                <p>
-                  {conflict.key}: {strings.draftChanged}
-                </p>
-                <button
-                  type="button"
-                  disabled={workflow.busy.value}
-                  onClick={() => void workflow.resolve(conflict.key, 'keep')}
-                >
-                  {strings.keepMine}
-                </button>
-                <button
-                  type="button"
-                  disabled={workflow.busy.value}
-                  onClick={() => void workflow.resolve(conflict.key, 'discard')}
-                >
-                  {strings.discardMine}
-                </button>
-              </div>
-            ))}
           </section>
-        )}
-        <SidePanel
-          documents={view.documents}
-          dirtyDocuments={drafts?.dirtyKeysChanged().value ?? []}
-          evidence={shell.evidence.value}
-          openDocument={session.current.value?.key}
-          wholeCollections={view.collections}
-          strings={strings}
-          nameOf={nameOf}
-          content={
-            contentTree === undefined
-              ? undefined
-              : {
-                  ...contentTree,
-                  openKey: session.current.value?.key,
-                  errored: view.draftErrors.map((error) => error.key),
-                  // A document opened from the tree is pinned: a page move does not close it.
-                  onOpen: (key) => {
-                    if (restoration === undefined || restoration.ready.value) {
-                      invalidateSearch();
-                      openedFrom.current = key;
-                      void session.open(key, { pinned: true });
-                    }
-                  },
-                  openCount: () => session.openCount(),
-                  onOpenPage: (path) => shell.openPage(path),
-                  // A new document waits for the draft restoration, as an open does: its key may hold a stored draft not yet restored.
-                  onCreate: (key, title, type) => {
-                    if (restoration === undefined || restoration.ready.value) {
-                      invalidateSearch();
-                      openedFrom.current = undefined;
-                      void session.create(key, title, type);
-                    }
-                  },
-                  changes,
-                }
-          }
-          onOpen={(key) => {
-            if (restoration === undefined || restoration.ready.value) {
-              invalidateSearch();
-              openedFrom.current = key;
-              shell.noteOpened(key);
-              void session.open(key);
-            }
-          }}
-          onDiscardDraft={discardDraft}
-          tab={listTab}
-          onTab={setTab}
-          hidden={formOpen}
-        />
-        {!formOpen && session.failure.value !== undefined && (
-          <p role="alert">{strings.documentFailed(session.failure.value)}</p>
-        )}
-        {formOpen && (
-          <>
-            <button
-              type="button"
-              class="panel-back"
-              aria-label={strings.backToList(listLabel)}
-              onClick={() => session.close()}
-            >
-              <span class="back-mark" aria-hidden="true" />
-              {listLabel}
-            </button>
-            <Breadcrumbs
-              session={session}
-              page={view.path}
-              strings={strings}
-              nameOf={nameOf}
-            />
-            <DocumentForm
-              session={session}
-              onRemove={
-                workflow === undefined
-                  ? undefined
-                  : (key) => void workflow.remove(key)
-              }
-              errors={view.draftErrors}
-              images={shell.imageState.value}
-              shown={shell.shown.value}
-              onScrollTo={(document, path) => shell.scrollTo(document, path)}
-              previewOrigin={originOf(view.frameSrc)}
-              services={services}
-              strings={strings}
-              otherTab={otherTab}
-              nameOf={nameOf}
-            />
-          </>
-        )}
-        {version !== undefined && (
-          <p class="panel-version">{strings.productVersion(version)}</p>
         )}
       </div>
       <PanelSeparator

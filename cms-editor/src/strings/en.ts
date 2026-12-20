@@ -73,7 +73,8 @@ export const en: Strings = {
   publishNeedsRestore: 'Wait while your drafts are restored.',
   publishNeedsConflicts: 'Resolve the conflicting drafts to publish.',
   publishNeedsSave: 'Save your changes to publish them.',
-  changesetHeading: 'Saved changes',
+  savedNotPublished: (count) =>
+    `${numberOf(count, LOCALE)} saved, not published`,
   keepMine: 'Keep mine',
   discardMine: 'Discard mine',
   changeStates: {
@@ -178,11 +179,6 @@ export const en: Strings = {
   publishRemoteMoved:
     'The remote moved while the publish ran, so nothing was published. Your saves are kept. Publish again.',
   publishNoBundle: 'The site is not built yet, so nothing was published.',
-  savedChanges: (count) => {
-    if (count === 0) return 'No documents changed';
-    const one = new Intl.PluralRules(LOCALE).select(count) === 'one';
-    return `${numberOf(count, LOCALE)} ${one ? 'document' : 'documents'} changed`;
-  },
   buildStates: {
     off: 'Builds are off',
     idle: 'No build running',
@@ -202,7 +198,6 @@ export const en: Strings = {
   notOnThisPage: 'Not on this page',
   notOnThisPageHint: 'This document has unsaved changes, so it stays open.',
   closeDocument: 'Close',
-  noDocumentOpen: 'Choose a document in the list to edit it here.',
   documentFailed: (text) => `Could not open the document: ${text}`,
   draftChanged: 'This document changed since you started this draft.',
   editedInAnotherTab:

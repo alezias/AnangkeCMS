@@ -317,7 +317,7 @@ describe('the panel', () => {
 
   it('shows the product and its version at the end of the panel, and nothing without a version', async () => {
     const root = await mount({ version: '1.2.3' });
-    const pane = root.querySelector('.editor-pane');
+    const pane = root.querySelector('.pane-scroll');
     expect(pane?.lastElementChild?.className).toBe('panel-version');
     expect(pane?.lastElementChild?.textContent).toBe('AnangkeCMS 1.2.3');
     const bare = await mount();

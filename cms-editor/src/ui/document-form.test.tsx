@@ -1063,7 +1063,7 @@ describe('DocumentForm: messages', () => {
     expect(root.querySelector('.field .note')).not.toBeNull();
   });
 
-  it('shows a failed open where the form was, and no document when none is open', async () => {
+  it('draws nothing after a failed open: the panel shows the failure itself', async () => {
     const store = createDraftStore();
     const session = createDocumentSession({
       fetchImpl: fakeFetch(),
@@ -1082,10 +1082,8 @@ describe('DocumentForm: messages', () => {
       />,
       root,
     );
-    expect(root.querySelector('p[role="alert"]')?.textContent).toBe(
-      'Could not open the document: Unknown document',
-    );
-    expect(root.textContent).toContain(en.noDocumentOpen);
+    expect(session.failure.value).toBe('Unknown document');
+    expect(root.innerHTML).toBe('');
   });
 });
 
@@ -1321,7 +1319,7 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
     });
   });
 
-  it('shows no document and no alert when none is open and none failed', () => {
+  it('draws nothing when no document is open', () => {
     const session = createDocumentSession({
       fetchImpl: fakeFetch(),
       store: createDraftStore(),
@@ -1338,8 +1336,7 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
       />,
       root,
     );
-    expect(root.querySelector('p[role="alert"]')).toBeNull();
-    expect(root.textContent).toContain(en.noDocumentOpen);
+    expect(root.innerHTML).toBe('');
   });
 
   it('shows a message of the whole file in its field, not above the form', async () => {
@@ -2534,7 +2531,8 @@ describe('DocumentForm when the page moved away from the document', () => {
     const close = root.querySelector('.off-page button') as HTMLButtonElement;
     expect(close.textContent).toBe(en.closeDocument);
     await act(() => close.click());
-    expect(root.textContent).toContain(en.noDocumentOpen);
+    expect(session.current.value).toBeUndefined();
+    expect(root.innerHTML).toBe('');
     expect(store.dirtyKeys()).toEqual(['blog/a']);
   });
 
