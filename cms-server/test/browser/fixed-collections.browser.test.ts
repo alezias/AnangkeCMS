@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { withRig } from './rig.ts';
 
 const HOME = 'homepage/-index';
+const POST = 'blog/blog-1';
 const DRAFTS_PREFIX = 'avc:v1:';
 const BUILD_DIR = path.resolve(import.meta.dirname, '../../.build');
 
@@ -141,11 +142,8 @@ describe('a fixed collection at /editor/ on the CMS origin', () => {
         await page
           .locator('[data-tree-id="collection:blog"] > .tree-row')
           .click();
-        await page
-          .locator('[data-tree-id="collection:blog"] li button')
-          .first()
-          .click();
-        await page.locator('section.form').waitFor();
+        await page.locator(`[data-tree-id="document:${POST}"]`).click();
+        await formOf(page, POST).waitFor();
         await browserExpect(page.locator('.form-delete')).toHaveCount(1);
         await browserExpect(
           page.locator('section.form p[role="note"]'),
@@ -172,7 +170,8 @@ describe('a fixed collection at /editor/ on the CMS origin', () => {
         await browserExpect(page.locator('#new-document-fixed')).toContainText(
           'Not offered, because their documents are a fixed set: ',
         );
-        await button.click();
+        // Playwright will not click an aria-disabled button, so the click event is sent to it directly.
+        await button.dispatchEvent('click');
         await browserExpect(page.locator('form.content-create')).toHaveCount(0);
       } finally {
         await context.close();
