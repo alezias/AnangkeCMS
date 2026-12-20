@@ -658,6 +658,15 @@ button[aria-disabled="true"] {
   --tip-x: calc(50% - 1rem);
 }
 
+/* The Add buttons of a list keep their own width, at the start of the card, and the two buttons of the new document form are apart. */
+.form fieldset > button {
+  justify-self: start;
+}
+
+.content-create > button + button {
+  margin-inline-start: 0.5rem;
+}
+
 /* The three stay on one line while they fit the panel, then the last goes down. The bar is at the foot of the panel, so a tooltip
    opens above its button. */
 .save-actions > button {
