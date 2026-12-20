@@ -277,6 +277,79 @@ describe('reveal', () => {
     expect(session.expand.request.value).toBeUndefined();
   });
 
+  it('gives the focus to the field a reveal named when the form is drawn, and never to the heading', async () => {
+    const session = createDocumentSession({
+      fetchImpl: pagesFetch(),
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    await session.open('pages/one');
+    session.expand.reveal(['blocks', 0, 'meta', 'title']);
+    const focused: string[] = [];
+    const onFocus = (event: FocusEvent): void => {
+      const target = event.target as HTMLElement;
+      focused.push(
+        target.hasAttribute('data-document-heading') ? 'heading' : target.id,
+      );
+    };
+    document.addEventListener('focusin', onFocus);
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    await act(() => {
+      render(
+        <DocumentForm
+          session={session}
+          errors={[]}
+          previewOrigin={undefined}
+          services={SERVICES}
+          strings={en}
+        />,
+        root,
+      );
+    });
+    await settled();
+    document.removeEventListener('focusin', onFocus);
+    expect(focused).toStrictEqual(['field-blocks-0-meta-title']);
+  });
+
+  it('gives the focus to the heading when the field a reveal named is not in the form', async () => {
+    const session = createDocumentSession({
+      fetchImpl: pagesFetch(),
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    await session.open('pages/one');
+    session.expand.reveal(['nothing', 'here']);
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    await act(() => {
+      render(
+        <DocumentForm
+          session={session}
+          errors={[]}
+          previewOrigin={undefined}
+          services={SERVICES}
+          strings={en}
+        />,
+        root,
+      );
+    });
+    await settled();
+    expect(document.activeElement).toBe(
+      root.querySelector('[data-document-heading]'),
+    );
+  });
+
+  it('gives the focus to the heading of a document opened with no field to reveal', async () => {
+    const { root } = await formOf('pages/one');
+    await settled();
+    expect(document.activeElement).toBe(
+      root.querySelector('[data-document-heading]'),
+    );
+  });
+
   it('focuses the first control inside a container it is asked to reveal', async () => {
     const { root, session } = await formOf('pages/one');
     collapse(groupOf(root, 'Meta'));

@@ -130,16 +130,22 @@ export function DocumentForm({
   const { expand } = session;
   const formEl = useRef<HTMLElement>(null);
   // Opening a document, or another one in its place, moves the focus to its heading. A redraw of the same document does not.
-  // This effect comes before the reveal one, so a click that reveals a field leaves the focus on that field.
+  // A reveal already asked for names a field to focus (click to edit, a match): that field takes the focus, and the heading
+  // never does, so no order of the two effects can leave the focus on the heading. The heading is still owed the focus, and gets
+  // it if the field the reveal named is not in the form.
   const headed = useRef<string | undefined>(undefined);
+  const headingOwed = useRef(false);
   const openKey = open?.key;
+  const focusHeading = (): void =>
+    formEl.current
+      ?.querySelector<HTMLElement>('[data-document-heading]')
+      ?.focus();
   useLayoutEffect(() => {
     if (openKey === headed.current) return;
     headed.current = openKey;
     if (openKey === undefined) return;
-    formEl.current
-      ?.querySelector<HTMLElement>('[data-document-heading]')
-      ?.focus();
+    if (expand.request.peek() !== undefined) headingOwed.current = true;
+    else focusHeading();
   }, [openKey]);
   // `reveal` has opened the containers above a field: once they are rendered open, the field is scrolled to and focused. The
   // form looks in its own tree, and acts only on the request that is still the newest when the effect runs.
@@ -149,7 +155,10 @@ export function DocumentForm({
     const target =
       formEl.current === null ? undefined : targetOf(formEl.current, requested);
     target?.scrollTo.scrollIntoView?.({ block: 'nearest' });
-    target?.focusOn?.focus({ preventScroll: true });
+    if (target?.focusOn !== undefined)
+      target.focusOn.focus({ preventScroll: true });
+    else if (headingOwed.current) focusHeading();
+    headingOwed.current = false;
     const card = target === undefined ? null : cardOf(target.scrollTo);
     if (card !== null) pulseArrival(card);
     expand.answered(requested);
