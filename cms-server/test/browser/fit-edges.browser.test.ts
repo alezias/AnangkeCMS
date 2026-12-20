@@ -177,3 +177,97 @@ describe('the Fit frame in a pane narrower than the page', () => {
     });
   }, 180_000);
 });
+
+/** A window, in CSS pixels, with the device pixels per CSS pixel it is drawn at. */
+interface Viewport {
+  readonly label: string;
+  readonly width: number;
+  readonly height: number;
+  readonly deviceScale: number;
+}
+
+/**
+ * A browser zoom of `percent` keeps the window's device pixels and makes each CSS pixel `percent / 100` device pixels, so the
+ * layout viewport is the window divided by the zoom, and the media queries and the pane follow it. Playwright emulates that
+ * with the CSS size of the window and deviceScaleFactor set to the zoom. A device scale at the same CSS size would keep the
+ * layout viewport, and a page scale (pinch zoom) moves only the visual viewport: neither changes the pane's width.
+ */
+function zoomedViewport(percent: number): Viewport {
+  const zoom = percent / 100;
+  return {
+    label: `1024 x 768 at ${percent}% zoom`,
+    width: Math.round(1024 / zoom),
+    height: Math.round(768 / zoom),
+    deviceScale: zoom,
+  };
+}
+
+const VIEWPORTS: readonly Viewport[] = [
+  zoomedViewport(90),
+  zoomedViewport(110),
+  zoomedViewport(125),
+  { label: '1008 x 768', width: 1008, height: 768, deviceScale: 1 },
+];
+
+const SIZES = [
+  ['desktop', 1024],
+  ['tablet', 768],
+  ['mobile', 390],
+] as const;
+
+describe('the Fit frame at zoomed and narrow windows', () => {
+  it.each(VIEWPORTS)(
+    'keeps the Fit frame inside the pane at $label, at each width',
+    async (viewport) => {
+      await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+        const context = await browserOf().newContext({
+          viewport: { width: viewport.width, height: viewport.height },
+          deviceScaleFactor: viewport.deviceScale,
+        });
+        try {
+          const page = await context.newPage();
+          await openPage(page, cmsOrigin, previewOrigin, '/');
+          for (const [size, width] of SIZES) {
+            await page.getByLabel(/^Width/).selectOption(size);
+            await page.waitForFunction(
+              (expected) =>
+                document.querySelector<HTMLIFrameElement>('#preview')
+                  ?.offsetWidth === expected,
+              width,
+            );
+            const edges = await edgesOf(page);
+            const label = `${viewport.label}, ${size}`;
+            // The frame is scaled exactly when it is wider than the pane.
+            const scaled = edges.scale < 0.999;
+            expect(scaled, `${label}: scaled`).toBe(width > edges.clientWidth);
+            expect(
+              edges.scrollWidth,
+              `${label}: sideways scroll`,
+            ).toBeLessThanOrEqual(edges.clientWidth);
+            expect(
+              edges.frameLeft,
+              `${label}: left edge`,
+            ).toBeGreaterThanOrEqual(edges.paneLeft - 0.5);
+            expect(
+              edges.frameRight,
+              `${label}: right edge`,
+            ).toBeLessThanOrEqual(edges.paneRight + 0.5);
+            // A frame narrower than the pane is drawn at its real size and centred, so only a scaled frame starts at the pane's edge.
+            if (scaled) {
+              expect(
+                Math.abs(edges.frameLeft - edges.paneLeft),
+                `${label}: left edge offset`,
+              ).toBeLessThanOrEqual(1);
+              expect(
+                Math.abs(edges.frameRight - edges.paneRight),
+                `${label}: right edge offset`,
+              ).toBeLessThanOrEqual(1);
+            }
+          }
+        } finally {
+          await context.close();
+        }
+      });
+    },
+  );
+});
