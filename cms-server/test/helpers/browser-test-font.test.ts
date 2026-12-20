@@ -4,16 +4,17 @@ import {
   installTestFont,
   instrumentLaunchWithFont,
   TEST_FONT_FAMILY,
-  testFontCss,
   testFontEnabled,
+  testFontRule,
 } from './browser-test-font.ts';
 
 function fakeLaunch() {
   const context = { addInitScript: vi.fn(() => Promise.resolve()) };
-  const browser = { newContext: vi.fn(() => Promise.resolve(context)) };
+  const newContext = vi.fn(() => Promise.resolve(context));
+  const browser = { newContext };
   const original = vi.fn(() => Promise.resolve(browser));
   const type = { launch: original };
-  return { context, browser, original, type };
+  return { context, newContext, original, type };
 }
 
 describe('testFontEnabled', () => {
@@ -26,89 +27,132 @@ describe('testFontEnabled', () => {
   });
 });
 
-describe('testFontCss', () => {
-  it('declares a regular and a bold face and forces the family on every element', () => {
-    expect(testFontCss('data:r', 'data:b')).toBe(
-      `@font-face{font-family:'${TEST_FONT_FAMILY}';font-weight:400;src:url(data:r) format('woff2');}` +
-        `@font-face{font-family:'${TEST_FONT_FAMILY}';font-weight:700;src:url(data:b) format('woff2');}` +
-        `*,*::before,*::after{font-family:'${TEST_FONT_FAMILY}' !important;}`,
+describe('testFontRule', () => {
+  it('forces the family on every element', () => {
+    expect(testFontRule()).toBe(
+      `*,*::before,*::after{font-family:'${TEST_FONT_FAMILY}' !important;}`,
     );
   });
 });
 
 describe('installTestFont', () => {
-  function withWindow(top: boolean, hasRoot: boolean) {
-    const appended: unknown[] = [];
-    const listeners: Array<() => void> = [];
-    const style: { dataset: Record<string, string>; textContent?: string } = {
-      dataset: {},
-    };
+  const faces = { regular: btoa('REG'), bold: btoa('BOLD') };
+
+  function withPage(top: boolean) {
+    const added: Array<{ family: string; bytes: number[]; weight: string }> =
+      [];
+    const loaded: string[] = [];
+    const sheets: unknown[] = [];
+    const rules: string[] = [];
     const self: { top?: unknown } = {};
     self.top = top ? self : {};
     vi.stubGlobal('window', self);
-    vi.stubGlobal('document', {
-      createElement: () => style,
-      documentElement: hasRoot
-        ? { append: (el: unknown) => appended.push(el) }
-        : null,
-      addEventListener: (_name: string, listener: () => void) =>
-        listeners.push(listener),
-    });
-    return { appended, listeners, style };
+    vi.stubGlobal(
+      'FontFace',
+      class {
+        family: string;
+        bytes: Uint8Array;
+        descriptors: { weight: string };
+        constructor(
+          family: string,
+          bytes: Uint8Array,
+          descriptors: { weight: string },
+        ) {
+          this.family = family;
+          this.bytes = bytes;
+          this.descriptors = descriptors;
+        }
+        load() {
+          loaded.push(this.descriptors.weight);
+          return Promise.resolve(this);
+        }
+      },
+    );
+    vi.stubGlobal(
+      'CSSStyleSheet',
+      class {
+        replaceSync(rule: string) {
+          rules.push(rule);
+        }
+      },
+    );
+    const document = {
+      fonts: {
+        add: (face: {
+          family: string;
+          bytes: Uint8Array;
+          descriptors: { weight: string };
+        }) =>
+          added.push({
+            family: face.family,
+            bytes: [...face.bytes],
+            weight: face.descriptors.weight,
+          }),
+      },
+      adoptedStyleSheets: ['existing'] as unknown[],
+    };
+    vi.stubGlobal('document', document);
+    return { added, loaded, rules, document, sheets };
   }
 
-  it('appends a marked style to the root of the top document', () => {
-    const { appended, style } = withWindow(true, true);
-    installTestFont('a{}');
-    expect(appended).toEqual([style]);
-    expect(style.textContent).toBe('a{}');
-    expect(style.dataset.testFont).toBe('true');
-    vi.unstubAllGlobals();
-  });
+  const arg = { faces, rule: 'a{}', family: 'F' };
 
-  it('waits for the document when it has no root yet', () => {
-    const { appended, listeners } = withWindow(true, false);
-    installTestFont('a{}');
-    expect(appended).toEqual([]);
-    expect(listeners).toHaveLength(1);
+  it('adds both faces from their bytes and one style sheet with the rule', () => {
+    const { added, loaded, rules, document } = withPage(true);
+    installTestFont(arg);
+    expect(added).toEqual([
+      { family: 'F', bytes: [82, 69, 71], weight: '400' },
+      { family: 'F', bytes: [66, 79, 76, 68], weight: '700' },
+    ]);
+    expect(loaded).toEqual(['400', '700']);
+    expect(rules).toEqual(['a{}']);
+    expect(document.adoptedStyleSheets).toHaveLength(2);
+    expect(document.adoptedStyleSheets[0]).toBe('existing');
     vi.unstubAllGlobals();
   });
 
   it('leaves a frame alone', () => {
-    const { appended, listeners } = withWindow(false, true);
-    installTestFont('a{}');
-    expect(appended).toEqual([]);
-    expect(listeners).toEqual([]);
+    const { added, rules, document } = withPage(false);
+    installTestFont(arg);
+    expect(added).toEqual([]);
+    expect(rules).toEqual([]);
+    expect(document.adoptedStyleSheets).toEqual(['existing']);
     vi.unstubAllGlobals();
   });
 });
 
 describe('applyTestFont', () => {
-  it('adds the init script with the style sheet that carries both faces', async () => {
+  it('adds the init script with both faces, the rule and the family', async () => {
     const { context } = fakeLaunch();
     await applyTestFont(context as never);
     expect(context.addInitScript).toHaveBeenCalledTimes(1);
-    const [script, css] = context.addInitScript.mock.calls[0] as unknown as [
+    const [script, arg] = context.addInitScript.mock.calls[0] as unknown as [
       unknown,
-      string,
+      {
+        faces: { regular: string; bold: string };
+        rule: string;
+        family: string;
+      },
     ];
     expect(script).toBe(installTestFont);
-    expect(css).toContain('font-weight:400');
-    expect(css).toContain('font-weight:700');
-    expect(css.match(/data:font\/woff2;base64,[A-Za-z0-9+/=]{1000,}/g)).toHaveLength(2);
+    expect(arg.rule).toBe(testFontRule());
+    expect(arg.family).toBe(TEST_FONT_FAMILY);
+    expect(arg.faces.regular.length).toBeGreaterThan(1000);
+    expect(arg.faces.bold.length).toBeGreaterThan(1000);
+    expect(arg.faces.regular).not.toBe(arg.faces.bold);
   });
 });
 
 describe('instrumentLaunchWithFont', () => {
   it('gives each context the font', async () => {
-    const { type, original, browser, context } = fakeLaunch();
+    const { type, original, newContext, context } = fakeLaunch();
     instrumentLaunchWithFont(type as never, {});
 
     const launched = await type.launch();
     const opened = await launched.newContext();
 
     expect(original).toHaveBeenCalledTimes(1);
-    expect(browser.newContext).toHaveBeenCalledTimes(1);
+    expect(newContext).toHaveBeenCalledTimes(1);
     expect(opened).toBe(context);
     expect(context.addInitScript).toHaveBeenCalledTimes(1);
   });

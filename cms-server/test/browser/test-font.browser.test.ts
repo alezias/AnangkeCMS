@@ -63,8 +63,9 @@ describe('the browser test font', () => {
             boldFamily: getComputedStyle(bold).fontFamily,
             regularLoaded: document.fonts.check(`400 16px '${family}'`),
             boldLoaded: document.fonts.check(`700 16px '${family}'`),
-            declared: [...document.fonts].filter((face) => face.family.includes(family))
-              .length,
+            declared: [...document.fonts].filter((face) =>
+              face.family.includes(family),
+            ).length,
           };
         }, TEST_FONT_FAMILY);
 
@@ -81,11 +82,13 @@ describe('the browser test font', () => {
           expect(seen.declared).toBe(0);
         }
 
-        const frame = page.frames().find((candidate) => candidate !== page.mainFrame());
+        const frame = page
+          .frames()
+          .find((candidate) => candidate !== page.mainFrame());
         if (frame === undefined) throw new Error('no preview frame');
         const frameHasTestFont = await frame.evaluate(
           (family) =>
-            document.querySelector('style[data-test-font]') !== null ||
+            [...document.fonts].some((face) => face.family.includes(family)) ||
             getComputedStyle(document.body).fontFamily.includes(family),
           TEST_FONT_FAMILY,
         );

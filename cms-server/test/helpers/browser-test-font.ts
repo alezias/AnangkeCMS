@@ -18,44 +18,70 @@ export function testFontEnabled(
   return env.BROWSER_TEST_FONT !== 'off';
 }
 
-function dataUrl(file: string): string {
-  const bytes = readFileSync(path.join(FONT_DIR, file));
-  return `data:font/woff2;base64,${bytes.toString('base64')}`;
+/** The two faces of the font, as base64 text. */
+export interface TestFontFaces {
+  readonly regular: string;
+  readonly bold: string;
 }
 
-/** The style sheet that declares the font (regular and bold) and applies it to every element. */
-export function testFontCss(regularUrl: string, boldUrl: string): string {
-  const face = (weight: number, url: string): string =>
-    `@font-face{font-family:'${TEST_FONT_FAMILY}';font-weight:${weight};src:url(${url}) format('woff2');}`;
-  return `${face(400, regularUrl)}${face(700, boldUrl)}*,*::before,*::after{font-family:'${TEST_FONT_FAMILY}' !important;}`;
+function readBase64(file: string): string {
+  return readFileSync(path.join(FONT_DIR, file)).toString('base64');
 }
 
-/** Runs in each page before its scripts: puts `css` in the top document only (the preview frame keeps the site's fonts). */
-export function installTestFont(css: string): void {
+/** The style rule that applies the font to every element. */
+export function testFontRule(): string {
+  return `*,*::before,*::after{font-family:'${TEST_FONT_FAMILY}' !important;}`;
+}
+
+/**
+ * Runs in each page before its scripts: loads the faces and applies the rule in the top document only (the preview frame
+ * keeps the site's fonts). The faces come from bytes and the rule from a constructed style sheet, because the editor's
+ * content security policy allows neither inline styles nor data URLs.
+ */
+export function installTestFont(arg: {
+  readonly faces: TestFontFaces;
+  readonly rule: string;
+  readonly family: string;
+}): void {
   if (window.top !== window) return;
-  const style = document.createElement('style');
-  style.dataset.testFont = 'true';
-  style.textContent = css;
-  const add = (): void => {
-    document.documentElement.append(style);
+  const bytesOf = (base64: string): Uint8Array<ArrayBuffer> => {
+    const text = atob(base64);
+    const bytes = new Uint8Array(text.length);
+    for (let index = 0; index < text.length; index += 1)
+      bytes[index] = text.charCodeAt(index);
+    return bytes;
   };
-  if (document.documentElement) add();
-  else document.addEventListener('DOMContentLoaded', add, { once: true });
+  const faces: ReadonlyArray<readonly [string, string]> = [
+    [arg.faces.regular, '400'],
+    [arg.faces.bold, '700'],
+  ];
+  for (const [base64, weight] of faces) {
+    const face = new FontFace(arg.family, bytesOf(base64), { weight });
+    document.fonts.add(face);
+    void face.load();
+  }
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(arg.rule);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 }
 
-let cachedCss: string | undefined;
+let cachedFaces: TestFontFaces | undefined;
 
-function css(): string {
-  cachedCss ??= testFontCss(
-    dataUrl('dejavu-sans-latin-400-normal.woff2'),
-    dataUrl('dejavu-sans-latin-700-normal.woff2'),
-  );
-  return cachedCss;
+function faces(): TestFontFaces {
+  cachedFaces ??= {
+    regular: readBase64('dejavu-sans-latin-400-normal.woff2'),
+    bold: readBase64('dejavu-sans-latin-700-normal.woff2'),
+  };
+  return cachedFaces;
 }
 
 /** Gives `context` the test font in its top pages, before any page script runs. */
 export async function applyTestFont(context: BrowserContext): Promise<void> {
-  await context.addInitScript(installTestFont, css());
+  await context.addInitScript(installTestFont, {
+    faces: faces(),
+    rule: testFontRule(),
+    family: TEST_FONT_FAMILY,
+  });
 }
 
 const SHARED = '__browserTestFontInstalled';
