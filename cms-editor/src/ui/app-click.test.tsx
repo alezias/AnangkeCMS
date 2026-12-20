@@ -756,10 +756,8 @@ describe('App click-to-field', () => {
     await vi.waitFor(() =>
       expect(calls.some((url) => url.includes('pages%2Fone'))).toBe(true),
     );
-    const toggle = root.querySelector<HTMLButtonElement>(
-      '.content-tree-toggle',
-    );
-    if (toggle === null) throw new Error('no content tree toggle');
+    const toggle = root.querySelector<HTMLButtonElement>('#list-tab-all');
+    if (toggle === null) throw new Error('no All content tab');
     await act(async () => {
       toggle.click();
       await new Promise<void>((resolve) => setTimeout(resolve, 0));

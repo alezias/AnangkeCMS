@@ -178,7 +178,7 @@ function listOf(...keys: string[]): ApiResult<DocumentListBody> {
   };
 }
 
-/** The notes under the documents heading. */
+/** The notes at the top of the page list. */
 function notesOf(root: HTMLElement): (string | null)[] {
   return [...root.querySelectorAll('aside p.note')].map(
     (note) => note.textContent,
@@ -283,9 +283,9 @@ function mountedWithTree(view: ShellView, ready?: boolean, creatable = false) {
   return { root, session, shell };
 }
 
-/** Opens the content tree and the collection `blog` in it. */
+/** Shows the All content tab and opens the collection `blog` in it. */
 async function openBlogInTree(root: HTMLElement): Promise<void> {
-  must(root.querySelector<HTMLButtonElement>('.content-tree-toggle')).click();
+  must(root.querySelector<HTMLButtonElement>('#list-tab-all')).click();
   await settle();
   must(
     root.querySelector<HTMLElement>('[data-tree-id="collection:blog"]'),
@@ -480,8 +480,9 @@ async function appWithOpenForm() {
   return attachedApp({ session, view: { ...EMPTY, documents: ['blog/a'] } });
 }
 
-function headingOf(): Element | null {
-  return document.getElementById('documents-heading');
+/** Where the focus goes when the form closes and no row opened it: the page list's first row, as the App has no tabs. */
+function listEntryOf(): Element | null {
+  return document.querySelector('#list-view button');
 }
 
 describe('App: focus when the form closes', () => {
@@ -489,12 +490,12 @@ describe('App: focus when the form closes', () => {
     document.body.replaceChildren();
   });
 
-  it('moves focus to the documents heading when the open form closes with focus in it', async () => {
+  it('moves focus to the list when the open form closes with focus in it', async () => {
     const { root, session } = await appWithOpenForm();
     must(root.querySelector<HTMLInputElement>('section.form input')).focus();
     session.close();
     await settle();
-    expect(document.activeElement).toBe(headingOf());
+    expect(document.activeElement).toBe(listEntryOf());
   });
 
   it('keeps focus on the page list when the form closes with focus there', async () => {
@@ -509,7 +510,7 @@ describe('App: focus when the form closes', () => {
     expect(document.activeElement).toBe(listButton);
   });
 
-  it('does not move focus to the heading when focus has left the form for the page list and then nothing', async () => {
+  it('does not move focus to the list entry when focus has left the form for the page list and then nothing', async () => {
     const { root, session } = await appWithOpenForm();
     must(root.querySelector<HTMLInputElement>('section.form input')).focus();
     const listButton = must(
@@ -519,7 +520,7 @@ describe('App: focus when the form closes', () => {
     listButton.blur();
     session.close();
     await settle();
-    expect(document.activeElement).not.toBe(headingOf());
+    expect(document.activeElement).not.toBe(listEntryOf());
   });
 
   it('closes a form whose App has left the document, without an error', async () => {
@@ -545,21 +546,24 @@ describe('App: focus when the form closes', () => {
   it('does not move focus when the page renders with no form open', async () => {
     attachedApp();
     await settle();
-    expect(document.activeElement).not.toBe(headingOf());
+    expect(document.activeElement).not.toBe(listEntryOf());
   });
 
-  it('does not move focus again when a later form closes with focus lost', async () => {
+  it('moves focus again when a later form closes with focus lost, because opening it put the focus in its heading', async () => {
     const { root, session } = await appWithOpenForm();
     must(root.querySelector<HTMLInputElement>('section.form input')).focus();
     session.close();
     await settle();
-    expect(document.activeElement).toBe(headingOf());
+    expect(document.activeElement).toBe(listEntryOf());
     await session.open('blog/a');
     await settle();
+    expect(document.activeElement?.hasAttribute('data-document-heading')).toBe(
+      true,
+    );
     (document.activeElement as HTMLElement).blur();
     session.close();
     await settle();
-    expect(document.activeElement).not.toBe(headingOf());
+    expect(document.activeElement).toBe(listEntryOf());
   });
 });
 
@@ -1340,7 +1344,7 @@ describe('App', () => {
     expect(root.querySelector('[data-testid="site-name"]')?.textContent).toBe(
       'Acme',
     );
-    expect(root.querySelector('aside h2')?.textContent).toBe(
+    expect(root.querySelector('aside')?.getAttribute('aria-label')).toBe(
       'Documents on this page',
     );
     expect(root.querySelector('iframe')?.getAttribute('src')).toBe(
@@ -1633,7 +1637,7 @@ describe('App', () => {
       return { root, session, current };
     }
 
-    it('moves focus to the documents heading when focus was inside the form', async () => {
+    it('moves focus to the list when focus was inside the form', async () => {
       const { root, session } = attached(true);
       const close = [...root.querySelectorAll('section.form button')].find(
         (button) => button.textContent === en.closeDocument,
@@ -1642,15 +1646,13 @@ describe('App', () => {
       await act(() => close.click());
       expect(session.close).toHaveBeenCalledOnce();
       expect(root.querySelector('section.form h2')).toBeNull();
-      expect(document.activeElement).toBe(
-        root.querySelector('#documents-heading'),
-      );
+      expect(document.activeElement).toBe(root.querySelector('#list-view'));
       root.remove();
     });
 
     it('leaves focus where it is when it was outside the form', async () => {
       const { root, current } = attached(false);
-      const outside = root.querySelector('aside h2') as HTMLElement;
+      const outside = root.querySelector('aside') as HTMLElement;
       const button = document.createElement('button');
       document.body.append(button);
       button.focus();

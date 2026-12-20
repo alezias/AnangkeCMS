@@ -110,7 +110,7 @@ describe('the content tree with a fixture of 1,000 documents (Chromium)', () => 
   it('measures, after a warm-up draw, the time from a click that reopens the collection until its 1,000 document rows are in the DOM (median of five, under 50 ms)', async () => {
     const { context, page } = await openTree();
     try {
-      await page.getByRole('button', { name: 'All content' }).click();
+      await page.evaluate(() => Reflect.get(window, 'showTree')());
       await page
         .locator('[data-tree-id="collection:posts"] > .tree-row')
         .click();
@@ -157,11 +157,11 @@ describe('the content tree with a fixture of 1,000 documents (Chromium)', () => 
     }
   }, 120_000);
 
-  it('reads the schema when the section opens, and a collection only when its row opens', async () => {
+  it('reads the schema when its tab is shown, and a collection only when its row opens', async () => {
     const { context, page } = await openTree();
     try {
       expect(await readsOf(page)).toStrictEqual({ schema: 0, lists: 0 });
-      await page.getByRole('button', { name: 'All content' }).click();
+      await page.evaluate(() => Reflect.get(window, 'showTree')());
       await page.locator('[data-tree-id="collection:posts"]').waitFor();
       expect(await readsOf(page)).toStrictEqual({ schema: 1, lists: 0 });
       await page
@@ -177,7 +177,7 @@ describe('the content tree with a fixture of 1,000 documents (Chromium)', () => 
   it('finds a document in a folder by its title, without case or accents, and says how many match', async () => {
     const { context, page } = await openTree();
     try {
-      await page.getByRole('button', { name: 'All content' }).click();
+      await page.evaluate(() => Reflect.get(window, 'showTree')());
       await page
         .getByRole('searchbox', { name: 'Search content' })
         .fill('ÁBACO');
@@ -204,7 +204,7 @@ describe('the content tree with a fixture of 1,000 documents (Chromium)', () => 
   it('shows the state of a document as a dot or a badge, and opens the document from its row', async () => {
     const { context, page } = await openTree();
     try {
-      await page.getByRole('button', { name: 'All content' }).click();
+      await page.evaluate(() => Reflect.get(window, 'showTree')());
       await page.getByRole('searchbox', { name: 'Search content' }).fill('e');
       const abaco = page.locator(
         '[data-tree-id="document:posts/garden/abaco"]',
@@ -240,7 +240,7 @@ describe('the content tree search', () => {
   it('is named for its results and empties when the query is cleared', async () => {
     const { context, page } = await openTree();
     try {
-      await page.getByRole('button', { name: 'All content' }).click();
+      await page.evaluate(() => Reflect.get(window, 'showTree')());
       await page
         .getByRole('searchbox', { name: 'Search content' })
         .fill('no such post');

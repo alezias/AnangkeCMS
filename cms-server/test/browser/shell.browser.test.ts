@@ -50,7 +50,7 @@ function statusLine(page: Page, text: string | RegExp) {
 /** The documents in the side panel's main list, in the order the page read them. */
 function listedDocuments(page: Page): Promise<string[]> {
   return page
-    .locator('aside > ul > li')
+    .locator('#list-panel-page > ul > li')
     .evaluateAll((items) =>
       items.map((item) => item.getAttribute('data-key') ?? ''),
     );

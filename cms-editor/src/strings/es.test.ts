@@ -23,6 +23,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   readNotShownGroup: { args: [37] },
   metadataGroup: { args: [38] },
   contentLoadFailed: { args: ['col-load-probe'] },
+  backToList: { args: ['tab-probe'] },
   contentMatches: { args: [3] },
   contentNoMatches: { args: ['query-probe'] },
   newDocumentId: { args: ['id-probe'] },

@@ -1,7 +1,8 @@
 // The side panel: the documents the page read in its last render (the render's read log), and the dirty
 // drafts of the page even when a failed render read none. The documents the probe found the page does not show go into
 // collapsed groups, and only the probe's evidence decides it. A document is opened in the form by its button, and a dirty
-// draft can be discarded here.
+// draft can be discarded here. With the content tree the panel's list view is two tabs, "On this page" and "All content" (the
+// ARIA tabs pattern, with the arrow keys); the chosen tab belongs to the caller, so it outlives the document view.
 
 import { splitDocuments } from '../model/document-split.ts';
 import type { ShownFields } from '../model/field-map.ts';
@@ -9,6 +10,11 @@ import type { Strings } from '../strings/strings.ts';
 import { ContentTree, type ContentTreeProps } from './content-tree.tsx';
 import { DocumentLabel } from './document-label.tsx';
 import { DraftDot } from './draft-mark.tsx';
+
+/** The two tabs of the list view, in the order they are drawn: the default tab is the second. */
+export type ListTab = 'page' | 'all';
+
+const TABS: readonly ListTab[] = ['all', 'page'];
 
 export interface SidePanelProps {
   readonly documents: readonly string[];
@@ -28,7 +34,14 @@ export interface SidePanelProps {
   /** The readable name of a document, or undefined while it is not known: a row shows it with the key under it. */
   readonly nameOf?: ((key: string) => string | undefined) | undefined;
   /** The content tree under the page's documents ("All content"). Without it the panel has the page's list only. */
-  readonly content?: Omit<ContentTreeProps, 'strings' | 'dirty'> | undefined;
+  readonly content?:
+    | Omit<ContentTreeProps, 'strings' | 'dirty' | 'active'>
+    | undefined;
+  /** The tab shown, when there is a content tree. */
+  readonly tab?: ListTab;
+  readonly onTab?: (tab: ListTab) => void;
+  /** True while a document is open: the list view is then hidden, and keeps its state for the way back. */
+  readonly hidden?: boolean;
 }
 
 /** The keys the side panel lists: the render's reads in their order, then each dirty document the render did not read. */
@@ -57,6 +70,9 @@ export function SidePanel({
   onDiscardDraft,
   nameOf,
   content,
+  tab = 'page',
+  onTab,
+  hidden = false,
 }: SidePanelProps) {
   const dirty = new Set(dirtyDocuments);
   const pinned = new Set(
@@ -91,11 +107,8 @@ export function SidePanel({
   );
   const total =
     split.listed.length + split.metadata.length + split.notShown.length;
-  return (
-    <aside aria-labelledby="documents-heading">
-      <h2 id="documents-heading" tabIndex={-1}>
-        {strings.documentsHeading}
-      </h2>
+  const pageList = (
+    <>
       {wholeCollections.map((collection) => (
         <p class="note" key={collection}>
           {strings.readsWholeCollection(collection)}
@@ -115,9 +128,90 @@ export function SidePanel({
           <ul>{split.notShown.map(item)}</ul>
         </details>
       )}
-      {content !== undefined && (
-        <ContentTree {...content} strings={strings} dirty={dirtyDocuments} />
-      )}
+    </>
+  );
+  if (content === undefined)
+    return (
+      <aside
+        id="list-view"
+        tabIndex={-1}
+        aria-label={strings.documentsHeading}
+        hidden={hidden}
+      >
+        {pageList}
+      </aside>
+    );
+  const labels: Record<ListTab, string> = {
+    page: strings.tabOnThisPage,
+    all: strings.contentHeading,
+  };
+  /** The arrow keys move between the tabs and wrap; Home and End go to the ends. The tab reached is chosen and focused. */
+  const onTabKeyDown = (event: KeyboardEvent): void => {
+    const at = TABS.indexOf(tab);
+    const next =
+      event.key === 'ArrowRight'
+        ? TABS[(at + 1) % TABS.length]
+        : event.key === 'ArrowLeft'
+          ? TABS[(at + TABS.length - 1) % TABS.length]
+          : event.key === 'Home'
+            ? TABS[0]
+            : event.key === 'End'
+              ? TABS[TABS.length - 1]
+              : undefined;
+    if (next === undefined) return;
+    event.preventDefault();
+    onTab?.(next);
+    document.getElementById(`list-tab-${next}`)?.focus();
+  };
+  return (
+    <aside
+      id="list-view"
+      tabIndex={-1}
+      aria-label={strings.documentsHeading}
+      hidden={hidden}
+    >
+      <div
+        class="list-tabs"
+        role="tablist"
+        aria-label={strings.tabsLabel}
+        onKeyDown={onTabKeyDown}
+      >
+        {TABS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`list-tab-${id}`}
+            aria-selected={id === tab}
+            aria-controls={`list-panel-${id}`}
+            tabIndex={id === tab ? 0 : -1}
+            onClick={() => onTab?.(id)}
+          >
+            {labels[id]}
+          </button>
+        ))}
+      </div>
+      <div
+        role="tabpanel"
+        id="list-panel-page"
+        aria-labelledby="list-tab-page"
+        hidden={tab !== 'page'}
+      >
+        {pageList}
+      </div>
+      <div
+        role="tabpanel"
+        id="list-panel-all"
+        aria-labelledby="list-tab-all"
+        hidden={tab !== 'all'}
+      >
+        <ContentTree
+          {...content}
+          strings={strings}
+          dirty={dirtyDocuments}
+          active={tab === 'all'}
+        />
+      </div>
     </aside>
   );
 }

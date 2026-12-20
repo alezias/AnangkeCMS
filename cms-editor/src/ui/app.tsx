@@ -6,6 +6,7 @@ import type { FieldSegment } from 'cms-contract';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import { fieldCrumbsOf } from '../model/breadcrumbs.ts';
+import { documentIdOf } from '../model/content-tree.ts';
 import type { DiscardUndo } from '../model/discard-undo.ts';
 import type { DocumentNames } from '../model/document-names.ts';
 import type { DocumentSession } from '../model/document-session.ts';
@@ -37,7 +38,7 @@ import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 import { Frame, type PreviewControl } from './frame.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
-import { SidePanel } from './side-panel.tsx';
+import { type ListTab, SidePanel } from './side-panel.tsx';
 import { type LanguageChoice, StatusBar } from './status-bar.tsx';
 
 type RevealChoice = 'detect' | 'body' | 'field';
@@ -113,15 +114,25 @@ export function App({
   useEffect(() => () => workflow?.dispose(), [workflow]);
   useEffect(() => () => undo?.dispose(), [undo]);
   const discardButton = useRef<HTMLButtonElement>(null);
-  // When the form closes while focus is inside it, focus goes to the documents heading instead of being lost.
-  const focusInForm = useRef(false);
+  // The panel shows the list view (two tabs) or the document view (a back line, the breadcrumbs and the form). The tab chosen
+  // is kept while a document is open, so the way back shows the tab the user came from.
+  const [tab, setTab] = useState<ListTab>('page');
+  const listTab = contentTree === undefined ? 'page' : tab;
   const formOpen = session.current.value !== undefined;
+  // The key of the document a list row opened, and whether the focus was in the document view when it closed. When the view
+  // closes with the focus in it, the focus goes to the row that opened the document, or else to the tab, instead of being lost.
+  const openedFrom = useRef<string | undefined>(undefined);
+  const focusInDocument = useRef(false);
   useEffect(() => {
     if (formOpen) return;
     const active = document.activeElement;
-    if (focusInForm.current && (active === null || active === document.body))
-      document.getElementById('documents-heading')?.focus();
-    focusInForm.current = false;
+    if (
+      focusInDocument.current &&
+      (active === null || active === document.body)
+    )
+      focusListEntry(openedFrom.current);
+    focusInDocument.current = false;
+    openedFrom.current = undefined;
   }, [formOpen]);
   // The panel's toggle takes the focus on every change, so a shortcut leaves the focus on a control that is still shown.
   const [panelHidden, setPanelHidden] = useState(initialPanelHidden);
@@ -180,6 +191,8 @@ export function App({
     seq: number,
   ): Promise<void> {
     if (!canOpen() || clickSeq.current !== seq) return;
+    // No list row opened it, unless it is the document the row already opened.
+    if (openedFrom.current !== documentKey) openedFrom.current = undefined;
     shell.noteOpened(documentKey);
     await session.open(documentKey);
     if (clickSeq.current !== seq) return;
@@ -262,6 +275,9 @@ export function App({
     names?.refresh();
   }, [names, changes]);
   const nameOf = names?.nameOf;
+  /** The name of the tab the document view came from. */
+  const listLabel =
+    listTab === 'page' ? strings.tabOnThisPage : strings.contentHeading;
   if (view.originOnly)
     return (
       <main>
@@ -361,9 +377,9 @@ export function App({
         id="editor-pane"
         className="editor-pane"
         onFocusIn={(event) => {
-          focusInForm.current =
+          focusInDocument.current =
             event.target instanceof Element &&
-            event.target.closest('section.form') !== null;
+            event.target.closest('section.form, .panel-back') !== null;
         }}
       >
         <header class="editor-header">
@@ -378,6 +394,43 @@ export function App({
             </p>
           )}
         </header>
+        {clickResult?.kind === 'none' && (
+          <p class="click-matches" role="status">
+            {strings.clickNoMatch(clickResult.text)}
+          </p>
+        )}
+        {clickResult?.kind === 'matches' && (
+          <section class="click-matches" aria-label={strings.clickMatchesLabel}>
+            <p>{strings.clickMatches(clickResult.text)}</p>
+            <ul>
+              {clickResult.matches.map((match) => (
+                <li key={`${match.document}:${JSON.stringify(match.path)}`}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const seq = clickSeq.current + 1;
+                      clickSeq.current = seq;
+                      setClickResult(undefined);
+                      void openAndReveal(
+                        match.document,
+                        match.path,
+                        match.body ? 'body' : 'field',
+                        seq,
+                      );
+                    }}
+                  >
+                    {strings.clickMatch(
+                      match.document,
+                      strings.fieldPathLabel(
+                        fieldLabelsOf(match.path, strings),
+                      ),
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {persistence !== undefined && persistence.value !== 'kept' && (
           <p role="alert">{strings.draftsNotKept}</p>
         )}
@@ -571,6 +624,7 @@ export function App({
                   onOpen: (key) => {
                     if (restoration === undefined || restoration.ready.value) {
                       invalidateSearch();
+                      openedFrom.current = key;
                       void session.open(key, { pinned: true });
                     }
                   },
@@ -580,6 +634,7 @@ export function App({
                   onCreate: (key, title, type) => {
                     if (restoration === undefined || restoration.ready.value) {
                       invalidateSearch();
+                      openedFrom.current = undefined;
                       void session.create(key, title, type);
                     }
                   },
@@ -589,72 +644,55 @@ export function App({
           onOpen={(key) => {
             if (restoration === undefined || restoration.ready.value) {
               invalidateSearch();
+              openedFrom.current = key;
               shell.noteOpened(key);
               void session.open(key);
             }
           }}
           onDiscardDraft={discardDraft}
+          tab={listTab}
+          onTab={setTab}
+          hidden={formOpen}
         />
-        <Breadcrumbs
-          session={session}
-          page={view.path}
-          strings={strings}
-          nameOf={nameOf}
-        />
-        {clickResult?.kind === 'none' && (
-          <p class="click-matches" role="status">
-            {strings.clickNoMatch(clickResult.text)}
-          </p>
+        {!formOpen && session.failure.value !== undefined && (
+          <p role="alert">{strings.documentFailed(session.failure.value)}</p>
         )}
-        {clickResult?.kind === 'matches' && (
-          <section class="click-matches" aria-label={strings.clickMatchesLabel}>
-            <p>{strings.clickMatches(clickResult.text)}</p>
-            <ul>
-              {clickResult.matches.map((match) => (
-                <li key={`${match.document}:${JSON.stringify(match.path)}`}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const seq = clickSeq.current + 1;
-                      clickSeq.current = seq;
-                      setClickResult(undefined);
-                      void openAndReveal(
-                        match.document,
-                        match.path,
-                        match.body ? 'body' : 'field',
-                        seq,
-                      );
-                    }}
-                  >
-                    {strings.clickMatch(
-                      match.document,
-                      strings.fieldPathLabel(
-                        fieldLabelsOf(match.path, strings),
-                      ),
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+        {formOpen && (
+          <>
+            <button
+              type="button"
+              class="panel-back"
+              aria-label={strings.backToList(listLabel)}
+              onClick={() => session.close()}
+            >
+              <span class="back-mark" aria-hidden="true" />
+              {listLabel}
+            </button>
+            <Breadcrumbs
+              session={session}
+              page={view.path}
+              strings={strings}
+              nameOf={nameOf}
+            />
+            <DocumentForm
+              session={session}
+              onRemove={
+                workflow === undefined
+                  ? undefined
+                  : (key) => void workflow.remove(key)
+              }
+              errors={view.draftErrors}
+              images={shell.imageState.value}
+              shown={shell.shown.value}
+              onScrollTo={(document, path) => shell.scrollTo(document, path)}
+              previewOrigin={originOf(view.frameSrc)}
+              services={services}
+              strings={strings}
+              otherTab={otherTab}
+              nameOf={nameOf}
+            />
+          </>
         )}
-        <DocumentForm
-          session={session}
-          onRemove={
-            workflow === undefined
-              ? undefined
-              : (key) => void workflow.remove(key)
-          }
-          errors={view.draftErrors}
-          images={shell.imageState.value}
-          shown={shell.shown.value}
-          onScrollTo={(document, path) => shell.scrollTo(document, path)}
-          previewOrigin={originOf(view.frameSrc)}
-          services={services}
-          strings={strings}
-          otherTab={otherTab}
-          nameOf={nameOf}
-        />
         {version !== undefined && (
           <p class="panel-version">{strings.productVersion(version)}</p>
         )}
@@ -688,6 +726,31 @@ export function App({
       />
     </main>
   );
+}
+
+/** Focuses the list entry of a document the list view shows (the page list's row or the tree's), or else the chosen tab. */
+function focusListEntry(documentKey: string | undefined): void {
+  const list = document.getElementById('list-view');
+  if (list === null) return;
+  const rows =
+    documentKey === undefined
+      ? []
+      : [
+          ...list.querySelectorAll<HTMLElement>(
+            'li[data-key] > button:first-child, [data-tree-id]',
+          ),
+        ].filter(
+          (row) =>
+            row.closest('[hidden]') === null &&
+            (row.parentElement?.dataset.key === documentKey ||
+              row.dataset.treeId === documentIdOf(documentKey)),
+        );
+  (
+    rows[0] ??
+    list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+    list.querySelector<HTMLElement>('button') ??
+    list
+  ).focus();
 }
 
 /** The breadcrumb labels of a field path, for a match of the text fallback. */

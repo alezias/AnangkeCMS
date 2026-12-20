@@ -83,6 +83,9 @@ function previewFrameOf(page: Page, previewOrigin: string): Frame {
 
 /** Opens a document of the page from the side panel, as the editor's list does. */
 async function openDocument(page: Page, key: string): Promise<void> {
+  // The document that is open hides the list: Back closes it first, and its draft stays.
+  const back = page.locator('.panel-back');
+  if ((await back.count()) > 0) await back.click();
   await page.locator('aside li', { hasText: key }).getByRole('button').click();
   await page.locator(`section.form[data-document="${key}"]`).waitFor();
 }

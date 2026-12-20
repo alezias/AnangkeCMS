@@ -77,8 +77,10 @@ async function openPage(
   return frame;
 }
 
-/** Opens a document of the page from the side panel. */
+/** Opens a document of the page from the side panel; a document that is open is closed first, with Back. */
 async function openDocument(page: Page, key: string): Promise<void> {
+  const back = page.locator('.panel-back');
+  if ((await back.count()) > 0) await back.click();
   await page.locator(`aside li[data-key="${key}"] > button`).first().click();
   await page.locator(`section.form[data-document="${key}"]`).waitFor();
 }

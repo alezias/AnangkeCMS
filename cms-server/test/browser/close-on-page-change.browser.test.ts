@@ -1,6 +1,7 @@
 // Browser. A document left open does not follow the user to the next page. Chromium opens a post's form, and the
-// frame moves to a page that does not read it: a clean form closes and focus moves to the documents heading; a form with a
-// draft stays, says it is not on this page, and Close keeps the draft. The texts are the English ones of
+// frame moves to a page that does not read it: a clean form closes, the list view returns and focus moves to the row that
+// opened it (or the tab when that row is gone); a form with a draft stays, says it is not on this page, and Close keeps the
+// draft; a document opened from the tree is pinned and stays. The texts are the English ones of
 // cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).
 import {
   type Browser,
@@ -66,7 +67,7 @@ async function goTo(
 }
 
 describe('a document left open when the frame moves to another page', () => {
-  it('closes a clean form and moves focus to the documents heading, and keeps a form with a draft until it is closed', async () => {
+  it('closes a clean form and moves focus to the tab, and keeps a form with a draft or a pinned form until it is closed', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -93,8 +94,10 @@ describe('a document left open when the frame moves to another page', () => {
         await page.locator('section.form input').first().focus();
         await goTo(page, previewOrigin, '/faq');
         await opened(POST).waitFor({ state: 'detached' });
+        await browserExpect(page.locator('#list-view')).toBeVisible();
+        // The row that opened it is gone from the page's list, so the focus goes to the tab.
         await browserExpect(
-          page.getByRole('heading', { name: 'Documents on this page' }),
+          page.getByRole('tab', { name: 'On this page' }),
         ).toBeFocused();
 
         // A form with a draft stays, labelled, and Close keeps the draft.
@@ -114,14 +117,33 @@ describe('a document left open when the frame moves to another page', () => {
         await page.getByRole('heading', { name: 'Not on this page' }).waitFor();
         await page.getByRole('button', { name: 'Close' }).click();
         await opened(POST).waitFor({ state: 'detached' });
+        // The draft keeps its row in the list, and the focus returns to it.
         await browserExpect(
-          page.getByRole('heading', { name: 'Documents on this page' }),
+          page
+            .locator('aside li', { hasText: POST })
+            .getByRole('button', { name: POST }),
         ).toBeFocused();
         await browserExpect(
           page
             .locator('aside li', { hasText: POST })
             .getByRole('button', { name: 'Discard' }),
         ).toBeVisible();
+
+        // A document opened from the content tree is pinned: a page that does not read it leaves it open, unmarked.
+        await page.getByRole('tab', { name: 'All content' }).click();
+        await page
+          .locator('[data-tree-id="collection:authors"] > .tree-row')
+          .click();
+        await page
+          .locator('[data-tree-id="document:authors/ana-torres"]')
+          .click();
+        await opened('authors/ana-torres').waitFor();
+        await goTo(page, previewOrigin, '/blog/blog-1');
+        await goTo(page, previewOrigin, '/faq');
+        await opened('authors/ana-torres').waitFor();
+        await browserExpect(
+          page.getByRole('heading', { name: 'Not on this page' }),
+        ).toHaveCount(0);
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();

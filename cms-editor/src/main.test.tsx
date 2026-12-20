@@ -201,7 +201,7 @@ function alertsOf(root: HTMLElement): (string | null)[] {
 
 /** Opens `shapes/repaired` from the content tree, and waits until its form shows the `Box` field. */
 async function openRepairedDocument(root: HTMLElement): Promise<void> {
-  await clickWhenShown(root, '.content-tree-toggle');
+  await clickWhenShown(root, '#list-tab-all');
   await clickWhenShown(root, '[data-tree-id="collection:shapes"]');
   await clickWhenShown(root, '[data-tree-id="document:shapes/repaired"]');
   await until(() => root.querySelector('section.form') !== null);

@@ -5,6 +5,16 @@ import { shownFieldsOf } from '../model/field-map.ts';
 import { en } from '../strings/en.ts';
 import { SidePanel, sidePanelDocuments } from './side-panel.tsx';
 
+/** Lets the effects run: Preact runs an effect after a frame, so two frames pass first. */
+async function flush(): Promise<void> {
+  for (let frame = 0; frame < 2; frame += 1) {
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
+  }
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
 describe('sidePanelDocuments', () => {
   it('lists a dirty document the failed render did not read', () => {
     expect(sidePanelDocuments([], ['landing/product'])).toStrictEqual([
@@ -39,7 +49,7 @@ describe('SidePanel with the content tree', () => {
     onOpen: vi.fn(),
   };
 
-  it('shows the content tree under the page list, collapsed, after the page list', () => {
+  it('shows the page list in the first tab and the content tree in the second', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
@@ -51,16 +61,138 @@ describe('SidePanel with the content tree', () => {
       />,
       root,
     );
-    const toggle = root.querySelector('.content-tree-toggle');
-    expect(toggle?.textContent).toBe('All content');
-    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
-    expect(root.querySelector('aside > ul')).not.toBeNull();
-    expect(
-      root.querySelector('.content-tree')?.previousElementSibling?.tagName,
-    ).toBe('UL');
-    expect(root.querySelector('h2')?.textContent).toBe(
+    const tabs = [...root.querySelectorAll('[role="tab"]')];
+    expect(tabs.map((tab) => tab.textContent)).toStrictEqual([
+      'All content',
+      'On this page',
+    ]);
+    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toStrictEqual([
+      'false',
+      'true',
+    ]);
+    const panels = [...root.querySelectorAll('[role="tabpanel"]')];
+    expect(panels.map((panel) => panel.hasAttribute('hidden'))).toStrictEqual([
+      false,
+      true,
+    ]);
+    expect(panels[0]?.querySelector('ul')).not.toBeNull();
+    expect(panels[1]?.querySelector('.content-tree')).not.toBeNull();
+    expect(root.querySelector('aside')?.getAttribute('aria-label')).toBe(
       'Documents on this page',
     );
+  });
+
+  it('shows the second tab when it is chosen, and reads the schema then and not before', async () => {
+    const root = document.createElement('div');
+    const schema = vi.fn(content.readSchema);
+    const draw = (tab: 'page' | 'all') =>
+      render(
+        <SidePanel
+          documents={['blog/a']}
+          strings={en}
+          onOpen={vi.fn()}
+          content={{ ...content, readSchema: schema }}
+          tab={tab}
+        />,
+        root,
+      );
+    draw('page');
+    expect(schema).not.toHaveBeenCalled();
+    draw('all');
+    await flush();
+    expect(schema).toHaveBeenCalledTimes(1);
+    expect(
+      [...root.querySelectorAll('[role="tab"]')].map((tab) => [
+        tab.getAttribute('aria-selected'),
+        tab.getAttribute('tabindex'),
+      ]),
+    ).toStrictEqual([
+      ['true', '0'],
+      ['false', '-1'],
+    ]);
+    expect(
+      [...root.querySelectorAll('[role="tabpanel"]')].map((panel) =>
+        panel.hasAttribute('hidden'),
+      ),
+    ).toStrictEqual([true, false]);
+  });
+
+  it.each([
+    ['ArrowRight', 'page', 'all'],
+    ['ArrowRight', 'all', 'page'],
+    ['ArrowLeft', 'all', 'page'],
+    ['ArrowLeft', 'page', 'all'],
+    ['End', 'all', 'page'],
+    ['Home', 'page', 'all'],
+  ] as const)(
+    'moves from the %s tab key on %s to %s, and focuses it',
+    (key, from, to) => {
+      const root = document.createElement('div');
+      document.body.append(root);
+      const onTab = vi.fn();
+      render(
+        <SidePanel
+          documents={[]}
+          strings={en}
+          onOpen={vi.fn()}
+          content={content}
+          tab={from}
+          onTab={onTab}
+        />,
+        root,
+      );
+      const event = new KeyboardEvent('keydown', {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      root.querySelector(`#list-tab-${from}`)?.dispatchEvent(event);
+      expect(onTab).toHaveBeenCalledExactlyOnceWith(to);
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.activeElement?.id).toBe(`list-tab-${to}`);
+      root.remove();
+    },
+  );
+
+  it('leaves the other keys of a tab alone, and chooses a tab by a click', () => {
+    const root = document.createElement('div');
+    const onTab = vi.fn();
+    render(
+      <SidePanel
+        documents={[]}
+        strings={en}
+        onOpen={vi.fn()}
+        content={content}
+        onTab={onTab}
+      />,
+      root,
+    );
+    const event = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      bubbles: true,
+      cancelable: true,
+    });
+    root.querySelector('#list-tab-page')?.dispatchEvent(event);
+    expect(onTab).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+    root.querySelector<HTMLElement>('#list-tab-all')?.click();
+    expect(onTab).toHaveBeenCalledExactlyOnceWith('all');
+  });
+
+  it('hides the whole list view while a document is open, and keeps it drawn', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['blog/a']}
+        strings={en}
+        onOpen={vi.fn()}
+        content={content}
+        hidden
+      />,
+      root,
+    );
+    expect(root.querySelector('aside')?.hasAttribute('hidden')).toBe(true);
+    expect(root.querySelectorAll('li')).toHaveLength(1);
   });
 
   it('shows no content tree when the panel is given none', () => {
@@ -71,7 +203,7 @@ describe('SidePanel with the content tree', () => {
 });
 
 describe('SidePanel', () => {
-  it('gives the heading a tab index of -1, and offers Discard for a dirty document only with a handler', () => {
+  it('offers Discard for a dirty document only with a handler', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
@@ -82,7 +214,7 @@ describe('SidePanel', () => {
       />,
       root,
     );
-    expect(root.querySelector('h2')?.getAttribute('tabindex')).toBe('-1');
+    expect(root.querySelector('[role="tablist"]')).toBeNull();
     expect(
       [...root.querySelectorAll('button')].map((button) => button.textContent),
     ).toStrictEqual(['blog/a']);
@@ -104,7 +236,7 @@ describe('SidePanel', () => {
   it('says the page reads no documents when the render read none', () => {
     const root = document.createElement('div');
     render(<SidePanel documents={[]} strings={en} onOpen={vi.fn()} />, root);
-    expect(root.querySelector('h2')?.textContent).toBe(
+    expect(root.querySelector('aside')?.getAttribute('aria-label')).toBe(
       'Documents on this page',
     );
     expect(root.querySelector('ul')).toBeNull();
@@ -177,7 +309,7 @@ describe('SidePanel', () => {
     expect(items[0]?.querySelectorAll('button')).toHaveLength(1);
   });
 
-  it('says under the heading which collection the page reads whole, one line each', () => {
+  it('says which collection the page reads whole, one line each, first in the list', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
@@ -193,7 +325,7 @@ describe('SidePanel', () => {
       'This page reads every post.',
       'This page reads every author.',
     ]);
-    expect(root.querySelector('h2')?.nextElementSibling).toBe(notes[0]);
+    expect(root.querySelector('aside')?.firstElementChild).toBe(notes[0]);
   });
 
   it('has no note when the page reads no collection whole', () => {

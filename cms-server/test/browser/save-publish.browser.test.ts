@@ -38,6 +38,9 @@ async function openPost(page: Page, cmsOrigin: string, previewOrigin: string) {
 }
 
 async function openDocument(page: Page, key: string) {
+  // The document that is open hides the list: Back closes it first, and its draft stays.
+  const back = page.locator('.panel-back');
+  if ((await back.count()) > 0) await back.click();
   await page
     .locator('aside li', { hasText: key })
     .getByRole('button', { name: key })

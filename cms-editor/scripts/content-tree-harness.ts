@@ -1,4 +1,4 @@
-// A browser page for the content tree alone (the side panel's "All content"): the component with a fixed fixture of 1,000
+// A browser page for the content tree alone (the side panel's "All content" tab): the component with a fixed fixture of 1,000
 // documents in ten folders, bundled with rolldown into one classic script that mounts into `#host`, and the editor's own
 // shell.css. The reads answer at once and are counted on `window.reads`, so the browser suite can time what the tree does
 // with its rows, and check that it reads a collection only when it opens. The real editor mounts the same component
@@ -52,17 +52,22 @@ const listCollection = async (name) => {
   return { ok: true, body: { documents: name === 'posts' ? documents : [] } };
 };
 
-render(
-  h(ContentTree, {
-    strings: en,
-    readSchema,
-    listCollection,
-    dirty: ['posts/garden/abaco'],
-    errored: [],
-    onOpen: (key) => window.opened.push(key),
-  }),
-  document.getElementById('host'),
-);
+// The tree is drawn with its tab hidden, as in the editor until the user chooses it; showTree() is that choice.
+const draw = (active) =>
+  render(
+    h(ContentTree, {
+      strings: en,
+      active,
+      readSchema,
+      listCollection,
+      dirty: ['posts/garden/abaco'],
+      errored: [],
+      onOpen: (key) => window.opened.push(key),
+    }),
+    document.getElementById('host'),
+  );
+window.showTree = () => draw(true);
+draw(false);
 `;
 
 export interface ContentTreeHarness {

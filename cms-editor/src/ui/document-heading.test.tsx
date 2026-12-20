@@ -33,6 +33,29 @@ describe('DocumentHeading', () => {
     });
   });
 
+  it('makes the heading focusable by script and out of the Tab order, and marks it for the form to find', () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    render(
+      <DocumentHeading
+        documentKey="blog/a"
+        nameOf={() => 'First post'}
+        strings={en}
+      />,
+      root,
+    );
+    const heading = root.querySelector('h2');
+    expect(heading?.getAttribute('tabindex')).toBe('-1');
+    expect(heading?.tabIndex).toBe(-1);
+    expect(heading?.hasAttribute('data-document-heading')).toBe(true);
+    heading?.focus();
+    expect(document.activeElement).toBe(heading);
+    expect(root.querySelector('p.doc-id')?.hasAttribute('tabindex')).toBe(
+      false,
+    );
+    root.remove();
+  });
+
   it('draws the key line from the first draw, whatever is known of the name', () => {
     const id = 'blog/a';
     expect(shown().id).toBe(id);

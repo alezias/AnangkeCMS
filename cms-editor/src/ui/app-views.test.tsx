@@ -1,0 +1,515 @@
+// @vitest-environment happy-dom
+// The panel's two views through the App and a real session: the list view (two tabs, no form) when no document is open, and the
+// document view (a back button, the breadcrumbs, the form) when one is.
+import { signal } from '@preact/signals';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import type { ClickMessage } from 'preview-protocol';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type FetchLike, getCollection, getSchema } from '../api/api.ts';
+import { createDocumentSession } from '../model/document-session.ts';
+import { createDraftStore } from '../model/draft-store.ts';
+import { NO_IMAGE_STATE } from '../model/image-marks.ts';
+import type { Shell, ShellView } from '../shell/shell.ts';
+import { en } from '../strings/en.ts';
+import { es } from '../strings/es.ts';
+import type { Strings } from '../strings/strings.ts';
+import { App } from './app.tsx';
+import type { FieldServices } from './fields/field-props.ts';
+
+const VIEW: ShellView = {
+  originOnly: false,
+  frameSrc: undefined,
+  frameText: undefined,
+  unanswered: false,
+  path: '/pages',
+  documents: ['pages/one', 'pages/two'],
+  collections: [],
+  lastValid: false,
+  draftErrors: [],
+  placeholder: undefined,
+  markdownPlugins: undefined,
+  status: undefined,
+  updating: false,
+  message: undefined,
+};
+
+const DOCUMENTS: Record<string, unknown> = {
+  'pages/one': { title: 'One', shared: 'Repeated' },
+  'pages/two': { title: 'Two', shared: 'Repeated too' },
+};
+
+const fetchImpl: FetchLike = async (url) => {
+  if (url === '/api/schema')
+    return Response.json({
+      collections: [
+        {
+          name: 'pages',
+          loader: { kind: 'glob', pattern: '**/*.json' },
+          schema: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              shared: { type: 'string' },
+            },
+          },
+        },
+      ],
+    });
+  if (url.startsWith('/api/documents?collection='))
+    return Response.json({
+      documents: Object.keys(DOCUMENTS).map((key) => ({
+        key,
+        revision: `r-${key}`,
+        format: 'json',
+        editable: true,
+        buildTime: false,
+        title: key,
+      })),
+    });
+  const key = decodeURIComponent(url.split('key=')[1] ?? '');
+  return Response.json({
+    key,
+    file: `src/content/${key}.json`,
+    format: 'json',
+    editable: true,
+    buildTime: false,
+    revision: `r-${key}`,
+    value: DOCUMENTS[key],
+  });
+};
+
+const SERVICES: FieldServices = {
+  uploadImage: () => Promise.reject(new Error('not used')),
+  listPublicImages: () => Promise.reject(new Error('not used')),
+  listCollection: () =>
+    Promise.resolve({
+      ok: false,
+      failure: { kind: 'network', status: 0, text: 'no' },
+    }),
+};
+
+const roots: HTMLElement[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    render(null, root);
+    root.remove();
+  }
+});
+
+function mount(strings: Strings = en) {
+  const view = signal<ShellView>(VIEW);
+  const click = signal<ClickMessage | undefined>(undefined);
+  const shell: Shell = {
+    view,
+    imageState: signal(NO_IMAGE_STATE),
+    shown: signal(undefined),
+    evidence: signal(undefined),
+    click,
+    clickToField: signal(false),
+    setClickToField: vi.fn(),
+    relabel: vi.fn(),
+    report: vi.fn(),
+    scrollTo: vi.fn(async () => 'yes' as const),
+    renderFailed: signal<readonly string[]>([]),
+    saveRefused: vi.fn(),
+    saveAccepted: vi.fn(),
+    buildAsked: vi.fn(),
+    documentEdited: vi.fn(),
+    draftDiscarded: vi.fn(),
+    noteOpened: vi.fn(),
+    start: () => () => undefined,
+    frameLoaded: vi.fn(),
+    reload: vi.fn(),
+    openPage: vi.fn(),
+    draftsChanged: vi.fn(),
+    refreshOverlay: vi.fn(async () => undefined),
+    uploadImage: vi.fn(),
+  };
+  const store = createDraftStore();
+  const session = createDocumentSession({
+    fetchImpl,
+    store,
+    changed: vi.fn(),
+  });
+  const root = document.createElement('div');
+  document.body.append(root);
+  roots.push(root);
+  render(
+    <App
+      shell={shell}
+      session={session}
+      services={SERVICES}
+      strings={strings}
+      siteName={signal('Site')}
+      contentTree={{
+        readSchema: () => getSchema(fetchImpl),
+        listCollection: (collection) => getCollection(fetchImpl, collection),
+      }}
+    />,
+    root,
+  );
+  return { root, session, store, view, click };
+}
+
+/** Lets the effects run and their answers render: Preact runs an effect after a frame, so two frames pass first. */
+async function settle(): Promise<void> {
+  for (let frame = 0; frame < 2; frame += 1) {
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
+  }
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error('not found');
+  return value;
+}
+
+const rowOf = (root: HTMLElement, key: string) =>
+  must(
+    root.querySelector<HTMLButtonElement>(
+      `#list-panel-page li[data-key="${key}"] > button`,
+    ),
+  );
+
+const treeRowOf = (root: HTMLElement, id: string) =>
+  must(root.querySelector<HTMLElement>(`[data-tree-id="${id}"]`));
+
+const listHidden = (root: HTMLElement): boolean =>
+  must(root.querySelector('#list-view')).hasAttribute('hidden');
+
+async function openFromList(root: HTMLElement, key: string): Promise<void> {
+  await act(async () => {
+    rowOf(root, key).click();
+    await settle();
+  });
+}
+
+/** Chooses All content, opens the collection and clicks the document's row. */
+async function openFromTree(root: HTMLElement, key: string): Promise<void> {
+  await act(async () => {
+    must(root.querySelector<HTMLElement>('#list-tab-all')).click();
+    await settle();
+  });
+  await vi.waitFor(() =>
+    expect(
+      root.querySelector('[data-tree-id="collection:pages"]'),
+    ).not.toBeNull(),
+  );
+  await act(async () => {
+    treeRowOf(root, 'collection:pages').click();
+    await settle();
+  });
+  await vi.waitFor(() =>
+    expect(
+      root.querySelector(`[data-tree-id="document:${key}"]`),
+    ).not.toBeNull(),
+  );
+  await act(async () => {
+    treeRowOf(root, `document:${key}`).click();
+    await settle();
+  });
+}
+
+const backOf = (root: HTMLElement) =>
+  root.querySelector<HTMLButtonElement>('.panel-back');
+
+describe('the list view', () => {
+  it('shows the two tabs, On this page (the second) chosen, and no form, no back button and no breadcrumbs', async () => {
+    const { root } = mount();
+    await settle();
+    const tabs = [...root.querySelectorAll('[role="tab"]')];
+    expect(tabs.map((tab) => tab.textContent)).toStrictEqual([
+      'All content',
+      'On this page',
+    ]);
+    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toStrictEqual([
+      'false',
+      'true',
+    ]);
+    expect(listHidden(root)).toBe(false);
+    expect(root.querySelector('section.form')).toBeNull();
+    expect(backOf(root)).toBeNull();
+    expect(root.querySelector('.breadcrumbs')).toBeNull();
+    expect(root.querySelector('h1')?.textContent).toBe('Site');
+  });
+
+  it('moves between the tabs with the arrow keys, and keeps the chosen tab', async () => {
+    const { root } = mount();
+    await settle();
+    const press = async (key: string): Promise<void> => {
+      await act(async () => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true }),
+        );
+        await settle();
+      });
+    };
+    must(root.querySelector<HTMLElement>('#list-tab-page')).focus();
+    await press('ArrowRight');
+    expect(document.activeElement?.id).toBe('list-tab-all');
+    expect(
+      must(root.querySelector('#list-tab-all')).getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(
+      must(root.querySelector('#list-panel-all')).hasAttribute('hidden'),
+    ).toBe(false);
+    await press('ArrowRight');
+    expect(document.activeElement?.id).toBe('list-tab-page');
+    await press('Home');
+    expect(document.activeElement?.id).toBe('list-tab-all');
+    await press('End');
+    expect(document.activeElement?.id).toBe('list-tab-page');
+  });
+});
+
+describe('the document view', () => {
+  it('replaces the list with the back button, the breadcrumbs and the form, and focuses the heading', async () => {
+    const { root, session } = mount();
+    await settle();
+    await openFromList(root, 'pages/one');
+    expect(session.current.value?.key).toBe('pages/one');
+    expect(listHidden(root)).toBe(true);
+    const back = must(backOf(root));
+    expect(back.getAttribute('aria-label')).toBe('Back to On this page');
+    expect(back.textContent).toBe('On this page');
+    const form = must(root.querySelector('section.form'));
+    const crumbs = must(root.querySelector('.breadcrumbs'));
+    expect(
+      back.compareDocumentPosition(crumbs) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      crumbs.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(
+      form.querySelector('[data-document-heading]'),
+    );
+    expect(root.querySelector('h1')?.textContent).toBe('Site');
+  });
+
+  it('says in Spanish which tab it came from', async () => {
+    const { root } = mount(es);
+    await settle();
+    await openFromList(root, 'pages/one');
+    expect(must(backOf(root)).getAttribute('aria-label')).toBe(
+      'Volver a En esta página',
+    );
+    expect(must(backOf(root)).textContent).toBe('En esta página');
+  });
+
+  it('closes the document on Back, keeps its draft, and returns the focus to the row that opened it', async () => {
+    const { root, session, store } = mount();
+    await settle();
+    await openFromList(root, 'pages/one');
+    await act(async () => {
+      session.write(['title'], 'Draft title');
+      await settle();
+    });
+    await act(async () => {
+      must(backOf(root)).focus();
+      must(backOf(root)).click();
+      await settle();
+    });
+    expect(session.current.value).toBeUndefined();
+    expect(root.querySelector('section.form')).toBeNull();
+    expect(listHidden(root)).toBe(false);
+    expect(store.entry('pages/one')?.peek().dirty).toBe(true);
+    expect(document.activeElement).toBe(rowOf(root, 'pages/one'));
+  });
+
+  it('returns the focus to the chosen tab on Back when the row that opened the document is gone', async () => {
+    const { root, view } = mount();
+    await settle();
+    await openFromList(root, 'pages/one');
+    await act(async () => {
+      view.value = { ...VIEW, documents: ['pages/two'] };
+      await settle();
+    });
+    await act(async () => {
+      must(backOf(root)).focus();
+      must(backOf(root)).click();
+      await settle();
+    });
+    expect(
+      root.querySelector('#list-panel-page li[data-key="pages/one"]'),
+    ).toBe(null);
+    expect(document.activeElement?.id).toBe('list-tab-page');
+  });
+
+  it('comes back to the tab it came from, and to the tree row that opened the document', async () => {
+    const { root, session } = mount();
+    await settle();
+    await openFromTree(root, 'pages/two');
+    expect(session.current.value?.key).toBe('pages/two');
+    expect(must(backOf(root)).getAttribute('aria-label')).toBe(
+      'Back to All content',
+    );
+    expect(must(backOf(root)).textContent).toBe('All content');
+    await act(async () => {
+      must(backOf(root)).click();
+      await settle();
+    });
+    expect(
+      must(root.querySelector('#list-tab-all')).getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(
+      must(root.querySelector('#list-panel-all')).hasAttribute('hidden'),
+    ).toBe(false);
+    expect(document.activeElement).toBe(treeRowOf(root, 'document:pages/two'));
+  });
+
+  it('shows the document view for a click in the preview that maps to a field, and Back names the chosen tab', async () => {
+    const { root, session, click } = mount();
+    await settle();
+    await act(async () => {
+      click.value = {
+        type: 'preview:click',
+        text: 'One',
+        tag: 'H1',
+        document: 'pages/one',
+        path: ['title'],
+      };
+      await settle();
+    });
+    await vi.waitFor(() =>
+      expect(session.current.value?.key).toBe('pages/one'),
+    );
+    await settle();
+    expect(listHidden(root)).toBe(true);
+    expect(must(backOf(root)).textContent).toBe('On this page');
+    expect(document.activeElement?.id).toBe('field-title');
+    await act(async () => {
+      must(backOf(root)).click();
+      await settle();
+    });
+    expect(document.activeElement?.id).toBe('list-tab-page');
+  });
+
+  it('returns the focus to the row when a click in the preview reaches the document that row opened, and to the tab when it reaches another one', async () => {
+    const { root, click } = mount();
+    await settle();
+    const clickInto = async (key: string): Promise<void> => {
+      await act(async () => {
+        click.value = {
+          type: 'preview:click',
+          text: key,
+          tag: 'H1',
+          document: key,
+          path: ['title'],
+        };
+        await settle();
+      });
+      await settle();
+    };
+    const back = async (): Promise<void> => {
+      await act(async () => {
+        must(backOf(root)).click();
+        await settle();
+      });
+    };
+    await openFromList(root, 'pages/one');
+    await clickInto('pages/one');
+    await back();
+    expect(document.activeElement).toBe(rowOf(root, 'pages/one'));
+
+    await openFromList(root, 'pages/one');
+    await clickInto('pages/two');
+    await back();
+    expect(document.activeElement?.id).toBe('list-tab-page');
+  });
+
+  it('keeps the focus where it is on a redraw of the open document, and moves it to the heading of another document', async () => {
+    const { root, session } = mount();
+    await settle();
+    await openFromList(root, 'pages/one');
+    const input = must(
+      root.querySelector<HTMLInputElement>('section.form input'),
+    );
+    input.focus();
+    await act(async () => {
+      session.write(['title'], 'Typed');
+      await settle();
+    });
+    expect(document.activeElement).toBe(input);
+    await act(async () => {
+      await session.open('pages/two');
+      await settle();
+    });
+    expect(session.current.value?.key).toBe('pages/two');
+    expect(document.activeElement).toBe(
+      root.querySelector('section.form [data-document-heading]'),
+    );
+  });
+});
+
+describe('a page change', () => {
+  it('closes an unpinned document and shows the list, and leaves a pinned one open', async () => {
+    const { root, session } = mount();
+    await settle();
+    await openFromList(root, 'pages/one');
+    await act(async () => {
+      session.pageMoved(['pages/two']);
+      await settle();
+    });
+    expect(session.current.value).toBeUndefined();
+    expect(listHidden(root)).toBe(false);
+    expect(root.querySelector('section.form')).toBeNull();
+
+    await openFromTree(root, 'pages/one');
+    expect(session.current.value?.pinned).toBe(true);
+    await act(async () => {
+      session.pageMoved(['pages/two']);
+      await settle();
+    });
+    expect(session.current.value?.key).toBe('pages/one');
+    expect(listHidden(root)).toBe(true);
+  });
+});
+
+describe('the click-to-edit matches', () => {
+  const REPEATED: ClickMessage = {
+    type: 'preview:click',
+    text: 'Repeated',
+    tag: 'P',
+  };
+
+  it('show above the list in the list view, and above the back button in the document view', async () => {
+    const { root, session, click } = mount();
+    await settle();
+    await act(async () => {
+      click.value = REPEATED;
+      await settle();
+    });
+    await vi.waitFor(() =>
+      expect(
+        root.querySelectorAll('section.click-matches button'),
+      ).toHaveLength(2),
+    );
+    const matches = must(root.querySelector('section.click-matches'));
+    expect(
+      matches.compareDocumentPosition(must(root.querySelector('#list-view'))) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(listHidden(root)).toBe(false);
+
+    await openFromList(root, 'pages/one');
+    expect(session.current.value?.key).toBe('pages/one');
+    await act(async () => {
+      click.value = { ...REPEATED };
+      await settle();
+    });
+    await vi.waitFor(() =>
+      expect(
+        root.querySelectorAll('section.click-matches button'),
+      ).toHaveLength(2),
+    );
+    expect(listHidden(root)).toBe(true);
+    expect(
+      must(root.querySelector('section.click-matches')).compareDocumentPosition(
+        must(backOf(root)),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+});
