@@ -1014,3 +1014,305 @@ describe('holdingFileOfCreate', () => {
     expect(holding('constructor', 'x')).toBeUndefined();
   });
 });
+
+describe('planWrite: fixed collections', () => {
+  const PAGES = 'src/content/pages';
+  const homeFile = `${PAGES}/home.json`;
+  const home = docOf({ key: 'pages/home', file: homeFile, format: 'json' });
+  const fixedPages = (
+    extra: Partial<CollectionSchemaJson> = {},
+  ): Record<string, CollectionSchemaJson> => ({
+    pages: { ...globLoader('*.json', PAGES), fixed: true, ...extra },
+  });
+  const message = (what: string): string =>
+    `The documents of the collection "pages" are a fixed set, so ${what}`;
+
+  it('refuses a create into a fixed collection', async () => {
+    const ctx = ctxOf({}, [home], fixedPages());
+    await expect(
+      planWrite(
+        [{ op: 'create', collection: 'pages', id: 'extra', value: {} }],
+        ctx,
+      ),
+    ).rejects.toMatchObject({
+      name: 'WritePlanError',
+      code: 'fixed-collection',
+      key: 'pages/extra',
+      message: message('"pages/extra" cannot be created'),
+    });
+  });
+
+  it('refuses a delete of a document of a fixed collection', async () => {
+    const ctx = ctxOf({ [homeFile]: '{}' }, [home], fixedPages());
+    await expect(
+      planWrite([{ op: 'delete', key: 'pages/home' }], ctx),
+    ).rejects.toMatchObject({
+      code: 'fixed-collection',
+      key: 'pages/home',
+      message: message('"pages/home" cannot be deleted'),
+    });
+  });
+
+  it('still saves a document of a fixed collection in its own file', async () => {
+    const ctx = ctxOf({ [homeFile]: '{"title":"Old"}' }, [home], fixedPages());
+    const ops = await planWrite(
+      [{ op: 'update', key: 'pages/home', value: { title: 'New' } }],
+      ctx,
+    );
+    expect(ops).toEqual([
+      { op: 'write', path: homeFile, text: '{"title":"New"}' },
+    ]);
+  });
+
+  it('refuses a save that gives the document another id through its slug', async () => {
+    const ctx = ctxOf({ [homeFile]: '{"title":"Old"}' }, [home], fixedPages());
+    await expect(
+      planWrite(
+        [{ op: 'update', key: 'pages/home', value: { slug: 'start' } }],
+        ctx,
+      ),
+    ).rejects.toMatchObject({
+      code: 'fixed-collection',
+      key: 'pages/home',
+      message: message('"pages/home" cannot change its id'),
+    });
+  });
+
+  it('accepts a slug that is the id the document already has', async () => {
+    const ctx = ctxOf({ [homeFile]: '{"slug":"home"}' }, [home], fixedPages());
+    const ops = await planWrite(
+      [{ op: 'update', key: 'pages/home', value: { slug: 'home', a: 1 } }],
+      ctx,
+    );
+    expect(ops).toHaveLength(1);
+  });
+
+  it('reads the slug of a Markdown document under its data', async () => {
+    const file = `${PAGES}/about.md`;
+    const about = docOf({ key: 'pages/about', file, format: 'md' });
+    const ctx = ctxOf({ [file]: '---\ntitle: A\n---\nbody\n' }, [about], {
+      pages: { ...globLoader('*.md', PAGES), fixed: true },
+    });
+    await expect(
+      planWrite(
+        [
+          {
+            op: 'update',
+            key: 'pages/about',
+            value: { data: { slug: 'me' }, body: 'x' },
+          },
+        ],
+        ctx,
+      ),
+    ).rejects.toMatchObject({ code: 'fixed-collection', key: 'pages/about' });
+  });
+
+  it('refuses a save that changes the discriminator of an entry of a file() collection', async () => {
+    const entry = docOf({
+      key: 'settings/site',
+      file: 'src/settings.json',
+      format: 'json',
+      entryKey: 'site',
+    });
+    const ctx = ctxOf(
+      { 'src/settings.json': '{"site":{"template":"a"}}' },
+      [entry],
+      {
+        settings: {
+          ...fileLoader('src/settings.json'),
+          fixed: true,
+          schema: { cmsDiscriminator: 'template' },
+        },
+      },
+    );
+    await expect(
+      planWrite(
+        [{ op: 'update', key: 'settings/site', value: { template: 'b' } }],
+        ctx,
+      ),
+    ).rejects.toMatchObject({
+      code: 'fixed-collection',
+      message:
+        'The documents of the collection "settings" are a fixed set, so "settings/site" cannot change its discriminator "template"',
+    });
+    const ops = await planWrite(
+      [{ op: 'update', key: 'settings/site', value: { template: 'a', x: 1 } }],
+      ctx,
+    );
+    expect(ops).toHaveLength(1);
+  });
+
+  it('refuses a delete of an entry of a fixed file() collection', async () => {
+    const entry = docOf({
+      key: 'settings/site',
+      file: 'src/settings.json',
+      format: 'json',
+      entryKey: 'site',
+    });
+    const ctx = ctxOf({ 'src/settings.json': '{"site":{}}' }, [entry], {
+      settings: { ...fileLoader('src/settings.json'), fixed: true },
+    });
+    await expect(
+      planWrite([{ op: 'delete', key: 'settings/site' }], ctx),
+    ).rejects.toMatchObject({ code: 'fixed-collection' });
+  });
+
+  describe('a root discriminator', () => {
+    const union = { cmsDiscriminator: 'template' };
+
+    it('refuses a save that changes it', async () => {
+      const ctx = ctxOf(
+        { [homeFile]: '{"template":"home","title":"A"}' },
+        [home],
+        fixedPages({ schema: union }),
+      );
+      await expect(
+        planWrite(
+          [
+            {
+              op: 'update',
+              key: 'pages/home',
+              value: { template: 'product', title: 'A' },
+            },
+          ],
+          ctx,
+        ),
+      ).rejects.toMatchObject({
+        code: 'fixed-collection',
+        key: 'pages/home',
+        message: message(
+          '"pages/home" cannot change its discriminator "template"',
+        ),
+      });
+    });
+
+    it('refuses a save that removes it', async () => {
+      const ctx = ctxOf(
+        { [homeFile]: '{"template":"home"}' },
+        [home],
+        fixedPages({ schema: union }),
+      );
+      await expect(
+        planWrite(
+          [{ op: 'update', key: 'pages/home', value: { title: 'A' } }],
+          ctx,
+        ),
+      ).rejects.toMatchObject({ code: 'fixed-collection' });
+    });
+
+    it('accepts a save that keeps it', async () => {
+      const ctx = ctxOf(
+        { [homeFile]: '{"template":"home","title":"A"}' },
+        [home],
+        fixedPages({ schema: union }),
+      );
+      const ops = await planWrite(
+        [
+          {
+            op: 'update',
+            key: 'pages/home',
+            value: { template: 'home', title: 'B' },
+          },
+        ],
+        ctx,
+      );
+      expect(ops).toHaveLength(1);
+    });
+
+    it('reads the discriminator of a Markdown document under its data', async () => {
+      const file = `${PAGES}/about.md`;
+      const about = docOf({ key: 'pages/about', file, format: 'md' });
+      const ctx = ctxOf(
+        { [file]: '---\ntemplate: about\n---\nbody\n' },
+        [about],
+        {
+          pages: {
+            ...globLoader('*.md', PAGES),
+            fixed: true,
+            schema: union,
+          },
+        },
+      );
+      await expect(
+        planWrite(
+          [
+            {
+              op: 'update',
+              key: 'pages/about',
+              value: { data: { template: 'home' }, body: '' },
+            },
+          ],
+          ctx,
+        ),
+      ).rejects.toMatchObject({ code: 'fixed-collection' });
+    });
+
+    it('does not check a collection that is not fixed', async () => {
+      const ctx = ctxOf({ [homeFile]: '{"template":"home"}' }, [home], {
+        pages: { ...globLoader('*.json', PAGES), schema: union },
+      });
+      const ops = await planWrite(
+        [{ op: 'update', key: 'pages/home', value: { template: 'product' } }],
+        ctx,
+      );
+      expect(ops).toHaveLength(1);
+    });
+
+    it('ignores a discriminator that is not a name', async () => {
+      const ctx = ctxOf(
+        { [homeFile]: '{"template":"home"}' },
+        [home],
+        fixedPages({ schema: { cmsDiscriminator: 7 } }),
+      );
+      const ops = await planWrite(
+        [{ op: 'update', key: 'pages/home', value: { template: 'product' } }],
+        ctx,
+      );
+      expect(ops).toHaveLength(1);
+    });
+  });
+
+  it('leaves a data document and a collection that is not fixed alone', async () => {
+    const dataDoc = docOf({
+      key: 'data:src/menu.json',
+      file: 'src/menu.json',
+      format: 'json',
+    });
+    const ctx = ctxOf(
+      { 'src/menu.json': '{}', [homeFile]: '{}' },
+      [dataDoc, home],
+      {
+        pages: globLoader('*.json', PAGES),
+      },
+    );
+    const ops = await planWrite(
+      [
+        { op: 'update', key: 'data:src/menu.json', value: { a: 1 } },
+        { op: 'delete', key: 'pages/home' },
+      ],
+      ctx,
+    );
+    expect(ops).toHaveLength(2);
+  });
+
+  it('refuses a read-only document as read-only, not as fixed', async () => {
+    const ctx = ctxOf(
+      { [homeFile]: '{}' },
+      [{ ...home, editable: false }],
+      fixedPages(),
+    );
+    await expect(
+      planWrite([{ op: 'delete', key: 'pages/home' }], ctx),
+    ).rejects.toMatchObject({ code: 'read-only' });
+  });
+
+  it('refuses a create into a collection that is both read-only and fixed as read-only', async () => {
+    const ctx = ctxOf({}, [], fixedPages({ readOnly: true }));
+    await expect(
+      planWrite(
+        [{ op: 'create', collection: 'pages', id: 'x', value: {} }],
+        ctx,
+      ),
+    ).rejects.toMatchObject({ code: 'read-only' });
+  });
+});

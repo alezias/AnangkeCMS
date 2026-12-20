@@ -5,19 +5,23 @@ import { describe, expect, it } from 'vitest';
 import {
   checkBodyKeys,
   checkConfigInWorkspace,
+  checkFixedCollections,
   checkGit,
   checkHost,
   checkNode,
   checkPort,
   checkRemote,
   checkSiteBody,
+  checkSiteFixedCollections,
   checkSitePackages,
   DEFAULT_PORTS,
   hostsOf,
   lastBundleCollections,
+  lastBundleDocumentCollections,
   portsOf,
   type RunCommand,
   readSiteBody,
+  readSiteNames,
   resolvesFrom,
   summarize,
 } from './doctor.ts';
@@ -457,6 +461,274 @@ describe('checkSiteBody', () => {
       });
       expect(result).toMatchObject({ level: 'fail' });
       expect(JSON.stringify(result)).toContain('missing.config.mjs');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+function writeDocuments(
+  root: string,
+  site: string,
+  bundleId: string,
+  keys: readonly string[],
+): void {
+  const documents = keys.map((key) => ({
+    key,
+    format: 'json',
+    buildTime: false,
+    revision: 'r',
+  }));
+  writeFileSync(
+    join(root, '.cms', site, 'bundles', bundleId, 'manifest', 'documents.json'),
+    JSON.stringify(documents),
+  );
+}
+
+describe('lastBundleDocumentCollections', () => {
+  it('lists the collections that hold a document, and is undefined without a bundle or a documents.json', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-docs-'));
+    try {
+      expect(
+        await lastBundleDocumentCollections(join(root, '.cms'), 'demo'),
+      ).toBeUndefined();
+      writeBundle(root, 'demo', 'b1', '{}');
+      writeState(root, 'demo', 'b1');
+      expect(
+        await lastBundleDocumentCollections(join(root, '.cms'), 'demo'),
+      ).toBeUndefined();
+      writeDocuments(root, 'demo', 'b1', ['pages/home', 'pages/a/b', 'blog/x']);
+      expect(
+        await lastBundleDocumentCollections(join(root, '.cms'), 'demo'),
+      ).toEqual(new Set(['pages', 'blog']));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('readSiteNames', () => {
+  const load = (value: unknown) => async () => ({ default: value });
+
+  it('reads the strings of the setting, and nothing else', async () => {
+    expect(
+      await readSiteNames(
+        'x',
+        'fixedCollections',
+        load({ fixedCollections: ['a', 3, 'b'] }),
+      ),
+    ).toEqual(['a', 'b']);
+  });
+
+  it('is undefined when the setting is missing or not an array', async () => {
+    expect(
+      await readSiteNames('x', 'fixedCollections', load({})),
+    ).toBeUndefined();
+    expect(
+      await readSiteNames(
+        'x',
+        'fixedCollections',
+        load({ fixedCollections: 'a' }),
+      ),
+    ).toBeUndefined();
+    expect(
+      await readSiteNames('x', 'fixedCollections', async () => ({})),
+    ).toBeUndefined();
+    expect(
+      await readSiteNames(
+        'x',
+        'fixedCollections',
+        load({ readOnlyCollections: ['a'] }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('reads the setting that is asked for from a real file', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'doctor-names-'));
+    try {
+      const file = join(dir, 'site.config.mjs');
+      writeFileSync(
+        file,
+        "export default { fixedCollections: ['pages'], readOnlyCollections: ['fx'] };\n",
+      );
+      expect(await readSiteNames(file, 'fixedCollections')).toEqual(['pages']);
+      expect(await readSiteNames(file, 'readOnlyCollections')).toEqual(['fx']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('checkFixedCollections', () => {
+  const all = ['pages', 'settings', 'blog'];
+  const docs = new Set(all);
+
+  it('passes with no setting, an empty one, or names that are fine', () => {
+    expect(checkFixedCollections(undefined, undefined, all, docs)).toEqual({
+      level: 'ok',
+    });
+    expect(checkFixedCollections([], ['pages'], all, docs)).toEqual({
+      level: 'ok',
+    });
+    expect(
+      checkFixedCollections(['pages', 'settings'], ['blog'], all, docs),
+    ).toEqual({
+      level: 'ok',
+    });
+  });
+
+  it('fails naming every collection the bundle does not have', () => {
+    expect(
+      checkFixedCollections(['pages', 'nope', 'gone'], undefined, all, docs),
+    ).toEqual({
+      level: 'fail',
+      fix: "The site config's fixedCollections names collections the last bundle does not have: nope, gone. Remove those names from fixedCollections or rebuild the preview after adding the collections.",
+    });
+  });
+
+  it('treats a prototype name as unknown', () => {
+    expect(
+      checkFixedCollections(['__proto__', 'constructor'], undefined, all, docs),
+    ).toMatchObject({ level: 'fail' });
+  });
+
+  it('warns that a collection that is read-only too gains nothing', () => {
+    expect(
+      checkFixedCollections(['pages', 'blog'], ['pages'], all, docs),
+    ).toEqual({
+      level: 'warn',
+      fix: 'fixedCollections lists pages, also in readOnlyCollections: already read-only; fixed adds nothing.',
+    });
+  });
+
+  it('warns about a collection with no documents', () => {
+    expect(
+      checkFixedCollections(
+        ['pages', 'settings'],
+        undefined,
+        all,
+        new Set(['pages']),
+      ),
+    ).toEqual({
+      level: 'warn',
+      fix: 'fixedCollections lists settings: no documents in the last bundle, so there is nothing to protect.',
+    });
+  });
+
+  it('does not call a read-only collection empty, and joins both warnings', () => {
+    expect(
+      checkFixedCollections(['pages', 'settings'], ['pages'], all, new Set()),
+    ).toEqual({
+      level: 'warn',
+      fix: 'fixedCollections lists pages, also in readOnlyCollections: already read-only; fixed adds nothing. fixedCollections lists settings: no documents in the last bundle, so there is nothing to protect.',
+    });
+  });
+});
+
+describe('checkSiteFixedCollections', () => {
+  const config = { site: 'demo', previewSiteConfig: 'site.config.mjs' };
+
+  it('reads the site config and the last bundle', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-fixed-'));
+    try {
+      writeBundle(root, 'demo', 'b1', '{"pages":{},"settings":{},"fx":{}}');
+      writeDocuments(root, 'demo', 'b1', ['pages/home']);
+      writeState(root, 'demo', 'b1');
+      writeFileSync(
+        join(root, 'site.config.mjs'),
+        "export default { fixedCollections: ['pages', 'settings', 'fx'], readOnlyCollections: ['fx'] };\n",
+      );
+      expect(
+        await checkSiteFixedCollections(join(root, 'cms.config.ts'), config),
+      ).toEqual({
+        level: 'warn',
+        fix: 'fixedCollections lists fx, also in readOnlyCollections: already read-only; fixed adds nothing. fixedCollections lists settings: no documents in the last bundle, so there is nothing to protect.',
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('fails for a name that is no collection', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-fixed-'));
+    try {
+      writeBundle(root, 'demo', 'b1', '{"pages":{}}');
+      writeDocuments(root, 'demo', 'b1', ['pages/home']);
+      writeState(root, 'demo', 'b1');
+      writeFileSync(
+        join(root, 'site.config.mjs'),
+        "export default { fixedCollections: ['nope'] };\n",
+      );
+      expect(
+        await checkSiteFixedCollections(join(root, 'cms.config.ts'), config),
+      ).toMatchObject({ level: 'fail' });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('skips without a bundle, and without a schema.json or documents.json', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-fixed-'));
+    try {
+      expect(
+        await checkSiteFixedCollections(join(root, 'cms.config.ts'), config),
+      ).toEqual({
+        level: 'skip',
+        reason: 'no bundle yet: it is made on the first build',
+      });
+      writeState(root, 'demo', 'b1');
+      mkdirSync(join(root, '.cms', 'demo', 'bundles', 'b1', 'manifest'), {
+        recursive: true,
+      });
+      const none = {
+        level: 'skip',
+        reason: 'the last bundle has no schema.json or documents.json',
+      };
+      expect(
+        await checkSiteFixedCollections(join(root, 'cms.config.ts'), config),
+      ).toEqual(none);
+      writeBundle(root, 'demo', 'b1', '{}');
+      expect(
+        await checkSiteFixedCollections(join(root, 'cms.config.ts'), config),
+      ).toEqual(none);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('fails when the site config does not load, or a manifest is unreadable', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-fixed-'));
+    try {
+      writeBundle(root, 'demo', 'b1', '{"pages":{}}');
+      writeDocuments(root, 'demo', 'b1', ['pages/home']);
+      writeState(root, 'demo', 'b1');
+      const missing = await checkSiteFixedCollections(
+        join(root, 'cms.config.ts'),
+        {
+          ...config,
+          previewSiteConfig: 'missing.config.mjs',
+        },
+      );
+      expect(missing).toMatchObject({ level: 'fail' });
+      expect(JSON.stringify(missing)).toContain('missing.config.mjs');
+      writeFileSync(
+        join(
+          root,
+          '.cms',
+          'demo',
+          'bundles',
+          'b1',
+          'manifest',
+          'documents.json',
+        ),
+        'not json',
+      );
+      const broken = await checkSiteFixedCollections(
+        join(root, 'cms.config.ts'),
+        config,
+      );
+      expect(broken).toMatchObject({ level: 'fail' });
+      expect(JSON.stringify(broken)).toContain('The last bundle');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

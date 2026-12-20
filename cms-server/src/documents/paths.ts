@@ -98,11 +98,18 @@ export function slugOf(
   value: unknown,
   format: DocumentRecord['format'],
 ): unknown {
-  const fields =
-    (format === 'md' || format === 'mdx') && isRecord(value)
-      ? value.data
-      : value;
+  const fields = fieldsOf(value, format);
   return isRecord(fields) ? fields.slug : undefined;
+}
+
+/** The fields of a parsed document: Markdown and MDX keep them under `data`, the other formats are the fields themselves. */
+export function fieldsOf(
+  value: unknown,
+  format: DocumentRecord['format'],
+): unknown {
+  return (format === 'md' || format === 'mdx') && isRecord(value)
+    ? value.data
+    : value;
 }
 
 /** True for a plain object: not null and not an array. */

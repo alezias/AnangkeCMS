@@ -57,6 +57,7 @@ export const errorTable = {
   exists: { status: 409, fields: planRefusalFieldsSchema },
   'file-missing': { status: 409, fields: planRefusalFieldsSchema },
   'read-only': { status: 422, fields: planRefusalFieldsSchema },
+  'fixed-collection': { status: 422, fields: planRefusalFieldsSchema },
   unwritable: { status: 422, fields: planRefusalFieldsSchema },
   unreadable: { status: 422, fields: planRefusalFieldsSchema },
   // POST /api/publish.

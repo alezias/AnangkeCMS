@@ -43,6 +43,8 @@ export interface Strings {
   /** The id a typed title gives the new document. */
   readonly newDocumentId: (id: string) => string;
   readonly newDocumentNoId: string;
+  /** The reason line of the new document form: the named collections have a fixed set of documents, so none is offered. */
+  readonly newDocumentFixed: (collections: string) => string;
   readonly createDocument: string;
   /** The form's delete action, its confirmation (which names the document), and the confirmation's button. */
   readonly deleteDocument: string;
@@ -143,6 +145,10 @@ export interface Strings {
   readonly saveRequiredEmpty: string;
   readonly saveRequiredUnchecked: string;
   readonly saveConflict: string;
+  /** The note on a saved document of a fixed collection, which says why the form has no Delete. */
+  readonly fixedDocumentNote: string;
+  /** The server's `fixed-collection` refusal: the document sits in a collection whose set of documents is fixed. */
+  readonly saveFixedCollection: (key: string) => string;
   /** A document id that is taken: the content tree's refusal of a new document, and the server's `exists`. */
   readonly documentExists: (key: string) => string;
   readonly documentDeleted: (key: string) => string;

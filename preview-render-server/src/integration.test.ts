@@ -1546,6 +1546,29 @@ describe('previewRenderServer setup', () => {
     ]);
   });
 
+  it('marks the fixed collections in schema.json, and warns about a name the build lacks', async () => {
+    const out = outputs();
+    const warn = vi.fn();
+    const { hooks } = await runSetup({
+      ...site,
+      ...out,
+      root: path.join(fixtures, 'flags-site'),
+      readOnlyCollections: ['fixtures'],
+      fixedCollections: ['people', 'fixtures', 'nope'],
+      regions: {},
+    });
+    hooks['astro:build:done']!({ logger: { warn } });
+    const schema = JSON.parse(
+      fs.readFileSync(path.join(out.manifestDir, 'schema.json'), 'utf8'),
+    ) as Record<string, { readOnly?: true; fixed?: true }>;
+    expect(schema.people?.fixed).toBe(true);
+    expect(schema.fixtures?.fixed).toBeUndefined();
+    expect(schema.fixtures?.readOnly).toBe(true);
+    expect(warn.mock.calls).toStrictEqual([
+      ['fixedCollections lists "nope", which is not a collection of the build'],
+    ]);
+  });
+
   it('writes an empty schema.json for a site without a content config', async () => {
     const out = outputs();
     const { hooks } = await runSetup({ ...site, ...out });
