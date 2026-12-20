@@ -99,7 +99,11 @@ export function SidePanel({
         />
       </button>
       {dirty.has(key) && onDiscardDraft !== undefined && (
-        <button type="button" onClick={() => onDiscardDraft(key)}>
+        <button
+          type="button"
+          class="btn-text"
+          onClick={() => onDiscardDraft(key)}
+        >
           {strings.discardDraft}
         </button>
       )}

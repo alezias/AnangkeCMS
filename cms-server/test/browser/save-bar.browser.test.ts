@@ -10,6 +10,7 @@ import {
   type BrowserContext,
   chromium,
   type Page,
+  type Route,
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -131,7 +132,74 @@ function expectBarInView(place: Place): void {
   expect(place.overflowY).toBe('auto');
 }
 
+/** The three buttons are on one row, and the bar itself has no overflow, so it never clips the floating list of saved changes. */
+async function expectOneRow(page: Page): Promise<void> {
+  const row = await page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('#editor-pane > .save-bar');
+    if (bar === null) throw new Error('no bar');
+    const buttons = [...bar.querySelectorAll('.save-actions > button')].map(
+      (button) => {
+        const box = button.getBoundingClientRect();
+        return { top: box.top, height: box.height, right: box.right };
+      },
+    );
+    const style = getComputedStyle(bar);
+    return {
+      buttons,
+      overflow: [style.overflowX, style.overflowY],
+      barRight: bar.getBoundingClientRect().right,
+    };
+  });
+  expect(row.buttons).toHaveLength(3);
+  expect(new Set(row.buttons.map((button) => button.top)).size).toBe(1);
+  expect(row.buttons.map((button) => button.height)).toStrictEqual([
+    40, 40, 40,
+  ]);
+  // At rest they leave at least 8% of the bar's inner width spare, for a font wider than this browser's.
+  expect(row.buttons[2]?.right).toBeLessThanOrEqual(row.barRight - 16 - 31);
+  expect(row.overflow).toStrictEqual(['visible', 'visible']);
+}
+
 describe('the save bar, on the sample site', () => {
+  it("shows Save's shortcut in a tooltip above the button, on hover and on keyboard focus, and not in its label", async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext({
+        viewport: { width: 1024, height: 768 },
+      });
+      try {
+        const page = await context.newPage();
+        await openEditor(page, cmsOrigin);
+        await editHome(page, 'Edited for the tooltip');
+        const save = page.locator('.save-actions > button').first();
+        const tip = () =>
+          save.evaluate((button) => {
+            const after = getComputedStyle(button, '::after');
+            return { text: after.content, position: after.position };
+          });
+        expect((await tip()).text).toBe('none');
+        await save.hover();
+        expect(await tip()).toStrictEqual({
+          text: '"Ctrl+S" / ""',
+          position: 'fixed',
+        });
+        // Above the button: the bar is at the foot of the panel, so a tooltip below would leave the window.
+        const place = await save.evaluate((button) => {
+          const after = getComputedStyle(button, '::after');
+          return { translate: after.translate };
+        });
+        expect(place.translate).toBe('0px calc(-50% - 26px)');
+        await page.mouse.move(200, 30);
+        await expect.poll(async () => (await tip()).text).toBe('none');
+        await page.locator('.save-actions > button').nth(1).focus();
+        await page.keyboard.press('Shift+Tab');
+        expect((await tip()).text).toBe('"Ctrl+S" / ""');
+        expect(await save.textContent()).toBe('Save (1)');
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
   it.each([
     { locale: 'en-US', width: 1440, height: 900 },
     { locale: 'en-US', width: 1024, height: 768 },
@@ -154,17 +222,107 @@ describe('the save bar, on the sample site', () => {
           await browserExpect(page.locator('#list-view')).toBeVisible();
           await browserExpect(chipOf(page)).toHaveCount(0);
           expectBarInView(await barPlace(page));
+          await expectOneRow(page);
           // The document view, with its draft and its reasons.
           await editHome(page, 'Edited for the bar');
           expectBarInView(await barPlace(page));
+          await expectOneRow(page);
           // Saved: the chip shows, and the bar still holds its limit.
           await page.keyboard.press('ControlOrMeta+s');
           await chipOf(page).waitFor();
           expectBarInView(await barPlace(page));
+          await expectOneRow(page);
           await page.locator('.panel-back').click();
           await browserExpect(page.locator('#list-view')).toBeVisible();
           expectBarInView(await barPlace(page));
+          await expectOneRow(page);
           expect(pageErrors).toEqual([]);
+        } finally {
+          await context.close();
+        }
+      });
+    },
+    240_000,
+  );
+
+  it.each([
+    { locale: 'en-US', width: 1024, height: 768 },
+    { locale: 'es-ES', width: 1024, height: 768 },
+    { locale: 'es-ES', width: 1440, height: 900 },
+  ])(
+    'keeps the bar as tall as at rest, with the three buttons on one row, while Save and while Publish are busy: $locale at $width x $height',
+    async ({ locale, width, height }) => {
+      await withRig(BUNDLE, async ({ cmsOrigin }) => {
+        const context: BrowserContext = await browserOf().newContext({
+          locale,
+          viewport: { width, height },
+        });
+        try {
+          const page = await context.newPage();
+          await openEditor(page, cmsOrigin);
+          await editHome(page, 'Edited while busy');
+          // The two requests wait until the test lets them go, so the busy label stays on screen.
+          const gates: Array<() => void> = [];
+          const hold = async (route: Route): Promise<void> => {
+            if (route.request().method() === 'GET') return route.continue();
+            await new Promise<void>((resolve) => gates.push(resolve));
+            return route.continue();
+          };
+          await page.route('**/api/changes', hold);
+          await page.route('**/api/publish', hold);
+          const bar = () =>
+            page.evaluate(() => {
+              const box = document
+                .querySelector('#editor-pane > .save-bar')
+                ?.getBoundingClientRect();
+              const buttons = [
+                ...document.querySelectorAll('.save-actions > button'),
+              ].map((button) => button.getBoundingClientRect());
+              const pane = document
+                .getElementById('editor-pane')
+                ?.getBoundingClientRect();
+              return {
+                height: box?.height,
+                tops: [...new Set(buttons.map((item) => item.top))].length,
+                right: Math.max(...buttons.map((item) => item.right)),
+                paneRight: pane?.right,
+              };
+            });
+          const rest = await bar();
+          expect(rest.tops).toBe(1);
+          const buttons = page.locator('.save-actions > button');
+          // Save is busy.
+          await buttons.first().click();
+          await browserExpect(buttons.first()).toHaveAttribute(
+            'aria-busy',
+            'true',
+          );
+          const saving = await bar();
+          expect(saving.height).toBe(rest.height);
+          expect(saving.tops).toBe(1);
+          expect(saving.right).toBeLessThanOrEqual(
+            (saving.paneRight ?? 0) - 16,
+          );
+          for (const open of gates.splice(0)) open();
+          await chipOf(page).waitFor();
+          await browserExpect(buttons.first()).not.toHaveAttribute(
+            'aria-busy',
+            'true',
+          );
+          // Publish is busy.
+          const afterSave = await bar();
+          await buttons.last().click();
+          await browserExpect(buttons.last()).toHaveAttribute(
+            'aria-busy',
+            'true',
+          );
+          const publishing = await bar();
+          expect(publishing.height).toBe(afterSave.height);
+          expect(publishing.tops).toBe(1);
+          expect(publishing.right).toBeLessThanOrEqual(
+            (publishing.paneRight ?? 0) - 16,
+          );
+          for (const open of gates.splice(0)) open();
         } finally {
           await context.close();
         }

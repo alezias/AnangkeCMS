@@ -430,6 +430,117 @@ describe('the preview toolbar', () => {
   }, 180_000);
 
   it.each([
+    { locale: 'en-US', width: 1024, height: 768, hide: 'Hide panel' },
+    { locale: 'en-US', width: 1440, height: 900, hide: 'Hide panel' },
+    { locale: 'es-ES', width: 1024, height: 768, hide: 'Ocultar panel' },
+    { locale: 'es-ES', width: 1440, height: 900, hide: 'Ocultar panel' },
+  ])(
+    'keeps the toolbar on one row, with only the page path shrinking: $locale at $width x $height',
+    async ({ locale, width, height, hide }) => {
+      await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+        const context = await browserOf().newContext({
+          locale,
+          viewport: { width, height },
+        });
+        try {
+          const page = await context.newPage();
+          await page.goto(`${cmsOrigin}/editor/`);
+          await vi.waitFor(() => frameOf(page, previewOrigin), {
+            timeout: 30_000,
+          });
+          // The longest path of the sample site, so the chip has to give way.
+          await frameOf(page, previewOrigin).evaluate(() => {
+            location.assign('/blog/blog-1');
+          });
+          await page.locator('.preview-tools .crumb-page').waitFor();
+          await page.getByRole('button', { name: hide }).waitFor();
+          const row = await page.evaluate(() => {
+            const tools = document.querySelector<HTMLElement>('.preview-tools');
+            if (tools === null) throw new Error('no toolbar');
+            const items = [...tools.children].map((child) => {
+              const box = child.getBoundingClientRect();
+              return {
+                name: child.className,
+                top: box.top,
+                bottom: box.bottom,
+                width: box.width,
+                left: box.left,
+                right: box.right,
+              };
+            });
+            return {
+              tools: tools.getBoundingClientRect().height,
+              items,
+              pane: document
+                .querySelector('.preview-pane')
+                ?.getBoundingClientRect().right,
+            };
+          });
+          // One row: every item sits inside the first button's band, and the bar is as tall as a 32 px button.
+          expect(row.tools).toBe(32);
+          const band = row.items[0];
+          if (band === undefined) throw new Error('no first item');
+          for (const item of row.items) {
+            expect(item.top).toBeGreaterThanOrEqual(band.top);
+            expect(item.bottom).toBeLessThanOrEqual(band.bottom);
+          }
+          // The buttons keep their 32 px, and the path takes what is left, inside the pane.
+          const buttons = row.items.filter((item) =>
+            item.name.includes('btn-icon'),
+          );
+          expect(buttons).toHaveLength(4);
+          for (const button of buttons) expect(button.width).toBe(32);
+          const path = row.items.at(-1);
+          expect(path?.name).toBe('preview-page');
+          expect(path?.right).toBeLessThanOrEqual((row.pane ?? 0) - 16 + 0.5);
+          expect(path?.width).toBeGreaterThan(48);
+        } finally {
+          await context.close();
+        }
+      });
+    },
+    180_000,
+  );
+
+  it('shows the name of an icon button in a tooltip on hover and on keyboard focus, and the shortcut on the panel toggle', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext({
+        viewport: { width: 1024, height: 768 },
+      });
+      try {
+        const page = await context.newPage();
+        await openPage(page, cmsOrigin, previewOrigin, '/');
+        const tip = (name: string) =>
+          page.getByRole('button', { name, exact: true }).evaluate((button) => {
+            const after = getComputedStyle(button, '::after');
+            return { text: after.content, position: after.position };
+          });
+        // Nothing shows while the pointer and the focus are elsewhere.
+        expect((await tip('Reload preview')).text).toBe('none');
+        await page.getByRole('button', { name: 'Reload preview' }).hover();
+        expect(await tip('Reload preview')).toStrictEqual({
+          text: '"Reload preview" / ""',
+          position: 'fixed',
+        });
+        await page.mouse.move(2, 2);
+        await expect
+          .poll(async () => (await tip('Reload preview')).text)
+          .toBe('none');
+        // The panel toggle is reached by keyboard, from the width select that follows it.
+        await page.getByLabel(/^Width/).focus();
+        await page.keyboard.press('Shift+Tab');
+        expect(await tip('Hide panel')).toStrictEqual({
+          // CSS writes the backslash of the shortcut doubled.
+          text: '"Hide panel (Ctrl+\\\\)" / ""',
+          position: 'fixed',
+        });
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it.each([
     [1024, 768],
     [320, 800],
   ])(

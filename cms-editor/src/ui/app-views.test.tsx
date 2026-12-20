@@ -296,6 +296,7 @@ describe('the document view', () => {
     const back = must(backOf(root));
     expect(back.getAttribute('aria-label')).toBe('Back to On this page');
     expect(back.textContent).toBe('On this page');
+    expect(back.className).toBe('panel-back btn-text');
     const form = must(root.querySelector('section.form'));
     const crumbs = must(root.querySelector('.breadcrumbs'));
     expect(

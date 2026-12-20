@@ -1,5 +1,6 @@
 // The preview frame: the site, in an iframe on the preview origin, under a toolbar (panel toggle, width, Fit, Reload, Click to
-// edit, the page path). Until the node is ready the frame shows why it is not loaded, on a line under the toolbar.
+// edit, the page path). The buttons are icons: each keeps its words (hidden, so its name is what it always was) and shows them in
+// a tooltip. Until the node is ready the frame shows why it is not loaded, on a line under the toolbar.
 // A change of width or of the pane only changes the iframe's style: it is the same element, so it never reloads.
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -11,9 +12,14 @@ import {
   type PreviewSettings,
   previewSizeOf,
 } from '../model/preview-width.ts';
-import { keyshortcutsOf } from '../model/shortcuts.ts';
+import {
+  isApplePlatform,
+  keyshortcutsOf,
+  panelShortcutLabel,
+} from '../model/shortcuts.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
+import { Icon } from './icons.tsx';
 
 /** The preview's width and Fit settings as the browser kept them, and the action that keeps a new choice. */
 export interface PreviewControl {
@@ -83,24 +89,29 @@ export function Frame({
   }, []);
   const box = previewBoxOf(PREVIEW_PIXELS[settings.size], settings.fit, pane);
   const names = widthNames(strings);
+  const panelName = panel.hidden ? strings.showPanel : strings.hidePanel;
   const messages =
     view.frameText !== undefined || view.unanswered || view.lastValid;
   return (
     <section aria-label={strings.previewTitle} className="preview-pane">
-      <div className="preview-tools">
+      <div class="preview-tools">
         <button
           type="button"
           ref={panel.toggleRef}
-          class="panel-toggle"
+          class="panel-toggle btn-icon"
           aria-controls="editor-pane"
           aria-expanded={!panel.hidden}
           aria-keyshortcuts={keyshortcutsOf('\\')}
+          data-tip={`${panelName} (${panelShortcutLabel(isApplePlatform(navigator.platform))})`}
           onClick={panel.toggle}
         >
-          {panel.hidden ? strings.showPanel : strings.hidePanel}
+          <Icon name="panel" />
+          <span class="visually-hidden">{panelName}</span>
         </button>
+        <span class="tool-separator" aria-hidden="true" />
         <label class="preview-width">
-          {strings.previewWidth}
+          <span class="visually-hidden">{strings.previewWidth}</span>
+          <Icon name="monitor" class="width-icon" />
           <select
             value={settings.size}
             onChange={(event) => {
@@ -114,24 +125,38 @@ export function Frame({
               </option>
             ))}
           </select>
+          <Icon name="caret" class="width-caret" />
         </label>
         <button
           type="button"
+          class="btn-icon"
           aria-pressed={settings.fit}
-          title={strings.previewFitHint}
+          aria-description={strings.previewFitHint}
+          data-tip={strings.previewFit}
           onClick={() => change({ ...settings, fit: !settings.fit })}
         >
-          {strings.previewFit}
+          <Icon name="fit" />
+          <span class="visually-hidden">{strings.previewFit}</span>
         </button>
-        <button type="button" onClick={() => shell.reload()}>
-          {strings.reloadPreview}
+        <span class="tool-separator" aria-hidden="true" />
+        <button
+          type="button"
+          class="btn-icon"
+          data-tip={strings.reloadPreview}
+          onClick={() => shell.reload()}
+        >
+          <Icon name="reload" />
+          <span class="visually-hidden">{strings.reloadPreview}</span>
         </button>
         <button
           type="button"
+          class="btn-icon"
           aria-pressed={shell.clickToField.value}
+          data-tip={strings.clickToField}
           onClick={() => shell.setClickToField(!shell.clickToField.value)}
         >
-          {strings.clickToField}
+          <Icon name="pointer" />
+          <span class="visually-hidden">{strings.clickToField}</span>
         </button>
         {view.path !== undefined && (
           <span class="preview-page" title={view.path}>

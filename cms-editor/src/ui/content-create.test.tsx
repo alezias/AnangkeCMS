@@ -82,6 +82,18 @@ function alertText(root: HTMLElement): string | null | undefined {
 }
 
 describe('ContentCreate', () => {
+  it('draws Create as the filled call to action, and Cancel beside it at the same size', () => {
+    const { root } = mount();
+    const buttons = [...root.querySelectorAll('button')];
+    expect(
+      buttons.map((button) => [button.textContent, button.className]),
+    ).toStrictEqual([
+      [en.createDocument, 'btn-cta btn-filled'],
+      [en.cancel, 'btn-cta'],
+    ]);
+    expect(buttons[0]?.getAttribute('type')).toBe('submit');
+  });
+
   it('shows the id the typed title gives', async () => {
     const { root } = mount();
     await typeTitle(root, 'Spring Notes');

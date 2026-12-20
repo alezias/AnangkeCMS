@@ -215,9 +215,12 @@ export function PublicImagePicker({
             {strings.pendingImage(fileNameOf(selected))}
           </span>
         )}
-        <button type="submit">{strings.cancel}</button>
+        <button type="submit" class="btn-cta">
+          {strings.cancel}
+        </button>
         <button
           type="button"
+          class="btn-cta btn-filled"
           disabled={selected === undefined}
           onClick={choose}
         >

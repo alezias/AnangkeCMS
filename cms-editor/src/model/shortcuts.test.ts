@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isApplePlatform,
   keyshortcutsOf,
+  panelShortcutLabel,
   type ShortcutKey,
   saveShortcutLabel,
   shortcutOf,
@@ -62,6 +63,11 @@ describe('the shortcut texts', () => {
   it('shows Save as Command S on Apple and Ctrl+S elsewhere', () => {
     expect(saveShortcutLabel(true)).toBe('⌘S');
     expect(saveShortcutLabel(false)).toBe('Ctrl+S');
+  });
+
+  it('shows the panel shortcut as Command backslash on Apple and Ctrl+backslash elsewhere', () => {
+    expect(panelShortcutLabel(true)).toBe('⌘\\');
+    expect(panelShortcutLabel(false)).toBe('Ctrl+\\');
   });
 
   it('lists both modifier keys for assistive technology', () => {

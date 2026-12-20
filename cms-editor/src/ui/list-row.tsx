@@ -12,6 +12,7 @@ import { idOfRowBody } from '../model/field-ids.ts';
 import type { FieldPath } from '../model/paths.ts';
 import type { Strings } from '../strings/strings.ts';
 import { type MarkSource, useChangedMark } from './draft-mark.tsx';
+import { Icon } from './icons.tsx';
 
 /** What a row needs of the form besides the dot's source: the title of the item at a path, as a signal of the draft, so a
  *  keystroke draws again the one text and not the row. */
@@ -77,33 +78,36 @@ function RowButtons({
     <div class="row-actions">
       <button
         type="button"
-        class="row-up"
+        class="row-up btn-icon"
         disabled={disabled || index === 0}
         aria-label={strings.moveUpItem(index + 1)}
-        title={strings.moveUp}
+        data-tip={strings.moveUpItem(index + 1)}
         onClick={() => onMove(-1)}
       >
-        {strings.moveUp}
+        <Icon name="up" />
+        <span class="visually-hidden">{strings.moveUp}</span>
       </button>
       <button
         type="button"
-        class="row-down"
+        class="row-down btn-icon"
         disabled={disabled || index === count - 1}
         aria-label={strings.moveDownItem(index + 1)}
-        title={strings.moveDown}
+        data-tip={strings.moveDownItem(index + 1)}
         onClick={() => onMove(1)}
       >
-        {strings.moveDown}
+        <Icon name="down" />
+        <span class="visually-hidden">{strings.moveDown}</span>
       </button>
       <button
         type="button"
-        class="row-remove"
+        class="row-remove btn-icon-danger"
         disabled={disabled}
         aria-label={strings.removeItemAt(index + 1)}
-        title={strings.removeItem}
+        data-tip={strings.removeItemAt(index + 1)}
         onClick={onRemove}
       >
-        {strings.removeItem}
+        <Icon name="trash" />
+        <span class="visually-hidden">{strings.removeItem}</span>
       </button>
     </div>
   );

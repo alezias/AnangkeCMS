@@ -247,6 +247,31 @@ describe('the Save button', () => {
     ).toBe('⌘S');
   });
 
+  it('draws Save as the filled call to action, and Discard changes and Publish as outlined ones', async () => {
+    const root = await mount({ workflow: workflowWith(true) });
+    expect(
+      [...root.querySelectorAll('.save-actions > button')].map(
+        (button) => button.className,
+      ),
+    ).toStrictEqual([
+      'btn-cta btn-filled',
+      'btn-cta btn-outlined',
+      'btn-cta btn-outlined',
+    ]);
+  });
+
+  it('keeps the reasons under the buttons in one block of their own, so a reason going leaves the bar as tall as it was', async () => {
+    const root = await mount({ workflow: workflowWith(true) });
+    const reasons = root.querySelector('.save-actions + .bar-reasons');
+    expect(reasons).not.toBeNull();
+    expect(reasons?.nextElementSibling?.getAttribute('aria-live')).toBe(
+      'polite',
+    );
+    expect(
+      [...(reasons?.children ?? [])].map((reason) => reason.id),
+    ).toStrictEqual(['discard-reason']);
+  });
+
   it('does not give Publish a shortcut', async () => {
     const root = await mount({ workflow: workflowWith(true) });
     const publish = root.querySelectorAll('.save-actions > button')[1];

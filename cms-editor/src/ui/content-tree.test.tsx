@@ -1044,6 +1044,9 @@ describe('ContentTree "Open its page"', () => {
     expect(rowOf(root, 'document:blog/draft-only')).toBeNull();
     expect(buttonIn(root, 'blog/draft-only')).toBeNull();
     expect(root.querySelectorAll('.tree-open-page')).toHaveLength(1);
+    expect(root.querySelector('.tree-open-page')?.className).toBe(
+      'tree-open-page btn-text',
+    );
   });
 });
 

@@ -305,6 +305,103 @@ describe('a list of items with fields', () => {
   });
 });
 
+describe('the buttons of a row', () => {
+  it('draw an icon each, keep their words hidden, and show the labelled name in a tooltip with no title', async () => {
+    const { root } = await formOf();
+    const row = rowsOf(listOf(root, 'Cards'))[1] as HTMLElement;
+    const buttons = [
+      ...row.querySelectorAll<HTMLButtonElement>(
+        ':scope > .row-head .row-actions button',
+      ),
+    ];
+    expect(
+      buttons.map((button) => [
+        button.className,
+        button.getAttribute('data-tip'),
+        button.getAttribute('aria-label'),
+        button.hasAttribute('title'),
+        button.querySelector('.visually-hidden')?.textContent,
+        button.querySelectorAll('svg').length,
+      ]),
+    ).toStrictEqual([
+      [
+        'row-up btn-icon',
+        'Move item 2 up',
+        'Move item 2 up',
+        false,
+        'Move up',
+        1,
+      ],
+      [
+        'row-down btn-icon',
+        'Move item 2 down',
+        'Move item 2 down',
+        false,
+        'Move down',
+        1,
+      ],
+      [
+        'row-remove btn-icon-danger',
+        'Remove item 2',
+        'Remove item 2',
+        false,
+        'Remove',
+        1,
+      ],
+    ]);
+    // An arrow up, an arrow down and a bin: each icon is its own drawing.
+    const drawings = buttons.map(
+      (button) => button.querySelector('svg')?.innerHTML,
+    );
+    expect(new Set(drawings).size).toBe(3);
+    expect(drawings[0]).toContain('M12 19V5');
+    expect(drawings[1]).toContain('M12 5v14');
+    expect(drawings[2]).toContain('M4 7h16');
+  });
+
+  it('are the same in the Spanish form, with the Spanish name in the tooltip', async () => {
+    const { root } = await formOf({ strings: es });
+    const row = rowsOf(listOf(root, 'Cards'))[0] as HTMLElement;
+    expect(
+      [...row.querySelectorAll('.row-actions button')].map((button) =>
+        button.getAttribute('data-tip'),
+      ),
+    ).toStrictEqual([es.moveUpItem(1), es.moveDownItem(1), es.removeItemAt(1)]);
+  });
+
+  it('are the same in a row of one value', async () => {
+    const { root } = await formOf();
+    const inline = root.querySelector('.list-row.inline');
+    expect(
+      [...(inline?.querySelectorAll('.row-actions button') ?? [])].map(
+        (button) => button.className,
+      ),
+    ).toStrictEqual([
+      'row-up btn-icon',
+      'row-down btn-icon',
+      'row-remove btn-icon-danger',
+    ]);
+  });
+});
+
+describe('the Add buttons of a list', () => {
+  it('start with a plus icon, and keep their words as their name', async () => {
+    const { root } = await formOf();
+    const blocks = listOf(root, 'Blocks');
+    const add = [...blocks.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Add banner block',
+    );
+    expect(add?.querySelector('svg')?.innerHTML).toContain('M12 5v14M5 12h14');
+    expect(add?.firstElementChild?.tagName).toBe('svg');
+    const tags = listOf(root, 'Tags');
+    const item = [...tags.querySelectorAll('button')].find(
+      (button) => button.textContent === en.addItem,
+    );
+    expect(item?.querySelector('svg')?.innerHTML).toContain('M12 5v14M5 12h14');
+    expect(item?.firstElementChild?.tagName).toBe('svg');
+  });
+});
+
 describe('the title of a row', () => {
   it('follows what is typed, and draws the title text only', async () => {
     const { root, session } = await formOf();

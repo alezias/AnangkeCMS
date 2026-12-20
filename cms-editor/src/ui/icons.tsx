@@ -1,0 +1,57 @@
+// The editor's icons: inline SVG on a 24 grid, drawn with a 2 px stroke in the text colour. They are decoration, so each one is
+// hidden from assistive technology: the button that holds it carries the name. A handful of paths costs less than an icon package.
+import type { JSX } from 'preact';
+
+/** The shapes of each icon, in the 24 grid. Each is made when the icon is drawn, not when the module loads. */
+const SHAPES = {
+  panel: () => (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+    </>
+  ),
+  fit: () => (
+    <path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4" />
+  ),
+  reload: () => <path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7" />,
+  pointer: () => <path d="M5 3l5.5 16 2.3-6.7L19.5 10zM13 13l6 6" />,
+  monitor: () => (
+    <>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4" />
+    </>
+  ),
+  caret: () => <path d="M6 9l6 6 6-6" />,
+  up: () => <path d="M12 19V5M6 11l6-6 6 6" />,
+  down: () => <path d="M12 5v14M18 13l-6 6-6-6" />,
+  trash: () => (
+    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+  ),
+  plus: () => <path d="M12 5v14M5 12h14" />,
+} as const satisfies Record<string, () => JSX.Element>;
+
+export type IconName = keyof typeof SHAPES;
+
+export interface IconProps {
+  readonly name: IconName;
+  /** A class for the stylesheet, when the icon needs a place of its own (the select's icons). */
+  readonly class?: string;
+}
+
+/** An icon. It takes the size of its parent's rule and the colour of its text. */
+export function Icon({ name, class: className }: IconProps) {
+  return (
+    <svg
+      class={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      {SHAPES[name]()}
+    </svg>
+  );
+}
