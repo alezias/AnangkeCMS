@@ -174,6 +174,8 @@ per pull request was usual). The rules, in force from 2026-11-11:
 2. **Commit as often as you like; push when the change is reviewable.** The first push
    opens the pull request. After that, push only to fix a red check, to answer a
    review comment, or when the change itself changed.
+   Push, and open the pull request, as soon as the targeted specs pass: CI then runs the
+   whole browser suite while you take screenshots and measurements in parallel.
 3. **Batch the fixes.** If two checks are red, or the review has several comments, fix
    them all and push once. Read the whole failure first (`gh run view <id> --log-failed`),
    not one assertion at a time.

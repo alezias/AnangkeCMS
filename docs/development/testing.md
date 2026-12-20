@@ -52,12 +52,13 @@ A file can score well only through other files' tests and still have no direct t
 
 ## 7. Mutation testing (Stryker)
 
-Stryker runs in CI, not in your task. See [ci-pipeline.md](ci-pipeline.md).
+CI is the mutation gate. Your task gets an early signal from one local run on the final commit, in the background (below). See [ci-pipeline.md](ci-pipeline.md).
 
 - **Your part:** write the tests as sections 1 to 6 say, make sure the file's tests pass (`npx vitest run <file>`), push the branch **once the change is reviewable, not after every commit** (each push runs `fast`, `e2e` and `mutation-diff` again, 4 to 9 minutes; the push rules are in [ci-pipeline.md](ci-pipeline.md), "How often to push": 2 or 3 pushes per pull request, every known fix in one push, no polling of a run in progress). The `mutation-diff` job scores the source files you changed. For a branch with no pull request yet, run the `mutation-branch` workflow by hand ([ci-pipeline.md](ci-pipeline.md), section 1). It fails when the changed set is under 75, or a changed file is under 80 (a file's floor can be lowered only by `tooling/mutation-waivers.json`, with a reason and the change that classified the survivors).
 - **Done when:** the survivors of your changed files are killed or classified (equivalent mutant, or noise), and the job is green. The survivors, with the original and the changed code, are in the job log. The score that counts is the CI one, not the green test run.
 - **Never run `npx stryker run` yourself.** A raw run puts its sandbox inside the repo, where a git call from a test or a mutant can reach the main checkout and change its branch, refs or config (it has happened three times).
-- **A local run is the exception:** a tight loop on one file that should take under 10 minutes, or while CI is down or out of minutes. Never a full run. Commit first (the script refuses a dirty tree), then, from the repo root:
+- **The early signal.** When the task adds logic to `.ts` or `.tsx` source, run `node scripts/stryker-changed.ts --run` once, on the final commit, in the background, while you do screenshots and measurements. It scores the changed set the way `mutation-diff` does. Kill or classify the survivors before the last push. Skip it for a change with no new logic (CSS, markup, docs). CI stays the gate.
+- **Another local run is the exception:** a tight loop on one file that should take under 10 minutes, or while CI is down or out of minutes. Never a full run. Commit first (the script refuses a dirty tree), then, from the repo root:
   `node scripts/stryker-run.mjs <config> --mutate <files>`
   - `<config>` is the group's config: for `cms-server/src/`, `tooling/stryker/stryker.cms-preview.config.mjs` (`preview/`), `tooling/stryker/stryker.cms-save.config.mjs` (`save/`), `tooling/stryker/stryker.cms-documents.config.mjs` (`documents/`), `tooling/stryker/stryker.cms-git-ops.config.mjs` (`git/ops.ts`), `tooling/stryker/stryker.cms-git.config.mjs` (the rest of `git/`), `tooling/stryker/stryker.cms-codecs.config.mjs` (`codecs/` and `schema/`) or `tooling/stryker/stryker.cms-server.config.mjs` (the rest of `cms-server/src/`); `tooling/stryker/stryker.cms-editor.config.mjs` (`cms-editor/src/api/`); `tooling/stryker/stryker.serve.config.mjs` (`preview-render-server/src/serve/` and `preview-config.ts`), `tooling/stryker/stryker.preview.config.mjs` (`src/manifest/`), `tooling/stryker/stryker.renderer.config.mjs` (the rest of `preview-render-server/src/`), `tooling/stryker/stryker.protocol.config.mjs` or `tooling/stryker/stryker.contract.config.mjs`. `node scripts/stryker-changed.ts` prints the group of each changed file.
   - `--mutate` is required (comma-separated files or globs). The script adds `--force`, so every score is a fresh, full score for those files.
@@ -72,7 +73,13 @@ Stryker runs in CI, not in your task. See [ci-pipeline.md](ci-pipeline.md).
 
 ## 8. Agent and shell notes
 
-- Do not run the full Vitest suite or `npm run check` in agent sessions. Run only the test files for the feature you changed.
+- Do not run the full Vitest suite or `npm run check` in agent sessions.
+- **The local ladder.**
+  - Unit tests: the test files of the changed code, or `npx vitest related <changed files> --run`. Never the whole unit suite.
+  - Browser tests: only the specs the brief names and the specs of the feature you changed. Never the whole browser suite locally (about 13 minutes; CI runs it on every push). The one exception is reproducing a failure that only CI shows, and then only the failing spec.
+  - Typing lag (`npm run measure:typing`): only for a task on the form's hot path (fields, the document form, list rows, form CSS, the save bar). Three runs on the final head; five only when any p95 is over 220 ms. Any other task writes "not run: off the hot path". The nightly measurement is the backstop.
+  - Flakes: at most 10 serial local runs of one spec, then report what you saw.
+  - A brief names the targeted specs, whether lag and mutation apply, and the screenshots; if it does not, ask the Lead.
 - `node -e` and heredocs mangle `\n` and backslashes. Use the Edit or Write tools to change test files, and use absolute paths.
 
 ## 9. Browser failure diagnostics
@@ -83,6 +90,14 @@ A failing cms-server browser spec can leave what its pages looked like. Set `BRO
 - Open a trace with `npx playwright show-trace <file>.trace.zip` (actions, DOM snapshots, network and console on a timeline).
 - The code is `test/helpers/failure-diagnostics.ts`, wired in by `withRig`. A spec that opens contexts through `browserOf().newContext()` needs no change; a context closed by the spec stays open until `withRig` has captured it.
 - A click inside the preview frame uses `clickInFrame` (`cms-server/test/browser/frame-click.ts`): Playwright aims without the frame's CSS scale, and a miss does not fail.
+
+## 10. Waiting for long commands
+
+Never wait with a fixed `sleep N`: it overshoots, and the dead time adds up (measured 2026-12-20: 47 to 75 minutes of a 2 to 3 hour task).
+
+- Start a long command with `run_in_background` and wait for its exit notice.
+- If you must poll, wait for the end marker: `until grep -q '<end marker>' out.txt; do sleep 15; done`, with an overall `timeout`.
+- Start the next independent job while it runs (screenshots, the lag measure, the mutation run).
 
 ## Checklist for a new test file
 
