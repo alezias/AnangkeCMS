@@ -160,6 +160,16 @@ async function expectOneRow(page: Page): Promise<void> {
   expect(row.overflow).toStrictEqual(['visible', 'visible']);
 }
 
+/** The share of the bar's inner width (its width less the 16 px padding on each side) that is spare to the right of the buttons. */
+function spareShare(state: {
+  right: number;
+  barRight?: number | undefined;
+  barWidth?: number | undefined;
+}): number {
+  const inner = (state.barWidth ?? 0) - 32;
+  return ((state.barRight ?? 0) - 16 - state.right) / inner;
+}
+
 describe('the save bar, on the sample site', () => {
   it("shows Save's shortcut in a tooltip above the button, on hover and on keyboard focus, and not in its label", async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
@@ -286,6 +296,8 @@ describe('the save bar, on the sample site', () => {
                 tops: [...new Set(buttons.map((item) => item.top))].length,
                 right: Math.max(...buttons.map((item) => item.right)),
                 paneRight: pane?.right,
+                barRight: box?.right,
+                barWidth: box?.width,
               };
             });
           const rest = await bar();
@@ -303,6 +315,8 @@ describe('the save bar, on the sample site', () => {
           expect(saving.right).toBeLessThanOrEqual(
             (saving.paneRight ?? 0) - 16,
           );
+          // At least 8% of the bar's inner width is spare to the right of the buttons, for a wider font.
+          expect(spareShare(saving)).toBeGreaterThanOrEqual(0.08);
           for (const open of gates.splice(0)) open();
           await chipOf(page).waitFor();
           await browserExpect(buttons.first()).not.toHaveAttribute(
@@ -322,6 +336,7 @@ describe('the save bar, on the sample site', () => {
           expect(publishing.right).toBeLessThanOrEqual(
             (publishing.paneRight ?? 0) - 16,
           );
+          expect(spareShare(publishing)).toBeGreaterThanOrEqual(0.08);
           for (const open of gates.splice(0)) open();
         } finally {
           await context.close();

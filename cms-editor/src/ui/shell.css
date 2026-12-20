@@ -714,7 +714,7 @@ button[aria-disabled="true"] {
 .save-actions > button {
   --tip-y: calc(-50% - 1.625rem);
   flex: 0 1 auto;
-  padding-inline: 0.75rem;
+  padding-inline: 0.5rem;
   font-size: 0.8125rem;
   letter-spacing: normal;
   white-space: nowrap;
