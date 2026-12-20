@@ -6,8 +6,12 @@ import path from 'node:path';
 import { expect, vi } from 'vitest';
 import { type CmsConfig, parseConfig } from '../../src/config/schema.ts';
 import { type Running, realDeps, run } from '../../src/run.ts';
+import { instrumentLaunchWithFont } from '../helpers/browser-test-font.ts';
 import { failureRecorderFromEnv } from '../helpers/failure-diagnostics.ts';
 import { makeTestRoot, removeTestRoot, seedRemote } from '../helpers/git.ts';
+
+// Every Chromium launched by a spec gets the fixed wide test font, unless BROWSER_TEST_FONT=off.
+instrumentLaunchWithFont();
 
 // With BROWSER_FAILURE_DIR set, this also makes every Chromium launched by a spec keep its failure diagnostics.
 const failures = failureRecorderFromEnv();
