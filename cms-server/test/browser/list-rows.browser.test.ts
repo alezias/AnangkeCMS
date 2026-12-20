@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
 const PAGE = 'landing/product';
@@ -72,6 +73,13 @@ async function openProduct(
   });
   await page.locator('aside li', { hasText: PAGE }).getByRole('button').click();
   await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
+  // The page's probe has answered once a field of the form can offer Show in preview (a field in a closed row has its button in
+  // the page, hidden). Before that a click in the preview finds no field to open, so a test that clicks there waits for it.
+  await page
+    .locator('section.form')
+    .getByRole('button', { name: 'Show in preview', includeHidden: true })
+    .first()
+    .waitFor({ state: 'attached' });
   return frame;
 }
 
@@ -256,7 +264,10 @@ describe('lists as rows at /editor/ on the CMS origin', () => {
         await page
           .getByRole('button', { name: 'Click to edit', pressed: true })
           .waitFor();
-        await frame.getByText(QUESTION, { exact: true }).first().click();
+        await clickInFrame(
+          page,
+          frame.getByText(QUESTION, { exact: true }).first(),
+        );
         await browserExpect(
           page.locator('#field-blocks-4-items-1-question'),
         ).toBeFocused();
@@ -380,7 +391,10 @@ describe('lists as rows at /editor/ on the CMS origin', () => {
         await page
           .getByRole('button', { name: 'Click to edit', pressed: true })
           .waitFor();
-        await frame.getByText(QUESTION, { exact: true }).first().click();
+        await clickInFrame(
+          page,
+          frame.getByText(QUESTION, { exact: true }).first(),
+        );
         await browserExpect(
           page.locator('#field-blocks-4-items-1-question'),
         ).toBeFocused();
