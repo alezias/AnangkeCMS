@@ -43,6 +43,14 @@ export function PanelSeparator({
   useLayoutEffect(() => {
     document.documentElement.style.setProperty('--panel-width', `${width}px`);
   }, [width]);
+  // The width and the drag mark belong to the page while the separator is shown, and go with it.
+  useEffect(
+    () => () => {
+      document.documentElement.style.removeProperty('--panel-width');
+      document.documentElement.removeAttribute('data-resizing');
+    },
+    [],
+  );
   const choose = (next: number, keep: boolean): void => {
     const clamped = clampPanelWidth(next, windowWidth);
     latest.current = clamped;

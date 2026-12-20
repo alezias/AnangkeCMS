@@ -212,6 +212,17 @@ describe('the panel separator', () => {
     expect(onWidth).toHaveBeenCalledWith(480);
   });
 
+  it('takes the width and the drag mark off the page when it goes away', async () => {
+    const separator = await mount();
+    await pointer(separator, 'pointerdown', 416);
+    expect(page.hasAttribute('data-resizing')).toBe(true);
+    await act(() => {
+      render(null, host);
+    });
+    expect(page.style.getPropertyValue('--panel-width')).toBe('');
+    expect(page.hasAttribute('data-resizing')).toBe(false);
+  });
+
   it('stops listening for the window size when it goes away', async () => {
     const remove = vi.spyOn(window, 'removeEventListener');
     await mount();
