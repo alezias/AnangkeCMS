@@ -129,6 +129,49 @@ describe('the label of a field', () => {
     ]);
   });
 
+  it('is the title written beside a $ref at the use site, not the title of the shared definition, also for a nullable use', () => {
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          $defs: {
+            link: {
+              type: 'string',
+              title: 'Shared title',
+              description: 'Shared help',
+            },
+          },
+          properties: {
+            plain: { $ref: '#/$defs/link' },
+            use: {
+              $ref: '#/$defs/link',
+              title: 'Use title',
+              description: 'Use help',
+            },
+            nullableUse: {
+              anyOf: [
+                {
+                  $ref: '#/$defs/link',
+                  title: 'Nullable use title',
+                  description: 'Nullable use help',
+                },
+                { type: 'null' },
+              ],
+            },
+          },
+        },
+      },
+    });
+    expect(
+      tree.fields.map((node) => [node.label, node.description]),
+    ).toStrictEqual([
+      ['Shared title', 'Shared help'],
+      ['Use title', 'Use help'],
+      ['Nullable use title', 'Nullable use help'],
+    ]);
+  });
+
   it('is the title of a list item, else the label of its list', () => {
     const [titled, plain] = fieldsOf({
       type: 'object',

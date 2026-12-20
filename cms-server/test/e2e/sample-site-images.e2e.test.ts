@@ -185,12 +185,12 @@ describe('the test-only fixtures of the sample site', () => {
     });
   });
 
-  it('a build with SAMPLE_SITE_FIXTURES=1 has both fixtures collections, the five fixture routes and the flag fixed in the code', async () => {
+  it('a build with SAMPLE_SITE_FIXTURES=1 has the three fixtures collections, the five fixture routes and the flag fixed in the code', async () => {
     vi.stubEnv('SAMPLE_SITE_FIXTURES', '1');
     const { schema, warnings } = await buildSample();
     expect(
       Object.keys(schema).filter((name) => name.startsWith('fixtures')),
-    ).toStrictEqual(['fixtures', 'fixtures-union']);
+    ).toStrictEqual(['fixtures', 'fixtures-union', 'fixtures-help']);
     expect(schema.fixtures).toMatchObject({ readOnly: true });
     expect(warnings).toStrictEqual([]);
     const setup = await fixtureSetup();

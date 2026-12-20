@@ -219,6 +219,7 @@ describe('GET /api/schema', () => {
     expect(body.collections.map((entry) => entry.name)).toEqual([
       'fixtures',
       'fixtures-union',
+      'fixtures-help',
       'homepage',
       'authors',
       'testimonials',
@@ -231,11 +232,11 @@ describe('GET /api/schema', () => {
       'pricing',
       'faq',
     ]);
-    expect(body.collections[4]).toMatchObject({
+    expect(body.collections[5]).toMatchObject({
       name: 'testimonials',
       loader: { kind: 'file' },
     });
-    expect(body.collections[4]?.schema).toBeDefined();
+    expect(body.collections[5]?.schema).toBeDefined();
   });
 
   it('carries a collection error as it is in schema.json', async () => {
