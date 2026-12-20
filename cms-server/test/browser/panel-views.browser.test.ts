@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -254,7 +255,7 @@ describe('the panel views, on the sample site', () => {
         const frame = frameOf(page, previewOrigin);
         const heading = frame.locator('h1').first();
         await heading.waitFor();
-        await heading.click();
+        await clickInFrame(page, heading);
         await page.locator('section.form[data-document]').waitFor();
         await browserExpect(page.locator('#list-view')).toBeHidden();
         await browserExpect(page.locator('.panel-back')).toBeVisible();
