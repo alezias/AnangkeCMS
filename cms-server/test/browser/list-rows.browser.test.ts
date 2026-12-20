@@ -220,6 +220,26 @@ describe('lists as rows at /editor/ on the CMS origin', () => {
           ),
         ).toEqual([]);
         expect(drawn.pageScroll).toBe(0);
+        // The row buttons are small: 28 px each with a 2 px gap, so a title keeps its room in the 416 px panel.
+        const actions = await page.evaluate(() =>
+          [...document.querySelectorAll('.row-actions')]
+            .filter((group) => group.getClientRects().length > 0)
+            .map((group) => {
+              const box = group.getBoundingClientRect();
+              return [
+                box.width,
+                ...[...group.querySelectorAll('button')].map(
+                  (button) => button.getBoundingClientRect().height,
+                ),
+              ];
+            }),
+        );
+        expect(actions.length).toBeGreaterThan(5);
+        expect(
+          actions.filter((sizes) =>
+            sizes.some((size, at) => size !== (at === 0 ? 88 : 28)),
+          ),
+        ).toEqual([]);
 
         // The body is a plain block, whatever box a fieldset has: no border, no card padding, no margin.
         const box = await bodyOf(faq).evaluate((element) => {

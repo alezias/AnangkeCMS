@@ -1334,9 +1334,14 @@ describe('App', () => {
     ).toStrictEqual([
       'bar-messages',
       'save-actions',
-      'discard-reason',
+      'bar-reasons',
       'action-line visually-hidden',
     ]);
+    expect(
+      [...(bar?.querySelector('.bar-reasons')?.children ?? [])].map(
+        (child) => child.className,
+      ),
+    ).toStrictEqual(['discard-reason']);
     expect(bar?.querySelector('.bar-messages')?.textContent).toBe('Not saved');
     expect(bar?.querySelector('.saved-chip')?.textContent).toBe(
       '1 saved, not published',

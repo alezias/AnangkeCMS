@@ -681,16 +681,20 @@ export function App({
                   {labels.publish[actions.publish.label]}
                 </button>
               </div>
-              {discardReason !== undefined && (
-                <p id="discard-reason" className="discard-reason">
-                  {discardReason}
-                </p>
-              )}
-              {publishReason !== undefined && (
-                <p id="publish-reason" className="publish-reason">
-                  {publishReason}
-                </p>
-              )}
+              {/* The line under the buttons keeps its room when a reason goes (the one of Publish goes while Save is busy), so the
+                  buttons never move under the pointer. */}
+              <div className="bar-reasons">
+                {discardReason !== undefined && (
+                  <p id="discard-reason" className="discard-reason">
+                    {discardReason}
+                  </p>
+                )}
+                {publishReason !== undefined && (
+                  <p id="publish-reason" className="publish-reason">
+                    {publishReason}
+                  </p>
+                )}
+              </div>
               <p
                 aria-live="polite"
                 className={

@@ -260,6 +260,18 @@ describe('the Save button', () => {
     ]);
   });
 
+  it('keeps the reasons under the buttons in one block of their own, so a reason going leaves the bar as tall as it was', async () => {
+    const root = await mount({ workflow: workflowWith(true) });
+    const reasons = root.querySelector('.save-actions + .bar-reasons');
+    expect(reasons).not.toBeNull();
+    expect(reasons?.nextElementSibling?.getAttribute('aria-live')).toBe(
+      'polite',
+    );
+    expect(
+      [...(reasons?.children ?? [])].map((reason) => reason.id),
+    ).toStrictEqual(['discard-reason']);
+  });
+
   it('does not give Publish a shortcut', async () => {
     const root = await mount({ workflow: workflowWith(true) });
     const publish = root.querySelectorAll('.save-actions > button')[1];

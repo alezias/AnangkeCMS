@@ -183,6 +183,12 @@ main {
   overflow-y: auto;
 }
 
+/* One line is always kept for them, so the bar keeps its height when a reason goes (Publish's, while Save is busy). */
+.bar-reasons {
+  display: grid;
+  min-height: calc(0.8125rem * 1.4);
+}
+
 .discard-reason,
 .publish-reason {
   font-size: 0.8125rem;
@@ -484,7 +490,7 @@ button > svg {
 }
 
 /* Buttons, Material 3 style. A plain button is tonal: a quiet fill, no border, so it never looks like an input. The other kinds are
-   classes: btn-text, btn-icon (toolbar), btn-icon-tonal, btn-icon-danger, btn-danger-text and, for a call to action, btn-cta
+   classes: btn-text, btn-icon (toolbar, list rows), btn-icon-danger, btn-danger-text and, for a call to action, btn-cta
    (40 px, 8 px corner) with btn-filled, btn-outlined or btn-danger-filled. A kind sets --fill, --layer (the colour of the state
    layer) and its text; a hover lays 8% of the layer over the fill and a press 12%. */
 button {
@@ -539,14 +545,14 @@ button:where(:active:not(:disabled, [aria-disabled="true"])) {
 }
 
 /* Round icon buttons: 32 px, 40 on a coarse pointer. */
-:is(.btn-icon, .btn-icon-tonal, .btn-icon-danger) {
+:is(.btn-icon, .btn-icon-danger) {
   flex: none;
   width: 2rem;
   padding: 0;
 }
 
 @media (pointer: coarse) {
-  :is(.btn-icon, .btn-icon-tonal, .btn-icon-danger) {
+  :is(.btn-icon, .btn-icon-danger) {
     width: 2.5rem;
   }
 }
@@ -667,11 +673,12 @@ button[aria-disabled="true"] {
   margin-inline-start: 0.5rem;
 }
 
-/* The three stay on one line while they fit the panel, then the last goes down. The bar is at the foot of the panel, so a tooltip
-   opens above its button. */
+/* The three stay on one line, at rest and while one is busy, so the bar never changes height under the pointer; the narrow
+   padding is what lets the longest busy words fit a 416 px panel. The bar is at the foot of the panel, so a tooltip opens above. */
 .save-actions > button {
   --tip-y: calc(-50% - 1.625rem);
   flex: 0 1 auto;
+  padding-inline: 0.75rem;
   white-space: nowrap;
 }
 
@@ -921,11 +928,29 @@ footer .language {
   border-radius: 999px;
 }
 
-/* The buttons are icons, so a row keeps one line in a narrow panel; the tooltip shows their words. */
+/* The buttons are small icons, so a row keeps its room for the title in a narrow panel; the tooltip shows their words. They are
+   quiet until the pointer is on them, and then take the tonal fill. */
 .row-actions {
   display: flex;
   flex: none;
   gap: 0.125rem;
+}
+
+.row-actions button {
+  width: 1.75rem;
+  min-height: 1.75rem;
+}
+
+.row-actions .btn-icon:where(:hover, :active) {
+  --fill: var(--tonal);
+  --layer: var(--on-tonal);
+}
+
+@media (pointer: coarse) {
+  .row-actions button {
+    width: 2.5rem;
+    min-height: 2.5rem;
+  }
 }
 
 /* The body is a fieldset (it disables its controls with the list), drawn as a plain block: none of the card's or the nested

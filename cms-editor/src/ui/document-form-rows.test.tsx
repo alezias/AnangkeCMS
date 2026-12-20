@@ -325,7 +325,7 @@ describe('the buttons of a row', () => {
       ]),
     ).toStrictEqual([
       [
-        'row-up btn-icon-tonal',
+        'row-up btn-icon',
         'Move item 2 up',
         'Move item 2 up',
         false,
@@ -333,7 +333,7 @@ describe('the buttons of a row', () => {
         1,
       ],
       [
-        'row-down btn-icon-tonal',
+        'row-down btn-icon',
         'Move item 2 down',
         'Move item 2 down',
         false,
@@ -377,8 +377,8 @@ describe('the buttons of a row', () => {
         (button) => button.className,
       ),
     ).toStrictEqual([
-      'row-up btn-icon-tonal',
-      'row-down btn-icon-tonal',
+      'row-up btn-icon',
+      'row-down btn-icon',
       'row-remove btn-icon-danger',
     ]);
   });

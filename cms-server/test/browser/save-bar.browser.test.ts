@@ -10,6 +10,7 @@ import {
   type BrowserContext,
   chromium,
   type Page,
+  type Route,
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -235,6 +236,92 @@ describe('the save bar, on the sample site', () => {
           expectBarInView(await barPlace(page));
           await expectOneRow(page);
           expect(pageErrors).toEqual([]);
+        } finally {
+          await context.close();
+        }
+      });
+    },
+    240_000,
+  );
+
+  it.each([
+    { locale: 'en-US', width: 1024, height: 768 },
+    { locale: 'es-ES', width: 1024, height: 768 },
+    { locale: 'es-ES', width: 1440, height: 900 },
+  ])(
+    'keeps the bar as tall as at rest, with the three buttons on one row, while Save and while Publish are busy: $locale at $width x $height',
+    async ({ locale, width, height }) => {
+      await withRig(BUNDLE, async ({ cmsOrigin }) => {
+        const context: BrowserContext = await browserOf().newContext({
+          locale,
+          viewport: { width, height },
+        });
+        try {
+          const page = await context.newPage();
+          await openEditor(page, cmsOrigin);
+          await editHome(page, 'Edited while busy');
+          // The two requests wait until the test lets them go, so the busy label stays on screen.
+          const gates: Array<() => void> = [];
+          const hold = async (route: Route): Promise<void> => {
+            if (route.request().method() === 'GET') return route.continue();
+            await new Promise<void>((resolve) => gates.push(resolve));
+            return route.continue();
+          };
+          await page.route('**/api/changes', hold);
+          await page.route('**/api/publish', hold);
+          const bar = () =>
+            page.evaluate(() => {
+              const box = document
+                .querySelector('#editor-pane > .save-bar')
+                ?.getBoundingClientRect();
+              const buttons = [
+                ...document.querySelectorAll('.save-actions > button'),
+              ].map((button) => button.getBoundingClientRect());
+              const pane = document
+                .getElementById('editor-pane')
+                ?.getBoundingClientRect();
+              return {
+                height: box?.height,
+                tops: [...new Set(buttons.map((item) => item.top))].length,
+                right: Math.max(...buttons.map((item) => item.right)),
+                paneRight: pane?.right,
+              };
+            });
+          const rest = await bar();
+          expect(rest.tops).toBe(1);
+          const buttons = page.locator('.save-actions > button');
+          // Save is busy.
+          await buttons.first().click();
+          await browserExpect(buttons.first()).toHaveAttribute(
+            'aria-busy',
+            'true',
+          );
+          const saving = await bar();
+          expect(saving.height).toBe(rest.height);
+          expect(saving.tops).toBe(1);
+          expect(saving.right).toBeLessThanOrEqual(
+            (saving.paneRight ?? 0) - 16,
+          );
+          for (const open of gates.splice(0)) open();
+          await chipOf(page).waitFor();
+          await browserExpect(buttons.first()).not.toHaveAttribute(
+            'aria-busy',
+            'true',
+          );
+          // Publish is busy.
+          const afterSave = await bar();
+          await buttons.last().click();
+          await browserExpect(buttons.last()).toHaveAttribute(
+            'aria-busy',
+            'true',
+          );
+          const publishing = await bar();
+          expect(publishing.height).toBe(afterSave.height);
+          expect(publishing.tops).toBe(1);
+          expect(publishing.right).toBeLessThanOrEqual(
+            (publishing.paneRight ?? 0) - 16,
+          );
+          for (const open of gates.splice(0)) open();
         } finally {
           await context.close();
         }

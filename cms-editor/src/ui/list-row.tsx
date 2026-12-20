@@ -78,7 +78,7 @@ function RowButtons({
     <div class="row-actions">
       <button
         type="button"
-        class="row-up btn-icon-tonal"
+        class="row-up btn-icon"
         disabled={disabled || index === 0}
         aria-label={strings.moveUpItem(index + 1)}
         data-tip={strings.moveUpItem(index + 1)}
@@ -89,7 +89,7 @@ function RowButtons({
       </button>
       <button
         type="button"
-        class="row-down btn-icon-tonal"
+        class="row-down btn-icon"
         disabled={disabled || index === count - 1}
         aria-label={strings.moveDownItem(index + 1)}
         data-tip={strings.moveDownItem(index + 1)}
