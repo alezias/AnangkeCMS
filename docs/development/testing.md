@@ -100,6 +100,16 @@ Never wait with a fixed `sleep N`: it overshoots, and the dead time adds up (mea
 - If you must poll, wait for the end marker: `until grep -q '<end marker>' out.txt; do sleep 15; done`, with an overall `timeout`.
 - Start the next independent job while it runs (screenshots, the lag measure, the mutation run).
 
+## 11. Cached builds
+
+The browser and end-to-end suites need a built sample-site preview bundle, and the editor needs its bundle. Both are cached by a content hash (`scripts/lib/build-cache.ts`, keys in `scripts/lib/bundle-keys.ts`), so a run whose inputs did not change skips the build.
+
+- **The key** is a hash of everything the build reads. For the preview bundle: `preview-render-server/src` and `sites`, the site config the build is given, `sample-site`, the source of `preview-protocol`, `preview-contract` and `cms-contract`, `package-lock.json`, the Node version, `SAMPLE_SITE_FIXTURES` and `PREVIEW_DEV`. For the editor: `cms-editor/src` and its build script, the same three packages, the root `package.json` (the version it embeds) and `package-lock.json`. Any change gives a new key. Add a path to the key when a build starts to read a new folder.
+- **Where:** `cms-server/.build/bundle-cache/`, `preview-render-server/.build/bundle-cache/` and `cms-editor/.build/bundle-cache/`, all git-ignored, one folder per key; the six newest are kept. A run copies the entry into its own folder, so a test may change its copy.
+- **Safety:** an entry is built in a temporary folder and renamed into place, with a digest of its files. An entry that lacks the digest or no longer matches it (a half-written or damaged one) is removed and built again.
+- **`NO_BUNDLE_CACHE=1`** skips the cache: every build runs and nothing is read or stored. Use it to check that a failure is not a stale build. `npm run build -w cms-editor` honours it too.
+- **CI:** the cache folders can be restored with `actions/cache` keyed on the same inputs; the key is computed in code, so print it (`editorBundleKey`, `previewBundleKey`) rather than rebuilding it in YAML.
+
 ## Checklist for a new test file
 
 - [ ] Fixtures are built per test, not at `describe` level.

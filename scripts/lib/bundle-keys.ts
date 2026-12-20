@@ -1,0 +1,55 @@
+// The cache keys of the two builds that tests need: the sample-site preview bundle and the editor bundle. Each lists
+// every folder and value the build reads, so a change to any of them gives another key (see build-cache.ts).
+import { join } from 'node:path';
+import { cacheKey } from './build-cache.ts';
+
+/** The workspace packages whose source both bundles compile in. */
+const SHARED_SOURCE = [
+  'preview-protocol/src',
+  'preview-contract/src',
+  'cms-contract/src',
+];
+
+/**
+ * The key of a preview bundle of the sample site. `siteConfig` is the config the build is given, relative to the
+ * preview-render-server folder, `fixtures` is the value of SAMPLE_SITE_FIXTURES for that build ('' when it is unset) and `dev` the value of
+ * PREVIEW_DEV ('' when unset).
+ */
+export function previewBundleKey(
+  root: string,
+  siteConfig: string,
+  fixtures: string,
+  dev: string,
+): string {
+  return cacheKey({
+    root,
+    paths: [
+      'preview-render-server/src',
+      'preview-render-server/sites',
+      join('preview-render-server', siteConfig),
+      'sample-site',
+      ...SHARED_SOURCE,
+      'package-lock.json',
+    ].map((path) => join(root, path)),
+    values: {
+      node: process.version,
+      SAMPLE_SITE_FIXTURES: fixtures,
+      PREVIEW_DEV: dev,
+    },
+  });
+}
+
+/** The key of the editor bundle: the editor's source and build script, what it compiles in, and the version it embeds. */
+export function editorBundleKey(root: string): string {
+  return cacheKey({
+    root,
+    paths: [
+      'cms-editor/src',
+      'cms-editor/scripts/build.ts',
+      ...SHARED_SOURCE,
+      'package.json',
+      'package-lock.json',
+    ].map((path) => join(root, path)),
+    values: { node: process.version },
+  });
+}

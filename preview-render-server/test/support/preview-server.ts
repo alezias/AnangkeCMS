@@ -1,15 +1,20 @@
 // Builds a site for preview into a temporary folder, starts the real server on
 // a free port and returns its URL. Shared by the end-to-end and browser suites
 // (their global setups pick the site config). The usual .build/<site> output
-// and a server already running on the usual port are left alone.
+// and a server already running on the usual port are left alone. An unchanged
+// input reuses the last build (scripts/lib/build-cache.ts); NO_BUNDLE_CACHE=1
+// builds every time.
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { buildThroughCache } from '../../../scripts/lib/build-cache.ts';
+import { previewBundleKey } from '../../../scripts/lib/bundle-keys.ts';
 
 /** The preview-render-server folder: the working folder of every child process. */
 export const SERVER_DIR = path.resolve(import.meta.dirname, '../..');
+const REPO_DIR = path.resolve(SERVER_DIR, '..');
 // Astro 7 sends `astro` commands to the background when it detects an AI
 // agent (see the environment notes in docs/development.md); clear those markers for children.
 const AGENT_VARS = [
@@ -58,17 +63,37 @@ export async function startPreviewServer(
   if (options.fixtures === true) env.SAMPLE_SITE_FIXTURES = '1';
   else delete env.SAMPLE_SITE_FIXTURES;
 
-  const build = spawnSync(process.execPath, ['src/build.ts', siteConfig], {
-    cwd: SERVER_DIR,
-    env,
-    encoding: 'utf8',
-    timeout: 180_000,
-  });
-  if (build.status !== 0) {
+  try {
+    await buildThroughCache({
+      cacheRoot: path.join(SERVER_DIR, '.build', 'bundle-cache'),
+      key: previewBundleKey(
+        REPO_DIR,
+        siteConfig,
+        env.SAMPLE_SITE_FIXTURES ?? '',
+        env.PREVIEW_DEV ?? '',
+      ),
+      target: buildDir,
+      build: (dir) => {
+        const build = spawnSync(
+          process.execPath,
+          ['src/build.ts', siteConfig],
+          {
+            cwd: SERVER_DIR,
+            env: { ...env, PREVIEW_BUILD_DIR: dir },
+            encoding: 'utf8',
+            timeout: 180_000,
+          },
+        );
+        if (build.status !== 0) {
+          throw new Error(
+            `Preview build failed (${build.status}):\n${build.stdout}\n${build.stderr}`,
+          );
+        }
+      },
+    });
+  } catch (error) {
     fs.rmSync(buildDir, { recursive: true, force: true });
-    throw new Error(
-      `Preview build failed (${build.status}):\n${build.stdout}\n${build.stderr}`,
-    );
+    throw error;
   }
 
   const port = await freePort();

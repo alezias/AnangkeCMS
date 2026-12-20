@@ -19,6 +19,8 @@ import {
   rolldown,
   watch,
 } from 'rolldown';
+import { buildThroughCache } from '../../scripts/lib/build-cache.ts';
+import { editorBundleKey } from '../../scripts/lib/bundle-keys.ts';
 
 /** What dist/manifest.json holds: the entry script, the stylesheets to link, and every file that may be served. */
 export interface EditorManifest {
@@ -160,6 +162,23 @@ export async function buildEditor(
   }
 }
 
+/**
+ * `buildEditor` through the content-hash cache (scripts/lib/build-cache.ts): an unchanged source reuses the last
+ * build. NO_BUNDLE_CACHE=1 builds every time. Returns whether the cache served it.
+ */
+export async function buildEditorCached(
+  dir: string = DEFAULT_OUT_DIR,
+): Promise<boolean> {
+  const root = fileURLToPath(new URL('../', PACKAGE_DIR));
+  await rm(dir, { recursive: true, force: true });
+  return buildThroughCache({
+    cacheRoot: fileURLToPath(new URL('.build/bundle-cache/', PACKAGE_DIR)),
+    key: editorBundleKey(root),
+    target: dir,
+    build: buildEditor,
+  });
+}
+
 /** Rebuilds on every change until the process ends. */
 export async function watchEditor(
   dir: string = DEFAULT_OUT_DIR,
@@ -184,7 +203,8 @@ export async function watchEditor(
 if (import.meta.main) {
   try {
     if (process.argv.includes('--watch')) await watchEditor();
-    else await buildEditor();
+    else if (await buildEditorCached())
+      console.log('cms-editor: reused the cached build');
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

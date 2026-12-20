@@ -24,6 +24,8 @@ cms-publish-measure.config.ts
 
 # cms-editor: the bundle (npm run build -w cms-editor)
 cms-editor/dist/
+# cms-editor: cached builds, keyed by a hash of the inputs (scripts/lib/build-cache.ts)
+cms-editor/.build/
 
 # the private internal record (a separate repo cloned here; a worktree gets a link to it). No trailing slash: it matches the link too.
 /internal
