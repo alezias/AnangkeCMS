@@ -307,6 +307,149 @@ describe('buildThroughCache', () => {
     expect(readdirSync(cache)).toEqual([]);
   });
 
+  it('with no lock free (another run is building the key) builds into the target and leaves the cache alone', async () => {
+    const dir = temp();
+    const cache = join(dir, 'cache');
+    mkdirSync(join(cache, 'k1.lock'), { recursive: true });
+    mkdirSync(join(cache, 'k1'), { recursive: true });
+    writeFileSync(join(cache, 'k1', 'a.txt'), 'in progress');
+    const build = counter();
+    const hit = await buildThroughCache({
+      cacheRoot: cache,
+      key: 'k1',
+      target: join(dir, 'out'),
+      build,
+      env: {},
+    });
+    expect(hit).toBe(false);
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(build).toHaveBeenCalledWith(join(dir, 'out'));
+    expect(readFileSync(join(cache, 'k1', 'a.txt'), 'utf8')).toBe(
+      'in progress',
+    );
+    expect(existsSync(join(cache, 'k1.lock'))).toBe(true);
+  });
+
+  it('takes over a lock that is older than a few minutes', async () => {
+    const dir = temp();
+    const cache = join(dir, 'cache');
+    mkdirSync(join(cache, 'k1.lock'), { recursive: true });
+    const old = new Date(Date.now() - 6 * 60_000);
+    utimesSync(join(cache, 'k1.lock'), old, old);
+    const hit = await buildThroughCache({
+      cacheRoot: cache,
+      key: 'k1',
+      target: join(dir, 'out'),
+      build: counter(),
+      env: {},
+    });
+    expect(hit).toBe(false);
+    expect(readdirSync(cache)).toEqual(['k1']);
+  });
+
+  it('keeps a lock younger than a few minutes', async () => {
+    const dir = temp();
+    const cache = join(dir, 'cache');
+    mkdirSync(join(cache, 'k1.lock'), { recursive: true });
+    const recent = new Date(Date.now() - 4 * 60_000);
+    utimesSync(join(cache, 'k1.lock'), recent, recent);
+    await buildThroughCache({
+      cacheRoot: cache,
+      key: 'k1',
+      target: join(dir, 'out'),
+      build: counter(),
+      env: {},
+    });
+    expect(readdirSync(cache).sort()).toEqual(['k1.lock']);
+  });
+
+  it('holds the lock while it builds and releases it after, also after a failure', async () => {
+    const dir = temp();
+    const cache = join(dir, 'cache');
+    let held = false;
+    await buildThroughCache({
+      cacheRoot: cache,
+      key: 'k1',
+      target: join(dir, 'out'),
+      build: (out) => {
+        held = existsSync(join(cache, 'k1.lock'));
+        counter()(out);
+      },
+      env: {},
+    });
+    expect(held).toBe(true);
+    expect(existsSync(join(cache, 'k1.lock'))).toBe(false);
+    await expect(
+      buildThroughCache({
+        cacheRoot: cache,
+        key: 'k2',
+        target: join(dir, 'out2'),
+        build: () => {
+          throw new Error('x');
+        },
+        env: {},
+      }),
+    ).rejects.toThrow('x');
+    expect(existsSync(join(cache, 'k2.lock'))).toBe(false);
+  });
+
+  it('serves an entry another run finished while this one waited for the lock', async () => {
+    const dir = temp();
+    const cache = join(dir, 'cache');
+    const first = counter();
+    // Two runs of the same key at once: one builds, the other builds into its target or is served the entry.
+    const [one, two] = await Promise.all([
+      buildThroughCache({
+        cacheRoot: cache,
+        key: 'k1',
+        target: join(dir, 'one'),
+        build: first,
+        env: {},
+      }),
+      buildThroughCache({
+        cacheRoot: cache,
+        key: 'k1',
+        target: join(dir, 'two'),
+        build: first,
+        env: {},
+      }),
+    ]);
+    expect(one).toBe(false);
+    expect(two).toBe(false);
+    expect(readFileSync(join(dir, 'one', 'a.txt'), 'utf8')).toBe('alpha');
+    expect(readFileSync(join(dir, 'two', 'a.txt'), 'utf8')).toBe('alpha');
+    expect(readdirSync(cache)).toEqual(['k1']);
+  });
+
+  it('does not remove an old entry that has a lock, and ignores lock folders when it counts entries', async () => {
+    const dir = temp();
+    const cache = join(dir, 'cache');
+    for (let index = 0; index < 8; index++) {
+      const entry = join(cache, `old${index}`);
+      mkdirSync(entry, { recursive: true });
+      const when = new Date(Date.now() - (10 - index) * 60_000);
+      utimesSync(entry, when, when);
+    }
+    mkdirSync(join(cache, 'old0.lock'));
+    await buildThroughCache({
+      cacheRoot: cache,
+      key: 'new',
+      target: join(dir, 'out'),
+      build: counter(),
+      env: {},
+    });
+    expect(readdirSync(cache).sort()).toEqual([
+      'new',
+      'old0',
+      'old0.lock',
+      'old3',
+      'old4',
+      'old5',
+      'old6',
+      'old7',
+    ]);
+  });
+
   it('keeps the six newest entries and the one just stored', async () => {
     const dir = temp();
     const cache = join(dir, 'cache');

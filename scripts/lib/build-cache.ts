@@ -95,19 +95,58 @@ function isIntact(dir: string): boolean {
   }
 }
 
-// Entries kept in a cache folder; the least recently stored are removed when a new one is added.
+// Entries kept in a cache folder; the least recently stored are removed when a new one is added, except one that a
+// build holds a lock on.
 const KEEP_ENTRIES = 6;
+const LOCK_SUFFIX = '.lock';
+// A lock older than this belongs to a run that died; a build takes about a minute.
+const STALE_LOCK_MS = 5 * 60_000;
 
 function pruneOldEntries(cacheRoot: string, keep: string): void {
   const entries = readdirSync(cacheRoot, { withFileTypes: true })
-    .filter((item) => item.isDirectory() && item.name !== keep)
+    .filter(
+      (item) =>
+        item.isDirectory() &&
+        item.name !== keep &&
+        !item.name.endsWith(LOCK_SUFFIX),
+    )
     .map((item) => ({
       path: join(cacheRoot, item.name),
       time: statSync(join(cacheRoot, item.name)).mtimeMs,
     }))
     .sort((a, b) => b.time - a.time);
-  for (const old of entries.slice(KEEP_ENTRIES - 1))
+  for (const old of entries.slice(KEEP_ENTRIES - 1)) {
+    if (existsSync(`${old.path}${LOCK_SUFFIX}`)) continue;
     rmSync(old.path, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Takes the build lock of one key: a folder made with mkdir, which only one process can make. False when another run
+ * holds it. A lock older than STALE_LOCK_MS is taken over.
+ */
+function takeLock(lock: string): boolean {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      mkdirSync(lock);
+      return true;
+    } catch (error) {
+      if (
+        !(error instanceof Error && 'code' in error && error.code === 'EEXIST')
+      )
+        throw error;
+      let age: number;
+      try {
+        age = Date.now() - statSync(lock).mtimeMs;
+      } catch {
+        // Released between the two calls: try again.
+        continue;
+      }
+      if (age < STALE_LOCK_MS) return false;
+      rmSync(lock, { recursive: true, force: true });
+    }
+  }
+  return false;
 }
 
 /**
@@ -138,10 +177,15 @@ export interface CachedBuild {
   readonly env?: NodeJS.ProcessEnv;
 }
 
+function copyEntry(entry: string, target: string): void {
+  cpSync(entry, target, { recursive: true });
+  rmSync(join(target, MARKER), { force: true });
+}
+
 /**
  * Puts the output of `build` in `target`: a copy of the cached entry for `key` when it is intact, otherwise a fresh
- * build, which is also stored. With NO_BUNDLE_CACHE=1 the build runs straight into `target` and the cache is not
- * touched. Returns whether the cache served it.
+ * build, which is also stored. With NO_BUNDLE_CACHE=1, or when another run is building the same key, the build runs
+ * straight into `target` and the cache is left alone. Returns whether the cache served it.
  */
 export async function buildThroughCache(job: CachedBuild): Promise<boolean> {
   if (cacheBypassed(job.env)) {
@@ -149,32 +193,44 @@ export async function buildThroughCache(job: CachedBuild): Promise<boolean> {
     return false;
   }
   const entry = join(job.cacheRoot, job.key);
-  if (existsSync(entry)) {
-    if (isIntact(entry)) {
-      cpSync(entry, job.target, { recursive: true });
-      rmSync(join(job.target, MARKER), { force: true });
-      return true;
-    }
-    rmSync(entry, { recursive: true, force: true });
+  if (existsSync(entry) && isIntact(entry)) {
+    copyEntry(entry, job.target);
+    return true;
   }
   mkdirSync(job.cacheRoot, { recursive: true });
-  // Built in place: a build writes its own output path into some files (the preview bundle does), so the path it is
-  // built at must be the one the entry keeps. The marker is written last, so an entry cut short is never served.
-  try {
-    await job.build(entry);
-    if (dropSiblings(entry)) {
-      // The output does not fit in one folder: build it where the caller wants it, as without a cache.
-      rmSync(entry, { recursive: true, force: true });
-      await job.build(job.target);
-      return false;
-    }
-    writeFileSync(join(entry, MARKER), entryDigest(entry));
-  } catch (error) {
-    rmSync(entry, { recursive: true, force: true });
-    throw error;
+  const lock = `${entry}${LOCK_SUFFIX}`;
+  if (!takeLock(lock)) {
+    await job.build(job.target);
+    return false;
   }
-  pruneOldEntries(job.cacheRoot, job.key);
-  cpSync(entry, job.target, { recursive: true });
-  rmSync(join(job.target, MARKER), { force: true });
-  return false;
+  let outcome: 'hit' | 'built' | 'uncacheable' | undefined;
+  try {
+    // Another run may have finished this key before the lock was ours.
+    if (existsSync(entry)) {
+      if (isIntact(entry)) outcome = 'hit';
+      else rmSync(entry, { recursive: true, force: true });
+    }
+    if (outcome === undefined) {
+      // Built in place: a build writes its own output path into some files (the preview bundle does), so the path it
+      // is built at must be the one the entry keeps. The marker is written last, so an entry cut short is never served.
+      try {
+        await job.build(entry);
+        outcome = dropSiblings(entry) ? 'uncacheable' : 'built';
+        if (outcome === 'built')
+          writeFileSync(join(entry, MARKER), entryDigest(entry));
+      } catch (error) {
+        rmSync(entry, { recursive: true, force: true });
+        throw error;
+      }
+      if (outcome === 'built') pruneOldEntries(job.cacheRoot, job.key);
+    }
+    if (outcome === 'uncacheable')
+      rmSync(entry, { recursive: true, force: true });
+    else copyEntry(entry, job.target);
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
+  // The output does not fit in one folder: build it where the caller wants it, as without a cache.
+  if (outcome === 'uncacheable') await job.build(job.target);
+  return outcome === 'hit';
 }

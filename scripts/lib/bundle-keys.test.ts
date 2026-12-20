@@ -21,6 +21,11 @@ const FILES = [
   'cms-contract/src/k.ts',
   'cms-editor/src/main.tsx',
   'cms-editor/scripts/build.ts',
+  'cms-editor/tsconfig.json',
+  'cms-editor/package.json',
+  'preview-render-server/test/fixtures/x/site.config.ts',
+  'preview-render-server/test/fixtures/x/src/pages/index.astro',
+  'preview-render-server/test/fixtures/y/src/pages/index.astro',
   'package.json',
   'package-lock.json',
 ];
@@ -78,6 +83,40 @@ describe('previewBundleKey', () => {
     expect(
       previewBundleKey(root, 'test/browser/site.config.ts', '1', '1'),
     ).not.toBe(other);
+  });
+
+  it('changes with a file in the folder of the site config it is given', () => {
+    const root = makeRepo();
+    const key = () =>
+      previewBundleKey(root, 'test/fixtures/x/site.config.ts', '', '');
+    const before = key();
+    write(
+      root,
+      'preview-render-server/test/fixtures/x/src/pages/index.astro',
+      'changed',
+    );
+    expect(key()).not.toBe(before);
+    const after = key();
+    write(
+      root,
+      'preview-render-server/test/fixtures/x/astro.config.mjs',
+      'new',
+    );
+    expect(key()).not.toBe(after);
+  });
+
+  it('ignores a folder next to the one of the site config', () => {
+    const root = makeRepo();
+    const key = () =>
+      previewBundleKey(root, 'test/fixtures/x/site.config.ts', '', '');
+    const before = key();
+    write(
+      root,
+      'preview-render-server/test/fixtures/y/src/pages/index.astro',
+      'changed',
+    );
+    write(root, 'preview-render-server/test/other.ts', 'new');
+    expect(key()).toBe(before);
   });
 
   it('changes with SAMPLE_SITE_FIXTURES and with PREVIEW_DEV', () => {
@@ -158,6 +197,8 @@ describe('editorBundleKey', () => {
     ['the editor source', 'cms-editor/src/main.tsx'],
     ['a new editor source file', 'cms-editor/src/new.tsx'],
     ['its build script', 'cms-editor/scripts/build.ts'],
+    ['its tsconfig', 'cms-editor/tsconfig.json'],
+    ['its package.json', 'cms-editor/package.json'],
     ['the lockfile', 'package-lock.json'],
     ['the product version', 'package.json'],
     ['the cms contract source', 'cms-contract/src/k.ts'],

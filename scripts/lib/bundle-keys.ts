@@ -1,6 +1,6 @@
 // The cache keys of the two builds that tests need: the sample-site preview bundle and the editor bundle. Each lists
 // every folder and value the build reads, so a change to any of them gives another key (see build-cache.ts).
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { cacheKey } from './build-cache.ts';
 
 /** The workspace packages whose source both bundles compile in. */
@@ -36,6 +36,8 @@ export function previewBundleKey(
       'preview-render-server/src',
       'preview-render-server/sites',
       join('preview-render-server', siteConfig),
+      // The config's own folder: a fixture site keeps its pages, content and Astro config next to it.
+      dirname(join('preview-render-server', siteConfig)),
       'sample-site',
       ...SHARED_SOURCE,
       'package-lock.json',
@@ -54,6 +56,8 @@ export function editorBundleKey(root: string): string {
     root,
     paths: [
       'cms-editor/src',
+      'cms-editor/tsconfig.json',
+      'cms-editor/package.json',
       'cms-editor/scripts/build.ts',
       ...SHARED_SOURCE,
       'package.json',
