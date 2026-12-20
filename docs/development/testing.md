@@ -89,6 +89,7 @@ A failing cms-server browser spec can leave what its pages looked like. Set `BRO
 - Per failed test, per browser context `cN` and open page `pN`, the folder gets `<test-name-slug>.cN.pN.png` (full page), `.html` (the DOM), `.url.txt`, `.console.txt` (console messages and page errors, up to the end of the test) and `<test-name-slug>.cN.trace.zip`. A passing test writes nothing; its trace is discarded.
 - Open a trace with `npx playwright show-trace <file>.trace.zip` (actions, DOM snapshots, network and console on a timeline).
 - The code is `test/helpers/failure-diagnostics.ts`, wired in by `withRig`. A spec that opens contexts through `browserOf().newContext()` needs no change; a context closed by the spec stays open until `withRig` has captured it.
+- **The test font.** `withRig`'s module makes every Chromium a spec launches load a fixed, wide font (DejaVu Sans, `cms-server/test/fixtures/fonts/`) as the font of the editor page, so text widths, and so layout checks such as "one row", are the same on Windows and Linux. A layout that fits in it fits in Segoe UI and the usual Linux fonts. The preview frame keeps the site's fonts. For screenshots that show the real fonts, run with `BROWSER_TEST_FONT=off`. The code is `test/helpers/browser-test-font.ts`.
 - A click inside the preview frame uses `clickInFrame` (`cms-server/test/browser/frame-click.ts`): Playwright aims without the frame's CSS scale, and a miss does not fail.
 
 ## 10. Waiting for long commands

@@ -62,4 +62,4 @@ Bug reports are welcome. In the editor, press **Report a problem** in the status
 
 ## License
 
-[Apache License 2.0](LICENSE), copyright 2026 Alezias LLC. The sample site in `sample-site/` is a third-party theme and keeps its own MIT license ([`sample-site/LICENSE`](sample-site/LICENSE)).
+[Apache License 2.0](LICENSE), copyright 2026 Alezias LLC. The sample site in `sample-site/` is a third-party theme and keeps its own MIT license ([`sample-site/LICENSE`](sample-site/LICENSE)). The browser tests load the DejaVu Sans font (free Bitstream Vera and public-domain license, [`cms-server/test/fixtures/fonts/LICENSE-DejaVu.txt`](cms-server/test/fixtures/fonts/LICENSE-DejaVu.txt)); it is a test fixture and is not part of any shipped package.
