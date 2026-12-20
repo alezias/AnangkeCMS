@@ -325,13 +325,16 @@ describe('the room of the bars and of the new document form, on the sample site'
         expect(await typesOf()).toBe(longest.count);
         const place = await page.evaluate(() => {
           const pane = document.querySelector<HTMLElement>('.pane-scroll');
-          const dialog = document.querySelector<HTMLElement>('form.content-create');
-          if (pane === null || dialog === null) throw new Error('no pane or form');
+          const dialog = document.querySelector<HTMLElement>(
+            'form.content-create',
+          );
+          if (pane === null || dialog === null)
+            throw new Error('no pane or form');
           const paneBox = pane.getBoundingClientRect();
           const dialogBox = dialog.getBoundingClientRect();
-          const buttons = [...dialog.querySelectorAll('.content-create-actions > button')].map(
-            (button) => button.getBoundingClientRect().bottom,
-          );
+          const buttons = [
+            ...dialog.querySelectorAll('.content-create-actions > button'),
+          ].map((button) => button.getBoundingClientRect().bottom);
           return {
             innerHeight: window.innerHeight,
             paneScrollTop: pane.scrollTop,
