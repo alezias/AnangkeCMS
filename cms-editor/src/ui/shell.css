@@ -714,7 +714,7 @@ button[aria-disabled="true"] {
 .save-actions > button {
   --tip-y: calc(-50% - 1.625rem);
   flex: 0 1 auto;
-  padding-inline: 0.5rem;
+  padding-inline: 0.75rem;
   font-size: 0.8125rem;
   letter-spacing: normal;
   white-space: nowrap;
@@ -1068,7 +1068,6 @@ footer .language {
   color: var(--ink-muted);
 }
 
-footer select,
 .field :where(input:not([type="checkbox"], [type="radio"]), textarea, select),
 .content-create :where(input, select),
 .content-search input {
@@ -1089,7 +1088,6 @@ footer select,
   padding-inline-start: 1.9rem;
 }
 
-footer select:hover,
 .field
   :where(input:not([type="checkbox"], [type="radio"]), textarea, select):hover,
 .content-create :where(input, select):hover,
@@ -1098,7 +1096,6 @@ footer select:hover,
 }
 
 @media (pointer: coarse) {
-  footer select,
   .field :where(input:not([type="checkbox"], [type="radio"]), textarea, select),
   .content-create :where(input, select),
   .content-search input {
@@ -1109,8 +1106,19 @@ footer select:hover,
 /* The status bar's language select is a shorter control than a form field: 32 px, with less padding on its sides. A coarse
    pointer keeps the 40 px target. */
 footer select {
+  font: inherit;
+  box-sizing: border-box;
+  max-width: 100%;
   min-height: 2rem;
   padding: 0.15rem 0.25rem;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--ink);
+}
+
+footer select:hover {
+  border-color: var(--ink);
 }
 
 @media (pointer: coarse) {

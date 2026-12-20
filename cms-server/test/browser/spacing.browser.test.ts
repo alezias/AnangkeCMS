@@ -42,18 +42,23 @@ const SIZES = [
   { width: 1024, height: 768 },
 ];
 
-const LANGUAGES = [
-  {
-    locale: 'en-US',
-    contentTab: 'All content',
-    newDocument: 'New document',
-  },
-  {
-    locale: 'es-ES',
-    contentTab: 'Todo el contenido',
-    newDocument: 'Nuevo documento',
-  },
-];
+const EN = {
+  locale: 'en-US',
+  contentTab: 'All content',
+  newDocument: 'New document',
+  createDocument: 'Create',
+  cancel: 'Cancel',
+} as const;
+
+const ES = {
+  locale: 'es-ES',
+  contentTab: 'Todo el contenido',
+  newDocument: 'Nuevo documento',
+  createDocument: 'Crear',
+  cancel: 'Cancelar',
+} as const;
+
+const LANGUAGES = [EN, ES] as const;
 
 /** The editor, with its first render done: the home page's documents are listed. */
 async function openEditor(page: Page, cmsOrigin: string): Promise<void> {
@@ -113,8 +118,8 @@ describe('the room of the bars and of the new document form, on the sample site'
   );
 
   it.each([
-    { ...LANGUAGES[0], width: 1440, height: 900 },
-    { ...LANGUAGES[1], width: 1024, height: 768 },
+    { ...EN, width: 1440, height: 900 },
+    { ...ES, width: 1024, height: 768 },
   ] as const)(
     'puts the saved changes chip and the message of the last action on one line, over buttons that stay on one row: $locale at $width x $height',
     async ({ locale, width, height }) => {
@@ -286,4 +291,68 @@ describe('the room of the bars and of the new document form, on the sample site'
     },
     240_000,
   );
+
+  it('fits the new document form with the longest type list in the window at 1024 x 768 in Spanish: the buttons in view, no scroll', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext({
+        locale: ES.locale,
+        viewport: { width: 1024, height: 768 },
+      });
+      try {
+        const page = await context.newPage();
+        await openEditor(page, cmsOrigin);
+        await page.getByRole('tab', { name: ES.contentTab }).click();
+        await page.getByRole('button', { name: ES.newDocument }).click();
+        const form = page.locator('form.content-create');
+        const collection = form.locator('select').first();
+        // The collection whose document type list is the longest: a list that is not shown, when there is none, is 0.
+        const typesOf = async (): Promise<number> =>
+          (await form.locator('select').count()) > 1
+            ? await form.locator('select').nth(1).locator('option').count()
+            : 0;
+        let longest = { name: '', count: 0 };
+        for (const name of await collection
+          .locator('option')
+          .allTextContents()) {
+          await collection.selectOption(name);
+          const count = await typesOf();
+          if (count > longest.count) longest = { name, count };
+        }
+        expect(longest.count).toBeGreaterThan(1);
+        await collection.selectOption(longest.name);
+        await form.locator('input[type="text"]').fill('Spring Notes');
+        await form.locator('.content-create-id').waitFor();
+        expect(await typesOf()).toBe(longest.count);
+        const place = await page.evaluate(() => {
+          const pane = document.querySelector<HTMLElement>('.pane-scroll');
+          const dialog = document.querySelector<HTMLElement>('form.content-create');
+          if (pane === null || dialog === null) throw new Error('no pane or form');
+          const paneBox = pane.getBoundingClientRect();
+          const dialogBox = dialog.getBoundingClientRect();
+          const buttons = [...dialog.querySelectorAll('.content-create-actions > button')].map(
+            (button) => button.getBoundingClientRect().bottom,
+          );
+          return {
+            innerHeight: window.innerHeight,
+            paneScrollTop: pane.scrollTop,
+            paneBottom: paneBox.bottom,
+            dialogBottom: dialogBox.bottom,
+            buttonBottom: Math.max(...buttons),
+          };
+        });
+        // The whole form is in the window, its buttons are above the bottom of the pane, and the pane has not scrolled.
+        expect(place.paneScrollTop).toBe(0);
+        expect(place.dialogBottom).toBeLessThanOrEqual(place.innerHeight);
+        expect(place.buttonBottom).toBeLessThanOrEqual(place.paneBottom);
+        await browserExpect(
+          form.getByRole('button', { name: ES.createDocument }),
+        ).toBeInViewport({ ratio: 1 });
+        await browserExpect(
+          form.getByRole('button', { name: ES.cancel }),
+        ).toBeInViewport({ ratio: 1 });
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
 });

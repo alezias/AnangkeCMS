@@ -256,11 +256,12 @@ describe('the save bar, on the sample site', () => {
   );
 
   it.each([
+    { locale: 'en-US', width: 1440, height: 900 },
     { locale: 'en-US', width: 1024, height: 768 },
-    { locale: 'es-ES', width: 1024, height: 768 },
     { locale: 'es-ES', width: 1440, height: 900 },
+    { locale: 'es-ES', width: 1024, height: 768 },
   ])(
-    'keeps the bar as tall as at rest, with the three buttons on one row, while Save and while Publish are busy: $locale at $width x $height',
+    'keeps the bar as tall as at rest, with the three buttons on one row and 8% spare, while Save and while Publish are busy: $locale at $width x $height',
     async ({ locale, width, height }) => {
       await withRig(BUNDLE, async ({ cmsOrigin }) => {
         const context: BrowserContext = await browserOf().newContext({
