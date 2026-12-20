@@ -132,6 +132,21 @@ describe('newValueOf', () => {
     expect(newValueOf('yaml', 'Hi', titled)).toEqual({ title: 'Hi' });
   });
 
+  it('looks for a property named title, not for the title keyword of the schema or of a field', () => {
+    const keyword = {
+      type: 'object',
+      title: 'Page',
+      properties: { heading: { type: 'string', title: 'title' } },
+    };
+    expect(newValueOf('json', 'Hi', keyword)).toEqual({});
+    const both = {
+      type: 'object',
+      title: 'Page',
+      properties: { title: { type: 'string', title: 'Heading' } },
+    };
+    expect(newValueOf('json', 'Hi', both)).toEqual({ title: 'Hi' });
+  });
+
   it('holds nothing when the schema has no title field', () => {
     expect(newValueOf('json', 'Hi', { type: 'object' })).toEqual({});
     expect(newValueOf('json', 'Hi', undefined)).toEqual({});

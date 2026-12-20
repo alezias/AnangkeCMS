@@ -54,6 +54,8 @@ export interface ListRowProps {
   readonly count: number;
   /** The type of the block a union row holds. */
   readonly blockType: string | undefined;
+  /** The id of the help text the row's body is described by (its group's or block's description); undefined for none. */
+  readonly describedBy?: string | undefined;
   /** Whether the row's buttons cannot be used: the document or the list is read-only. */
   readonly disabled: boolean;
   readonly onMove: (delta: number) => void;
@@ -173,7 +175,13 @@ export function ListRow(props: ListRowProps) {
         <RowButtons {...props} />
       </div>
       {/* A fieldset, so that a blocked list disables every control in the body, also those of a widget that ignores its own prop. */}
-      <fieldset class="row-body" id={bodyId} hidden={!open} disabled={disabled}>
+      <fieldset
+        class="row-body"
+        id={bodyId}
+        hidden={!open}
+        disabled={disabled}
+        aria-describedby={props.describedBy}
+      >
         {props.children}
       </fieldset>
     </div>

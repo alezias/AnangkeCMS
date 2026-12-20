@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   idOf,
+  idOfBlockDescription,
   idOfChild,
+  idOfDescription,
   idOfPath,
   idOfRow,
   idOfRowBody,
@@ -48,5 +50,27 @@ describe('the ids of the form', () => {
     [[], 'field-'],
   ] as const)('gives the id of the path %j', (path, id) => {
     expect(idOfPath(path)).toBe(id);
+  });
+});
+
+describe('the ids of the help text', () => {
+  it('builds the id of a field`s help text and of a block`s, from the field`s id', () => {
+    expect(idOfDescription('field-greeting')).toBe('field-greeting%help');
+    expect(idOfBlockDescription('field-blocks-0')).toBe('field-blocks-0%block');
+  });
+
+  it('never meets the id of another control, whatever the key', () => {
+    const ids = new Set<string>();
+    for (const key of ['help', 'a', 'a%help', 'block', 'a-b']) {
+      const field = idOf(key);
+      for (const id of [
+        field,
+        idOfDescription(field),
+        idOfBlockDescription(field),
+        idOfRowBody(field),
+      ])
+        ids.add(id);
+    }
+    expect(ids.size).toBe(20);
   });
 });

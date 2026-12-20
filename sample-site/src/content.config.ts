@@ -354,11 +354,13 @@ const fixturesCollection = defineCollection({
 const fixturesUnionCollection = defineCollection({
   loader: glob({ pattern: "**/*.yaml", base: "src/content/fixtures/union" }),
   schema: z.discriminatedUnion("kind", [
-    z.object({
-      kind: z.literal("text"),
-      title: z.string(),
-      body: z.string(),
-    }),
+    z
+      .object({
+        kind: z.literal("text"),
+        title: z.string(),
+        body: z.string(),
+      })
+      .meta({ description: "A short note with a title and a text." }),
     z.object({
       kind: z.literal("count"),
       total: z.number(),
@@ -371,12 +373,51 @@ const fixturesUnionCollection = defineCollection({
   ]),
 });
 
-// The two test-only collections exist only in a build with SAMPLE_SITE_FIXTURES=1, as their pages do.
+// Test-only (browser suite): field help text from the schema. A key written in camel case with only a description, a field
+// with its own title and description, and a list of blocks whose types each name a field `buttonLabel` with their own text.
+const fixturesHelpCollection = defineCollection({
+  loader: glob({ pattern: "**/*.yaml", base: "src/content/fixtures/help" }),
+  schema: z.object({
+    greetingTemplate: z.string().meta({
+      description:
+        "Keep {store} and {qty} as they are: the page replaces them with the store name and the quantity.",
+    }),
+    headline: z.string().meta({
+      title: "Main heading",
+      description: "Shown at the top of the page.",
+    }),
+    blocks: z.array(
+      z.discriminatedUnion("type", [
+        z
+          .object({
+            type: z.literal("hero"),
+            buttonLabel: z.string().meta({
+              title: "Hero button",
+              description: "The text on the banner button.",
+            }),
+          })
+          .meta({ description: "A large banner at the top of the page." }),
+        z
+          .object({
+            type: z.literal("cta"),
+            buttonLabel: z.string().meta({
+              title: "Closing button",
+              description: "The text on the last button of the page.",
+            }),
+          })
+          .meta({ description: "A closing call to action." }),
+      ]),
+    ),
+  }),
+});
+
+// The three test-only collections exist only in a build with SAMPLE_SITE_FIXTURES=1, as their pages do.
 const fixtureCollections =
   process.env.SAMPLE_SITE_FIXTURES === "1"
     ? {
         fixtures: fixturesCollection,
         "fixtures-union": fixturesUnionCollection,
+        "fixtures-help": fixturesHelpCollection,
       }
     : {};
 

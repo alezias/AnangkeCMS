@@ -9,8 +9,8 @@ import type {
 import type { ComponentChildren } from 'preact';
 import type { ApiResult } from '../../api/api.ts';
 import type { FieldMark } from '../../model/field-map.ts';
-import type { ScrollOutcome } from '../../preview/controller.ts';
 import type { TextShape } from '../../model/long-text.ts';
+import type { ScrollOutcome } from '../../preview/controller.ts';
 import type { Strings } from '../../strings/strings.ts';
 
 /** The requests a widget makes to the CMS. The page passes the real ones; the tests pass fakes. */
@@ -47,6 +47,8 @@ export interface FieldProps {
   /** The preview map's facts about this row; undefined for a row the form renders without it. */
   readonly preview?: FieldPreview;
   readonly label: string;
+  /** The site's help text for the field (its schema's `description`), shown in full under the label; undefined when it has none. */
+  readonly description?: string | undefined;
   /** The mark after the label that says the field is changed; drawn by its own component, not with the field. */
   readonly mark?: ComponentChildren;
   /** The field's value in the draft; undefined when the document has none. */
