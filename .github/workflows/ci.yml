@@ -141,7 +141,10 @@ jobs:
             echo "### Shard $SHARD"
             echo
             echo '```'
-            grep -HE '^ *(Test Files|Tests) ' e2e-output/*.log || echo 'no counts found'
+            # Vitest colours its output on CI, so the colour codes are removed before the match.
+            for log in e2e-output/*.log; do
+              sed -E 's/\x1b\[[0-9;]*m//g' "$log" | grep -E '^ *(Test Files|Tests) ' | sed "s|^|$(basename "$log"): |" || true
+            done
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the test output of a failed run

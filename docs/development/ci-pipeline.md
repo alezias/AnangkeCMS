@@ -50,7 +50,7 @@ The end-to-end and browser suites took about 13 minutes in one job. They now run
 - **The aggregate.** The job `e2e` (shown as `e2e and browser`) needs the shards and runs with `if: always()`. It fails when the shards' combined result is anything but success: a failed, cancelled or skipped shard fails it. It has the name the ruleset requires, so branch protection did not change. The shard names contain "shard", so they cannot be confused with the aggregate.
 - **A failed shard** uploads the artifact `e2e-output-shard-<n>` (14 days): the Vitest logs and, for the cms-server browser suite, the failure diagnostics of testing.md section 9.
 - **Changing the shard count** means changing `matrix.shard`, the `/3` in `SHARD` and in the job name. A suite needs at least as many spec files as shards, or an empty shard fails with "no test files found".
-- **Cost.** Each shard repeats the install and the builds (about 3 minutes), so total runner minutes go up while the wait goes down.
+- **Cost and gain.** Each shard repeats the install and the builds, so total runner minutes go up while the wait goes down. Measured 2026-12-20: the single job took 13 minutes; the slowest of the three shards took 6 minutes (the other two 4.5 and 5.5). The shards' Test Files and Tests added up to the single job's counts, plus one spec added to `main` in between.
 
 ## 2. What blocks a merge
 
