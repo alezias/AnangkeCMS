@@ -450,7 +450,7 @@ renders of `landing/home-v2`.
 - **Private memory** comes from the OS: the private working set on Windows
   (`WorkingSetPrivate`), and `Private_Clean` plus `Private_Dirty` in
   `/proc/<pid>/smaps_rollup` on Linux. Only Windows has been run.
-- **Recorded, 2026-10-30, Windows, default sample, one server process:**
+- Measured on Windows in October 2026, on the single-process preview node, before render workers. Current figures by isolation mode are in [How it works](../how-it-works.md#footprint).
 
   | Stage | rss | Private |
   | --- | --- | --- |

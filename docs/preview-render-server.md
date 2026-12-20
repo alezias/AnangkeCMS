@@ -662,6 +662,8 @@ How we measure:
 
 ### Against `astro dev` (first version, old sample, same machine)
 
+Measured on Windows in October 2026, on the preview node as a single process, before renders ran in worker processes. For current figures by isolation mode, see [How it works](how-it-works.md#footprint).
+
 | | `astro dev` | Preview render server |
 |---|---|---|
 | Private memory | **640–690 MB** | **78–94 MB** idle (~8× less) |
@@ -670,6 +672,8 @@ How we measure:
 | When code changes | instant (HMR) | rebuild |
 
 ### On `sample-site` (page render with overlay)
+
+Measured on Windows in October 2026, on the preview node as a single process, before renders ran in worker processes. For current figures by isolation mode, see [How it works](how-it-works.md#footprint).
 
 | | Value |
 |---|---|
