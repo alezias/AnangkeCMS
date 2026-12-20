@@ -1326,13 +1326,17 @@ describe('App', () => {
     expect(bar?.className).toBe('save-bar');
     expect(
       [...(bar?.children ?? [])].map((child) => child.className),
-    ).toStrictEqual(['saved-changes', 'bar-body']);
+    ).toStrictEqual(['bar-notices', 'bar-body']);
+    expect(
+      [...(bar?.querySelector('.bar-notices')?.children ?? [])].map(
+        (child) => child.className,
+      ),
+    ).toStrictEqual(['saved-changes', 'bar-messages']);
     expect(
       [...(bar?.querySelector('.bar-body')?.children ?? [])].map(
         (child) => child.className,
       ),
     ).toStrictEqual([
-      'bar-messages',
       'save-actions',
       'bar-reasons',
       'action-line visually-hidden',
@@ -2441,7 +2445,7 @@ describe('App with readable names', () => {
     );
     const items = [
       ...root.querySelectorAll(
-        'section[aria-label] > .saved-changes > .saved-list > li',
+        'section[aria-label] > .bar-notices > .saved-changes > .saved-list > li',
       ),
     ].map((item) => item.textContent);
     expect(items).toStrictEqual([

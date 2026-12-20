@@ -167,6 +167,8 @@ main {
   min-height: 0;
   margin: -0.25rem;
   padding: 0.25rem;
+  /* A button scrolled into view keeps the same 4 px from the edge as the padding gives it at rest. */
+  scroll-padding: 0.25rem;
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -175,10 +177,31 @@ main {
   margin: 0;
 }
 
+/* The two notices at the top of the bar, the saved changes chip and the messages of the last action, share one line. They wrap
+   onto a second line only when a long message does not fit beside the chip. The list of saved changes opens from this line. */
+.bar-notices {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.bar-notices:empty {
+  display: none;
+}
+
+.bar-notices > .saved-changes {
+  position: static;
+  flex: none;
+}
+
 /* The one-line messages of Save and Publish sit above the buttons, and scroll when there are many. */
 .bar-messages {
   display: grid;
+  flex: 1 1 auto;
   gap: 0.25rem;
+  min-width: 0;
   max-height: 5rem;
   overflow-y: auto;
 }
@@ -669,8 +692,21 @@ button[aria-disabled="true"] {
   justify-self: start;
 }
 
-.content-create > button + button {
-  margin-inline-start: 0.5rem;
+/* The new document form: the fields, the id line and the buttons are 12 px apart, and the buttons get 4 px more above them. */
+.content-create {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+}
+
+.content-create > p {
+  margin: 0;
+}
+
+.content-create-actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-block-start: 0.25rem;
 }
 
 /* The three stay on one line, at rest and while one is busy, so the bar never changes height under the pointer; the narrow
@@ -715,7 +751,7 @@ footer {
   flex-wrap: wrap;
   gap: 0.5rem 1.5rem;
   align-items: baseline;
-  padding: 0.5rem 1rem;
+  padding: 0.4375rem 1rem;
   border-top: 1px solid var(--rule);
   background: var(--surface);
   font-size: 0.8125rem;
@@ -1017,13 +1053,15 @@ footer .language {
   gap: 0.25rem;
 }
 
-.field > label {
+.field > label,
+.content-create > label {
   display: grid;
   gap: 0.25rem;
 }
 
 /* A label is 14 px, medium weight and muted, so it reads as part of its own input. */
 .field > label,
+.content-create > label,
 .field .label {
   font-size: 0.875rem;
   font-weight: 500;
@@ -1032,6 +1070,7 @@ footer .language {
 
 footer select,
 .field :where(input:not([type="checkbox"], [type="radio"]), textarea, select),
+.content-create :where(input, select),
 .content-search input {
   font: inherit;
   box-sizing: border-box;
@@ -1053,6 +1092,7 @@ footer select,
 footer select:hover,
 .field
   :where(input:not([type="checkbox"], [type="radio"]), textarea, select):hover,
+.content-create :where(input, select):hover,
 .content-search input:where(:hover) {
   border-color: var(--ink);
 }
@@ -1060,7 +1100,21 @@ footer select:hover,
 @media (pointer: coarse) {
   footer select,
   .field :where(input:not([type="checkbox"], [type="radio"]), textarea, select),
+  .content-create :where(input, select),
   .content-search input {
+    min-height: 2.5rem;
+  }
+}
+
+/* The status bar's language select is a shorter control than a form field: 32 px, with less padding on its sides. A coarse
+   pointer keeps the 40 px target. */
+footer select {
+  min-height: 2rem;
+  padding: 0.15rem 0.25rem;
+}
+
+@media (pointer: coarse) {
+  footer select {
     min-height: 2.5rem;
   }
 }

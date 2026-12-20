@@ -612,13 +612,13 @@ export function App({
         </div>
         {workflow !== undefined && (
           <section aria-label={strings.savePublishLabel} class="save-bar">
-            <SavedChanges
-              changes={workflow.changes.value}
-              nameOf={nameOf}
-              strings={strings}
-            />
-            {/* The chip stays put and its list floats over the content; the rest scrolls inside the bar when the bar is full. */}
-            <div class="bar-body">
+            {/* The chip and the messages of the last action are one line; the list of saved changes floats over the content. */}
+            <div class="bar-notices">
+              <SavedChanges
+                changes={workflow.changes.value}
+                nameOf={nameOf}
+                strings={strings}
+              />
               {workflow.messages.value.length > 0 && (
                 <div class="bar-messages">
                   {workflow.messages.value.map((message, index) => (
@@ -633,6 +633,9 @@ export function App({
                   ))}
                 </div>
               )}
+            </div>
+            {/* The rest scrolls inside the bar when the bar is full. */}
+            <div class="bar-body">
               {/* aria-disabled, not disabled: a busy button keeps the focus the user put on it. The handlers refuse a call that is not allowed. */}
               <div className="save-actions">
                 <button
