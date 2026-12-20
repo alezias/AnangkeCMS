@@ -7,14 +7,14 @@ import { PanelSeparator } from './panel-separator.tsx';
 const page = document.createElement('main');
 document.body.append(page);
 
-function mount(
+async function mount(
   props: {
     initialWidth?: number;
     hidden?: boolean;
     onWidth?: (w: number) => void;
   } = {},
 ) {
-  act(() => {
+  await act(() => {
     render(
       <PanelSeparator
         initialWidth={props.initialWidth ?? 416}
@@ -30,19 +30,22 @@ function mount(
   return separator;
 }
 
-function key(separator: HTMLElement, name: string): KeyboardEvent {
+async function key(
+  separator: HTMLElement,
+  name: string,
+): Promise<KeyboardEvent> {
   const event = new KeyboardEvent('keydown', {
     key: name,
     bubbles: true,
     cancelable: true,
   });
-  act(() => {
+  await act(() => {
     separator.dispatchEvent(event);
   });
   return event;
 }
 
-function pointer(
+async function pointer(
   separator: HTMLElement,
   type: string,
   clientX = 0,
@@ -55,7 +58,7 @@ function pointer(
     cancelable: true,
   });
   Object.defineProperty(event, 'pointerId', { value: 1 });
-  act(() => {
+  await act(() => {
     separator.dispatchEvent(event);
   });
 }
@@ -67,8 +70,8 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
-  act(() => {
+afterEach(async () => {
+  await act(() => {
     render(null, page);
   });
   page.removeAttribute('data-resizing');
@@ -76,8 +79,8 @@ afterEach(() => {
 });
 
 describe('the panel separator', () => {
-  it('is a focusable vertical separator with its values, and sets the width on the page', () => {
-    const separator = mount();
+  it('is a focusable vertical separator with its values, and sets the width on the page', async () => {
+    const separator = await mount();
     expect(separator.getAttribute('aria-orientation')).toBe('vertical');
     expect(separator.getAttribute('aria-label')).toBe('Resize panel');
     expect(separator.getAttribute('aria-valuenow')).toBe('416');
@@ -87,67 +90,67 @@ describe('the panel separator', () => {
     expect(page.style.getPropertyValue('--panel-width')).toBe('416px');
   });
 
-  it('moves by 16 px on the arrows, to the limits on Home and End, and keeps each width', () => {
+  it('moves by 16 px on the arrows, to the limits on Home and End, and keeps each width', async () => {
     const onWidth = vi.fn();
-    const separator = mount({ onWidth });
-    expect(key(separator, 'ArrowRight').defaultPrevented).toBe(true);
+    const separator = await mount({ onWidth });
+    expect((await key(separator, 'ArrowRight')).defaultPrevented).toBe(true);
     expect(separator.getAttribute('aria-valuenow')).toBe('432');
-    key(separator, 'ArrowLeft');
-    key(separator, 'ArrowLeft');
+    await key(separator, 'ArrowLeft');
+    await key(separator, 'ArrowLeft');
     expect(separator.getAttribute('aria-valuenow')).toBe('400');
-    key(separator, 'Home');
+    await key(separator, 'Home');
     expect(separator.getAttribute('aria-valuenow')).toBe('320');
-    key(separator, 'ArrowLeft');
+    await key(separator, 'ArrowLeft');
     expect(separator.getAttribute('aria-valuenow')).toBe('320');
-    key(separator, 'End');
+    await key(separator, 'End');
     expect(separator.getAttribute('aria-valuenow')).toBe('720');
-    key(separator, 'ArrowRight');
+    await key(separator, 'ArrowRight');
     expect(separator.getAttribute('aria-valuenow')).toBe('720');
     expect(page.style.getPropertyValue('--panel-width')).toBe('720px');
     expect(onWidth).toHaveBeenLastCalledWith(720);
-    expect(key(separator, 'a').defaultPrevented).toBe(false);
+    expect((await key(separator, 'a')).defaultPrevented).toBe(false);
   });
 
-  it('drags with pointer capture, stops the frame taking the pointer, and keeps the width at the end', () => {
+  it('drags with pointer capture, stops the frame taking the pointer, and keeps the width at the end', async () => {
     const onWidth = vi.fn();
-    const separator = mount({ onWidth });
+    const separator = await mount({ onWidth });
     const capture = vi.fn();
     separator.setPointerCapture = capture;
-    pointer(separator, 'pointerdown', 416);
+    await pointer(separator, 'pointerdown', 416);
     expect(capture).toHaveBeenCalledWith(1);
     expect(page.hasAttribute('data-resizing')).toBe(true);
-    pointer(separator, 'pointermove', 500);
+    await pointer(separator, 'pointermove', 500);
     expect(separator.getAttribute('aria-valuenow')).toBe('500');
     expect(onWidth).not.toHaveBeenCalled();
-    pointer(separator, 'pointermove', 9000);
+    await pointer(separator, 'pointermove', 9000);
     expect(separator.getAttribute('aria-valuenow')).toBe('720');
-    pointer(separator, 'pointermove', 10);
+    await pointer(separator, 'pointermove', 10);
     expect(separator.getAttribute('aria-valuenow')).toBe('320');
-    pointer(separator, 'pointermove', 450);
-    pointer(separator, 'pointerup');
+    await pointer(separator, 'pointermove', 450);
+    await pointer(separator, 'pointerup');
     expect(page.hasAttribute('data-resizing')).toBe(false);
     expect(onWidth).toHaveBeenCalledTimes(1);
     expect(onWidth).toHaveBeenCalledWith(450);
-    pointer(separator, 'pointermove', 600);
+    await pointer(separator, 'pointermove', 600);
     expect(separator.getAttribute('aria-valuenow')).toBe('450');
   });
 
-  it('ignores a move with no drag and a press of another button', () => {
-    const separator = mount();
-    pointer(separator, 'pointermove', 600);
-    pointer(separator, 'pointerdown', 0, 2);
+  it('ignores a move with no drag and a press of another button', async () => {
+    const separator = await mount();
+    await pointer(separator, 'pointermove', 600);
+    await pointer(separator, 'pointerdown', 0, 2);
     expect(page.hasAttribute('data-resizing')).toBe(false);
     expect(separator.getAttribute('aria-valuenow')).toBe('416');
   });
 
-  it('holds the width to half of the window again when the window shrinks, and gives it back when it grows', () => {
-    const separator = mount({ initialWidth: 700 });
+  it('holds the width to half of the window again when the window shrinks, and gives it back when it grows', async () => {
+    const separator = await mount({ initialWidth: 700 });
     expect(separator.getAttribute('aria-valuenow')).toBe('700');
     Object.defineProperty(window, 'innerWidth', {
       value: 1000,
       configurable: true,
     });
-    act(() => {
+    await act(() => {
       window.dispatchEvent(new Event('resize'));
     });
     expect(separator.getAttribute('aria-valuenow')).toBe('500');
@@ -157,14 +160,14 @@ describe('the panel separator', () => {
       value: 1440,
       configurable: true,
     });
-    act(() => {
+    await act(() => {
       window.dispatchEvent(new Event('resize'));
     });
     expect(separator.getAttribute('aria-valuenow')).toBe('700');
   });
 
-  it('is out of the page while the panel is hidden', () => {
-    const separator = mount({ hidden: true });
+  it('is out of the page while the panel is hidden', async () => {
+    const separator = await mount({ hidden: true });
     expect(separator.hidden).toBe(true);
   });
 });
