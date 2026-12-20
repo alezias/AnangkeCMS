@@ -1,0 +1,149 @@
+# Flake hunt, by hand only: runs one cms-server browser spec many times, spread over parallel jobs, so a
+# flake is measured on CI in a few minutes instead of by long serial runs on a developer machine.
+# Each job builds what the `e2e` job of ci.yml builds, then loops the spec and keeps going after a failure.
+# Read-only token, no secret. Start it with:
+#   gh workflow run repeat-spec.yml -f spec=<name or path> -f runs=<total> -f jobs=<parallel jobs>
+name: Repeat a browser spec
+
+on:
+  workflow_dispatch:
+    inputs:
+      spec:
+        description: A browser spec under cms-server/test/browser, by bare name (list-rows) or file name or path (list-rows.browser.test.ts)
+        required: true
+        type: string
+      runs:
+        description: Total runs, split over the jobs (1 to 100)
+        required: false
+        default: 20
+        type: number
+      jobs:
+        description: Parallel jobs (1 to 8)
+        required: false
+        default: 4
+        type: number
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repeat-spec-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: check the inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      file: ${{ steps.plan.outputs.file }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The inputs reach the script through env only. The spec is checked against a character list and resolved to a file that exists.
+      - name: Validate the inputs and split the runs
+        id: plan
+        env:
+          SPEC: ${{ inputs.spec }}
+          RUNS: ${{ inputs.runs }}
+          JOBS: ${{ inputs.jobs }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$SPEC" =~ ^[A-Za-z0-9._/-]+$ ]] || fail 'spec may contain only letters, digits, dot, dash, underscore and slash'
+          [[ "$SPEC" != *..* ]] || fail 'spec must not contain ..'
+          [[ "$RUNS" =~ ^[0-9]+$ ]] || fail 'runs must be a whole number'
+          [[ "$JOBS" =~ ^[0-9]+$ ]] || fail 'jobs must be a whole number'
+          if (( RUNS < 1 || RUNS > 100 )); then fail 'runs must be from 1 to 100'; fi
+          if (( JOBS < 1 || JOBS > 8 )); then fail 'jobs must be from 1 to 8'; fi
+          name="${SPEC#cms-server/}"
+          name="${name#test/browser/}"
+          [[ "$name" == *.browser.test.ts ]] || name="$name.browser.test.ts"
+          file="test/browser/$name"
+          [[ -f "cms-server/$file" ]] || fail "no browser spec at cms-server/$file"
+          if (( JOBS > RUNS )); then JOBS="$RUNS"; fi
+          matrix='['
+          for (( i = 1; i <= JOBS; i++ )); do
+            share=$(( RUNS / JOBS ))
+            if (( i <= RUNS % JOBS )); then share=$(( share + 1 )); fi
+            if (( i > 1 )); then matrix+=','; fi
+            matrix+="{\"shard\":$i,\"runs\":$share}"
+          done
+          matrix+=']'
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "Spec cms-server/$file, $RUNS runs over $JOBS jobs: $matrix"
+
+  repeat:
+    name: repeat (job ${{ matrix.shard }})
+    needs: plan
+    # Pinned like the `e2e` job of ci.yml: ubuntu-latest moved to 26.04, where `playwright install --with-deps` fails.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            preview-render-server/test/fixtures/own-astro-site/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium for the browser suite
+        run: npx playwright install --with-deps chromium
+      - name: Build the editor (cms-server serves it and refuses to start without it)
+        run: npm run build -w cms-editor
+      # The cms-server browser tests launch CHROME_PATH, or a Windows Chrome path when it is unset.
+      - name: Point the browser suite at Playwright's Chromium
+        run: echo "CHROME_PATH=$(cd cms-server && node -e "process.stdout.write(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"
+      # The bundle global setup of the suite builds sample-site at the start of every run. A failed run keeps a screenshot, the
+      # DOM, the console log and a Playwright trace in its own folder, so runs do not overwrite each other.
+      - name: Run the spec
+        id: loop
+        shell: bash
+        env:
+          SPEC_FILE: ${{ needs.plan.outputs.file }}
+          RUNS: ${{ matrix.runs }}
+          SHARD: ${{ matrix.shard }}
+          OUT_DIR: ${{ github.workspace }}/e2e-output
+        run: |
+          mkdir -p "$OUT_DIR"
+          passed=0
+          for (( n = 1; n <= RUNS; n++ )); do
+            echo "::group::run $n of $RUNS"
+            if BROWSER_FAILURE_DIR="$OUT_DIR/browser-failures/run-$n" npm run test:browser -w cms-server -- "$SPEC_FILE" 2>&1 | tee "$OUT_DIR/run-$n.log"; then
+              passed=$(( passed + 1 ))
+            else
+              echo "::warning::run $n of $RUNS failed"
+            fi
+            echo '::endgroup::'
+          done
+          line="repeat: $passed/$RUNS passed"
+          echo "$line"
+          {
+            echo "### $SPEC_FILE, job $SHARD"
+            echo
+            echo "$line"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "failed=$(( RUNS - passed ))" >> "$GITHUB_OUTPUT"
+      - name: Upload the output of the failed runs
+        if: steps.loop.outputs.failed != '0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repeat-spec-failures-${{ matrix.shard }}
+          path: e2e-output/
+          retention-days: 14
+          if-no-files-found: warn
+      # The loop step carries on after a failed run so every run is counted; this step turns the count into the job's result.
+      - name: Fail the job when a run failed
+        if: steps.loop.outputs.failed != '0'
+        env:
+          FAILED: ${{ steps.loop.outputs.failed }}
+        run: |
+          echo "::error::$FAILED run(s) failed"
+          exit 1
