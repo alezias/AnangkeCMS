@@ -1,4 +1,4 @@
-// What the status bar shows of GET /api/status: the saved changes, the build with its first error
+// What the status bar shows of GET /api/status: the build with its first error
 // line, the sync, the render mode, and the preview node's state. Pure: the answer and the texts go in, the texts come out.
 import type { StatusAnswerBody } from 'cms-contract';
 import type { Strings } from '../strings/strings.ts';
@@ -8,7 +8,6 @@ type NodeBody = NonNullable<StatusAnswerBody['node']>;
 
 /** The status bar's texts. A part the answer does not carry is undefined, and the bar leaves it out. */
 export interface StatusView {
-  readonly saved: string | undefined;
   readonly build: string | undefined;
   readonly sync: string | undefined;
   readonly isolation: string | undefined;
@@ -53,12 +52,8 @@ export function statusViewOf(
   strings: Strings,
   timeZone?: string,
 ): StatusView {
-  const { build, changesetSize, lastSync, syncError, renderMode } = body;
+  const { build, lastSync, syncError, renderMode } = body;
   return {
-    saved:
-      changesetSize === undefined || changesetSize === null
-        ? undefined
-        : strings.savedChanges(changesetSize),
     build:
       build === undefined
         ? undefined

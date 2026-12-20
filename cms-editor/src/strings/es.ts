@@ -78,7 +78,10 @@ export const es: Strings = {
   publishNeedsRestore: 'Espera a que se restauren tus borradores.',
   publishNeedsConflicts: 'Resuelve los borradores en conflicto para publicar.',
   publishNeedsSave: 'Guarda tus cambios para publicarlos.',
-  changesetHeading: 'Cambios guardados',
+  savedNotPublished: (count) => {
+    const one = new Intl.PluralRules(LOCALE).select(count) === 'one';
+    return `${numberOf(count, LOCALE)} ${one ? 'guardado' : 'guardados'}, sin publicar`;
+  },
   keepMine: 'Conservar los míos',
   discardMine: 'Descartar los míos',
   changeStates: {
@@ -187,13 +190,6 @@ export const es: Strings = {
     'El remoto cambió mientras se publicaba, así que no se publicó nada. Tus cambios guardados se conservan. Vuelve a publicar.',
   publishNoBundle:
     'El sitio todavía no está compilado, así que no se publicó nada.',
-  savedChanges: (count) => {
-    if (count === 0) return 'Ningún documento cambiado';
-    const one = new Intl.PluralRules(LOCALE).select(count) === 'one';
-    return one
-      ? `${numberOf(count, LOCALE)} documento cambiado`
-      : `${numberOf(count, LOCALE)} documentos cambiados`;
-  },
   buildStates: {
     off: 'Compilaciones desactivadas',
     idle: 'Ninguna compilación en curso',
@@ -215,7 +211,6 @@ export const es: Strings = {
   notOnThisPageHint:
     'Este documento tiene cambios sin guardar, así que sigue abierto.',
   closeDocument: 'Cerrar',
-  noDocumentOpen: 'Elige un documento de la lista para editarlo aquí.',
   documentFailed: (text) => `No se pudo abrir el documento: ${text}`,
   draftChanged: 'Este documento cambió desde que empezaste este borrador.',
   editedInAnotherTab:

@@ -486,10 +486,12 @@ describe('the shell and the node', () => {
   });
 
   it('shows the frame waiting text when the status has no node part, and the status bar still updates', async () => {
-    const h = harness({ status: { bundle: null, changesetSize: 3 } });
+    const h = harness({
+      status: { bundle: null, changesetSize: 3, renderMode: 'shared' },
+    });
     h.shell.start();
     await vi.waitFor(() =>
-      expect(h.shell.view.value.status?.saved).toBe('3 documents changed'),
+      expect(h.shell.view.value.status?.isolation).toBe('Preview mode: shared'),
     );
     expect(h.shell.view.value.frameText).toBe(en.frameWaiting);
   });
@@ -504,7 +506,6 @@ describe('the shell and the node', () => {
     h.shell.start();
     await settle();
     expect(h.shell.view.value.status).toStrictEqual({
-      saved: '1 document changed',
       build: undefined,
       sync: undefined,
       isolation: 'Preview mode: fresh',
@@ -524,11 +525,10 @@ describe('the shell and the node', () => {
     });
     h.shell.start();
     await settle();
-    expect(h.shell.view.value.status?.saved).toBe('1 document changed');
+    expect(h.shell.view.value.status?.isolation).toBe('Preview mode: fresh');
     texts = es;
     h.shell.relabel();
     expect(h.shell.view.value.status).toStrictEqual({
-      saved: '1 documento cambiado',
       build: undefined,
       sync: 'Sincronizado a las 10:05:09',
       isolation: 'Modo de vista previa: limpio',
@@ -721,14 +721,14 @@ describe('the shell and the node', () => {
     await vi.waitFor(() => expect(h.shell.view.value.originOnly).toBe(true));
     expect(h.shell.view.value.frameSrc).toBeUndefined();
     expect(h.shell.view.value.frameText).toBeUndefined();
-    h.setStatus({ ...statusBody('ready'), changesetSize: 9 });
+    h.setStatus({ ...statusBody('ready'), renderMode: 'shared' });
     h.fireTimers();
     await settle();
     expect(urlCalls(h)).toHaveLength(1);
-    expect(h.shell.view.value.status?.saved).toBeUndefined();
+    expect(h.shell.view.value.status?.isolation).toBeUndefined();
     h.shell.relabel();
     expect(h.shell.view.value.frameText).toBeUndefined();
-    expect(h.shell.view.value.status?.saved).toBeUndefined();
+    expect(h.shell.view.value.status?.isolation).toBeUndefined();
   });
 
   it('keeps the status of an origin-only view empty, however the node answers', async () => {
@@ -747,7 +747,7 @@ describe('the shell and the node', () => {
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.originOnly).toBe(true));
     const statusBefore = h.shell.view.value.status;
-    answer = { ...statusBody('ready'), changesetSize: 9 };
+    answer = { ...statusBody('ready'), renderMode: 'shared' };
     const statusCalls = () =>
       h.calls.filter((url) => url.startsWith('/api/status')).length;
     const before = statusCalls();

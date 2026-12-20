@@ -49,7 +49,7 @@ The CMS writes its log as JSON lines in the same terminal. The first start also 
 
 1. **Pick a page.** The left panel lists "Documents on this page". Choose one: the frame in the middle shows the page of the sample site.
 2. **Edit a field.** The form on the right shows the fields of the document. Change a text. The frame updates a moment later.
-3. **Save.** Press **Save**. The status bar counts the documents you saved. Nothing has left your machine yet.
+3. **Save.** Press **Save**. A chip above the buttons counts the documents you saved, and opens the list of them. Nothing has left your machine yet.
 4. **Publish.** Press **Publish**. Your saved changes become one commit on the `main` branch of `.dev/remote.git`. Check it with `git -C .dev/remote.git log --oneline`.
 5. **Open a document from the tree.** The side panel also lists every collection and document of the site. A collection with a page address offers **Open its page**; the **language select** in the status bar switches the editor between English and Spanish.
 6. **If the preview does not change**, press **Reload preview**. If the frame stays empty and the editor says the preview did not answer, your browser is probably not Chromium-based.

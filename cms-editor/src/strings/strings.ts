@@ -89,7 +89,8 @@ export interface Strings {
   readonly publishNeedsRestore: string;
   readonly publishNeedsConflicts: string;
   readonly publishNeedsSave: string;
-  readonly changesetHeading: string;
+  /** The chip that opens the saved changes: how many documents are saved and not yet published. It is not the draft count of the header. */
+  readonly savedNotPublished: (count: number) => string;
   readonly keepMine: string;
   readonly discardMine: string;
   readonly changeStates: Readonly<
@@ -191,7 +192,6 @@ export interface Strings {
   readonly publishInProgress: string;
   readonly publishRemoteMoved: string;
   readonly publishNoBundle: string;
-  readonly savedChanges: (count: number) => string;
   readonly buildStates: Readonly<Record<Exclude<BuildLabel, 'failed'>, string>>;
   readonly buildFailed: (line: string) => string;
   /** The last sync: the ISO time from the server, and the time zone to show it in (undefined: the browser's). */
@@ -205,7 +205,6 @@ export interface Strings {
   readonly notOnThisPage: string;
   readonly notOnThisPageHint: string;
   readonly closeDocument: string;
-  readonly noDocumentOpen: string;
   readonly documentFailed: (text: string) => string;
   readonly draftChanged: string;
   /** The notice on the form of a document that another tab writes while this tab holds it dirty. */

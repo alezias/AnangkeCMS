@@ -143,6 +143,8 @@ export function DocumentForm({
   useLayoutEffect(() => {
     if (openKey === headed.current) return;
     headed.current = openKey;
+    // A heading owed to an earlier open, whose reveal something else answered or cleared, is not owed to this one.
+    headingOwed.current = false;
     if (openKey === undefined) return;
     if (expand.request.peek() !== undefined) headingOwed.current = true;
     else focusHeading();
@@ -178,15 +180,8 @@ export function DocumentForm({
     generation: undefined,
     results: new Map(),
   });
-  if (open === undefined)
-    return (
-      <section class="form">
-        {failure !== undefined && (
-          <p role="alert">{strings.documentFailed(failure)}</p>
-        )}
-        <p>{strings.noDocumentOpen}</p>
-      </section>
-    );
+  // The panel shows the form only while a document is open, and its own line says a failed open: with none open there is nothing to draw.
+  if (open === undefined) return null;
 
   const value = session.value.value;
   const markdown = isMarkdown(open.format);

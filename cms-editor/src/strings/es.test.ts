@@ -51,7 +51,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   publishOverwrote: { args: ['blog/over-probe', 'over-commit-probe'] },
   publishRenamed: { args: ['blog/rename-probe', 'from-probe', 'to-probe'] },
   publishBuildFailed: { args: ['build-message-probe', 'first-error-probe'] },
-  savedChanges: { args: [5] },
+  savedNotPublished: { args: [5] },
   buildFailed: { args: ['build-line-probe'] },
   synced: { args: ['2026-12-06T10:05:09Z', 'UTC'], shows: ['10:05:09'] },
   syncFailed: { args: ['sync-line-probe'] },
@@ -199,12 +199,10 @@ describe('es', () => {
     expect(es.undoDiscard).toBe('Deshacer');
   });
 
-  it('says the number of saved changes, with its own text for none', () => {
-    expect(es.savedChanges(0)).toBe('Ningún documento cambiado');
-    expect(es.savedChanges(1)).toBe('1 documento cambiado');
-    expect(es.savedChanges(2)).toBe('2 documentos cambiados');
-    expect(es.savedChanges(10000)).toBe('10.000 documentos cambiados');
-    expect(es.savedChanges(1000000)).toBe('1.000.000 documentos cambiados');
+  it('says the number of documents saved and not published, with the singular for one', () => {
+    expect(es.savedNotPublished(1)).toBe('1 guardado, sin publicar');
+    expect(es.savedNotPublished(2)).toBe('2 guardados, sin publicar');
+    expect(es.savedNotPublished(10000)).toBe('10.000 guardados, sin publicar');
   });
 
   it('formats the render time and the sync time with its own tag', () => {

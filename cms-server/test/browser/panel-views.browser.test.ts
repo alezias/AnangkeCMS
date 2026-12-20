@@ -66,7 +66,7 @@ const formOf = (page: Page, key: string) =>
  */
 async function firstFieldPlace(page: Page) {
   return page.evaluate(() => {
-    const pane = document.getElementById('editor-pane');
+    const pane = document.querySelector('.pane-scroll');
     const field = document.querySelector('section.form .field');
     if (pane === null || field === null) throw new Error('no pane or field');
     const box = field.getBoundingClientRect();

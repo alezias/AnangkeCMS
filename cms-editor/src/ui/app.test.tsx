@@ -104,7 +104,6 @@ function actionsOf(
     ...EMPTY,
     updating: build.updating ?? false,
     status: {
-      saved: undefined,
       build: undefined,
       sync: undefined,
       isolation: undefined,
@@ -1143,6 +1142,9 @@ describe('App', () => {
       ...root.querySelectorAll<HTMLButtonElement>(
         'section[aria-label="Save and publish"] button',
       ),
+      ...root.querySelectorAll<HTMLButtonElement>(
+        '.pane-scroll > .conflict button',
+      ),
     ];
     // Save, Discard changes (nothing is open), Publish and the two conflict choices.
     expect(buttons.map(blocked)).toEqual([false, true, false, false, false]);
@@ -1186,6 +1188,9 @@ describe('App', () => {
       [
         ...root.querySelectorAll<HTMLButtonElement>(
           'section[aria-label="Save and publish"] button',
+        ),
+        ...root.querySelectorAll<HTMLButtonElement>(
+          '.pane-scroll > .conflict button',
         ),
       ].map(blocked),
     ).toEqual([true, true, true, true, true]);
@@ -1285,6 +1290,91 @@ describe('App', () => {
     expect(timers.map((timer) => timer.stopped)).toStrictEqual([true]);
     expect(workflow.publishState.value).toBe('idle');
   });
+  it('puts the save bar last in the panel, the messages and the chip above its buttons, and the conflicts at the top of the scroll area', () => {
+    const { shell } = shellWith(EMPTY);
+    const base = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store: createDraftStore(),
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const workflow = {
+      ...base,
+      messages: signal([{ level: 'error' as const, text: 'Not saved' }]),
+      changes: signal<readonly ChangedDocument[]>([
+        { key: 'blog/a', status: 'modified', baseRevision: 'r' },
+      ]),
+      conflicts: signal([{ key: 'blog/a', revision: 'r', value: {} }]),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        services={servicesStub()}
+        workflow={workflow}
+        siteName={signal('site')}
+        version="1.2.3"
+        strings={en}
+      />,
+      root,
+    );
+    const pane = root.querySelector('.editor-pane');
+    const bar = root.querySelector('section[aria-label="Save and publish"]');
+    expect(pane?.lastElementChild).toBe(bar);
+    expect(bar?.className).toBe('save-bar');
+    expect(
+      [...(bar?.children ?? [])].map((child) => child.className),
+    ).toStrictEqual(['saved-changes', 'bar-body']);
+    expect(
+      [...(bar?.querySelector('.bar-body')?.children ?? [])].map(
+        (child) => child.className,
+      ),
+    ).toStrictEqual([
+      'bar-messages',
+      'save-actions',
+      'discard-reason',
+      'action-line visually-hidden',
+    ]);
+    expect(bar?.querySelector('.bar-messages')?.textContent).toBe('Not saved');
+    expect(bar?.querySelector('.saved-chip')?.textContent).toBe(
+      '1 saved, not published',
+    );
+    const scroll = root.querySelector('.pane-scroll');
+    expect(scroll?.parentElement).toBe(pane);
+    expect(scroll?.children[0]?.tagName).toBe('HEADER');
+    expect(scroll?.children[1]?.className).toBe('conflict');
+    expect(bar?.querySelector('.conflict')).toBeNull();
+    expect(scroll?.lastElementChild?.className).toBe('panel-version');
+  });
+
+  it('shows no chip and no messages in the bar while nothing is saved and nothing is said', () => {
+    const { shell } = shellWith(EMPTY);
+    const workflow = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store: createDraftStore(),
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        services={servicesStub()}
+        workflow={workflow}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    const bar = root.querySelector('section[aria-label="Save and publish"]');
+    expect(bar?.querySelector('.saved-changes')).toBeNull();
+    expect(bar?.querySelector('.bar-messages')).toBeNull();
+  });
+
   it('takes save controls and the draft warning from the strings supplied to it', () => {
     const { shell } = shellWith(EMPTY);
     const workflow = createSaveWorkflow({
@@ -1311,7 +1401,6 @@ describe('App', () => {
           publishNeedsConflicts: 'reason-label',
           discardChanges: 'discard-changes-label',
           discardNoDocument: 'no-document-label',
-          changesetHeading: 'changes-label',
           keepMine: 'keep-label',
           discardMine: 'discard-label',
           draftChanged: 'warning-label',
@@ -1321,7 +1410,11 @@ describe('App', () => {
     );
     const controls = root.querySelector('section[aria-label="controls"]');
     expect(controls?.textContent).toBe(
-      'save-labeldiscard-changes-labelpublish-labelno-document-labelreason-labelchanges-labelblog/a: warning-labelkeep-labeldiscard-label',
+      'save-labeldiscard-changes-labelpublish-labelno-document-labelreason-label',
+    );
+    // The conflict is not in the bar: it sits at the top of the scroll area.
+    expect(root.querySelector('.pane-scroll > .conflict')?.textContent).toBe(
+      'blog/a: warning-labelkeep-labeldiscard-label',
     );
   });
   it('shows the title, the site name, the side panel, the frame and the status bar', async () => {
@@ -1330,9 +1423,8 @@ describe('App', () => {
       frameSrc: 'http://preview.localhost/?preview_token=t',
       documents: ['blog/a'],
       status: {
-        saved: '1 document changed',
         build: undefined,
-        sync: undefined,
+        sync: 'Synced at 10:05:09',
         isolation: undefined,
         building: false,
       },
@@ -1351,7 +1443,7 @@ describe('App', () => {
       'http://preview.localhost/?preview_token=t',
     );
     expect(root.querySelector('footer')?.textContent).toContain(
-      '1 document changed',
+      'Synced at 10:05:09',
     );
   });
 
@@ -2340,7 +2432,9 @@ describe('App with readable names', () => {
       ]),
     );
     const items = [
-      ...root.querySelectorAll('section[aria-label] > ul > li'),
+      ...root.querySelectorAll(
+        'section[aria-label] > .saved-changes > .saved-list > li',
+      ),
     ].map((item) => item.textContent);
     expect(items).toStrictEqual([
       `First post: ${en.changeStates.modified}`,

@@ -1,4 +1,4 @@
-// The status bar, one line: the saved changes, the build with its first error line, the sync, and an error message.
+// The status bar, one line: the build with its first error line, the sync, and an error message.
 // Each part is a text from the status view, and a part the server did not report is left out. The render mode and the last
 // good message (the render line) sit in a "Details" disclosure, and the link that downloads the diagnostics sits in a "?"
 // disclosure, after the notice that says what the file holds, so the notice is read before the download. It also holds the
@@ -115,7 +115,6 @@ export function StatusBar({
   const { status, message } = view;
   const isolation = status?.isolation;
   const parts = [
-    status?.saved,
     status?.build,
     status?.sync,
     view.placeholder,

@@ -57,7 +57,7 @@ describe('nodeTextOf', () => {
 });
 
 describe('statusViewOf', () => {
-  it('shows the saved changes, the build, the sync and the mode of a full answer', () => {
+  it('shows the build, the sync and the mode of a full answer', () => {
     const body: Partial<StatusAnswerBody> = {
       changesetSize: 2,
       build: { state: 'idle', error: null, failedCommit: null },
@@ -66,7 +66,6 @@ describe('statusViewOf', () => {
       renderMode: 'shared',
     };
     expect(statusViewOf(body, en, UTC)).toStrictEqual({
-      saved: '2 documents changed',
       build: 'No build running',
       sync: 'Synced at 10:05:09',
       isolation: 'Preview mode: shared',
@@ -97,7 +96,6 @@ describe('statusViewOf', () => {
       lastSync: '2026-12-06T10:05:09Z',
     };
     expect(statusViewOf(body, en, UTC)).toStrictEqual({
-      saved: undefined,
       build: 'Build failed: Error: x is not a function',
       sync: 'Sync failed: git fetch failed',
       isolation: undefined,
@@ -111,16 +109,15 @@ describe('statusViewOf', () => {
     ).toBe('Not synced yet');
   });
 
-  it('leaves out a part the answer does not carry, and the null saved count', () => {
+  it('leaves out a part the answer does not carry, and does not show the saved count, which the saved changes chip shows', () => {
     expect(statusViewOf({ changesetSize: null }, en, UTC)).toStrictEqual({
-      saved: undefined,
       build: undefined,
       sync: undefined,
       isolation: undefined,
       building: false,
     });
-    expect(statusViewOf({ changesetSize: 0 }, en, UTC).saved).toBe(
-      'No documents changed',
+    expect(statusViewOf({ changesetSize: 2 }, en, UTC)).toStrictEqual(
+      statusViewOf({}, en, UTC),
     );
   });
 

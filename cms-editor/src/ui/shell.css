@@ -56,22 +56,30 @@ main {
   box-sizing: border-box;
 }
 
+/* The editing pane: the scroll area, and under it the save bar, which is pinned to the bottom and is at most 35% of the pane. */
 .editor-pane {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  /* The bar's share of the panel is a share of this box. */
+  container-type: size;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--rule);
+}
+
+/* The views, the click matches and the conflicts scroll here, above the bar. */
+.pane-scroll {
   display: grid;
   gap: 0.75rem;
   align-content: start;
-  /* Without this the sticky bar, a scroll container, is sized to nothing when the form is taller than the pane. */
   grid-auto-rows: max-content;
   min-height: 0;
   min-width: 0;
   overflow-y: auto;
   /* The scrollbar's room is kept whether or not it shows, so the fields do not narrow when the form grows past the pane. */
   scrollbar-gutter: stable;
-  /* A focused field scrolls clear of the sticky Save bar above it. */
-  scroll-padding-top: 8rem;
   padding: 1rem;
-  background: var(--surface);
-  border-right: 1px solid var(--rule);
 }
 
 .editor-pane h2 {
@@ -128,21 +136,130 @@ main {
   content: "A" / "";
 }
 
-/* Save and Publish stay in view while the form scrolls under them. */
-.editor-pane > section[aria-label] {
-  position: sticky;
-  top: -1rem;
-  z-index: 1;
-  max-height: 45vh;
-  overflow-y: auto;
-  padding: 0.5rem 0;
+/* Save, Discard changes and Publish, their reasons and the action line stay at the bottom of the panel, under the scroll area.
+   The saved changes list floats above the bar, so opening it never moves the bar. */
+.save-bar {
+  position: relative;
+  min-height: 0;
+  box-sizing: border-box;
+  max-height: 35cqh;
+  gap: 0.375rem;
+  padding: 0.625rem 1rem;
   background: var(--surface);
-  box-shadow: 0 1px 0 var(--rule);
+  border-top: 1px solid var(--rule);
 }
 
-.editor-pane > section[aria-label] ul {
+/* What is under the chip scrolls inside the bar when the panel is narrow or the window short, so the buttons stay reachable.
+   The padding and the matching margin keep the focus ring of a button from being clipped at the edge of the scroll area. */
+.bar-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: -0.25rem;
+  padding: 0.25rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.save-bar p {
   margin: 0;
-  padding-left: 1.25rem;
+}
+
+/* The one-line messages of Save and Publish sit above the buttons, and scroll when there are many. */
+.bar-messages {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 5rem;
+  overflow-y: auto;
+}
+
+.discard-reason,
+.publish-reason {
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+}
+
+/* A conflict needs the room: it sits at the top of the scroll area, with its two choices. */
+.conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--draft);
+  border-radius: 8px;
+}
+
+.conflict p {
+  flex: 1 1 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The chip that opens the saved changes: documents saved and not yet published. */
+.saved-changes {
+  position: relative;
+  display: flex;
+}
+
+.saved-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.75rem;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.8125rem;
+  border-radius: 999px;
+}
+
+.saved-chip::before {
+  content: "" / "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--saved);
+}
+
+.saved-chip::after {
+  content: "\25BE" / "";
+}
+
+.saved-chip[aria-expanded="true"]::after {
+  content: "\25B4" / "";
+}
+
+.saved-list {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + 0.375rem);
+  z-index: 3;
+  box-sizing: border-box;
+  max-height: min(16rem, 50vh);
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.5rem 1.75rem;
+  overflow-y: auto;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+
+.saved-list[hidden] {
+  display: none;
+}
+
+.saved-list:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .saved-chip::before {
+    background: Highlight;
+  }
 }
 
 .save-actions {
@@ -485,7 +602,7 @@ footer .language {
 }
 
 /* The form of the open document: under the documents, in the editing pane. */
-.editor-pane > .form {
+.pane-scroll > .form {
   display: grid;
   gap: 1rem;
   align-content: start;
@@ -1289,9 +1406,22 @@ dialog.picker p {
     height: auto;
   }
 
+  /* The pane's height follows its content here, so it cannot be a size container. */
   .editor-pane {
-    overflow-y: visible;
+    container-type: normal;
+    grid-template-rows: auto;
     border-right: 0;
+  }
+
+  .pane-scroll {
+    overflow-y: visible;
+  }
+
+  /* The page scrolls here, so the bar stays at the bottom of the window while the panel is in view. */
+  .save-bar {
+    position: sticky;
+    bottom: 0;
+    max-height: none;
   }
 
   .panel-separator {
@@ -1503,14 +1633,6 @@ dialog.picker p {
 [data-document-heading]:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-
-/* The matches of a click sit at the top of the panel in both views: they scroll with it and do not stick like the save area. */
-.editor-pane > section.click-matches {
-  position: static;
-  max-height: none;
-  padding: 0;
-  box-shadow: none;
 }
 
 .off-page h3 {

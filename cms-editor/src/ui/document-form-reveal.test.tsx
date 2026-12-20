@@ -350,6 +350,43 @@ describe('reveal', () => {
     );
   });
 
+  it('does not owe the heading of one open to the next when something else answered that reveal', async () => {
+    const session = createDocumentSession({
+      fetchImpl: pagesFetch(),
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    await session.open('pages/one');
+    session.expand.reveal(['nothing', 'here']);
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    // Drawn outside act, so its effects wait: the reveal is answered by something else before they run, and the heading
+    // it was owed is never given.
+    render(
+      <DocumentForm
+        session={session}
+        errors={[]}
+        previewOrigin={undefined}
+        services={SERVICES}
+        strings={en}
+      />,
+      root,
+    );
+    const request = session.expand.request.peek();
+    if (request === undefined) throw new Error('no request');
+    session.expand.answered(request);
+    await settled();
+    await act(() => session.open('pages/two'));
+    await settled();
+    const field = root.querySelector<HTMLElement>('#field-blocks-0-meta-title');
+    field?.focus();
+    session.expand.reveal(['nothing', 'here']);
+    await settled();
+    expect(field).not.toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
   it('focuses the first control inside a container it is asked to reveal', async () => {
     const { root, session } = await formOf('pages/one');
     collapse(groupOf(root, 'Meta'));

@@ -97,7 +97,7 @@ afterEach(() => {
   }
 });
 
-function mount(strings: Strings = en) {
+function mount(strings: Strings = en, fetcher: FetchLike = fetchImpl) {
   const view = signal<ShellView>(VIEW);
   const click = signal<ClickMessage | undefined>(undefined);
   const shell: Shell = {
@@ -128,7 +128,7 @@ function mount(strings: Strings = en) {
   };
   const store = createDraftStore();
   const session = createDocumentSession({
-    fetchImpl,
+    fetchImpl: fetcher,
     store,
     changed: vi.fn(),
   });
@@ -143,8 +143,8 @@ function mount(strings: Strings = en) {
       strings={strings}
       siteName={signal('Site')}
       contentTree={{
-        readSchema: () => getSchema(fetchImpl),
-        listCollection: (collection) => getCollection(fetchImpl, collection),
+        readSchema: () => getSchema(fetcher),
+        listCollection: (collection) => getCollection(fetcher, collection),
       }}
     />,
     root,
@@ -234,6 +234,27 @@ describe('the list view', () => {
     expect(backOf(root)).toBeNull();
     expect(root.querySelector('.breadcrumbs')).toBeNull();
     expect(root.querySelector('h1')?.textContent).toBe('Site');
+  });
+
+  it('says a failed open in the list view, where the form is not', async () => {
+    const { root, session } = mount(en, async (url, init) =>
+      url.includes('gone')
+        ? Response.json(
+            { error: 'unknown-document', message: 'Unknown document' },
+            { status: 404 },
+          )
+        : fetchImpl(url, init),
+    );
+    await settle();
+    await act(async () => {
+      await session.open('pages/gone');
+      await settle();
+    });
+    expect(root.querySelector('section.form')).toBeNull();
+    expect(
+      root.querySelector('.pane-scroll > p[role="alert"]')?.textContent,
+    ).toBe('Could not open the document: Unknown document');
+    expect(listHidden(root)).toBe(false);
   });
 
   it('moves between the tabs with the arrow keys, and keeps the chosen tab', async () => {

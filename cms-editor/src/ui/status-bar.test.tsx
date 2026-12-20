@@ -36,7 +36,6 @@ describe('StatusBar', () => {
         view={{
           ...EMPTY,
           status: {
-            saved: undefined,
             build: undefined,
             sync: undefined,
             isolation: undefined,
@@ -82,7 +81,6 @@ describe('StatusBar', () => {
         view={{
           ...EMPTY,
           status: {
-            saved: '2 documents changed',
             build: undefined,
             sync: 'Synced at 10:05:09',
             isolation: 'Preview mode: shared',
@@ -95,11 +93,7 @@ describe('StatusBar', () => {
     );
     expect(
       [...root.querySelectorAll('li')].map((item) => item.textContent),
-    ).toStrictEqual([
-      '2 documents changed',
-      'Synced at 10:05:09',
-      'Preview mode: shared',
-    ]);
+    ).toStrictEqual(['Synced at 10:05:09', 'Preview mode: shared']);
   });
 
   it('shows the last message with its level, and nothing when there is none', () => {
@@ -132,7 +126,6 @@ describe('StatusBar', () => {
         view={{
           ...EMPTY,
           status: {
-            saved: '1 document changed',
             build: undefined,
             sync: undefined,
             isolation: 'Preview mode: shared',
@@ -157,7 +150,7 @@ describe('StatusBar', () => {
       [...root.querySelectorAll('footer > ul > li')].map(
         (item) => item.textContent,
       ),
-    ).toStrictEqual(['1 document changed']);
+    ).toStrictEqual([]);
   });
 
   it('shows Details for the preview mode alone, and for an ok message alone', () => {
@@ -167,7 +160,6 @@ describe('StatusBar', () => {
         view={{
           ...EMPTY,
           status: {
-            saved: undefined,
             build: undefined,
             sync: undefined,
             isolation: 'Preview mode: fresh',
