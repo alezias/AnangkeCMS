@@ -10,6 +10,7 @@ import {
   type Page,
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -159,39 +160,6 @@ async function waitInViewport(frame: Frame, selector: string): Promise<void> {
     },
     selector,
     { timeout: 30_000 },
-  );
-}
-
-/**
- * Clicks the middle of a preview element with the real pointer, at the place where the scaled frame draws it. Playwright's own
- * click inside a scaled iframe aims without the scale, so it misses an element that is not near the frame's top left corner.
- */
-async function clickInFrame(
-  page: Page,
-  frame: Frame,
-  selector: string,
-): Promise<void> {
-  const inside = await frame.evaluate((query) => {
-    const box = document.querySelector(query)?.getBoundingClientRect();
-    if (box === undefined) throw new Error('no element');
-    return {
-      x: box.left + box.width / 2,
-      y: box.top + box.height / 2,
-    };
-  }, selector);
-  const drawn = await page.evaluate(() => {
-    const iframe = document.querySelector<HTMLIFrameElement>('#preview');
-    if (iframe === null) throw new Error('no preview');
-    const box = iframe.getBoundingClientRect();
-    return {
-      left: box.left,
-      top: box.top,
-      scale: box.width / iframe.offsetWidth,
-    };
-  });
-  await page.mouse.click(
-    drawn.left + inside.x * drawn.scale,
-    drawn.top + inside.y * drawn.scale,
   );
 }
 
@@ -376,7 +344,7 @@ describe('the preview toolbar', () => {
         await page
           .getByRole('button', { name: 'Click to edit', pressed: true })
           .waitFor();
-        await clickInFrame(page, frame, 'article h1');
+        await clickInFrame(page, frame.locator('article h1'));
         await page.locator(`section.form[data-document="${POST}"]`).waitFor();
         await page.waitForFunction(
           () => document.activeElement?.id === 'field-title',
