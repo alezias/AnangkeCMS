@@ -3,6 +3,7 @@
 // last test are printed, for the pull request.
 import { type Browser, chromium, type Frame, type Page } from 'playwright';
 import { expect, inject, it } from 'vitest';
+import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
 const LANDING = '/landing/home-v2';
@@ -200,7 +201,7 @@ it('after a reload, a link on the landing page that goes to / swaps the page: th
           log.swaps.push('page-load'),
         );
       });
-      await frame.locator('a[href="/"]').first().click();
+      await clickInFrame(page, frame.locator('a[href="/"]').first());
       await frame.waitForFunction(
         () =>
           (window as unknown as { swaps: string[] }).swaps.includes(
