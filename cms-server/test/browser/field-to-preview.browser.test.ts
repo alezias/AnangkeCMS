@@ -11,6 +11,7 @@ import {
   type Page,
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
 const CMS_DIR = path.resolve(import.meta.dirname, '../..');
@@ -273,7 +274,7 @@ describe('click-to-field and show in preview in the editor', () => {
         await page
           .getByRole('button', { name: 'Click to edit', pressed: true })
           .waitFor();
-        await frame.locator('article h1').click();
+        await clickInFrame(page, frame.locator('article h1'));
         await page.locator(`section.form[data-document="${POST}"]`).waitFor();
         await page.waitForFunction(
           () => document.activeElement?.id === 'field-title',
@@ -461,11 +462,7 @@ describe('click-to-field and show in preview in the editor', () => {
 
   it('lists the fields that match when the clicked text is repeated', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
-      // A window wide enough for the 1024 px frame at its real size: Playwright aims a click inside a scaled frame without the
-      // scale, so a click on the second paragraph would miss it. Clicking in a scaled frame is tested in preview-toolbar.
-      const context: BrowserContext = await browserOf().newContext({
-        viewport: { width: 1600, height: 900 },
-      });
+      const context: BrowserContext = await browserOf().newContext();
       try {
         const page = await context.newPage();
         const frame = await openPage(
@@ -481,7 +478,7 @@ describe('click-to-field and show in preview in the editor', () => {
           .getByRole('button', { name: 'Click to edit', pressed: true })
           .waitFor();
         // The second paragraph has no token (the probe marked the first paragraph), and its text repeats in both posts.
-        await frame.locator('#body-slot p').nth(1).click();
+        await clickInFrame(page, frame.locator('#body-slot p').nth(1));
         const matches = page.locator('section.click-matches');
         await matches.waitFor();
         const labels = await matches.locator('button').allTextContents();

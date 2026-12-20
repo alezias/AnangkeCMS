@@ -10,6 +10,7 @@ import {
   type Page,
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -94,7 +95,10 @@ describe('the shell at /editor/ on the CMS origin', () => {
         // A link of the sample's menu, clicked inside the frame: the bridge announces the new page and its render lists its documents.
         // The frame is 1024 px wide, above the sample header's md breakpoint, so the menu is open: click the link.
         const frame = frameOf(page, previewOrigin);
-        await frame.locator('a[href="/blog"]:visible').first().click();
+        await clickInFrame(
+          page,
+          frame.locator('a[href="/blog"]:visible').first(),
+        );
         await statusLine(page, /^Page \/blog rendered in /).waitFor({
           state: 'attached',
         });
