@@ -249,7 +249,7 @@ describe('buildThroughCache', () => {
     expect(existsSync(join(dir, 'out'))).toBe(false);
   });
 
-  it('builds into a temporary folder, never into the entry itself', async () => {
+  it('builds at the path the entry keeps, so a path the build writes into its output stays true', async () => {
     const dir = temp();
     const seen: string[] = [];
     await buildThroughCache({
@@ -259,34 +259,52 @@ describe('buildThroughCache', () => {
       build: (out) => {
         seen.push(out);
         mkdirSync(out, { recursive: true });
-        writeFileSync(join(out, 'a.txt'), 'a');
+        writeFileSync(join(out, 'where.txt'), out);
       },
       env: {},
     });
-    expect(seen).toHaveLength(1);
-    expect(seen[0]).not.toBe(join(dir, 'cache', 'k1'));
-    expect(seen[0]?.startsWith(join(dir, 'cache', 'k1.tmp-'))).toBe(true);
+    expect(seen).toEqual([join(dir, 'cache', 'k1')]);
+    expect(readFileSync(join(dir, 'out', 'where.txt'), 'utf8')).toBe(seen[0]);
   });
 
-  it('keeps the entry another run stored first', async () => {
+  it('removes an empty folder the build wrote next to its output, and stores the entry', async () => {
+    const dir = temp();
+    const cache = join(dir, 'cache');
+    await buildThroughCache({
+      cacheRoot: cache,
+      key: 'k1',
+      target: join(dir, 'out'),
+      build: (out) => {
+        counter()(out);
+        mkdirSync(`${out}-regions`);
+      },
+      env: {},
+    });
+    expect(readdirSync(cache)).toEqual(['k1']);
+  });
+
+  it('builds into the target, and stores nothing, when the build filled a folder next to its output', async () => {
     const dir = temp();
     const cache = join(dir, 'cache');
     const build = vi.fn((out: string) => {
-      mkdirSync(out, { recursive: true });
-      writeFileSync(join(out, 'a.txt'), 'ours');
-      // While this build runs, another run finishes the same key.
-      mkdirSync(join(cache, 'k1'), { recursive: true });
-      writeFileSync(join(cache, 'k1', 'a.txt'), 'theirs');
-      writeFileSync(join(cache, 'k1', 'sub.txt'), 'theirs');
+      counter()(out);
+      mkdirSync(`${out}-regions`);
+      writeFileSync(join(`${out}-regions`, 'r.txt'), 'region');
     });
-    await buildThroughCache({
+    const hit = await buildThroughCache({
       cacheRoot: cache,
       key: 'k1',
       target: join(dir, 'out'),
       build,
       env: {},
     });
-    expect(readdirSync(cache)).toEqual(['k1']);
+    expect(hit).toBe(false);
+    expect(build).toHaveBeenCalledTimes(2);
+    expect(build).toHaveBeenLastCalledWith(join(dir, 'out'));
+    expect(readFileSync(join(dir, 'out-regions', 'r.txt'), 'utf8')).toBe(
+      'region',
+    );
+    expect(readdirSync(cache)).toEqual([]);
   });
 
   it('keeps the six newest entries and the one just stored', async () => {
@@ -298,7 +316,6 @@ describe('buildThroughCache', () => {
       const when = new Date(Date.now() - (10 - index) * 60_000);
       utimesSync(entry, when, when);
     }
-    mkdirSync(join(cache, 'k0.tmp-1-1'), { recursive: true });
     await buildThroughCache({
       cacheRoot: cache,
       key: 'new',
@@ -307,7 +324,6 @@ describe('buildThroughCache', () => {
       env: {},
     });
     expect(readdirSync(cache).sort()).toEqual([
-      'k0.tmp-1-1',
       'new',
       'old3',
       'old4',

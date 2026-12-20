@@ -10,6 +10,15 @@ const SHARED_SOURCE = [
   'cms-contract/src',
 ];
 
+/** What the build runs on: native binaries (the bundler, the image library) differ by OS and CPU, so an output is not shared across them. */
+function runtimeValues(): Record<string, string> {
+  return {
+    node: process.version,
+    platform: process.platform,
+    arch: process.arch,
+  };
+}
+
 /**
  * The key of a preview bundle of the sample site. `siteConfig` is the config the build is given, relative to the
  * preview-render-server folder, `fixtures` is the value of SAMPLE_SITE_FIXTURES for that build ('' when it is unset) and `dev` the value of
@@ -32,7 +41,7 @@ export function previewBundleKey(
       'package-lock.json',
     ].map((path) => join(root, path)),
     values: {
-      node: process.version,
+      ...runtimeValues(),
       SAMPLE_SITE_FIXTURES: fixtures,
       PREVIEW_DEV: dev,
     },
@@ -50,6 +59,6 @@ export function editorBundleKey(root: string): string {
       'package.json',
       'package-lock.json',
     ].map((path) => join(root, path)),
-    values: { node: process.version },
+    values: runtimeValues(),
   });
 }

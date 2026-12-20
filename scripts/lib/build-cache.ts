@@ -1,7 +1,7 @@
 // A content-hash cache for build outputs that tests need (the sample-site preview bundle, the editor bundle). The
 // key is a hash of everything the build reads, so an unchanged input reuses the previous output and a changed one
-// builds again. An entry is written to a temporary folder and renamed into place, and carries a digest of its files,
-// so a half-written or damaged entry is not served: it is removed and built again.
+// builds again. An entry carries a digest of its files, written last, so a half-written or damaged entry is not served:
+// it is removed and built again.
 import { createHash } from 'node:crypto';
 import {
   cpSync,
@@ -9,12 +9,11 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 
 /** Written last into an entry; holds the digest of the entry's other files. */
 export const MARKER = '.complete';
@@ -101,12 +100,7 @@ const KEEP_ENTRIES = 6;
 
 function pruneOldEntries(cacheRoot: string, keep: string): void {
   const entries = readdirSync(cacheRoot, { withFileTypes: true })
-    .filter(
-      (item) =>
-        item.isDirectory() &&
-        item.name !== keep &&
-        !item.name.includes('.tmp-'),
-    )
+    .filter((item) => item.isDirectory() && item.name !== keep)
     .map((item) => ({
       path: join(cacheRoot, item.name),
       time: statSync(join(cacheRoot, item.name)).mtimeMs,
@@ -114,6 +108,23 @@ function pruneOldEntries(cacheRoot: string, keep: string): void {
     .sort((a, b) => b.time - a.time);
   for (const old of entries.slice(KEEP_ENTRIES - 1))
     rmSync(old.path, { recursive: true, force: true });
+}
+
+/**
+ * Removes the folders a build wrote next to its output (`<out>-regions`) and says whether any held a file. Those are
+ * not part of the entry, so a build that filled one cannot be served from the cache.
+ */
+function dropSiblings(output: string): boolean {
+  const prefix = `${basename(output)}-`;
+  const cacheRoot = join(output, '..');
+  let hadFiles = false;
+  for (const name of readdirSync(cacheRoot)) {
+    if (!name.startsWith(prefix)) continue;
+    const sibling = join(cacheRoot, name);
+    if (filesUnder(sibling, sibling, new Set()).length > 0) hadFiles = true;
+    rmSync(sibling, { recursive: true, force: true });
+  }
+  return hadFiles;
 }
 
 export interface CachedBuild {
@@ -147,21 +158,20 @@ export async function buildThroughCache(job: CachedBuild): Promise<boolean> {
     rmSync(entry, { recursive: true, force: true });
   }
   mkdirSync(job.cacheRoot, { recursive: true });
-  const temp = join(
-    job.cacheRoot,
-    `${job.key}.tmp-${process.pid}-${Date.now()}`,
-  );
+  // Built in place: a build writes its own output path into some files (the preview bundle does), so the path it is
+  // built at must be the one the entry keeps. The marker is written last, so an entry cut short is never served.
   try {
-    await job.build(temp);
-    writeFileSync(join(temp, MARKER), entryDigest(temp));
-    try {
-      renameSync(temp, entry);
-    } catch (error) {
-      // Another run stored the same key first; its entry is as good as ours.
-      if (!existsSync(entry)) throw error;
+    await job.build(entry);
+    if (dropSiblings(entry)) {
+      // The output does not fit in one folder: build it where the caller wants it, as without a cache.
+      rmSync(entry, { recursive: true, force: true });
+      await job.build(job.target);
+      return false;
     }
-  } finally {
-    rmSync(temp, { recursive: true, force: true });
+    writeFileSync(join(entry, MARKER), entryDigest(entry));
+  } catch (error) {
+    rmSync(entry, { recursive: true, force: true });
+    throw error;
   }
   pruneOldEntries(job.cacheRoot, job.key);
   cpSync(entry, job.target, { recursive: true });

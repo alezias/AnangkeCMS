@@ -121,6 +121,34 @@ describe('previewBundleKey', () => {
   });
 });
 
+describe.each([
+  ['previewBundleKey', preview],
+  ['editorBundleKey', editorBundleKey],
+])('%s on another runtime', (_name, keyOf) => {
+  it.each([
+    ['version', 'v0.0.1'],
+    ['platform', 'plan9'],
+    ['arch', 'riscv128'],
+  ] as const)('changes with the Node %s', (property, other) => {
+    const root = makeRepo();
+    const before = keyOf(root);
+    const real = process[property];
+    Object.defineProperty(process, property, {
+      value: other,
+      configurable: true,
+    });
+    try {
+      expect(keyOf(root)).not.toBe(before);
+    } finally {
+      Object.defineProperty(process, property, {
+        value: real,
+        configurable: true,
+      });
+    }
+    expect(keyOf(root)).toBe(before);
+  });
+});
+
 describe('editorBundleKey', () => {
   it('is equal for unchanged inputs', () => {
     expect(editorBundleKey(makeRepo())).toBe(editorBundleKey(makeRepo()));
