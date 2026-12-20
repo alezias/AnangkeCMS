@@ -309,6 +309,7 @@ export const es: Strings = {
   detailsLabel: 'Detalles',
   hidePanel: 'Ocultar panel',
   showPanel: 'Mostrar panel',
+  panelSeparator: 'Cambiar el ancho del panel',
   contentSearchPlaceholder: 'Buscar páginas e items',
   productVersion: (version) => `AnangkeCMS ${version}`,
   reportProblemHint:

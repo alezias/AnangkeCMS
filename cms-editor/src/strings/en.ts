@@ -295,6 +295,7 @@ export const en: Strings = {
   detailsLabel: 'Details',
   hidePanel: 'Hide panel',
   showPanel: 'Show panel',
+  panelSeparator: 'Resize panel',
   contentSearchPlaceholder: 'Search pages and entries',
   productVersion: (version) => `AnangkeCMS ${version}`,
   reportProblemHint:

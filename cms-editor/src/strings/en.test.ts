@@ -235,6 +235,7 @@ describe('en', () => {
     expect(en.detailsLabel).toBe('Details');
     expect(en.hidePanel).toBe('Hide panel');
     expect(en.showPanel).toBe('Show panel');
+    expect(en.panelSeparator).toBe('Resize panel');
     expect(en.contentSearchPlaceholder).toBe('Search pages and entries');
     expect(en.productVersion('0.1.0')).toBe('AnangkeCMS 0.1.0');
   });

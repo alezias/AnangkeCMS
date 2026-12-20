@@ -319,6 +319,8 @@ export interface Strings {
   /** The panel's toggle: its name while the panel is shown (it hides it) and while it is hidden (it shows it). */
   readonly hidePanel: string;
   readonly showPanel: string;
+  /** The accessible name of the separator that resizes the panel. */
+  readonly panelSeparator: string;
   /** The placeholder of the content search box. */
   readonly contentSearchPlaceholder: string;
   /** The panel's footer: the product and its version (the argument). */
