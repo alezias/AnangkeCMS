@@ -1,0 +1,7 @@
+---
+import { getEntry } from 'astro:content';
+
+const settings = await getEntry('settings', 'main');
+---
+
+<h1>{settings?.data.site_name}</h1>

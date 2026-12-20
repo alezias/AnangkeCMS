@@ -71,6 +71,7 @@ export async function startPreviewServer(
         siteConfig,
         env.SAMPLE_SITE_FIXTURES ?? '',
         env.PREVIEW_DEV ?? '',
+        env.CMS_LANGUAGE ?? '',
       ),
       target: buildDir,
       build: (dir) => {
