@@ -209,14 +209,14 @@ describe('the preview toolbar', () => {
           Math.abs(geometry.frameHeight - geometry.clientHeight),
         ).toBeLessThanOrEqual(1);
         expect(geometry.scale).toBeLessThan(1);
-        expect(await page.getByLabel('Width').inputValue()).toBe('desktop');
+        expect(await page.getByLabel(/^Width/).inputValue()).toBe('desktop');
         expect(
           await page
             .getByRole('button', { name: 'Fit', pressed: true })
             .count(),
         ).toBe(1);
 
-        await page.getByLabel('Width').selectOption('mobile');
+        await page.getByLabel(/^Width/).selectOption('mobile');
         await page.getByRole('button', { name: 'Fit', pressed: true }).click();
         await page
           .getByRole('button', { name: 'Fit', pressed: false })
@@ -227,7 +227,7 @@ describe('the preview toolbar', () => {
         await page
           .getByRole('button', { name: 'Fit', pressed: false })
           .waitFor();
-        expect(await page.getByLabel('Width').inputValue()).toBe('mobile');
+        expect(await page.getByLabel(/^Width/).inputValue()).toBe('mobile');
         await waitForDrawnWidth(page, 390);
       } finally {
         await context.close();
@@ -287,7 +287,7 @@ describe('the preview toolbar', () => {
           ['mobile', 390],
           ['desktop', 1024],
         ] as const) {
-          await page.getByLabel('Width').selectOption(choice);
+          await page.getByLabel(/^Width/).selectOption(choice);
           await page.waitForFunction(
             (expected) =>
               document.querySelector<HTMLIFrameElement>('#preview')
@@ -451,7 +451,7 @@ describe('the preview toolbar', () => {
             location.assign('/blog/blog-1');
           });
           await page.locator('.preview-tools .crumb-page').waitFor();
-          await page.getByLabel('Ancho').waitFor();
+          await page.getByLabel(/^Ancho/).waitFor();
           await page.getByRole('button', { name: 'Ajustar' }).waitFor();
           const overflow = await page.evaluate(() => {
             const tools = document.querySelector<HTMLElement>('.preview-tools');
