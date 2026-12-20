@@ -9,7 +9,6 @@ import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { documentRecordSchema, schemaJsonSchema } from 'preview-contract';
-import { z } from 'zod';
 import { readOptionalFile } from '../cms-server/src/bundle/read.ts';
 import { loadConfig } from '../cms-server/src/config/load.ts';
 import type { CmsConfig } from '../cms-server/src/config/schema.ts';
@@ -261,7 +260,7 @@ export async function lastBundleDocumentCollections(
   const documents = await readOptionalFile(
     manifest,
     'documents.json',
-    z.array(documentRecordSchema),
+    documentRecordSchema.array(),
   );
   if (documents === null) return undefined;
   return new Set(documents.map((document) => document.key.split('/')[0] ?? ''));

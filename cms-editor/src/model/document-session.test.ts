@@ -970,23 +970,41 @@ describe('createDocumentSession: removable documents', () => {
 });
 
 describe('createDocumentSession: a fixed collection', () => {
-  const home = Response.json({
-    key: 'pages/home',
-    format: 'json',
-    editable: true,
-    revision: 'r-home',
-    buildTime: false,
-    value: { title: 'Home' },
-  });
+  const homeBody = () =>
+    Response.json({
+      key: 'pages/home',
+      format: 'json',
+      editable: true,
+      revision: 'r-home',
+      buildTime: false,
+      value: { title: 'Home' },
+    });
 
   it('opens a saved document of it editable, and not removable', async () => {
     const { session } = sessionWith(
-      fakeFetchWithLoaders({ 'pages/home': home }),
+      fakeFetchWithLoaders({ 'pages/home': homeBody() }),
     );
     await session.open('pages/home');
     expect(session.current.value).toMatchObject({ key: 'pages/home' });
     expect(session.current.value?.removable).toBeUndefined();
     expect(session.current.value?.tree.readOnly).toBeUndefined();
+  });
+
+  it('marks a saved document of it fixed, and a document of another collection, and a draft, not', async () => {
+    const { session, store } = sessionWith(
+      fakeFetchWithLoaders({ 'pages/home': homeBody() }),
+    );
+    await session.open('pages/home');
+    expect(session.current.value?.fixed).toBe(true);
+    await session.open('blog/a');
+    expect(session.current.value?.fixed).toBeUndefined();
+    store.open(
+      'pages/old',
+      { revision: null, value: undefined },
+      { baseRevision: null, value: { title: 'Old' } },
+    );
+    await session.open('pages/old');
+    expect(session.current.value?.fixed).toBeUndefined();
   });
 
   it('creates no document in it', async () => {

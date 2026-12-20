@@ -39,8 +39,8 @@ function browserOf(): Browser {
   return browser;
 }
 
-/** A copy of the built bundle whose schema.json marks the `homepage` collection fixed, as the site config's `fixedCollections` does. */
-function withFixedHomepage(): string {
+/** A copy of the built bundle whose schema.json marks the `homepage` collection fixed (every collection, with `all`), as the site config's `fixedCollections` does. */
+function withFixedHomepage(all = false): string {
   fs.mkdirSync(BUILD_DIR, { recursive: true });
   const copy = fs.mkdtempSync(path.join(BUILD_DIR, 'fixed-collections-'));
   fs.cpSync(inject('bundleDir'), copy, { recursive: true });
@@ -49,7 +49,8 @@ function withFixedHomepage(): string {
     string,
     object
   >;
-  schema.homepage = { ...schema.homepage, fixed: true };
+  for (const name of all ? Object.keys(schema) : ['homepage'])
+    schema[name] = { ...schema[name], fixed: true };
   fs.writeFileSync(file, JSON.stringify(schema));
   return copy;
 }
@@ -57,8 +58,9 @@ function withFixedHomepage(): string {
 /** Runs `check` over the rig of the copy, and removes the copy. */
 async function withFixedRig(
   check: (cmsOrigin: string) => Promise<void>,
+  all = false,
 ): Promise<void> {
-  const copy = withFixedHomepage();
+  const copy = withFixedHomepage(all);
   try {
     await withRig(copy, ({ cmsOrigin }) => check(cmsOrigin));
   } finally {
@@ -109,6 +111,11 @@ describe('a fixed collection at /editor/ on the CMS origin', () => {
           .click();
         await formOf(page, HOME).waitFor();
         await browserExpect(page.locator('.form-delete')).toHaveCount(0);
+        await browserExpect(
+          formOf(page, HOME).locator('p[role="note"]'),
+        ).toHaveText(
+          "This document is part of the site's fixed set: it can be edited, not deleted.",
+        );
         const field = formOf(page, HOME).locator('input[type="text"]').first();
         await browserExpect(field).toBeEnabled();
         await field.fill('A new heading');
@@ -122,6 +129,55 @@ describe('a fixed collection at /editor/ on the CMS origin', () => {
         await context.close();
       }
     });
+  }, 180_000);
+
+  it('has no such note, and keeps Delete, on a document of a collection that is not fixed', async () => {
+    await withFixedRig(async (cmsOrigin) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        await openEditor(page, cmsOrigin);
+        await page.getByRole('tab', { name: 'All content' }).click();
+        await page
+          .locator('[data-tree-id="collection:blog"] > .tree-row')
+          .click();
+        await page
+          .locator('[data-tree-id="collection:blog"] li button')
+          .first()
+          .click();
+        await page.locator('section.form').waitFor();
+        await browserExpect(page.locator('.form-delete')).toHaveCount(1);
+        await browserExpect(
+          page.locator('section.form p[role="note"]'),
+        ).toHaveCount(0);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('shows New document disabled, with its reason, when every collection is fixed', async () => {
+    await withFixedRig(async (cmsOrigin) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        await openEditor(page, cmsOrigin);
+        await page.getByRole('tab', { name: 'All content' }).click();
+        const button = page.getByRole('button', { name: 'New document' });
+        await browserExpect(button).toHaveAttribute('aria-disabled', 'true');
+        await browserExpect(button).toHaveAttribute(
+          'aria-describedby',
+          'new-document-fixed',
+        );
+        await browserExpect(page.locator('#new-document-fixed')).toContainText(
+          'Not offered, because their documents are a fixed set: ',
+        );
+        await button.click();
+        await browserExpect(page.locator('form.content-create')).toHaveCount(0);
+      } finally {
+        await context.close();
+      }
+    }, true);
   }, 180_000);
 
   it('refuses a restored draft of a new document in it, in the editor’s own words', async () => {

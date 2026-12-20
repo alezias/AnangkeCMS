@@ -141,6 +141,8 @@ export const es: Strings = {
     'no se pudieron comprobar los campos obligatorios; vuelve a intentar guardar',
   saveConflict:
     'Cambió desde que lo abriste. Recarga para tomar la versión guardada, o conserva la tuya.',
+  fixedDocumentNote:
+    'Este documento forma parte del conjunto fijo del sitio: se puede editar, no eliminar.',
   saveFixedCollection: (key) =>
     `«${key}» está en una colección con un conjunto fijo de documentos, así que no se puede crear, eliminar ni mover, y su tipo no puede cambiar.`,
   documentExists: (key) => `«${key}» ya existe. Elige otro título.`,

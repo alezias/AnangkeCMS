@@ -131,6 +131,8 @@ export const en: Strings = {
     'the required fields could not be checked; try Save again',
   saveConflict:
     'Changed since you opened it. Reload to take the saved version, or keep yours.',
+  fixedDocumentNote:
+    "This document is part of the site's fixed set: it can be edited, not deleted.",
   saveFixedCollection: (key) =>
     `"${key}" is in a collection with a fixed set of documents, so it cannot be created, deleted or moved, and its type cannot change.`,
   documentExists: (key) => `"${key}" already exists. Pick another title.`,

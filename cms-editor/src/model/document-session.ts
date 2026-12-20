@@ -47,6 +47,8 @@ export interface OpenDocument {
   readonly restoredChanged?: boolean;
   /** True when the document's collection keeps each entry in a file of its own, so the form can delete it. */
   readonly removable?: boolean;
+  /** True for a saved document of a fixed collection: the form has no Delete and says why. */
+  readonly fixed?: boolean;
 }
 
 /** What Save checks a draft against: the field tree of the document, and its format. */
@@ -351,10 +353,8 @@ export function createDocumentSession(
       failure.value = undefined;
       const entry = schema.entries.get(doc.key.split('/')[0] ?? '');
       // A saved document of a fixed collection is never deleted; a draft that is not saved yet can still be discarded.
-      const removable =
-        entriesOwnFiles(entry) &&
-        doc.editable &&
-        !(isFixedCollection(entry) && doc.revision !== null);
+      const fixed = isFixedCollection(entry) && doc.revision !== null;
+      const removable = entriesOwnFiles(entry) && doc.editable && !fixed;
       const next: OpenDocument = {
         key: doc.key,
         generation: ++openCount,
@@ -364,6 +364,7 @@ export function createDocumentSession(
         ...(changedDrafts.has(doc.key) ? { restoredChanged: true } : {}),
         ...(doc.error === undefined ? {} : { unreadable: doc.error.message }),
         ...(removable ? { removable: true } : {}),
+        ...(fixed ? { fixed: true } : {}),
       };
       if (current.peek()?.key !== next.key) expand.reset();
       current.value = next;

@@ -363,6 +363,23 @@ export function ContentTree({
         </label>
         {schema.kind === 'ready' &&
         onCreate !== undefined &&
+        schema.creatable.length === 0 &&
+        schema.fixed.length > 0 ? (
+          <>
+            <button
+              type="button"
+              aria-disabled="true"
+              aria-describedby="new-document-fixed"
+            >
+              {strings.newDocument}
+            </button>
+            <p class="content-create-fixed" id="new-document-fixed">
+              {strings.newDocumentFixed(schema.fixed.join(', '))}
+            </p>
+          </>
+        ) : null}
+        {schema.kind === 'ready' &&
+        onCreate !== undefined &&
         schema.creatable.length > 0 ? (
           creating ? (
             <ContentCreate

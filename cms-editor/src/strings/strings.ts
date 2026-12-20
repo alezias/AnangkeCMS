@@ -145,6 +145,8 @@ export interface Strings {
   readonly saveRequiredEmpty: string;
   readonly saveRequiredUnchecked: string;
   readonly saveConflict: string;
+  /** The note on a saved document of a fixed collection, which says why the form has no Delete. */
+  readonly fixedDocumentNote: string;
   /** The server's `fixed-collection` refusal: the document sits in a collection whose set of documents is fixed. */
   readonly saveFixedCollection: (key: string) => string;
   /** A document id that is taken: the content tree's refusal of a new document, and the server's `exists`. */

@@ -787,6 +787,63 @@ describe('the content tree: new documents and changed documents', () => {
     );
   });
 
+  it('shows New document disabled, with the reason, when every collection is fixed or takes no new file', async () => {
+    const { root } = mount({
+      readSchema: async () => ({
+        ok: true,
+        body: {
+          collections: [
+            {
+              name: 'pages',
+              fixed: true,
+              loader: { kind: 'glob', pattern: '**/*.json' },
+            },
+            {
+              name: 'stats',
+              loader: { kind: 'file', pattern: 'src/stats.yaml' },
+            },
+          ],
+        },
+      }),
+      onCreate: vi.fn(),
+    });
+    showTree(root);
+    await flush();
+    const button = buttonNamed(root, en.newDocument);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    const reason = must(root.querySelector('#new-document-fixed'));
+    expect(button.getAttribute('aria-describedby')).toBe('new-document-fixed');
+    expect(reason.textContent).toBe(en.newDocumentFixed('pages'));
+    button.click();
+    await flush();
+    expect(root.querySelector('form.content-create')).toBeNull();
+  });
+
+  it('shows no New document at all when nothing is fixed and nothing takes a new file', async () => {
+    const { root } = mount({
+      readSchema: async () => ({
+        ok: true,
+        body: {
+          collections: [
+            {
+              name: 'stats',
+              loader: { kind: 'file', pattern: 'src/stats.yaml' },
+            },
+          ],
+        },
+      }),
+      onCreate: vi.fn(),
+    });
+    showTree(root);
+    await flush();
+    expect(
+      [...root.querySelectorAll('button')].some(
+        (b) => b.textContent === en.newDocument,
+      ),
+    ).toBe(false);
+    expect(root.querySelector('#new-document-fixed')).toBeNull();
+  });
+
   it('offers no New document when the tree has no way to open a new document', async () => {
     const { root } = mount({ readSchema: SCHEMA_WITH_LOADERS });
     showTree(root);
