@@ -11,10 +11,6 @@ const FIXTURE = path.resolve(import.meta.dirname, '../fixtures/bundle');
 const names = (schemaFile: string): string[] =>
   Object.keys(JSON.parse(fs.readFileSync(schemaFile, 'utf8'))).sort();
 
-it('temporary failure proof', () => {
-  expect(1).toBe(2);
-});
-
 describe('the bundle reader on a real build', () => {
   const dir = path.join(inject('bundleDir'), 'manifest');
 
