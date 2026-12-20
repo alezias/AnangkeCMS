@@ -96,6 +96,79 @@
       "cmsDiscriminator": "kind"
     }
   },
+  "fixtures-help": {
+    "loader": {
+      "kind": "glob",
+      "pattern": "**/*.yaml",
+      "base": "src/content/fixtures/help"
+    },
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "greetingTemplate": {
+          "type": "string",
+          "description": "Keep {store} and {qty} as they are: the page replaces them with the store name and the quantity."
+        },
+        "headline": {
+          "type": "string",
+          "title": "Main heading",
+          "description": "Shown at the top of the page."
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "hero"
+                  },
+                  "buttonLabel": {
+                    "type": "string",
+                    "title": "Hero button",
+                    "description": "The text on the banner button."
+                  }
+                },
+                "required": [
+                  "type",
+                  "buttonLabel"
+                ],
+                "description": "A large banner at the top of the page."
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "cta"
+                  },
+                  "buttonLabel": {
+                    "type": "string",
+                    "title": "Closing button",
+                    "description": "The text on the last button of the page."
+                  }
+                },
+                "required": [
+                  "type",
+                  "buttonLabel"
+                ],
+                "description": "A closing call to action."
+              }
+            ],
+            "cmsDiscriminator": "type"
+          }
+        }
+      },
+      "required": [
+        "greetingTemplate",
+        "headline",
+        "blocks"
+      ]
+    }
+  },
   "homepage": {
     "loader": {
       "kind": "glob",

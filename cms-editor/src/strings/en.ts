@@ -35,6 +35,8 @@ export const en: Strings = {
   newDocumentTitle: 'Title',
   newDocumentId: (id) => `Id: ${id}`,
   newDocumentNoId: 'The title needs a letter or a digit to make an id.',
+  newDocumentFixed: (collections) =>
+    `Not offered, because their documents are a fixed set: ${collections}.`,
   createDocument: 'Create',
   deleteDocument: 'Delete',
   confirmDelete: (name) => `Delete ${name}? Its file is removed from the site.`,
@@ -129,6 +131,10 @@ export const en: Strings = {
     'the required fields could not be checked; try Save again',
   saveConflict:
     'Changed since you opened it. Reload to take the saved version, or keep yours.',
+  fixedDocumentNote:
+    "This document is part of the site's fixed set: it can be edited, not deleted.",
+  saveFixedCollection: (key) =>
+    `"${key}" is in a collection with a fixed set of documents, so it cannot be created, deleted or moved, and its type cannot change.`,
   documentExists: (key) => `"${key}" already exists. Pick another title.`,
   documentDeleted: (key) => `Deleted ${key}.`,
   referencedByDeveloper: (document, referrers) =>

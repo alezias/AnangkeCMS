@@ -50,3 +50,15 @@ export function idOfPath(path: readonly FieldSegment[]): string {
 export function idOfBody(): string {
   return 'body-field';
 }
+
+/** The id of the help text under a field's label (or a group's heading): the field's id and `%help`. `he` is not two hex digits,
+ *  so no encoded key has this id. A control names it in `aria-describedby`. */
+export function idOfDescription(field: string): string {
+  return `${field}%help`;
+}
+
+/** The id of the help text of a union's chosen block (its branch's description), beside the union field's own: the field's id
+ *  and `%block`. `bl` is not two hex digits, so no encoded key has this id. */
+export function idOfBlockDescription(field: string): string {
+  return `${field}%block`;
+}

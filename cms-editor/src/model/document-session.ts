@@ -16,6 +16,7 @@ import {
 import {
   createFormatOf,
   entriesOwnFiles,
+  isFixedCollection,
   newValueOf,
 } from './document-actions.ts';
 import type { DraftStore, StoredDraft } from './draft-store.ts';
@@ -46,6 +47,8 @@ export interface OpenDocument {
   readonly restoredChanged?: boolean;
   /** True when the document's collection keeps each entry in a file of its own, so the form can delete it. */
   readonly removable?: boolean;
+  /** True for a saved document of a fixed collection: the form has no Delete and says why. */
+  readonly fixed?: boolean;
 }
 
 /** What Save checks a draft against: the field tree of the document, and its format. */
@@ -348,9 +351,10 @@ export function createDocumentSession(
       records.set(doc.key, doc);
       const tree = treeFrom(doc, schema.entries, shown);
       failure.value = undefined;
-      const removable =
-        entriesOwnFiles(schema.entries.get(doc.key.split('/')[0] ?? '')) &&
-        doc.editable;
+      const entry = schema.entries.get(doc.key.split('/')[0] ?? '');
+      // A saved document of a fixed collection is never deleted; a draft that is not saved yet can still be discarded.
+      const fixed = isFixedCollection(entry) && doc.revision !== null;
+      const removable = entriesOwnFiles(entry) && doc.editable && !fixed;
       const next: OpenDocument = {
         key: doc.key,
         generation: ++openCount,
@@ -360,6 +364,7 @@ export function createDocumentSession(
         ...(changedDrafts.has(doc.key) ? { restoredChanged: true } : {}),
         ...(doc.error === undefined ? {} : { unreadable: doc.error.message }),
         ...(removable ? { removable: true } : {}),
+        ...(fixed ? { fixed: true } : {}),
       };
       if (current.peek()?.key !== next.key) expand.reset();
       current.value = next;
@@ -382,7 +387,13 @@ export function createDocumentSession(
       const entry = schema.entries.get(collection);
       const format = entry === undefined ? undefined : createFormatOf(entry);
       // A collection whose entries share a file takes no new document; the tree offers only the others.
-      if (!entriesOwnFiles(entry) || format === undefined) return;
+      // A collection whose documents are a fixed set takes no new document either.
+      if (
+        !entriesOwnFiles(entry) ||
+        isFixedCollection(entry) ||
+        format === undefined
+      )
+        return;
       const value = newValueOf(format, title, entry?.schema, type);
       // A root union takes a new document only of one of its types.
       if (value === undefined) return;

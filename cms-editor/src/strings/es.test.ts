@@ -38,6 +38,8 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   requestFailed: { args: ['request-text-probe'] },
   warningFallback: { args: ['warning-code-probe'] },
   documentExists: { args: ['blog/exists-probe'] },
+  saveFixedCollection: { args: ['pages/fixed-probe'] },
+  newDocumentFixed: { args: ['fixed-list-probe'] },
   documentDeleted: { args: ['blog/deleted-probe'] },
   referencedByDeveloper: { args: ['blog/dev-probe', ['blog/r1', 'blog/r2']] },
   referencedBySave: { args: ['blog/save-probe', ['blog/r3', 'blog/r4']] },

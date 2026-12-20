@@ -68,6 +68,8 @@ export default {
 
 **Do not copy `sample-site.config.ts`.** It describes the sample site, not yours. Its `buildTimeFields` name `data:src/config/config.json` and `data:src/config/theme.json`, and a `buildTimeFields` file your site does not have fails the build with `documents.json not written: <cause>`. Its `uiHints` name sample fields such as `blog.description` and `landing.blocks[].title`. A hint that matches no field is dropped with a warning: `ui hint "<key>" matches no field, so it is not applied`.
 
+**Protect the documents your build needs.** If a collection holds a fixed set of files, such as the `pages` and `settings` of a site whose build breaks when one is missing or stray, list it: `fixedCollections: ['pages', 'settings']`. Editors still edit those documents. The editor offers no way to create or delete one, and the server refuses it (`fixed-collection`, 422) in a save that tries, in a save that gives a document another id through its `slug`, and in a save that changes the discriminator of a collection whose schema is a discriminated union at its root (a page's `template`). A name that is no collection is dropped with a warning: `fixedCollections lists "<name>", which is not a collection of the build`. `npm run doctor` fails on such a name, and warns about a name that `readOnlyCollections` lists too (read-only already covers it) and about a fixed collection with no documents.
+
 **Tell the editor which pages show their Markdown body.** The form of a Markdown or MDX document offers a body field. If a collection's page never shows that text (the sample site's homepage), say so in the config: `body: { homepage: 'hidden' }`. The value is `'shown'` or `'hidden'`, keyed by collection name. Without `body`, a body with text shows its text area and an empty body shows an "Add body text" button. With `'shown'`, the text area is always there. With `'hidden'`, an empty body has no field, and a body with text stays editable, collapsed under "This page does not show this text". The editor never drops the text: a save writes the body back byte for byte. A name that is no collection is dropped with a warning: `body hint "<name>" matches no collection, so it is not applied`. `npm run doctor` also fails on such a name once a bundle exists.
 
 Check: this prints the object you wrote.
@@ -177,6 +179,16 @@ Check: the editor opens, the status bar shows `Building the site` while the buil
 - The start clones your site before the server listens. The first build compiles a temporary worktree of that clone once; it can take a few minutes. Later builds are faster.
 - A save is a commit on the clone's `cms/work` branch. Nothing reaches your site until you press Publish.
 - If the first load answers 401, reload the page. This is a known issue.
+
+## Labels and help text for your fields
+
+The editor takes the words of a form from your schema, so an editor sees your names and your help, not the CMS's.
+
+- **Label.** A field is labelled by the `ui.label` hint of the site config, else by the `title` of its schema (`z.string().meta({ title: "Greeting" })`), else by its key made readable: `greetingTemplate` is "Greeting template", `pageURL` is "Page URL", `meta_title` is "Meta title". A title belongs to the field it is written on, so two block types may both have a field `buttonLabel` with a different title, which a `ui` hint for a path cannot do.
+- **Help text.** Write `description` in the schema (`.meta({ description: "..." })` or `.describe("...")`). It appears in full under the label, for a field, and under the heading of a group, a list or a block type, and for the type of a document whose collection is a union. Use it to say what a placeholder such as `{store}` means and that the editor must keep it. It is shown as written: the CMS does not translate or shorten it.
+- **Shared schemas.** A `title` or `description` on a schema that several fields share (a Zod schema that Zod exports once under `$defs`) labels and describes every field that references it. A `title` or `description` written on the referencing field itself wins, for that field only.
+- **Lists of blocks.** The note under a block is the description of the block type that row holds. The description of the list's item schema as a whole is not shown; put it on the list, or on each block type.
+- Both come from Zod's JSON Schema export, so a schema that Zod cannot export has neither.
 
 ## If the first build fails
 

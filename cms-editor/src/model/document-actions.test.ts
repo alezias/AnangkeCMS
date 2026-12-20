@@ -4,8 +4,10 @@ import {
   creatableCollections,
   createFormatOf,
   entriesOwnFiles,
+  fixedCollections,
   formatOfPattern,
   idOfTitle,
+  isFixedCollection,
   newValueOf,
   rootTypesOf,
 } from './document-actions.ts';
@@ -108,12 +110,56 @@ describe('creatableCollections', () => {
     expect(names).toEqual(['blog', 'authors']);
   });
 
+  it('leaves out a fixed collection', () => {
+    const names = creatableCollections([
+      { name: 'blog', loader: { kind: 'glob', pattern: '**/*.md' } },
+      {
+        name: 'pages',
+        fixed: true,
+        loader: { kind: 'glob', pattern: '**/*.md' },
+      },
+    ]);
+    expect(names).toEqual(['blog']);
+  });
+
   it('is empty for a schema with only file() collections', () => {
     expect(
       creatableCollections([
         { name: 'stats', loader: { kind: 'file', pattern: 'src/stats.yaml' } },
       ]),
     ).toEqual([]);
+  });
+});
+
+describe('isFixedCollection and fixedCollections', () => {
+  const glob = { kind: 'glob', pattern: '**/*.md' } as const;
+
+  it('is true for a fixed collection, and false for any other or none', () => {
+    expect(isFixedCollection({ name: 'a', fixed: true, loader: glob })).toBe(
+      true,
+    );
+    expect(isFixedCollection({ name: 'a', fixed: false, loader: glob })).toBe(
+      false,
+    );
+    expect(isFixedCollection({ name: 'a', loader: glob })).toBe(false);
+    expect(isFixedCollection(undefined)).toBe(false);
+  });
+
+  it('is false for a collection that is read-only as well: read-only wins', () => {
+    expect(isFixedCollection({ name: 'a', fixed: true, readOnly: true })).toBe(
+      false,
+    );
+  });
+
+  it('lists the fixed collections in the schema order', () => {
+    expect(
+      fixedCollections([
+        { name: 'blog', loader: glob },
+        { name: 'settings', fixed: true },
+        { name: 'fixtures', fixed: true, readOnly: true },
+        { name: 'pages', fixed: true, loader: glob },
+      ]),
+    ).toEqual(['settings', 'pages']);
   });
 });
 
@@ -130,6 +176,21 @@ describe('newValueOf', () => {
   it('holds the title at the top of a data file', () => {
     expect(newValueOf('json', 'Hi', titled)).toEqual({ title: 'Hi' });
     expect(newValueOf('yaml', 'Hi', titled)).toEqual({ title: 'Hi' });
+  });
+
+  it('looks for a property named title, not for the title keyword of the schema or of a field', () => {
+    const keyword = {
+      type: 'object',
+      title: 'Page',
+      properties: { heading: { type: 'string', title: 'title' } },
+    };
+    expect(newValueOf('json', 'Hi', keyword)).toEqual({});
+    const both = {
+      type: 'object',
+      title: 'Page',
+      properties: { title: { type: 'string', title: 'Heading' } },
+    };
+    expect(newValueOf('json', 'Hi', both)).toEqual({ title: 'Hi' });
   });
 
   it('holds nothing when the schema has no title field', () => {

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { schemaJsonSchema } from 'preview-contract';
+import { documentRecordSchema, schemaJsonSchema } from 'preview-contract';
 import { readOptionalFile } from '../cms-server/src/bundle/read.ts';
 import { loadConfig } from '../cms-server/src/config/load.ts';
 import type { CmsConfig } from '../cms-server/src/config/schema.ts';
@@ -223,23 +223,136 @@ export function checkBodyKeys(
       );
 }
 
-/** The collection names of the last bundle's schema.json, or undefined when no bundle has been built yet. */
-export async function lastBundleCollections(
-  cmsDir: string,
-  site: string,
-): Promise<string[] | null | undefined> {
+/** The manifest folder of the last bundle, or undefined when no bundle has been built yet. */
+function lastBundleManifest(cmsDir: string, site: string): string | undefined {
   const siteDir = join(cmsDir, site);
   const stateFile = join(siteDir, 'state.json');
   if (!existsSync(stateFile)) return undefined;
   const state = decodeState(readFileSync(stateFile, 'utf8'));
   const bundleId = state?.current?.bundleId ?? state?.lastGood?.bundleId;
-  if (bundleId === undefined) return undefined;
+  return bundleId === undefined
+    ? undefined
+    : join(siteDir, 'bundles', bundleId, 'manifest');
+}
+
+/** The collection names of the last bundle's schema.json, or undefined when no bundle has been built yet. */
+export async function lastBundleCollections(
+  cmsDir: string,
+  site: string,
+): Promise<string[] | null | undefined> {
+  const manifest = lastBundleManifest(cmsDir, site);
+  if (manifest === undefined) return undefined;
   const schema = await readOptionalFile(
-    join(siteDir, 'bundles', bundleId, 'manifest'),
+    manifest,
     'schema.json',
     schemaJsonSchema,
   );
   return schema === null ? null : Object.keys(schema);
+}
+
+/** The collections of the last bundle that hold a document (documents.json), or undefined when no bundle has been built yet or it has no documents.json. */
+export async function lastBundleDocumentCollections(
+  cmsDir: string,
+  site: string,
+): Promise<Set<string> | undefined> {
+  const manifest = lastBundleManifest(cmsDir, site);
+  if (manifest === undefined) return undefined;
+  const documents = await readOptionalFile(
+    manifest,
+    'documents.json',
+    documentRecordSchema.array(),
+  );
+  if (documents === null) return undefined;
+  return new Set(documents.map((document) => document.key.split('/')[0] ?? ''));
+}
+
+/** A list of names of a site config file's default export (such as `fixedCollections`): its strings when it is an array, else undefined. */
+export async function readSiteNames(
+  file: string,
+  setting: string,
+  load: (file: string) => Promise<unknown> = (target) =>
+    import(pathToFileURL(target).href),
+): Promise<string[] | undefined> {
+  const loaded = await load(file);
+  const config: unknown = isRecord(loaded)
+    ? Reflect.get(loaded, 'default')
+    : undefined;
+  const names: unknown = isRecord(config)
+    ? Reflect.get(config, setting)
+    : undefined;
+  return Array.isArray(names)
+    ? names.filter((name): name is string => typeof name === 'string')
+    : undefined;
+}
+
+/**
+ * 9. The site config's `fixedCollections`: each name is a collection of the last bundle (else a failure: the protection
+ * is not applied), is not also in `readOnlyCollections` (read-only already covers it) and holds a document (a fixed
+ * collection with none protects nothing).
+ */
+export function checkFixedCollections(
+  fixed: readonly string[] | undefined,
+  readOnly: readonly string[] | undefined,
+  collections: Iterable<string>,
+  withDocuments: ReadonlySet<string>,
+): CheckResult {
+  if (fixed === undefined || fixed.length === 0) return OK;
+  const known = new Set(collections);
+  const unknown = fixed.filter((name) => !known.has(name));
+  if (unknown.length > 0)
+    return fail(
+      `The site config's fixedCollections names collections the last bundle does not have: ${unknown.join(', ')}. Remove those names from fixedCollections or rebuild the preview after adding the collections.`,
+    );
+  const readOnlyNames = new Set(readOnly);
+  const overlap = fixed.filter((name) => readOnlyNames.has(name));
+  const empty = fixed.filter(
+    (name) => !readOnlyNames.has(name) && !withDocuments.has(name),
+  );
+  const notes: string[] = [];
+  if (overlap.length > 0)
+    notes.push(
+      `fixedCollections lists ${overlap.join(', ')}, also in readOnlyCollections: already read-only; fixed adds nothing.`,
+    );
+  if (empty.length > 0)
+    notes.push(
+      `fixedCollections lists ${empty.join(', ')}: no documents in the last bundle, so there is nothing to protect.`,
+    );
+  return notes.length === 0 ? OK : warn(notes.join(' '));
+}
+
+/** The site config's `fixedCollections` against the collections and documents of the last bundle. */
+export async function checkSiteFixedCollections(
+  configPath: string,
+  config: Pick<CmsConfig, 'site' | 'previewSiteConfig'>,
+): Promise<CheckResult> {
+  const cmsDir = join(dirname(configPath), '.cms');
+  let collections: string[] | null | undefined;
+  let withDocuments: Set<string> | undefined;
+  try {
+    collections = await lastBundleCollections(cmsDir, config.site);
+    withDocuments = await lastBundleDocumentCollections(cmsDir, config.site);
+  } catch (error) {
+    return fail(
+      `The last bundle's manifest could not be read: ${(error as Error).message}. Rebuild the preview.`,
+    );
+  }
+  if (collections === undefined) {
+    return skip('no bundle yet: it is made on the first build');
+  }
+  if (collections === null || withDocuments === undefined) {
+    return skip('the last bundle has no schema.json or documents.json');
+  }
+  const siteConfigPath = resolve(dirname(configPath), config.previewSiteConfig);
+  try {
+    return checkFixedCollections(
+      await readSiteNames(siteConfigPath, 'fixedCollections'),
+      await readSiteNames(siteConfigPath, 'readOnlyCollections'),
+      collections,
+      withDocuments,
+    );
+  } catch (error) {
+    return fail(`${siteConfigPath} did not load: ${(error as Error).message}`);
+  }
 }
 
 /** The site config's `body` keys against the collection names of the last bundle's schema.json. */
@@ -377,12 +490,17 @@ export async function main(argv: string[], root: string): Promise<number> {
         : skip('no clone yet: it is made on the first start'),
     ]);
     results.push(['body hints', await checkSiteBody(configPath, config)]);
+    results.push([
+      'fixed collections',
+      await checkSiteFixedCollections(configPath, config),
+    ]);
   } else {
     const reason = 'no config to read';
     results.push(['config in workspace', skip(reason)]);
     results.push(['remote', skip(reason)]);
     results.push(['site packages', skip(reason)]);
     results.push(['body hints', skip(reason)]);
+    results.push(['fixed collections', skip(reason)]);
   }
 
   const { lines, exitCode } = summarize(results);

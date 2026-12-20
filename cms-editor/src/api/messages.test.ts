@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { en } from '../strings/en.ts';
 import {
   type ApiFailure,
   type FetchLike,
@@ -264,6 +265,22 @@ describe('failureMessages', () => {
     expect(failureMessages(failure)).toEqual([
       { level: 'error', text: 'The server says so', field: 'blog/a' },
     ]);
+  });
+
+  it("says in the editor's words that a fixed collection took no change", async () => {
+    const failure = await refusedWith(422, {
+      error: 'fixed-collection',
+      key: 'pages/new',
+      message: 'The server says so',
+    });
+    expect(failureMessages(failure)).toEqual([
+      {
+        level: 'error',
+        text: en.saveFixedCollection('pages/new'),
+        field: 'pages/new',
+      },
+    ]);
+    expect(en.saveFixedCollection('pages/new')).toContain('"pages/new"');
   });
 
   it('names the document that other documents refer to, and what to do', async () => {

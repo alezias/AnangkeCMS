@@ -79,8 +79,23 @@ export function entriesOwnFiles(entry: SchemaEntry | undefined): boolean {
 }
 
 /**
+ * Whether a collection's documents are a fixed set: the site config lists it in `fixedCollections`, so a document of it is
+ * edited but never created, deleted or moved. A read-only collection is not fixed: read-only already says more.
+ */
+export function isFixedCollection(entry: SchemaEntry | undefined): boolean {
+  return entry !== undefined && entry.fixed === true && entry.readOnly !== true;
+}
+
+/** The fixed collections, in the schema's order: the new document form names them as not offered. */
+export function fixedCollections(
+  entries: readonly SchemaEntry[],
+): readonly string[] {
+  return entries.filter(isFixedCollection).map((entry) => entry.name);
+}
+
+/**
  * The collections a new document can be created in: each entry owns its file, the file's id is not a custom one (its
- * name is the id), and the editor knows the file's format. Keeps the schema's order.
+ * name is the id), the editor knows the file's format, and the set of documents is not fixed. Keeps the schema's order.
  */
 export function creatableCollections(
   entries: readonly SchemaEntry[],
@@ -89,6 +104,7 @@ export function creatableCollections(
     .filter(
       (entry) =>
         entriesOwnFiles(entry) &&
+        !isFixedCollection(entry) &&
         entry.loader?.customId !== true &&
         createFormatOf(entry) !== undefined,
     )
