@@ -155,7 +155,8 @@ async function expectOneRow(page: Page): Promise<void> {
   expect(row.buttons.map((button) => button.height)).toStrictEqual([
     40, 40, 40,
   ]);
-  expect(row.buttons[2]?.right).toBeLessThanOrEqual(row.barRight - 16 + 0.5);
+  // At rest they leave at least 8% of the bar's inner width spare, for a font wider than this browser's.
+  expect(row.buttons[2]?.right).toBeLessThanOrEqual(row.barRight - 16 - 31);
   expect(row.overflow).toStrictEqual(['visible', 'visible']);
 }
 
