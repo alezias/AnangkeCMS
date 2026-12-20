@@ -11,7 +11,8 @@ in section 9.
 | Workflow | Trigger | Job | What it runs | Limit |
 | --- | --- | --- | --- | --- |
 | `ci.yml` | push to `main`, pull request, by hand | `fast` | `npm run check -- --fast`: tsc (5 packages, the sample site included), Biome, unit tests with coverage floors, Knip, dependency-cruiser, osv-scanner | 25 min |
-| | | `e2e` | cms-server end-to-end, preview end-to-end and budgets, browser suite (Chromium) | 40 min |
+| | | `e2e and browser (shard 1 of 3)` to `(shard 3 of 3)` | one third each of cms-server end-to-end, preview end-to-end and budgets, and the two browser suites (Chromium), by `vitest --shard=<n>/3` (section 1a) | 40 min each |
+| | | `e2e and browser` | the aggregate of the three shards, and the required check: passes only when all three passed | 5 min |
 | | | `mutation-diff` | Stryker on the source files the branch changed, then the judgement (section 3) | 240 min |
 | `mutation-full.yml` | nightly 03:17 UTC, by hand | `gate` | nightly only: skips the run when nothing outside `docs/` changed since the last green run (section 4) | 10 min |
 | | | `shard` x13 (needs `gate`) | Stryker on every file of one group each; `cms-server/src/` is seven groups: six by folder or file, plus the rest (section 3); `cms-editor` is the thirteenth | 120 min each |
@@ -25,8 +26,8 @@ in section 9.
 | `nightly.yml` | nightly 02:37 UTC, by hand | `measure` | memory of one preview process and the listing-route tripwire, printed to artifacts (not a gate, `continue-on-error`) | 45 min |
 | `security.yml` | push to `main`, weekly, by hand | `codeql`, `osv-sarif` | CodeQL for JavaScript and TypeScript; osv-scanner results as SARIF in the Security tab (reports). The weekly run also runs `npm run audit` as a gate | 30 min, 10 min |
 
-- **The three jobs of `ci.yml` run side by side**: `e2e` and
-  `mutation-diff` do not wait for `fast`, so a push is green after the slowest of the three,
+- **The gates of `ci.yml` run side by side**: the `e2e` shards and
+  `mutation-diff` do not wait for `fast`, so a push is green after the slowest of them,
   not after `fast` plus the slowest. If `fast` fails, the other two still run (about 1 push in 20,
   roughly 4 free runner minutes); read the `fast` log first. They are not cancelled from a
   step of `fast`: that needs `actions: write`, does nothing on a fork pull request, and can turn
@@ -41,13 +42,23 @@ in section 9.
   skipping, so nothing that is skipped locally is skipped in CI.
 - Node comes from `.node-version`. Actions are pinned to full commit SHAs (section 8).
 
+### 1a. The `e2e and browser` check is three shards and an aggregate
+
+The end-to-end and browser suites took about 13 minutes in one job. They now run as three parallel jobs named `e2e and browser (shard 1 of 3)`, `(shard 2 of 3)` and `(shard 3 of 3)`.
+
+- **What a shard runs.** The same steps as the single job did (install, Chromium, editor build, sample-site build, the four suites), and each of the four Vitest runs gets `--shard=<n>/3`. Vitest gives every spec file to exactly one shard, so the shards run distinct files and together run all of them. `fileParallelism` stays `false` inside a shard. Each shard job summary ends with its own "Test Files" and "Tests" lines per suite; add the three up to compare with an unsharded run.
+- **The aggregate.** The job `e2e` (shown as `e2e and browser`) needs the shards and runs with `if: always()`. It fails when the shards' combined result is anything but success: a failed, cancelled or skipped shard fails it. It has the name the ruleset requires, so branch protection did not change. The shard names contain "shard", so they cannot be confused with the aggregate.
+- **A failed shard** uploads the artifact `e2e-output-shard-<n>` (14 days): the Vitest logs and, for the cms-server browser suite, the failure diagnostics of testing.md section 9.
+- **Changing the shard count** means changing `matrix.shard`, the `/3` in `SHARD` and in the job name. A suite needs at least as many spec files as shards, or an empty shard fails with "no test files found".
+- **Cost.** Each shard repeats the install and the builds (about 3 minutes), so total runner minutes go up while the wait goes down.
+
 ## 2. What blocks a merge
 
 | Check | Blocks? |
 | --- | --- |
 | `fast` | yes |
 | `mutation-diff` | no for the merge button; read it before you ask for review (rules below and section 3) |
-| `e2e` | yes (since 2026-11-07; the job no longer has `continue-on-error`) |
+| `e2e and browser` (the aggregate; the shard jobs are not listed in the ruleset) | yes (since 2026-11-07; the job no longer has `continue-on-error`) |
 | `mutation-full` | no. It runs after the merge, and a release is tagged only when it is green (section 4) |
 | `mutation-branch` | no. It runs by hand on a pushed branch, for a check before its pull request exists |
 
@@ -252,6 +263,7 @@ config file.
 - **A group's score looks too low after a dry run failure:** the Stryker sandbox
   does not contain `sample-site`; tests that need it use fixtures under
   `cms-server/test/fixtures`.
+- **One `e2e and browser` shard is red:** the aggregate is red too. Open the red shard, not the aggregate; its log and the artifact `e2e-output-shard-<n>` have the failure. Re-run the failed shard, and the aggregate, with "Re-run failed jobs".
 - **`e2e` fails the build of `sample-site`:** `npm run build` refuses a
   non-empty `.build/sample-site` with no `bundle.json`. See quality-tooling.md.
 

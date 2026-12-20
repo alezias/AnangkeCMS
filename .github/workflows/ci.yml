@@ -1,5 +1,5 @@
-# CI. The three jobs run side by side. Gates: `fast` (the npm run check --fast set), `e2e` (end-to-end and browser
-# suites) and `mutation-diff` (Stryker on the files the branch changed; advisory, read before hand-over). The nightly whole-repo run is
+# CI. The gates run side by side. Gates: `fast` (the npm run check --fast set), `e2e` (end-to-end and browser
+# suites, run as three shards and judged by one aggregate job) and `mutation-diff` (Stryker on the files the branch changed; advisory, read before hand-over). The nightly whole-repo run is
 # mutation-full.yml. Runs on push to main, pull requests
 # and by hand. Read-only token: no secret is needed.
 name: CI
@@ -78,11 +78,20 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  e2e:
-    name: e2e and browser
+  # The end-to-end and browser suites, split over three parallel jobs. Each shard builds everything itself and runs
+  # `vitest --shard=<n>/3` in each of the four suites, so the shards run distinct spec files and together run all of them.
+  # Only the aggregate job `e2e` below carries the required check name `e2e and browser`.
+  e2e-shard:
+    name: e2e and browser (shard ${{ matrix.shard }} of 3)
     # Pinned: ubuntu-latest moved to 26.04 on 2026-12-10, and `playwright install --with-deps` cannot find its font packages there.
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    env:
+      SHARD: ${{ matrix.shard }}/3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -104,15 +113,15 @@ jobs:
         shell: bash
         run: |
           mkdir -p e2e-output
-          npm run test:e2e -w cms-server 2>&1 | tee e2e-output/cms-server.log
+          npm run test:e2e -w cms-server -- --shard="$SHARD" 2>&1 | tee e2e-output/cms-server.log
       - name: own-Astro fixture dependencies
         run: npm run fixture:deps
       - name: preview end-to-end and budgets
         shell: bash
-        run: npm run test:e2e -w preview-render-server 2>&1 | tee e2e-output/preview-e2e.log
+        run: npm run test:e2e -w preview-render-server -- --shard="$SHARD" 2>&1 | tee e2e-output/preview-e2e.log
       - name: browser suite
         shell: bash
-        run: npm run test:browser -w preview-render-server 2>&1 | tee e2e-output/browser.log
+        run: npm run test:browser -w preview-render-server -- --shard="$SHARD" 2>&1 | tee e2e-output/browser.log
       # cms-server's browser suite (the editor: save refusals, render errors, nested errors). It ran only on developer machines before this step.
       # The cms-server browser tests launch CHROME_PATH, or a Windows Chrome path when it is unset. On this runner, point them at the Chromium installed above.
       - name: Point the cms-server browser suite at Playwright's Chromium
@@ -122,15 +131,43 @@ jobs:
         shell: bash
         env:
           BROWSER_FAILURE_DIR: ${{ github.workspace }}/e2e-output/browser-failures
-        run: npm run test:browser -w cms-server 2>&1 | tee e2e-output/cms-server-browser.log
+        run: npm run test:browser -w cms-server -- --shard="$SHARD" 2>&1 | tee e2e-output/cms-server-browser.log
+      # The counts of this shard, so the shards can be added up and compared with an unsharded run.
+      - name: Test counts of this shard
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Shard $SHARD"
+            echo
+            echo '```'
+            grep -HE '^ *(Test Files|Tests) ' e2e-output/*.log || echo 'no counts found'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the test output of a failed run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-output
+          name: e2e-output-shard-${{ matrix.shard }}
           path: e2e-output/
           retention-days: 14
           if-no-files-found: warn
+
+  # The required check. It keeps the name the branch ruleset already requires, and passes only when every shard passed:
+  # a failed, cancelled or skipped shard fails it. `if: always()` makes it run (and fail) instead of being skipped.
+  e2e:
+    name: e2e and browser
+    needs: e2e-shard
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every shard must have passed
+        env:
+          SHARDS_RESULT: ${{ needs.e2e-shard.result }}
+        run: |
+          echo "e2e shards: $SHARDS_RESULT"
+          test "$SHARDS_RESULT" = success
 
   mutation-diff:
     # No `needs: fast`: the three gates run side by side, so a push waits for the slowest one.
