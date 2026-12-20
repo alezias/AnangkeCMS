@@ -84,7 +84,7 @@ CI is the mutation gate. Your task gets an early signal from one local run on th
 
 ## 9. Browser failure diagnostics
 
-A failing cms-server browser spec can leave what its pages looked like. Set `BROWSER_FAILURE_DIR` to a folder (an absolute path, since the suite runs from `cms-server/`) and run `npm run test:browser -w cms-server`. It is unset by default, and then nothing is recorded. CI sets it to `e2e-output/browser-failures`, which the failed-run artifact `e2e-output` already uploads.
+A failing cms-server browser spec can leave what its pages looked like. Set `BROWSER_FAILURE_DIR` to a folder (an absolute path, since the suite runs from `cms-server/`) and run `npm run test:browser -w cms-server`. It is unset by default, and then nothing is recorded. CI sets it to `e2e-output/browser-failures`, which the failed shard's artifact `e2e-output-shard-<n>` already uploads (the e2e and browser job runs as three shards).
 
 - Per failed test, per browser context `cN` and open page `pN`, the folder gets `<test-name-slug>.cN.pN.png` (full page), `.html` (the DOM), `.url.txt`, `.console.txt` (console messages and page errors, up to the end of the test) and `<test-name-slug>.cN.trace.zip`. A passing test writes nothing; its trace is discarded.
 - Open a trace with `npx playwright show-trace <file>.trace.zip` (actions, DOM snapshots, network and console on a timeline).

@@ -47,7 +47,7 @@ An npm workspace of small packages. The editor is Preact; the servers are Node a
 
 | Package | What it is |
 | --- | --- |
-| [`cms-editor`](cms-editor) | The browser editor: form, side panel, preview frame |
+| [`cms-editor`](cms-editor) | The browser editor: the panel with its form and save bar, the preview |
 | [`cms-server`](cms-server) | Saves, git sync, publish, build check, the HTTP API |
 | [`cms-contract`](cms-contract) | The API's request and answer shapes, shared by the editor and the server |
 | [`preview-render-server`](preview-render-server) | Renders a page in memory with unsaved edits laid over it |

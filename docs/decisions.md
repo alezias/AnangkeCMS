@@ -49,9 +49,14 @@ The choices that shape AnangkeCMS, each with the reason. [How it works](how-it-w
 
 32. **The editor is Preact with signals, in its own package.** `cms-editor` imports only `cms-contract`, `preview-contract` (types only), `preview-protocol`, Preact and its signals, and is bundled by the step `cms-server` already has: no second toolchain and no dev server. `cms-server` serves the bundle and never imports its code.
 33. **Every editor text is a key of one typed dictionary.** Texts with numbers or names are functions, and dates, numbers and plurals go through `Intl`. The editor ships in English and Spanish, with a language select in the status bar; a language is a data change (one file and a registry entry, see [the editor](cms-editor.md#how-to-add-a-language)). Technical text from below the editor (build errors, git messages, schema validation messages) stays in English.
-34. **Page-first.** The editor lists the documents the previewed page read, and the form beside the preview edits the open one.
+34. **Page-first.** The editor lists the documents the previewed page read, and the form beside the preview edits the open one. From v0.1.0 the panel shows either a list (the tabs **All content** and **On this page**) or the open document's form, and a back button returns to the list.
 35. **Chromium-based browsers only for now.** The editor cannot read the frame's `401` across origins, so it checks that the frame loaded, the node is ready, and no `preview:ready` message came within five seconds; it then says the browser probably blocks the preview cookie.
 
 ## Licensing
 
 36. **Apache License 2.0**, in `LICENSE`. `sample-site` keeps its own MIT license.
+
+## Previews and capacity
+
+37. **Fields are located with a probe render.** **Show in preview** and **Click to edit** need to know where each field appears on the page, and the site's markup should not have to know about the CMS. The preview node therefore renders the page a second time, with a short token in place of each field value, and the bridge finds the element that holds each token. The probe render is never shown, patched or cached. It is capped at 5,000 tokens; past the cap the map is incomplete, and no field is marked as not shown.
+38. **Render isolation costs memory, by mode.** A site that keeps state in its modules runs in `fresh` (the `auto` mode chooses it), with a child process per render and two warm spares. A site that keeps none can run in `shared`. On the development machine, for a site the size of AstroWind (Windows commit charge), `fresh` takes about 410 to 520 MB at rest and 630 to 810 MB at peak, and `shared` about 270 to 340 MB. Capacity is therefore stated per mode. Keeping module-state sites safe in `shared` mode is not pursued, because Node does not unload modules cleanly.
