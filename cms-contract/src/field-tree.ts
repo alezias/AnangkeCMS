@@ -777,13 +777,14 @@ function constOf(properties: Obj, key: string): string | undefined {
     : undefined;
 }
 
-/** Where a key is split into words besides `_` and `-`: a lowercase letter or digit before a capital (`greetingTemplate`), the
- *  last capital of a run before a capitalised word (`URLPath`), and a letter beside a digit (`item2Name`). */
+/** Where a key is split into words besides `_` and `-`: a lowercase letter or digit before a capital (`greetingTemplate`,
+ *  `S3Bucket`), and the last capital of a run before a capitalised word (`URLPath`). A letter and a digit are never split
+ *  (`sha256`, `h1`). */
 const WORD_BOUNDARY =
-  /(?<=[\p{Ll}\p{N}])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})|(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/u;
+  /(?<=[\p{Ll}\p{N}])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u;
 
 /** A key made readable: `meta_title` becomes "Meta title", `greetingTemplate` "Greeting template", `pageURL` "Page URL" and
- *  `item2Name` "Item 2 name". The first word is capitalised; a word cut out of camel case is lowercase, and a run of capitals
+ *  `item2Name` "Item2 name". The first word is capitalised; a word cut out of camel case is lowercase, and a run of capitals
  *  stays as written. The words around `_` and `-` keep their case. */
 function readableLabel(key: string): string {
   const words = key
