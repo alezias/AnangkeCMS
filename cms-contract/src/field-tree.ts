@@ -27,6 +27,8 @@ type ReadOnlyReason = 'collection' | 'format';
 export interface UnionBranch {
   readonly type: string;
   readonly fields: readonly FieldNode[];
+  /** The branch schema's own `description`: the site's help text for this type of block. Absent when it has none. */
+  readonly description?: string;
 }
 
 /** One step of a path into a document's value: a key of an object, or the index of a list item. Keys are the
@@ -50,6 +52,9 @@ interface FieldBase {
   /** The dotted path (`site.base_url`, `blocks[].title`). `[]` marks a list item, and `''` the whole file. */
   readonly path: string;
   readonly label: string;
+  /** The schema's `description`: the site's own help text for the field, shown in full under its label. Absent when the schema
+   *  has none or it is blank. */
+  readonly description?: string;
   readonly hidden: boolean;
   /** The field's own name in its object, as the schema holds it (`hero.image` for a key with a dot). Absent for the whole
    *  document and for a list item: their value is not read by name. */
@@ -91,6 +96,8 @@ export interface FieldTree {
   /** The fields in the schema's order. A root that is a discriminated union has the fields of the branch its value names.
    *  A document with no usable schema, or a root union that names no branch, has one `json` node for the whole file. */
   readonly fields: readonly FieldNode[];
+  /** The `description` of the branch a root union shows: the help text of that type of document. Absent for any other root. */
+  readonly description?: string;
   /** The body of a Markdown or MDX document: one more `markdown` node, outside its data. */
   readonly body?: FieldNode;
   /** What the site says about the body (its config's `body`): the page shows it, or never does. Absent: no hint. */
@@ -182,6 +189,7 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
     fields:
       branch?.fields ??
       (root?.kind === 'group' ? root.fields : [jsonNode('', 'Document')]),
+    ...descriptionField(branch?.description),
     ...(body === undefined ? {} : { body }),
     ...(bodyHint === undefined ? {} : { bodyHint }),
     ...(note === undefined ? {} : { note }),
@@ -440,9 +448,14 @@ function nodeOf(
     ref !== undefined && refs.has(ref) ? undefined : resolve(node, ctx.root);
   if (target === undefined) return jsonNode(slot.path, slot.label);
   const ui = uiOf(target, ctx.root);
+  // The label: the `ui` hint, else the schema's `title` (the JSON Schema keyword, not a property named title), else the slot's.
   const base: FieldBase = {
     path: slot.path,
-    label: typeof ui.label === 'string' ? ui.label : slot.label,
+    label:
+      typeof ui.label === 'string'
+        ? ui.label
+        : (keywordOf(target, ctx.root, 'title') ?? slot.label),
+    ...descriptionField(keywordOf(target, ctx.root, 'description')),
     hidden: ui.hidden === true,
   };
   return shape(
@@ -598,6 +611,7 @@ function union(
     const discriminatorPath = joinPath(base.path, discriminator);
     variants.push({
       type,
+      ...descriptionField(textKeyword(branch, 'description')),
       fields: fieldsOf(
         branch.properties,
         base.path,
@@ -741,6 +755,7 @@ function valueMismatch(node: FieldNode): FieldNode {
     kind: 'json',
     path: node.path,
     label: node.label,
+    ...descriptionField(node.description),
     hidden: node.hidden,
     note: 'value-mismatch',
   };
@@ -762,10 +777,55 @@ function constOf(properties: Obj, key: string): string | undefined {
     : undefined;
 }
 
-/** A key made readable: `meta_title` becomes "Meta title". */
+/** Where a key is split into words besides `_` and `-`: a lowercase letter or digit before a capital (`greetingTemplate`,
+ *  `S3Bucket`), and the last capital of a run before a capitalised word (`URLPath`). A letter and a digit are never split
+ *  (`sha256`, `h1`). */
+const WORD_BOUNDARY =
+  /(?<=[\p{Ll}\p{N}])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u;
+
+/** A key made readable: `meta_title` becomes "Meta title", `greetingTemplate` "Greeting template", `pageURL` "Page URL" and
+ *  `item2Name` "Item2 name". The first word is capitalised; a word cut out of camel case is lowercase, and a run of capitals
+ *  stays as written. The words around `_` and `-` keep their case. */
 function readableLabel(key: string): string {
-  const words = key.replace(/[_-]+/g, ' ').trim();
+  const words = key
+    .split(WORD_BOUNDARY)
+    .map((word, index) =>
+      index > 0 && /^\p{Lu}\p{Ll}/u.test(word)
+        ? word.charAt(0).toLowerCase() + word.slice(1)
+        : word,
+    )
+    .join(' ')
+    .replace(/[_-]+/g, ' ')
+    .trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The text of a string keyword of a schema (`title`, `description`); blank text is none. */
+function textKeyword(
+  schema: Obj,
+  keyword: 'title' | 'description',
+): string | undefined {
+  const text: unknown = schema[keyword];
+  return typeof text === 'string' && text.trim() !== '' ? text : undefined;
+}
+
+/** The text of a keyword of a node: its own, else its non-null schema's, since a nullable field may carry it on either. */
+function keywordOf(
+  target: Obj,
+  root: Obj,
+  keyword: 'title' | 'description',
+): string | undefined {
+  const own = textKeyword(target, keyword);
+  if (own !== undefined) return own;
+  const inner = nullableInner(target, root);
+  return inner === undefined ? undefined : textKeyword(inner, keyword);
+}
+
+/** The description as an optional property, so that a node with none has no `description` key at all. */
+function descriptionField(description: string | undefined): {
+  readonly description?: string;
+} {
+  return description === undefined ? {} : { description };
 }
 
 /** The paths, in the schema's notation, of every string in `value` that holds a line break. */

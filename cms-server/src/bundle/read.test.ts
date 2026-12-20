@@ -67,6 +67,7 @@ describe('readBundle', () => {
     expect([...bundle.collections.keys()]).toEqual([
       'fixtures',
       'fixtures-union',
+      'fixtures-help',
       'homepage',
       'authors',
       'testimonials',

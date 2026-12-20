@@ -1120,6 +1120,15 @@ footer select:hover,
   color: var(--ink-muted);
 }
 
+/* The site's own help text under a field's label, a group's or list's heading, or a block's legend: a muted note, shown in
+   full. */
+.field-description {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
 .field .field-preview {
   display: flex;
   flex-wrap: wrap;

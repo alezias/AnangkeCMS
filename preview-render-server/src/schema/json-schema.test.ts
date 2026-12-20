@@ -267,3 +267,101 @@ describe('shapeSchemas: optional, nullable and default in nested fields and arra
     },
   );
 });
+
+describe('shapeSchemas: the title and the description of a field', () => {
+  /** The words of one field, as a site writes them with `.meta()`. */
+  const words = (name: string) => ({
+    title: `Title of ${name}`,
+    description: `Help for ${name}`,
+  });
+
+  it('keeps both at every depth, and the form reads them: a field, a group, a list item, a nullable or optional field, a block of each type', () => {
+    const hero = z
+      .object({
+        type: z.literal('hero'),
+        buttonLabel: z.string().meta(words('hero button')),
+      })
+      .meta(words('hero block'));
+    const cta = z
+      .object({
+        type: z.literal('cta'),
+        buttonLabel: z.string().optional().meta(words('cta button')),
+      })
+      .meta(words('cta block'));
+    const out = shapeSchemas({
+      c: {
+        loader: undefined,
+        schema: z.object({
+          plain: z.string().meta(words('plain')),
+          group: z
+            .object({ inner: z.string().meta(words('inner')) })
+            .meta(words('group')),
+          tags: z.array(z.string().meta(words('tag'))).meta(words('tags')),
+          blocks: z.array(z.discriminatedUnion('type', [hero, cta])),
+          nullable: z.string().nullable().meta(words('nullable')),
+          nullableInner: z.string().meta(words('nullable inner')).nullable(),
+          optional: z.string().meta(words('optional')).optional(),
+        }),
+      },
+    });
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: out.c,
+    });
+    const text = (node: { label: string; description?: string } | undefined) =>
+      node === undefined ? undefined : [node.label, node.description];
+    const [plain, group, tags, blocks, nullable, nullableInner, optional] =
+      tree.fields;
+    expect(text(plain)).toStrictEqual(['Title of plain', 'Help for plain']);
+    expect(text(group)).toStrictEqual(['Title of group', 'Help for group']);
+    expect(
+      text(group?.kind === 'group' ? group.fields[0] : undefined),
+    ).toStrictEqual(['Title of inner', 'Help for inner']);
+    expect(text(tags)).toStrictEqual(['Title of tags', 'Help for tags']);
+    expect(text(tags?.kind === 'list' ? tags.item : undefined)).toStrictEqual([
+      'Title of tag',
+      'Help for tag',
+    ]);
+    expect(text(nullable)).toStrictEqual([
+      'Title of nullable',
+      'Help for nullable',
+    ]);
+    expect(text(nullableInner)).toStrictEqual([
+      'Title of nullable inner',
+      'Help for nullable inner',
+    ]);
+    expect(text(optional)).toStrictEqual([
+      'Title of optional',
+      'Help for optional',
+    ]);
+    const item = blocks?.kind === 'list' ? blocks.item : undefined;
+    if (item?.kind !== 'union') throw new Error('not a union');
+    expect(
+      item.branches.map((branch) => [
+        branch.description,
+        text(branch.fields.find((field) => field.key === 'buttonLabel')),
+      ]),
+    ).toStrictEqual([
+      ['Help for hero block', ['Title of hero button', 'Help for hero button']],
+      ['Help for cta block', ['Title of cta button', 'Help for cta button']],
+    ]);
+  });
+
+  it('keeps the description of the branches of a root union', () => {
+    const out = shapeSchemas({
+      c: {
+        loader: undefined,
+        schema: z.discriminatedUnion('kind', [
+          z.object({ kind: z.literal('a') }).meta(words('a')),
+          z.object({ kind: z.literal('b') }).meta(words('b')),
+        ]),
+      },
+    });
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: out.c,
+      value: { kind: 'b' },
+    });
+    expect(tree.description).toBe('Help for b');
+  });
+});

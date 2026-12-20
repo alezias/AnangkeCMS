@@ -1,7 +1,7 @@
 // The image widget: a thumbnail of the value, an upload through `POST /api/media`, and clear.
 // The upload's URL is written to the field; the save moves the staged file into the site (cms-server save/images.ts).
 import { useState } from 'preact/hooks';
-import { FieldFrame } from './field-frame.tsx';
+import { describedByOf, FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 import { useThumbnailHint } from './thumbnail-hint.ts';
 
@@ -42,6 +42,7 @@ export function ImageField(props: FieldProps) {
         id={props.id}
         type="file"
         accept={ACCEPT}
+        aria-describedby={describedByOf(props)}
         disabled={props.disabled || uploading}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];

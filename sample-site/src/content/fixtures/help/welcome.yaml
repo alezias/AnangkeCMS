@@ -1,0 +1,7 @@
+greetingTemplate: "Hello {store}, you have {qty} items."
+headline: Welcome
+blocks:
+  - type: hero
+    buttonLabel: Shop now
+  - type: cta
+    buttonLabel: Join us

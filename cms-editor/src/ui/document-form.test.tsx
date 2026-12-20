@@ -628,8 +628,8 @@ describe('DocumentForm: the widgets of a document', () => {
       'Image',
       'Date',
       'Count',
-      'OptionalCount',
-      'OptionalDate',
+      'Optional count',
+      'Optional date',
       'Flag',
       'Kind',
       'Tags',
@@ -778,10 +778,10 @@ describe('DocumentForm: edits go to the draft', () => {
 
   it('writes null for cleared nullable number and date fields', async () => {
     const { root, session } = await formOf('blog/a');
-    typeInto(controlOf(root, 'OptionalCount'), '3', 'change');
-    typeInto(controlOf(root, 'OptionalDate'), '2025-04-04', 'change');
-    typeInto(controlOf(root, 'OptionalCount'), '', 'change');
-    typeInto(controlOf(root, 'OptionalDate'), '', 'change');
+    typeInto(controlOf(root, 'Optional count'), '3', 'change');
+    typeInto(controlOf(root, 'Optional date'), '2025-04-04', 'change');
+    typeInto(controlOf(root, 'Optional count'), '', 'change');
+    typeInto(controlOf(root, 'Optional date'), '', 'change');
     expect(session.value.value).toMatchObject({
       optionalCount: null,
       optionalDate: null,
@@ -995,7 +995,7 @@ describe('DocumentForm: 422 messages on nested fields and row handlers', () => {
     if (child === null) throw new Error('no refused group field');
     typeInto(child, 'x');
     const add = [
-      ...fieldsetNamed(root, 'ToString').querySelectorAll('button'),
+      ...fieldsetNamed(root, 'To string').querySelectorAll('button'),
     ].find((button) => button.textContent === en.addItem);
     add?.click();
     expect(write).not.toHaveBeenCalled();
@@ -1875,8 +1875,8 @@ describe('DocumentForm: the remaining survivors', () => {
 
   it('disables a list under a refused key, and keeps a list of an editable document enabled', async () => {
     const { root } = await formOf('shapes/a');
-    expect(disabledControlsOf(listOf(root, 'ToString'))).toBe(true);
-    expect(listOf(root, 'ToString').querySelector('p.note')?.textContent).toBe(
+    expect(disabledControlsOf(listOf(root, 'To string'))).toBe(true);
+    expect(listOf(root, 'To string').querySelector('p.note')?.textContent).toBe(
       en.refusedKey,
     );
     expect(enabledControlsOf(listOf(root, 'Entries'))).toBe(true);
@@ -2310,7 +2310,7 @@ describe('DocumentForm: blocks of a union', () => {
   it('disables the fields of a block under a refused key and says why, and every block of a read-only document', async () => {
     const { root } = await formOf('shapes/blocks');
     const pair = blockOf(root, 'pair');
-    expect((controlOf(pair, 'ToString') as HTMLInputElement).disabled).toBe(
+    expect((controlOf(pair, 'To string') as HTMLInputElement).disabled).toBe(
       true,
     );
     expect(pair.querySelector('p.note')?.textContent).toBe(en.refusedKey);

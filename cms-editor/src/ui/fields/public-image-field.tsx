@@ -4,7 +4,7 @@
 // and an Open link, and no thumbnail: the editor's CSP allows images from the preview only.
 import { useState } from 'preact/hooks';
 import { hostOf, kindOf, webAddressOf } from '../../model/public-images.ts';
-import { FieldFrame } from './field-frame.tsx';
+import { describedByOf, FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 import { PublicImagePicker } from './public-image-picker.tsx';
 import { useThumbnailHint } from './thumbnail-hint.ts';
@@ -102,6 +102,7 @@ export function PublicImageField(props: FieldProps) {
           id={props.id}
           type="button"
           aria-label={strings.chooseImage}
+          aria-describedby={describedByOf(props)}
           disabled={props.disabled}
           aria-haspopup="dialog"
           onClick={() => setPicking(true)}

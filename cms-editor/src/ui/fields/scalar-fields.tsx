@@ -3,7 +3,7 @@
 // An empty value is null for a nullable field and the empty text for the others.
 import { useRef } from 'preact/hooks';
 import { dateInputOf, dateValueOf } from '../../model/date-value.ts';
-import { FieldFrame, requiredAttr } from './field-frame.tsx';
+import { describedByOf, FieldFrame, requiredAttr } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 import { GrowingArea, textOf, textValue } from './growing-area.tsx';
 
@@ -25,6 +25,7 @@ export function TextLineField(props: FieldProps) {
         disabled={props.disabled}
         aria-invalid={props.error === undefined ? undefined : 'true'}
         aria-required={requiredAttr(props.required)}
+        aria-describedby={describedByOf(props)}
         onInput={(event) =>
           props.onChange(textValue(event.currentTarget.value, props.nullable))
         }
@@ -50,6 +51,7 @@ export function MarkdownField(props: FieldProps) {
         disabled={props.disabled}
         aria-invalid={props.error === undefined ? undefined : 'true'}
         aria-required={requiredAttr(props.required)}
+        aria-describedby={describedByOf(props)}
         onInput={(event) =>
           props.onChange(textValue(event.currentTarget.value, props.nullable))
         }
@@ -70,6 +72,7 @@ export function SelectField(props: FieldProps) {
         value={chosen}
         disabled={props.disabled}
         aria-required={requiredAttr(props.required)}
+        aria-describedby={describedByOf(props)}
         onChange={(event) => {
           const text = event.currentTarget.value;
           props.onChange(textValue(text, props.nullable));
@@ -113,6 +116,7 @@ export function NumberField(props: FieldProps) {
         id={props.id}
         type="number"
         aria-required={requiredAttr(props.required)}
+        aria-describedby={describedByOf(props)}
         value={
           typing.current !== undefined && input.current !== null
             ? input.current.value
@@ -143,6 +147,7 @@ function NullableBooleanField(props: FieldProps) {
         value={typeof props.value === 'boolean' ? String(props.value) : ''}
         disabled={props.disabled}
         aria-required={requiredAttr(props.required)}
+        aria-describedby={describedByOf(props)}
         onChange={(event) => {
           const text = event.currentTarget.value;
           props.onChange(text === '' ? null : text === 'true');
@@ -164,6 +169,7 @@ export function CheckboxField(props: FieldProps) {
         id={props.id}
         type="checkbox"
         aria-required={requiredAttr(props.required)}
+        aria-describedby={describedByOf(props)}
         checked={props.value === true}
         disabled={props.disabled}
         onChange={(event) => props.onChange(event.currentTarget.checked)}
@@ -184,6 +190,7 @@ export function DateField(props: FieldProps) {
         value={input}
         disabled={props.disabled}
         aria-required={requiredAttr(props.required)}
+        aria-describedby={describedByOf(props)}
         aria-invalid={props.error === undefined ? undefined : 'true'}
         onChange={(event) => {
           const next = dateValueOf(

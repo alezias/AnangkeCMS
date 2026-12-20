@@ -3,7 +3,7 @@
 // break in its value, is a long one-line value: Enter does nothing and line breaks that arrive by paste or drop become spaces.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { oneLine } from '../../model/long-text.ts';
-import { FieldFrame, requiredAttr } from './field-frame.tsx';
+import { describedByOf, FieldFrame, requiredAttr } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 
 /** The text a string field shows: the value when it is a string, else the empty text. */
@@ -46,6 +46,7 @@ export function GrowingArea(props: GrowingAreaProps) {
         disabled={props.disabled}
         aria-invalid={props.error === undefined ? undefined : 'true'}
         aria-required={requiredAttr(props.required)}
+        aria-describedby={describedByOf(props)}
         onKeyDown={(event) => {
           if (props.singleLine && event.key === 'Enter' && !event.isComposing)
             event.preventDefault();

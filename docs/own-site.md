@@ -180,6 +180,16 @@ Check: the editor opens, the status bar shows `Building the site` while the buil
 - A save is a commit on the clone's `cms/work` branch. Nothing reaches your site until you press Publish.
 - If the first load answers 401, reload the page. This is a known issue.
 
+## Labels and help text for your fields
+
+The editor takes the words of a form from your schema, so an editor sees your names and your help, not the CMS's.
+
+- **Label.** A field is labelled by the `ui.label` hint of the site config, else by the `title` of its schema (`z.string().meta({ title: "Greeting" })`), else by its key made readable: `greetingTemplate` is "Greeting template", `pageURL` is "Page URL", `meta_title` is "Meta title". A title belongs to the field it is written on, so two block types may both have a field `buttonLabel` with a different title, which a `ui` hint for a path cannot do.
+- **Help text.** Write `description` in the schema (`.meta({ description: "..." })` or `.describe("...")`). It appears in full under the label, for a field, and under the heading of a group, a list or a block type, and for the type of a document whose collection is a union. Use it to say what a placeholder such as `{store}` means and that the editor must keep it. It is shown as written: the CMS does not translate or shorten it.
+- **Shared schemas.** A `title` or `description` on a schema that several fields share (a Zod schema that Zod exports once under `$defs`) labels and describes every field that references it. A `title` or `description` written on the referencing field itself wins, for that field only.
+- **Lists of blocks.** The note under a block is the description of the block type that row holds. The description of the list's item schema as a whole is not shown; put it on the list, or on each block type.
+- Both come from Zod's JSON Schema export, so a schema that Zod cannot export has neither.
+
 ## If the first build fails
 
 - The status bar shows `Build failed: <first line>`. The console's `Build finished` line has `"ok":false` and the same `error`.

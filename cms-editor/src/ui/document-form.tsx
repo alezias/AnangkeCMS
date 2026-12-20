@@ -21,7 +21,14 @@ import {
   messageOf,
   signatureOf,
 } from '../model/field-errors.ts';
-import { idOf, idOfBody, idOfChild, idOfRow } from '../model/field-ids.ts';
+import {
+  idOf,
+  idOfBlockDescription,
+  idOfBody,
+  idOfChild,
+  idOfDescription,
+  idOfRow,
+} from '../model/field-ids.ts';
 import {
   fieldMarkOf,
   hasBodyLocator,
@@ -57,6 +64,7 @@ import { BodyGate } from './body-gate.tsx';
 import { DocumentDelete } from './document-delete.tsx';
 import { DocumentHeading } from './document-heading.tsx';
 import { useChangedMark } from './draft-mark.tsx';
+import { FieldDescription } from './fields/field-frame.tsx';
 import type {
   FieldPreview,
   FieldProps,
@@ -340,7 +348,17 @@ export function DocumentForm({
       {buildNote !== undefined && <p role="note">{buildNote}</p>}
       {rootNote !== undefined && <p role="note">{rootNote}</p>}
       {topMessage !== undefined && <p role="alert">{topMessage}</p>}
-      <div key={open.key}>
+      {/* The fields of a root union's type are described by its note: a group with no name of its own. A fieldset would take the
+          form's border and padding. */}
+      {/* biome-ignore lint/a11y/useSemanticElements: see above */}
+      <div
+        key={open.key}
+        role={tree.description === undefined ? undefined : 'group'}
+        aria-describedby={
+          tree.description === undefined ? undefined : ROOT_DESCRIPTION_ID
+        }
+      >
+        <FieldDescription id={ROOT_DESCRIPTION_ID} text={tree.description} />
         {hasRequiredField(tree) && (
           <p class="required-legend">{strings.requiredLegend}</p>
         )}
@@ -593,6 +611,8 @@ function FieldView({
         : undefined));
   // A group the user closed stays closed on re-render, so a 422 that names a field inside it opens it again. Its
   // state is the document's shared one, by path: a request to open writes a new entry, which the group applies.
+  const describedById =
+    node.description === undefined ? undefined : idOfDescription(id);
   const groupEl = useRef<HTMLDetailsElement>(null);
   const expansion = expand.entryOf(path, !bare).value;
   useLayoutEffect(() => {
@@ -611,6 +631,7 @@ function FieldView({
   if (node.kind === 'group') {
     const inside = (
       <>
+        <FieldDescription id={idOfDescription(id)} text={node.description} />
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
           <p class="error" role="alert">
@@ -653,6 +674,7 @@ function FieldView({
     return (
       <details
         data-path={pathKeyOf(path)}
+        aria-describedby={describedById}
         open={expansion.open}
         ref={groupEl}
         onToggle={(event) => expand.set(path, event.currentTarget.open)}
@@ -734,11 +756,12 @@ function FieldView({
     const withBody = hasRowBody(node.item);
     const Row = withBody ? ListRow : InlineRow;
     return (
-      <fieldset data-path={pathKeyOf(path)}>
+      <fieldset data-path={pathKeyOf(path)} aria-describedby={describedById}>
         <legend>
           {node.label}
           {mark}
         </legend>
+        <FieldDescription id={idOfDescription(id)} text={node.description} />
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
           <p class="error" role="alert">
@@ -768,6 +791,7 @@ function FieldView({
                       ? undefined
                       : branchOf(unionItem, item)?.type
                   }
+                  describedBy={rowDescribedBy(node.item, item, rowId)}
                   disabled={blocked}
                   onMove={(delta) => moveBy(rowKey, delta)}
                   onRemove={() => removeRow(rowKey)}
@@ -849,6 +873,13 @@ function FieldView({
   if (node.kind === 'union' && block !== undefined) {
     const inside = (
       <>
+        {!bare && (
+          <FieldDescription id={idOfDescription(id)} text={node.description} />
+        )}
+        <FieldDescription
+          id={idOfBlockDescription(id)}
+          text={block.description}
+        />
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
           <p class="error" role="alert">
@@ -889,7 +920,19 @@ function FieldView({
     );
     if (bare) return inside;
     return (
-      <fieldset data-path={pathKeyOf(path)}>
+      <fieldset
+        data-path={pathKeyOf(path)}
+        aria-describedby={
+          [
+            node.description === undefined ? undefined : idOfDescription(id),
+            block.description === undefined
+              ? undefined
+              : idOfBlockDescription(id),
+          ]
+            .filter((described) => described !== undefined)
+            .join(' ') || undefined
+        }
+      >
         <legend>
           {strings.blockType(block.type)}
           {mark}
@@ -926,6 +969,7 @@ function FieldView({
     previewPathKey,
     preview,
     label: node.label,
+    description: node.description,
     mark,
     value,
     required: node.required === true,
@@ -944,6 +988,24 @@ function FieldView({
     onChange: refused ? () => undefined : change,
   };
   return <Widget {...props} />;
+}
+
+/** The id of the form's own help text, the description of a root union's chosen type. */
+const ROOT_DESCRIPTION_ID = 'form-help';
+
+/** The ids of the help text a list row's body is described by: its group's own, or its union block's. Undefined when the row
+ *  has none. */
+function rowDescribedBy(
+  item: FieldNode,
+  value: unknown,
+  rowId: string,
+): string | undefined {
+  if (item.kind === 'group')
+    return item.description === undefined ? undefined : idOfDescription(rowId);
+  if (item.kind !== 'union') return undefined;
+  return branchOf(item, value)?.description === undefined
+    ? undefined
+    : idOfBlockDescription(rowId);
 }
 
 /** The keys of the visible fields of a container: the segments its 422 messages are shown under. */
