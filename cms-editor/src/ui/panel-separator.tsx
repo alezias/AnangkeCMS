@@ -1,6 +1,6 @@
 // The separator between the editing panel and the preview. It is focusable and moves by keyboard (arrows, Home, End) or by a
-// pointer drag, and it keeps the panel's width in the --panel-width property of the page's grid, so a move redraws the grid and
-// nothing else. The width is held between the minimum and half of the window, again on every window resize.
+// pointer drag, and it keeps the panel's width in the --panel-width property of the document, so a move redraws the grid and
+// nothing else (the grid starts at the left edge of the window). The width is held between the minimum and half of the window, again on every window resize.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   clampPanelWidth,
@@ -19,23 +19,18 @@ export interface PanelSeparatorProps {
   readonly label: string;
 }
 
-/** The left edge of the page's grid, where the panel starts. */
-function pageLeft(separator: HTMLElement): number {
-  return separator.parentElement?.getBoundingClientRect().left ?? 0;
-}
-
 export function PanelSeparator({
   initialWidth,
   onWidth,
   hidden,
   label,
 }: PanelSeparatorProps) {
-  const element = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState(initialWidth);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const dragging = useRef(false);
-  // The width the last move chose, which the end of a drag keeps even when the redraw has not run yet.
-  const latest = useRef(initialWidth);
+  // The width the last move of this drag chose, which the end of a drag keeps even when the redraw has not run yet. Undefined
+  // until the pointer moves, so a bare click keeps no width (a clamped width must not overwrite the one the browser kept).
+  const latest = useRef<number | undefined>(undefined);
   // How far the pointer was from the panel's edge when the drag began, so the edge does not jump to the pointer.
   const grab = useRef(0);
   const width = clampPanelWidth(chosen, windowWidth);
@@ -46,10 +41,7 @@ export function PanelSeparator({
     return () => window.removeEventListener('resize', onResize);
   }, []);
   useLayoutEffect(() => {
-    element.current?.parentElement?.style.setProperty(
-      '--panel-width',
-      `${width}px`,
-    );
+    document.documentElement.style.setProperty('--panel-width', `${width}px`);
   }, [width]);
   const choose = (next: number, keep: boolean): void => {
     const clamped = clampPanelWidth(next, windowWidth);
@@ -59,20 +51,18 @@ export function PanelSeparator({
   };
   const setDragging = (on: boolean): void => {
     dragging.current = on;
-    const page = element.current?.parentElement;
-    if (page === null || page === undefined) return;
+    const page = document.documentElement;
     if (on) page.setAttribute('data-resizing', '');
     else page.removeAttribute('data-resizing');
   };
   const end = (): void => {
     if (!dragging.current) return;
     setDragging(false);
-    onWidth?.(latest.current);
+    if (latest.current !== undefined) onWidth?.(latest.current);
   };
   return (
     // biome-ignore lint/a11y/useSemanticElements: an <hr> cannot take focus or key handling as a window splitter
     <div
-      ref={element}
       class="panel-separator"
       role="separator"
       aria-orientation="vertical"
@@ -102,15 +92,13 @@ export function PanelSeparator({
         event.preventDefault();
         event.currentTarget.focus();
         event.currentTarget.setPointerCapture?.(event.pointerId);
-        grab.current = event.clientX - pageLeft(event.currentTarget) - width;
+        grab.current = event.clientX - width;
+        latest.current = undefined;
         setDragging(true);
       }}
       onPointerMove={(event) => {
         if (!dragging.current) return;
-        choose(
-          event.clientX - pageLeft(event.currentTarget) - grab.current,
-          false,
-        );
+        choose(event.clientX - grab.current, false);
       }}
       onPointerUp={end}
       onPointerCancel={end}

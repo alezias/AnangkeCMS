@@ -4,8 +4,10 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PanelSeparator } from './panel-separator.tsx';
 
-const page = document.createElement('main');
-document.body.append(page);
+const host = document.createElement('main');
+document.body.append(host);
+// The width and the drag mark live on the document element.
+const page = document.documentElement;
 
 async function mount(
   props: {
@@ -22,10 +24,10 @@ async function mount(
         label="Resize panel"
         {...(props.onWidth === undefined ? {} : { onWidth: props.onWidth })}
       />,
-      page,
+      host,
     );
   });
-  const separator = page.querySelector<HTMLElement>('[role="separator"]');
+  const separator = host.querySelector<HTMLElement>('[role="separator"]');
   if (separator === null) throw new Error('no separator');
   return separator;
 }
@@ -72,7 +74,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(() => {
-    render(null, page);
+    render(null, host);
   });
   page.removeAttribute('data-resizing');
   page.style.removeProperty('--panel-width');
@@ -133,6 +135,91 @@ describe('the panel separator', () => {
     expect(onWidth).toHaveBeenCalledWith(450);
     await pointer(separator, 'pointermove', 600);
     expect(separator.getAttribute('aria-valuenow')).toBe('450');
+  });
+
+  it('takes the focus and the pointer on a press, keeps the page from selecting, and marks the drag with an empty attribute', async () => {
+    const separator = await mount();
+    const down = new MouseEvent('pointerdown', {
+      button: 0,
+      clientX: 416,
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(down, 'pointerId', { value: 7 });
+    const capture = vi.fn();
+    separator.setPointerCapture = capture;
+    await act(() => {
+      separator.dispatchEvent(down);
+    });
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(separator);
+    expect(capture).toHaveBeenCalledWith(7);
+    expect(page.getAttribute('data-resizing')).toBe('');
+  });
+
+  it('keeps the edge where it is on a press, and follows the pointer by the distance it moves', async () => {
+    const separator = await mount();
+    await pointer(separator, 'pointerdown', 420);
+    await pointer(separator, 'pointermove', 420);
+    expect(separator.getAttribute('aria-valuenow')).toBe('416');
+    await pointer(separator, 'pointermove', 520);
+    expect(separator.getAttribute('aria-valuenow')).toBe('516');
+    await pointer(separator, 'pointermove', 380);
+    expect(separator.getAttribute('aria-valuenow')).toBe('376');
+  });
+
+  it('drags, ends and moves by key without a listener for the width and without pointer capture', async () => {
+    const separator = await mount();
+    await pointer(separator, 'pointerdown', 416);
+    await pointer(separator, 'pointermove', 460);
+    await pointer(separator, 'pointerup');
+    expect(separator.getAttribute('aria-valuenow')).toBe('460');
+    await key(separator, 'ArrowLeft');
+    expect(separator.getAttribute('aria-valuenow')).toBe('444');
+  });
+
+  it.each(['pointerup', 'pointercancel', 'lostpointercapture'])(
+    'ends the drag on %s once, and keeps the width the last move chose',
+    async (type) => {
+      const onWidth = vi.fn();
+      const separator = await mount({ onWidth });
+      await pointer(separator, type);
+      expect(onWidth).not.toHaveBeenCalled();
+      await pointer(separator, 'pointerdown', 416);
+      await pointer(separator, 'pointermove', 470);
+      await pointer(separator, type);
+      await pointer(separator, type);
+      expect(onWidth).toHaveBeenCalledTimes(1);
+      expect(onWidth).toHaveBeenCalledWith(470);
+      expect(page.hasAttribute('data-resizing')).toBe(false);
+    },
+  );
+
+  it('keeps no width on a click without a move, even when a narrow window has clamped the width', async () => {
+    const onWidth = vi.fn();
+    Object.defineProperty(window, 'innerWidth', {
+      value: 1000,
+      configurable: true,
+    });
+    const separator = await mount({ initialWidth: 700, onWidth });
+    expect(separator.getAttribute('aria-valuenow')).toBe('500');
+    await pointer(separator, 'pointerdown', 500);
+    await pointer(separator, 'pointerup');
+    expect(onWidth).not.toHaveBeenCalled();
+    await pointer(separator, 'pointerdown', 500);
+    await pointer(separator, 'pointermove', 480);
+    await pointer(separator, 'pointerup');
+    expect(onWidth).toHaveBeenCalledWith(480);
+  });
+
+  it('stops listening for the window size when it goes away', async () => {
+    const remove = vi.spyOn(window, 'removeEventListener');
+    await mount();
+    await act(() => {
+      render(null, host);
+    });
+    expect(remove).toHaveBeenCalledWith('resize', expect.any(Function));
+    remove.mockRestore();
   });
 
   it('ignores a move with no drag and a press of another button', async () => {

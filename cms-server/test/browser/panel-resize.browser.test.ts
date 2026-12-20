@@ -146,17 +146,22 @@ describe('the panel separator in the editor', () => {
         await separator.focus();
         await page.keyboard.press('End');
         const wide = await widthsOf(page);
+        // Hold the window at 1440 first, so the frame has settled beside the 720 px panel.
         await page.setViewportSize({ width: 1100, height: 900 });
-        await expect(separator.getAttribute('aria-valuenow')).resolves.toBe(
-          '550',
-        );
-        expect((await widthsOf(page)).panel).toBe(550);
+        await expect
+          .poll(() => separator.getAttribute('aria-valuenow'))
+          .toBe('550');
+        await expect.poll(async () => (await widthsOf(page)).panel).toBe(550);
 
         // The frame is scaled to the pane beside the panel, so a wider panel draws it smaller.
+        await expect
+          .poll(async () => (await widthsOf(page)).frame)
+          .toBeLessThan(wide.frame);
+        const halfFrame = (await widthsOf(page)).frame;
         await page.keyboard.press('Home');
         await expect
           .poll(async () => (await widthsOf(page)).frame)
-          .toBeGreaterThan(wide.frame);
+          .toBeGreaterThan(halfFrame);
         const narrowFrame = (await widthsOf(page)).frame;
         await page.keyboard.press('End');
         await expect

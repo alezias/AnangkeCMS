@@ -1733,7 +1733,7 @@ main[data-panel="hidden"] > .editor-pane {
 }
 
 .panel-separator:hover,
-main[data-resizing] .panel-separator {
+[data-resizing] .panel-separator {
   border-inline-start-color: var(--edge);
 }
 
@@ -1748,11 +1748,11 @@ main[data-resizing] .panel-separator {
 }
 
 /* While a drag runs the frame takes no pointer events, so the pointer is never lost to the page inside it. */
-main[data-resizing] iframe {
+[data-resizing] iframe {
   pointer-events: none;
 }
 
-main[data-resizing] {
+[data-resizing] {
   cursor: col-resize;
   user-select: none;
 }

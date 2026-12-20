@@ -333,7 +333,7 @@ describe('the panel width', () => {
     expect(separator?.getAttribute('aria-label')).toBe(en.panelSeparator);
     expect(separator?.getAttribute('aria-valuenow')).toBe('480');
     expect(
-      root.querySelector('main')?.style.getPropertyValue('--panel-width'),
+      document.documentElement.style.getPropertyValue('--panel-width'),
     ).toBe('480px');
     await act(() => {
       separator?.dispatchEvent(
