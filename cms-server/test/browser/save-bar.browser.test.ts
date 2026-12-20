@@ -160,6 +160,23 @@ async function expectOneRow(page: Page): Promise<void> {
   expect(row.overflow).toStrictEqual(['visible', 'visible']);
 }
 
+/** The share of the bar's inner width (its width less the 16 px padding on each side) that is spare to the right of the buttons. */
+function spareShare(state: {
+  right: number;
+  barRight?: number | undefined;
+  barWidth?: number | undefined;
+}): number {
+  const inner = (state.barWidth ?? 0) - 32;
+  return ((state.barRight ?? 0) - 16 - state.right) / inner;
+}
+
+/**
+ * The least spare to the right of the buttons while Save or Publish is busy, as a share of the bar's inner width. The test
+ * font is a deliberately wide case: about what a Linux desktop shows without the system UI font (DejaVu), the worst case this
+ * suite supports, not what most users see. A label that falls under this floor on this font should be shortened, with the owner.
+ */
+const BUSY_SPARE_FLOOR = 0.03;
+
 describe('the save bar, on the sample site', () => {
   it("shows Save's shortcut in a tooltip above the button, on hover and on keyboard focus, and not in its label", async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
@@ -246,11 +263,12 @@ describe('the save bar, on the sample site', () => {
   );
 
   it.each([
+    { locale: 'en-US', width: 1440, height: 900 },
     { locale: 'en-US', width: 1024, height: 768 },
-    { locale: 'es-ES', width: 1024, height: 768 },
     { locale: 'es-ES', width: 1440, height: 900 },
+    { locale: 'es-ES', width: 1024, height: 768 },
   ])(
-    'keeps the bar as tall as at rest, with the three buttons on one row, while Save and while Publish are busy: $locale at $width x $height',
+    'keeps the bar as tall as at rest, with the three buttons on one row, 40 px high, and 3% spare, while Save and while Publish are busy: $locale at $width x $height',
     async ({ locale, width, height }) => {
       await withRig(BUNDLE, async ({ cmsOrigin }) => {
         const context: BrowserContext = await browserOf().newContext({
@@ -284,12 +302,17 @@ describe('the save bar, on the sample site', () => {
               return {
                 height: box?.height,
                 tops: [...new Set(buttons.map((item) => item.top))].length,
+                heights: [...new Set(buttons.map((item) => item.height))],
                 right: Math.max(...buttons.map((item) => item.right)),
                 paneRight: pane?.right,
+                barRight: box?.right,
+                barWidth: box?.width,
               };
             });
           const rest = await bar();
           expect(rest.tops).toBe(1);
+          expect(rest.heights).toStrictEqual([40]);
+          expect(spareShare(rest)).toBeGreaterThanOrEqual(0.08);
           const buttons = page.locator('.save-actions > button');
           // Save is busy.
           await buttons.first().click();
@@ -300,9 +323,11 @@ describe('the save bar, on the sample site', () => {
           const saving = await bar();
           expect(saving.height).toBe(rest.height);
           expect(saving.tops).toBe(1);
+          expect(saving.heights).toStrictEqual([40]);
           expect(saving.right).toBeLessThanOrEqual(
             (saving.paneRight ?? 0) - 16,
           );
+          expect(spareShare(saving)).toBeGreaterThanOrEqual(BUSY_SPARE_FLOOR);
           for (const open of gates.splice(0)) open();
           await chipOf(page).waitFor();
           await browserExpect(buttons.first()).not.toHaveAttribute(
@@ -317,10 +342,15 @@ describe('the save bar, on the sample site', () => {
             'true',
           );
           const publishing = await bar();
+          // Publish is compared with the bar just before it, which already shows the saved changes chip: the chip is not a wrap.
           expect(publishing.height).toBe(afterSave.height);
           expect(publishing.tops).toBe(1);
+          expect(publishing.heights).toStrictEqual([40]);
           expect(publishing.right).toBeLessThanOrEqual(
             (publishing.paneRight ?? 0) - 16,
+          );
+          expect(spareShare(publishing)).toBeGreaterThanOrEqual(
+            BUSY_SPARE_FLOOR,
           );
           for (const open of gates.splice(0)) open();
         } finally {
