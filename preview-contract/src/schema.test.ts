@@ -49,6 +49,13 @@ describe('schemaJsonSchema', () => {
     expect(schemaJsonSchema.parse(schemaJson)).toStrictEqual(schemaJson);
   });
 
+  it('keeps the fixed flag, which an older bundle lacks', () => {
+    const schemaJson = {
+      pages: { loader: { kind: 'glob', pattern: '*.json' }, fixed: true },
+    };
+    expect(schemaJsonSchema.parse(schemaJson)).toStrictEqual(schemaJson);
+  });
+
   it.each(['shown', 'hidden'])(
     'keeps the body hint %s, which an older bundle lacks',
     (body) => {
@@ -156,6 +163,16 @@ describe('schemaJsonSchema', () => {
       'the custom id is false',
       { pages: { loader: { kind: 'glob', pattern: 'x', customId: false } } },
       [['custom', 'collection "pages": Invalid input: expected true']],
+    ],
+    [
+      'the fixed flag is not a boolean',
+      { pages: { fixed: 'yes' } },
+      [
+        [
+          'custom',
+          'collection "pages": Invalid input: expected boolean, received string',
+        ],
+      ],
     ],
     [
       'the read-only flag is not a boolean',

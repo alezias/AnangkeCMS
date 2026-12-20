@@ -344,6 +344,7 @@ export function DocumentForm({
         <p role="alert">{strings.documentUnreadable(open.unreadable)}</p>
       )}
       {readOnly !== undefined && <p role="note">{readOnly}</p>}
+      {open.fixed === true && <p role="note">{strings.fixedDocumentNote}</p>}
       {buildNote !== undefined && <p role="note">{buildNote}</p>}
       {rootNote !== undefined && <p role="note">{rootNote}</p>}
       {topMessage !== undefined && <p role="alert">{topMessage}</p>}

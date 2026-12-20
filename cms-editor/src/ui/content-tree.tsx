@@ -20,6 +20,7 @@ import {
 } from '../model/content-tree.ts';
 import {
   creatableCollections,
+  fixedCollections,
   rootTypesOf,
 } from '../model/document-actions.ts';
 import { pagePathOfKey } from '../model/permalink.ts';
@@ -69,6 +70,8 @@ type SchemaState =
       readonly collections: readonly string[];
       /** The collections a new document can be created in. */
       readonly creatable: readonly string[];
+      /** The collections whose documents are a fixed set: the new document form names them as not offered. */
+      readonly fixed: readonly string[];
       /** The types of each collection whose root is a union, by its name: the new form asks for one of them. */
       readonly rootTypes: ReadonlyMap<string, readonly string[]>;
       /** The permalink template of each collection that has one, by its name. */
@@ -188,6 +191,7 @@ export function ContentTree({
               kind: 'ready',
               collections: collectionNamesOf(answer.body),
               creatable: creatableCollections(answer.body.collections),
+              fixed: fixedCollections(answer.body.collections),
               rootTypes: new Map(
                 answer.body.collections.flatMap((entry) => {
                   const types = rootTypesOf(entry);
@@ -359,11 +363,29 @@ export function ContentTree({
         </label>
         {schema.kind === 'ready' &&
         onCreate !== undefined &&
+        schema.creatable.length === 0 &&
+        schema.fixed.length > 0 ? (
+          <>
+            <button
+              type="button"
+              aria-disabled="true"
+              aria-describedby="new-document-fixed"
+            >
+              {strings.newDocument}
+            </button>
+            <p class="content-create-fixed" id="new-document-fixed">
+              {strings.newDocumentFixed(schema.fixed.join(', '))}
+            </p>
+          </>
+        ) : null}
+        {schema.kind === 'ready' &&
+        onCreate !== undefined &&
         schema.creatable.length > 0 ? (
           creating ? (
             <ContentCreate
               strings={strings}
               collections={schema.creatable}
+              fixed={schema.fixed}
               rootTypes={schema.rootTypes}
               listCollection={listCollection}
               openCount={openCount}

@@ -29,6 +29,20 @@ describe('shapeSchemas', () => {
     expect(out).toStrictEqual({ fixtures: { readOnly: true }, posts: {} });
   });
 
+  it('marks a fixed collection, and no other', () => {
+    const none = { loader: undefined, schema: undefined };
+    const out = shapeSchemas({ pages: none, posts: none }, undefined, [
+      'pages',
+    ]);
+    expect(out).toStrictEqual({ pages: { fixed: true }, posts: {} });
+  });
+
+  it('marks a collection that is both read-only and fixed as read-only only', () => {
+    const none = { loader: undefined, schema: undefined };
+    const out = shapeSchemas({ pages: none }, ['pages'], ['pages']);
+    expect(out).toStrictEqual({ pages: { readOnly: true } });
+  });
+
   it('exports what an author writes: defaults are not required, transforms are ignored', () => {
     const out = shapeSchemas({
       c: {

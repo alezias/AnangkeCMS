@@ -12,6 +12,8 @@ export interface ContentCreateProps {
   readonly strings: Strings;
   /** The collections a new document can be created in. A collection that is not here takes none. */
   readonly collections: readonly string[];
+  /** The collections whose documents are a fixed set. They are named under the form as not offered. */
+  readonly fixed?: readonly string[];
   /** The types of the collections whose root is a union, by collection name. The form asks for one of them before the title. */
   readonly rootTypes?: ReadonlyMap<string, readonly string[]>;
   /** The documents of one collection (`GET /api/documents?collection=`). */
@@ -32,6 +34,7 @@ const NO_CHOICES: readonly string[] = [];
 export function ContentCreate({
   strings,
   collections,
+  fixed = NO_CHOICES,
   rootTypes = NO_TYPES,
   listCollection,
   onCreate,
@@ -114,6 +117,11 @@ export function ContentCreate({
           ))}
         </select>
       </label>
+      {fixed.length > 0 && (
+        <p class="content-create-fixed">
+          {strings.newDocumentFixed(fixed.join(', '))}
+        </p>
+      )}
       {types.length > 0 && (
         <label>
           <span>{strings.documentType}</span>

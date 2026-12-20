@@ -194,6 +194,53 @@ describe('planChanges', () => {
     });
   });
 
+  it.each([
+    [
+      'a create',
+      { document: 'authors/new', baseRevision: null, deleted: false, data: {} },
+    ],
+    [
+      'a delete',
+      {
+        document: 'authors/ana',
+        baseRevision: 'r',
+        deleted: true,
+        data: undefined,
+      },
+    ],
+  ] as const)(
+    'answers 422 fixed-collection for %s in a fixed collection',
+    async (_name, change) => {
+      const siteFolder = await tempWorkingCopy({ [ANA]: ANA_TEXT });
+      const bundle = bundleOf(
+        [documentOf('authors/ana', { file: ANA })],
+        new Map([
+          [
+            'authors',
+            {
+              loader: {
+                kind: 'glob',
+                pattern: '**/*.json',
+                base: 'src/content/authors',
+              },
+              fixed: true,
+            },
+          ],
+        ]),
+      );
+      const ctx = saveContext({
+        siteFolder,
+        bundle,
+        documents: bundle.documents,
+        changes: [change],
+      });
+      expect(await planChanges(ctx)).toMatchObject({
+        status: 422,
+        body: { error: 'fixed-collection', key: change.document },
+      });
+    },
+  );
+
   it('rethrows an error from the planner that is not a refusal', async () => {
     const siteFolder = await tempWorkingCopy({});
     const failure = new Error('config broke');

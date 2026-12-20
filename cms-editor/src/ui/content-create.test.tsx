@@ -81,6 +81,23 @@ function alertText(root: HTMLElement): string | null | undefined {
   return root.querySelector('[role="alert"]')?.textContent;
 }
 
+describe('ContentCreate: fixed collections', () => {
+  it('names the fixed collections as not offered, apart from the choices', () => {
+    const { root } = mount({ fixed: ['pages', 'settings'] });
+    expect(root.querySelector('.content-create-fixed')?.textContent).toBe(
+      en.newDocumentFixed('pages, settings'),
+    );
+    expect(
+      [...root.querySelectorAll('select option')].map((o) => o.textContent),
+    ).toStrictEqual(['blog', 'pricing']);
+  });
+
+  it('shows no such line when no collection is fixed', () => {
+    const { root } = mount();
+    expect(root.querySelector('.content-create-fixed')).toBeNull();
+  });
+});
+
 describe('ContentCreate', () => {
   it('draws Create as the filled call to action, and Cancel beside it at the same size', () => {
     const { root } = mount();

@@ -149,6 +149,14 @@ function codedMessages(failure: CodedFailure, strings: Strings): Message[] {
       return [
         at('error', existsText(failure.body.key, strings), failure.body.key),
       ];
+    case 'fixed-collection':
+      return [
+        at(
+          'error',
+          strings.saveFixedCollection(failure.body.key),
+          failure.body.key,
+        ),
+      ];
     case 'file-missing':
     case 'read-only':
     case 'unwritable':
