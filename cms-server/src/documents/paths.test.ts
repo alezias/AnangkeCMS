@@ -5,6 +5,7 @@ import {
   collectionOf,
   dataCollectionOf,
   documentKey,
+  fieldsOf,
   formatOfExtension,
   formatOfPath,
   globIdOf,
@@ -149,6 +150,17 @@ describe('documentKey', () => {
 
   it('keeps a prototype name as an id', () => {
     expect(documentKey('authors', '__proto__')).toBe('authors/__proto__');
+  });
+});
+
+describe('fieldsOf', () => {
+  it('is data for Markdown and MDX, and the value itself for the other formats', () => {
+    const value = { data: { a: 1 }, a: 2 };
+    expect(fieldsOf(value, 'md')).toEqual({ a: 1 });
+    expect(fieldsOf(value, 'mdx')).toEqual({ a: 1 });
+    expect(fieldsOf(value, 'json')).toBe(value);
+    expect(fieldsOf(value, 'yaml')).toBe(value);
+    expect(fieldsOf('text', 'md')).toBe('text');
   });
 });
 

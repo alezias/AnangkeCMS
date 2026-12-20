@@ -122,7 +122,7 @@ A bundle is not self-running: it starts through `start.ts --out <bundle>`.
  checkDeleteGuard      409 referenced-by { document, referrers, needsDeveloper? }
  rewriteStagedImages   draft image URLs become paths relative to the file (D5); files copied to media.folder
  planChanges           400 duplicate-key | outside-site | pattern-mismatch, 409 exists | file-missing,
-                       422 read-only | unwritable | unreadable
+                       422 read-only | fixed-collection | unwritable | unreadable
  validateChanges       the node's /__preview/validate; 422 invalid { errors }, 503 preview-unavailable
  collectWarnings       warnings, never blocking (for example a /public image that does not exist)
  writeChanges          atomic file writes with the codecs, then one commit on cms/work
@@ -268,7 +268,7 @@ Every request must carry a `Host` that names this CMS (`localhost`, `127.0.0.1`,
 | Route | Does | Answers |
 | --- | --- | --- |
 | `GET /`, `/editor/`, `/editor/<file>` | The built editor (`cms-editor/dist/`; the page is never cached, the hashed files for a year), with a CSP that frames only `origins.preview` and lets nothing frame it | 200 |
-| `GET /api/schema` | The collections of the bundle, each with its loader, JSON Schema, `error`, `readOnly` and, when the site config names them, `newEntryFormat`, `permalink` and `label`, and `dataCollections`: the folders of the `data:` documents (`data:src/config`), which have no entry in `schema.json`. The prefix `data:` is reserved: a bundle whose `schema.json` names a collection that starts with it is refused | 200, 503 `no-bundle`, 500 `bundle-invalid` |
+| `GET /api/schema` | The collections of the bundle, each with its loader, JSON Schema, `error`, `readOnly`, `fixed` and, when the site config names them, `newEntryFormat`, `permalink` and `label`, and `dataCollections`: the folders of the `data:` documents (`data:src/config`), which have no entry in `schema.json`. The prefix `data:` is reserved: a bundle whose `schema.json` names a collection that starts with it is refused | 200, 503 `no-bundle`, 500 `bundle-invalid` |
 | `GET /api/documents?collection=` | The list: key, file, revision, format, `editable`, `buildTime` and `title`, the display name (the `title`, else the `name`, else the first string field, else the id made readable: `-index` or `index` takes the name of its collection (its `label` when the site config gives one), any other id its last segment as words, so two nested index documents (`blog/2024/index` and `blog/2025/index`) both read as the collection name and the key shown under the name tells them apart; always set; the rule is `documentName` of cms-contract, the one the editor uses too). A `data:` collection (`data:src/config`, as `GET /api/schema` lists it) holds the `data:` documents of that folder, and their `title` is the file name made readable (`menu.json` is "Menu"), never read from their values. The list also reads the changes of `cms/work`: a document a save created is listed, and one a save deleted is left out, without waiting for a build | 200, 400 `missing-query`, 404 `unknown-collection` (also for a `data:` folder with no documents), 500 `changes-unavailable`, plus the bundle errors |
 | `GET /api/documents?key=` | One document with its value (`{ data, body }` for Markdown and MDX) | 200 (a file that does not parse carries `error` and no value), 404 `unknown-document` or `document-missing`, 500 `changes-unavailable` |
 | `GET /api/changes` | The saved changeset: the documents that differ, the documents `cms/work` created, and the broken shared files | 200, 500 `changes-unavailable`, plus the bundle errors |
@@ -318,7 +318,7 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 | `invalid` | 422 | `errors` | The node's validation failed (field paths) |
 | `duplicate-key`, `outside-site`, `pattern-mismatch` | 400 | `message`, `key`, `file`, `line`, `column` | A write plan the request made wrong |
 | `exists`, `file-missing` | 409 | same | The state of the tree does not fit the plan |
-| `read-only`, `unwritable`, `unreadable` | 422 | same | The document cannot be written |
+| `read-only`, `fixed-collection`, `unwritable`, `unreadable` | 422 | same | The document cannot be written |
 | `build-in-progress` | 503 | `message` | A publish waited 120 s for a rebuild; or a retry's sync found new code with a builder running |
 | `upstream-changed` | 503 | `message` | A retry's sync found new code and no builder runs (`--bundle`) |
 | `sync-failed` | 502 | `message` | The fetch failed |

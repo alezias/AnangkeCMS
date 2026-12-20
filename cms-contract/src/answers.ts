@@ -29,6 +29,8 @@ export const schemaAnswerSchema = z.object({
         schema: z.record(z.string(), z.unknown()).optional(),
         error: z.string().optional(),
         readOnly: z.boolean().optional(),
+        // Set for a collection whose files are a fixed set: its documents are edited, not created or deleted; additive.
+        fixed: z.boolean().optional(),
         // Whether the page shows the Markdown body; additive, so an answer of an older server still parses.
         body: z.enum(['shown', 'hidden']).optional(),
         // The format a new document of this collection is written in, when the site config names one; additive.

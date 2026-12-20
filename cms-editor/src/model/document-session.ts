@@ -16,6 +16,7 @@ import {
 import {
   createFormatOf,
   entriesOwnFiles,
+  isFixedCollection,
   newValueOf,
 } from './document-actions.ts';
 import type { DraftStore, StoredDraft } from './draft-store.ts';
@@ -348,9 +349,12 @@ export function createDocumentSession(
       records.set(doc.key, doc);
       const tree = treeFrom(doc, schema.entries, shown);
       failure.value = undefined;
+      const entry = schema.entries.get(doc.key.split('/')[0] ?? '');
+      // A saved document of a fixed collection is never deleted; a draft that is not saved yet can still be discarded.
       const removable =
-        entriesOwnFiles(schema.entries.get(doc.key.split('/')[0] ?? '')) &&
-        doc.editable;
+        entriesOwnFiles(entry) &&
+        doc.editable &&
+        !(isFixedCollection(entry) && doc.revision !== null);
       const next: OpenDocument = {
         key: doc.key,
         generation: ++openCount,
@@ -382,7 +386,13 @@ export function createDocumentSession(
       const entry = schema.entries.get(collection);
       const format = entry === undefined ? undefined : createFormatOf(entry);
       // A collection whose entries share a file takes no new document; the tree offers only the others.
-      if (!entriesOwnFiles(entry) || format === undefined) return;
+      // A collection whose documents are a fixed set takes no new document either.
+      if (
+        !entriesOwnFiles(entry) ||
+        isFixedCollection(entry) ||
+        format === undefined
+      )
+        return;
       const value = newValueOf(format, title, entry?.schema, type);
       // A root union takes a new document only of one of its types.
       if (value === undefined) return;

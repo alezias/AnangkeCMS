@@ -396,7 +396,7 @@ What a preview build writes, and what `cms-server` and the node read:
    │                          astroVersion, builtAt, site? }
    ├─ documents.json        every document: key, file, format, editable, buildTime,
    │                          and its revision at build time
-   ├─ schema.json           the collections: loader, JSON Schema, read-only flag, body hint
+   ├─ schema.json           the collections: loader, JSON Schema, read-only and fixed flags, body hint
    ├─ routes.json           the site's routes (the render route matches against it)
    │                          Pages injected by site integrations (`injectRoute`) render drafts too: the build imports each one.
    ├─ images.json           every image under src/: path and a hash of its bytes (D12)
@@ -429,7 +429,7 @@ Each source file has its unit test next to it (`*.test.ts`, not shown).
 ```text
 preview-render-server/
 ├─ sites/                  one config per site: folder, regions, buildTimeFields,
-│                          readOnlyCollections, uiHints, body, port (the editor origins are not here:
+│                          readOnlyCollections, fixedCollections, uiHints, body, port (the editor origins are not here:
 │                          they come from PREVIEW_EDITOR_ORIGINS at run time)
 ├─ src/
 │  ├─ build.ts             astro build() + Node adapter + integration     (npm run build)

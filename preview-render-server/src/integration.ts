@@ -219,7 +219,11 @@ export default function previewRenderServer(
               c.loader?.kind,
             ]),
           );
-          schemaManifest = shapeSchemas(collections, site.readOnlyCollections);
+          schemaManifest = shapeSchemas(
+            collections,
+            site.readOnlyCollections,
+            site.fixedCollections,
+          );
           markdownBodies = hasMarkdownBodies(collections);
         }
         // The UI hints go onto the field nodes they name. A hint that names no field is a warning with its key.
@@ -283,6 +287,11 @@ export default function previewRenderServer(
           if (!Object.hasOwn(schemaManifest ?? {}, name))
             logger.warn(
               `readOnlyCollections lists "${name}", which is not a collection of the build`,
+            );
+        for (const name of site.fixedCollections ?? [])
+          if (!Object.hasOwn(schemaManifest ?? {}, name))
+            logger.warn(
+              `fixedCollections lists "${name}", which is not a collection of the build`,
             );
         if (routesManifest !== undefined) {
           writeManifest(site, 'routes.json', routesManifest);

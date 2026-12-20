@@ -22,12 +22,14 @@ export const loaderInfoSchema = z.object({
 
 /** One collection in schema.json. `schema` is absent when the collection has
  *  none or Zod can't export it (then `error` says why). `readOnly` is set only
- *  for a collection the site config lists in `readOnlyCollections`. */
+ *  for a collection the site config lists in `readOnlyCollections`. `fixed` is set only for one it lists in
+ *  `fixedCollections`: its documents are edited, never created, deleted or moved. */
 export const collectionSchemaJson = z.strictObject({
   loader: loaderInfoSchema.optional(),
   schema: objectOf('"schema" must be an object').optional(),
   error: z.string().optional(),
   readOnly: z.boolean().optional(),
+  fixed: z.boolean().optional(),
   /** Whether the page shows the collection's Markdown body, as the site config's `body` says. Additive: a bundle
    *  built before it has none. */
   body: z.enum(['shown', 'hidden']).optional(),

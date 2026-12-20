@@ -11,6 +11,8 @@ export interface CollectionSchema {
   error?: string;
   /** Set only for a collection named in `readOnlyCollections`. */
   readOnly?: boolean;
+  /** Set only for a collection named in `fixedCollections` that is not read-only. */
+  fixed?: boolean;
   /** Whether the page shows the collection's Markdown body (the site config's `body`): the editor's form reads it. Absent: no hint. */
   body?: BodyHint;
 }
@@ -18,17 +20,21 @@ export interface CollectionSchema {
 /** Shapes schema.json: a JSON Schema per collection, `image()` and
  *  `reference()` fields marked with `cms`. `io: 'input'` exports what an
  *  author writes, before transforms and defaults. A collection named in
- *  `readOnlyCollections` gets `readOnly: true`, so a create into it is refused.
+ *  `readOnlyCollections` gets `readOnly: true`, so a create into it is refused. One in `fixedCollections` (and not
+ *  read-only) gets `fixed: true`, so a create or a delete is refused.
  *  Dates and discriminated unions get their markers from `addCmsMarkers`. */
 export function shapeSchemas(
   collections: Record<string, CollectionInfo>,
   readOnlyCollections?: readonly string[],
+  fixedCollections?: readonly string[],
 ): Record<string, CollectionSchema> {
   const readOnly = new Set(readOnlyCollections);
+  const fixed = new Set(fixedCollections);
   return Object.fromEntries(
     Object.entries(collections).map(([name, { loader, schema }]) => {
       const out: CollectionSchema = loader ? { loader } : {};
       if (readOnly.has(name)) out.readOnly = true;
+      else if (fixed.has(name)) out.fixed = true;
       if (schema) {
         try {
           // The schema objects come from the site's zod (the flavor 1 pass bundles it), and this copy exports them. The

@@ -8,7 +8,14 @@ import { codecFor } from '../codecs/by-format.ts';
 import { changeEntry, type EntryChange } from '../codecs/file-entries.ts';
 import { CodecError } from '../codecs/types.ts';
 import type { CmsConfig } from '../config/schema.ts';
-import { formatOfExtension, globIdOf, slugOf } from './paths.ts';
+import {
+  collectionOf,
+  fieldsOf,
+  formatOfExtension,
+  globIdOf,
+  relativeToBase,
+  slugOf,
+} from './paths.ts';
 import { entryOf } from './read.ts';
 
 /** One change in a save: an update or a delete of a document by its key, or a create of `collection/id`. */
@@ -42,6 +49,7 @@ export interface PlanContext {
 /** Why a save is refused. */
 export type WritePlanCode =
   | 'read-only'
+  | 'fixed-collection'
   | 'unreadable'
   | 'outside-site'
   | 'pattern-mismatch'
@@ -127,6 +135,13 @@ async function planExisting(
       key,
       `The document "${key}" is read-only`,
     );
+  const fixed = fixedCollectionOf(key, ctx);
+  if (fixed !== undefined && change.op === 'delete')
+    throw new WritePlanError(
+      'fixed-collection',
+      key,
+      `The documents of the collection "${fixed}" are a fixed set, so "${key}" cannot be deleted`,
+    );
   const { file, entryKey } = record;
   if (file === undefined)
     throw new WritePlanError(
@@ -154,6 +169,10 @@ async function planExisting(
         ? { op: 'remove', key: entryKey }
         : { op: 'replace', key: entryKey, value: change.value };
     const text = await editableText(file, key, ctx, running);
+    if (fixed !== undefined && change.op === 'update')
+      guardFixedUpdate(change.value, record, fixed, ctx, () =>
+        codecStep(key, file, () => entryOf(codec.parse(text), entryKey)),
+      );
     running.set(
       file,
       codecStep(key, file, () =>
@@ -171,10 +190,75 @@ async function planExisting(
   // A document that is a file of its own: its value is written in place of the file's text.
   const value = change.value;
   const text = await editableText(file, key, ctx, running);
+  if (fixed !== undefined)
+    guardFixedUpdate(value, record, fixed, ctx, () =>
+      codecStep(key, file, () => codec.parse(text)),
+    );
   running.set(
     file,
     codecStep(key, file, () => codec.write(text, value)),
   );
+}
+
+/** The collection of `key` when the bundle marks it as a fixed set, else undefined. */
+function fixedCollectionOf(
+  key: string,
+  ctx: Pick<PlanContext, 'collections'>,
+): string | undefined {
+  const collection = collectionOf(key);
+  return collection !== undefined &&
+    ctx.collections.get(collection)?.fixed === true
+    ? collection
+    : undefined;
+}
+
+/**
+ * Refuses an update of a document of a fixed collection that would change which document it is: the id the build gives
+ * it (a glob file's `slug`), or the discriminator of a schema whose root is a
+ * union. `current` reads the document as it is now, and runs only when a check needs it.
+ */
+function guardFixedUpdate(
+  value: unknown,
+  record: DocumentEntry,
+  collection: string,
+  ctx: Pick<PlanContext, 'collections'>,
+  current: () => unknown,
+): void {
+  const { key, file, format } = record;
+  const entry = ctx.collections.get(collection);
+  const refuse = (what: string): never => {
+    throw new WritePlanError(
+      'fixed-collection',
+      key,
+      `The documents of the collection "${collection}" are a fixed set, so "${key}" cannot change its ${what}`,
+    );
+  };
+  // A `file()` entry keeps its id: the codec refuses a value that names another, so only a glob file is checked.
+  if (
+    file !== undefined &&
+    entry?.loader?.kind === 'glob' &&
+    entry.loader.customId !== true
+  ) {
+    const rel = relativeToBase(entry.loader.base, file);
+    const built =
+      rel === undefined ? undefined : globIdOf(rel, slugOf(value, format));
+    if (built !== undefined && `${collection}/${built}` !== key) refuse('id');
+  }
+  const discriminator = entry?.schema?.cmsDiscriminator;
+  if (typeof discriminator === 'string') {
+    const before = discriminatorOf(fieldsOf(current(), format), discriminator);
+    const after = discriminatorOf(fieldsOf(value, format), discriminator);
+    if (before !== after) refuse(`discriminator "${discriminator}"`);
+  }
+}
+
+/** The own value of `discriminator` in a document's fields, or undefined when there is none. */
+function discriminatorOf(fields: unknown, discriminator: string): unknown {
+  return typeof fields === 'object' &&
+    fields !== null &&
+    Object.hasOwn(fields, discriminator)
+    ? Reflect.get(fields, discriminator)
+    : undefined;
 }
 
 /** Plans a create of `collection/id`: a new file in a glob collection, or a new entry in a `file()` collection. */
@@ -190,6 +274,12 @@ async function planCreate(
       'read-only',
       key,
       `The collection "${collection}" is read-only`,
+    );
+  if (ctx.collections.get(collection)?.fixed === true)
+    throw new WritePlanError(
+      'fixed-collection',
+      key,
+      `The documents of the collection "${collection}" are a fixed set, so "${key}" cannot be created`,
     );
   if (!isSafePath(id))
     throw new WritePlanError(

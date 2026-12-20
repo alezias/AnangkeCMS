@@ -49,6 +49,10 @@ export interface SiteConfig {
   /** Content collections the CMS must not edit, such as a test-only fixture
    *  collection: their documents get `editable: false` in documents.json. */
   readOnlyCollections?: string[];
+  /** Content collections whose files are a fixed set, such as the pages of a site whose build needs each of them: an
+   *  editor changes their documents, but cannot create or delete one, or change its path. A name that is no collection
+   *  is logged as a warning, and the build goes on. A collection that is also read-only stays read-only. */
+  fixedCollections?: string[];
   /** Paths of the pages that reload instead of patch: a page whose scripts build its DOM cannot be patched, so the
    *  frame loads it again after an edit (reload/). A path is the URL path, such as `/landing/home-v2`. */
   reload?: string[];

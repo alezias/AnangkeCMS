@@ -758,6 +758,35 @@ describe('the content tree: new documents and changed documents', () => {
     expect(options).toStrictEqual(['blog']);
   });
 
+  it('leaves a fixed collection out of the new document form, and names it as not offered', async () => {
+    const { root } = mount({
+      readSchema: async () => ({
+        ok: true,
+        body: {
+          collections: [
+            { name: 'blog', loader: { kind: 'glob', pattern: '**/*.md' } },
+            {
+              name: 'pages',
+              fixed: true,
+              loader: { kind: 'glob', pattern: '**/*.json' },
+            },
+          ],
+        },
+      }),
+      onCreate: vi.fn(),
+    });
+    showTree(root);
+    await flush();
+    buttonNamed(root, en.newDocument).click();
+    await flush();
+    expect(
+      [...root.querySelectorAll('select option')].map((o) => o.textContent),
+    ).toStrictEqual(['blog']);
+    expect(root.querySelector('.content-create-fixed')?.textContent).toBe(
+      en.newDocumentFixed('pages'),
+    );
+  });
+
   it('offers no New document when the tree has no way to open a new document', async () => {
     const { root } = mount({ readSchema: SCHEMA_WITH_LOADERS });
     showTree(root);

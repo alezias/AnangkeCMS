@@ -39,6 +39,8 @@ export const es: Strings = {
   newDocumentId: (id) => `Id: ${id}`,
   newDocumentNoId:
     'El título necesita al menos una letra o un dígito para formar un id.',
+  newDocumentFixed: (collections) =>
+    `No se ofrecen, porque sus documentos son un conjunto fijo: ${collections}.`,
   createDocument: 'Crear',
   deleteDocument: 'Eliminar',
   confirmDelete: (name) =>
@@ -139,6 +141,8 @@ export const es: Strings = {
     'no se pudieron comprobar los campos obligatorios; vuelve a intentar guardar',
   saveConflict:
     'Cambió desde que lo abriste. Recarga para tomar la versión guardada, o conserva la tuya.',
+  saveFixedCollection: (key) =>
+    `«${key}» está en una colección con un conjunto fijo de documentos, así que no se puede crear, eliminar ni mover, y su tipo no puede cambiar.`,
   documentExists: (key) => `«${key}» ya existe. Elige otro título.`,
   documentDeleted: (key) => `Se eliminó ${key}.`,
   referencedByDeveloper: (document, referrers) =>
