@@ -610,103 +610,107 @@ export function App({
         </div>
         {workflow !== undefined && (
           <section aria-label={strings.savePublishLabel} class="save-bar">
-            {workflow.messages.value.length > 0 && (
-              <div class="bar-messages">
-                {workflow.messages.value.map((message, index) => (
-                  <p
-                    key={`${index}:${message.text}`}
-                    role={message.level === 'error' ? 'alert' : 'status'}
-                  >
-                    {message.field === undefined
-                      ? message.text
-                      : `${message.field}: ${message.text}`}
-                  </p>
-                ))}
-              </div>
-            )}
             <SavedChanges
               changes={workflow.changes.value}
               nameOf={nameOf}
               strings={strings}
             />
-            {/* aria-disabled, not disabled: a busy button keeps the focus the user put on it. The handlers refuse a call that is not allowed. */}
-            <div className="save-actions">
-              <button
-                type="button"
-                aria-disabled={!workflow.canSave.value}
-                aria-keyshortcuts={keyshortcutsOf('S')}
-                data-shortcut={saveShortcutLabel(
-                  isApplePlatform(navigator.platform),
-                )}
-                aria-busy={actions.save.busy || undefined}
-                onClick={() => void workflow.save()}
-              >
-                {actions.save.busy && (
-                  <span className="progress-mark" aria-hidden="true" />
-                )}
-                {labels.save[actions.save.label]}
-              </button>
-              <button
-                type="button"
-                ref={discardButton}
-                aria-disabled={!canDiscard}
-                aria-describedby={
-                  discardReason === undefined ? undefined : 'discard-reason'
-                }
-                onClick={() => {
-                  if (canDiscard) discardDraft(openKey);
-                }}
-              >
-                {strings.discardChanges}
-              </button>
-              <button
-                type="button"
-                aria-disabled={!workflow.canPublish.value}
-                aria-describedby={
-                  publishReason === undefined ? undefined : 'publish-reason'
-                }
-                aria-busy={actions.publish.busy || undefined}
-                onClick={() => void workflow.publish()}
-              >
-                {actions.publish.busy && (
-                  <span className="progress-mark" aria-hidden="true" />
-                )}
-                {labels.publish[actions.publish.label]}
-              </button>
-            </div>
-            {discardReason !== undefined && (
-              <p id="discard-reason" className="discard-reason">
-                {discardReason}
-              </p>
-            )}
-            {publishReason !== undefined && (
-              <p id="publish-reason" className="publish-reason">
-                {publishReason}
-              </p>
-            )}
-            <p
-              aria-live="polite"
-              className={
-                lineShown ? 'action-line' : 'action-line visually-hidden'
-              }
-            >
-              {lines[actions.line]}
-              {offered !== undefined && (
-                <>
-                  {actions.line !== 'none' && ' '}
-                  {strings.discardedLine}{' '}
-                  <button
-                    type="button"
-                    class="undo-discard"
-                    onClick={() => {
-                      if (undo?.undo() === true) discardButton.current?.focus();
-                    }}
-                  >
-                    {strings.undoDiscard}
-                  </button>
-                </>
+            {/* The chip stays put and its list floats over the content; the rest scrolls inside the bar when the bar is full. */}
+            <div class="bar-body">
+              {workflow.messages.value.length > 0 && (
+                <div class="bar-messages">
+                  {workflow.messages.value.map((message, index) => (
+                    <p
+                      key={`${index}:${message.text}`}
+                      role={message.level === 'error' ? 'alert' : 'status'}
+                    >
+                      {message.field === undefined
+                        ? message.text
+                        : `${message.field}: ${message.text}`}
+                    </p>
+                  ))}
+                </div>
               )}
-            </p>
+              {/* aria-disabled, not disabled: a busy button keeps the focus the user put on it. The handlers refuse a call that is not allowed. */}
+              <div className="save-actions">
+                <button
+                  type="button"
+                  aria-disabled={!workflow.canSave.value}
+                  aria-keyshortcuts={keyshortcutsOf('S')}
+                  data-shortcut={saveShortcutLabel(
+                    isApplePlatform(navigator.platform),
+                  )}
+                  aria-busy={actions.save.busy || undefined}
+                  onClick={() => void workflow.save()}
+                >
+                  {actions.save.busy && (
+                    <span className="progress-mark" aria-hidden="true" />
+                  )}
+                  {labels.save[actions.save.label]}
+                </button>
+                <button
+                  type="button"
+                  ref={discardButton}
+                  aria-disabled={!canDiscard}
+                  aria-describedby={
+                    discardReason === undefined ? undefined : 'discard-reason'
+                  }
+                  onClick={() => {
+                    if (canDiscard) discardDraft(openKey);
+                  }}
+                >
+                  {strings.discardChanges}
+                </button>
+                <button
+                  type="button"
+                  aria-disabled={!workflow.canPublish.value}
+                  aria-describedby={
+                    publishReason === undefined ? undefined : 'publish-reason'
+                  }
+                  aria-busy={actions.publish.busy || undefined}
+                  onClick={() => void workflow.publish()}
+                >
+                  {actions.publish.busy && (
+                    <span className="progress-mark" aria-hidden="true" />
+                  )}
+                  {labels.publish[actions.publish.label]}
+                </button>
+              </div>
+              {discardReason !== undefined && (
+                <p id="discard-reason" className="discard-reason">
+                  {discardReason}
+                </p>
+              )}
+              {publishReason !== undefined && (
+                <p id="publish-reason" className="publish-reason">
+                  {publishReason}
+                </p>
+              )}
+              <p
+                aria-live="polite"
+                className={
+                  lineShown ? 'action-line' : 'action-line visually-hidden'
+                }
+              >
+                {lines[actions.line]}
+                {offered !== undefined && (
+                  <>
+                    {actions.line !== 'none' && ' '}
+                    {strings.discardedLine}{' '}
+                    <button
+                      type="button"
+                      class="undo-discard"
+                      onClick={() => {
+                        if (undo?.undo() === true)
+                          discardButton.current?.focus();
+                      }}
+                    >
+                      {strings.undoDiscard}
+                    </button>
+                  </>
+                )}
+              </p>
+            </div>
           </section>
         )}
       </div>

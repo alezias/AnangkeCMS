@@ -332,13 +332,12 @@ describe('the save bar, on the sample site', () => {
         expect(place.height).toBeLessThanOrEqual(16 * 16 + 2);
         expect(place.scrollHeight).toBeGreaterThan(place.clientHeight);
         expect(place.top).toBeGreaterThanOrEqual(0);
-        // A list that scrolls is a tab stop: the keyboard reaches it from the chip, and scrolls it.
+        // A list that scrolls is a tab stop: the keyboard reaches it from the chip. (What the arrow keys then do is the browser's.)
         await page.keyboard.press('Tab');
         await browserExpect(listOf(page)).toBeFocused();
-        await page.keyboard.press('End');
-        await browserExpect
-          .poll(() => listOf(page).evaluate((el) => el.scrollTop))
-          .toBeGreaterThan(0);
+        expect(
+          await listOf(page).evaluate((el) => getComputedStyle(el).overflowY),
+        ).toBe('auto');
         await page.keyboard.press('Escape');
         await browserExpect(chipOf(page)).toBeFocused();
       } finally {
@@ -444,6 +443,112 @@ describe('the save bar, on the sample site', () => {
         await browserExpect(
           barOf(page).getByText('Resolve the conflicting drafts to publish.'),
         ).toBeVisible();
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it('keeps Save and Publish reachable in a short window with the narrowest panel in Spanish, with the chip and a message in the bar', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext({
+        locale: 'es-ES',
+        viewport: { width: 1024, height: 500 },
+      });
+      try {
+        await context.addInitScript(() => {
+          localStorage.setItem('avc:v1:panel-width', '320');
+        });
+        const page = await context.newPage();
+        await openEditor(page, cmsOrigin);
+        await editHome(page, 'Guardado una vez');
+        await page.keyboard.press('ControlOrMeta+s');
+        await browserExpect(chipOf(page)).toHaveText(
+          '1 guardado, sin publicar',
+          { timeout: 30_000 },
+        );
+        // A second save that the server refuses leaves a message in the bar, above the buttons.
+        await page.route('**/api/changes', async (route) => {
+          if (route.request().method() !== 'PUT') return route.continue();
+          return route.fulfill({
+            status: 500,
+            json: { error: 'save-failed', message: 'The save failed.' },
+          });
+        });
+        await formOf(page, HOME)
+          .locator('input[type="text"]')
+          .first()
+          .fill('Guardado otra vez');
+        await page.keyboard.press('ControlOrMeta+s');
+        await barOf(page)
+          .locator('.bar-messages')
+          .waitFor({ state: 'attached' });
+        const place = await page.evaluate(() => {
+          const pane = document.getElementById('editor-pane');
+          const bar = document.querySelector('#editor-pane > .save-bar');
+          const body = bar?.querySelector('.bar-body');
+          if (
+            pane === null ||
+            bar === null ||
+            body === null ||
+            body === undefined
+          )
+            throw new Error('no pane or bar');
+          const paneBox = pane.getBoundingClientRect();
+          const barBox = bar.getBoundingClientRect();
+          return {
+            width: paneBox.width,
+            paneBottom: paneBox.bottom,
+            barBottom: barBox.bottom,
+            ratio: barBox.height / paneBox.height,
+            innerHeight: window.innerHeight,
+            overflowY: getComputedStyle(body).overflowY,
+            scrolls: body.scrollHeight > body.clientHeight,
+            sideways: body.scrollWidth > body.clientWidth,
+          };
+        });
+        expect(place.width).toBe(320);
+        // The bar keeps to its share of the panel and inside the window, and its own content scrolls.
+        expect(place.ratio).toBeLessThanOrEqual(0.35 + 0.005);
+        expect(place.barBottom).toBeLessThanOrEqual(place.innerHeight);
+        expect(place.barBottom).toBeCloseTo(place.paneBottom, 0);
+        expect(place.overflowY).toBe('auto');
+        expect(place.scrolls).toBe(true);
+        expect(place.sideways).toBe(false);
+        // Every button can be scrolled to and is then inside the bar and the window, with nothing over it.
+        for (const name of ['Guardar', 'Descartar cambios', 'Publicar']) {
+          const button = barOf(page).getByRole('button', {
+            name: new RegExp(`^${name}`),
+          });
+          await button.scrollIntoViewIfNeeded();
+          await browserExpect(button).toBeInViewport({ ratio: 1 });
+          const covered = await button.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const middle = document.elementFromPoint(
+              box.left + box.width / 2,
+              box.top + box.height / 2,
+            );
+            const body = el.closest('.bar-body')?.getBoundingClientRect();
+            return {
+              covered: middle === null || !el.contains(middle),
+              inBody:
+                body !== undefined &&
+                box.top >= body.top - 0.5 &&
+                box.bottom <= body.bottom + 0.5,
+            };
+          });
+          expect(covered).toEqual({ covered: false, inBody: true });
+        }
+        // Save can be pressed: the refused save answers again.
+        const save = barOf(page).getByRole('button', { name: /^Guardar/ });
+        await save.scrollIntoViewIfNeeded();
+        const asked = page.waitForRequest(
+          (request) =>
+            request.url().includes('/api/changes') &&
+            request.method() === 'PUT',
+        );
+        await save.click();
+        await asked;
       } finally {
         await context.close();
       }

@@ -142,6 +142,25 @@ describe('SavedChanges', () => {
     expect(document.activeElement).toBe(chipButton(root));
   });
 
+  it('takes an Escape pressed as soon as the open list is drawn, before any passive effect has run', async () => {
+    const { root } = chipOf(CHANGES);
+    // No act: its flush would run the passive effects first. Two microtasks draw the open list and run its layout effects.
+    chipButton(root)?.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(chipButton(root)?.getAttribute('aria-expanded')).toBe('true');
+    const key = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    chipButton(root)?.dispatchEvent(key);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(key.defaultPrevented).toBe(true);
+    expect(chipButton(root)?.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('leaves the focus and the key alone when Escape comes with the list closed, and for other keys', async () => {
     const { root } = chipOf(CHANGES);
     document.getElementById('outside')?.focus();

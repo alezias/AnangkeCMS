@@ -3,7 +3,7 @@
 // happened to it. Components of their own so that a name arriving draws this line again and not the whole editor, whose form
 // would lose the text of a field being typed in, and so that opening the list draws the chip alone.
 import type { ChangedDocument } from 'cms-contract';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { changeMessage } from '../api/messages.ts';
 import type { Strings } from '../strings/strings.ts';
 
@@ -40,8 +40,10 @@ export function SavedChanges({ changes, nameOf, strings }: SavedChangesProps) {
     if (count === 0) setOpen(false);
   }, [count]);
   // While the list is open: Escape closes it and returns the focus to the chip, and so do a press outside and the focus moving
-  // out of the chip and its list. The listeners are on the wrapper, so the wrapper is no interactive element of its own.
-  useEffect(() => {
+  // out of the chip and its list. The listeners are on the wrapper, so the wrapper is no interactive element of its own. A layout
+  // effect, so they are on before the browser can show the open list: a passive effect runs after the paint, and an Escape
+  // pressed in that gap would be lost and leave the list open.
+  useLayoutEffect(() => {
     const element = wrap.current;
     if (!open || element === null) return;
     const onKeyDown = (event: KeyboardEvent): void => {

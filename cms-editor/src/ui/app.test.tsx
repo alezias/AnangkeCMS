@@ -1326,9 +1326,13 @@ describe('App', () => {
     expect(bar?.className).toBe('save-bar');
     expect(
       [...(bar?.children ?? [])].map((child) => child.className),
+    ).toStrictEqual(['saved-changes', 'bar-body']);
+    expect(
+      [...(bar?.querySelector('.bar-body')?.children ?? [])].map(
+        (child) => child.className,
+      ),
     ).toStrictEqual([
       'bar-messages',
-      'saved-changes',
       'save-actions',
       'discard-reason',
       'action-line visually-hidden',
