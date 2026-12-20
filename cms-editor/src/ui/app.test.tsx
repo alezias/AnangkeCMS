@@ -2028,6 +2028,9 @@ describe('the new-document paths through the real session and workflow', () => {
     await deleteFromForm(app.root);
     expect(buttonWith(app.root, en.keepMine)).toBeDefined();
     expect(buttonWith(app.root, en.discardMine)).toBeDefined();
+    // Keep mine is tonal (no kind class); Discard mine is a text button.
+    expect(buttonWith(app.root, en.keepMine)?.className).toBe('');
+    expect(buttonWith(app.root, en.discardMine)?.className).toBe('btn-text');
     must(buttonWith(app.root, en.keepMine)).click();
     await settle();
     await deleteFromForm(app.root);

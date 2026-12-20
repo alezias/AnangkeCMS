@@ -241,6 +241,97 @@ describe('the preview toolbar', () => {
     vi.unstubAllGlobals();
   });
 
+  it('draws the four buttons as icons that keep their words, hidden, and show them in a tooltip with no title', () => {
+    const { root } = mount(EMPTY);
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('button')];
+    expect(
+      buttons.map((button) => [
+        button.className,
+        button.getAttribute('data-tip'),
+        button.querySelectorAll('svg').length,
+        button.querySelector('.visually-hidden')?.textContent,
+        button.hasAttribute('title'),
+      ]),
+    ).toStrictEqual([
+      ['panel-toggle btn-icon', 'Hide panel (Ctrl+\\)', 1, 'Hide panel', false],
+      ['btn-icon', 'Fit', 1, 'Fit', false],
+      ['btn-icon', 'Reload preview', 1, 'Reload preview', false],
+      ['btn-icon', 'Click to edit', 1, 'Click to edit', false],
+    ]);
+  });
+
+  it('shows the icon of each button, drawn by its name', () => {
+    const { root } = mount(EMPTY);
+    const first = (name: string) =>
+      buttonNamed(root, name).querySelector('svg')?.innerHTML;
+    const icons = ['Hide panel', 'Fit', 'Reload preview', 'Click to edit'].map(
+      first,
+    );
+    expect(new Set(icons).size).toBe(4);
+    expect(icons[0]).toContain('<rect');
+    expect(icons[1]).toContain('M4 9V5');
+    expect(icons[2]).toContain('M20 11');
+    expect(icons[3]).toContain('M5 3');
+  });
+
+  it('puts the shortcut in the panel toggle tooltip, as Command on Apple, and follows the panel state', () => {
+    const apple = vi
+      .spyOn(navigator, 'platform', 'get')
+      .mockReturnValue('MacIntel');
+    try {
+      expect(
+        mount(EMPTY).root.querySelector('button')?.getAttribute('data-tip'),
+      ).toBe('Hide panel (⌘\\)');
+      expect(
+        mount(EMPTY, { hidden: true })
+          .root.querySelector('button')
+          ?.getAttribute('data-tip'),
+      ).toBe('Show panel (⌘\\)');
+    } finally {
+      apple.mockRestore();
+    }
+    expect(
+      mount(EMPTY, { hidden: true })
+        .root.querySelector('button')
+        ?.getAttribute('data-tip'),
+    ).toBe('Show panel (Ctrl+\\)');
+  });
+
+  it('marks the width select with a monitor and a caret, and reads its label out without drawing it', () => {
+    const { root } = mount(EMPTY);
+    const label = root.querySelector('label.preview-width');
+    expect(label?.firstElementChild?.className).toBe('visually-hidden');
+    expect(label?.firstElementChild?.textContent).toBe('Width');
+    expect(
+      [...(label?.children ?? [])].map((child) => child.tagName),
+    ).toStrictEqual(['SPAN', 'svg', 'SELECT', 'svg']);
+    expect(label?.querySelector('svg.width-icon')).not.toBeNull();
+    expect(label?.querySelector('svg.width-caret')).not.toBeNull();
+    expect(label?.querySelector('svg.width-icon')?.nextElementSibling).toBe(
+      label?.querySelector('select'),
+    );
+  });
+
+  it('separates the groups of the toolbar with rules that are not read out', () => {
+    const { root } = mount(EMPTY);
+    const tools = root.querySelector('.preview-tools');
+    expect(
+      [...(tools?.children ?? [])].map(
+        (child) => child.className || child.tagName,
+      ),
+    ).toStrictEqual([
+      'panel-toggle btn-icon',
+      'tool-separator',
+      'preview-width',
+      'btn-icon',
+      'tool-separator',
+      'btn-icon',
+      'btn-icon',
+    ]);
+    for (const rule of root.querySelectorAll('.tool-separator'))
+      expect(rule.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('has a width select with the three widths in order, Desktop first and chosen', () => {
     const { root } = mount(EMPTY);
     const select = root.querySelector('select');
@@ -258,11 +349,12 @@ describe('the preview toolbar', () => {
     expect(select?.value).toBe('desktop');
   });
 
-  it('has the Fit toggle on by default, with its hint, and keeps it before Reload and Click to edit', () => {
+  it('has the Fit toggle on by default, with its hint as a description, and keeps it before Reload and Click to edit', () => {
     const { root } = mount(EMPTY);
     const fit = buttonNamed(root, 'Fit');
     expect(fit.getAttribute('aria-pressed')).toBe('true');
-    expect(fit.getAttribute('title')).toBe(en.previewFitHint);
+    expect(fit.getAttribute('aria-description')).toBe(en.previewFitHint);
+    expect(fit.hasAttribute('title')).toBe(false);
     expect(
       [...root.querySelectorAll('button')].map((item) => item.textContent),
     ).toStrictEqual(['Hide panel', 'Fit', 'Reload preview', 'Click to edit']);

@@ -18,16 +18,26 @@ function mount(nameOf?: (key: string) => string | undefined) {
   );
   const buttons = () =>
     [...root.querySelectorAll('button')].map((button) => button.textContent);
+  const classes = () =>
+    [...root.querySelectorAll('button')].map((button) => button.className);
   const click = (text: string) =>
     [...root.querySelectorAll('button')]
       .find((button) => button.textContent === text)
       ?.click();
-  return { root, onRemove, buttons, click };
+  return { root, onRemove, buttons, classes, click };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('DocumentDelete', () => {
+  it('draws Delete as red text, and the confirmed Delete as the one filled red call to action next to a Cancel of its size', async () => {
+    const { classes, click } = mount();
+    expect(classes()).toEqual(['btn-danger-text']);
+    click(en.deleteDocument);
+    await settled();
+    expect(classes()).toEqual(['btn-cta btn-danger-filled', 'btn-cta']);
+  });
+
   it('shows only Delete until it is pressed, then the confirmation with its two buttons', async () => {
     const { root, buttons, click, onRemove } = mount();
     expect(buttons()).toEqual([en.deleteDocument]);

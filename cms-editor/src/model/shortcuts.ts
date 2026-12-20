@@ -28,6 +28,11 @@ export function saveShortcutLabel(apple: boolean): string {
   return apple ? '⌘S' : 'Ctrl+S';
 }
 
+/** The panel shortcut as the toolbar's tooltip shows it. */
+export function panelShortcutLabel(apple: boolean): string {
+  return apple ? '⌘\\' : 'Ctrl+\\';
+}
+
 /** The value of `aria-keyshortcuts` for a shortcut's key, for both modifier keys. */
 export function keyshortcutsOf(key: string): string {
   return `Control+${key} Meta+${key}`;

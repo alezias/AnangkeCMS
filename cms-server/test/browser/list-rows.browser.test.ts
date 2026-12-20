@@ -200,6 +200,27 @@ describe('lists as rows at /editor/ on the CMS origin', () => {
         await toggleOf(faq).click();
         await browserExpect(bodyOf(faq)).toBeVisible();
 
+        // Every icon in a button that is in sight (the row's arrows and bin, the plus of Add) is drawn at 18 px, and the hidden words
+        // of the buttons never make the page itself scroll.
+        const drawn = await page.evaluate(() => ({
+          icons: [...document.querySelectorAll('button > svg')]
+            .filter((icon) => icon.getClientRects().length > 0)
+            .map((icon) => {
+              const { width, height } = icon.getBoundingClientRect();
+              return [width, height];
+            }),
+          pageScroll:
+            document.documentElement.scrollHeight -
+            document.documentElement.clientHeight,
+        }));
+        expect(drawn.icons.length).toBeGreaterThan(10);
+        expect(
+          drawn.icons.filter(
+            ([width, height]) => width !== 18 || height !== 18,
+          ),
+        ).toEqual([]);
+        expect(drawn.pageScroll).toBe(0);
+
         // The body is a plain block, whatever box a fieldset has: no border, no card padding, no margin.
         const box = await bodyOf(faq).evaluate((element) => {
           const styled = getComputedStyle(element);

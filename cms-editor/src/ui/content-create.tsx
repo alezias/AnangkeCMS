@@ -144,10 +144,14 @@ export function ContentCreate({
         <p class="content-create-id">{strings.newDocumentId(id)}</p>
       )}
       {refusal !== undefined && <p role="alert">{refusal}</p>}
-      <button type="submit" aria-busy={busy || undefined}>
+      <button
+        type="submit"
+        class="btn-cta btn-filled"
+        aria-busy={busy || undefined}
+      >
         {strings.createDocument}
       </button>
-      <button type="button" onClick={cancel}>
+      <button type="button" class="btn-cta" onClick={cancel}>
         {strings.cancel}
       </button>
     </form>

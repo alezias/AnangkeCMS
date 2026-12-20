@@ -428,6 +428,9 @@ describe('Discard changes', () => {
     expect(line.classList.contains('visually-hidden')).toBe(false);
     expect(line.textContent).toBe('Changes discarded. Undo');
     expect(line.querySelector('button')?.textContent).toBe('Undo');
+    expect(line.querySelector('button')?.className).toBe(
+      'btn-text undo-discard',
+    );
   });
 
   it('puts the Undo after the line that is already there, with a space between', async () => {

@@ -412,6 +412,7 @@ export function App({
               </button>
               <button
                 type="button"
+                class="btn-text"
                 disabled={workflow.busy.value}
                 onClick={() => void workflow.resolve(conflict.key, 'discard')}
               >
@@ -435,6 +436,7 @@ export function App({
                   <li key={`${match.document}:${JSON.stringify(match.path)}`}>
                     <button
                       type="button"
+                      class="btn-text"
                       onClick={() => {
                         const seq = clickSeq.current + 1;
                         clickSeq.current = seq;
@@ -572,7 +574,7 @@ export function App({
             <>
               <button
                 type="button"
-                class="panel-back"
+                class="panel-back btn-text"
                 aria-label={strings.backToList(listLabel)}
                 onClick={() => session.close()}
               >
@@ -635,6 +637,7 @@ export function App({
               <div className="save-actions">
                 <button
                   type="button"
+                  class="btn-cta btn-filled"
                   aria-disabled={!workflow.canSave.value}
                   aria-keyshortcuts={keyshortcutsOf('S')}
                   data-shortcut={saveShortcutLabel(
@@ -650,6 +653,7 @@ export function App({
                 </button>
                 <button
                   type="button"
+                  class="btn-cta btn-outlined"
                   ref={discardButton}
                   aria-disabled={!canDiscard}
                   aria-describedby={
@@ -663,6 +667,7 @@ export function App({
                 </button>
                 <button
                   type="button"
+                  class="btn-cta btn-outlined"
                   aria-disabled={!workflow.canPublish.value}
                   aria-describedby={
                     publishReason === undefined ? undefined : 'publish-reason'
@@ -699,7 +704,7 @@ export function App({
                     {strings.discardedLine}{' '}
                     <button
                       type="button"
-                      class="undo-discard"
+                      class="btn-text undo-discard"
                       onClick={() => {
                         if (undo?.undo() === true)
                           discardButton.current?.focus();

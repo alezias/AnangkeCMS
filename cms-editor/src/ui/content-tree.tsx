@@ -308,7 +308,7 @@ export function ContentTree({
     return (
       <button
         type="button"
-        class="tree-open-page"
+        class="tree-open-page btn-text"
         aria-label={strings.openItsPageOf(node.key)}
         onClick={(event) => {
           // The row's own click opens the document in the form; this one only moves the preview.

@@ -570,6 +570,11 @@ describe('App click-to-field', () => {
         (button) => button.textContent,
       ),
     ).toStrictEqual(['pages/one: shared', 'pages/two: shared']);
+    expect(
+      [...root.querySelectorAll('section.click-matches button')].map(
+        (button) => button.className,
+      ),
+    ).toStrictEqual(['btn-text', 'btn-text']);
     const first = root.querySelector<HTMLButtonElement>(
       'section.click-matches button',
     );

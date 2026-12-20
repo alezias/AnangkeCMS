@@ -247,6 +247,19 @@ describe('the Save button', () => {
     ).toBe('⌘S');
   });
 
+  it('draws Save as the filled call to action, and Discard changes and Publish as outlined ones', async () => {
+    const root = await mount({ workflow: workflowWith(true) });
+    expect(
+      [...root.querySelectorAll('.save-actions > button')].map(
+        (button) => button.className,
+      ),
+    ).toStrictEqual([
+      'btn-cta btn-filled',
+      'btn-cta btn-outlined',
+      'btn-cta btn-outlined',
+    ]);
+  });
+
   it('does not give Publish a shortcut', async () => {
     const root = await mount({ workflow: workflowWith(true) });
     const publish = root.querySelectorAll('.save-actions > button')[1];

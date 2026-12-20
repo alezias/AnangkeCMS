@@ -146,6 +146,13 @@ describe('PublicImagePicker: the dialog', () => {
     expect(cancel.getAttribute('type')).toBe('submit');
     expect(cancel.closest('form')?.getAttribute('method')).toBe('dialog');
   });
+
+  it('draws Use this image as the filled call to action, and Cancel beside it at the same size', async () => {
+    const { root } = mount([okWith(filesOf(1))]);
+    await settled();
+    expect(button(root, 'Use this image').className).toBe('btn-cta btn-filled');
+    expect(button(root, 'Cancel').className).toBe('btn-cta');
+  });
 });
 
 describe('PublicImagePicker: the listing', () => {

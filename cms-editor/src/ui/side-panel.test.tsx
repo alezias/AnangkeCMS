@@ -304,6 +304,7 @@ describe('SidePanel', () => {
     ]);
     const discard = items[1]?.querySelector('button:last-child');
     expect(discard?.textContent).toBe(en.discardDraft);
+    expect(discard?.className).toBe('btn-text');
     (discard as HTMLButtonElement).click();
     expect(onDiscardDraft).toHaveBeenCalledExactlyOnceWith('blog/b');
     expect(items[0]?.querySelectorAll('button')).toHaveLength(1);

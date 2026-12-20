@@ -131,7 +131,73 @@ function expectBarInView(place: Place): void {
   expect(place.overflowY).toBe('auto');
 }
 
+/** The three buttons are on one row, and the bar itself has no overflow, so it never clips the floating list of saved changes. */
+async function expectOneRow(page: Page): Promise<void> {
+  const row = await page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('#editor-pane > .save-bar');
+    if (bar === null) throw new Error('no bar');
+    const buttons = [...bar.querySelectorAll('.save-actions > button')].map(
+      (button) => {
+        const box = button.getBoundingClientRect();
+        return { top: box.top, height: box.height, right: box.right };
+      },
+    );
+    const style = getComputedStyle(bar);
+    return {
+      buttons,
+      overflow: [style.overflowX, style.overflowY],
+      barRight: bar.getBoundingClientRect().right,
+    };
+  });
+  expect(row.buttons).toHaveLength(3);
+  expect(new Set(row.buttons.map((button) => button.top)).size).toBe(1);
+  expect(row.buttons.map((button) => button.height)).toStrictEqual([
+    40, 40, 40,
+  ]);
+  expect(row.buttons[2]?.right).toBeLessThanOrEqual(row.barRight - 16 + 0.5);
+  expect(row.overflow).toStrictEqual(['visible', 'visible']);
+}
+
 describe('the save bar, on the sample site', () => {
+  it("shows Save's shortcut in a tooltip above the button, on hover and on keyboard focus, and not in its label", async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext({
+        viewport: { width: 1024, height: 768 },
+      });
+      try {
+        const page = await context.newPage();
+        await openEditor(page, cmsOrigin);
+        await editHome(page, 'Edited for the tooltip');
+        const save = page.locator('.save-actions > button').first();
+        const tip = () =>
+          save.evaluate((button) => {
+            const after = getComputedStyle(button, '::after');
+            return { text: after.content, position: after.position };
+          });
+        expect((await tip()).text).toBe('none');
+        await save.hover();
+        expect(await tip()).toStrictEqual({
+          text: '"Ctrl+S" / ""',
+          position: 'fixed',
+        });
+        // Above the button: the bar is at the foot of the panel, so a tooltip below would leave the window.
+        const place = await save.evaluate((button) => {
+          const after = getComputedStyle(button, '::after');
+          return { translate: after.translate };
+        });
+        expect(place.translate).toBe('0px calc(-50% - 26px)');
+        await page.mouse.move(200, 30);
+        await expect.poll(async () => (await tip()).text).toBe('none');
+        await page.locator('.save-actions > button').nth(1).focus();
+        await page.keyboard.press('Shift+Tab');
+        expect((await tip()).text).toBe('"Ctrl+S" / ""');
+        expect(await save.textContent()).toBe('Save (1)');
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
   it.each([
     { locale: 'en-US', width: 1440, height: 900 },
     { locale: 'en-US', width: 1024, height: 768 },
@@ -154,16 +220,20 @@ describe('the save bar, on the sample site', () => {
           await browserExpect(page.locator('#list-view')).toBeVisible();
           await browserExpect(chipOf(page)).toHaveCount(0);
           expectBarInView(await barPlace(page));
+          await expectOneRow(page);
           // The document view, with its draft and its reasons.
           await editHome(page, 'Edited for the bar');
           expectBarInView(await barPlace(page));
+          await expectOneRow(page);
           // Saved: the chip shows, and the bar still holds its limit.
           await page.keyboard.press('ControlOrMeta+s');
           await chipOf(page).waitFor();
           expectBarInView(await barPlace(page));
+          await expectOneRow(page);
           await page.locator('.panel-back').click();
           await browserExpect(page.locator('#list-view')).toBeVisible();
           expectBarInView(await barPlace(page));
+          await expectOneRow(page);
           expect(pageErrors).toEqual([]);
         } finally {
           await context.close();

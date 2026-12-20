@@ -66,6 +66,7 @@ import { WIDGETS, widgetOf } from './fields/registry.ts';
 import { hasRequiredField } from './fields/required-check.ts';
 import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
 import { firstEmptyRequiredOf } from './fields/union.ts';
+import { Icon } from './icons.tsx';
 import { InlineRow, ListRow, type RowSource } from './list-row.tsx';
 import { targetOf } from './reveal-target.ts';
 
@@ -811,6 +812,7 @@ function FieldView({
             disabled={blocked}
             onClick={() => addRow(initialValue(node.item))}
           >
+            <Icon name="plus" />
             {strings.addItem}
           </button>
         ) : (
@@ -834,6 +836,7 @@ function FieldView({
                     : undefined;
               }}
             >
+              <Icon name="plus" />
               {strings.addBlock(branch.type)}
             </button>
           ))
