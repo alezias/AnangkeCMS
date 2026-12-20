@@ -18,6 +18,7 @@ import {
 } from './model/locale.ts';
 import { createOtherTabEdits } from './model/other-tab-edits.ts';
 import { readPanelHidden, writePanelHidden } from './model/panel-visibility.ts';
+import { readPanelWidth, writePanelWidth } from './model/panel-width.ts';
 import { getPath } from './model/paths.ts';
 import {
   browserStorage,
@@ -164,6 +165,7 @@ if (root) {
   };
   const siteName = signal(site);
   const panelHidden = readPanelHidden(storage);
+  const panelWidth = readPanelWidth(storage);
   const preview = {
     initial: readPreviewSettings(storage),
     onChange: (settings: PreviewSettings) =>
@@ -192,6 +194,8 @@ if (root) {
         version={__PRODUCT_VERSION__}
         panelHidden={panelHidden}
         onPanelHidden={(hidden) => writePanelHidden(storage, hidden)}
+        panelWidth={panelWidth}
+        onPanelWidth={(width) => writePanelWidth(storage, width)}
         preview={preview}
       />
     );

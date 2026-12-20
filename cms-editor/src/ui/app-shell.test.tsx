@@ -324,3 +324,31 @@ describe('the panel', () => {
     expect(bare.querySelector('.panel-version')).toBeNull();
   });
 });
+
+describe('the panel width', () => {
+  it('starts at the remembered width, reports a keyboard change, and is out of the page with the panel', async () => {
+    const onPanelWidth = vi.fn();
+    const root = await mount({ panelWidth: 480, onPanelWidth });
+    const separator = root.querySelector<HTMLElement>('[role="separator"]');
+    expect(separator?.getAttribute('aria-label')).toBe(en.panelSeparator);
+    expect(separator?.getAttribute('aria-valuenow')).toBe('480');
+    expect(
+      document.documentElement.style.getPropertyValue('--panel-width'),
+    ).toBe('480px');
+    await act(() => {
+      separator?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      );
+    });
+    expect(onPanelWidth).toHaveBeenCalledWith(496);
+    await act(() => toggleOf(root).click());
+    expect(separator?.hidden).toBe(true);
+  });
+
+  it('starts at the default width with no remembered one', async () => {
+    const root = await mount();
+    expect(
+      root.querySelector('[role="separator"]')?.getAttribute('aria-valuenow'),
+    ).toBe('416');
+  });
+});

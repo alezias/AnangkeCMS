@@ -18,6 +18,7 @@ import {
   textMatchesOf,
 } from '../model/field-text-match.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
+import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
 import type { PublishBlock, SaveWorkflow } from '../model/save-workflow.ts';
@@ -36,6 +37,7 @@ import type { ContentTreeProps } from './content-tree.tsx';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 import { Frame, type PreviewControl } from './frame.tsx';
+import { PanelSeparator } from './panel-separator.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
 import { type LanguageChoice, StatusBar } from './status-bar.tsx';
 
@@ -63,6 +65,9 @@ export interface AppProps {
   /** Whether the panel starts hidden (the browser's remembered choice), and the action that keeps a new choice. */
   readonly panelHidden?: boolean;
   readonly onPanelHidden?: (hidden: boolean) => void;
+  /** The panel's width as the browser kept it, in CSS pixels, and the action that keeps a new width. */
+  readonly panelWidth?: number;
+  readonly onPanelWidth?: (width: number) => void;
   /** The preview's width and Fit as the browser kept them, and the action that keeps a new choice. */
   readonly preview?: PreviewControl;
   readonly workflow?: SaveWorkflow;
@@ -93,6 +98,8 @@ export function App({
   version,
   panelHidden: initialPanelHidden = false,
   onPanelHidden,
+  panelWidth = DEFAULT_PANEL_WIDTH,
+  onPanelWidth,
   preview,
   workflow,
   restoration,
@@ -690,6 +697,12 @@ export function App({
           <p class="panel-version">{strings.productVersion(version)}</p>
         )}
       </div>
+      <PanelSeparator
+        initialWidth={panelWidth}
+        hidden={panelHidden}
+        label={strings.panelSeparator}
+        {...(onPanelWidth === undefined ? {} : { onWidth: onPanelWidth })}
+      />
       <Frame
         view={view}
         shell={shell}

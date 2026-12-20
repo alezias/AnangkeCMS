@@ -48,8 +48,10 @@ body {
 /* Two panes side by side, filling the window: the editing pane on the left, the preview on the right. */
 main {
   display: grid;
-  grid-template-columns: minmax(22rem, 26rem) minmax(0, 1fr);
+  grid-template-columns: var(--panel-width, 26rem) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
+  /* The containing block of the panel separator. */
+  position: relative;
   height: 100vh;
   box-sizing: border-box;
 }
@@ -1292,6 +1294,10 @@ dialog.picker p {
     border-right: 0;
   }
 
+  .panel-separator {
+    display: none;
+  }
+
   .preview-pane {
     height: 80vh;
     min-height: 24rem;
@@ -1724,4 +1730,61 @@ main[data-panel="hidden"] > .editor-pane {
   padding: 0 0.5rem;
   font: inherit;
   font-weight: 600;
+}
+
+/* The separator between the panel and the preview. It sits over the preview's first pixels beside the panel's edge, so a
+   move changes the grid's first column and nothing else shifts. */
+.panel-separator {
+  position: absolute;
+  /* A closed range: a lone line number leaves the area open to the container's far edge. */
+  grid-column: 1 / 2;
+  grid-row: 1 / 2;
+  inset-block: 0;
+  inset-inline-end: -0.5rem;
+  inline-size: 0.5rem;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+  box-sizing: border-box;
+  border-inline-start: 2px solid transparent;
+  transition: border-color 0.1s;
+}
+
+.panel-separator:hover,
+[data-resizing] .panel-separator {
+  border-inline-start-color: var(--edge);
+}
+
+.panel-separator:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-inline-start-color: var(--focus);
+}
+
+.panel-separator[hidden] {
+  display: none;
+}
+
+/* While a drag runs the frame takes no pointer events, so the pointer is never lost to the page inside it. */
+[data-resizing] iframe {
+  pointer-events: none;
+}
+
+[data-resizing] {
+  cursor: col-resize;
+  user-select: none;
+}
+
+@media (pointer: coarse) {
+  .panel-separator {
+    inset-inline-end: -1.5rem;
+    inline-size: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-separator {
+    transition: none;
+  }
 }
