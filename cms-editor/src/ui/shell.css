@@ -275,14 +275,6 @@ main {
   gap: 0.5rem;
 }
 
-/* The three stay on one line while they fit the panel, then the last goes down. The bar is at the foot of the panel, so a tooltip
-   opens above its button. */
-.save-actions > button {
-  --tip-y: calc(-50% - 1.625rem);
-  flex: 0 1 auto;
-  white-space: nowrap;
-}
-
 /* The mark of a busy button: a ring that turns while the request runs, and stands still under reduced motion. */
 .progress-mark {
   display: inline-block;
@@ -357,6 +349,13 @@ section[aria-label] {
   padding: 1rem;
   /* The margin around the framed page is the surface, so a white page does not glare against a dark editor. */
   background: var(--surface);
+}
+
+/* An icon in a button. */
+button > svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
 }
 
 /* One row: icon buttons, the width select, and the page path, the only part that gives way. It wraps only when the rest alone is
@@ -546,12 +545,6 @@ button:where(:active:not(:disabled, [aria-disabled="true"])) {
   padding: 0;
 }
 
-button > svg {
-  flex: none;
-  width: 1.125rem;
-  height: 1.125rem;
-}
-
 @media (pointer: coarse) {
   :is(.btn-icon, .btn-icon-tonal, .btn-icon-danger) {
     width: 2.5rem;
@@ -663,6 +656,14 @@ button[aria-disabled="true"] {
 /* The first button of the toolbar: its tooltip starts at the button's edge, so it stays in the window. */
 .panel-toggle {
   --tip-x: calc(50% - 1rem);
+}
+
+/* The three stay on one line while they fit the panel, then the last goes down. The bar is at the foot of the panel, so a tooltip
+   opens above its button. */
+.save-actions > button {
+  --tip-y: calc(-50% - 1.625rem);
+  flex: 0 1 auto;
+  white-space: nowrap;
 }
 
 /* The documents the page read: rows, like the tree's, not boxes. A row has no edge, takes a tint under the pointer, and shows
