@@ -6,7 +6,7 @@ This page describes `cms-editor/`, the browser editor: what it is made of, how a
 
 A single-page app written in Preact with signals. It is its own package, `cms-editor`, and imports only `cms-contract` (the shapes of the CMS server's answers), `preview-contract` (types only), `preview-protocol` (the messages of the preview frame), Preact and its signals. `cms-server` builds it with Rolldown into `cms-editor/dist/` and serves it from `/editor/` with long-lived cache headers on the hashed file names. A manifest lists every output file, so a new chunk needs no server change. The editor never touches a file: every read and write goes through the CMS server's HTTP API.
 
-The page has four parts: a **side panel** (the content tree, and the documents the previewed page read), the **preview frame** in the middle, the **form** of the open document, and a **status bar**.
+The page has a **panel** on the left, a **preview** on the right and a **status bar** at the bottom. The panel shows a list with two tabs, **All content** (the content tree) and **On this page** (the documents the previewed page read), or the form of the open document with a back button above it. The save bar is pinned to the bottom of the panel. The preview has a toolbar of icon buttons: the button that hides the panel, the width (Desktop, Tablet or Mobile), Fit, Reload preview and Click to edit. The separator between the panel and the preview can be dragged or moved with the arrow keys. The panel's width, and the preview's width and Fit, are kept per browser.
 
 ## How a change travels
 
@@ -33,8 +33,8 @@ Save and Publish show their state in words (saving, saved, publishing, published
 - **Counts.** Save reads "Save (3)", where 3 is the number of changed documents, and the header shows the same count beside the site name.
 - **Typed back.** A value typed back to its saved value is not a change: its dot goes, and when no field of the document differs, its stored draft is removed from `localStorage` and the document leaves the count. Other changed fields of that document are kept. A stored draft that equals the saved document is dropped when it is opened or restored.
 - **Discard changes.** The button next to Save returns the open document to its saved value. It is off, with a reason line under the buttons, while no document is open or the open one has no change. A new document that was never saved is forgotten by a discard, and its form closes.
-- **Undo.** After a discard, the line under the buttons offers "Undo" for 5 seconds. Undo puts back the exact draft, in the form, in `localStorage` and in the preview. After 5 seconds, or after any new edit of that document, the offer is gone and nothing comes back. The row-level Discard in the page list offers the same Undo.
-- **Open row.** The open document's row in the page list carries `aria-current="true"` and the tree's selected style (a tint and an accent bar). The tree marks its open row with `aria-selected`.
+- **Undo.** After a discard, the line under the buttons offers "Undo" for 5 seconds. Undo puts back the exact draft, in the form, in `localStorage` and in the preview. After 5 seconds, or after any new edit of that document, the offer is gone and nothing comes back. The row-level Discard on the **On this page** tab offers the same Undo.
+- **Open row.** The open document's row on the **On this page** tab carries `aria-current="true"` and the tree's selected style (a tint and an accent bar). The tree on **All content** marks its open row with `aria-selected`. A page change closes a clean document that the page does not read, unless it was opened from **All content**; a document with unsaved changes stays open, with a "Not on this page" notice.
 
 ## The parts
 

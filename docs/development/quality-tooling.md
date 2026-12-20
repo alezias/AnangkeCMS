@@ -156,7 +156,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
 | Memory of cms-server (manual) | `npm run measure:cms-memory` (see [Memory metric](#memory-metric)) | ~2.5 min |
 | Publish timing of cms-server (manual) | `npm run measure:cms-publish`, by hand only (not in CI): after a change to publish, build or swap | the last line of the output gives the total time |
 | Re-apply time on a 200-post site (manual) | `npm run measure:reapply`, by hand only (not in CI): after a change to the re-apply | ~1 min |
-| Typing latency (manual) | `npm run measure:typing` (`scripts/measure-typing.mjs`; needs `npm run build -w cms-editor` first). Five sequential undisturbed runs on `landing/long`; reports the median and p95 of keystroke-to-patched-preview lag. Not in CI; fails when the median of the five p95s is over the budget of 250 ms | median of the medians 139 ms, median of the p95s 155 ms (five runs, 2026-12-18, development machine, shared mode) |
+| Typing latency (manual) | `npm run measure:typing` (`scripts/measure-typing.mjs`; needs `npm run build -w cms-editor` first). Five sequential undisturbed runs on `landing/long`; reports the median and p95 of keystroke-to-patched-preview lag. Not in CI; fails when the median of the five p95s is over the budget of 250 ms | median of the medians 133 ms, median of the p95s 159 ms, worst p95 163 ms (five runs, 2026-12-20, development machine, shared mode) |
 | Audit | `npm run audit` (needs `osv-scanner`, see below) | ~3 s |
 | Knip | `npm run knip` | ~2 s |
 | dependency-cruiser | `npm run depcruise` (rules: [Annex](#annex-dependency-cruiser-rules)) | ~3 s |
@@ -450,7 +450,7 @@ renders of `landing/home-v2`.
 - **Private memory** comes from the OS: the private working set on Windows
   (`WorkingSetPrivate`), and `Private_Clean` plus `Private_Dirty` in
   `/proc/<pid>/smaps_rollup` on Linux. Only Windows has been run.
-- **Recorded, 2026-10-30, Windows, default sample, one server process:**
+- Measured on Windows in October 2026, on the single-process preview node, before render workers. Current figures by isolation mode are in [How it works](../how-it-works.md#footprint).
 
   | Stage | rss | Private |
   | --- | --- | --- |

@@ -79,12 +79,12 @@ CI is the mutation gate. Your task gets an early signal from one local run on th
   - Browser tests: only the specs the brief names and the specs of the feature you changed. Never the whole browser suite locally (about 13 minutes; CI runs it on every push). The one exception is reproducing a failure that only CI shows, and then only the failing spec.
   - Typing lag (`npm run measure:typing`): only for a task on the form's hot path (fields, the document form, list rows, form CSS, the save bar). Three runs on the final head; five only when any p95 is over 220 ms. Any other task writes "not run: off the hot path". The nightly measurement is the backstop.
   - Flakes: at most 10 serial local runs of one spec, then report what you saw. For a larger count run `repeat-spec.yml` on CI in parallel (`gh workflow run repeat-spec.yml -f spec=<spec> -f runs=<n> -f jobs=<n>`, see [ci-pipeline.md](ci-pipeline.md)).
-  - A brief names the targeted specs, whether lag and mutation apply, and the screenshots; if it does not, ask the Lead.
+  - A brief names the targeted specs, whether lag and mutation apply, and the screenshots; if it does not, ask a maintainer.
 - `node -e` and heredocs mangle `\n` and backslashes. Use the Edit or Write tools to change test files, and use absolute paths.
 
 ## 9. Browser failure diagnostics
 
-A failing cms-server browser spec can leave what its pages looked like. Set `BROWSER_FAILURE_DIR` to a folder (an absolute path, since the suite runs from `cms-server/`) and run `npm run test:browser -w cms-server`. It is unset by default, and then nothing is recorded. CI sets it to `e2e-output/browser-failures`, which the failed-run artifact `e2e-output` already uploads.
+A failing cms-server browser spec can leave what its pages looked like. Set `BROWSER_FAILURE_DIR` to a folder (an absolute path, since the suite runs from `cms-server/`) and run `npm run test:browser -w cms-server`. It is unset by default, and then nothing is recorded. CI sets it to `e2e-output/browser-failures`, which the failed shard's artifact `e2e-output-shard-<n>` already uploads (the e2e and browser job runs as three shards).
 
 - Per failed test, per browser context `cN` and open page `pN`, the folder gets `<test-name-slug>.cN.pN.png` (full page), `.html` (the DOM), `.url.txt`, `.console.txt` (console messages and page errors, up to the end of the test) and `<test-name-slug>.cN.trace.zip`. A passing test writes nothing; its trace is discarded.
 - Open a trace with `npx playwright show-trace <file>.trace.zip` (actions, DOM snapshots, network and console on a timeline).

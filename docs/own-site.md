@@ -68,7 +68,7 @@ export default {
 
 **Do not copy `sample-site.config.ts`.** It describes the sample site, not yours. Its `buildTimeFields` name `data:src/config/config.json` and `data:src/config/theme.json`, and a `buildTimeFields` file your site does not have fails the build with `documents.json not written: <cause>`. Its `uiHints` name sample fields such as `blog.description` and `landing.blocks[].title`. A hint that matches no field is dropped with a warning: `ui hint "<key>" matches no field, so it is not applied`.
 
-**Protect the documents your build needs.** If a collection holds a fixed set of files, such as the `pages` and `settings` of a site whose build breaks when one is missing or stray, list it: `fixedCollections: ['pages', 'settings']`. Editors still edit those documents. The editor offers no way to create or delete one, and the server refuses it (`fixed-collection`, 422) in a save that tries, in a save that gives a document another id through its `slug`, and in a save that changes the discriminator of a collection whose schema is a discriminated union at its root (a page's `template`). A name that is no collection is dropped with a warning: `fixedCollections lists "<name>", which is not a collection of the build`. `npm run doctor` fails on such a name, and warns about a name that `readOnlyCollections` lists too (read-only already covers it) and about a fixed collection with no documents.
+**Protect the documents your build needs.** If a collection holds a fixed set of files, such as the `pages` and `settings` of a site whose build breaks when one is missing or stray, list it: `fixedCollections: ['pages', 'settings']`. Editors still edit those documents. The editor offers no way to create or delete one, and the server refuses it (`fixed-collection`, 422) in a save that tries, in a save that gives a document another id through its `slug`, and in a save that changes the discriminator of a collection whose schema is a discriminated union at its root (a page's `template`). For a collection the editor should show but never change, list it in `readOnlyCollections` instead: the editor marks its documents **Read-only**, and the server refuses a save that changes or deletes one of them, or creates one. A collection in both lists is read-only. A name that is no collection is dropped with a warning: `fixedCollections lists "<name>", which is not a collection of the build`. `npm run doctor` fails on such a name, and warns about a name that `readOnlyCollections` lists too (read-only already covers it) and about a fixed collection with no documents.
 
 **Tell the editor which pages show their Markdown body.** The form of a Markdown or MDX document offers a body field. If a collection's page never shows that text (the sample site's homepage), say so in the config: `body: { homepage: 'hidden' }`. The value is `'shown'` or `'hidden'`, keyed by collection name. Without `body`, a body with text shows its text area and an empty body shows an "Add body text" button. With `'shown'`, the text area is always there. With `'hidden'`, an empty body has no field, and a body with text stays editable, collapsed under "This page does not show this text". The editor never drops the text: a save writes the body back byte for byte. A name that is no collection is dropped with a warning: `body hint "<name>" matches no collection, so it is not applied`. `npm run doctor` also fails on such a name once a bundle exists.
 
@@ -175,7 +175,7 @@ Check: the editor opens, the status bar shows `Building the site` while the buil
 ## What you should see
 
 - The status bar shows `Building the site` while a build runs, then `No build running`. It also shows the saved changes, the sync, and `Preview mode: shared`, `Preview mode: fresh` or `Preview mode: auto, checking`.
-- The side panel lists "Documents on this page": the documents that the previewed page reads.
+- The **On this page** tab of the panel lists the documents that the previewed page reads.
 - The start clones your site before the server listens. The first build compiles a temporary worktree of that clone once; it can take a few minutes. Later builds are faster.
 - A save is a commit on the clone's `cms/work` branch. Nothing reaches your site until you press Publish.
 - If the first load answers 401, reload the page. This is a known issue.
@@ -205,7 +205,7 @@ Content stays in your site's repository, in the folder that each collection load
 
 The editor writes into its clone under `.cms/<site>/repo/`, never into your working folder. A save is a commit on `cms/work` in that clone. Publish pushes them as one commit to your site's repository, so your content reaches the site through git.
 
-The side panel lists the documents that the previewed page reads. A document the page reads but does not show, such as a post that a listing page reads and leaves out, goes into a collapsed group under the list. To reach a post, follow the site's links in the preview to the page that lists it, for example the blog page.
+The **On this page** tab lists the documents that the previewed page reads. A document the page reads but does not show, such as a post that a listing page reads and leaves out, goes into a collapsed group under the list. To reach a post, follow the site's links in the preview to the page that lists it, for example the blog page.
 
 ## Limits today
 
@@ -257,4 +257,4 @@ AstroWind is an Astro template with a `post` collection loaded by a glob from `s
 
 6. Open `http://cms.localhost:4400/`. In the preview, open the Blog menu, then Blog List.
 
-The blog page lists the `post` collection, so the side panel shows its documents from `src/data/post`. Choose a post, change its title, press Save, then press Publish. Publish pushes one commit to `main` of `OWNER/REPO`, unless you set `branch`.
+The blog page lists the `post` collection, so the **On this page** tab shows its documents from `src/data/post`. Choose a post, change its title, press Save, then press Publish. Publish pushes one commit to `main` of `OWNER/REPO`, unless you set `branch`.
