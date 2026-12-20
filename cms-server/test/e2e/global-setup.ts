@@ -40,7 +40,13 @@ export async function setup(project: TestProject) {
   for (const name of AGENT_VARS) delete env[name];
   await buildThroughCache({
     cacheRoot: path.join(CMS_DIR, '.build', 'bundle-cache'),
-    key: previewBundleKey(REPO_DIR, SITE_CONFIG, '1', env.PREVIEW_DEV ?? ''),
+    key: previewBundleKey(
+      REPO_DIR,
+      SITE_CONFIG,
+      '1',
+      env.PREVIEW_DEV ?? '',
+      env.CMS_LANGUAGE ?? '',
+    ),
     target: bundleDir,
     build: (dir) => {
       const build = spawnSync(

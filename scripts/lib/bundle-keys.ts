@@ -21,14 +21,16 @@ function runtimeValues(): Record<string, string> {
 
 /**
  * The key of a preview bundle of the sample site. `siteConfig` is the config the build is given, relative to the
- * preview-render-server folder, `fixtures` is the value of SAMPLE_SITE_FIXTURES for that build ('' when it is unset) and `dev` the value of
- * PREVIEW_DEV ('' when unset).
+ * preview-render-server folder, `fixtures` is the value of SAMPLE_SITE_FIXTURES for that build ('' when it is unset),
+ * `dev` the value of PREVIEW_DEV ('' when unset) and `language` the value of CMS_LANGUAGE ('' when unset). A site's
+ * content config may read CMS_LANGUAGE at build time, so it is an input like the other two.
  */
 export function previewBundleKey(
   root: string,
   siteConfig: string,
   fixtures: string,
   dev: string,
+  language: string,
 ): string {
   return cacheKey({
     root,
@@ -46,6 +48,7 @@ export function previewBundleKey(
       ...runtimeValues(),
       SAMPLE_SITE_FIXTURES: fixtures,
       PREVIEW_DEV: dev,
+      CMS_LANGUAGE: language,
     },
   });
 }

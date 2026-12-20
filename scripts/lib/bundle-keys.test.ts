@@ -43,8 +43,8 @@ function write(root: string, file: string, text: string): void {
 }
 
 const CONFIG = 'sites/sample-site.config.ts';
-const preview = (root: string, fixtures = '1', dev = '1') =>
-  previewBundleKey(root, CONFIG, fixtures, dev);
+const preview = (root: string, fixtures = '1', dev = '1', language = '') =>
+  previewBundleKey(root, CONFIG, fixtures, dev, language);
 
 describe('previewBundleKey', () => {
   it('is equal for unchanged inputs, in another checkout folder too', () => {
@@ -71,24 +71,25 @@ describe('previewBundleKey', () => {
 
   it('changes with the site config it is given', () => {
     const root = makeRepo();
-    const before = previewBundleKey(root, CONFIG, '1', '1');
+    const before = previewBundleKey(root, CONFIG, '1', '1', '');
     const other = previewBundleKey(
       root,
       'test/browser/site.config.ts',
       '1',
       '1',
+      '',
     );
     expect(other).not.toBe(before);
     write(root, 'preview-render-server/test/browser/site.config.ts', 'changed');
     expect(
-      previewBundleKey(root, 'test/browser/site.config.ts', '1', '1'),
+      previewBundleKey(root, 'test/browser/site.config.ts', '1', '1', ''),
     ).not.toBe(other);
   });
 
   it('changes with a file in the folder of the site config it is given', () => {
     const root = makeRepo();
     const key = () =>
-      previewBundleKey(root, 'test/fixtures/x/site.config.ts', '', '');
+      previewBundleKey(root, 'test/fixtures/x/site.config.ts', '', '', '');
     const before = key();
     write(
       root,
@@ -108,7 +109,7 @@ describe('previewBundleKey', () => {
   it('ignores a folder next to the one of the site config', () => {
     const root = makeRepo();
     const key = () =>
-      previewBundleKey(root, 'test/fixtures/x/site.config.ts', '', '');
+      previewBundleKey(root, 'test/fixtures/x/site.config.ts', '', '', '');
     const before = key();
     write(
       root,
@@ -123,6 +124,14 @@ describe('previewBundleKey', () => {
     const root = makeRepo();
     expect(preview(root, '')).not.toBe(preview(root, '1'));
     expect(preview(root, '1', '')).not.toBe(preview(root, '1', '1'));
+  });
+
+  // A site's content config may read CMS_LANGUAGE while it builds, so a build for another language is another bundle.
+  it('changes with CMS_LANGUAGE', () => {
+    const root = makeRepo();
+    const es = preview(root, '1', '1', 'es');
+    expect(preview(root, '1', '1', 'en')).not.toBe(es);
+    expect(preview(root, '1', '1', 'es')).toBe(es);
   });
 
   it('changes with the Node version', () => {

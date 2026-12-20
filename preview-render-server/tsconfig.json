@@ -23,6 +23,7 @@
   "include": ["src", "sites", "test", "*.ts"],
   "exclude": [
     "test/fixtures/schema-site",
+    "test/fixtures/language-site",
     "test/fixtures/scan-site",
     "test/fixtures/loaderless-site",
     "test/fixtures/flags-site",
