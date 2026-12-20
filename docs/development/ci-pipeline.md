@@ -17,6 +17,7 @@ in section 9.
 | | | `shard` x13 (needs `gate`) | Stryker on every file of one group each; `cms-server/src/` is seven groups: six by folder or file, plus the rest (section 3); `cms-editor` is the thirteenth | 120 min each |
 | | | `merge` | judges the whole run, keeps the per-file baseline | 15 min |
 | `mutation-branch.yml` | by hand only (`workflow_dispatch`, inputs `ref` and `base`) | `mutation` | Stryker on the files one pushed branch changed against `base` (default `main`), then the judgement of `mutation-diff`. No pull request needed | 240 min |
+| `repeat-spec.yml` | by hand only (`workflow_dispatch`, inputs `spec`, `runs`, `jobs`) | `plan`, `repeat` (matrix of `jobs`) | one cms-server browser spec, `runs` times in total over up to 8 parallel jobs; the failed runs' screenshots, DOM, console logs and traces are uploaded (section 7) | 5 min, 120 min per job |
 | `windows.yml` | weekly, Monday 05:23 UTC, by hand | `unit` | `npm run coverage` on `windows-latest` (not a gate) | 40 min |
 | `macos.yml` | weekly, Wednesday 06:41 UTC, by hand | `unit` | `npm run coverage` and the start e2e test on `macos-latest`, mirroring `windows.yml` (not a gate) | 40 min |
 | `astro-canary.yml` | weekly, Thursday 04:53 UTC, by hand | `canary` (matrix: `latest`, `7.4.4-beta.0`) | cms-server and preview e2e and the browser suite on each Astro version; each leg installs that version in every workspace that declares `astro` (not a gate) | 40 min per leg |
@@ -253,6 +254,14 @@ config file.
   `cms-server/test/fixtures`.
 - **`e2e` fails the build of `sample-site`:** `npm run build` refuses a
   non-empty `.build/sample-site` with no `bundle.json`. See quality-tooling.md.
+
+### Hunting a flake
+
+Do not run a flake serially on your machine: run it on CI, in parallel, with `repeat-spec.yml`.
+
+`gh workflow run repeat-spec.yml --ref <branch> -f spec=<name or path> -f runs=<total> -f jobs=<parallel jobs>`
+
+`spec` is a file under `cms-server/test/browser/`: a bare name (`list-rows`), a file name or a path. It may contain only letters, digits, `.`, `-`, `_` and `/`, and must resolve to an existing `.browser.test.ts` file. `runs` is 1 to 100 (default 20) and `jobs` 1 to 8 (default 4); the runs are split over the jobs. Each job builds what the `e2e` job builds, runs the spec its share of times, keeps going after a failure, and ends its job summary with `repeat: <passed>/<total> passed`. A job with a failed run is red and uploads the artifact `repeat-spec-failures-<job>` (14 days): per failed run `run-<n>.log` and the diagnostics of testing.md section 9 under `browser-failures/run-<n>/`. Only one dispatch per branch runs at a time. A dispatch-only workflow can be started for a branch only once the file is on `main`.
 
 ## 8. Hardening and extras
 

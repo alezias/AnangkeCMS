@@ -78,7 +78,7 @@ CI is the mutation gate. Your task gets an early signal from one local run on th
   - Unit tests: the test files of the changed code, or `npx vitest related <changed files> --run`. Never the whole unit suite.
   - Browser tests: only the specs the brief names and the specs of the feature you changed. Never the whole browser suite locally (about 13 minutes; CI runs it on every push). The one exception is reproducing a failure that only CI shows, and then only the failing spec.
   - Typing lag (`npm run measure:typing`): only for a task on the form's hot path (fields, the document form, list rows, form CSS, the save bar). Three runs on the final head; five only when any p95 is over 220 ms. Any other task writes "not run: off the hot path". The nightly measurement is the backstop.
-  - Flakes: at most 10 serial local runs of one spec, then report what you saw.
+  - Flakes: at most 10 serial local runs of one spec, then report what you saw. For a larger count run `repeat-spec.yml` on CI in parallel (`gh workflow run repeat-spec.yml -f spec=<spec> -f runs=<n> -f jobs=<n>`, see [ci-pipeline.md](ci-pipeline.md)).
   - A brief names the targeted specs, whether lag and mutation apply, and the screenshots; if it does not, ask the Lead.
 - `node -e` and heredocs mangle `\n` and backslashes. Use the Edit or Write tools to change test files, and use absolute paths.
 
