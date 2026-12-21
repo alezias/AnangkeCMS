@@ -283,4 +283,11 @@ describe('composeReloadPage', () => {
       '<html><head></head><body><script src="/a.js" defer></script><script>x</script></body></html>',
     );
   });
+
+  it('parses a render body with two consecutive low surrogates, which an older parse5 threw on', () => {
+    const rendered = '<html><head></head><body>\uDC00\uDC00</body></html>';
+    expect(
+      composeReloadPage('<html><head></head><body></body></html>', rendered),
+    ).toBe('<html><head></head><body>\uDC00\uDC00</body></html>');
+  });
 });
