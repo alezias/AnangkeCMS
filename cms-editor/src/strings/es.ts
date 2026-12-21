@@ -200,10 +200,9 @@ export const es: Strings = {
     building: 'Compilando el sitio',
   },
   buildFailed: (line) => `Falló la compilación: ${line}`,
-  synced: (iso, timeZone) =>
-    `Sincronizado a las ${timeOf(iso, LOCALE, timeZone)}`,
+  synced: (iso, timeZone) => `Sincronizado: ${timeOf(iso, LOCALE, timeZone)}`,
   syncedMinutes: (iso, timeZone) =>
-    `Sincronizado a las ${minuteOf(iso, LOCALE, timeZone)}`,
+    `Sincronizado: ${minuteOf(iso, LOCALE, timeZone)}`,
   buildsOff: 'Compilaciones desactivadas',
   neverSynced: 'Todavía sin sincronizar',
   syncFailed: (line) => `Falló la sincronización: ${line}`,

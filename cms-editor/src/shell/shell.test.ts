@@ -532,8 +532,8 @@ describe('the shell and the node', () => {
     h.shell.relabel();
     expect(h.shell.view.value.status).toStrictEqual({
       build: undefined,
-      sync: 'Sincronizado a las 10:05',
-      syncDetail: 'Sincronizado a las 10:05:09',
+      sync: 'Sincronizado: 10:05',
+      syncDetail: 'Sincronizado: 10:05:09',
       buildsOff: undefined,
       isolation: 'Modo de vista previa: limpio',
       building: false,

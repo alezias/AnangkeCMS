@@ -215,11 +215,11 @@ describe('es', () => {
       'Página /blog renderizada en 12.345 ms',
     );
     expect(es.synced('2026-12-06T22:05:09Z', 'UTC')).toBe(
-      'Sincronizado a las 22:05:09',
+      'Sincronizado: 22:05:09',
     );
-    expect(es.synced('not a date')).toBe('Sincronizado a las not a date');
+    expect(es.synced('not a date')).toBe('Sincronizado: not a date');
     expect(es.syncedMinutes('2026-12-06T22:05:09Z', 'UTC')).toBe(
-      'Sincronizado a las 22:05',
+      'Sincronizado: 22:05',
     );
     expect(es.buildsOff).toBe('Compilaciones desactivadas');
   });

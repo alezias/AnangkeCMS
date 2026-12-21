@@ -138,7 +138,7 @@ describe('the language of the editor at /editor/', () => {
         await page
           .locator('footer > ul > li', {
             hasText:
-              /Sincronizado a las|Todavía sin sincronizar|Falló la sincronización/,
+              /Sincronizado:|Todavía sin sincronizar|Falló la sincronización/,
           })
           .waitFor();
         expect(
