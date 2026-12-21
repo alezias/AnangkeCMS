@@ -22,6 +22,7 @@ const SHAPES = {
     </>
   ),
   caret: () => <path d="M6 9l6 6 6-6" />,
+  chevron: () => <path d="M8 5l7 7-7 7" />,
   up: () => <path d="M12 19V5M6 11l6-6 6 6" />,
   down: () => <path d="M12 5v14M18 13l-6 6-6-6" />,
   trash: () => (

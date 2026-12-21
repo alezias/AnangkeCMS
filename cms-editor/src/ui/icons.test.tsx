@@ -12,6 +12,7 @@ const DRAWN: Record<IconName, { rects: number; paths: number; start: string }> =
     pointer: { rects: 0, paths: 1, start: 'M5 3' },
     monitor: { rects: 1, paths: 1, start: 'M8 20' },
     caret: { rects: 0, paths: 1, start: 'M6 9' },
+    chevron: { rects: 0, paths: 1, start: 'M8 5' },
     up: { rects: 0, paths: 1, start: 'M12 19' },
     down: { rects: 0, paths: 1, start: 'M12 5' },
     trash: { rects: 0, paths: 1, start: 'M4 7' },
