@@ -46,6 +46,22 @@ function linkDir(target: string, path: string): void {
   symlinkSync(target, path, process.platform === 'win32' ? 'junction' : 'dir');
 }
 
+// The 8.3 short spelling of an existing folder (C:\Users\RUNNER~1 on a Windows runner), or undefined when
+// there is none. realpathSync keeps such a spelling as written, so it is the spelling a guard must not trust.
+function shortSpelling(path: string): string | undefined {
+  if (process.platform !== 'win32') return undefined;
+  const script = `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${path.replace(/'/g, "''")}').ShortPath`;
+  const result = spawnSync(
+    'powershell',
+    ['-NoProfile', '-NonInteractive', '-Command', script],
+    { encoding: 'utf8', windowsHide: true },
+  );
+  const short = result.stdout.trim();
+  return short === '' || short.toLowerCase() === path.toLowerCase()
+    ? undefined
+    : short;
+}
+
 // Every entry under dir, one line each. Links are listed as links and never followed; the .git
 // file of a worktree, or the .git folder of main, is left out.
 function snapshot(dir: string): string[] {
@@ -83,6 +99,9 @@ beforeEach(() => {
   // A Windows runner may set core.autocrlf=true globally: the worktree would then get CRLF copies of the
   // LF files this fixture writes, and lockfileMismatch would see a difference that is not there.
   git(main, ['config', 'core.autocrlf', 'false']);
+  // Repo-local, so merge and rebase can commit on a runner with no global git identity. The worktrees share it.
+  git(main, ['config', 'user.name', 'fixture']);
+  git(main, ['config', 'user.email', 'fixture@example.invalid']);
   git(main, ['add', '-A']);
   git(main, [
     '-c',
@@ -322,6 +341,42 @@ describe('removeWorktree deletes only the worktree', () => {
     expect(
       lstatSync(join(dir, 'node_modules', 'cms-server')).isSymbolicLink(),
     ).toBe(true);
+    expect(existsSync(dir)).toBe(true);
+  });
+
+  it('removes a worktree whose workspace link is spelled with a short name', ({
+    skip,
+  }) => {
+    writeFileSync(join(main, '.git', 'info', 'exclude'), 'cms-server\n');
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const short = shortSpelling(realpathSync.native(dir));
+    if (short === undefined) return skip();
+    removeLinkedModules(dir);
+    write(join(dir, 'node_modules', 'left-pad', 'index.js'), 'own left-pad');
+    write(join(dir, 'cms-server', 'index.ts'), 'own server');
+    linkDir(join(short, 'cms-server'), join(dir, 'node_modules', 'cms-server'));
+    const before = snapshot(main);
+    removeWorktree(main, dir, false);
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('refuses a link spelled with a short name that points outside the worktree', ({
+    skip,
+  }) => {
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const outside = shortSpelling(
+      realpathSync.native(join(main, 'node_modules', 'left-pad')),
+    );
+    if (outside === undefined) return skip();
+    const stray = join(realpathSync.native(dir), 'stray');
+    linkDir(outside, stray);
+    const before = snapshot(main);
+    expect(() => removeWorktree(main, dir, true)).toThrow(
+      `${stray} is a link that does not point inside the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
+    );
+    expect(lstatSync(stray).isSymbolicLink()).toBe(true);
+    expect(snapshot(main)).toEqual(before);
     expect(existsSync(dir)).toBe(true);
   });
 });

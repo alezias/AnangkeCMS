@@ -40,14 +40,16 @@ export function unlinkLink(path: string): void {
 }
 
 // True when the link at path points to a folder inside root. A dangling link points nowhere, so it is not.
+// Both paths use realpath.native: on Windows the JS realpath keeps an 8.3 short name (RUNNER~1) as written,
+// so a link spelled with one would compare as outside the worktree.
 export function linkPointsInside(link: string, root: string): boolean {
   let target: string;
   try {
-    target = realpathSync(link);
+    target = realpathSync.native(link);
   } catch {
     return false;
   }
-  return isInside(target, realpathSync(root));
+  return isInside(target, realpathSync.native(root));
 }
 
 function junction(target: string, path: string, summary: LinkSummary): void {
