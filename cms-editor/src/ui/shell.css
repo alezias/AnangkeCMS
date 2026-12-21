@@ -953,20 +953,28 @@ footer .language {
   --layer: var(--on-tonal);
 }
 
-/* A list's first row has no up arrow, and its last row no down arrow: hidden, not removed, so every row keeps its place. */
-.list-rows > .list-row:first-child .row-up,
-.list-rows > .list-row:last-child .row-down {
+/* A list's first row has no up arrow, and its last row no down arrow: hidden, not removed, so every row keeps its place. The
+   selectors name the row's own buttons by their path, so the arrows of a list nested in that row are not hidden with it. */
+.list-rows > .list-row:first-child > .row-head > .row-actions > .row-up,
+.list-rows > .list-row:first-child > .row-actions > .row-up,
+.list-rows > .list-row:last-child > .row-head > .row-actions > .row-down,
+.list-rows > .list-row:last-child > .row-actions > .row-down {
   visibility: hidden;
 }
 
 /* The remove button is muted at rest, so the most destructive action is not the loudest one on the page. It turns red under the
-   pointer on its row, on keyboard focus in its row, and under the pointer or the focus of its own button. */
+   pointer on its own row's header, from keyboard focus in that header, and under the pointer or the focus of its own button. A
+   row nested in the body does not colour the remove button of the row that holds it. */
 .row-remove {
   color: var(--ink-muted);
 }
 
-.list-row:where(:hover) .row-remove:not(:disabled),
-.list-row:has(:focus-visible) .row-remove:not(:disabled),
+.row-head:hover > .row-actions > .row-remove:not(:disabled),
+.row-head:has(:focus-visible) > .row-actions > .row-remove:not(:disabled),
+.list-row.inline:hover > .row-actions > .row-remove:not(:disabled),
+.list-row.inline:has(:focus-visible)
+  > .row-actions
+  > .row-remove:not(:disabled),
 .row-remove:where(:hover, :focus-visible):not(:disabled) {
   color: var(--danger);
 }

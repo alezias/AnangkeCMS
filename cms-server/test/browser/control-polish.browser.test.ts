@@ -73,6 +73,32 @@ async function colorNow(locator: Locator): Promise<string> {
   return locator.evaluate((node) => getComputedStyle(node).color);
 }
 
+async function visibilityOf(locator: Locator): Promise<string> {
+  return locator.evaluate((node) => getComputedStyle(node).visibility);
+}
+
+/** A row's own up or down arrow: in its header, or in its actions when it is an inline row. */
+function arrowOf(row: Locator, kind: 'up' | 'down'): Locator {
+  return row.locator(
+    `:scope > .row-head > .row-actions > .row-${kind}, :scope > .row-actions > .row-${kind}`,
+  );
+}
+
+/** Each row of a list keeps its own arrows, except that the first row has no up arrow and the last no down arrow. */
+async function expectArrowsOf(rows: Locator): Promise<void> {
+  const count = await rows.count();
+  expect(count).toBeGreaterThanOrEqual(2);
+  for (let index = 0; index < count; index += 1) {
+    const row = rows.nth(index);
+    expect(await visibilityOf(arrowOf(row, 'up'))).toBe(
+      index === 0 ? 'hidden' : 'visible',
+    );
+    expect(await visibilityOf(arrowOf(row, 'down'))).toBe(
+      index === count - 1 ? 'hidden' : 'visible',
+    );
+  }
+}
+
 /** The editor on the landing page, with its document open in the form. */
 async function openLanding(
   page: Page,
@@ -307,6 +333,66 @@ describe('the controls of the panel (Chromium)', () => {
         await page.evaluate(() => {
           document.documentElement.removeAttribute('dir');
         });
+      } finally {
+        await context.close();
+      }
+    });
+  }, 300_000);
+
+  it('keeps the arrows of the lists nested in a first and a last row, and keeps the remove buttons of the rows apart', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext({
+        viewport: { width: 1440, height: 900 },
+      });
+      try {
+        const page = await context.newPage();
+        await openLanding(page, cmsOrigin, previewOrigin);
+        // The pricing block's plans list: its first plan and its last plan each hold a list of features, so both nested lists
+        // sit in an edge row. Their own arrows must keep their own edges.
+        const blocks = page.locator('section.form .list-rows').first();
+        const pricing = blocks.locator(':scope > .list-row').nth(2);
+        await pricing.locator(':scope > .row-head > .row-toggle').click();
+        const plans = pricing
+          .locator('.list-rows')
+          .first()
+          .locator(':scope > .list-row');
+        expect(await plans.count()).toBe(3);
+        await expectArrowsOf(plans);
+        for (const index of [0, 2]) {
+          await plans
+            .nth(index)
+            .locator(':scope > .row-head > .row-toggle')
+            .click();
+        }
+        for (const index of [0, 2]) {
+          const features = plans
+            .nth(index)
+            .locator('.list-rows')
+            .first()
+            .locator(':scope > .list-row');
+          expect(await features.count()).toBe(3);
+          await expectArrowsOf(features);
+        }
+
+        // Hovering a row nested in the first plan reddens its own remove button, and leaves the remove button of the plan red-free.
+        const outerTrash = plans
+          .nth(0)
+          .locator(':scope > .row-head > .row-actions > .row-remove');
+        const nestedRow = plans
+          .nth(0)
+          .locator('.list-rows')
+          .first()
+          .locator(':scope > .list-row')
+          .nth(1);
+        const nestedTrash = nestedRow.locator(
+          ':scope > .row-actions > .row-remove',
+        );
+        await page.mouse.move(0, 0);
+        await nestedRow.hover();
+        await expect
+          .poll(() => colorNow(nestedTrash))
+          .toBe(PALETTE.light.danger);
+        expect(await colorNow(outerTrash)).toBe(PALETTE.light.muted);
       } finally {
         await context.close();
       }
