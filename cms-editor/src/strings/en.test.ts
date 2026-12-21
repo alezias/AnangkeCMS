@@ -208,6 +208,13 @@ describe('en', () => {
       'Synced 19:05:09',
     );
     expect(en.synced('not a date')).toBe('Synced not a date');
+    expect(en.syncedMinutes('2026-12-06T10:05:09Z', 'UTC')).toBe(
+      'Synced 10:05',
+    );
+    expect(en.syncedMinutes('2026-12-06T10:05:09Z', 'Asia/Tokyo')).toBe(
+      'Synced 19:05',
+    );
+    expect(en.buildsOff).toBe('Builds are off');
     expect(en.syncFailed('git fetch failed')).toBe(
       'Sync failed: git fetch failed',
     );

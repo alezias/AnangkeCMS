@@ -198,8 +198,12 @@ export interface Strings {
   /** The build line while a build runs. The bar shows no build line otherwise, except a failed build's (buildFailed). */
   readonly buildStates: Readonly<{ building: string }>;
   readonly buildFailed: (line: string) => string;
-  /** The last sync: the ISO time from the server, and the time zone to show it in (undefined: the browser's). */
+  /** The Details line that says builds are off: the site turned them off, so the preview does not rebuild after a save. */
+  readonly buildsOff: string;
+  /** The last sync: the ISO time from the server, and the time zone to show it in (undefined: the browser's). The bar shows its hour and minute (syncedMinutes); the full time, with seconds, is in its tooltip and Details. */
   readonly synced: (iso: string, timeZone?: string) => string;
+  /** The last sync in hours and minutes, for the status bar: the same arguments as synced. */
+  readonly syncedMinutes: (iso: string, timeZone?: string) => string;
   readonly neverSynced: string;
   readonly syncFailed: (line: string) => string;
   readonly isolation: (mode: string) => string;

@@ -113,26 +113,30 @@ export function StatusBar({
   language,
 }: StatusBarProps) {
   const { status, message } = view;
-  const isolation = status?.isolation;
-  const parts = [
-    status?.build,
-    status?.sync,
-    view.placeholder,
-    view.markdownPlugins,
+  // The Details hold what the bar leaves out: the full sync time, the builds turned off, and the render mode.
+  const details = [
+    status?.syncDetail,
+    status?.buildsOff,
+    status?.isolation,
   ].filter((text): text is string => text !== undefined);
   return (
     <footer>
       <ul>
-        {parts.map((text) => (
-          <li key={text}>{text}</li>
-        ))}
+        {status?.build !== undefined && <li>{status.build}</li>}
+        {status?.sync !== undefined && (
+          <li title={status.syncDetail}>{status.sync}</li>
+        )}
+        {view.placeholder !== undefined && <li>{view.placeholder}</li>}
+        {view.markdownPlugins !== undefined && <li>{view.markdownPlugins}</li>}
       </ul>
       {message?.level === 'error' && shownMessage(message)}
-      {(isolation !== undefined || message?.level === 'ok') && (
+      {(details.length > 0 || message?.level === 'ok') && (
         <Disclosure className="status-details" summary={detailsLabel}>
-          {isolation !== undefined && (
+          {details.length > 0 && (
             <ul>
-              <li>{isolation}</li>
+              {details.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
             </ul>
           )}
           {message?.level === 'ok' && shownMessage(message)}

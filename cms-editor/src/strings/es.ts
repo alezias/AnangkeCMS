@@ -1,7 +1,7 @@
 // The Spanish texts of the editor, a chunk of its own that locales.ts loads when Spanish is chosen. Every key of `Strings`
 // is here; the type refuses a gap. Data only: numbers, plurals and times go through format.ts and Intl with this file's own
 // tag. A name passed in (a collection, a document, a type) follows a fixed noun and a colon, so no word has to agree with it.
-import { numberOf, timeOf } from './format.ts';
+import { minuteOf, numberOf, timeOf } from './format.ts';
 import type { Strings } from './strings.ts';
 
 const LOCALE = 'es';
@@ -202,6 +202,9 @@ export const es: Strings = {
   buildFailed: (line) => `Falló la compilación: ${line}`,
   synced: (iso, timeZone) =>
     `Sincronizado a las ${timeOf(iso, LOCALE, timeZone)}`,
+  syncedMinutes: (iso, timeZone) =>
+    `Sincronizado a las ${minuteOf(iso, LOCALE, timeZone)}`,
+  buildsOff: 'Compilaciones desactivadas',
   neverSynced: 'Todavía sin sincronizar',
   syncFailed: (line) => `Falló la sincronización: ${line}`,
   isolation: (mode) => `Modo de vista previa: ${mode}`,

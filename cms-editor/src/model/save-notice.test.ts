@@ -70,10 +70,10 @@ describe('saveNoticeOf', () => {
     );
   });
 
-  it('draws the unsaved change before the restoring hint and the discard reason', () => {
+  it('draws the restoring hint before the unsaved change, which waits for it', () => {
     expect(
       saveNoticeOf({ ...NONE, unsaved: true, restoring: true, discard: true }),
-    ).toBe('unsaved');
+    ).toBe('restoring');
   });
 
   it('draws the restoring hint before the discard reason', () => {

@@ -9,7 +9,12 @@ type NodeBody = NonNullable<StatusAnswerBody['node']>;
 /** The status bar's texts. A part the answer does not carry is undefined, and the bar leaves it out. */
 export interface StatusView {
   readonly build: string | undefined;
+  /** The last sync in hours and minutes, or the sync's failure or 'not yet'. */
   readonly sync: string | undefined;
+  /** The last sync with its seconds: the sync line's tooltip and the Details. Undefined unless the last sync is a time. */
+  readonly syncDetail: string | undefined;
+  /** "Builds are off", for the Details: the site turned builds off, so the preview does not rebuild after a save. */
+  readonly buildsOff: string | undefined;
   readonly isolation: string | undefined;
   /** Whether the status reports a build running: the Save and Publish buttons read it. */
   readonly building: boolean;
@@ -69,7 +74,13 @@ export function statusViewOf(
           ? undefined
           : lastSync === null
             ? strings.neverSynced
-            : strings.synced(lastSync, timeZone),
+            : strings.syncedMinutes(lastSync, timeZone),
+    syncDetail:
+      (syncError === undefined || syncError === null) &&
+      typeof lastSync === 'string'
+        ? strings.synced(lastSync, timeZone)
+        : undefined,
+    buildsOff: build?.state === 'off' ? strings.buildsOff : undefined,
     isolation:
       renderMode === undefined
         ? undefined

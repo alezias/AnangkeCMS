@@ -34,9 +34,9 @@ export function saveNoticeOf(input: SaveNoticeInput): SaveNotice | undefined {
   if (input.error) return undefined;
   if (input.conflict) return 'conflict';
   if (input.feedback) return 'feedback';
+  if (input.restoring) return 'restoring';
   if (input.busy) return undefined;
   if (input.unsaved) return 'unsaved';
-  if (input.restoring) return 'restoring';
   if (input.discard) return 'discard';
   return undefined;
 }

@@ -50,10 +50,15 @@ describe('the status bar, with nothing running', () => {
         await openEditor(page, cmsOrigin);
         const lines = page.locator('footer > ul > li');
         await browserExpect(lines).toHaveCount(1, { timeout: 30_000 });
-        await browserExpect(lines).toHaveText(/^Synced |^Not synced yet$/);
-        await browserExpect(page.locator('footer')).not.toContainText(
-          'No build running',
+        await browserExpect(lines).toHaveText(
+          /^Synced \d{2}:\d{2}$|^Not synced yet$/,
         );
+        // A sync that happened shows its hours and minutes, and its tooltip has the full time with seconds.
+        if ((await lines.textContent())?.startsWith('Synced ') === true)
+          await browserExpect(lines).toHaveAttribute(
+            'title',
+            /^Synced \d{2}:\d{2}:\d{2}$/,
+          );
         await browserExpect(
           page.locator('footer [aria-live], footer [role="status"]'),
         ).toHaveCount(0);

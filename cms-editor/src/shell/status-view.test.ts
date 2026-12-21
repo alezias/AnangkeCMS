@@ -67,7 +67,9 @@ describe('statusViewOf', () => {
     };
     expect(statusViewOf(body, en, UTC)).toStrictEqual({
       build: undefined,
-      sync: 'Synced 10:05:09',
+      sync: 'Synced 10:05',
+      syncDetail: 'Synced 10:05:09',
+      buildsOff: undefined,
       isolation: 'Preview mode: shared',
       building: false,
     });
@@ -121,6 +123,8 @@ describe('statusViewOf', () => {
     expect(statusViewOf(body, en, UTC)).toStrictEqual({
       build: 'Build failed: Error: x is not a function',
       sync: 'Sync failed: git fetch failed',
+      syncDetail: undefined,
+      buildsOff: undefined,
       isolation: undefined,
       building: false,
     });
@@ -136,6 +140,8 @@ describe('statusViewOf', () => {
     expect(statusViewOf({ changesetSize: null }, en, UTC)).toStrictEqual({
       build: undefined,
       sync: undefined,
+      syncDetail: undefined,
+      buildsOff: undefined,
       isolation: undefined,
       building: false,
     });
@@ -148,6 +154,36 @@ describe('statusViewOf', () => {
     expect(
       statusViewOf({ renderMode: 'auto (checking)' }, en, UTC).isolation,
     ).toBe('Preview mode: auto, checking');
+  });
+
+  it('gives the full sync time, with seconds, to the tooltip and Details, and the builds turned off to Details', () => {
+    expect(
+      statusViewOf(
+        {
+          lastSync: '2026-12-06T10:05:09Z',
+          build: { state: 'off', error: null, failedCommit: null },
+        },
+        en,
+        UTC,
+      ),
+    ).toMatchObject({
+      sync: 'Synced 10:05',
+      syncDetail: 'Synced 10:05:09',
+      buildsOff: 'Builds are off',
+    });
+  });
+
+  it('gives no full sync time while the last sync failed or never happened', () => {
+    expect(
+      statusViewOf(
+        { lastSync: '2026-12-06T10:05:09Z', syncError: 'boom' },
+        en,
+        UTC,
+      ).syncDetail,
+    ).toBeUndefined();
+    expect(
+      statusViewOf({ lastSync: null }, en, UTC).syncDetail,
+    ).toBeUndefined();
   });
 
   it('shows the building build state', () => {

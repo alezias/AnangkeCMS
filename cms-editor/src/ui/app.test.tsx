@@ -106,6 +106,8 @@ function actionsOf(
     status: {
       build: undefined,
       sync: undefined,
+      syncDetail: undefined,
+      buildsOff: undefined,
       isolation: undefined,
       building: build.building ?? false,
     },
@@ -1433,7 +1435,9 @@ describe('App', () => {
       documents: ['blog/a'],
       status: {
         build: undefined,
-        sync: 'Synced at 10:05:09',
+        sync: 'Synced 10:05',
+        syncDetail: undefined,
+        buildsOff: undefined,
         isolation: undefined,
         building: false,
       },
@@ -1451,9 +1455,7 @@ describe('App', () => {
     expect(root.querySelector('iframe')?.getAttribute('src')).toBe(
       'http://preview.localhost/?preview_token=t',
     );
-    expect(root.querySelector('footer')?.textContent).toContain(
-      'Synced at 10:05:09',
-    );
+    expect(root.querySelector('footer')?.textContent).toContain('Synced 10:05');
   });
 
   it('opens a document in the form when its button in the side panel is pressed', async () => {

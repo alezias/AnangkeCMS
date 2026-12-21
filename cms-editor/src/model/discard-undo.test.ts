@@ -13,6 +13,7 @@ function clock() {
       timers.set(id, { at: now + ms, run });
       return () => void timers.delete(id);
     },
+    current: () => now,
     advance(ms: number) {
       now += ms;
       for (const [id, timer] of [...timers])
@@ -35,6 +36,7 @@ function rig() {
     store,
     reinstated,
     schedule: time.schedule,
+    now: time.current,
   });
   return { store, time, reinstated, undo };
 }
@@ -162,5 +164,54 @@ describe('the undo of a discard', () => {
     undo.forget('blog/a');
     expect(undo.offered.value).toBeUndefined();
     expect(time.pending()).toBe(0);
+  });
+
+  it('holds the window while the offer is paused, and runs it again with the time it had left', () => {
+    const { store, undo, time } = rig();
+    undo.offer(store.discard('blog/a'));
+    time.advance(3000);
+    undo.pause();
+    expect(time.pending()).toBe(0);
+    time.advance(60_000);
+    expect(undo.offered.value).toBeDefined();
+    undo.resume();
+    time.advance(1999);
+    expect(undo.offered.value).toBeDefined();
+    time.advance(1);
+    expect(undo.offered.value).toBeUndefined();
+    undo.dispose();
+  });
+
+  it('does nothing when it is paused twice, resumed while running, or paused with no offer', () => {
+    const { store, undo, time } = rig();
+    undo.pause();
+    undo.resume();
+    expect(time.pending()).toBe(0);
+    undo.offer(store.discard('blog/a'));
+    undo.resume();
+    expect(time.pending()).toBe(1);
+    time.advance(1000);
+    undo.pause();
+    undo.pause();
+    time.advance(60_000);
+    undo.resume();
+    time.advance(3999);
+    expect(undo.offered.value).toBeDefined();
+    time.advance(1);
+    expect(undo.offered.value).toBeUndefined();
+  });
+
+  it('starts a new offer with the full window, even after a pause', () => {
+    const { store, undo, time } = rig();
+    undo.offer(store.discard('blog/a'));
+    time.advance(4000);
+    undo.pause();
+    store.open('blog/b', { revision: 'r1', value: { title: 'X' } });
+    store.set('blog/b', ['title'], 'Y');
+    undo.offer(store.discard('blog/b'));
+    time.advance(UNDO_WINDOW_MS - 1);
+    expect(undo.offered.value?.documentKey).toBe('blog/b');
+    time.advance(1);
+    expect(undo.offered.value).toBeUndefined();
   });
 });

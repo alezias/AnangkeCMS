@@ -1,6 +1,6 @@
 // The English texts of the editor, in the entry chunk: the fallback language. Every key of `Strings` is here; the type
 // refuses a gap. Data only: numbers, plurals and times go through format.ts and Intl with this file's own tag.
-import { numberOf, timeOf } from './format.ts';
+import { minuteOf, numberOf, timeOf } from './format.ts';
 import type { Strings } from './strings.ts';
 
 const LOCALE = 'en';
@@ -190,6 +190,8 @@ export const en: Strings = {
   },
   buildFailed: (line) => `Build failed: ${line}`,
   synced: (iso, timeZone) => `Synced ${timeOf(iso, LOCALE, timeZone)}`,
+  syncedMinutes: (iso, timeZone) => `Synced ${minuteOf(iso, LOCALE, timeZone)}`,
+  buildsOff: 'Builds are off',
   neverSynced: 'Not synced yet',
   syncFailed: (line) => `Sync failed: ${line}`,
   isolation: (mode) => `Preview mode: ${mode}`,

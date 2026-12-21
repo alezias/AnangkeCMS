@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { numberOf, timeOf } from './format.ts';
+import { minuteOf, numberOf, timeOf } from './format.ts';
 
 describe('numberOf', () => {
   it('groups the thousands in the locale form', () => {
@@ -36,5 +36,17 @@ describe('timeOf', () => {
   it('returns a text that is not a date as it is', () => {
     expect(timeOf('not a date', 'en')).toBe('not a date');
     expect(timeOf('', 'es')).toBe('');
+  });
+});
+
+describe('minuteOf', () => {
+  it('formats an ISO date as hours and minutes in the given time zone', () => {
+    expect(minuteOf('2026-12-06T10:05:09Z', 'en', 'UTC')).toBe('10:05');
+    expect(minuteOf('2026-12-06T10:05:09Z', 'en', 'Asia/Tokyo')).toBe('19:05');
+    expect(minuteOf('2026-12-06T22:05:09Z', 'es', 'UTC')).toBe('22:05');
+  });
+
+  it('returns a text that is not a date as it is', () => {
+    expect(minuteOf('not a date', 'en')).toBe('not a date');
   });
 });

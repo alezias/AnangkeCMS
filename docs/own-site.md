@@ -170,11 +170,11 @@ http://cms.localhost:4400/
 
 Do not open `localhost` or `127.0.0.1`: the editor frames only `origins.cms` and refuses saves from another origin, so it shows a message instead of the preview. To show another page, follow the site's links in the preview.
 
-Check: the editor opens, the status bar shows `Building the site` while the build runs and then `No build running`, and the preview shows your site's page. Then stop the CMS with Ctrl+C, run `npm run doctor` again to check the clone's packages, and start the CMS again. The port checks pass only while the CMS is stopped.
+Check: the editor opens, the status bar shows `Building the site` while the build runs and then only the sync, `Synced 17:40`, and the preview shows your site's page. Then stop the CMS with Ctrl+C, run `npm run doctor` again to check the clone's packages, and start the CMS again. The port checks pass only while the CMS is stopped.
 
 ## What you should see
 
-- The status bar shows `Building the site` while a build runs, then `No build running`. It also shows the saved changes, the sync, and `Preview mode: shared`, `Preview mode: fresh` or `Preview mode: auto, checking`.
+- The status bar shows `Building the site` while a build runs, and `Build failed: …` after a failed build until the next build succeeds. With no build running it shows only the sync, `Synced 17:40`; its tooltip has the full time with seconds. Its Details hold the full sync time, `Builds are off` when the site turned builds off, and the mode: `Preview mode: shared`, `Preview mode: fresh` or `Preview mode: auto, checking`.
 - The **On this page** tab of the panel lists the documents that the previewed page reads.
 - The start clones your site before the server listens. The first build compiles a temporary worktree of that clone once; it can take a few minutes. Later builds are faster.
 - A save is a commit on the clone's `cms/work` branch. Nothing reaches your site until you press Publish.

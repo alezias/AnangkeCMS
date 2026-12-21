@@ -56,6 +56,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   savedNotPublished: { args: [5] },
   buildFailed: { args: ['build-line-probe'] },
   synced: { args: ['2026-12-06T10:05:09Z', 'UTC'], shows: ['10:05:09'] },
+  syncedMinutes: { args: ['2026-12-06T10:05:09Z', 'UTC'], shows: ['10:05'] },
   syncFailed: { args: ['sync-line-probe'] },
   isolation: { args: ['mode-probe'] },
   editingDocument: { args: ['blog/editing-probe'] },
@@ -217,6 +218,10 @@ describe('es', () => {
       'Sincronizado a las 22:05:09',
     );
     expect(es.synced('not a date')).toBe('Sincronizado a las not a date');
+    expect(es.syncedMinutes('2026-12-06T22:05:09Z', 'UTC')).toBe(
+      'Sincronizado a las 22:05',
+    );
+    expect(es.buildsOff).toBe('Compilaciones desactivadas');
   });
 
   it('puts a name passed in after a fixed noun and a colon', () => {

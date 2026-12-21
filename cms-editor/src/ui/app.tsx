@@ -41,6 +41,7 @@ import { Frame, type PreviewControl } from './frame.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
 import { type LanguageChoice, StatusBar } from './status-bar.tsx';
+import { UndoHold } from './undo-hold.tsx';
 
 type RevealChoice = 'detect' | 'body' | 'field';
 
@@ -752,6 +753,13 @@ export function App({
                   </>
                 )}
               </p>
+              {undo !== undefined && (
+                <UndoHold
+                  undo={undo}
+                  offered={offered}
+                  shown={notice === 'feedback'}
+                />
+              )}
             </div>
           </section>
         )}
