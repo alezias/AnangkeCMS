@@ -3,6 +3,7 @@
 // `expanded`, and the tree's own otherwise. Selection is always the caller's (`selectedId`, `onSelect`).
 import type { ComponentChildren, JSX } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { Icon } from '../icons.tsx';
 import {
   activeNode,
   focusNode,
@@ -202,7 +203,9 @@ export function TreeView<T extends TreeItem<T>>({
             class={selected ? 'tree-row is-selected' : 'tree-row'}
             style={{ paddingInlineStart: `${level - 1 + 0.25}rem` }}
           >
-            <span class={toggle} aria-hidden="true" />
+            <span class={toggle} aria-hidden="true">
+              {hasChildren && <Icon name="chevron" class="chevron" />}
+            </span>
             <span class="tree-label" title={item.label}>
               {renderLabel(item)}
             </span>

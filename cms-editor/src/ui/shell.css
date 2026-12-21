@@ -636,13 +636,13 @@ button[aria-pressed="true"] {
   color: var(--accent);
 }
 
-/* A disabled button is one look, disabled or aria-disabled: no fill, a dashed edge, muted words, a not-allowed pointer. The shape
+/* A disabled button is one look, disabled or aria-disabled: no fill, a solid edge, muted words, a not-allowed pointer. The shape
    carries the state next to the colour. No opacity: it would dim the edge below 3:1. Save and Publish are aria-disabled so they
-   keep their focus, and a busy one keeps its colours. */
+   keep their focus, and a busy one keeps its colours. Dashed outlines are for drop zones only. */
 button:is(:disabled, [aria-disabled="true"]:not([aria-busy="true"])) {
   color: var(--ink-muted);
   background: transparent;
-  border: 1px dashed var(--edge);
+  border: 1px solid var(--edge);
   cursor: not-allowed;
 }
 
@@ -871,22 +871,6 @@ footer .language {
   display: none;
 }
 
-/* The disclosure turns like a tree's: a closed triangle, turned a quarter when the group is open. */
-.form summary::before {
-  content: "" / "";
-  flex: none;
-  width: 0;
-  height: 0;
-  border-style: solid;
-  border-width: 0.3rem 0 0.3rem 0.45rem;
-  border-color: transparent transparent transparent currentColor;
-  transition: transform 120ms ease-out;
-}
-
-.form details[open] > summary::before {
-  transform: rotate(90deg);
-}
-
 /* The rows of a list share its card, a hairline apart. A row of fields has a header (the toggle that names the item, and the
    buttons that move and remove it) and a body that is hidden while the row is closed. */
 .list-rows {
@@ -933,21 +917,6 @@ footer .language {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
-.row-toggle::before {
-  content: "" / "";
-  flex: none;
-  width: 0;
-  height: 0;
-  border-style: solid;
-  border-width: 0.3rem 0 0.3rem 0.45rem;
-  border-color: transparent transparent transparent currentColor;
-  transition: transform 120ms ease-out;
-}
-
-.row-toggle[aria-expanded="true"]::before {
-  transform: rotate(90deg);
-}
-
 .row-title {
   min-width: 0;
   overflow: hidden;
@@ -984,6 +953,32 @@ footer .language {
   --layer: var(--on-tonal);
 }
 
+/* A list's first row has no up arrow, and its last row no down arrow: hidden, not removed, so every row keeps its place. The
+   selectors name the row's own buttons by their path, so the arrows of a list nested in that row are not hidden with it. */
+.list-rows > .list-row:first-child > .row-head > .row-actions > .row-up,
+.list-rows > .list-row:first-child > .row-actions > .row-up,
+.list-rows > .list-row:last-child > .row-head > .row-actions > .row-down,
+.list-rows > .list-row:last-child > .row-actions > .row-down {
+  visibility: hidden;
+}
+
+/* The remove button is muted at rest, so the most destructive action is not the loudest one on the page. It turns red under the
+   pointer on its own row's header, from keyboard focus in that header, and under the pointer or the focus of its own button. A
+   row nested in the body does not colour the remove button of the row that holds it. */
+.row-remove {
+  color: var(--ink-muted);
+}
+
+.row-head:hover > .row-actions > .row-remove:not(:disabled),
+.row-head:has(:focus-visible) > .row-actions > .row-remove:not(:disabled),
+.list-row.inline:hover > .row-actions > .row-remove:not(:disabled),
+.list-row.inline:has(:focus-visible)
+  > .row-actions
+  > .row-remove:not(:disabled),
+.row-remove:where(:hover, :focus-visible):not(:disabled) {
+  color: var(--danger);
+}
+
 @media (pointer: coarse) {
   .row-actions button {
     width: 2.5rem;
@@ -1018,12 +1013,6 @@ footer .language {
 @media (pointer: coarse) {
   .row-toggle {
     min-height: 2.5rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .row-toggle::before {
-    transition: none;
   }
 }
 
@@ -1539,22 +1528,33 @@ dialog.picker p {
   height: 0.75rem;
 }
 
-.tree-toggle::before {
-  content: "";
-  width: 0;
-  height: 0;
-  border-style: solid;
-  border-width: 0.3rem 0 0.3rem 0.45rem;
-  border-color: transparent transparent transparent currentColor;
-  transition: transform 120ms ease-out;
+/* The disclosure chevron of a group, a list row and a tree row: one icon (icons.tsx), drawn pointing toward the inline end. It turns
+   a quarter when open, in 0.12 s, and not at all under reduced motion. A closed chevron is mirrored in a right-to-left line, so it
+   still points toward the inline end. */
+.chevron {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  transition: transform 0.12s ease-out;
 }
 
-.tree-toggle.is-open::before {
+:dir(rtl) .chevron {
+  transform: scaleX(-1);
+}
+
+:is(
+    details[open] > summary,
+    .row-toggle[aria-expanded="true"],
+    .tree-toggle.is-open
+  )
+  > .chevron {
   transform: rotate(90deg);
 }
 
-.tree-toggle.is-leaf::before {
-  content: none;
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
 }
 
 .tree-label {
@@ -1614,18 +1614,6 @@ dialog.picker p {
 
 .content-live:empty {
   margin: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tree-toggle::before {
-    transition: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .form summary::before {
-    transition: none;
-  }
 }
 
 /* A narrow window: one column, the editing pane then the preview, and the page scrolls down. The preview keeps its own
