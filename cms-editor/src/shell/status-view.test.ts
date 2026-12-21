@@ -57,7 +57,7 @@ describe('nodeTextOf', () => {
 });
 
 describe('statusViewOf', () => {
-  it('shows the build, the sync and the mode of a full answer', () => {
+  it('shows the sync and the mode of a full answer, and no build while none runs', () => {
     const body: Partial<StatusAnswerBody> = {
       changesetSize: 2,
       build: { state: 'idle', error: null, failedCommit: null },
@@ -66,11 +66,36 @@ describe('statusViewOf', () => {
       renderMode: 'shared',
     };
     expect(statusViewOf(body, en, UTC)).toStrictEqual({
-      build: 'No build running',
-      sync: 'Synced at 10:05:09',
+      build: undefined,
+      sync: 'Synced 10:05',
+      syncDetail: 'Synced 10:05:09',
+      buildsOff: undefined,
       isolation: 'Preview mode: shared',
       building: false,
     });
+  });
+
+  it.each(['off', 'idle'] as const)(
+    'shows no build line for a build that is %s',
+    (state) => {
+      expect(
+        statusViewOf(
+          { build: { state, error: null, failedCommit: null } },
+          en,
+          UTC,
+        ).build,
+      ).toBeUndefined();
+    },
+  );
+
+  it('shows the build line only while a build runs', () => {
+    expect(
+      statusViewOf(
+        { build: { state: 'building', error: null, failedCommit: null } },
+        en,
+        UTC,
+      ).build,
+    ).toBe('Building the site');
   });
 
   it('reports a build that is running, and only that state', () => {
@@ -98,6 +123,8 @@ describe('statusViewOf', () => {
     expect(statusViewOf(body, en, UTC)).toStrictEqual({
       build: 'Build failed: Error: x is not a function',
       sync: 'Sync failed: git fetch failed',
+      syncDetail: undefined,
+      buildsOff: undefined,
       isolation: undefined,
       building: false,
     });
@@ -113,6 +140,8 @@ describe('statusViewOf', () => {
     expect(statusViewOf({ changesetSize: null }, en, UTC)).toStrictEqual({
       build: undefined,
       sync: undefined,
+      syncDetail: undefined,
+      buildsOff: undefined,
       isolation: undefined,
       building: false,
     });
@@ -127,14 +156,37 @@ describe('statusViewOf', () => {
     ).toBe('Preview mode: auto, checking');
   });
 
-  it('shows the off and building build states', () => {
+  it('gives the full sync time, with seconds, to the tooltip and Details, and the builds turned off to Details', () => {
     expect(
       statusViewOf(
-        { build: { state: 'off', error: null, failedCommit: null } },
+        {
+          lastSync: '2026-12-06T10:05:09Z',
+          build: { state: 'off', error: null, failedCommit: null },
+        },
         en,
         UTC,
-      ).build,
-    ).toBe('Builds are off');
+      ),
+    ).toMatchObject({
+      sync: 'Synced 10:05',
+      syncDetail: 'Synced 10:05:09',
+      buildsOff: 'Builds are off',
+    });
+  });
+
+  it('gives no full sync time while the last sync failed or never happened', () => {
+    expect(
+      statusViewOf(
+        { lastSync: '2026-12-06T10:05:09Z', syncError: 'boom' },
+        en,
+        UTC,
+      ).syncDetail,
+    ).toBeUndefined();
+    expect(
+      statusViewOf({ lastSync: null }, en, UTC).syncDetail,
+    ).toBeUndefined();
+  });
+
+  it('shows the building build state', () => {
     expect(
       statusViewOf(
         { build: { state: 'building', error: null, failedCommit: null } },

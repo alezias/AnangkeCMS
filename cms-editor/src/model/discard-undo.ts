@@ -22,6 +22,10 @@ export interface DiscardUndo {
   undo(): boolean;
   /** Ends the offer when it is for this document (it was deleted: there is nothing to put back). */
   forget(documentKey: string): void;
+  /** Holds the window while the offer is not on screen: a higher notice of the save bar hides it. The time left is kept. */
+  pause(): void;
+  /** Runs the window again from the time it had left, once the offer is on screen again. */
+  resume(): void;
   /** Ends the offer and stops watching the drafts. */
   dispose(): void;
 }
@@ -32,6 +36,8 @@ export interface DiscardUndoDeps {
   readonly reinstated: (documentKey: string) => void;
   /** Runs `run` after `ms` and returns a function that cancels it. The default is `setTimeout`. */
   readonly schedule?: (run: () => void, ms: number) => () => void;
+  /** The current time in milliseconds, to measure how much of the window a pause used. The default is `Date.now`. */
+  readonly now?: () => number;
 }
 
 /** The real timer: `setTimeout`, cancelled with `clearTimeout`. */
@@ -42,12 +48,23 @@ function scheduleTimeout(run: () => void, ms: number): () => void {
 
 export function createDiscardUndo(deps: DiscardUndoDeps): DiscardUndo {
   const schedule = deps.schedule ?? scheduleTimeout;
+  const now = deps.now ?? Date.now;
   const offered: Signal<DiscardedDraft | undefined> = signal(undefined);
   let cancel: (() => void) | undefined;
+  // The time the window has left, and when its running part began. A paused window keeps what it had left.
+  let left = UNDO_WINDOW_MS;
+  let since = 0;
+  let paused = false;
+  function run(): void {
+    since = now();
+    cancel = schedule(end, left);
+  }
   function end(): void {
     cancel?.();
     cancel = undefined;
     offered.value = undefined;
+    left = UNDO_WINDOW_MS;
+    paused = false;
   }
   // A document edited again after its discard has newer work than the offered draft: the offer ends.
   const stopWatching = effect(() => {
@@ -60,7 +77,19 @@ export function createDiscardUndo(deps: DiscardUndoDeps): DiscardUndo {
     offer(discarded) {
       end();
       offered.value = discarded;
-      cancel = schedule(end, UNDO_WINDOW_MS);
+      run();
+    },
+    pause() {
+      if (offered.peek() === undefined || paused) return;
+      paused = true;
+      left -= now() - since;
+      cancel?.();
+      cancel = undefined;
+    },
+    resume() {
+      if (offered.peek() === undefined || !paused) return;
+      paused = false;
+      run();
     },
     undo() {
       const current = offered.peek();

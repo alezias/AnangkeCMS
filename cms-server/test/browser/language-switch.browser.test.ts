@@ -136,7 +136,10 @@ describe('the language of the editor at /editor/', () => {
           .getByRole('button', { name: 'Guardar', exact: true })
           .waitFor();
         await page
-          .locator('footer', { hasText: 'Compilaciones desactivadas' })
+          .locator('footer > ul > li', {
+            hasText:
+              /Sincronizado a las|Todavía sin sincronizar|Falló la sincronización/,
+          })
           .waitFor();
         expect(
           await page.evaluate(() => localStorage.getItem('avc:v1:locale')),
@@ -272,7 +275,7 @@ describe('the language of the editor at /editor/', () => {
           .waitFor();
         await page
           .getByRole('group', { name: 'Tags' })
-          .getByRole('button', { name: 'Añadir elemento' })
+          .getByRole('button', { name: 'Añadir a Tags' })
           .waitFor();
 
         const overflow = await page.evaluate(() => {

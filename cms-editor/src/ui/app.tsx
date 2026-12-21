@@ -21,6 +21,7 @@ import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
+import { saveNoticeOf } from '../model/save-notice.ts';
 import type { PublishBlock, SaveWorkflow } from '../model/save-workflow.ts';
 import {
   isApplePlatform,
@@ -40,6 +41,7 @@ import { Frame, type PreviewControl } from './frame.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
 import { type LanguageChoice, StatusBar } from './status-bar.tsx';
+import { UndoHold } from './undo-hold.tsx';
 
 type RevealChoice = 'detect' | 'body' | 'field';
 
@@ -331,10 +333,10 @@ export function App({
     publishBlock !== 'busy'
       ? publishReasons[publishBlock]
       : undefined;
-  // The line that tells what the preview is doing stays on screen. The others only read out: the button shows the same words.
-  // So does a discard that can still be undone.
+  // The line that tells what the preview is doing, or that a discard can be undone, is a candidate for the one notice under the
+  // buttons. The others only read out: the button shows the same words.
   const offered = undo?.offered.value;
-  const lineShown =
+  const feedback =
     actions.line === 'savedUpdating' ||
     actions.line === 'waiting' ||
     offered !== undefined;
@@ -350,6 +352,18 @@ export function App({
     openKey !== undefined &&
     discardReason === undefined &&
     workflow?.busy.value !== true;
+  // The one notice under the buttons, for the next action. The others are kept in the page, hidden, for the buttons' descriptions.
+  const notice = saveNoticeOf({
+    error:
+      workflow?.messages.value.some((message) => message.level === 'error') ??
+      false,
+    conflict: publishBlock === 'conflict',
+    feedback,
+    busy: actions.save.busy || actions.publish.busy,
+    unsaved: publishBlock === 'unsaved',
+    restoring: publishBlock === 'restoring',
+    discard: discardReason !== undefined,
+  });
   /** Discards a document's draft: from its row, or from Discard changes for the open one. */
   const discardDraft = (key: string): void => {
     if (workflow?.busy.peek()) return;
@@ -659,6 +673,7 @@ export function App({
                   class="btn-cta btn-outlined"
                   ref={discardButton}
                   aria-disabled={!canDiscard}
+                  title={discardReason}
                   aria-describedby={
                     discardReason === undefined ? undefined : 'discard-reason'
                   }
@@ -688,12 +703,26 @@ export function App({
                   buttons never move under the pointer. */}
               <div className="bar-reasons">
                 {discardReason !== undefined && (
-                  <p id="discard-reason" className="discard-reason">
+                  <p
+                    id="discard-reason"
+                    className={
+                      notice === 'discard'
+                        ? 'discard-reason'
+                        : 'discard-reason visually-hidden'
+                    }
+                  >
                     {discardReason}
                   </p>
                 )}
                 {publishReason !== undefined && (
-                  <p id="publish-reason" className="publish-reason">
+                  <p
+                    id="publish-reason"
+                    className={
+                      notice === publishBlock
+                        ? 'publish-reason'
+                        : 'publish-reason visually-hidden'
+                    }
+                  >
                     {publishReason}
                   </p>
                 )}
@@ -701,11 +730,13 @@ export function App({
               <p
                 aria-live="polite"
                 className={
-                  lineShown ? 'action-line' : 'action-line visually-hidden'
+                  notice === 'feedback'
+                    ? 'action-line'
+                    : 'action-line visually-hidden'
                 }
               >
                 {lines[actions.line]}
-                {offered !== undefined && (
+                {offered !== undefined && notice === 'feedback' && (
                   <>
                     {actions.line !== 'none' && ' '}
                     {strings.discardedLine}{' '}
@@ -722,6 +753,13 @@ export function App({
                   </>
                 )}
               </p>
+              {undo !== undefined && (
+                <UndoHold
+                  undo={undo}
+                  offered={offered}
+                  shown={notice === 'feedback'}
+                />
+              )}
             </div>
           </section>
         )}

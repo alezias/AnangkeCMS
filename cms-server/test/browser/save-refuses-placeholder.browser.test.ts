@@ -340,7 +340,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
           .click();
         const images = services.getByRole('group', { name: /^Images/ }).first();
         await images
-          .getByRole('button', { name: 'Add item', exact: true })
+          .getByRole('button', { name: 'Add to Images', exact: true })
           .click();
         await browserExpect(placeholderLine(page)).toBeVisible();
         await browserExpect(

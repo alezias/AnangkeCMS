@@ -132,6 +132,7 @@ function clock() {
       timers.set(id, { at: now + ms, run });
       return () => void timers.delete(id);
     },
+    current: () => now,
     advance(ms: number) {
       now += ms;
       for (const [id, timer] of [...timers])
@@ -169,10 +170,12 @@ async function mount(
   mounted.push(root);
   const session = sessionOf(store, options.open);
   const reinstated = vi.fn();
+  const time = options.time ?? clock();
   const undo = createDiscardUndo({
     store,
     reinstated,
-    schedule: (options.time ?? clock()).schedule,
+    schedule: time.schedule,
+    now: time.current,
   });
   const workflow = createSaveWorkflow({
     fetchImpl: async () => Response.json({}),
@@ -431,6 +434,44 @@ describe('Discard changes', () => {
     expect(line.querySelector('button')?.className).toBe(
       'btn-text undo-discard',
     );
+  });
+
+  it('holds the Undo while a conflict hides it, and shows it again with the time it had left', async () => {
+    const store = storeOf();
+    const time = clock();
+    const { root, undo, workflow } = await mount(store, {
+      open: 'blog/a',
+      time,
+    });
+    await edit(store, 'blog/a', 'A!');
+    await act(() => {
+      must(discardOf(root)).click();
+    });
+    expect(lineOf(root)?.textContent).toBe('Changes discarded. Undo');
+    time.advance(3000);
+    // A conflict on another document takes the one notice: the Undo is hidden, and its window stops.
+    await act(() => {
+      workflow.addConflict({
+        key: 'blog/b',
+        revision: 'r2',
+        value: { title: 'B2' },
+      });
+    });
+    expect(lineOf(root)?.classList.contains('visually-hidden')).toBe(true);
+    // The live line's text changes with the conflict: the Undo line is gone from it while the conflict shows.
+    expect(lineOf(root)?.textContent).not.toContain('Changes discarded. Undo');
+    time.advance(UNDO_WINDOW_MS * 10);
+    expect(undo.offered.value?.documentKey).toBe('blog/a');
+    // The conflict is resolved: the Undo shows again, with the 2 s of its window that were left.
+    await act(() => {
+      void workflow.resolve('blog/b', 'keep');
+    });
+    expect(lineOf(root)?.classList.contains('visually-hidden')).toBe(false);
+    expect(lineOf(root)?.textContent).toBe('Changes discarded. Undo');
+    time.advance(UNDO_WINDOW_MS - 3000 - 1);
+    expect(undo.offered.value?.documentKey).toBe('blog/a');
+    time.advance(1);
+    expect(undo.offered.value).toBeUndefined();
   });
 
   it('puts the Undo after the line that is already there, with a space between', async () => {

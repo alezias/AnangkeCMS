@@ -38,6 +38,8 @@ describe('StatusBar', () => {
           status: {
             build: undefined,
             sync: undefined,
+            syncDetail: undefined,
+            buildsOff: undefined,
             isolation: undefined,
             building: false,
           },
@@ -82,7 +84,9 @@ describe('StatusBar', () => {
           ...EMPTY,
           status: {
             build: undefined,
-            sync: 'Synced at 10:05:09',
+            sync: 'Synced 10:05',
+            syncDetail: undefined,
+            buildsOff: undefined,
             isolation: 'Preview mode: shared',
             building: false,
           },
@@ -93,7 +97,91 @@ describe('StatusBar', () => {
     );
     expect(
       [...root.querySelectorAll('li')].map((item) => item.textContent),
-    ).toStrictEqual(['Synced at 10:05:09', 'Preview mode: shared']);
+    ).toStrictEqual(['Synced 10:05', 'Preview mode: shared']);
+  });
+
+  it('shows only the sync while nothing runs, and draws no live region, so an idle poll announces nothing', () => {
+    const root = document.createElement('div');
+    render(
+      <StatusBar
+        view={{
+          ...EMPTY,
+          status: {
+            build: undefined,
+            sync: 'Synced 10:05',
+            syncDetail: 'Synced 10:05:09',
+            buildsOff: undefined,
+            isolation: undefined,
+            building: false,
+          },
+        }}
+        {...REPORT}
+      />,
+      root,
+    );
+    expect(
+      [...root.querySelectorAll('footer > ul > li')].map(
+        (item) => item.textContent,
+      ),
+    ).toStrictEqual(['Synced 10:05']);
+    expect(root.querySelector('li')?.getAttribute('title')).toBe(
+      'Synced 10:05:09',
+    );
+    expect(root.querySelector('[aria-live], [role="status"]')).toBeNull();
+  });
+
+  it('puts the full sync time and the builds turned off in Details, and leaves the bar to the hours and minutes', () => {
+    const root = document.createElement('div');
+    render(
+      <StatusBar
+        view={{
+          ...EMPTY,
+          status: {
+            build: undefined,
+            sync: 'Synced 10:05',
+            syncDetail: 'Synced 10:05:09',
+            buildsOff: 'Builds are off',
+            isolation: undefined,
+            building: false,
+          },
+        }}
+        {...REPORT}
+      />,
+      root,
+    );
+    expect(
+      [...root.querySelectorAll('footer > ul li')].map(
+        (item) => item.textContent,
+      ),
+    ).toStrictEqual(['Synced 10:05']);
+    expect(
+      [...root.querySelectorAll('.status-details li')].map(
+        (item) => item.textContent,
+      ),
+    ).toStrictEqual(['Synced 10:05:09', 'Builds are off']);
+    expect(root.querySelector('.status-details')).not.toBeNull();
+  });
+
+  it('shows no Details when builds are on and the sync has no time', () => {
+    const root = document.createElement('div');
+    render(
+      <StatusBar
+        view={{
+          ...EMPTY,
+          status: {
+            build: undefined,
+            sync: 'Not synced yet',
+            syncDetail: undefined,
+            buildsOff: undefined,
+            isolation: undefined,
+            building: false,
+          },
+        }}
+        {...REPORT}
+      />,
+      root,
+    );
+    expect(root.querySelector('.status-details')).toBeNull();
   });
 
   it('shows the last message with its level, and nothing when there is none', () => {
@@ -128,6 +216,8 @@ describe('StatusBar', () => {
           status: {
             build: undefined,
             sync: undefined,
+            syncDetail: undefined,
+            buildsOff: undefined,
             isolation: 'Preview mode: shared',
             building: false,
           },
@@ -162,6 +252,8 @@ describe('StatusBar', () => {
           status: {
             build: undefined,
             sync: undefined,
+            syncDetail: undefined,
+            buildsOff: undefined,
             isolation: 'Preview mode: fresh',
             building: false,
           },

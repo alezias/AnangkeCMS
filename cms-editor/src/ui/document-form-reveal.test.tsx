@@ -676,7 +676,7 @@ describe('where reveal puts the focus', () => {
     expect(document.activeElement).toBe(
       containerAt(root, ['empty']).querySelector('button'),
     );
-    expect(document.activeElement?.textContent).toBe('Add item');
+    expect(document.activeElement?.textContent).toBe('Add to Empty');
   });
 });
 
@@ -751,7 +751,7 @@ describe('the state of list rows', () => {
     expect(groupOfRow(root, 1).open).toBe(true);
     const add = [
       ...containerAt(root, ['things']).querySelectorAll('button'),
-    ].filter((item) => item.textContent === 'Add item');
+    ].filter((item) => item.textContent === 'Add to Things');
     add[add.length - 1]?.click();
     await settled();
     expect(groupOfRow(root, 2).open).toBe(true);

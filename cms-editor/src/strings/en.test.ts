@@ -179,10 +179,10 @@ describe('en', () => {
     );
     expect(en.neverSynced).toBe('Not synced yet');
     expect(en.buildStates).toStrictEqual({
-      off: 'Builds are off',
-      idle: 'No build running',
       building: 'Building the site',
     });
+    expect(en.addListItem('Features')).toBe('Add to Features');
+    expect(en.addTitledItem('feature')).toBe('Add feature');
     expect(en.isolationModes).toStrictEqual({
       fresh: 'fresh',
       shared: 'shared',
@@ -203,11 +203,18 @@ describe('en', () => {
       'Could not reach the server: offline',
     );
     expect(en.buildFailed('Error: x')).toBe('Build failed: Error: x');
-    expect(en.synced('2026-12-06T10:05:09Z', 'UTC')).toBe('Synced at 10:05:09');
+    expect(en.synced('2026-12-06T10:05:09Z', 'UTC')).toBe('Synced 10:05:09');
     expect(en.synced('2026-12-06T10:05:09Z', 'Asia/Tokyo')).toBe(
-      'Synced at 19:05:09',
+      'Synced 19:05:09',
     );
-    expect(en.synced('not a date')).toBe('Synced at not a date');
+    expect(en.synced('not a date')).toBe('Synced not a date');
+    expect(en.syncedMinutes('2026-12-06T10:05:09Z', 'UTC')).toBe(
+      'Synced 10:05',
+    );
+    expect(en.syncedMinutes('2026-12-06T10:05:09Z', 'Asia/Tokyo')).toBe(
+      'Synced 19:05',
+    );
+    expect(en.buildsOff).toBe('Builds are off');
     expect(en.syncFailed('git fetch failed')).toBe(
       'Sync failed: git fetch failed',
     );

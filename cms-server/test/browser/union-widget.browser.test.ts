@@ -135,11 +135,15 @@ function blockButton(
 
 /** Fills the first item of a services block: its title and content, and one image (a file of the site). */
 async function fillServices(block: Locator): Promise<void> {
-  await block.getByRole('button', { name: 'Add item', exact: true }).click();
+  await block
+    .getByRole('button', { name: 'Add to Items', exact: true })
+    .click();
   await fieldIn(block, 'title').fill(SERVICE.title);
   await fieldIn(block, 'content').fill(SERVICE.content);
   const images = block.getByRole('group', { name: /^Images/ });
-  await images.getByRole('button', { name: 'Add item', exact: true }).click();
+  await images
+    .getByRole('button', { name: 'Add to Images', exact: true })
+    .click();
   await chooseImage(
     images.getByRole('button', { name: 'Choose image' }).first(),
     SERVICE.image,

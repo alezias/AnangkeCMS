@@ -774,6 +774,29 @@ describe('rootUnionOf: the union of a collection whose root is one', () => {
     ]);
   });
 
+  it('gives each branch its schema title, and leaves the title out of a branch that has none', () => {
+    const union = rootUnionOf({
+      schema: {
+        oneOf: [
+          {
+            title: 'Home page',
+            type: 'object',
+            properties: { template: { type: 'string', const: 'home' } },
+            required: ['template'],
+          },
+          {
+            type: 'object',
+            properties: { template: { type: 'string', const: 'about' } },
+            required: ['template'],
+          },
+        ],
+        cmsDiscriminator: 'template',
+      },
+    });
+    expect(union?.branches[0]?.title).toBe('Home page');
+    expect(union?.branches[1]).not.toHaveProperty('title');
+  });
+
   it('gives the fields of each branch as the field tree gives them for a value naming it', () => {
     const union = rootUnion();
     const tree = rootUnionTree({ template: 'about', count: 2 });

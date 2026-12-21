@@ -395,7 +395,7 @@ describe('the Add buttons of a list', () => {
     expect(add?.firstElementChild?.tagName).toBe('svg');
     const tags = listOf(root, 'Tags');
     const item = [...tags.querySelectorAll('button')].find(
-      (button) => button.textContent === en.addItem,
+      (button) => button.textContent === en.addListItem('Tags'),
     );
     expect(item?.querySelector('svg')?.innerHTML).toContain('M12 5v14M5 12h14');
     expect(item?.firstElementChild?.tagName).toBe('svg');
@@ -575,7 +575,7 @@ describe('adding, moving and removing rows', () => {
     const { root } = await formOf();
     const cards = listOf(root, 'Cards');
     const add = [...cards.querySelectorAll(':scope > button')].find(
-      (button) => button.textContent === 'Add item',
+      (button) => button.textContent === 'Add to Cards',
     ) as HTMLButtonElement;
     await act(() => {
       add.click();

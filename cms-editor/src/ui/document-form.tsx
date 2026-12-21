@@ -51,6 +51,7 @@ import {
   NO_IMAGE_STATE,
 } from '../model/image-marks.ts';
 import { initialValue } from '../model/initial-value.ts';
+import { addItemLabelOf, lowerInitial } from '../model/item-add-label.ts';
 import { type TextShape, textShapeOf } from '../model/long-text.ts';
 import { keyOf, newBlockOf } from '../model/new-block.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
@@ -839,7 +840,12 @@ function FieldView({
             onClick={() => addRow(initialValue(node.item))}
           >
             <Icon name="plus" />
-            {strings.addItem}
+            {addItemLabelOf(
+              strings,
+              node.label,
+              // An item with its own label (its schema title) is named by it; one without takes its list's label.
+              node.item.label === node.label ? undefined : node.item.label,
+            )}
           </button>
         ) : (
           unionItem.branches.map((branch) => (
@@ -863,7 +869,9 @@ function FieldView({
               }}
             >
               <Icon name="plus" />
-              {strings.addBlock(branch.type)}
+              {branch.title === undefined
+                ? strings.addBlock(branch.type)
+                : strings.addTitledItem(lowerInitial(branch.title))}
             </button>
           ))
         )}

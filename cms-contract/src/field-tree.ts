@@ -29,6 +29,8 @@ export interface UnionBranch {
   readonly fields: readonly FieldNode[];
   /** The branch schema's own `description`: the site's help text for this type of block. Absent when it has none. */
   readonly description?: string;
+  /** The branch schema's own `title`: the name of this type of block, as its add button shows it. Absent when it has none. */
+  readonly title?: string;
 }
 
 /** One step of a path into a document's value: a key of an object, or the index of a list item. Keys are the
@@ -609,9 +611,11 @@ function union(
     if (type === undefined) return jsonOf(base, target);
     // The discriminator stays in the branch but hidden: a change of type is not offered, and hidden keeps the value.
     const discriminatorPath = joinPath(base.path, discriminator);
+    const title = textKeyword(branch, 'title');
     variants.push({
       type,
       ...descriptionField(textKeyword(branch, 'description')),
+      ...(title === undefined ? {} : { title }),
       fields: fieldsOf(
         branch.properties,
         base.path,

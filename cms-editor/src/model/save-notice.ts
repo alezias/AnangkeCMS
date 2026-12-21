@@ -1,0 +1,42 @@
+// The one notice the save bar shows under its buttons: the one for the next action, by priority. A pure function: the
+// state of the bar goes in, the key of the notice comes out, and the view maps each key to its text. The others stay in the
+// page for the screen reader (and for the button's description), but are not drawn.
+
+/** The notice under the buttons: a draft conflict, the line of the preview's update (or of an undo), an unsaved change, a
+ *  publish that waits for its drafts to restore, or the reason Discard is off. */
+export type SaveNotice =
+  | 'conflict'
+  | 'feedback'
+  | 'unsaved'
+  | 'restoring'
+  | 'discard';
+
+export interface SaveNoticeInput {
+  /** The last action left an error message in the bar. */
+  readonly error: boolean;
+  /** Publish waits for a draft conflict to be resolved. */
+  readonly conflict: boolean;
+  /** The action line has its text: the preview is updating, or a discard can be undone. */
+  readonly feedback: boolean;
+  /** Save or Publish is running: its button shows it. */
+  readonly busy: boolean;
+  /** Publish waits for a save of the unsaved drafts. */
+  readonly unsaved: boolean;
+  /** Publish waits for the drafts to be restored. */
+  readonly restoring: boolean;
+  /** Discard is off, and its reason (no document open, or nothing changed in it) is set. */
+  readonly discard: boolean;
+}
+
+/** The notice to draw, or undefined when none applies. An error message already says what went wrong, so it takes the
+ *  place of every notice below it; a conflict is what the user must resolve before anything else. */
+export function saveNoticeOf(input: SaveNoticeInput): SaveNotice | undefined {
+  if (input.error) return undefined;
+  if (input.conflict) return 'conflict';
+  if (input.feedback) return 'feedback';
+  if (input.restoring) return 'restoring';
+  if (input.busy) return undefined;
+  if (input.unsaved) return 'unsaved';
+  if (input.discard) return 'discard';
+  return undefined;
+}

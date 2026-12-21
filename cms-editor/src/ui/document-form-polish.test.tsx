@@ -277,7 +277,7 @@ describe('a string field chosen when the document opens', () => {
     ).toEqual(['INPUT', 'TEXTAREA']);
     buttonOf(en.removeItemAt(2)).click();
     await settled();
-    buttonOf(en.addItem).click();
+    buttonOf(en.addListItem('Lines')).click();
     await settled();
     expect(
       [...list().querySelectorAll('input, textarea')].map((c) => c.tagName),
