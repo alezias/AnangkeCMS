@@ -165,7 +165,11 @@ function clean(options: Options): void {
   );
 }
 
-// Runs the groups one after another. Each group's time goes to `timings` and to <group>/timing.json beside its report.
+// The exit code of stryker-run.mjs when the main checkout changed while it ran (a pull, a checkout, an install).
+const CHECKOUT_CHANGED_EXIT = 75;
+
+// Runs the groups one after another. A group that stopped because the main checkout changed runs once more.
+// Each group's time goes to `timings` and to <group>/timing.json beside its report.
 function runGroups(
   groups: Record<string, string[]>,
   timings: GroupTiming[],
@@ -174,21 +178,29 @@ function runGroups(
     const out = join(REPORT_ROOT, group);
     console.log(`\nstryker-changed: group ${group}, ${files.length} file(s)`);
     const started = Date.now();
-    const result = spawnSync(
-      process.execPath,
-      [
-        STRYKER_RUN,
-        `tooling/stryker/stryker.${group}.config.mjs`,
-        '--mutate',
-        files.join(','),
-      ],
-      {
-        cwd: REPO_ROOT,
-        stdio: 'inherit',
-        windowsHide: true,
-        env: { ...process.env, AVC_STRYKER_OUT: out },
-      },
-    );
+    const runGroup = () =>
+      spawnSync(
+        process.execPath,
+        [
+          STRYKER_RUN,
+          `tooling/stryker/stryker.${group}.config.mjs`,
+          '--mutate',
+          files.join(','),
+        ],
+        {
+          cwd: REPO_ROOT,
+          stdio: 'inherit',
+          windowsHide: true,
+          env: { ...process.env, AVC_STRYKER_OUT: out },
+        },
+      );
+    let result = runGroup();
+    if (result.status === CHECKOUT_CHANGED_EXIT) {
+      console.log(
+        `stryker-changed: the main checkout changed during group ${group}; running it once more`,
+      );
+      result = runGroup();
+    }
     const timing = {
       group,
       files: files.length,

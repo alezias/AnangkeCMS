@@ -371,8 +371,10 @@ rules that came from it:
    `git archive` to `%TEMP%\avc-stryker\<stamp>` (no `.git`, no repository above it), links
    `node_modules` with junctions, and checks that git finds no repository there. Before and
    after, it compares the main checkout's branch, `HEAD`, refs (except refs of other tools that write
-   their own refs), local config and root `node_modules`; if any changed it copies nothing
-   back. Cleanup removes junctions as links, never following them.
+   their own refs), local config (except `branch.*` tracking lines) and root `node_modules`. A change
+   of refs alone (a branch made or deleted) is printed as a note and the results are kept. Any other
+   change is named, copies nothing back, and exits 75; `stryker-changed.ts` runs that group once
+   more. Cleanup removes junctions as links, never following them.
 4. **Agents.** Instructions for an automated agent that may run Stryker carry the same rule. An agent that
    edits code can work in its own worktree, but a Stryker run still goes through the script.
 
