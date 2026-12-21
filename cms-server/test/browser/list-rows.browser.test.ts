@@ -206,8 +206,9 @@ describe('lists as rows at /editor/ on the CMS origin', () => {
           icons: [...document.querySelectorAll('button > svg')]
             .filter((icon) => icon.getClientRects().length > 0)
             .map((icon) => {
-              const { width, height } = icon.getBoundingClientRect();
-              return [width, height];
+              // The layout size, not the box: a chevron that is turning has a larger bounding box for a moment.
+              const { width, height } = getComputedStyle(icon);
+              return [Number.parseFloat(width), Number.parseFloat(height)];
             }),
           pageScroll:
             document.documentElement.scrollHeight -

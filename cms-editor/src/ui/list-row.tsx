@@ -166,6 +166,7 @@ export function ListRow(props: ListRowProps) {
           aria-controls={bodyId}
           onClick={() => expand.set(path, !open)}
         >
+          <Icon name="chevron" class="chevron" />
           {blockType !== undefined && (
             <span class="row-block">{blockType}</span>
           )}

@@ -681,6 +681,7 @@ function FieldView({
         onToggle={(event) => expand.set(path, event.currentTarget.open)}
       >
         <summary>
+          <Icon name="chevron" class="chevron" />
           {node.label}
           {mark}
         </summary>
