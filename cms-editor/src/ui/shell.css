@@ -1534,7 +1534,11 @@ dialog.picker p {
   transform: scaleX(-1);
 }
 
-:is(details[open] > summary, .row-toggle[aria-expanded="true"], .tree-toggle.is-open)
+:is(
+    details[open] > summary,
+    .row-toggle[aria-expanded="true"],
+    .tree-toggle.is-open
+  )
   > .chevron {
   transform: rotate(90deg);
 }
