@@ -458,6 +458,8 @@ describe('Discard changes', () => {
       });
     });
     expect(lineOf(root)?.classList.contains('visually-hidden')).toBe(true);
+    // The live line's text changes with the conflict: the Undo line is gone from it while the conflict shows.
+    expect(lineOf(root)?.textContent).not.toContain('Changes discarded. Undo');
     time.advance(UNDO_WINDOW_MS * 10);
     expect(undo.offered.value?.documentKey).toBe('blog/a');
     // The conflict is resolved: the Undo shows again, with the 2 s of its window that were left.
