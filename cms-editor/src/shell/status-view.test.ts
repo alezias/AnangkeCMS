@@ -57,7 +57,7 @@ describe('nodeTextOf', () => {
 });
 
 describe('statusViewOf', () => {
-  it('shows the build, the sync and the mode of a full answer', () => {
+  it('shows the sync and the mode of a full answer, and no build while none runs', () => {
     const body: Partial<StatusAnswerBody> = {
       changesetSize: 2,
       build: { state: 'idle', error: null, failedCommit: null },
@@ -66,11 +66,34 @@ describe('statusViewOf', () => {
       renderMode: 'shared',
     };
     expect(statusViewOf(body, en, UTC)).toStrictEqual({
-      build: 'No build running',
-      sync: 'Synced at 10:05:09',
+      build: undefined,
+      sync: 'Synced 10:05:09',
       isolation: 'Preview mode: shared',
       building: false,
     });
+  });
+
+  it.each(['off', 'idle'] as const)(
+    'shows no build line for a build that is %s',
+    (state) => {
+      expect(
+        statusViewOf(
+          { build: { state, error: null, failedCommit: null } },
+          en,
+          UTC,
+        ).build,
+      ).toBeUndefined();
+    },
+  );
+
+  it('shows the build line only while a build runs', () => {
+    expect(
+      statusViewOf(
+        { build: { state: 'building', error: null, failedCommit: null } },
+        en,
+        UTC,
+      ).build,
+    ).toBe('Building the site');
   });
 
   it('reports a build that is running, and only that state', () => {
@@ -127,14 +150,7 @@ describe('statusViewOf', () => {
     ).toBe('Preview mode: auto, checking');
   });
 
-  it('shows the off and building build states', () => {
-    expect(
-      statusViewOf(
-        { build: { state: 'off', error: null, failedCommit: null } },
-        en,
-        UTC,
-      ).build,
-    ).toBe('Builds are off');
+  it('shows the building build state', () => {
     expect(
       statusViewOf(
         { build: { state: 'building', error: null, failedCommit: null } },

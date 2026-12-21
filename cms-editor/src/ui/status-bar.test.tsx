@@ -96,6 +96,29 @@ describe('StatusBar', () => {
     ).toStrictEqual(['Synced at 10:05:09', 'Preview mode: shared']);
   });
 
+  it('shows only the sync while nothing runs, and draws no live region, so an idle poll announces nothing', () => {
+    const root = document.createElement('div');
+    render(
+      <StatusBar
+        view={{
+          ...EMPTY,
+          status: {
+            build: undefined,
+            sync: 'Synced 10:05:09',
+            isolation: undefined,
+            building: false,
+          },
+        }}
+        {...REPORT}
+      />,
+      root,
+    );
+    expect(
+      [...root.querySelectorAll('li')].map((item) => item.textContent),
+    ).toStrictEqual(['Synced 10:05:09']);
+    expect(root.querySelector('[aria-live], [role="status"]')).toBeNull();
+  });
+
   it('shows the last message with its level, and nothing when there is none', () => {
     const root = document.createElement('div');
     render(<StatusBar view={EMPTY} {...REPORT} />, root);

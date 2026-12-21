@@ -197,8 +197,6 @@ export const es: Strings = {
   publishNoBundle:
     'El sitio todavía no está compilado, así que no se publicó nada.',
   buildStates: {
-    off: 'Compilaciones desactivadas',
-    idle: 'Ninguna compilación en curso',
     building: 'Compilando el sitio',
   },
   buildFailed: (line) => `Falló la compilación: ${line}`,
@@ -250,7 +248,8 @@ export const es: Strings = {
   otherFields: 'Otros campos',
   clearChoice: 'Ninguno',
   chooseOption: 'Elige una opción',
-  addItem: 'Añadir elemento',
+  addListItem: (label) => `Añadir a ${label}`,
+  addTitledItem: (title) => `Añadir ${title}`,
   removeItem: 'Quitar',
   moveUp: 'Subir',
   moveDown: 'Bajar',

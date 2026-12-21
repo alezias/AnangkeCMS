@@ -326,7 +326,7 @@ describe('the mark of a container', () => {
     const { root } = await formOf();
     const list = listOf(root, 'Items');
     const add = [...list.querySelectorAll('button')].find(
-      (button) => button.textContent === 'Add item',
+      (button) => button.textContent === 'Add to Items',
     );
     await act(() => {
       add?.click();

@@ -3,9 +3,6 @@
 // is one object of this type (en.ts, es.ts; locales.ts lists them), and TypeScript refuses one that misses a key. Technical
 // text from below the editor (a build's error line) stays as the server wrote it.
 
-/** The states of the build, as the status bar labels them (`build.state` of GET /api/status, without `failed`'s line). */
-type BuildLabel = 'off' | 'idle' | 'building' | 'failed';
-
 /** The render modes the status bar can show (`renderMode` of GET /api/status). */
 type IsolationLabel = 'fresh' | 'shared' | 'auto (checking)';
 
@@ -198,7 +195,8 @@ export interface Strings {
   readonly publishInProgress: string;
   readonly publishRemoteMoved: string;
   readonly publishNoBundle: string;
-  readonly buildStates: Readonly<Record<Exclude<BuildLabel, 'failed'>, string>>;
+  /** The build line while a build runs. The bar shows no build line otherwise, except a failed build's (buildFailed). */
+  readonly buildStates: Readonly<{ building: string }>;
   readonly buildFailed: (line: string) => string;
   /** The last sync: the ISO time from the server, and the time zone to show it in (undefined: the browser's). */
   readonly synced: (iso: string, timeZone?: string) => string;
@@ -250,7 +248,10 @@ export interface Strings {
   readonly clearChoice: string;
   /** The first choice of an enum's select while it has none (and its schema has no default): it is not a value. */
   readonly chooseOption: string;
-  readonly addItem: string;
+  /** The button that adds an item to a list with no item title: the list's label is the argument. */
+  readonly addListItem: (label: string) => string;
+  /** The button that adds an item with a schema title: the title, in sentence case, is the argument. */
+  readonly addTitledItem: (title: string) => string;
   readonly removeItem: string;
   readonly moveUp: string;
   readonly moveDown: string;

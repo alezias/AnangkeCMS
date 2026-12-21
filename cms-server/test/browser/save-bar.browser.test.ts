@@ -782,4 +782,55 @@ describe('the save bar, on the sample site', () => {
       }
     });
   }, 180_000);
+
+  it.each([
+    {
+      locale: 'en-US',
+      unsaved: 'Save your changes to publish them.',
+      discard: 'Open a document to discard its changes.',
+    },
+    {
+      locale: 'es-ES',
+      unsaved: 'Guarda tus cambios para publicarlos.',
+      discard: 'Abre un documento para descartar sus cambios.',
+    },
+  ])(
+    'shows one notice under the buttons in the list view, and the reason Discard is off only in its title: $locale',
+    async ({ locale, unsaved, discard }) => {
+      await withRig(BUNDLE, async ({ cmsOrigin }) => {
+        const context: BrowserContext = await browserOf().newContext({
+          locale,
+          viewport: { width: 1024, height: 768 },
+        });
+        try {
+          const page = await context.newPage();
+          await openEditor(page, cmsOrigin);
+          await editHome(page, 'Edited for one notice');
+          await page.locator('.panel-back').click();
+          await browserExpect(page.locator('#list-view')).toBeVisible();
+          // The list view has a draft to save and no open document: Publish's reason is the one notice.
+          const shown = page.locator(
+            '.save-bar .bar-reasons > p:not(.visually-hidden), .save-bar .action-line:not(.visually-hidden)',
+          );
+          await browserExpect(shown).toHaveCount(1);
+          await browserExpect(shown).toHaveText(unsaved);
+          // Discard is off with its reason in its title and description, and no second line shows it.
+          const discardButton = barOf(page).getByRole('button', {
+            name: /Discard changes|Descartar cambios/,
+          });
+          await browserExpect(discardButton).toHaveAttribute('title', discard);
+          await browserExpect(discardButton).toHaveAttribute(
+            'aria-describedby',
+            'discard-reason',
+          );
+          await browserExpect(page.locator('#discard-reason')).toHaveText(
+            discard,
+          );
+        } finally {
+          await context.close();
+        }
+      });
+    },
+    180_000,
+  );
 });

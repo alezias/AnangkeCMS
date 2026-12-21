@@ -539,7 +539,7 @@ describe('DocumentForm: the widgets of a document', () => {
       (field) => field.querySelector('legend')?.textContent === 'Items',
     );
     const add = [...(list?.querySelectorAll('button') ?? [])].find(
-      (button) => button.textContent === 'Add item',
+      (button) => button.textContent === 'Add to Items',
     );
     if (add === undefined) throw new Error('add button missing');
     add.click();
@@ -556,7 +556,7 @@ describe('DocumentForm: the widgets of a document', () => {
     );
     const input = list?.querySelector('input');
     const add = [...(list?.querySelectorAll('button') ?? [])].find(
-      (button) => button.textContent === 'Add item',
+      (button) => button.textContent === 'Add to Items',
     );
     if (input === null || input === undefined || add === undefined)
       throw new Error('list control missing');
@@ -578,7 +578,7 @@ describe('DocumentForm: the widgets of a document', () => {
       );
     expect(buttons('Move up')[0]?.disabled).toBe(true);
     expect(buttons('Move down')[1]?.disabled).toBe(true);
-    buttons('Add item')[0]?.click();
+    buttons('Add to Items')[0]?.click();
     await settled();
     expect(session.value.value).toMatchObject({
       items: ['first', 'second', ''],
@@ -996,7 +996,7 @@ describe('DocumentForm: 422 messages on nested fields and row handlers', () => {
     typeInto(child, 'x');
     const add = [
       ...fieldsetNamed(root, 'To string').querySelectorAll('button'),
-    ].find((button) => button.textContent === en.addItem);
+    ].find((button) => button.textContent === en.addListItem('To string'));
     add?.click();
     expect(write).not.toHaveBeenCalled();
     expect(session.value.value).toBe(before);
@@ -1714,9 +1714,9 @@ describe('DocumentForm: groups and lists, their notes, ids and rows', () => {
   it('shows no rows for a list the document lacks or has as null, and adds the empty item to it', async () => {
     const { root, session } = await formOf('shapes/empty');
     expect(listOf(root, 'Entries').querySelectorAll('input')).toHaveLength(0);
-    buttonsOf(listOf(root, 'Entries'), 'Add item')[0]?.click();
+    buttonsOf(listOf(root, 'Entries'), 'Add to Entries')[0]?.click();
     expect(storedOf(session, 'entries')).toStrictEqual(['']);
-    buttonsOf(listOf(root, 'Numbers'), 'Add item')[0]?.click();
+    buttonsOf(listOf(root, 'Numbers'), 'Add to Numbers')[0]?.click();
     expect(storedOf(session, 'numbers')).toStrictEqual([0]);
   });
 
@@ -1732,7 +1732,7 @@ describe('DocumentForm: groups and lists, their notes, ids and rows', () => {
     'adds a row to the list %s with the value its kind starts from',
     async (key, label, expected) => {
       const { root, session } = await formOf('shapes/a');
-      buttonsOf(listOf(root, label), 'Add item')[0]?.click();
+      buttonsOf(listOf(root, label), `Add to ${label}`)[0]?.click();
       expect(storedOf(session, key)).toStrictEqual(expected);
     },
   );
@@ -1774,7 +1774,7 @@ describe('DocumentForm: groups and lists, their notes, ids and rows', () => {
     const { root } = await formOf('blog/a');
     const items = listOf(root, 'Items');
     const [first] = items.querySelectorAll('input');
-    buttonsOf(items, 'Add item')[0]?.click();
+    buttonsOf(items, 'Add to Items')[0]?.click();
     await settled();
     expect(listOf(root, 'Items').querySelectorAll('input')[0]).toBe(first);
   });
@@ -1828,7 +1828,7 @@ describe('DocumentForm: groups and lists, their notes, ids and rows', () => {
       />,
       root,
     );
-    const add = buttonsOf(listOf(root, 'Items'), 'Add item')[0];
+    const add = buttonsOf(listOf(root, 'Items'), 'Add to Items')[0];
     add?.click();
     ignoring = false;
     add?.click();
@@ -1889,8 +1889,8 @@ describe('DocumentForm: the remaining survivors', () => {
       'New',
     );
     const tags = listOf(root, 'Tags');
-    buttonsOf(tags, 'Add item')[0]?.click();
-    buttonsOf(listOf(root, 'Tags'), 'Add item')[0]?.click();
+    buttonsOf(tags, 'Add to Tags')[0]?.click();
+    buttonsOf(listOf(root, 'Tags'), 'Add to Tags')[0]?.click();
     expect(storedOf(session, 'box')).toStrictEqual({
       label: 'New',
       tags: ['t1', '', ''],
@@ -1914,7 +1914,7 @@ describe('DocumentForm: the remaining survivors', () => {
     const inputs = () => listOf(root, 'People').querySelectorAll('input');
     typeInto(inputs()[0] as HTMLElement, 'A');
     typeInto(inputs()[1] as HTMLElement, 'B');
-    buttonsOf(listOf(root, 'People'), 'Add item')[0]?.click();
+    buttonsOf(listOf(root, 'People'), 'Add to People')[0]?.click();
     await settled();
     typeInto(inputs()[2] as HTMLElement, 'C');
     expect(storedOf(session, 'people')).toStrictEqual([
@@ -1938,12 +1938,12 @@ describe('DocumentForm: the remaining survivors', () => {
 
   it('keeps the rows and their input nodes after two additions, and removes the row it was asked to', async () => {
     const { root } = await formOf('blog/a');
-    buttonsOf(listOf(root, 'Items'), 'Add item')[0]?.click();
+    buttonsOf(listOf(root, 'Items'), 'Add to Items')[0]?.click();
     await settled();
     const [first, second, third] = listOf(root, 'Items').querySelectorAll(
       'input',
     );
-    buttonsOf(listOf(root, 'Items'), 'Add item')[0]?.click();
+    buttonsOf(listOf(root, 'Items'), 'Add to Items')[0]?.click();
     await settled();
     const nodes = listOf(root, 'Items').querySelectorAll('input');
     expect(nodes).toHaveLength(4);
@@ -1986,7 +1986,7 @@ describe('DocumentForm: the remaining survivors', () => {
     );
     buttonsOf(listOf(root, 'Items'), 'Remove')[0]?.click();
     ignoring = false;
-    buttonsOf(listOf(root, 'Items'), 'Add item')[0]?.click();
+    buttonsOf(listOf(root, 'Items'), 'Add to Items')[0]?.click();
     await settled();
     const nodes = [...listOf(root, 'Items').querySelectorAll('input')];
     expect(nodes).toHaveLength(3);
@@ -2004,9 +2004,9 @@ describe('DocumentForm: the remaining survivors', () => {
     const rows = () => [...listOf(root, 'Entries').querySelectorAll('input')];
     const first = rows();
     expect(first).toHaveLength(3);
-    buttonsOf(listOf(root, 'Entries'), 'Add item')[0]?.click();
+    buttonsOf(listOf(root, 'Entries'), 'Add to Entries')[0]?.click();
     await settled();
-    buttonsOf(listOf(root, 'Entries'), 'Add item')[0]?.click();
+    buttonsOf(listOf(root, 'Entries'), 'Add to Entries')[0]?.click();
     await settled();
     const grown = rows();
     expect(grown).toHaveLength(5);
@@ -2039,7 +2039,7 @@ describe('DocumentForm: the remaining survivors', () => {
     const rows = () => [...listOf(root, 'Entries').querySelectorAll('input')];
     const before = rows();
     expect(before).toHaveLength(4);
-    buttonsOf(listOf(root, 'Entries'), 'Add item')[0]?.click();
+    buttonsOf(listOf(root, 'Entries'), 'Add to Entries')[0]?.click();
     await settled();
     const grown = rows();
     expect(grown).toHaveLength(5);
@@ -2096,7 +2096,7 @@ describe('DocumentForm: blocks of a union', () => {
   it('adds a block of a branch by its type, with its type and required fields, and removes a block', async () => {
     const { root, session } = await formOf('shapes/blocks');
     const variants = listOf(root, 'Variants');
-    expect(ownButtonsOf(variants, 'Add item')).toHaveLength(0);
+    expect(ownButtonsOf(variants, 'Add to Variants')).toHaveLength(0);
     buttonsOf(variants, 'Add text block')[0]?.click();
     await settled();
     expect(storedOf(session, 'variants')).toStrictEqual([
@@ -2326,7 +2326,7 @@ describe('DocumentForm: blocks of a union', () => {
 
   it('writes an edit of a list inside a block to that block, and keeps the items the block has', async () => {
     const { root, session } = await formOf('shapes/blocks');
-    buttonsOf(listOf(blockOf(root, 'text'), 'Tags'), 'Add item')[0]?.click();
+    buttonsOf(listOf(blockOf(root, 'text'), 'Tags'), 'Add to Tags')[0]?.click();
     await settled();
     expect(storedOf(session, 'variants')).toStrictEqual([
       { type: 'text', text: 'hi', tags: ['a', ''] },

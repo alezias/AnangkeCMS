@@ -164,7 +164,7 @@ describe('DocumentForm: a data document with no schema entry', () => {
   it('adds a main menu item with an empty value of each field, edits it and removes it', async () => {
     const { root, session, original } = await formOf('menu.json');
     const main = listOf(root, 'Main');
-    buttonsOf(main, 'Add item')[0]?.click();
+    buttonsOf(main, 'Add to Main')[0]?.click();
     await settled();
     const value = session.value.value as { main: unknown[] };
     expect(value.main).toHaveLength(7);
@@ -186,7 +186,7 @@ describe('DocumentForm: a data document with no schema entry', () => {
     const { root, session } = await formOf('menu.json');
     const footer = listOf(root, 'Footer');
     const menu = listOf(footer, 'Menu');
-    buttonsOf(menu, 'Add item')[0]?.click();
+    buttonsOf(menu, 'Add to Menu')[0]?.click();
     await settled();
     const rows = (session.value.value as { footer: { menu: unknown[] }[] })
       .footer;
@@ -293,7 +293,7 @@ describe('DocumentForm: data documents', () => {
       '{"rows":[{"name":"a","constructor":"c"},{"name":"b"}]}',
     );
     const { root, session } = await formFor('x.json', value);
-    buttonsOf(listOf(root, 'Rows'), 'Add item')[0]?.click();
+    buttonsOf(listOf(root, 'Rows'), 'Add to Rows')[0]?.click();
     await settled();
     const rows = (session.value.value as { rows: object[] }).rows;
     expect(rows).toHaveLength(3);

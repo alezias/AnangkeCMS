@@ -46,7 +46,7 @@ export function nodeTextOf(
   }
 }
 
-/** The status bar's texts for one answer. */
+/** The status bar's texts for one answer. The build shows only while it runs, or when it failed (until the next build succeeds). */
 export function statusViewOf(
   body: Partial<StatusAnswerBody>,
   strings: Strings,
@@ -59,7 +59,9 @@ export function statusViewOf(
         ? undefined
         : build.state === 'failed'
           ? strings.buildFailed(firstLine(build.error))
-          : strings.buildStates[build.state],
+          : build.state === 'building'
+            ? strings.buildStates.building
+            : undefined,
     sync:
       syncError !== undefined && syncError !== null
         ? strings.syncFailed(firstLine(syncError))

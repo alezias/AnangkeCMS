@@ -1345,7 +1345,7 @@ describe('App', () => {
       [...(bar?.querySelector('.bar-reasons')?.children ?? [])].map(
         (child) => child.className,
       ),
-    ).toStrictEqual(['discard-reason']);
+    ).toStrictEqual(['discard-reason visually-hidden']);
     expect(bar?.querySelector('.bar-messages')?.textContent).toBe('Not saved');
     expect(bar?.querySelector('.saved-chip')?.textContent).toBe(
       '1 saved, not published',
@@ -2301,6 +2301,38 @@ describe('App: the reason under a disabled Publish', () => {
       expect(blocked(publish)).toBe(true);
     },
   );
+
+  it('draws one notice under the buttons: the unsaved line, and the reason Discard is off only in its title and description', () => {
+    const { root, publish } = reasonApp({
+      canPublish: false,
+      publishBlock: 'unsaved',
+    });
+    const discard = must(
+      [...root.querySelectorAll('button')].find(
+        (button) => button.textContent === en.discardChanges,
+      ),
+    );
+    expect(root.querySelector('#publish-reason')?.className).toBe(
+      'publish-reason',
+    );
+    expect(root.querySelector('#discard-reason')?.className).toBe(
+      'discard-reason visually-hidden',
+    );
+    expect(root.querySelector('#discard-reason')?.textContent).toBe(
+      en.discardNoDocument,
+    );
+    expect(discard.getAttribute('aria-describedby')).toBe('discard-reason');
+    expect(discard.getAttribute('title')).toBe(en.discardNoDocument);
+    expect(publish.getAttribute('aria-describedby')).toBe('publish-reason');
+  });
+
+  it('shows the reason Discard is off as the one notice when nothing else applies', () => {
+    const { root } = reasonApp({ canPublish: true, publishBlock: undefined });
+    expect(root.querySelector('#discard-reason')?.className).toBe(
+      'discard-reason',
+    );
+    expect(root.querySelector('#publish-reason')).toBeNull();
+  });
 
   it('shows no line and no description for the busy cause, which the button shows itself', () => {
     const { root, publish } = reasonApp({

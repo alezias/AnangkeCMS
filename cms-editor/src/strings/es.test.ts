@@ -69,6 +69,8 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   moveDownItem: { args: [44] },
   removeItemAt: { args: [45] },
   addBlock: { args: ['add-type-probe'] },
+  addListItem: { args: ['list-label-probe'] },
+  addTitledItem: { args: ['item-title-probe'] },
   blockType: { args: ['block-type-probe'] },
   documentUnreadable: { args: ['unreadable-probe'] },
   rootFallbackNote: { args: ['discriminator-probe'] },
@@ -225,6 +227,8 @@ describe('es', () => {
       'No se pudieron cargar los documentos de la colección: post.',
     );
     expect(es.addBlock('hero')).toBe('Añadir bloque: hero');
+    expect(es.addListItem('Características')).toBe('Añadir a Características');
+    expect(es.addTitledItem('característica')).toBe('Añadir característica');
     expect(es.blockType('hero')).toBe('Bloque: hero');
   });
 

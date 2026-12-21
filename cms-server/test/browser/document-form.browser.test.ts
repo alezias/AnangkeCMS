@@ -122,7 +122,7 @@ describe('the form of the open document at /editor/ on the CMS origin', () => {
         const tags = page.getByRole('group', { name: 'Tags' });
         const inputs = tags.locator('input');
         await browserExpect(inputs).toHaveCount(2);
-        const add = tags.getByRole('button', { name: 'Add item' });
+        const add = tags.getByRole('button', { name: 'Add to Tags' });
         // The form is below the preview. Without this scroll, the click sent right after Playwright's own scroll was lost (5 of 5 runs); scroll first, then wait until the button is in view.
         await add.scrollIntoViewIfNeeded();
         await browserExpect(add).toBeInViewport();
@@ -150,7 +150,7 @@ describe('the form of the open document at /editor/ on the CMS origin', () => {
           .first()
           .waitFor({ state: 'detached', timeout: 30_000 });
         await tags
-          .getByRole('button', { name: 'Add item' })
+          .getByRole('button', { name: 'Add to Tags' })
           .evaluate((button) => {
             (button as HTMLButtonElement).click();
             (button as HTMLButtonElement).click();
