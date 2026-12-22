@@ -233,12 +233,16 @@ function guardFixedUpdate(
       `The documents of the collection "${collection}" are a fixed set, so "${key}" cannot change its ${what}`,
     );
   };
+  // The id of a glob with its own `generateId` is not the file's path, so the planner cannot tell whether an edit keeps
+  // it: such an update is refused (a bundle marks the collection read-only, this is the second line of defence).
+  if (entry?.loader?.kind === 'glob' && entry.loader.customId === true)
+    throw new WritePlanError(
+      'fixed-collection',
+      key,
+      `The documents of the collection "${collection}" are a fixed set, but their ids come from a custom id function, so the id of "${key}" cannot be checked and it cannot be saved`,
+    );
   // A `file()` entry keeps its id: the codec refuses a value that names another, so only a glob file is checked.
-  if (
-    file !== undefined &&
-    entry?.loader?.kind === 'glob' &&
-    entry.loader.customId !== true
-  ) {
+  if (file !== undefined && entry?.loader?.kind === 'glob') {
     const rel = relativeToBase(entry.loader.base, file);
     const built =
       rel === undefined ? undefined : globIdOf(rel, slugOf(value, format));

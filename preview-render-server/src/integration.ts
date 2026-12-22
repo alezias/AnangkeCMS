@@ -30,7 +30,10 @@ import {
   STUBS,
   schemaStubs,
 } from './schema/config-bundle.ts';
-import { shapeSchemas } from './schema/json-schema.ts';
+import {
+  customIdFixedCollections,
+  shapeSchemas,
+} from './schema/json-schema.ts';
 import type { LoaderInfo } from './schema/stubs-flavor1.ts';
 import { applyBodyHints, applyUiHints } from './schema/ui-hints.ts';
 import { linkSiteAstro, type SiteAstro } from './site-astro.ts';
@@ -97,6 +100,8 @@ export default function previewRenderServer(
   let astroSite: string | undefined;
   // Whether a collection may hold Markdown or MDX bodies, known once the content config is loaded.
   let markdownBodies = false;
+  // The collections the CMS treats as read-only: the site's list, plus fixed ones whose ids the CMS cannot check.
+  let readOnlyNames: string[] = site.readOnlyCollections ?? [];
 
   return {
     name: 'preview-render-server',
@@ -219,9 +224,19 @@ export default function previewRenderServer(
               c.loader?.kind,
             ]),
           );
+          const unchecked = customIdFixedCollections(
+            collections,
+            site.fixedCollections,
+            site.readOnlyCollections,
+          );
+          for (const name of unchecked)
+            logger.warn(
+              `The collection "${name}" is fixed, but its ids come from a custom id function, so the CMS cannot check that an edit keeps them. It is read-only.`,
+            );
+          readOnlyNames = [...(site.readOnlyCollections ?? []), ...unchecked];
           schemaManifest = shapeSchemas(
             collections,
-            site.readOnlyCollections,
+            readOnlyNames,
             site.fixedCollections,
           );
           markdownBodies = hasMarkdownBodies(collections);
@@ -306,9 +321,7 @@ export default function previewRenderServer(
               ...(site.buildTimeFields === undefined
                 ? {}
                 : { buildTimeFields: site.buildTimeFields }),
-              ...(site.readOnlyCollections === undefined
-                ? {}
-                : { readOnlyCollections: site.readOnlyCollections }),
+              readOnlyCollections: readOnlyNames,
             }),
             store,
             site.root,

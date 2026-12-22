@@ -17,6 +17,22 @@ export interface CollectionSchema {
   body?: BodyHint;
 }
 
+/** The collections in `fixedCollections` whose glob loader sets its own ids, minus those already read-only. The CMS
+ *  cannot check that an edit keeps such an id, so these are made read-only. A name the build lacks is not listed. */
+export function customIdFixedCollections(
+  collections: Record<string, CollectionInfo>,
+  fixedCollections: readonly string[] = [],
+  readOnlyCollections: readonly string[] = [],
+): string[] {
+  return [...new Set(fixedCollections)].filter(
+    (name) =>
+      Object.hasOwn(collections, name) &&
+      !readOnlyCollections.includes(name) &&
+      collections[name]?.loader?.kind === 'glob' &&
+      collections[name]?.loader?.customId === true,
+  );
+}
+
 /** Shapes schema.json: a JSON Schema per collection, `image()` and
  *  `reference()` fields marked with `cms`. `io: 'input'` exports what an
  *  author writes, before transforms and defaults. A collection named in

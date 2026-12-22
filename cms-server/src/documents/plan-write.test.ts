@@ -1087,6 +1087,70 @@ describe('planWrite: fixed collections', () => {
     expect(ops).toHaveLength(1);
   });
 
+  describe('a glob whose ids come from a custom id function', () => {
+    const PEOPLE = 'src/content/people';
+    const anaFile = `${PEOPLE}/ana.json`;
+    const ana = docOf({ key: 'people/ana', file: anaFile, format: 'json' });
+    const people = (
+      extra: Partial<CollectionSchemaJson> = {},
+    ): Record<string, CollectionSchemaJson> => ({
+      people: {
+        loader: {
+          kind: 'glob',
+          pattern: '**/*.json',
+          base: PEOPLE,
+          customId: true,
+        },
+        ...extra,
+      },
+    });
+
+    it('refuses an update, because the id it keeps cannot be checked', async () => {
+      const ctx = ctxOf(
+        { [anaFile]: '{"name":"Ana"}' },
+        [ana],
+        people({ fixed: true }),
+      );
+      await expect(
+        planWrite(
+          [{ op: 'update', key: 'people/ana', value: { name: 'Ana' } }],
+          ctx,
+        ),
+      ).rejects.toMatchObject({
+        name: 'WritePlanError',
+        code: 'fixed-collection',
+        key: 'people/ana',
+        message:
+          'The documents of the collection "people" are a fixed set, but their ids come from a custom id function, so the id of "people/ana" cannot be checked and it cannot be saved',
+      });
+    });
+
+    it('refuses an update of an entry that changes the name too', async () => {
+      const ctx = ctxOf(
+        { [anaFile]: '{"name":"Ana"}' },
+        [ana],
+        people({ fixed: true }),
+      );
+      await expect(
+        planWrite(
+          [{ op: 'update', key: 'people/ana', value: { name: 'Anna' } }],
+          ctx,
+        ),
+      ).rejects.toMatchObject({ code: 'fixed-collection', key: 'people/ana' });
+    });
+
+    it('still saves an update when the collection is not fixed', async () => {
+      const ctx = ctxOf({ [anaFile]: '{"name":"Ana"}' }, [ana], people());
+      const ops = await planWrite(
+        [{ op: 'update', key: 'people/ana', value: { name: 'Anna' } }],
+        ctx,
+      );
+      expect(ops).toEqual([
+        { op: 'write', path: anaFile, text: '{"name":"Anna"}' },
+      ]);
+    });
+  });
+
   it('reads the slug of a Markdown document under its data', async () => {
     const file = `${PAGES}/about.md`;
     const about = docOf({ key: 'pages/about', file, format: 'md' });
