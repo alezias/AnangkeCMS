@@ -53,6 +53,15 @@ type ClickResult =
       readonly matches: readonly TextFieldMatch[];
     };
 
+/** The focused element when it is a box that writes its value on blur: a number or a date (NumberField and DateField) sends
+ *  its change event when it loses the focus, not on each key. Undefined for any other element. */
+function blurCommitOf(element: Element | null): HTMLInputElement | undefined {
+  if (!(element instanceof HTMLInputElement)) return undefined;
+  return ['number', 'date', 'datetime-local'].includes(element.type)
+    ? element
+    : undefined;
+}
+
 export interface AppProps {
   readonly shell: Shell;
   readonly session: DocumentSession;
@@ -155,7 +164,12 @@ export function App({
   });
   shortcutActions.current = {
     save: () => {
+      // A focused number or date box writes its value only when it loses the focus. It is blurred first, so Save reads the value,
+      // and the focus goes back to it once Save is queued.
+      const box = blurCommitOf(document.activeElement);
+      box?.blur();
       if (workflow?.canSave.peek()) void workflow.save();
+      box?.focus();
     },
     panel: togglePanel,
   };
