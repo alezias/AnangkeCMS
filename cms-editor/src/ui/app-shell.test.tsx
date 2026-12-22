@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The shell around the form: Save's shortcut, the panel's toggle and its remembered state, and the panel's version line.
 import { signal } from '@preact/signals';
-import { render } from 'preact';
+import { type ComponentChild, render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +17,8 @@ import { createSaveWorkflow } from '../model/save-workflow.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
 import { App, type AppProps } from './app.tsx';
-import type { FieldServices } from './fields/field-props.ts';
+import type { FieldProps, FieldServices } from './fields/field-props.ts';
+import { DateField, NumberField } from './fields/scalar-fields.tsx';
 
 const EMPTY: ShellView = {
   originOnly: false,
@@ -138,16 +139,55 @@ async function mount(props: Partial<AppProps> = {}) {
   return root;
 }
 
-async function press(init: KeyboardEventInit): Promise<KeyboardEvent> {
+async function press(
+  init: KeyboardEventInit,
+  target: EventTarget = document,
+): Promise<KeyboardEvent> {
   const event = new KeyboardEvent('keydown', {
     bubbles: true,
     cancelable: true,
     ...init,
   });
   await act(() => {
-    document.dispatchEvent(event);
+    target.dispatchEvent(event);
   });
   return event;
+}
+
+/** The props of a field's widget, for a widget mounted beside the App. */
+function fieldPropsOf(overrides: Partial<FieldProps> = {}): FieldProps {
+  return {
+    id: 'field',
+    label: 'Field',
+    value: undefined,
+    required: false,
+    nullable: false,
+    disabled: false,
+    note: undefined,
+    error: undefined,
+    options: [],
+    dateTime: false,
+    collection: undefined,
+    thumbnail: undefined,
+    previewOrigin: undefined,
+    services: servicesStub(),
+    strings: en,
+    onChange: vi.fn(),
+    ...overrides,
+  };
+}
+
+/** Mounts a widget in its own root, the way the form draws one, and returns its box. */
+async function mountWidget(widget: ComponentChild): Promise<HTMLInputElement> {
+  const root = document.createElement('div');
+  mounted.push(root);
+  await act(() => {
+    render(widget, root);
+  });
+  document.body.append(root);
+  const box = root.querySelector('input');
+  if (box === null) throw new Error('no input');
+  return box;
 }
 
 function toggleOf(root: HTMLElement): HTMLButtonElement {
@@ -224,6 +264,81 @@ describe('Ctrl or Command with S', () => {
     const event = await press({ key: 's', ctrlKey: true });
     expect(workflow.save).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(false);
+  });
+});
+
+describe('Ctrl or Command with S from a box that writes on blur', () => {
+  it.each([
+    {
+      kind: 'a number',
+      type: 'number',
+      widget: (props: FieldProps) => <NumberField {...props} />,
+      field: { value: 3 },
+      typed: '42',
+      written: 42,
+    },
+    {
+      kind: 'a date',
+      type: 'date',
+      widget: (props: FieldProps) => <DateField {...props} />,
+      field: { value: '2025-04-04' },
+      typed: '2026-01-15',
+      written: '2026-01-15',
+    },
+    {
+      kind: 'a date-time',
+      type: 'datetime-local',
+      widget: (props: FieldProps) => <DateField {...props} />,
+      field: { value: '2025-04-04T05:00:00Z', dateTime: true },
+      typed: '2026-01-15T10:30:00',
+      written: '2026-01-15T10:30:00Z',
+    },
+  ])(
+    'writes $kind as it is typed before Save, and keeps the focus in the box',
+    async ({ type, widget, field, typed, written }) => {
+      const log: string[] = [];
+      const workflow = workflowWith(false);
+      workflow.save.mockImplementation(async () => {
+        log.push('save');
+        return undefined;
+      });
+      // The field's change writes the draft, and a draft turns Save on.
+      const onChange = vi.fn(() => {
+        log.push('change');
+        workflow.canSave.value = true;
+      });
+      await mount({ workflow });
+      const box = await mountWidget(
+        widget(fieldPropsOf({ ...field, onChange })),
+      );
+      expect(box.type).toBe(type);
+      // happy-dom does not send the change a browser sends when a changed box loses the focus, so the test sends it.
+      box.addEventListener('blur', () => {
+        log.push('blur');
+        box.dispatchEvent(new Event('change'));
+      });
+      box.focus();
+      box.value = typed;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      const event = await press({ key: 's', ctrlKey: true }, box);
+      expect(log).toEqual(['blur', 'change', 'save']);
+      expect(onChange).toHaveBeenCalledWith(written);
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(box);
+    },
+  );
+
+  it('leaves the focus in a text box alone, because its text is written on each key', async () => {
+    const workflow = workflowWith(true);
+    await mount({ workflow });
+    const box = await mountWidget(<input type="text" value="Typed" />);
+    const blur = vi.fn();
+    box.addEventListener('blur', blur);
+    box.focus();
+    await press({ key: 's', ctrlKey: true }, box);
+    expect(blur).not.toHaveBeenCalled();
+    expect(workflow.save).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(box);
   });
 });
 
