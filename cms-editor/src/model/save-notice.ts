@@ -16,7 +16,9 @@ export interface SaveNoticeInput {
   readonly error: boolean;
   /** Publish waits for a draft conflict to be resolved. */
   readonly conflict: boolean;
-  /** The action line has its text: the preview is updating, or a discard can be undone. */
+  /** A discard can be undone. The Undo is newer than an error the last action left, so it is drawn over that error. */
+  readonly undo: boolean;
+  /** The action line has its text: the preview is updating. */
   readonly feedback: boolean;
   /** Save or Publish is running: its button shows it. */
   readonly busy: boolean;
@@ -29,11 +31,12 @@ export interface SaveNoticeInput {
 }
 
 /** The notice to draw, or undefined when none applies. An error message already says what went wrong, so it takes the
- *  place of every notice below it; a conflict is what the user must resolve before anything else. */
+ *  place of every notice below it, except an Undo: a discard made after the error is the newer event. A conflict is what
+ *  the user must resolve before anything else. */
 export function saveNoticeOf(input: SaveNoticeInput): SaveNotice | undefined {
-  if (input.error) return undefined;
+  if (input.error && !input.undo) return undefined;
   if (input.conflict) return 'conflict';
-  if (input.feedback) return 'feedback';
+  if (input.feedback || input.undo) return 'feedback';
   if (input.restoring) return 'restoring';
   if (input.busy) return undefined;
   if (input.unsaved) return 'unsaved';

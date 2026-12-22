@@ -337,9 +337,7 @@ export function App({
   // buttons. The others only read out: the button shows the same words.
   const offered = undo?.offered.value;
   const feedback =
-    actions.line === 'savedUpdating' ||
-    actions.line === 'waiting' ||
-    offered !== undefined;
+    actions.line === 'savedUpdating' || actions.line === 'waiting';
   // Discard changes acts on the open document. While it cannot, the line under the buttons says why.
   const openKey = session.current.value?.key;
   const discardReason =
@@ -358,6 +356,7 @@ export function App({
       workflow?.messages.value.some((message) => message.level === 'error') ??
       false,
     conflict: publishBlock === 'conflict',
+    undo: offered !== undefined,
     feedback,
     busy: actions.save.busy || actions.publish.busy,
     unsaved: publishBlock === 'unsaved',
@@ -385,6 +384,8 @@ export function App({
     session.resolved?.(key);
     shell.draftsChanged();
     shell.draftDiscarded(key);
+    // The discard supersedes the failed save's error for this document, so the notice under the buttons is the Undo.
+    workflow?.clearErrors(key);
     workflow?.changed();
   };
   return (
