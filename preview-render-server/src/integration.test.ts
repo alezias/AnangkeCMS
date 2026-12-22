@@ -1549,24 +1549,97 @@ describe('previewRenderServer setup', () => {
   it('marks the fixed collections in schema.json, and warns about a name the build lacks', async () => {
     const out = outputs();
     const warn = vi.fn();
-    const { hooks } = await runSetup({
+    const { hooks, warn: setupWarn } = await runSetup({
       ...site,
       ...out,
       root: path.join(fixtures, 'flags-site'),
       readOnlyCollections: ['fixtures'],
-      fixedCollections: ['people', 'fixtures', 'nope'],
+      fixedCollections: ['fixtures', 'nope'],
       regions: {},
     });
     hooks['astro:build:done']!({ logger: { warn } });
     const schema = JSON.parse(
       fs.readFileSync(path.join(out.manifestDir, 'schema.json'), 'utf8'),
     ) as Record<string, { readOnly?: true; fixed?: true }>;
-    expect(schema.people?.fixed).toBe(true);
+    expect(schema.people?.fixed).toBeUndefined();
     expect(schema.fixtures?.fixed).toBeUndefined();
     expect(schema.fixtures?.readOnly).toBe(true);
+    expect(setupWarn).not.toHaveBeenCalled();
     expect(warn.mock.calls).toStrictEqual([
       ['fixedCollections lists "nope", which is not a collection of the build'],
     ]);
+  });
+
+  it('makes a fixed collection with custom ids read-only, and warns once for it', async () => {
+    const out = outputs();
+    const { hooks, warn } = await runSetup({
+      ...site,
+      ...out,
+      root: path.join(fixtures, 'flags-site'),
+      readOnlyCollections: ['fixtures'],
+      fixedCollections: ['people', 'fixtures'],
+      regions: {},
+    });
+    const cacheDir = path.join(tmp, `custom-id-cache-${extraCount++}`);
+    fs.mkdirSync(cacheDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(cacheDir, 'data-store.json'),
+      stringify(
+        new Map([
+          ['people', new Map([['Ana', { id: 'Ana', data: { name: 'Ana' } }]])],
+        ]),
+      ),
+    );
+    hooks['astro:config:done']!({
+      config: {
+        cacheDir: new URL(`file:///${posix(cacheDir)}/`),
+        base: '/',
+        trailingSlash: 'ignore',
+      },
+    });
+    hooks['astro:build:done']!({ logger: { warn: vi.fn() } });
+    const schema = JSON.parse(
+      fs.readFileSync(path.join(out.manifestDir, 'schema.json'), 'utf8'),
+    ) as Record<string, { readOnly?: true; fixed?: true }>;
+    expect(
+      JSON.parse(
+        fs.readFileSync(path.join(out.manifestDir, 'documents.json'), 'utf8'),
+      ),
+    ).toEqual([
+      expect.objectContaining({ key: 'people/Ana', editable: false }),
+    ]);
+    expect(schema.people).toMatchObject({ readOnly: true });
+    expect(schema.people?.fixed).toBeUndefined();
+    expect(warn.mock.calls).toStrictEqual([
+      [
+        'The collection "people" is fixed, but its ids come from a custom id function, so the CMS cannot check that an edit keeps them. It is read-only.',
+      ],
+    ]);
+  });
+
+  it('leaves a custom-id collection that is not fixed as it is, with no warning', async () => {
+    const out = outputs();
+    const { hooks, warn } = await runSetup({
+      ...site,
+      ...out,
+      root: path.join(fixtures, 'flags-site'),
+      fixedCollections: ['fixtures'],
+      regions: {},
+    });
+    hooks['astro:build:done']!({ logger: { warn: vi.fn() } });
+    const schema = JSON.parse(
+      fs.readFileSync(path.join(out.manifestDir, 'schema.json'), 'utf8'),
+    ) as Record<string, { readOnly?: true; fixed?: true }>;
+    expect(schema.people).toStrictEqual({
+      loader: {
+        kind: 'glob',
+        pattern: '**/*.json',
+        base: 'src/content/people',
+        customId: true,
+      },
+    });
+    expect(schema.fixtures?.fixed).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('writes an empty schema.json for a site without a content config', async () => {

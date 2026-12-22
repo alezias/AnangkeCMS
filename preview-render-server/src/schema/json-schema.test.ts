@@ -1,7 +1,7 @@
 import { z } from 'astro/zod';
 import { fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
-import { shapeSchemas } from './json-schema.ts';
+import { customIdFixedCollections, shapeSchemas } from './json-schema.ts';
 
 describe('shapeSchemas', () => {
   it('exports a JSON Schema per collection and keeps the loader', () => {
@@ -363,5 +363,57 @@ describe('shapeSchemas: the title and the description of a field', () => {
       value: { kind: 'b' },
     });
     expect(tree.description).toBe('Help for b');
+  });
+});
+
+describe('customIdFixedCollections', () => {
+  const glob = (customId?: true) => ({
+    loader: {
+      kind: 'glob' as const,
+      pattern: '**/*.json',
+      ...(customId === undefined ? {} : { customId }),
+    },
+    schema: undefined,
+  });
+  const collections = {
+    people: glob(true),
+    pages: glob(),
+    team: glob(true),
+    notes: {
+      loader: {
+        kind: 'file' as const,
+        pattern: 'notes.json',
+        customId: true as const,
+      },
+      schema: undefined,
+    },
+    bare: { loader: undefined, schema: undefined },
+  };
+
+  it('lists the fixed collections with custom ids, once each, in the order of the collections', () => {
+    expect(
+      customIdFixedCollections(collections, ['team', 'people', 'team']),
+    ).toEqual(['people', 'team']);
+  });
+
+  it.each([
+    ['a glob without custom ids', 'pages'],
+    ['a file() collection', 'notes'],
+    ['a collection without a loader', 'bare'],
+    ['a name the build lacks', 'nope'],
+    ['a key named __proto__', '__proto__'],
+    ['a key named constructor', 'constructor'],
+  ])('skips %s', (_what, name) => {
+    expect(customIdFixedCollections(collections, [name])).toEqual([]);
+  });
+
+  it('skips a collection that is already read-only', () => {
+    expect(
+      customIdFixedCollections(collections, ['people', 'team'], ['people']),
+    ).toEqual(['team']);
+  });
+
+  it('is empty when no collection is fixed', () => {
+    expect(customIdFixedCollections(collections)).toEqual([]);
   });
 });
