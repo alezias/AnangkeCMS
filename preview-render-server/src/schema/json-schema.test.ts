@@ -390,10 +390,10 @@ describe('customIdFixedCollections', () => {
     bare: { loader: undefined, schema: undefined },
   };
 
-  it('lists the fixed collections with custom ids, once each, in the order of the fixed list', () => {
+  it('lists the fixed collections with custom ids, once each, in the order of the collections', () => {
     expect(
       customIdFixedCollections(collections, ['team', 'people', 'team']),
-    ).toEqual(['team', 'people']);
+    ).toEqual(['people', 'team']);
   });
 
   it.each([

@@ -101,7 +101,7 @@ export default function previewRenderServer(
   // Whether a collection may hold Markdown or MDX bodies, known once the content config is loaded.
   let markdownBodies = false;
   // The collections the CMS treats as read-only: the site's list, plus fixed ones whose ids the CMS cannot check.
-  let readOnlyNames: string[] = site.readOnlyCollections ?? [];
+  let readOnlyNames: string[] = [...new Set(site.readOnlyCollections)];
 
   return {
     name: 'preview-render-server',
@@ -233,7 +233,7 @@ export default function previewRenderServer(
             logger.warn(
               `The collection "${name}" is fixed, but its ids come from a custom id function, so the CMS cannot check that an edit keeps them. It is read-only.`,
             );
-          readOnlyNames = [...(site.readOnlyCollections ?? []), ...unchecked];
+          readOnlyNames = [...new Set(site.readOnlyCollections), ...unchecked];
           schemaManifest = shapeSchemas(
             collections,
             readOnlyNames,
