@@ -227,6 +227,77 @@ describe('save workflow', () => {
     });
   });
 
+  it('clears the errors of the one document given, and keeps the errors of the others', async () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: 1 });
+    store.open('b', { revision: 'r1', value: 1 });
+    store.set('a', [], 2);
+    store.set('b', [], 2);
+    const fetchImpl = vi.fn<FetchLike>(async () =>
+      Response.json(
+        {
+          error: 'invalid',
+          errors: [
+            { key: 'a', path: ['title'], message: 'Too long' },
+            { key: 'b', path: [], message: 'Missing' },
+          ],
+        },
+        { status: 422 },
+      ),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: 'title: Too long', field: 'a' },
+      { level: 'error', text: 'Missing', field: 'b' },
+    ]);
+    workflow.clearErrors('a');
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: 'Missing', field: 'b' },
+    ]);
+    workflow.clearErrors('c');
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: 'Missing', field: 'b' },
+    ]);
+  });
+
+  it('keeps the warnings of a document when its errors are cleared', async () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: 1 });
+    store.set('a', [], 2);
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : Response.json({
+            revisions: { a: 'r2' },
+            warnings: [{ key: 'a', code: 'unknown-code', path: [] }],
+            rebuild: false,
+          }),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    const warning = {
+      level: 'warning',
+      text: en.warningFallback('unknown-code'),
+      field: 'a',
+    };
+    expect(workflow.messages.value).toStrictEqual([warning]);
+    workflow.clearErrors('a');
+    expect(workflow.messages.value).toStrictEqual([warning]);
+  });
+
   it('a save accepted after an edit keeps the edit dirty, on the revision the save made', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });

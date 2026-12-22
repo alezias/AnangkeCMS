@@ -4,6 +4,7 @@ import { type SaveNoticeInput, saveNoticeOf } from './save-notice.ts';
 const NONE: SaveNoticeInput = {
   error: false,
   conflict: false,
+  undo: false,
   feedback: false,
   busy: false,
   unsaved: false,
@@ -31,6 +32,7 @@ describe('saveNoticeOf', () => {
     const everything: SaveNoticeInput = {
       error: true,
       conflict: true,
+      undo: false,
       feedback: true,
       busy: false,
       unsaved: true,
@@ -41,6 +43,35 @@ describe('saveNoticeOf', () => {
     expect(
       saveNoticeOf({ ...NONE, error: true, unsaved: true }),
     ).toBeUndefined();
+  });
+
+  it('draws the Undo over an error, because a discard after the error is the newer event', () => {
+    expect(saveNoticeOf({ ...NONE, error: true, undo: true })).toBe('feedback');
+    expect(
+      saveNoticeOf({
+        ...NONE,
+        error: true,
+        undo: true,
+        feedback: true,
+        unsaved: true,
+        discard: true,
+      }),
+    ).toBe('feedback');
+  });
+
+  it('keeps a conflict above the Undo, and the Undo above the other notices', () => {
+    expect(
+      saveNoticeOf({ ...NONE, error: true, conflict: true, undo: true }),
+    ).toBe('conflict');
+    expect(
+      saveNoticeOf({
+        ...NONE,
+        restoring: true,
+        unsaved: true,
+        discard: true,
+        undo: true,
+      }),
+    ).toBe('feedback');
   });
 
   it('draws a conflict before the feedback, the unsaved change and the discard reason', () => {

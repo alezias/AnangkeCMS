@@ -6,6 +6,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { FetchLike } from '../api/api.ts';
 import { createDiscardUndo, UNDO_WINDOW_MS } from '../model/discard-undo.ts';
 import type {
   DocumentSession,
@@ -15,7 +16,10 @@ import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { createExpandState } from '../model/expand-state.ts';
 import type { ShownFields } from '../model/field-map.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
-import { createSaveWorkflow } from '../model/save-workflow.ts';
+import {
+  type SaveWorkflow,
+  createSaveWorkflow,
+} from '../model/save-workflow.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
 import { es } from '../strings/es.ts';
@@ -164,6 +168,8 @@ async function mount(
     readonly view?: ShellView;
     /** Leaves the undo out of the App. */
     readonly withoutUndo?: boolean;
+    /** The server the save workflow talks to. The default answers every request with an empty body. */
+    readonly fetchImpl?: FetchLike;
   } = {},
 ) {
   const root = document.createElement('div');
@@ -178,7 +184,7 @@ async function mount(
     now: time.current,
   });
   const workflow = createSaveWorkflow({
-    fetchImpl: async () => Response.json({}),
+    fetchImpl: options.fetchImpl ?? (async () => Response.json({})),
     store,
     ready: signal(true),
     persist: vi.fn(),
@@ -212,6 +218,34 @@ const discardOf = (root: HTMLElement) =>
   root.querySelector<HTMLButtonElement>('.save-actions > button:nth-child(2)');
 const lineOf = (root: HTMLElement) =>
   root.querySelector<HTMLElement>('[aria-live]');
+const errorsOf = (root: HTMLElement) =>
+  [...root.querySelectorAll('.bar-messages [role="alert"]')].map(
+    (line) => line.textContent,
+  );
+
+/** A server that refuses every save with a validation error on each of the documents given. */
+function refusingServer(...keys: readonly string[]): FetchLike {
+  return async () =>
+    Response.json(
+      {
+        error: 'invalid',
+        errors: keys.map((key) => ({
+          key,
+          path: ['title'],
+          message: 'Too long',
+        })),
+      },
+      { status: 422 },
+    );
+}
+
+/** Saves the drafts the way the form's edits leave them: the workflow is told of the change, then Save runs and is refused. */
+async function refusedSave(workflow: SaveWorkflow): Promise<void> {
+  await act(() => {
+    workflow.changed();
+  });
+  await act(() => workflow.save());
+}
 
 function must<T>(value: T | null | undefined): T {
   if (value === null || value === undefined) throw new Error('not found');
@@ -550,6 +584,62 @@ describe('Discard changes', () => {
       must(lineOf(root)?.querySelector('button')).click();
     });
     expect(store.dirtyKeys()).toEqual(['blog/b']);
+  });
+
+  it('takes the error of a failed save off the document it discards, so the Undo shows and brings the edits back', async () => {
+    const store = storeOf();
+    const { root, undo, workflow, reinstated } = await mount(store, {
+      open: 'blog/a',
+      fetchImpl: refusingServer('blog/a'),
+    });
+    await edit(store, 'blog/a', 'A!');
+    await refusedSave(workflow);
+    expect(errorsOf(root)).toEqual(['blog/a: title: Too long']);
+    expect(lineOf(root)?.classList.contains('visually-hidden')).toBe(true);
+    await act(() => {
+      must(discardOf(root)).click();
+    });
+    expect(errorsOf(root)).toEqual([]);
+    expect(root.querySelector('.bar-messages')).toBeNull();
+    expect(lineOf(root)?.textContent).toBe('Changes discarded. Undo');
+    expect(undo.offered.value?.documentKey).toBe('blog/a');
+    await act(() => {
+      must(lineOf(root)?.querySelector('button')).click();
+    });
+    expect(reinstated).toHaveBeenCalledExactlyOnceWith('blog/a');
+    expect(store.entry('blog/a')?.peek().value).toStrictEqual({
+      title: 'A!',
+      n: 1,
+    });
+    expect(store.dirtyKeys()).toEqual(['blog/a']);
+    expect(saveOf(root)?.textContent).toBe('Save (1)');
+  });
+
+  it('keeps the error of another document, and offers the Undo of the one discarded', async () => {
+    const store = storeOf();
+    const { root, undo, workflow } = await mount(store, {
+      fetchImpl: refusingServer('blog/a'),
+    });
+    await edit(store, 'blog/a', 'A!');
+    await refusedSave(workflow);
+    await edit(store, 'blog/b', 'B!');
+    await act(() => {
+      must(
+        root.querySelector<HTMLButtonElement>(
+          'aside li[data-key="blog/b"] button + button',
+        ),
+      ).click();
+    });
+    expect(errorsOf(root)).toEqual(['blog/a: title: Too long']);
+    expect(lineOf(root)?.classList.contains('visually-hidden')).toBe(false);
+    expect(lineOf(root)?.textContent).toBe('Changes discarded. Undo');
+    expect(undo.offered.value?.documentKey).toBe('blog/b');
+    expect(store.dirtyKeys()).toEqual(['blog/a']);
+    await act(() => {
+      must(lineOf(root)?.querySelector('button')).click();
+    });
+    expect(store.dirtyKeys()).toEqual(['blog/a', 'blog/b']);
+    expect(errorsOf(root)).toEqual(['blog/a: title: Too long']);
   });
 
   it('offers no Undo when the editor gives it no undo', async () => {

@@ -53,6 +53,8 @@ export interface SaveWorkflow {
   /** The key whose delete is waiting for its answer, or undefined. */
   readonly removing: ReadonlySignal<string | undefined>;
   changed(): void;
+  /** Drops the error messages next to a document: a discard supersedes the save error it had. Other messages stay. */
+  clearErrors(key: string): void;
   refreshChanges(): Promise<void>;
   addConflict(conflict: ConflictingDocument): void;
   resolve(key: string, choice: 'keep' | 'discard'): Promise<void>;
@@ -199,6 +201,13 @@ export function createSaveWorkflow(deps: {
     conflicts,
     removing: removingKey,
     changed,
+    clearErrors(key) {
+      messages.value = messages
+        .peek()
+        .filter(
+          (message) => message.level !== 'error' || message.field !== key,
+        );
+    },
     addConflict,
     refreshChanges,
     dispose() {

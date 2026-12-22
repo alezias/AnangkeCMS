@@ -289,6 +289,48 @@ describe('visible drafts, on the sample site', () => {
     });
   }, 180_000);
 
+  it('takes the error of a refused save off the document it discards, and Undo brings the edits back', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        await openFromTree(page, cmsOrigin, 'blog', POST);
+        // The server refuses the save of this document: the refusal is in the bar until the document is discarded.
+        await page.route('**/api/changes', async (route) => {
+          if (route.request().method() !== 'PUT') return route.continue();
+          return route.fulfill({
+            status: 422,
+            json: {
+              error: 'invalid',
+              errors: [
+                {
+                  key: 'blog/blog-1',
+                  path: ['title'],
+                  message: 'Too long',
+                },
+              ],
+            },
+          });
+        });
+        const title = fieldRow(page, /^Title/).locator('input');
+        const original = await title.inputValue();
+        await title.fill(`${original} edited`);
+        await page.locator('.save-actions > button').first().click();
+        const refusal = page.locator('.bar-messages [role="alert"]');
+        await browserExpect(refusal).toHaveText('blog/blog-1: title: Too long');
+
+        await page.getByRole('button', { name: 'Discard changes' }).click();
+        await browserExpect(page.locator('.bar-messages')).toHaveCount(0);
+        const line = page.locator('p.action-line');
+        await browserExpect(line).toHaveText('Changes discarded. Undo');
+        await line.getByRole('button', { name: 'Undo' }).click();
+        await browserExpect(title).toHaveValue(`${original} edited`);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
   it('keeps the text of a partly typed number while another field changes', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
