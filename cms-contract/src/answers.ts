@@ -267,7 +267,9 @@ export const overlayAnswerSchema = z.object({
 export type OverlayBody = {
   documents: Record<string, unknown>;
   media: Record<string, z.infer<typeof mediaInfoSchema>>;
-  probe?: true;
+  probe?:
+    | true
+    | { json?: false; exclude?: Record<string, (string | number)[][]> };
   base?: string;
 };
 

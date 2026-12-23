@@ -112,7 +112,7 @@ async function readEnvelope(request: Request): Promise<Response | Envelope> {
     ? {
         documents: parsed.documents,
         media: parsed.media,
-        ...(parsed.probe === true ? { probe: true as const } : {}),
+        ...(parsed.probe === undefined ? {} : { probe: parsed.probe }),
         ...(parsed.base === undefined ? {} : { base: parsed.base }),
       }
     : new Response(parsed.message, { status: 400 });
@@ -152,7 +152,7 @@ export async function handleRender(
   const context = createOverlayContext({
     documents: envelope.documents,
     media: envelope.media,
-    ...(envelope.probe === true ? { probeState: createProbe() } : {}),
+    ...(envelope.probe === undefined ? {} : { probeState: createProbe() }),
     imagePlaceholders: true,
   });
   const started = performance.now();

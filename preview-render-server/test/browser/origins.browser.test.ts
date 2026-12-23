@@ -3,6 +3,7 @@
 // (PREVIEW_EDITOR_ORIGINS, set by global-setup). A draft from an
 // origin that is not listed is ignored; the same draft from a listed origin is
 // applied.
+import { PROTOCOL_VERSION } from 'preview-protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from 'vitest/browser';
 import {
@@ -44,7 +45,7 @@ describe('origins', () => {
     await commands.openForeignEditor(previewUrl);
     const message = {
       type: 'preview:draft',
-      protocol: 3,
+      protocol: PROTOCOL_VERSION,
       documents: { 'landing/home-v2': await homeWithBanner(IGNORED_BANNER) },
       media: {},
     };

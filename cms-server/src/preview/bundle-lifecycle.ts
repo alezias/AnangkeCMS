@@ -3,7 +3,8 @@
 // time), and swaps the node onto the new bundle. A failed swap keeps the failed bundle out of the state, and the last good
 // bundle is started again when the supervisor did not roll back itself. After each served bundle the protocol check
 // compares its bundle.json with PROTOCOL_VERSION and SCHEMA_VERSION: the first mismatch of a chain rebuilds once, and the
-// new bundle carries the count, so a mismatch on it is only reported. A commit whose build failed is not built again by the same lifecycle:
+// new bundle carries the count, so a mismatch on it is only reported. A count holds for one pair of those versions, so an
+// upgrade rebuilds once again. A commit whose build failed is not built again by the same lifecycle:
 // a restart is the retry.
 import { join } from 'node:path';
 import { SCHEMA_VERSION } from 'preview-contract';
@@ -434,7 +435,7 @@ export function createBundleLifecycle(
     // The largest count any caller sharing this serve asked for, read when the state is written (after the swap).
     const attempts = new Map(state.get().protocolAttempts);
     const merged = inheritedOf.get(bundleId);
-    if (merged !== undefined) attempts.set(bundleId, merged);
+    if (merged !== undefined) attempts.set(attemptKey(bundleId), merged);
     await state.set({
       current: entry,
       lastGood: entry,
@@ -502,7 +503,7 @@ export function createBundleLifecycle(
 
   /**
    * The protocol check of a served bundle. A mismatch is shown in the status. The first mismatch of a chain (the bundle
-   * has no count yet) records a count of 1 and rebuilds once; the rebuilt bundle inherits the count, so its mismatch is
+   * has no count yet for the server's versions) records a count of 1 and rebuilds once; the rebuilt bundle inherits the count, so its mismatch is
    * only shown.
    */
   async function checkProtocol(entry: BundleEntry): Promise<void> {
@@ -511,13 +512,11 @@ export function createBundleLifecycle(
     if (state.get().current?.bundleId !== entry.bundleId) return;
     status.setProtocolMismatch(problem);
     if (problem === null) return;
-    const count = state.get().protocolAttempts.get(entry.bundleId) ?? 0;
+    const key = attemptKey(entry.bundleId);
+    const count = state.get().protocolAttempts.get(key) ?? 0;
     if (count > 0) return;
     const next = count + 1;
-    const attempts = new Map(state.get().protocolAttempts).set(
-      entry.bundleId,
-      next,
-    );
+    const attempts = new Map(state.get().protocolAttempts).set(key, next);
     await state.set({ ...state.get(), protocolAttempts: attempts });
     log.warn(
       'The bundle does not match the protocol or the schema version, so it is rebuilt once',
@@ -720,6 +719,14 @@ export function createBundleLifecycle(
 async function readFilesOf(manifestDir: string): Promise<void> {
   const ref = await directoryBundleSource(manifestDir).current();
   if (ref !== null) await readBundleFolder(manifestDir, ref.identity);
+}
+
+/**
+ * The key of a bundle's rebuild count: the protocol and schema versions the server speaks, then the bundle id. A key that
+ * is only a bundle id, as older servers wrote it, is never read.
+ */
+function attemptKey(bundleId: string): string {
+  return `${PROTOCOL_VERSION}:${SCHEMA_VERSION}:${bundleId}`;
 }
 
 /** The text of a failed build's first error: its message, with the file it names when there is one. */
