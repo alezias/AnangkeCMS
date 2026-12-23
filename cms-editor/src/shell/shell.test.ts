@@ -3269,7 +3269,7 @@ describe('the shell and the frame', () => {
           type: 'preview:error',
           path: '/',
           status: 422,
-          message: 'A draft does not fit its schema',
+          message: 'Unsaved changes do not fit the schema',
           errors: [renderRefusal],
         },
       });
@@ -3603,7 +3603,7 @@ describe('the shell and the frame', () => {
         type: 'preview:error',
         path: '/blog',
         status: 422,
-        message: 'A draft does not fit its schema',
+        message: 'Unsaved changes do not fit the schema',
         errors,
       },
     });
@@ -3611,7 +3611,7 @@ describe('the shell and the frame', () => {
     expect(h.shell.view.value.draftErrors).toStrictEqual(errors);
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'error',
-      text: 'Could not render /blog: A draft does not fit its schema',
+      text: 'Could not render /blog: Unsaved changes do not fit the schema',
     });
     h.deliver({
       source: h.frame,
@@ -3639,7 +3639,7 @@ describe('the shell and the frame', () => {
         type: 'preview:error',
         path: '/',
         status: 422,
-        message: 'A draft does not fit its schema',
+        message: 'Unsaved changes do not fit the schema',
       },
     });
     expect(h.shell.view.value.lastValid).toBe(true);
