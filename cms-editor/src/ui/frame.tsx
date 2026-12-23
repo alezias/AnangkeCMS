@@ -93,15 +93,11 @@ export function Frame({
   const coverUsed = useRef(false);
   useLayoutEffect(() => {
     if (!coverUsed.current) return;
-    if (!view.pageMissing) {
-      coverUsed.current = false;
-      reloadButton.current?.focus();
-    } else {
-      // Focus is lost only when the button that had it has left the page; a focus that is somewhere else stays where it is.
-      const active = document.activeElement;
-      if (active === null || active === document.body || !active.isConnected)
-        homeButton.current?.focus();
-    }
+    if (!view.pageMissing) coverUsed.current = false;
+    // Focus is lost only when the button that had it has left the page; a focus that is somewhere else stays where it is.
+    const active = document.activeElement;
+    if (active === null || active === document.body || !active.isConnected)
+      (view.pageMissing ? homeButton : reloadButton).current?.focus();
   });
   const change = (next: PreviewSettings) => {
     setSettings(next);
@@ -266,8 +262,9 @@ export function Frame({
                     class="btn-cta btn-outlined cover-action"
                     aria-disabled={openDocument.busy}
                     onClick={() => {
+                      if (openDocument.busy) return;
                       coverUsed.current = true;
-                      if (!openDocument.busy) openDocument.discard();
+                      openDocument.discard();
                     }}
                   >
                     {strings.discardChanges}

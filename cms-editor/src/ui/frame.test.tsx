@@ -732,6 +732,34 @@ describe('Frame, the cover of a page the changes remove', () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it('leaves the focus in a field when the page comes back after a discard that did not bring it back', () => {
+    const control = { unsaved: true, busy: false, discard: vi.fn() };
+    const { root, draw } = mount(MISSING, { openDocument: control });
+    const discard = buttonNamed(root, en.discardChanges);
+    discard.focus();
+    discard.click();
+    const undone = { unsaved: false, busy: false, discard: vi.fn() };
+    draw(MISSING, undone);
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    draw({ ...MISSING, pageMissing: false }, undone);
+    expect(root.querySelector('.preview-cover')).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('leaves the focus in a field when the page comes back by itself after a discard refused during a save', () => {
+    const control = { unsaved: true, busy: true, discard: vi.fn() };
+    const { root, draw } = mount(MISSING, { openDocument: control });
+    buttonNamed(root, en.discardChanges).click();
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    draw({ ...MISSING, pageMissing: false }, control);
+    expect(root.querySelector('.preview-cover')).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
   it('does not take the focus when a second cover goes by itself, after the first one was used', () => {
     const { root, draw } = mount(MISSING);
     const home = buttonNamed(root, en.goHomePage);
