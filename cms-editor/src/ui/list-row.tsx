@@ -1,6 +1,6 @@
 // One row of a list. A row of fields has a header and a body: the header is a toggle that names the item (its block type, its
 // title and the dot for a change) with the Move up, Move down and Remove buttons beside it, and the body holds the item's fields
-// and is hidden while the row is closed; the body is a fieldset that is disabled with the list. The state of the row is the form's shared one, by path, so reveal, click to edit, the
+// and is hidden while the row is closed; the body is a fieldset that is disabled with the list. The state of the row is the form's shared one, by path, so reveal, a click in Edit, the
 // breadcrumbs and the opening of a row after an add all open it the same way. A row of one value (a list of texts) has no body:
 // its control is drawn in place between the same buttons.
 import type { ReadonlySignal } from '@preact/signals';

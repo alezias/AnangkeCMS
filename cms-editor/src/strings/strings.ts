@@ -109,8 +109,10 @@ export interface Strings {
   /** The message: the frame loaded and the node is ready, but no `preview:ready` came. */
   readonly previewUnanswered: string;
   readonly reloadPreview: string;
-  /** The preview tool toggle that turns click-to-field on and off. */
-  readonly clickToField: string;
+  /** The preview toolbar's Edit or Browse choice: the group's name, and the two options. Edit opens a field on a click in the page; Browse lets the page work as a site. */
+  readonly previewClicks: string;
+  readonly previewEdit: string;
+  readonly previewBrowse: string;
   /** The preview toolbar: the width select and its three choices, and the Fit toggle with its hint. */
   readonly previewWidth: string;
   readonly previewWidthDesktop: string;

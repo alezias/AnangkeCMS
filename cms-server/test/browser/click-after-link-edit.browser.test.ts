@@ -10,6 +10,7 @@ import {
   type Page,
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+import { waitForChoice } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
@@ -113,10 +114,8 @@ describe('click on an answer that starts with a link', () => {
       try {
         const page = await context.newPage();
         const frame = await openPage(page, cmsOrigin, previewOrigin, '/faq');
-        await page.getByRole('button', { name: 'Click to edit' }).click();
-        await page
-          .getByRole('button', { name: 'Click to edit', pressed: true })
-          .waitFor();
+        // A new browser context has nothing stored, so the editor starts in Edit.
+        await waitForChoice(page, 'Edit');
 
         const answers = frame.locator('.faq-body');
         await clickInFrame(page, answers.nth(1));

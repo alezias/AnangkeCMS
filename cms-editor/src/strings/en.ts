@@ -97,7 +97,9 @@ export const en: Strings = {
   previewUnanswered:
     'The preview did not answer. This browser probably blocks the preview cookie: use a Chromium-based browser (Chrome, Edge, Brave). If you already do, press Reload preview.',
   reloadPreview: 'Reload preview',
-  clickToField: 'Click to edit',
+  previewClicks: 'Clicks on the page',
+  previewEdit: 'Edit',
+  previewBrowse: 'Browse',
   previewWidth: 'Width',
   previewWidthDesktop: 'Desktop (1024 px)',
   previewWidthTablet: 'Tablet (768 px)',

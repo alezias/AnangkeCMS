@@ -114,6 +114,26 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         await page.locator('#field-draft').check();
         await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
         await browserExpect(cover.getByRole('status')).toHaveCount(1);
+        // In Edit the accent edge is hidden while the cover shows, and the cover is a layer above the frame that takes the clicks.
+        const layers = await cover.evaluate((element) => {
+          const box = element.parentElement;
+          if (box === null) throw new Error('no preview box');
+          const rect = element.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            rect.left + rect.width / 2,
+            rect.top + rect.height / 2,
+          );
+          return {
+            cover: Number(getComputedStyle(element).zIndex),
+            edge: getComputedStyle(box, '::after').display,
+            hitInCover: element.contains(hit),
+          };
+        });
+        expect(layers).toStrictEqual({
+          cover: 2,
+          edge: 'none',
+          hitInCover: true,
+        });
         await browserExpect(
           page.locator(`section.form[data-document="${POST.document}"]`),
         ).toBeVisible();

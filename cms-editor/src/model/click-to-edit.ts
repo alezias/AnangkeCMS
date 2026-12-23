@@ -1,23 +1,24 @@
-// The browser's Click to edit setting, kept in localStorage on the editor origin. A missing, unreadable or malformed
-// value reads as off, and a storage failure on write leaves the setting in memory for this page.
+// The preview's Edit or Browse choice, kept in localStorage on the editor origin. Edit is the default: a missing,
+// unreadable or malformed value reads as Edit, and only the stored 'false' reads as Browse. A storage failure on write
+// leaves the choice in memory for this page.
 
-/** The localStorage key of the preview's Click to edit toggle. */
+/** The localStorage key of the preview's Edit or Browse choice. The stored values are 'true' (Edit) and 'false' (Browse). */
 export const CLICK_TO_EDIT_KEY = 'avc:v1:click-to-edit';
 
 /** The part of Storage this setting uses. */
 export type SettingStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** Whether Click to edit is on in this browser; false when there is no storage or the stored value is not a boolean. */
+/** Whether the preview is in Edit (a click on the page opens its field) rather than Browse; true when there is no storage. */
 export function readClickToEdit(storage: SettingStorage | null): boolean {
-  if (storage === null) return false;
+  if (storage === null) return true;
   try {
-    return storage.getItem(CLICK_TO_EDIT_KEY) === 'true';
+    return storage.getItem(CLICK_TO_EDIT_KEY) !== 'false';
   } catch {
-    return false;
+    return true;
   }
 }
 
-/** Writes Click to edit to storage. A failed write leaves the setting as the page holds it. */
+/** Writes the Edit or Browse choice to storage. A failed write leaves the choice as the page holds it. */
 export function writeClickToEdit(
   storage: SettingStorage | null,
   on: boolean,
@@ -26,6 +27,6 @@ export function writeClickToEdit(
   try {
     storage.setItem(CLICK_TO_EDIT_KEY, on ? 'true' : 'false');
   } catch {
-    // The toggle still changes in this page; the next write may succeed.
+    // The choice still changes in this page; the next write may succeed.
   }
 }

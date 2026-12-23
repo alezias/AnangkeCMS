@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { waitForChoice } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
@@ -251,7 +252,7 @@ describe('the panel views, on the sample site', () => {
       try {
         const page = await context.newPage();
         await openEditor(page, cmsOrigin);
-        await page.getByRole('button', { name: 'Click to edit' }).click();
+        await waitForChoice(page, 'Edit');
         const frame = frameOf(page, previewOrigin);
         const heading = frame.locator('h1').first();
         await heading.waitFor();

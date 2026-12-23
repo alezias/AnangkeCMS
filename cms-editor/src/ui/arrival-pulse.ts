@@ -1,4 +1,4 @@
-// The arrival pulse: when click to edit, a match or a reveal brings the user to a field, the field's card shows an accent ring
+// The arrival pulse: when a click in Edit, a match or a reveal brings the user to a field, the field's card shows an accent ring
 // that fades. The ring is an attribute on the card, set for 400 ms; the stylesheet draws it (an outline, so nothing moves) and
 // fades it, or holds it still under reduced motion. It reads and writes the card only: it never moves the focus.
 
