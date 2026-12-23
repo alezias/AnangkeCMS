@@ -988,6 +988,39 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
   });
 
+  it.each(['markdown', 'image'] as const)(
+    'keeps the position of a %s block whose text a script changed',
+    async (kind) => {
+      const h = await armed(
+        { 'blog/a': { title: 'Hello' } },
+        answerFor('<div>xcms1x Hello</div>', {
+          xcms1x: { document: 'blog/a', path: ['title'], kind },
+        }),
+      );
+      h.page('<div><pre>code</pre></div>');
+      document.querySelector('pre')!.append('Copy');
+      click(document.querySelector('pre')!);
+      click(document.querySelector('pre')!);
+      for (const message of clicksOf(h))
+        expect(message).toMatchObject({ document: 'blog/a', path: ['title'] });
+      expect(clicksOf(h)).toHaveLength(2);
+    },
+  );
+
+  it('does not trust a text position on a page whose probe render had another shape', async () => {
+    const h = await armed(
+      { 'blog/a': { subtitle: 'Beta' } },
+      answerFor('<main><p>xcms1x Beta</p></main>', {
+        xcms1x: { document: 'blog/a', path: ['subtitle'], kind: 'string' },
+      }),
+    );
+    h.page('<main><p>News</p><p>Beta</p></main>');
+    click(document.querySelector('p')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'News', tag: 'P' },
+    ]);
+  });
+
   it('trusts no position when the render html is not known', async () => {
     const h = await armed({ 'blog/a': { title: 'Hello' } });
     document.body.innerHTML = '<h1>Hello</h1>';

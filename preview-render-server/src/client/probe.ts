@@ -111,6 +111,7 @@ export function startProbe(deps: {
   /** The HTML of the render that landed last, and the hash of the text it has at each located position. The hashes
    *  are made on the first check after a render or a probe and dropped with either, so typing costs nothing here. */
   let renderHtml: string | undefined;
+  let probeHtml = '';
   let renderHashes: Map<string, number> | undefined;
 
   const buildIndex = (
@@ -192,8 +193,15 @@ export function startProbe(deps: {
   /** Whether the page still shows what the last render has at a position: the element has the tag name the probe saw
    *  (the caller checked it), and its text hashes to the text of the same chain in that render's HTML. Both sides are
    *  rendered text, so formatting inside a value cannot break it, and each render replaces it. It fails when a script
-   *  moved or changed the element after the render: the chain then reaches another element or other text. */
-  const trusted = (element: Element, locator: Locator): boolean => {
+   *  moved or changed the element after the render: the chain then reaches another element or other text.
+   *  An image or a Markdown block relies on the tag name alone: its element is a container, and a script that adds
+   *  text inside it (a copy button in a code block) would otherwise fail it after every probe. */
+  const trusted = (
+    element: Element,
+    locator: Locator,
+    kind: ProbeToken['kind'],
+  ): boolean => {
+    if (kind === 'image' || kind === 'markdown') return true;
     if (renderHashes === undefined) {
       const positions = Array.from(
         located?.values() ?? [],
@@ -202,7 +210,7 @@ export function startProbe(deps: {
       renderHashes =
         renderHtml === undefined
           ? new Map()
-          : hashPositions(win, renderHtml, positions);
+          : hashPositions(win, renderHtml, positions, probeHtml);
     }
     return (
       renderHashes.get(elementKey(locator.tagName, locator.indexes)) ===
@@ -524,6 +532,7 @@ export function startProbe(deps: {
       const shown = groupShown(nextTokens, nextLocated);
       tokens = nextTokens;
       located = nextLocated;
+      probeHtml = answer.html;
       renderHashes = undefined;
       byLocator = nextIndex;
       sendShown(path, shown, !probe.capped, draftId);
@@ -556,7 +565,7 @@ export function startProbe(deps: {
           const entry = tokens[token];
           if (entry === undefined) continue;
           matched = true;
-          if (trusted(node, locator))
+          if (trusted(node, locator, entry.kind))
             return { document: entry.document, path: entry.path };
           dropLocator(token, locator);
         }
@@ -628,7 +637,10 @@ export function startProbe(deps: {
         }
         for (const locator of [...field.locators]) {
           const resolved = resolveLocator(doc, locator);
-          if (resolved !== undefined && trusted(resolved, locator)) {
+          if (
+            resolved !== undefined &&
+            trusted(resolved, locator, entry.kind)
+          ) {
             element = resolved;
             break;
           }
@@ -733,6 +745,7 @@ export function startProbe(deps: {
       located = undefined;
       tokens = undefined;
       renderHtml = undefined;
+      probeHtml = '';
       renderHashes = undefined;
       byLocator = new Map();
       invalidatedDocuments = new Set();

@@ -282,6 +282,17 @@ describe('elementHash', () => {
     expect(hash('a')).toBe(hash('c'));
   });
 
+  it('leaves out a noscript, whose content is raw text on a page that runs scripts', () => {
+    document.body.innerHTML =
+      '<a id="live">Read <noscript></noscript>more</a><a id="parsed">Read <noscript><img src="/a.png"></noscript>more</a>';
+    const live = document.getElementById('live')!;
+    live.querySelector('noscript')!.textContent = '<img src="/a.png">';
+    expect(live.textContent).toContain('<img');
+    expect(elementHash(live)).toBe(
+      elementHash(document.getElementById('parsed')!),
+    );
+  });
+
   it('is the same for an element with no text and for a missing text content', () => {
     document.body.innerHTML = '<img id="a"><p id="b"></p>';
     const missing = document.createElement('p');
@@ -301,10 +312,12 @@ describe('hashPositions', () => {
   it('hashes the text each position has in the render html, by position key', () => {
     const html =
       '<html><body><ul><li>One</li><li>Two <b>bold</b></li></ul></body></html>';
-    const hashes = hashPositions(window, html, [
-      locator('LI', 0, 0),
-      locator('LI', 0, 1),
-    ]);
+    const hashes = hashPositions(
+      window,
+      html,
+      [locator('LI', 0, 0), locator('LI', 0, 1)],
+      html,
+    );
     document.body.innerHTML = '<li id="one">One</li><li id="two">Two bold</li>';
     expect(hashes.get(elementKey('LI', [0, 0]))).toBe(
       elementHash(document.getElementById('one')!),
@@ -314,13 +327,31 @@ describe('hashPositions', () => {
     );
   });
 
+  it('leaves out a position when the probe has other elements beside its path, and keeps the rest', () => {
+    const probe =
+      '<body><header><p>Top</p></header><main><p>Beta</p></main></body>';
+    const html =
+      '<body><header><p>Top</p></header><main><p>News</p><p>Beta</p></main></body>';
+    const hashes = hashPositions(
+      window,
+      html,
+      [locator('P', 0, 0), locator('P', 1, 0), locator('MAIN', 1)],
+      probe,
+    );
+    expect([...hashes.keys()]).toEqual([
+      elementKey('P', [0, 0]),
+      elementKey('MAIN', [1]),
+    ]);
+  });
+
   it('leaves out a position that is missing or has another tag in the render', () => {
     const html = '<html><body><p>One</p></body></html>';
-    const hashes = hashPositions(window, html, [
-      locator('P', 0),
-      locator('P', 1),
-      locator('DIV', 0),
-    ]);
+    const hashes = hashPositions(
+      window,
+      html,
+      [locator('P', 0), locator('P', 1), locator('DIV', 0)],
+      html,
+    );
     expect([...hashes.keys()]).toEqual([elementKey('P', [0])]);
   });
 
@@ -328,8 +359,8 @@ describe('hashPositions', () => {
     const render = '<html><body><ul><li>A</li><li>B</li></ul></body></html>';
     const reordered = '<html><body><ul><li>B</li><li>A</li></ul></body></html>';
     const positions = [locator('LI', 0, 0), locator('LI', 0, 1)];
-    const before = hashPositions(window, render, positions);
-    const after = hashPositions(window, reordered, positions);
+    const before = hashPositions(window, render, positions, render);
+    const after = hashPositions(window, reordered, positions, render);
     for (const position of positions) {
       const key = elementKey(position.tagName, position.indexes);
       expect(after.get(key)).not.toBe(before.get(key));
@@ -340,7 +371,7 @@ describe('hashPositions', () => {
     const long =
       '<a href="/start">Start here</a> and then a <b>long answer</b> that goes well past the first forty characters';
     const html = `<html><body><div>${long}</div></body></html>`;
-    const hashes = hashPositions(window, html, [locator('DIV', 0)]);
+    const hashes = hashPositions(window, html, [locator('DIV', 0)], html);
     document.body.innerHTML = `<div id="live">${long}</div>`;
     expect(hashes.get(elementKey('DIV', [0]))).toBe(
       elementHash(document.getElementById('live')!),

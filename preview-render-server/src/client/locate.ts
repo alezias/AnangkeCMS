@@ -71,10 +71,16 @@ function stripTokens(text: string): string {
 }
 
 /** A 32-bit hash (FNV-1a) of an element's text with whitespace folded. A short hash stands in for the text itself, so
- *  a position's check needs one number and not a copy of the page. */
+ *  a position's check needs one number and not a copy of the page. The content of a `<noscript>` is left out: it is raw
+ *  text in a page that runs scripts, and elements in a parsed render. */
 export function elementHash(element: Element): number {
   let hash = 0x811c9dc5;
-  const text = (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+  let text = element.textContent ?? '';
+  for (const { textContent } of Array.from(
+    element.querySelectorAll('noscript'),
+  ))
+    text = text.replace(textContent ?? '', '');
+  text = text.replace(/\s+/g, ' ').trim();
   for (let index = 0; index < text.length; index++) {
     hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
   }
@@ -199,18 +205,39 @@ export function resolveLocator(
   return node.tagName === locator.tagName ? node : undefined;
 }
 
-/** The hash of the text that each position has in a render's HTML, by position key. A position whose element is missing
- *  from that render, or has another tag name there, is left out, so it is never trusted. */
+/** Whether two renders have the same child elements at every level on the way to a position. When they do not, the
+ *  same indexes can reach another element: a template that branches on a value renders another shape for a token. */
+function sameShape(a: Element, b: Element, indexes: number[]): boolean {
+  const tags = (element: Element): string =>
+    Array.from(element.children, (child) => child.tagName).join();
+  let [left, right]: (Element | undefined)[] = [a, b];
+  for (const index of indexes) {
+    if (!left || !right || tags(left) !== tags(right)) return false;
+    left = left.children[index];
+    right = right.children[index];
+  }
+  return true;
+}
+
+/** The hash of the text that each position has in a render's HTML, by position key. A position is left out, so it is
+ *  never trusted, when its element is missing from that render or has another tag name there, or when the probe's
+ *  HTML, where the position was found, has another shape on the way to it. */
 export function hashPositions(
   win: Window & typeof globalThis,
   html: string,
   locators: Iterable<Locator>,
+  probeHtml: string,
 ): Map<string, number> {
-  const doc = new win.DOMParser().parseFromString(html, 'text/html');
+  const parser = new win.DOMParser();
+  const doc = parser.parseFromString(html, 'text/html');
+  const probe = parser.parseFromString(probeHtml, 'text/html');
   const hashes = new Map<string, number>();
   for (const locator of locators) {
     const element = resolveLocator(doc, locator);
-    if (element !== undefined)
+    if (
+      element !== undefined &&
+      sameShape(doc.body, probe.body, locator.indexes)
+    )
       hashes.set(
         elementKey(locator.tagName, locator.indexes),
         elementHash(element),
