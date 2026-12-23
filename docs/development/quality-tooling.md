@@ -7,14 +7,14 @@ its own.
 ## The project in one paragraph
 
 `AnangkeCMS` is the preview side of a CMS built on Astro. A visual editor
-sends a page's draft content to the **preview render server**, which renders
-the real site with that draft in memory (nothing is written to disk) and
+sends a page's unsaved content to the **preview render server**, which renders
+the real site with that unsaved content in memory (nothing is written to disk) and
 returns HTML. A small client script, the **bridge**, runs inside the previewed
-page and patches the DOM as drafts change. The code is a set of npm workspaces:
+page and patches the DOM as unsaved changes are made. The code is a set of npm workspaces:
 
 | Workspace | What it is | Checked by the tools below |
 | --- | --- | --- |
-| `preview-render-server` | The server, the Astro integration, the overlay that swaps in draft content, and the bridge (`src/client/`). All the production logic. | yes |
+| `preview-render-server` | The server, the Astro integration, the overlay that swaps in unsaved content, and the bridge (`src/client/`). All the production logic. | yes |
 | `preview-protocol` | Shared types for the messages between editor, server and bridge. | yes |
 | `preview-contract` | The contract between the renderer and `cms-server`: manifest shapes, `schema.json`, the render request body, with Zod schemas. Depends only on `preview-protocol` and Zod. | yes |
 | `cms-server` | The CMS server on `127.0.0.1`: Hono routes over plain modules for documents, git, media and preview nodes. Depends on `preview-protocol` and `preview-contract`, never on the renderer. | yes |
@@ -134,7 +134,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     production.
 - **Browser tests** (Vitest browser mode, Chromium through Playwright) are the
   only checks that see what the bridge does in a page: hydration of islands,
-  morphing of a draft into the live DOM, computed styles, and the editor-origin
+  morphing unsaved content into the live DOM, computed styles, and the editor-origin
   check. The harness page plays the editor and loads the preview in an iframe
   from a real server built with `test/browser/site.config.ts`. Their
   configuration, scope and file list are in the [browser suite](#browser-suite).
@@ -420,7 +420,7 @@ not updated. `--mutate` is required; the whole repo runs in CI as `mutation-full
 ## Browser suite
 
 The browser suite runs the preview in a real Chromium, which the HTTP tests
-cannot do: hydration of islands, morphing of a draft into the live page,
+cannot do: hydration of islands, morphing unsaved content into the live page,
 computed styles, and the editor-origin check.
 
 - **Where:** `preview-render-server/test/browser/`, ten `*.browser.test.ts`

@@ -691,7 +691,7 @@ describe('on a draft', () => {
     ];
     bridge.fetch.mockResolvedValue(
       Response.json(
-        { message: 'A draft does not fit its schema', errors },
+        { message: 'Unsaved changes do not fit the schema', errors },
         { status: 422 },
       ),
     );
@@ -701,7 +701,7 @@ describe('on a draft', () => {
         type: 'preview:error',
         path: '/blog/blog-1',
         status: 422,
-        message: 'A draft does not fit its schema',
+        message: 'Unsaved changes do not fit the schema',
         errors,
       }),
     );
@@ -725,7 +725,7 @@ describe('on a draft', () => {
     ];
     bridge.fetch.mockResolvedValue(
       Response.json(
-        { message: 'A draft does not fit its schema', errors },
+        { message: 'Unsaved changes do not fit the schema', errors },
         { status: 422 },
       ),
     );
@@ -735,7 +735,7 @@ describe('on a draft', () => {
         type: 'preview:error',
         path: '/blog/blog-1',
         status: 422,
-        message: 'A draft does not fit its schema',
+        message: 'Unsaved changes do not fit the schema',
         errors,
       }),
     );
@@ -1069,7 +1069,7 @@ describe('a reload out of date, and the frame id', () => {
     await vi.waitFor(() => expect(bridge.sent()).toHaveLength(1));
     bridge.fetch.mockResolvedValueOnce(
       Response.json(
-        { message: 'A draft does not fit its schema', errors: [] },
+        { message: 'Unsaved changes do not fit the schema', errors: [] },
         { status: 422 },
       ),
     );

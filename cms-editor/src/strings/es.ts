@@ -61,7 +61,7 @@ export const es: Strings = {
     new Intl.PluralRules(LOCALE).select(count) === 'one'
       ? `${numberOf(count, LOCALE)} documento con cambios`
       : `${numberOf(count, LOCALE)} documentos con cambios`,
-  changedMark: 'con cambios',
+  changedMark: 'cambios sin guardar',
   discardChanges: 'Descartar cambios',
   discardNothingChanged: 'Este documento no tiene cambios.',
   discardNoDocument: 'Abre un documento para descartar sus cambios.',
@@ -77,8 +77,8 @@ export const es: Strings = {
   savedUpdatingLine: 'Guardado. La vista previa se está actualizando.',
   publishingLine: 'Publicando…',
   waitingForPreview: 'Esperando a que la vista previa termine de actualizarse…',
-  publishNeedsRestore: 'Espera a que se restauren tus borradores.',
-  publishNeedsConflicts: 'Resuelve los borradores en conflicto para publicar.',
+  publishNeedsRestore: 'Espera mientras se restauran tus cambios sin guardar.',
+  publishNeedsConflicts: 'Resuelve los cambios en conflicto para publicar.',
   publishNeedsSave: 'Guarda tus cambios para publicarlos.',
   savedNotPublished: (count) => {
     const one = new Intl.PluralRules(LOCALE).select(count) === 'one';
@@ -91,11 +91,12 @@ export const es: Strings = {
     modified: 'Modificado',
     deleted: 'Eliminado',
   },
-  draftsNotKept: 'Los borradores no se están guardando en este navegador.',
-  missingDrafts: 'Borradores de documentos que ya no existen',
+  draftsNotKept:
+    'Los cambios sin guardar no se están conservando en este navegador.',
+  missingDrafts: 'Cambios sin guardar de documentos que ya no existen',
   copyDraft: 'Copiar como JSON',
   discardDraft: 'Descartar',
-  retryDrafts: 'Volver a cargar los borradores',
+  retryDrafts: 'Volver a cargar los cambios sin guardar',
   frameWaiting:
     'La vista previa se abrirá cuando el nodo de vista previa esté listo.',
   nodeStopped: 'El nodo de vista previa está detenido.',
@@ -220,7 +221,7 @@ export const es: Strings = {
     'Este documento tiene cambios sin guardar, así que sigue abierto.',
   closeDocument: 'Cerrar',
   documentFailed: (text) => `No se pudo abrir el documento: ${text}`,
-  draftChanged: 'Este documento cambió desde que empezaste este borrador.',
+  draftChanged: 'Este documento cambió desde que empezaste a editarlo.',
   editedInAnotherTab:
     'Este documento se está editando en otra pestaña. Gana la pestaña que guarde al final.',
   readOnlyCollection:
@@ -272,7 +273,7 @@ export const es: Strings = {
     `Falta ${discriminator} o no nombra ningún tipo de documento, así que el documento se edita como JSON.`,
   documentType: 'Tipo',
   lastValidVersion:
-    'Se muestra la última versión válida: el borrador no se ajusta a su esquema. Los campos que no se ajustan están marcados.',
+    'Se muestra la última versión válida: tus cambios no se ajustan al esquema. Los campos que no se ajustan están marcados.',
   thumbnailOf: (path) => `Miniatura de ${path}`,
   clearImage: 'Quitar imagen',
   uploadingImage: 'Subiendo la imagen…',

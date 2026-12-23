@@ -153,7 +153,7 @@ describe('the content tree in the editor, on the sample site', () => {
         await page.locator('section.form input').first().fill('Draft title');
         await browserExpect(
           rowOf(page, POST).locator('.draft-dot'),
-        ).toHaveAttribute('aria-label', 'changed');
+        ).toHaveAttribute('aria-label', 'unsaved changes');
       } finally {
         await context.close();
       }

@@ -17,8 +17,8 @@ import { createExpandState } from '../model/expand-state.ts';
 import type { ShownFields } from '../model/field-map.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import {
-  type SaveWorkflow,
   createSaveWorkflow,
+  type SaveWorkflow,
 } from '../model/save-workflow.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
@@ -362,7 +362,7 @@ describe('the rows of the page list', () => {
     );
     expect(dots.map((list) => list.length)).toEqual([1, 0]);
     expect(dots[0]?.[0]?.getAttribute('role')).toBe('img');
-    expect(dots[0]?.[0]?.getAttribute('aria-label')).toBe('changed');
+    expect(dots[0]?.[0]?.getAttribute('aria-label')).toBe('unsaved changes');
     await edit(store, 'blog/a', 'A');
     expect(root.querySelectorAll('aside li .draft-dot')).toHaveLength(0);
   });

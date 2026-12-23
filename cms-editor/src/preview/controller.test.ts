@@ -400,14 +400,14 @@ describe('createPreviewController', () => {
         type: 'preview:error',
         path: '/blog',
         status: 422,
-        message: 'A draft does not fit its schema',
+        message: 'Unsaved changes do not fit the schema',
         errors,
       }),
     ).toStrictEqual({
       kind: 'failed',
       path: '/blog',
       status: 422,
-      message: 'A draft does not fit its schema',
+      message: 'Unsaved changes do not fit the schema',
       errors,
       current: true,
     });

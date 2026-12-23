@@ -1,8 +1,8 @@
 # Preview render server
 
-Builds an Astro site once, then re-renders a whole page in memory with draft
-documents laid over the saved content: no Vite, no compiler, no `astro dev`. A
-bridge script in the previewed page sends the drafts and patches the new HTML
+Builds an Astro site once, then re-renders a whole page in memory with unsaved
+changes laid over the saved content: no Vite, no compiler, no `astro dev`. A
+bridge script in the previewed page sends the unsaved changes and patches the new HTML
 in as the editor types. The pattern is Tina's route and bridge, without Tina.
 Full write-up, with diagrams and measurements:
 [docs/preview-render-server.md](../docs/preview-render-server.md). The process that
@@ -45,7 +45,7 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
   overlay against the schemas. The logic is in `src/render/` (route matching,
   getStaticPaths and `paginate`, document discovery, handlers).
 - `src/warmup-route.ts`: `POST /__preview/warm` loads the Markdown renderer and
-  the code languages ahead of the first draft render, on a site with Markdown or
+  the code languages ahead of the first render of unsaved changes, on a site with Markdown or
   MDX bodies (the renderer loads the site's markdown config on first use).
 - `src/preview-config-route.ts`: `GET /__preview/config` answers the editor
   origins (from `PREVIEW_EDITOR_ORIGINS`), the bundle id and the protocol version.
@@ -84,7 +84,7 @@ repo root draws the module graph.
 
 Rebuild when code changes (markup, CSS, schemas, new components) or when build
 code reads a changed data file (`buildTimeFields`). Other content changes never
-need a rebuild. Drafts live only in the editor tab; the node never writes to
+need a rebuild. Unsaved changes live only in the editor tab; the node never writes to
 the site.
 
 ## Run
@@ -117,7 +117,7 @@ unset (see [development](../docs/development.md)).
 
 ## Known limits
 
-- Drafts aren't saved or persisted.
+- Unsaved changes aren't saved or persisted.
 - Component `<script>`s aren't re-sent with fragments. The page ran them once
   on load, so they don't run on swapped-in HTML.
 - `experimental_AstroContainer` can change in any Astro release.
