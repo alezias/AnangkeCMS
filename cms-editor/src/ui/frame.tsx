@@ -2,7 +2,7 @@
 // edit, the page path). The buttons are icons: each keeps its words (hidden, so its name is what it always was) and shows them in
 // a tooltip. Until the node is ready the frame shows why it is not loaded, on a line under the toolbar.
 // A change of width or of the pane only changes the iframe's style: it is the same element, so it never reloads.
-import type { RefObject } from 'preact';
+import type { ComponentChildren, RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { type PaneSize, previewBoxOf } from '../model/preview-fit.ts';
 import {
@@ -53,6 +53,16 @@ function widthNames(strings: Strings) {
     tablet: strings.previewWidthTablet,
     mobile: strings.previewWidthMobile,
   };
+}
+
+/** The editor's own layer over the preview, for a page that is not there with the changes. It takes its messages and actions as
+ *  children and is announced as a status; it holds no focus. */
+function PreviewCover({ children }: { readonly children: ComponentChildren }) {
+  return (
+    <div class="preview-cover" role="status">
+      {children}
+    </div>
+  );
 }
 
 export function Frame({
@@ -190,6 +200,11 @@ export function Frame({
             }}
             onLoad={() => shell.frameLoaded()}
           />
+          {view.pageMissing && (
+            <PreviewCover>
+              <p>{strings.pageMissing}</p>
+            </PreviewCover>
+          )}
         </div>
       </div>
     </section>

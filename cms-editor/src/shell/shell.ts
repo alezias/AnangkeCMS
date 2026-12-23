@@ -73,6 +73,9 @@ export interface ShellView {
   /** The status bar's text while the last render showed a Markdown body without the site's Markdown settings (a plugin
    *  failed, or the site's markdown config did not load), else undefined. */
   readonly markdownPlugins: string | undefined;
+  /** True while the newest answer for the page being viewed is a 404: the changes remove the page. The frame still shows the
+   *  last page it had, and the editor covers it. It is not a render failure, so Save is not refused for it. */
+  readonly pageMissing: boolean;
   readonly status: StatusView | undefined;
   /** True from a save of this page that asked for a build, until a status read finds no build running. */
   readonly updating: boolean;
@@ -223,6 +226,7 @@ export function createShell(deps: ShellDeps): Shell {
     draftErrors: [],
     placeholder: undefined,
     markdownPlugins: undefined,
+    pageMissing: false,
     status: undefined,
     updating: false,
     message: undefined,
@@ -467,7 +471,7 @@ export function createShell(deps: ShellDeps): Shell {
   /** Puts a bridge event on the view. A `superseded` render (409) is not shown: a newer render took its place. */
   function react(event: PreviewEvent): void {
     switch (event.kind) {
-      case 'ready':
+      case 'ready': {
         answered = true;
         watch.answered();
         // A page load is a new bridge: nothing it sends can answer a render it has not made yet.
@@ -479,7 +483,8 @@ export function createShell(deps: ShellDeps): Shell {
         settleScrolls('no');
         // A ready for the page the frame is on keeps its render failure and documents until its new answer arrives;
         // a ready for another page starts it fresh.
-        if (event.path !== path) {
+        const otherPage = event.path !== path;
+        if (otherPage) {
           readsOfPage = [];
           openedFromPage.clear();
           imageState.value = NO_IMAGE_STATE;
@@ -490,12 +495,16 @@ export function createShell(deps: ShellDeps): Shell {
         path = event.path;
         // Each page answers the overlay again (the page flow): fetch it fresh, not the cached copy.
         void refreshOverlay();
+        // A page the changes removed stays removed across a load of the same page, until its next answer; another page is
+        // not the one that was removed.
         update({
           path: event.path,
           unanswered: false,
+          ...(otherPage ? { pageMissing: false } : {}),
           message: messageOf('ok', (texts) => texts.pageReady(event.path)),
         });
         return;
+      }
       case 'mismatch':
         answered = true;
         watch.answered();
@@ -507,6 +516,7 @@ export function createShell(deps: ShellDeps): Shell {
         forgetPending();
         settleScrolls('no');
         update({
+          pageMissing: false,
           message: messageOf('error', (texts) => texts.previewMismatch),
         });
         return;
@@ -570,6 +580,7 @@ export function createShell(deps: ShellDeps): Shell {
         update({
           documents: event.documents,
           collections: event.collections,
+          pageMissing: false,
           lastValid: false,
           draftErrors: errorsShown(),
           ...limitTextsOf(strings()),
@@ -583,6 +594,19 @@ export function createShell(deps: ShellDeps): Shell {
       }
       case 'failed':
         if (event.status === 409 || !event.current) return;
+        if (event.status === 404) {
+          // The changes remove the page being viewed: that is the page's own state, not a failed render, so Save is not
+          // refused for it. The editor covers the frame, which keeps the last page it showed.
+          imageState.value = NO_IMAGE_STATE;
+          renderErrors = [];
+          update({
+            pageMissing: true,
+            lastValid: false,
+            draftErrors: errorsShown(),
+            message: messageOf('ok', (texts) => texts.pageMissing),
+          });
+          return;
+        }
         // A render failure (not a refused draft, 422) refuses the page's documents until its newest answer renders.
         imageState.value =
           event.status === 422
@@ -590,6 +614,7 @@ export function createShell(deps: ShellDeps): Shell {
             : { kind: 'error', documents: failedDocumentsOfPage(), srcs: [] };
         if (event.status === 422) renderErrors = event.errors ?? [];
         update({
+          pageMissing: false,
           // A refused draft: the frame keeps the last valid version, and the form marks the fields it names.
           ...(event.status === 422
             ? { lastValid: true, draftErrors: errorsShown() }

@@ -386,6 +386,7 @@ describe('the shell and the node', () => {
       draftErrors: [],
       placeholder: undefined,
       markdownPlugins: undefined,
+      pageMissing: false,
       status: undefined,
       updating: false,
       message: undefined,
@@ -4184,5 +4185,130 @@ describe('the shell and a page change', () => {
       expect(session.offPage.value).toBe(false);
       expect(session.current.value?.key).toBe('blog/a');
     });
+  });
+});
+
+describe('the shell and a page the changes remove', () => {
+  const rendered = (draftId?: number) => ({
+    type: 'preview:rendered',
+    path: '/blog/a',
+    documents: ['blog/a'],
+    limits: [],
+    renderMs: 1,
+    ...(draftId === undefined ? {} : { draftId }),
+  });
+  const failed = (status: number, draftId?: number, path = '/blog/a') => ({
+    type: 'preview:error',
+    path,
+    status,
+    message: 'No page matches "/blog/a"',
+    ...(draftId === undefined ? {} : { draftId }),
+  });
+  const ready = (path: string) => ({
+    type: 'preview:ready',
+    path,
+    protocol: PROTOCOL_VERSION,
+  });
+
+  async function started() {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const send = (data: unknown) =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    return { h, send };
+  }
+
+  /** The drafts of a page that has loaded, sent twice, so draft 2 is the newest. */
+  async function startedAtDraftTwo() {
+    const started_ = await started();
+    started_.send(ready('/blog/a'));
+    started_.h.fireTimers();
+    started_.h.shell.draftsChanged();
+    started_.h.fireTimers();
+    return started_;
+  }
+
+  it('shows a 404 of the current draft as a missing page, with nothing refused', async () => {
+    const { h, send } = await started();
+    send(rendered());
+    send(failed(404));
+    expect(h.shell.view.value.pageMissing).toBe(true);
+    expect(h.shell.renderFailed.value).toEqual([]);
+    expect(h.shell.view.value.lastValid).toBe(false);
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'ok',
+      text: 'This page does not exist with your changes.',
+    });
+  });
+
+  it.each([500, 503, 504])(
+    'still refuses the page documents for a %i',
+    async (status) => {
+      const { h, send } = await started();
+      send(rendered());
+      send(failed(status));
+      expect(h.shell.view.value.pageMissing).toBe(false);
+      expect(h.shell.renderFailed.value).toEqual(['blog/a']);
+    },
+  );
+
+  it('keeps a refused draft (422) as the last valid version, not as a missing page', async () => {
+    const { h, send } = await started();
+    send(rendered());
+    send(failed(422));
+    expect(h.shell.view.value.pageMissing).toBe(false);
+    expect(h.shell.view.value.lastValid).toBe(true);
+    expect(h.shell.renderFailed.value).toEqual([]);
+  });
+
+  it('takes the cover away when a current render succeeds again', async () => {
+    const { h, send } = await started();
+    send(rendered());
+    send(failed(404));
+    send(rendered());
+    expect(h.shell.view.value.pageMissing).toBe(false);
+  });
+
+  it('replaces the cover by a refusal when the page then fails with another status', async () => {
+    const { h, send } = await started();
+    send(rendered());
+    send(failed(404));
+    send(failed(500));
+    expect(h.shell.view.value.pageMissing).toBe(false);
+    expect(h.shell.renderFailed.value).toEqual(['blog/a']);
+  });
+
+  it('lets an older 404 change nothing after a newer good render', async () => {
+    const { h, send } = await startedAtDraftTwo();
+    send(rendered(2));
+    send(failed(404, 1));
+    expect(h.shell.view.value.pageMissing).toBe(false);
+  });
+
+  it('lets an older good render change nothing after a newer 404', async () => {
+    const { h, send } = await startedAtDraftTwo();
+    send(failed(404, 2));
+    send(rendered(1));
+    expect(h.shell.view.value.pageMissing).toBe(true);
+  });
+
+  it('keeps the cover across a load of the same page, and clears it on another page', async () => {
+    const { h, send } = await started();
+    send(ready('/blog/a'));
+    send(rendered());
+    send(failed(404));
+    send(ready('/blog/a'));
+    expect(h.shell.view.value.pageMissing).toBe(true);
+    send(ready('/other'));
+    expect(h.shell.view.value.pageMissing).toBe(false);
+  });
+
+  it('clears the cover when the preview does not match the editor', async () => {
+    const { h, send } = await started();
+    send(rendered());
+    send(failed(404));
+    send({ ...ready('/blog/a'), protocol: PROTOCOL_VERSION + 1 });
+    expect(h.shell.view.value.pageMissing).toBe(false);
   });
 });

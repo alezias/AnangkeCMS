@@ -309,4 +309,5 @@ export const en: Strings = {
   openItsPageOf: (key) => `Open its page: ${key}`,
   languageLabel: 'Language',
   languageLoadFailed: 'Could not load that language.',
+  pageMissing: 'This page does not exist with your changes.',
 };
