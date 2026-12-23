@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 770" role="img" aria-labelledby="title desc">
+  <title id="title">How the parts of AnangkeCMS fit together</title>
+  <desc id="desc">The editor and the live preview run in the browser. The CMS server, its own git clone of the site and the preview render server run on your machine. The clone fetches from and publishes to the site's git repository, from which your host builds the public site.</desc>
+  <style>
+    .page { fill: #ffffff; }
+    .zone { fill: #f5f6f8; stroke: #d5d9e0; }
+    .cms { fill: #eef3fd; stroke: #2f5fc4; stroke-width: 3; }
+    .box { fill: #ffffff; stroke: #8a93a3; stroke-width: 1.5; }
+    .git { fill: #fff3ec; stroke: #d9581e; stroke-width: 2; }
+    text { font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2530; font-size: 15px; }
+    .zone-name { font-size: 15px; font-weight: 600; fill: #596273; }
+    .name { font-size: 18px; font-weight: 700; }
+    .tech { fill: #2f5fc4; font-weight: 600; }
+    .mid { text-anchor: middle; }
+    .line { fill: none; stroke: #596273; stroke-width: 2; }
+    .head { fill: #596273; }
+    .dot { fill: #2f5fc4; }
+    .num { fill: #ffffff; font-size: 14px; font-weight: 700; text-anchor: middle; }
+    @media (prefers-color-scheme: dark) {
+      .page { fill: #0d1117; }
+      .zone { fill: #161b22; stroke: #30363d; }
+      .cms { fill: #131d30; stroke: #8ab4ff; }
+      .box { fill: #0d1117; stroke: #768390; }
+      .git { fill: #2b1a12; stroke: #f0824f; }
+      text { fill: #e6edf3; }
+      .zone-name { fill: #9aa5b1; }
+      .tech { fill: #8ab4ff; }
+      .line { stroke: #9aa5b1; }
+      .head { fill: #9aa5b1; }
+      .num { fill: #ffffff; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path class="head" d="M0 0L10 5L0 10z"/>
+    </marker>
+  </defs>
+
+  <rect class="page" width="1000" height="770" rx="12"/>
+
+  <!-- Zones -->
+  <rect class="zone" x="16" y="16" width="968" height="166" rx="10"/>
+  <text class="zone-name" x="36" y="42">In your browser</text>
+  <rect class="cms" x="16" y="270" width="968" height="196" rx="10"/>
+  <text class="zone-name tech" x="176" y="296">AnangkeCMS, on your machine</text>
+  <rect class="zone" x="16" y="554" width="968" height="200" rx="10"/>
+  <text class="zone-name" x="36" y="580">Outside the CMS</text>
+
+  <!-- Browser -->
+  <rect class="box" x="36" y="58" width="240" height="106" rx="8"/>
+  <text class="name mid" x="156" y="88">Editor</text>
+  <text class="tech mid" x="156" y="112">Preact</text>
+  <text class="mid" x="156" y="136">Forms made from</text>
+  <text class="mid" x="156" y="154">your site's schema</text>
+
+  <rect class="box" x="724" y="58" width="240" height="106" rx="8"/>
+  <text class="name mid" x="844" y="88">Live preview</text>
+  <text class="tech mid" x="844" y="112">Your site's own page</text>
+  <text class="mid" x="844" y="136">In an iframe, updated</text>
+  <text class="mid" x="844" y="154">as you type</text>
+
+  <!-- Machine -->
+  <rect class="box" x="36" y="312" width="240" height="136" rx="8"/>
+  <text class="name mid" x="156" y="344">CMS server</text>
+  <text class="tech mid" x="156" y="368">Node, Hono, Zod</text>
+  <text class="mid" x="156" y="396">Checks and saves your</text>
+  <text class="mid" x="156" y="416">changes, runs git</text>
+
+  <rect class="git" x="380" y="312" width="240" height="136" rx="8"/>
+  <text class="name mid" x="500" y="344">The CMS's own clone</text>
+  <text class="tech mid" x="500" y="368">git</text>
+  <text class="mid" x="500" y="396">Your content files: Markdown,</text>
+  <text class="mid" x="500" y="416">MDX, JSON and YAML</text>
+
+  <rect class="box" x="724" y="312" width="240" height="136" rx="8"/>
+  <text class="name mid" x="844" y="344">Preview render server</text>
+  <text class="tech mid" x="844" y="368">Node, Astro, Vite</text>
+  <text class="mid" x="844" y="396">Runs your site's code and</text>
+  <text class="mid" x="844" y="416">renders pages in memory</text>
+
+  <!-- Outside -->
+  <rect class="box" x="36" y="596" width="240" height="136" rx="8"/>
+  <text class="name mid" x="156" y="640">Developers</text>
+  <text class="mid" x="156" y="670">Change the site's code</text>
+  <text class="mid" x="156" y="690">as they always did</text>
+
+  <rect class="git" x="380" y="596" width="240" height="136" rx="8"/>
+  <text class="name mid" x="500" y="628">Your site's repository</text>
+  <text class="tech mid" x="500" y="652">GitHub or any git remote</text>
+  <text class="mid" x="500" y="680">The source of truth for</text>
+  <text class="mid" x="500" y="700">content and code</text>
+
+  <rect class="box" x="724" y="596" width="240" height="136" rx="8"/>
+  <text class="name mid" x="844" y="640">Your public site</text>
+  <text class="mid" x="844" y="670">Built and served by the</text>
+  <text class="mid" x="844" y="690">host you already use</text>
+
+  <!-- 1: type -->
+  <path class="line" d="M278 111H720" marker-end="url(#arrow)"/>
+  <circle class="dot" cx="414" cy="89" r="12"/><text class="num" x="414" y="94">1</text>
+  <text x="434" y="94">Type: unsaved changes</text>
+
+  <!-- 2: render -->
+  <path class="line" d="M844 168V308" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <circle class="dot" cx="642" cy="226" r="12"/><text class="num" x="642" y="231">2</text>
+  <text x="662" y="222">The page is rendered</text>
+  <text x="662" y="241">with those changes</text>
+
+  <!-- 3: save -->
+  <path class="line" d="M156 166V308" marker-end="url(#arrow)"/>
+  <circle class="dot" cx="184" cy="226" r="12"/><text class="num" x="184" y="231">3</text>
+  <text x="204" y="231">Save</text>
+
+  <!-- 4: local commit -->
+  <path class="line" d="M278 392H376" marker-end="url(#arrow)"/>
+  <circle class="dot" cx="327" cy="332" r="12"/><text class="num" x="327" y="337">4</text>
+  <text class="mid" x="327" y="362">Local</text>
+  <text class="mid" x="327" y="380">commit</text>
+
+  <!-- preview build -->
+  <path class="line" d="M622 392H720" marker-end="url(#arrow)"/>
+  <text class="mid" x="671" y="362">Preview</text>
+  <text class="mid" x="671" y="380">build</text>
+
+  <!-- 5: publish, and the fetch back -->
+  <path class="line" d="M530 450V592" marker-end="url(#arrow)"/>
+  <circle class="dot" cx="558" cy="510" r="12"/><text class="num" x="558" y="515">5</text>
+  <text x="578" y="515">Publish: one commit, pushed</text>
+  <path class="line" d="M470 594V452" marker-end="url(#arrow)"/>
+  <text x="452" y="515" text-anchor="end">New commits, fetched</text>
+
+  <!-- developers -->
+  <path class="line" d="M278 676H376" marker-end="url(#arrow)"/>
+  <text class="mid" x="327" y="664">Push</text>
+
+  <!-- 6: host -->
+  <path class="line" d="M622 676H720" marker-end="url(#arrow)"/>
+  <circle class="dot" cx="671" cy="616" r="12"/><text class="num" x="671" y="621">6</text>
+  <text class="mid" x="671" y="646">Your host</text>
+  <text class="mid" x="671" y="664">rebuilds</text>
+</svg>

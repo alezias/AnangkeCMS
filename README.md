@@ -52,6 +52,27 @@ The full list is in the [notes for v0.1.0](docs/releases/v0.1.0.md#known-limitat
 
 ## How it is built
 
+Git is the storage: there is no database. The CMS works on its own clone of your site, and your repository stays the source of truth.
+
+![How the parts fit together. In your browser: the editor and the live preview. On your machine: the CMS server, its own git clone of your site, and the preview render server. Outside the CMS: your site's git repository, developers who push to it, and your public site](.github/assets/how-it-fits.svg)
+
+1. **Type.** The editor sends your unsaved changes to the previewed page.
+2. **Preview.** The render server renders that page again, with your changes laid over the files, and the page updates in place.
+3. **Save.** The CMS server checks the changes against your site's schema.
+4. **Commit.** It writes them to the files in its clone, as a local commit.
+5. **Publish.** Everything you saved goes to your repository as one commit, on top of what developers pushed.
+6. **Go live.** Your host rebuilds the site, as it does for any other commit.
+
+**Memory footprint.** From about 150 MB to about 1.7 GB for one site, depending on what it is doing:
+
+| State | Memory, about |
+| --- | --- |
+| Dormant: no one editing | 150 MB |
+| Editing | 0.4 to 0.6 GB |
+| Peak: editing a site that keeps state between renders, during a preview build | 1.7 GB |
+
+These are estimates from Windows, December 2026, and a large site can need more. The peak adds up parts that were measured separately. Linux figures will follow. Details: [footprint](docs/how-it-works.md#footprint).
+
 An npm workspace of small packages. The editor is Preact; the servers are Node and Hono; the site preview is rendered by Astro's container API.
 
 | Package | What it is |
