@@ -90,7 +90,7 @@ The unit of rendering is the **page**. The preview renders the whole page again 
 
 | Route | Does |
 | --- | --- |
-| `GET /api/schema` | collections, fields, JSON Schema, and the folders of the schema-less `data:` documents |
+| `GET /api/schema` | collections, fields, JSON Schema, the folders of the schema-less `data:` documents, and the site's fixed pages |
 | `GET /api/documents` | list documents (of a collection or a `data:` folder), or read one by key |
 | `POST /api/media` | upload an image to staging |
 | `PUT /api/changes` | save a changeset: `200` new revisions, `409` conflicts, `422` validation errors |
