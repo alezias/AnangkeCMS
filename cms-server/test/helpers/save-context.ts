@@ -67,6 +67,12 @@ export function fakeTx(overrides: Partial<RepoTx> = {}): RepoTx {
   return {
     commitSave: vi.fn(async () => 'sha'),
     restore: vi.fn(async () => {}),
+    checkoutFrom: vi.fn(async () => {
+      throw new Error('checkoutFrom is not used by a save');
+    }),
+    mentions: vi.fn(async () => {
+      throw new Error('mentions is not used by a save');
+    }),
     revParse: vi.fn(async () => {
       throw new Error('revParse is not used by a save');
     }),

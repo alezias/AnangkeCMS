@@ -827,3 +827,87 @@ describe('PUT /api/changes: the publish gate', () => {
     expect(saved.status).toBe(200);
   });
 });
+
+describe('POST /api/changes/undo', () => {
+  const ANA_KEY = 'authors/ana-torres';
+
+  async function post(
+    app: Hono,
+    body: string,
+    headers: Record<string, string> = { 'content-type': 'application/json' },
+  ): Promise<Response> {
+    return app.request('/api/changes/undo', { method: 'POST', headers, body });
+  }
+
+  it('puts a saved change back, answers the rebuild flag and runs the commit hook', async () => {
+    const onCommit = vi.fn();
+    const { app, siteFolder, repoDir } = await saveApp(
+      previewSays(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      onCommit,
+    );
+    const before = await readFile(join(siteFolder, ANA), 'utf8');
+    const saved = await put(app, anaUpdate(before, 'Ana T.'));
+    const { revisions } = await saved.json();
+
+    const res = await post(
+      app,
+      JSON.stringify({
+        documents: [{ document: ANA_KEY, revision: revisions[ANA_KEY] }],
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toStrictEqual({ rebuild: false });
+    expect(await readFile(join(siteFolder, ANA), 'utf8')).toBe(before);
+    expect(await git(repoDir, ['status', '--porcelain'])).toBe('');
+    expect(onCommit).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers 400 invalid-body for an empty list without "all"', async () => {
+    const { app } = await saveApp(previewSays());
+    const res = await post(app, '{"documents":[]}');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toStrictEqual({
+      error: 'invalid-body',
+      message: 'documents: must not be empty unless "all" is true',
+    });
+  });
+
+  it('refuses another content type, a cross-site request and a body over the cap', async () => {
+    const { app } = await saveApp(previewSays());
+    const text = await post(app, '{}', { 'content-type': 'text/plain' });
+    const crossSite = await post(app, '{"documents":[],"all":true}', {
+      'content-type': 'application/json',
+      'sec-fetch-site': 'cross-site',
+    });
+    const big = await post(app, 'x'.repeat(MAX_BODY_BYTES + 1));
+    expect([text.status, crossSite.status, big.status]).toStrictEqual([
+      404, 403, 413,
+    ]);
+  });
+
+  it('answers 503 busy when the repo lock stays busy', async () => {
+    const app = new Hono();
+    registerChangeRoutes(app, {
+      source: directoryBundleSource(FIXTURE_BUNDLE),
+      repo: {
+        ...repo,
+        locked: () => Promise.reject(new LockTimeoutError('publish', 30_000)),
+      },
+      siteFolder: await workingCopy(),
+      media: fakeAppDeps().media,
+      save: {
+        config: { collections: {}, media: { folder: 'src/assets/uploads' } },
+        preview: previewSays(),
+        gate: { saveStop: () => undefined, clearFailed: () => undefined },
+      },
+    });
+    const res = await post(app, '{"documents":[],"all":true}');
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe('busy');
+  });
+});

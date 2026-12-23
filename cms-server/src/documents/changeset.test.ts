@@ -299,6 +299,7 @@ describe('changesetOf: documents with a file of their own', () => {
         createdRecords: [],
         fileErrors: [],
       },
+      sources: new Map([['blog/post-b', [{ path: BLOG_B }]]]),
       tombstones: [
         {
           key: 'blog/post-b',
