@@ -769,4 +769,48 @@ describe('the preview toolbar', () => {
     },
     180_000,
   );
+
+  it('makes each segment of the choice 44 px high on a coarse pointer, and keeps the fine toolbar at 32 px', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const measureWith = async (
+        options: NonNullable<Parameters<Browser['newContext']>[0]>,
+      ) => {
+        const context = await browserOf().newContext({
+          viewport: { width: 1100, height: 800 },
+          ...options,
+        });
+        try {
+          const page = await context.newPage();
+          await openPage(page, cmsOrigin, previewOrigin, '/');
+          return await page.evaluate(() => {
+            const heightOf = (selector: string) => {
+              const element = document.querySelector(selector);
+              if (element === null) throw new Error(`no ${selector}`);
+              return element.getBoundingClientRect().height;
+            };
+            return {
+              coarse: matchMedia('(pointer: coarse)').matches,
+              segments: [
+                ...document.querySelectorAll<HTMLElement>(
+                  '.preview-clicks-option',
+                ),
+              ].map((segment) => segment.getBoundingClientRect().height),
+              toolbar: heightOf('.preview-tools'),
+            };
+          });
+        } finally {
+          await context.close();
+        }
+      };
+      const fine = await measureWith({});
+      expect(fine).toStrictEqual({
+        coarse: false,
+        segments: [28, 28],
+        toolbar: 32,
+      });
+      const coarse = await measureWith({ hasTouch: true });
+      expect(coarse.coarse).toBe(true);
+      expect(coarse.segments).toStrictEqual([44, 44]);
+    });
+  }, 180_000);
 });
