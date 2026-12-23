@@ -52,6 +52,7 @@ import {
 } from '../model/image-marks.ts';
 import { initialValue } from '../model/initial-value.ts';
 import { addItemLabelOf, lowerInitial } from '../model/item-add-label.ts';
+import { type Origin, pageFollows } from '../model/landing.ts';
 import { type TextShape, textShapeOf } from '../model/long-text.ts';
 import { keyOf, newBlockOf } from '../model/new-block.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
@@ -77,7 +78,7 @@ import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
 import { firstEmptyRequiredOf } from './fields/union.ts';
 import { Icon } from './icons.tsx';
 import { InlineRow, ListRow, type RowSource } from './list-row.tsx';
-import { targetOf } from './reveal-target.ts';
+import { landInBand, targetOf } from './reveal-target.ts';
 
 export interface DocumentFormProps {
   readonly session: DocumentSession;
@@ -145,6 +146,8 @@ export function DocumentForm({
   // it if the field the reveal named is not in the form.
   const headed = useRef<string | undefined>(undefined);
   const headingOwed = useRef(false);
+  // The side a reveal comes from, held only while the reveal moves the focus: the focus event it causes is answered by it.
+  const revealOrigin = useRef<Origin | undefined>(undefined);
   const openKey = open?.key;
   const focusHeading = (): void =>
     formEl.current
@@ -166,12 +169,17 @@ export function DocumentForm({
     if (requested === undefined || expand.request.peek() !== requested) return;
     const target =
       formEl.current === null ? undefined : targetOf(formEl.current, requested);
-    target?.scrollTo.scrollIntoView?.({ block: 'nearest' });
-    if (target?.focusOn !== undefined)
-      target.focusOn.focus({ preventScroll: true });
-    else if (headingOwed.current) focusHeading();
-    headingOwed.current = false;
     const card = target === undefined ? null : cardOf(target.scrollTo);
+    if (target !== undefined) landInBand(card ?? target.scrollTo);
+    if (target?.focusOn !== undefined) {
+      revealOrigin.current = requested.origin;
+      try {
+        target.focusOn.focus({ preventScroll: true });
+      } finally {
+        revealOrigin.current = undefined;
+      }
+    } else if (headingOwed.current) focusHeading();
+    headingOwed.current = false;
     if (card !== null) pulseArrival(card);
     expand.answered(requested);
   }, [requested, expand]);
@@ -277,10 +285,12 @@ export function DocumentForm({
     onScroll: (previewPath, previewPathKey) =>
       scrollPreview(open.key, previewPath, previewPathKey, open.generation),
   };
-  /** A focus on a field the body shows scrolls the preview to it; typing keeps the focus and never scrolls. */
+  /** A focus on a field the body shows scrolls the preview to it; typing keeps the focus and never scrolls. A focus that a reveal
+   *  from the page caused does not: the page is where the user acted, and stays as it is. */
   const onFocusIn = (event: FocusEvent): void => {
     const target = event.target;
     if (
+      !pageFollows(revealOrigin.current ?? 'form') ||
       !(target instanceof Element) ||
       formEl.current === null ||
       !formEl.current.contains(target) ||

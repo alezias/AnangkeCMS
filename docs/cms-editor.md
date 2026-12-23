@@ -54,6 +54,8 @@ Save and Publish show their state in words (saving, saved, publishing, published
 
 **Show in preview** scrolls the preview to the field being edited. **Click to edit** (off by default, remembered per browser) turns a click in the preview into a jump to the field that shows that text. Both ask the bridge through the protocol described in [preview render server](preview-render-server.md#message-protocol).
 
+The side the user acts on never moves; the other side brings the target into view. A click in the preview scrolls only the form: the field lands in the band from 15 % to 75 % of the form's height (nothing moves when it is already inside; a field shorter than the band is centered, a taller one has its top at 15 %), and the preview is not asked to scroll, so the clicked text stays where it was. A focus that starts in the form scrolls the preview to the field and does not move the form.
+
 ## Strings and languages
 
 Every text the editor shows is a key of one typed dictionary, `Strings` (`src/strings/strings.ts`). English (`en.ts`) is in the entry chunk and is the fallback. Spanish (`es.ts`) is its own chunk, loaded with a dynamic `import()` when it is chosen. The choice is stored in `localStorage`; with none stored, each entry of `navigator.languages` is matched by its base tag against the registry (`es-MX` gives `es`), then English. The editor waits for the language before it mounts, so no English flashes first.

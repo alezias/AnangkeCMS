@@ -5,6 +5,7 @@
 
 import { type ReadonlySignal, type Signal, signal } from '@preact/signals';
 import type { FieldSegment } from 'cms-contract';
+import type { Origin } from './landing.ts';
 
 /** What a container is now. A new object for each write, even of the same value, so a widget can tell a request to open from
  *  the state it is in: a group the user closed with the browser's own control is opened again by a new 422. */
@@ -24,10 +25,15 @@ export function ancestorsOf(
   return path.slice(0, -1).map((_, index) => path.slice(0, index + 1));
 }
 
-/** What `reveal` asks the form for: a field by its draft-value segment path, or the Markdown body's own control. */
+/** What `reveal` asks the form for: a field by its draft-value segment path, or the Markdown body's own control; and the side the
+ *  user acted on, which the form does not make move the page for. */
 export type RevealRequest =
-  | { readonly kind: 'field'; readonly path: readonly FieldSegment[] }
-  | { readonly kind: 'body' };
+  | {
+      readonly kind: 'field';
+      readonly path: readonly FieldSegment[];
+      readonly origin: Origin;
+    }
+  | { readonly kind: 'body'; readonly origin: Origin };
 
 /** The index of the row of `list` that a path is in, or undefined when the path is not inside a row of that list. */
 function rowOf(
@@ -67,10 +73,10 @@ export interface ExpandState {
   set(path: readonly FieldSegment[], open: boolean): void;
   /** Opens the container at a path and every container above it. */
   open(path: readonly FieldSegment[]): void;
-  /** Opens every container above a path, and asks the form to scroll to the field and focus its first control. */
-  reveal(path: readonly FieldSegment[]): void;
-  /** Asks the form to scroll to the Markdown body and focus it. */
-  revealBody(): void;
+  /** Opens every container above a path, and asks the form to bring the field into its band and focus its first control. */
+  reveal(path: readonly FieldSegment[], origin: Origin): void;
+  /** Asks the form to bring the Markdown body into its band and focus it. */
+  revealBody(origin: Origin): void;
   /** What `reveal` asked for, until the form has answered. */
   readonly request: ReadonlySignal<RevealRequest | undefined>;
   /** The form answers a request: it is cleared only if no newer one has come. */
@@ -115,12 +121,12 @@ export function createExpandState(): ExpandState {
     entryOf,
     set,
     open,
-    reveal(path) {
+    reveal(path, origin) {
       open(path);
-      request.value = { kind: 'field', path };
+      request.value = { kind: 'field', path, origin };
     },
-    revealBody() {
-      request.value = { kind: 'body' };
+    revealBody(origin) {
+      request.value = { kind: 'body', origin };
     },
     request,
     answered(answered) {

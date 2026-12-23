@@ -1,10 +1,11 @@
 // Where `reveal` puts the focus: the control of the field the request names, in the form it was made for. A field
 // that has no control of its own (a group that is shown as json, a list that holds no row) is answered by the nearest control
-// that stands for it. Reads the DOM only; the form owns the root.
+// that stands for it. Reads the DOM, and scrolls the form to bring a field into its band; the form owns the root.
 
 import type { FieldSegment } from 'cms-contract';
 import { pathKeyOf, type RevealRequest } from '../model/expand-state.ts';
 import { idOfBody } from '../model/field-ids.ts';
+import { landingShift } from '../model/landing.ts';
 
 const CONTROLS = 'input, select, textarea, button, summary';
 
@@ -118,4 +119,38 @@ export function targetOf(
     if (found !== undefined) return answerOf(root, found);
   }
   return undefined;
+}
+
+/** The nearest ancestor that scrolls its content (its own height is smaller than its content and it allows scrolling), else the
+ *  page of the editor: the form scrolls in its pane, or in the page where the layout is one column. */
+function scrollerOf(element: HTMLElement): HTMLElement {
+  for (
+    let node = element.parentElement;
+    node !== null && node !== element.ownerDocument.documentElement;
+    node = node.parentElement
+  ) {
+    const overflow = getComputedStyle(node).overflowY;
+    if (
+      (overflow === 'auto' || overflow === 'scroll') &&
+      node.scrollHeight > node.clientHeight
+    )
+      return node;
+  }
+  return element.ownerDocument.documentElement;
+}
+
+/** Scrolls the form's scroller so that `element` lands in the band of its visible height: nothing moves when it is inside, a
+ *  shorter one is centered, a taller one gets its top at the band's start. */
+export function landInBand(element: HTMLElement): void {
+  const scroller = scrollerOf(element);
+  const page = scroller === element.ownerDocument.documentElement;
+  const view = page
+    ? { top: 0, height: window.innerHeight }
+    : scroller.getBoundingClientRect();
+  const box = element.getBoundingClientRect();
+  const shift = landingShift(
+    { top: box.top, height: box.height },
+    { top: view.top, height: view.height },
+  );
+  if (shift !== 0) scroller.scrollTop += shift;
 }

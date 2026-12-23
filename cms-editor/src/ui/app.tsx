@@ -17,6 +17,7 @@ import {
   type TextFieldMatch,
   textMatchesOf,
 } from '../model/field-text-match.ts';
+import type { Origin } from '../model/landing.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
 import type { DraftPersister } from '../model/persist.ts';
@@ -207,6 +208,7 @@ export function App({
     path: readonly FieldSegment[],
     reveal: RevealChoice,
     seq: number,
+    origin: Origin,
   ): Promise<void> {
     if (!canOpen() || clickSeq.current !== seq) return;
     // No list row opened it, unless it is the document the row already opened.
@@ -217,16 +219,16 @@ export function App({
     const open = session.current.peek();
     if (open?.key !== documentKey) return;
     if (reveal === 'body') {
-      session.expand.revealBody();
+      session.expand.revealBody(origin);
       return;
     }
     if (reveal === 'field') {
-      session.expand.reveal([...path]);
+      session.expand.reveal([...path], origin);
       return;
     }
     const body = open.tree.body !== undefined && sameFieldPath(path, ['body']);
-    if (body) session.expand.revealBody();
-    else session.expand.reveal([...path]);
+    if (body) session.expand.revealBody(origin);
+    else session.expand.reveal([...path], origin);
   }
   // A click in the preview: a mapped field opens its document and reveals the path; otherwise the clicked text is searched
   // over the page's documents, and one match opens, several are listed and none says so. A new click, a new preview
@@ -236,7 +238,7 @@ export function App({
     const seq = ++clickSeq.current;
     setClickResult(undefined);
     if (click.document !== undefined && click.path !== undefined) {
-      void openAndReveal(click.document, click.path, 'detect', seq);
+      void openAndReveal(click.document, click.path, 'detect', seq, 'page');
       return;
     }
     const documents = view.documents;
@@ -257,6 +259,7 @@ export function App({
           only.path,
           only.body ? 'body' : 'field',
           seq,
+          'page',
         );
         return;
       }
@@ -475,6 +478,7 @@ export function App({
                           match.path,
                           match.body ? 'body' : 'field',
                           seq,
+                          'form',
                         );
                       }}
                     >

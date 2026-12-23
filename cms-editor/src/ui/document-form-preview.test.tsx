@@ -332,9 +332,52 @@ describe('the preview map in the field rows', () => {
         'yes',
     );
     const { session } = await formOf('pages/one', { shown, onScrollTo });
-    session.expand.reveal(['title']);
+    session.expand.reveal(['title'], 'form');
     await settled();
     expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
+  });
+
+  it('does not scroll the page when a reveal that a click on the page asked for focuses a shown field', async () => {
+    const shown = shownFieldsOf(
+      '/pages/one',
+      { 'pages/one': { body: [['title']], head: [] } },
+      true,
+    );
+    const onScrollTo = vi.fn(
+      async (_document: string, _path: PreviewPath): Promise<ScrollOutcome> =>
+        'yes',
+    );
+    const { root, session } = await formOf('pages/one', { shown, onScrollTo });
+    session.expand.reveal(['title'], 'page');
+    await settled();
+    expect(onScrollTo).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(
+      fieldRow(root, 'Title').querySelector('input'),
+    );
+    // The next focus is the user's own, and the page follows it.
+    const description = fieldRow(root, 'Description').querySelector('input');
+    description?.focus();
+    await settled();
+    expect(onScrollTo).not.toHaveBeenCalled();
+    fieldRow(root, 'Title').querySelector('input')?.focus();
+    await settled();
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
+  });
+
+  it('does not scroll the page when a reveal that came with a navigation focuses a shown field', async () => {
+    const shown = shownFieldsOf(
+      '/pages/one',
+      { 'pages/one': { body: [['title']], head: [] } },
+      true,
+    );
+    const onScrollTo = vi.fn(
+      async (_document: string, _path: PreviewPath): Promise<ScrollOutcome> =>
+        'yes',
+    );
+    const { session } = await formOf('pages/one', { shown, onScrollTo });
+    session.expand.reveal(['title'], 'navigation');
+    await settled();
+    expect(onScrollTo).not.toHaveBeenCalled();
   });
 
   it('uses the body preview path for the Markdown body row', async () => {
