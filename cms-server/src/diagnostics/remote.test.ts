@@ -5,6 +5,7 @@ import {
   queryAndFragmentTextOf,
   queryValuesOf,
   remoteForReport,
+  remoteWithoutSignIn,
 } from './remote.ts';
 
 describe('remoteForReport', () => {
@@ -66,6 +67,36 @@ describe('remoteForReport', () => {
     expect(remoteForReport('https:/host/repo.git?x=1')).toBe(
       'https:/host/repo.git?x=1',
     );
+  });
+});
+
+describe('remoteWithoutSignIn', () => {
+  it.each([
+    ['https://u:hunter2@host/r.git?x=1#y', 'https://host/r.git'],
+    ['ssh://git@host:2222/org/r.git', 'ssh://host:2222/org/r.git'],
+    ['https://host/org/r.git', 'https://host/org/r.git'],
+    ['git@host:org/r.git', 'host:org/r.git'],
+    ['host:org/r.git', 'host:org/r.git'],
+    ['/srv/my remotes/r.git', '/srv/my remotes/r.git'],
+    ['C:\\remotes\\r.git', 'C:\\remotes\\r.git'],
+    ['../r.git', '../r.git'],
+  ])('shows %s as %s', (remote, shown) => {
+    expect(remoteWithoutSignIn(remote)).toBe(shown);
+  });
+
+  it.each([
+    '"https://u:hunter2@host/o/r.git"',
+    "'u:hunter2@host:o/r.git'",
+    ' https://u:hunter2@host/o/r.git',
+    'https://u:hunter2@host/o/r.git ',
+    'git::https://u:hunter2@host/o/r.git',
+    'https:/u:hunter2@host/o/r.git',
+    'u:hunter2@github.com:o/r.git',
+    'https://u:12/hunter2@host/o/r.git',
+    'https://u:pa#hunter2@host/o/r.git',
+    'https://u:pa?hunter2@host/o/r.git',
+  ])('shows nothing of %j', (remote) => {
+    expect(remoteWithoutSignIn(remote)).toBeUndefined();
   });
 });
 
