@@ -1,7 +1,8 @@
-// Builds a worktree's node_modules from junctions to the main checkout's.
-// Third-party packages are shared, nothing is copied or installed. Workspace packages
-// (links in main that point into main) become junctions to the worktree's own folders, so
-// a worktree imports its own source. Junctions need no admin rights or Developer Mode on Windows.
+// Link helpers for scripts that handle folders which may hold links into another checkout.
+// findLinks, linkPointsInside and unlinkLink find and remove such links without following them.
+// linkModules builds a node_modules of junctions to another checkout's packages; the Stryker run uses it
+// for its throwaway export folder. Worktrees do not use it: each one has its own install. Junctions need no
+// admin rights or Developer Mode on Windows.
 import {
   copyFileSync,
   existsSync,
@@ -10,14 +11,10 @@ import {
   readdirSync,
   readlinkSync,
   realpathSync,
-  rmdirSync,
   symlinkSync,
   unlinkSync,
-  writeFileSync,
 } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
-
-export const MARKER = '.avc-linked';
 
 const LINK_TYPE = process.platform === 'win32' ? 'junction' : 'dir';
 
@@ -127,8 +124,7 @@ function linkLevel(
 }
 
 // Builds worktreeRoot/node_modules from mainRoot/node_modules. Safe to run again: links already
-// in place are left alone. Refuses a node_modules that is not one of ours (no marker), so a real
-// install is never mixed with junctions.
+// in place are left alone, and a real folder where a link belongs is refused.
 export function linkModules(
   mainRoot: string,
   worktreeRoot: string,
@@ -136,61 +132,10 @@ export function linkModules(
   const mainReal = realpathSync(mainRoot);
   const src = join(mainReal, 'node_modules');
   const dst = join(worktreeRoot, 'node_modules');
-  if (existsSync(dst) && !existsSync(join(dst, MARKER))) {
-    throw new Error(
-      `${dst} exists and is not a linked folder; remove it or use --own-install`,
-    );
-  }
   mkdirSync(dst, { recursive: true });
-  // The marker comes first, so a link that fails partway leaves a folder that removeLinkedModules accepts.
-  writeFileSync(join(dst, MARKER), 'linked by scripts/worktree.ts\n');
   const summary: LinkSummary = { linked: 0, copied: 0 };
   linkLevel(src, dst, mainReal, worktreeRoot, summary);
   return summary;
-}
-
-// True when worktreeRoot/node_modules is this module's: a link, or a folder with the marker.
-export function isLinkedModules(worktreeRoot: string): boolean {
-  const dst = join(worktreeRoot, 'node_modules');
-  return isLink(dst) || existsSync(join(dst, MARKER));
-}
-
-// Removes worktreeRoot/node_modules. Links are removed as links and never followed, so the main
-// checkout's packages are untouched. A folder without the marker is a real install this module did
-// not make, so it is refused. Returns the number of entries removed.
-export function removeLinkedModules(
-  worktreeRoot: string,
-  unlink: (path: string) => void = unlinkLink,
-): number {
-  const dst = join(worktreeRoot, 'node_modules');
-  if (isLink(dst)) {
-    unlink(dst);
-    return 1;
-  }
-  if (!existsSync(dst)) return 0;
-  if (!existsSync(join(dst, MARKER))) {
-    throw new Error(
-      `${dst} has no ${MARKER} marker, so this module did not link it; refusing to remove it`,
-    );
-  }
-  let removed = 0;
-  const walk = (dir: string): void => {
-    for (const name of readdirSync(dir)) {
-      // The marker is removed last, so a removal that fails partway leaves a folder that can be finished.
-      if (dir === dst && name === MARKER) continue;
-      const path = join(dir, name);
-      removed += 1;
-      if (isLink(path)) unlink(path);
-      else if (lstatSync(path).isDirectory()) {
-        walk(path);
-        rmdirSync(path);
-      } else unlinkSync(path);
-    }
-  };
-  walk(dst);
-  unlinkSync(join(dst, MARKER));
-  rmdirSync(dst);
-  return removed + 2;
 }
 
 // Every junction and symlink under dir, found with lstat. A link is listed but never followed. Windows
@@ -212,40 +157,6 @@ export function findLinks(dir: string): string[] {
   };
   walk(dir);
   return found;
-}
-
-// The private internal record is cloned to <main>/internal (git-ignored). A worktree gets a junction
-// to it, so a builder can read an `internal/...` path from a brief. Returns true when a link was made.
-// Nothing happens when main has no internal folder (an outside contributor's checkout).
-export function linkInternal(mainRoot: string, worktreeRoot: string): boolean {
-  const src = join(mainRoot, 'internal');
-  const dst = join(worktreeRoot, 'internal');
-  if (!existsSync(src)) return false;
-  if (existsSync(dst) || isLink(dst)) {
-    if (!isLink(dst))
-      throw new Error(
-        `${dst} is a real folder, not a link; refusing to replace it`,
-      );
-    // A dangling link (its target is gone) cannot be resolved: replace it.
-    let current: string | undefined;
-    try {
-      current = realpathSync(dst);
-    } catch {
-      current = undefined;
-    }
-    if (current === realpathSync(src)) return false;
-    unlinkLink(dst);
-  }
-  symlinkSync(realpathSync(src), dst, LINK_TYPE);
-  return true;
-}
-
-// Removes the worktree's internal link, never the folder it points at. A real folder is left alone.
-export function removeInternalLink(worktreeRoot: string): boolean {
-  const dst = join(worktreeRoot, 'internal');
-  if (!isLink(dst)) return false;
-  unlinkLink(dst);
-  return true;
 }
 
 // True when the worktree has its own real internal folder (not a link). Removing the worktree would delete it.
