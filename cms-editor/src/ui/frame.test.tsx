@@ -97,7 +97,7 @@ describe('Frame', () => {
     expect(shell.frameLoaded).toHaveBeenCalledOnce();
   });
 
-  it('covers the page area with a status layer while the page is missing, and leaves the frame and focus alone', () => {
+  it('covers the page area with a status layer while the page is missing, and keeps focus out of the frame under it', () => {
     const { root } = mount({
       ...EMPTY,
       frameSrc: 'http://preview.localhost/',
@@ -114,11 +114,13 @@ describe('Frame', () => {
     expect(box?.querySelector('iframe')?.getAttribute('src')).toBe(
       'http://preview.localhost/',
     );
+    expect(box?.querySelector('iframe')?.inert).toBe(true);
   });
 
   it('shows no cover while the page exists', () => {
     const { root } = mount({ ...EMPTY, frameSrc: 'http://preview.localhost/' });
     expect(root.querySelector('.preview-cover')).toBeNull();
+    expect(root.querySelector('iframe')?.inert).toBe(false);
   });
 
   it('shows why the frame is not loaded, and no 9.4 message while it is not', () => {

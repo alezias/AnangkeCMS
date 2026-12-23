@@ -193,6 +193,8 @@ export function Frame({
             id="preview"
             title={strings.previewTitle}
             src={view.frameSrc}
+            // Under the cover nobody sees the page, so Tab must not enter it.
+            inert={view.pageMissing}
             style={{
               width: `${box.frameWidth}px`,
               height: `${box.frameHeight}px`,
