@@ -1640,19 +1640,58 @@ describe('App', () => {
     expect(discarded).toHaveBeenCalledWith('landing/product');
   });
 
-  it('shows its one message alone on another origin', async () => {
+  it('shows its one message alone on another origin, with the CMS address as a link', async () => {
     const { root } = await mounted({
       ...EMPTY,
       originOnly: true,
+      cmsOrigin: 'http://cms.localhost:4400',
       frameText: 'x',
     });
-    expect(root.querySelector('[role="alert"]')?.textContent).toBe(
-      en.notCmsOrigin,
+    const alert = root.querySelector('[role="alert"]');
+    const link = alert?.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('http://cms.localhost:4400/');
+    expect(link?.textContent).toBe('http://cms.localhost:4400/');
+    expect(alert?.textContent).toBe(
+      en.notCmsOrigin('http://cms.localhost:4400/'),
     );
     expect(root.querySelector('iframe')).toBeNull();
     expect(root.querySelector('h1')).toBeNull();
     expect(root.querySelector('button')).toBeNull();
-    expect(root.textContent).toBe(en.notCmsOrigin);
+    expect(root.textContent).toBe(
+      en.notCmsOrigin('http://cms.localhost:4400/'),
+    );
+  });
+
+  it.each<[string, string | undefined]>([
+    ['missing', undefined],
+    ['not a URL', 'not a url'],
+    ['javascript', 'javascript:alert(1)'],
+    ['data', 'data:text/html,<p>x</p>'],
+    ['ftp', 'ftp://cms.localhost:4400'],
+  ])(
+    'shows the message without a link when the CMS address is %s',
+    async (_name, cmsOrigin) => {
+      const { root } = await mounted({
+        ...EMPTY,
+        originOnly: true,
+        cmsOrigin,
+      });
+      expect(root.querySelector('[role="alert"]')?.textContent).toBe(
+        en.notCmsOriginNoLink,
+      );
+      expect(root.querySelector('a')).toBeNull();
+    },
+  );
+
+  it('shows the message with an https CMS address as a link', async () => {
+    const { root } = await mounted({
+      ...EMPTY,
+      originOnly: true,
+      cmsOrigin: 'https://cms.example.com',
+    });
+    const link = root.querySelector('[role="alert"] a');
+    expect(link?.getAttribute('href')).toBe('https://cms.example.com/');
+    expect(link?.textContent).toBe('https://cms.example.com/');
   });
 
   it('follows the shell view when it changes', async () => {

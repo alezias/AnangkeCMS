@@ -118,8 +118,10 @@ export interface Strings {
   readonly previewWidthMobile: string;
   readonly previewFit: string;
   readonly previewFitHint: string;
-  /** Shown alone on any origin but origins.cms (the note). */
-  readonly notCmsOrigin: string;
+  /** Shown alone on any origin but origins.cms (the note): the address to open, as a link. */
+  readonly notCmsOrigin: (link: string) => string;
+  /** The same note without a link, when the server gave no usable address to open. */
+  readonly notCmsOriginNoLink: string;
   readonly previewMismatch: string;
   readonly pageReady: (path: string) => string;
   readonly rendered: (path: string, ms: number) => string;

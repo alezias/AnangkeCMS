@@ -168,7 +168,7 @@ Open exactly this address in Chrome, Edge or Brave:
 http://cms.localhost:4400/
 ```
 
-Do not open `localhost` or `127.0.0.1`: the editor frames only `origins.cms` and refuses saves from another origin, so it shows a message instead of the preview. To show another page, follow the site's links in the preview.
+Do not open `localhost` or `127.0.0.1`: the editor frames only `origins.cms` and refuses saves from another origin, so it shows only a message with a link to the address to open instead of the preview. To show another page, follow the site's links in the preview.
 
 Check: the editor opens, the status bar shows `Building the site` while the build runs and then only the sync, `Synced 17:40`, and the preview shows your site's page. Then stop the CMS with Ctrl+C, run `npm run doctor` again to check the clone's packages, and start the CMS again. The port checks pass only while the CMS is stopped.
 

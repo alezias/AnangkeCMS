@@ -31,6 +31,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   breadcrumbItem: { args: [41] },
   itemTitle: { args: [43] },
   nodeFailed: { args: ['node-line-probe'] },
+  notCmsOrigin: { args: ['http://cms.localhost:4400/'] },
   pageReady: { args: ['/ready-probe'] },
   rendered: { args: ['/rendered-probe', 42] },
   renderFailed: { args: ['/failed-probe', 'render-text-probe'] },
@@ -222,6 +223,15 @@ describe('es', () => {
       'Sincronizado: 22:05',
     );
     expect(es.buildsOff).toBe('Compilaciones desactivadas');
+  });
+
+  it('has the wrong-address text with a link, and without one, exactly', () => {
+    expect(es.notCmsOrigin('http://cms.localhost:4400/')).toBe(
+      'Abre el editor en http://cms.localhost:4400/. La vista previa y el guardado no funcionan en esta dirección.',
+    );
+    expect(es.notCmsOriginNoLink).toBe(
+      'La vista previa y el guardado no funcionan en esta dirección.',
+    );
   });
 
   it('puts a name passed in after a fixed noun and a colon', () => {

@@ -55,7 +55,7 @@ const EXPECTED_STATUS: Record<ErrorCode, number> = {
 // One valid body per code, typed over every code: the fields a route passes to apiError.
 const SAMPLE_FIELDS: { readonly [C in ErrorCode]: ErrorFields<C> } = {
   misdirected: { message: 'Host' },
-  'cross-origin': { message: 'Origin' },
+  'cross-origin': { message: 'Origin', cmsOrigin: 'http://cms.localhost:4400' },
   not_found: {},
   'missing-query': { message: 'Give a collection or a key.' },
   'unknown-collection': { message: 'no collection' },
@@ -174,6 +174,19 @@ describe('field schemas', () => {
   it('needs the message of a message-only code', () => {
     expect(issuePaths('busy', {})).toEqual(['message']);
     expect(issuePaths('busy', { message: 'busy' })).toEqual([]);
+  });
+
+  it('takes an optional cmsOrigin on cross-origin, and refuses another type', () => {
+    expect(issuePaths('cross-origin', { message: 'Origin' })).toEqual([]);
+    expect(
+      issuePaths('cross-origin', {
+        message: 'Origin',
+        cmsOrigin: 'http://cms.localhost:4400',
+      }),
+    ).toEqual([]);
+    expect(
+      issuePaths('cross-origin', { message: 'Origin', cmsOrigin: 4400 }),
+    ).toEqual(['cmsOrigin']);
   });
 
   it('needs the documents of a conflict, as a list', () => {
