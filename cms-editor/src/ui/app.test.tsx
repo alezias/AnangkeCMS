@@ -448,6 +448,8 @@ function attachedApp(
     drafts?: Parameters<typeof App>[0]['drafts'];
     services?: FieldServices;
     evidence?: ShownFields;
+    panelHidden?: boolean;
+    onPanelHidden?: (hidden: boolean) => void;
   } = {},
 ) {
   const { shell, state } = shellWith(options.view ?? EMPTY, options.evidence);
@@ -456,6 +458,10 @@ function attachedApp(
   document.body.append(root);
   render(
     <App
+      panelHidden={options.panelHidden ?? false}
+      {...(options.onPanelHidden === undefined
+        ? {}
+        : { onPanelHidden: options.onPanelHidden })}
       shell={shell}
       session={session}
       services={options.services ?? servicesStub()}
@@ -751,6 +757,123 @@ describe('App: the workflow, the actions and the discard', () => {
     ).click();
     expect(other.resolve).not.toHaveBeenCalled();
     expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
+  });
+});
+
+describe('App: the cover of a page the changes remove', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  const MISSING: ShellView = { ...EMPTY, pageMissing: true };
+
+  /** A session with `blog/a` open, whose changes are `dirty` or not. */
+  function openWith(dirty: boolean) {
+    const open: OpenDocument = {
+      key: 'blog/a',
+      generation: 1,
+      format: 'json',
+      tree: { fields: [] },
+    };
+    return { ...sessionStub(open), dirty: signal(dirty) };
+  }
+
+  function coverOf(root: HTMLElement): HTMLElement {
+    return must(root.querySelector<HTMLElement>('.preview-cover'));
+  }
+
+  function coverButtonsOf(cover: HTMLElement): (string | null)[] {
+    return [...cover.querySelectorAll('button')].map(
+      (button) => button.textContent,
+    );
+  }
+
+  function coverTextsOf(cover: HTMLElement): (string | null)[] {
+    return [...cover.querySelectorAll('p')].map((item) => item.textContent);
+  }
+
+  function coverButton(root: HTMLElement, text: string): HTMLButtonElement {
+    return must(
+      [...coverOf(root).querySelectorAll('button')].find(
+        (button) => button.textContent === text,
+      ),
+    );
+  }
+
+  it('offers Discard changes and the way home when the open document has changes', () => {
+    const { root } = attachedApp({ view: MISSING, session: openWith(true) });
+    const cover = coverOf(root);
+    expect(coverTextsOf(cover)).toEqual([
+      en.pageMissing,
+      en.pageMissingDiscard,
+    ]);
+    expect(coverButtonsOf(cover)).toEqual([en.discardChanges, en.goHomePage]);
+  });
+
+  it('offers only the way home, with the help for undoing, when the open document has no changes', () => {
+    const { root } = attachedApp({ view: MISSING, session: openWith(false) });
+    const cover = coverOf(root);
+    expect(coverTextsOf(cover)).toEqual([en.pageMissing, en.pageMissingUndo]);
+    expect(coverButtonsOf(cover)).toEqual([en.goHomePage]);
+  });
+
+  it('offers only the way home, with the help for undoing, when no document is open', () => {
+    const { root } = attachedApp({ view: MISSING });
+    const cover = coverOf(root);
+    expect(coverTextsOf(cover)).toEqual([en.pageMissing, en.pageMissingUndo]);
+    expect(coverButtonsOf(cover)).toEqual([en.goHomePage]);
+  });
+
+  it('discards the open document when its Discard changes on the cover is pressed', () => {
+    const drafts = {
+      dirtyKeysChanged: () => signal(['blog/a']),
+      discard: vi.fn(),
+    };
+    const { root } = attachedApp({
+      view: MISSING,
+      session: openWith(true),
+      drafts,
+    });
+    coverButton(root, en.discardChanges).click();
+    expect(drafts.discard).toHaveBeenCalledExactlyOnceWith('blog/a');
+  });
+
+  it('shows a hidden panel when Discard changes on the cover is pressed, because the Undo is in the panel', async () => {
+    const drafts = {
+      dirtyKeysChanged: () => signal(['blog/a']),
+      discard: vi.fn(),
+    };
+    const onPanelHidden = vi.fn();
+    const { root } = attachedApp({
+      view: MISSING,
+      session: openWith(true),
+      drafts,
+      panelHidden: true,
+      onPanelHidden,
+    });
+    const main = must(root.querySelector('main'));
+    expect(main.getAttribute('data-panel')).toBe('hidden');
+    await act(() => coverButton(root, en.discardChanges).click());
+    expect(main.hasAttribute('data-panel')).toBe(false);
+    expect(onPanelHidden).toHaveBeenCalledExactlyOnceWith(false);
+    expect(drafts.discard).toHaveBeenCalledExactlyOnceWith('blog/a');
+  });
+
+  it('refuses Discard changes on the cover while a save is busy', () => {
+    const drafts = {
+      dirtyKeysChanged: () => signal(['blog/a']),
+      discard: vi.fn(),
+    };
+    const { root } = attachedApp({
+      view: MISSING,
+      session: openWith(true),
+      workflow: workflowWith({ busy: true }),
+      drafts,
+    });
+    const discard = coverButton(root, en.discardChanges);
+    expect(discard.getAttribute('aria-disabled')).toBe('true');
+    discard.click();
+    expect(drafts.discard).not.toHaveBeenCalled();
   });
 });
 

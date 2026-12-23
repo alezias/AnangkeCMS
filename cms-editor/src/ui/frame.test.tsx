@@ -9,7 +9,11 @@ import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import type { PreviewSettings } from '../model/preview-width.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
-import { Frame, type PreviewControl } from './frame.tsx';
+import {
+  Frame,
+  type OpenDocumentControl,
+  type PreviewControl,
+} from './frame.tsx';
 
 const EMPTY: ShellView = {
   originOnly: false,
@@ -35,6 +39,7 @@ function mount(
     hidden?: boolean;
     toggle?: () => void;
     preview?: PreviewControl;
+    openDocument?: OpenDocumentControl;
     edit?: boolean;
   } = {},
 ) {
@@ -64,25 +69,35 @@ function mount(
     refreshOverlay: vi.fn(async () => undefined),
     uploadImage: vi.fn(),
   };
+  // Attached to the page, so that focus can move in it as it does in the editor.
   const root = document.createElement('div');
+  document.body.append(root);
   const toggleRef = createRef<HTMLButtonElement>();
   const panelProps = {
     hidden: panel.hidden ?? false,
     toggle: panel.toggle ?? vi.fn(),
     toggleRef,
   };
-  render(
-    <Frame
-      view={view}
-      shell={shell}
-      strings={en}
-      panel={panelProps}
-      {...(panel.preview === undefined ? {} : { preview: panel.preview })}
-    />,
-    root,
-  );
-  return { root, shell, toggleRef, panelProps };
+  /** Draws the frame again, as the app does when the view or the open document changes. */
+  const draw = (next: ShellView, control?: OpenDocumentControl) =>
+    render(
+      <Frame
+        view={next}
+        shell={shell}
+        strings={en}
+        panel={panelProps}
+        {...(panel.preview === undefined ? {} : { preview: panel.preview })}
+        {...(control === undefined ? {} : { openDocument: control })}
+      />,
+      root,
+    );
+  draw(view, panel.openDocument);
+  return { root, shell, toggleRef, panelProps, draw };
 }
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
 
 describe('Frame', () => {
   it('holds the site in an iframe, and reports its load to the shell', () => {
@@ -106,12 +121,10 @@ describe('Frame', () => {
     });
     const box = root.querySelector('.preview-box');
     const cover = box?.querySelector('.preview-cover');
-    expect(cover?.getAttribute('role')).toBe('status');
-    expect(cover?.textContent).toBe(
+    expect(cover?.querySelector('[role="status"]')?.textContent).toBe(
       'This page does not exist with your changes.',
     );
     expect(cover?.getAttribute('tabindex')).toBeNull();
-    expect(cover?.querySelector('button, a, input')).toBeNull();
     expect(box?.querySelector('iframe')?.getAttribute('src')).toBe(
       'http://preview.localhost/',
     );
@@ -585,5 +598,182 @@ describe('the preview toolbar', () => {
       ['status', en.lastValidVersion],
     ]);
     expect(all.root.querySelector('.preview-tools p')).toBeNull();
+  });
+});
+
+describe('Frame, the cover of a page the changes remove', () => {
+  const MISSING: ShellView = {
+    ...EMPTY,
+    pageMissing: true,
+  };
+
+  function coverOf(root: HTMLElement): HTMLElement {
+    const cover = root.querySelector<HTMLElement>('.preview-cover');
+    if (cover === null) throw new Error('no cover');
+    return cover;
+  }
+
+  function buttonsOf(cover: HTMLElement): (string | null)[] {
+    return [...cover.querySelectorAll('button')].map(
+      (button) => button.textContent,
+    );
+  }
+
+  it('offers Discard changes and the way home while the open document has changes, and announces only the first line', () => {
+    const { root } = mount(MISSING, {
+      openDocument: { unsaved: true, busy: false, discard: vi.fn() },
+    });
+    const cover = coverOf(root);
+    expect(cover.querySelector('[role="status"]')?.textContent).toBe(
+      en.pageMissing,
+    );
+    expect(
+      [...cover.querySelectorAll('p')].map((item) => item.textContent),
+    ).toEqual([en.pageMissing, en.pageMissingDiscard]);
+    expect(buttonsOf(cover)).toEqual([en.discardChanges, en.goHomePage]);
+  });
+
+  it('offers only the way home, with the help for undoing the change, when the open document has no changes', () => {
+    const { root } = mount(MISSING, {
+      openDocument: { unsaved: false, busy: false, discard: vi.fn() },
+    });
+    const cover = coverOf(root);
+    expect(
+      [...cover.querySelectorAll('p')].map((item) => item.textContent),
+    ).toEqual([en.pageMissing, en.pageMissingUndo]);
+    expect(buttonsOf(cover)).toEqual([en.goHomePage]);
+  });
+
+  it('offers only the way home when no document is open', () => {
+    const { root } = mount(MISSING);
+    expect(buttonsOf(coverOf(root))).toEqual([en.goHomePage]);
+  });
+
+  it('opens the home page of the preview, and keeps the changes', () => {
+    const control = { unsaved: true, busy: false, discard: vi.fn() };
+    const { root, shell } = mount(MISSING, { openDocument: control });
+    buttonNamed(root, en.goHomePage).click();
+    expect(shell.openPage).toHaveBeenCalledWith('/');
+    expect(control.discard).not.toHaveBeenCalled();
+  });
+
+  it("drops the open document's changes once when Discard changes is pressed", () => {
+    const control = { unsaved: true, busy: false, discard: vi.fn() };
+    const { root } = mount(MISSING, { openDocument: control });
+    buttonNamed(root, en.discardChanges).click();
+    expect(control.discard).toHaveBeenCalledOnce();
+  });
+
+  it('refuses Discard changes while a save runs, and says so to the assistive technology', () => {
+    const control = { unsaved: true, busy: true, discard: vi.fn() };
+    const { root } = mount(MISSING, { openDocument: control });
+    const button = buttonNamed(root, en.discardChanges);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.click();
+    expect(control.discard).not.toHaveBeenCalled();
+  });
+
+  it('keeps the cover with the way home when the discard does not bring the page back, and keeps the focus on that button', () => {
+    const control = { unsaved: true, busy: false, discard: vi.fn() };
+    const { root, draw } = mount(MISSING, { openDocument: control });
+    const discard = buttonNamed(root, en.discardChanges);
+    discard.focus();
+    discard.click();
+    // The discard has dropped the changes, and the page is still missing: the cover now offers only the way home.
+    draw(MISSING, { unsaved: false, busy: false, discard: vi.fn() });
+    const cover = coverOf(root);
+    expect(buttonsOf(cover)).toEqual([en.goHomePage]);
+    expect(cover.querySelectorAll('p')[1]?.textContent).toBe(
+      en.pageMissingUndo,
+    );
+    expect(document.activeElement).toBe(buttonNamed(root, en.goHomePage));
+  });
+
+  it('moves the focus to Reload preview when the page is back after the way home', () => {
+    const { root, draw } = mount(MISSING);
+    const home = buttonNamed(root, en.goHomePage);
+    home.focus();
+    home.click();
+    draw({ ...MISSING, pageMissing: false });
+    expect(root.querySelector('.preview-cover')).toBeNull();
+    expect(document.activeElement).toBe(buttonNamed(root, en.reloadPreview));
+  });
+
+  it('moves the focus to Reload preview when Discard changes brings the page back', () => {
+    const control = { unsaved: true, busy: false, discard: vi.fn() };
+    const { root, draw } = mount(MISSING, { openDocument: control });
+    const discard = buttonNamed(root, en.discardChanges);
+    discard.focus();
+    discard.click();
+    draw(
+      { ...MISSING, pageMissing: false },
+      { unsaved: false, busy: false, discard: vi.fn() },
+    );
+    expect(root.querySelector('.preview-cover')).toBeNull();
+    expect(document.activeElement).toBe(buttonNamed(root, en.reloadPreview));
+  });
+
+  it('does not move the focus into the cover when it appears', () => {
+    const { root } = mount(MISSING, {
+      openDocument: { unsaved: true, busy: false, discard: vi.fn() },
+    });
+    expect(root.contains(document.activeElement)).toBe(false);
+  });
+
+  it('does not take the focus from a field the user is in when the cover goes by itself', () => {
+    const { root, draw } = mount(EMPTY);
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    draw(MISSING);
+    expect(root.querySelector('.preview-cover')).not.toBeNull();
+    draw({ ...MISSING, pageMissing: false });
+    expect(root.querySelector('.preview-cover')).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('leaves the focus in a field when the page comes back after a discard that did not bring it back', () => {
+    const control = { unsaved: true, busy: false, discard: vi.fn() };
+    const { root, draw } = mount(MISSING, { openDocument: control });
+    const discard = buttonNamed(root, en.discardChanges);
+    discard.focus();
+    discard.click();
+    const undone = { unsaved: false, busy: false, discard: vi.fn() };
+    draw(MISSING, undone);
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    draw({ ...MISSING, pageMissing: false }, undone);
+    expect(root.querySelector('.preview-cover')).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('leaves the focus in a field when the page comes back by itself after a discard refused during a save', () => {
+    const control = { unsaved: true, busy: true, discard: vi.fn() };
+    const { root, draw } = mount(MISSING, { openDocument: control });
+    buttonNamed(root, en.discardChanges).click();
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    draw({ ...MISSING, pageMissing: false }, control);
+    expect(root.querySelector('.preview-cover')).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('does not take the focus when a second cover goes by itself, after the first one was used', () => {
+    const { root, draw } = mount(MISSING);
+    const home = buttonNamed(root, en.goHomePage);
+    home.focus();
+    home.click();
+    draw({ ...MISSING, pageMissing: false });
+    expect(document.activeElement).toBe(buttonNamed(root, en.reloadPreview));
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    draw(MISSING);
+    expect(root.querySelector('.preview-cover')).not.toBeNull();
+    draw({ ...MISSING, pageMissing: false });
+    expect(root.querySelector('.preview-cover')).toBeNull();
+    expect(document.activeElement).toBe(field);
   });
 });
