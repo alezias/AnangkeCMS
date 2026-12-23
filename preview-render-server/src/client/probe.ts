@@ -1,8 +1,9 @@
 // The click-to-field probe bridge. It schedules a probe render on idle after a
 // page changes, builds the locators from the probe's answer, answers the
 // editor's scroll-to and edit-clicks messages, and sends preview:click for a
-// click while edit-clicks is on. Loaded lazily from bridge.ts, so its locate
-// code (locate.ts) stays out of the bridge entry's size budget.
+// click while edit-clicks is on, with the crosshair pointer shown then. Loaded
+// lazily from bridge.ts, so its locate code (locate.ts) stays out of the bridge
+// entry's size budget.
 import {
   type FieldPath,
   isEditClicksMessage,
@@ -41,6 +42,9 @@ const PROBE_TIMEOUT_MS = 5000;
 const PROBE_RETRY_DELAY_MS = 5000;
 /** The minimum wait after the last draft before a structural re-probe. */
 const RE_PROBE_DELAY_MS = 1000;
+/** While the page takes clicks for editing, every element shows the crosshair, whatever the site sets. */
+const PICKER_POINTER_RULE =
+  '*, *::before, *::after { cursor: crosshair !important }';
 
 export interface ProbeBridge {
   /** A message from the editor that is not a draft: edit-clicks or scroll-to. */
@@ -641,17 +645,40 @@ export function startProbe(deps: {
     });
   };
 
+  // The crosshair is a constructed sheet among the page's adopted sheets, so it reaches the light DOM and leaves
+  // with edit-clicks. Sheets the site adopted itself are kept as they are.
+  let pickerSheet: CSSStyleSheet | undefined;
+  const setPickerPointer = (on: boolean): void => {
+    if (!('adoptedStyleSheets' in doc)) return;
+    if (on) {
+      if (pickerSheet === undefined) {
+        pickerSheet = new win.CSSStyleSheet();
+        pickerSheet.replaceSync(PICKER_POINTER_RULE);
+      }
+      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, pickerSheet];
+      return;
+    }
+    const sheet = pickerSheet;
+    if (sheet !== undefined && doc.adoptedStyleSheets.includes(sheet)) {
+      doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(
+        (adopted) => adopted !== sheet,
+      );
+    }
+  };
+
   const setEditClicks = (on: boolean): void => {
     if (editClicks === on) return;
     if (on) {
       doc.addEventListener('click', onClick, true);
       editClicks = true;
+      setPickerPointer(true);
       // Edit is on from the start of every page, before its first render, and that render schedules the page's probe:
       // a probe here too would render the page twice on the server.
       if (currentKey !== undefined) schedule();
     } else {
       doc.removeEventListener('click', onClick, true);
       editClicks = false;
+      setPickerPointer(false);
     }
   };
 
@@ -787,6 +814,7 @@ export function startProbe(deps: {
     reset() {
       doc.removeEventListener('click', onClick, true);
       editClicks = false;
+      setPickerPointer(false);
       probeOptions = undefined;
       located = undefined;
       tokens = undefined;

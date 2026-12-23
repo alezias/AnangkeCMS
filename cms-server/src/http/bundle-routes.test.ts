@@ -248,6 +248,7 @@ describe('GET /api/schema', () => {
       collections: [{ name: 'notes', error: 'Zod cannot export this schema' }],
       // The fixture's documents still hold the four data documents, whatever schema.json says.
       dataCollections: ['data:src/config'],
+      fixedPages: ['/', '/blog', '/contact', '/faq', '/pricing'],
     });
   });
 
@@ -293,6 +294,79 @@ describe('GET /api/schema', () => {
     const response = await appOver(dir).request('/api/schema');
     const body = (await response.json()) as { dataCollections: string[] };
     expect(body.dataCollections).toEqual(['data:src/config', 'data:src/zz']);
+  });
+
+  /** One route record of routes.json, as a static page unless `fields` says otherwise. */
+  const route = (
+    pattern: string,
+    fields: { type?: string; dynamic?: boolean } = {},
+  ) => ({
+    pattern,
+    component: 'src/pages/page.astro',
+    type: 'page',
+    dynamic: false,
+    params: [],
+    restParams: [],
+    hasStaticPaths: false,
+    ...fields,
+  });
+
+  /** A bundle folder whose routes.json holds `routes`. */
+  const bundleWithRoutes = (routes: ReturnType<typeof route>[]) =>
+    bundleFolder({ 'routes.json': JSON.stringify(routes) });
+
+  it.each([
+    ['a dynamic page', route('/blog/[slug]', { dynamic: true })],
+    ['an endpoint', route('/feed', { type: 'endpoint' })],
+    ['a redirect', route('/old', { type: 'redirect' })],
+    ['a fallback', route('/[...missing]', { type: 'fallback' })],
+    ['the 404 page', route('/404')],
+    ['the 500 page', route('/500')],
+    ['a nested 404 page', route('/es/404')],
+    ['a nested 500 page', route('/es/500')],
+  ])(
+    'leaves out %s of routes.json from the fixed pages',
+    async (_name, excluded) => {
+      const dir = await bundleWithRoutes([excluded]);
+      const response = await appOver(dir).request('/api/schema');
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as { fixedPages: string[] };
+      expect(body.fixedPages).toEqual([]);
+    },
+  );
+
+  it('lists the fixed pages of routes.json with / first, once each, in plain string order', async () => {
+    const dir = await bundleWithRoutes([
+      route('/contact'),
+      route('/blog/404-tips'),
+      route('/Zeta'),
+      route('/about'),
+      route('/contact'),
+      route('/alpha'),
+      route('/'),
+      route('/blog/[slug]', { dynamic: true }),
+      route('/404'),
+    ]);
+    const response = await appOver(dir).request('/api/schema');
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { fixedPages: string[] };
+    expect(body.fixedPages).toEqual([
+      '/',
+      '/Zeta',
+      '/about',
+      '/alpha',
+      '/blog/404-tips',
+      '/contact',
+    ]);
+  });
+
+  it('answers an empty fixedPages list when the site has no fixed page', async () => {
+    const dir = await bundleWithRoutes([]);
+    const response = await appOver(dir).request('/api/schema');
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(schemaAnswerSchema.safeParse(body).success).toBe(true);
+    expect(body).toMatchObject({ fixedPages: [] });
   });
 });
 

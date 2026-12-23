@@ -76,7 +76,7 @@ export const MAIN_PACKAGES = [
 
 /**
  * 2b. The main checkout's packages are whole: the Astro binary exists and each folder of MAIN_PACKAGES is not
- * empty. A worktree shares these packages through links, so a deletion that follows one leaves them empty.
+ * empty. An older worktree shares these packages through links, so a deletion that follows one leaves them empty.
  */
 export function checkMainPackages(mainRoot: string): CheckResult {
   const modules = join(mainRoot, 'node_modules');

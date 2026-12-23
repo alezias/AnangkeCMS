@@ -67,20 +67,19 @@ When you change code, run the tests for that code, not the whole suite: `npx vit
 
 ## Worktrees
 
-One task, one branch `task/<id>-<slug>`, one worktree next to the repo (`..\avc-wt\<id>`), sharing the main checkout's packages through junctions. The main checkout stays on `main`.
+One task, one branch `task/<id>-<slug>`, one worktree next to the repo (`..\avc-wt\<id>`) with its own packages. The main checkout stays on `main`.
 
 ```sh
-npm run worktree -- new 1.2a my-change          # branch from main, worktree, shared node_modules
-npm run worktree -- new 1.2a my-change --own-install   # for a task that changes package.json or the lockfile
-npm run worktree -- link <dir> [--replace]          # refresh the links; --replace removes the folder's linked node_modules first
-npm run worktree -- remove <dir> [--force]          # unlink outside links, delete the folder, then git worktree prune; keeps the branch
+npm run worktree -- new 1.2a my-change          # branch from main, worktree, then npm ci in it
+npm run worktree -- link <dir>                  # unlink any link into the main checkout, then npm ci in the worktree
+npm run worktree -- remove <dir> [--force]      # unlink outside links, delete the folder, then git worktree prune; keeps the branch
 ```
 
-- **Do not install inside a shared worktree.** The root `preinstall` guard only warns: npm 11 runs it after the install, so the shared links may already be gone. After an install, run `link <dir> --replace` to share packages again. A real install with no marker is not removed by `--replace`; delete its `node_modules` by hand first.
-- **A dependency change gets `--own-install`.** `link` refuses when a worktree's dependencies differ from main's.
+- **Each worktree installs its own packages.** `new` and `link` run `npm ci --prefer-offline` in the worktree and make no link into the main checkout, so no deletion in a worktree can reach main's packages. The cost, measured on this repo: about 78 s and 514 MB (32,673 files) per worktree, with a warm npm cache. A dependency change needs nothing special: the worktree's own `package.json` and lockfile are what `npm ci` reads.
+- **`link` also cleans an older worktree.** A worktree made by an earlier version of `link` has `node_modules` made of junctions into main and an `internal` junction. `link` unlinks every link that points outside the worktree first, as a link and without following it, scans again, and installs only when none is left. If one cannot be unlinked the message names it and nothing is installed; remove it by hand and run `link` again.
 - **Run `node scripts/doctor.ts` first,** from the main checkout or from a worktree. It checks the main checkout's packages (the Astro binary and the `astro`, `@astrojs/react`, `@biomejs/biome` and `vitest` folders); when they are damaged it says to run `npm ci` in the main checkout, not in the worktree.
-- **Remove a worktree with `remove`, never another way.** Do not use `git worktree remove`, `rm -rf` or the file explorer: on Windows they delete through the `node_modules` junctions (and any link in `.build`) into main's packages and empty them. `remove` first finds every link in the folder, at any depth, that points outside it, unlinks each one without following it, and prints how many it unlinked. It scans again and deletes nothing if a link is left, or if one cannot be unlinked; the message names the link, so remove it by hand and run `remove` again. It refuses the main checkout and any folder that is not a worktree of this repo. Its `git worktree prune` also drops the records of other worktrees whose folder is missing. If `remove` stops on a locked file, close what holds it and run `remove --force` again. `remove` refuses a locked worktree even with `--force`; run `git worktree unlock <dir>` first. It also refuses a worktree with a submodule, or a merge or rebase in progress, unless `--force`.
-- A checkout that has a private `internal/` folder (maintainers' notes, git-ignored) gets a link to it in each worktree. Without one, nothing happens.
+- **Remove a worktree with `remove`, never another way.** Do not use `git worktree remove`, `rm -rf` or the file explorer: in a worktree made by an older `link`, on Windows they delete through the `node_modules` junctions (and any link in `.build`) into main's packages and empty them. `remove` first finds every link in the folder, at any depth, that points outside it, unlinks each one without following it, and prints how many it unlinked. It scans again and deletes nothing if a link is left, or if one cannot be unlinked; the message names the link, so remove it by hand and run `remove` again. It refuses the main checkout and any folder that is not a worktree of this repo. Its `git worktree prune` also drops the records of other worktrees whose folder is missing. If `remove` stops on a locked file, close what holds it and run `remove --force` again. `remove` refuses a locked worktree even with `--force`; run `git worktree unlock <dir>` first. It also refuses a worktree with a submodule, or a merge or rebase in progress, unless `--force`.
+- **The private `internal/` folder (maintainers' notes, git-ignored) is not linked into a worktree.** Nothing in the code reads it through a worktree; a task brief gives the absolute path of the main checkout's `internal/` when a task needs it.
 
 ## Pull requests and CI
 

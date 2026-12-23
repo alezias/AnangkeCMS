@@ -17,16 +17,15 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   findLinks,
-  MARKER,
-  removeLinkedModules,
+  linkModules,
+  linkPointsInside,
   unlinkLink,
 } from './lib/link-modules.ts';
 import {
-  guardLinked,
   linkWorktree,
-  lockfileMismatch,
   newWorktree,
   removeWorktree,
+  type SetUpSteps,
 } from './worktree.ts';
 
 // Each test runs in its own temp folder: a real git repo with one commit on `main`, and
@@ -44,6 +43,25 @@ function git(cwd: string, args: string[]): string {
 function write(path: string, content: string): void {
   mkdirSync(join(path, '..'), { recursive: true });
   writeFileSync(path, content);
+}
+
+// The install step of a test: a small package of the worktree's own, in place of a real npm ci.
+function fakeInstall(dir: string): void {
+  write(join(dir, 'node_modules', 'left-pad', 'index.js'), 'own left-pad');
+}
+
+// A worktree with its own packages, as link now makes it.
+function create(id: string): string {
+  return newWorktree(main, id, 'demo', { install: fakeInstall });
+}
+
+// A worktree as an older link made it: every package a junction into the main checkout.
+function createLinked(id: string): string {
+  return newWorktree(main, id, 'demo', {
+    install: (dir) => {
+      linkModules(main, dir);
+    },
+  });
 }
 
 // A junction (a directory link on Windows), as link-modules makes them.
@@ -125,21 +143,36 @@ afterEach(() => {
 });
 
 describe('newWorktree and removeWorktree', () => {
-  it('adds a task branch and worktree from main, linked to main packages', () => {
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+  it('adds a task branch and worktree from main, with its own packages and no link', () => {
+    const before = snapshot(main);
+    const dir = create('2.9z');
     expect(dir).toBe(join(root, 'avc-wt', '2.9z'));
     expect(git(dir, ['branch', '--show-current'])).toBe('task/2.9z-demo');
-    expect(existsSync(join(dir, 'node_modules', MARKER))).toBe(true);
     expect(
       readFileSync(join(dir, 'node_modules', 'left-pad', 'index.js'), 'utf8'),
-    ).toBe('main left-pad');
-    expect(realpathSync(join(dir, 'node_modules', 'left-pad'))).toBe(
-      realpathSync(join(main, 'node_modules', 'left-pad')),
+    ).toBe('own left-pad');
+    expect(findLinks(dir)).toEqual([]);
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('runs the install step in the new worktree', () => {
+    const install = vi.fn<SetUpSteps['install']>();
+    const dir = newWorktree(main, '2.9z', 'demo', { install });
+    expect(install).toHaveBeenCalledExactlyOnceWith(dir);
+  });
+
+  it('reports a failed install, and keeps the worktree for link or remove', () => {
+    const install = (): void => {
+      throw new Error('registry unreachable');
+    };
+    expect(() => newWorktree(main, '2.9z', 'demo', { install })).toThrow(
+      `worktree ${join(root, 'avc-wt', '2.9z')} is created on task/2.9z-demo, but setup failed: registry unreachable. Fix it and run \`link\`, or \`remove\` the worktree.`,
     );
+    expect(existsSync(join(root, 'avc-wt', '2.9z'))).toBe(true);
   });
 
   it('removes the worktree, unlinks first, and keeps the branch and main packages', () => {
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     removeWorktree(main, dir, false);
     expect(existsSync(dir)).toBe(false);
     expect(
@@ -151,46 +184,49 @@ describe('newWorktree and removeWorktree', () => {
   });
 
   it('refuses a bad task id, a bad slug and an existing branch', () => {
-    expect(() => newWorktree(main, 'bad', 'demo', false)).toThrow(
-      /must look like 2.1n/,
-    );
-    expect(() => newWorktree(main, '2.9z', 'Demo Name', false)).toThrow(
-      /lowercase words/,
-    );
-    newWorktree(main, '2.9z', 'demo', false);
-    expect(() => newWorktree(main, '2.9z', 'other', false)).toThrow(
-      /already exists/,
-    );
+    expect(() =>
+      newWorktree(main, 'bad', 'demo', { install: fakeInstall }),
+    ).toThrow(/must look like 2.1n/);
+    expect(() =>
+      newWorktree(main, '2.9z', 'Demo Name', { install: fakeInstall }),
+    ).toThrow(/lowercase words/);
+    create('2.9z');
+    expect(() =>
+      newWorktree(main, '2.9z', 'other', { install: fakeInstall }),
+    ).toThrow(/already exists/);
     git(main, ['branch', 'task/2.9y-demo']);
-    expect(() => newWorktree(main, '2.9y', 'demo', false)).toThrow(
+    expect(() => create('2.9y')).toThrow(
       /branch task\/2.9y-demo already exists/,
     );
   });
 
   it('refuses to remove a worktree that has its own real internal folder', () => {
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     mkdirSync(join(dir, 'internal'), { recursive: true });
     writeFileSync(join(dir, 'internal', 'own.md'), 'own');
     expect(() => removeWorktree(main, dir, false)).toThrow(/real folder/);
     expect(readFileSync(join(dir, 'internal', 'own.md'), 'utf8')).toBe('own');
   });
 
-  it('links internal into a new worktree and unlinks it on remove, keeping main', () => {
+  it('unlinks the internal link an older worktree has on remove, keeping main', () => {
     // Like the real .gitignore: the internal folder is ignored, so a link to it is not a change.
     writeFileSync(join(main, '.git', 'info', 'exclude'), 'internal\n');
     mkdirSync(join(main, 'internal'), { recursive: true });
     writeFileSync(join(main, 'internal', 'plan.md'), 'plan');
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
+    linkDir(join(main, 'internal'), join(dir, 'internal'));
     expect(readFileSync(join(dir, 'internal', 'plan.md'), 'utf8')).toBe('plan');
+    const before = snapshot(main);
     removeWorktree(main, dir, false);
     expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
     expect(readFileSync(join(main, 'internal', 'plan.md'), 'utf8')).toBe(
       'plan',
     );
   });
 
   it('refuses to remove a worktree with changes unless forced', () => {
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     writeFileSync(join(dir, 'note.txt'), 'uncommitted');
     expect(() => removeWorktree(main, dir, false)).toThrow(/has changes/);
     expect(existsSync(dir)).toBe(true);
@@ -198,9 +234,9 @@ describe('newWorktree and removeWorktree', () => {
 });
 
 describe('removeWorktree deletes only the worktree', () => {
-  it('keeps every main file after remove', () => {
+  it('keeps every main file after removing an older linked worktree', () => {
     write(join(main, 'node_modules', 'other-pkg', 'index.js'), 'main other');
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = createLinked('2.9z');
     const before = snapshot(main);
     removeWorktree(main, dir, false);
     expect(existsSync(dir)).toBe(false);
@@ -209,7 +245,7 @@ describe('removeWorktree deletes only the worktree', () => {
 
   it('keeps every main file when an unlink throws partway, and a second remove finishes', () => {
     write(join(main, 'node_modules', 'other-pkg', 'index.js'), 'main other');
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = createLinked('2.9z');
     const before = snapshot(main);
     const failing = join(realpathSync.native(dir), 'node_modules', 'other-pkg');
     const unlink = (path: string): void => {
@@ -222,7 +258,6 @@ describe('removeWorktree deletes only the worktree', () => {
     );
     expect(snapshot(main)).toEqual(before);
     expect(readdirSync(join(dir, 'node_modules')).sort()).toEqual([
-      MARKER,
       'other-pkg',
     ]);
     // Git still lists main and the worktree: nothing was removed or pruned.
@@ -237,7 +272,7 @@ describe('removeWorktree deletes only the worktree', () => {
   });
 
   it('a rerun with --force finishes after the folder stayed locked, and git forgets the worktree', () => {
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     const before = snapshot(main);
     const locked = (): void => {
       throw new Error('EBUSY: resource busy or locked');
@@ -259,7 +294,7 @@ describe('removeWorktree deletes only the worktree', () => {
   });
 
   it('a rerun with --force unlinks a link that appeared after the folder stayed locked, and finishes', () => {
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     const before = snapshot(main);
     const locked = (): void => {
       throw new Error('EBUSY: resource busy or locked');
@@ -297,9 +332,7 @@ describe('removeWorktree deletes only the worktree', () => {
   it('removes a worktree whose own install links a workspace package inside it', () => {
     // Git-ignored, as the real repo ignores its workspace folders, so the worktree stays clean.
     writeFileSync(join(main, '.git', 'info', 'exclude'), 'cms-server\n');
-    const dir = newWorktree(main, '2.9z', 'demo', false);
-    removeLinkedModules(dir);
-    write(join(dir, 'node_modules', 'left-pad', 'index.js'), 'own left-pad');
+    const dir = create('2.9z');
     write(join(dir, 'cms-server', 'index.ts'), 'own server');
     linkDir(join(dir, 'cms-server'), join(dir, 'node_modules', 'cms-server'));
     const before = snapshot(main);
@@ -311,9 +344,7 @@ describe('removeWorktree deletes only the worktree', () => {
   it('removes an own install that links a folder outside the worktree, and keeps that folder', () => {
     writeFileSync(join(main, '.git', 'info', 'exclude'), 'cms-server\n');
     write(join(main, 'preview-protocol', 'src', 'index.ts'), 'main protocol');
-    const dir = newWorktree(main, '2.9z', 'demo', false);
-    removeLinkedModules(dir);
-    write(join(dir, 'node_modules', 'left-pad', 'index.js'), 'own left-pad');
+    const dir = create('2.9z');
     write(join(dir, 'cms-server', 'index.ts'), 'own server');
     linkDir(join(dir, 'cms-server'), join(dir, 'node_modules', 'cms-server'));
     linkDir(
@@ -334,11 +365,9 @@ describe('removeWorktree deletes only the worktree', () => {
     skip,
   }) => {
     writeFileSync(join(main, '.git', 'info', 'exclude'), 'cms-server\n');
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     const short = shortSpelling(realpathSync.native(dir));
     if (short === undefined) return skip();
-    removeLinkedModules(dir);
-    write(join(dir, 'node_modules', 'left-pad', 'index.js'), 'own left-pad');
     write(join(dir, 'cms-server', 'index.ts'), 'own server');
     linkDir(join(short, 'cms-server'), join(dir, 'node_modules', 'cms-server'));
     const before = snapshot(main);
@@ -355,7 +384,7 @@ describe('removeWorktree deletes only the worktree', () => {
   it('unlinks a link spelled with a short name that points outside the worktree', ({
     skip,
   }) => {
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     const outside = shortSpelling(
       realpathSync.native(join(main, 'node_modules', 'left-pad')),
     );
@@ -365,7 +394,7 @@ describe('removeWorktree deletes only the worktree', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     removeWorktree(main, dir, true);
     expect(log).toHaveBeenCalledWith(
-      'unlinked 2 links that pointed outside the worktree',
+      'unlinked 1 links that pointed outside the worktree',
     );
     expect(existsSync(dir)).toBe(false);
     expect(snapshot(main)).toEqual(before);
@@ -376,10 +405,8 @@ describe('removeWorktree deletes only the worktree', () => {
   }) => {
     if (process.platform !== 'win32') return skip();
     writeFileSync(join(main, '.git', 'info', 'exclude'), 'cms-server\n');
-    const dir = newWorktree(main, '2.9z', 'demo', false);
-    removeLinkedModules(dir);
+    const dir = create('2.9z');
     write(join(dir, 'cms-server', 'index.ts'), 'own server');
-    mkdirSync(join(dir, 'node_modules'));
     linkDir(
       join(realpathSync.native(dir), 'cms-server').toUpperCase(),
       join(dir, 'node_modules', 'cms-server'),
@@ -414,7 +441,7 @@ describe('removeWorktree unlinks links that point outside the worktree', () => {
 
   it('removes a worktree with a link nested inside .build, and every target keeps its files', () => {
     ignoreBuild();
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     const astro = mainAstro();
     mkdirSync(join(dir, '.build', 'x', 'node_modules'), { recursive: true });
     linkDir(astro, join(dir, '.build', 'x', 'node_modules', 'astro'));
@@ -432,7 +459,7 @@ describe('removeWorktree unlinks links that point outside the worktree', () => {
 
   it('unlinks every outside link and prints how many', () => {
     ignoreBuild();
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     const astro = mainAstro();
     for (const name of ['a', 'b']) {
       mkdirSync(join(dir, '.build', name, 'node_modules'), { recursive: true });
@@ -442,9 +469,9 @@ describe('removeWorktree unlinks links that point outside the worktree', () => {
     const before = snapshot(main);
     const log = logSpy();
     removeWorktree(main, dir, true);
-    // The three links above and node_modules/left-pad.
+    // The three links above.
     expect(log).toHaveBeenCalledWith(
-      'unlinked 4 links that pointed outside the worktree',
+      'unlinked 3 links that pointed outside the worktree',
     );
     expect(existsSync(dir)).toBe(false);
     expect(snapshot(main)).toEqual(before);
@@ -453,62 +480,10 @@ describe('removeWorktree unlinks links that point outside the worktree', () => {
   it('unlinks a link whose target is gone', () => {
     ignoreBuild();
     write(join(root, 'gone', 'x.md'), 'x');
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     mkdirSync(join(dir, '.build'), { recursive: true });
     linkDir(join(root, 'gone'), join(dir, '.build', 'dangling'));
     rmSync(join(root, 'gone'), { recursive: true });
-    const before = snapshot(main);
-    const log = logSpy();
-    removeWorktree(main, dir, false);
-    expect(log).toHaveBeenCalledWith(
-      'unlinked 2 links that pointed outside the worktree',
-    );
-    expect(existsSync(dir)).toBe(false);
-    expect(snapshot(main)).toEqual(before);
-  });
-
-  it('unlinks both links of a chain that ends outside the worktree', () => {
-    ignoreBuild();
-    const dir = newWorktree(main, '2.9z', 'demo', false);
-    const astro = mainAstro();
-    mkdirSync(join(dir, '.build'), { recursive: true });
-    linkDir(astro, join(dir, '.build', 'second'));
-    linkDir(join(dir, '.build', 'second'), join(dir, '.build', 'first'));
-    const before = snapshot(main);
-    const log = logSpy();
-    removeWorktree(main, dir, false);
-    expect(log).toHaveBeenCalledWith(
-      'unlinked 3 links that pointed outside the worktree',
-    );
-    expect(existsSync(dir)).toBe(false);
-    expect(snapshot(main)).toEqual(before);
-  });
-
-  it('unlinks a file link without touching its target', ({ skip }) => {
-    ignoreBuild();
-    write(join(main, 'shared.txt'), 'main file');
-    const dir = newWorktree(main, '2.9z', 'demo', false);
-    mkdirSync(join(dir, '.build'), { recursive: true });
-    try {
-      symlinkSync(join(main, 'shared.txt'), join(dir, '.build', 'shared'));
-    } catch {
-      // Windows without the privilege to make file links.
-      return skip();
-    }
-    const log = logSpy();
-    removeWorktree(main, dir, false);
-    expect(log).toHaveBeenCalledWith(
-      'unlinked 2 links that pointed outside the worktree',
-    );
-    expect(existsSync(dir)).toBe(false);
-    expect(readFileSync(join(main, 'shared.txt'), 'utf8')).toBe('main file');
-  });
-
-  it('leaves a link that stays inside the worktree out of the count, and removes it with the folder', () => {
-    ignoreBuild();
-    const dir = newWorktree(main, '2.9z', 'demo', false);
-    write(join(dir, '.build', 'real', 'in.txt'), 'inside');
-    linkDir(join(dir, '.build', 'real'), join(dir, '.build', 'alias'));
     const before = snapshot(main);
     const log = logSpy();
     removeWorktree(main, dir, false);
@@ -519,9 +494,61 @@ describe('removeWorktree unlinks links that point outside the worktree', () => {
     expect(snapshot(main)).toEqual(before);
   });
 
+  it('unlinks both links of a chain that ends outside the worktree', () => {
+    ignoreBuild();
+    const dir = create('2.9z');
+    const astro = mainAstro();
+    mkdirSync(join(dir, '.build'), { recursive: true });
+    linkDir(astro, join(dir, '.build', 'second'));
+    linkDir(join(dir, '.build', 'second'), join(dir, '.build', 'first'));
+    const before = snapshot(main);
+    const log = logSpy();
+    removeWorktree(main, dir, false);
+    expect(log).toHaveBeenCalledWith(
+      'unlinked 2 links that pointed outside the worktree',
+    );
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('unlinks a file link without touching its target', ({ skip }) => {
+    ignoreBuild();
+    write(join(main, 'shared.txt'), 'main file');
+    const dir = create('2.9z');
+    mkdirSync(join(dir, '.build'), { recursive: true });
+    try {
+      symlinkSync(join(main, 'shared.txt'), join(dir, '.build', 'shared'));
+    } catch {
+      // Windows without the privilege to make file links.
+      return skip();
+    }
+    const log = logSpy();
+    removeWorktree(main, dir, false);
+    expect(log).toHaveBeenCalledWith(
+      'unlinked 1 links that pointed outside the worktree',
+    );
+    expect(existsSync(dir)).toBe(false);
+    expect(readFileSync(join(main, 'shared.txt'), 'utf8')).toBe('main file');
+  });
+
+  it('leaves a link that stays inside the worktree out of the count, and removes it with the folder', () => {
+    ignoreBuild();
+    const dir = create('2.9z');
+    write(join(dir, '.build', 'real', 'in.txt'), 'inside');
+    linkDir(join(dir, '.build', 'real'), join(dir, '.build', 'alias'));
+    const before = snapshot(main);
+    const log = logSpy();
+    removeWorktree(main, dir, false);
+    expect(log).toHaveBeenCalledWith(
+      'unlinked 0 links that pointed outside the worktree',
+    );
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
+  });
+
   it('stops before deleting any file when a link cannot be unlinked, and a rerun finishes', () => {
     ignoreBuild();
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     const astro = mainAstro();
     mkdirSync(join(dir, '.build', 'x', 'node_modules'), { recursive: true });
     const nested = join(
@@ -563,7 +590,7 @@ describe('removeWorktree unlinks links that point outside the worktree', () => {
 
   it('deletes the folder only when no link is left in it', () => {
     ignoreBuild();
-    const dir = newWorktree(main, '2.9y', 'demo', false);
+    const dir = create('2.9y');
     mkdirSync(join(dir, '.build', 'x'), { recursive: true });
     linkDir(mainAstro(), join(dir, '.build', 'x', 'astro'));
     let left: string[] | undefined;
@@ -576,7 +603,7 @@ describe('removeWorktree unlinks links that point outside the worktree', () => {
 
   it('stops before deleting any file when a scan after the unlinking still finds an outside link', () => {
     ignoreBuild();
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     const astro = mainAstro();
     mkdirSync(join(dir, '.build', 'x'), { recursive: true });
     const stuck = join(realpathSync.native(dir), '.build', 'x', 'astro');
@@ -618,7 +645,7 @@ function commit(cwd: string, message: string): void {
 
 describe('removeWorktree refuses what git worktree remove refuses', () => {
   it('refuses a locked worktree, with or without --force, and touches nothing', () => {
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     git(main, ['worktree', 'lock', dir]);
     const abs = realpathSync.native(dir);
     const refusal = `${abs} is locked; run git worktree unlock ${abs} first. remove refuses a locked worktree, even with --force`;
@@ -631,7 +658,7 @@ describe('removeWorktree refuses what git worktree remove refuses', () => {
   });
 
   it('removes a worktree once git worktree unlock has run', () => {
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     git(main, ['worktree', 'lock', dir]);
     git(main, ['worktree', 'unlock', dir]);
     removeWorktree(main, dir, false);
@@ -653,7 +680,7 @@ describe('removeWorktree refuses what git worktree remove refuses', () => {
       'subm',
     ]);
     commit(main, 'add submodule');
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     git(dir, [
       '-c',
       'protocol.file.allow=always',
@@ -673,7 +700,7 @@ describe('removeWorktree refuses what git worktree remove refuses', () => {
   }, 30_000);
 
   it('refuses a worktree with a clean merge in progress unless --force', () => {
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     const task = 'task/2.9z-demo';
     git(dir, ['checkout', '-q', '-b', 'other']);
     write(join(dir, 'n.txt'), 'same');
@@ -687,13 +714,13 @@ describe('removeWorktree refuses what git worktree remove refuses', () => {
     expect(() => removeWorktree(main, dir, false)).toThrow(
       `${abs} has a merge in progress; finish or abort it, or pass --force`,
     );
-    expect(existsSync(join(dir, 'node_modules', MARKER))).toBe(true);
+    expect(existsSync(join(dir, 'node_modules', 'left-pad'))).toBe(true);
     removeWorktree(main, dir, true);
     expect(existsSync(dir)).toBe(false);
   });
 
   it('refuses a worktree with a clean rebase in progress unless --force', () => {
-    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const dir = create('2.9z');
     write(join(dir, 'd.txt'), 'd');
     commit(dir, 'd');
     // main moves on, so the rebase replays the commit and then stops at the exec.
@@ -714,91 +741,150 @@ describe('removeWorktree refuses what git worktree remove refuses', () => {
   });
 });
 
-describe('lockfileMismatch', () => {
-  it('reports the lockfile when it differs from main', () => {
-    const dir = join(root, 'other');
-    mkdirSync(dir);
-    writeFileSync(join(dir, 'package.json'), '{"name":"fixture"}\n');
-    writeFileSync(
-      join(dir, 'package-lock.json'),
-      '{"lockfileVersion":3,"changed":true}\n',
-    );
-    expect(lockfileMismatch(main, dir)).toBe('package-lock.json');
-    writeFileSync(join(dir, 'package-lock.json'), '{"lockfileVersion":3}\n');
-    expect(lockfileMismatch(main, dir)).toBeUndefined();
-  });
-
-  it('reports package.json only when a dependency field differs; scripts do not count', () => {
-    const dir = join(root, 'other');
-    mkdirSync(dir);
-    writeFileSync(join(dir, 'package-lock.json'), '{"lockfileVersion":3}\n');
-    writeFileSync(
-      join(dir, 'package.json'),
-      '{"name":"fixture","scripts":{"x":"y"}}\n',
-    );
-    expect(lockfileMismatch(main, dir)).toBeUndefined();
-    writeFileSync(
-      join(dir, 'package.json'),
-      '{"name":"fixture","devDependencies":{"left-pad":"1.0.0"}}\n',
-    );
-    expect(lockfileMismatch(main, dir)).toBe('package.json');
-  });
-});
-
 describe('linkWorktree', () => {
-  // A folder with the same dependency files as main, so the lockfile check passes.
-  function makeFolder(dir: string): void {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(
-      join(dir, 'package.json'),
-      readFileSync(join(main, 'package.json')),
-    );
-    writeFileSync(
-      join(dir, 'package-lock.json'),
-      readFileSync(join(main, 'package-lock.json')),
-    );
+  // The state an older link left: every package a junction into main, and an internal junction.
+  function olderLinked(id: string): string {
+    mkdirSync(join(main, 'internal'), { recursive: true });
+    writeFileSync(join(main, 'internal', 'plan.md'), 'plan');
+    writeFileSync(join(main, '.git', 'info', 'exclude'), 'internal\n');
+    const dir = createLinked(id);
+    linkDir(join(main, 'internal'), join(dir, 'internal'));
+    return dir;
   }
 
-  it('refuses a real node_modules, even with replace = true, and keeps it', () => {
-    const dir = join(root, 'wt');
-    makeFolder(dir);
-    write(join(dir, 'node_modules', 'real', 'index.js'), 'own install');
-    expect(() => linkWorktree(main, dir, false)).toThrow(
-      /exists and is not a linked folder/,
-    );
-    expect(() => linkWorktree(main, dir, true)).toThrow(
-      `${join(dir, 'node_modules')} has no ${MARKER} marker, so this module did not link it; refusing to remove it`,
-    );
-    expect(
-      readFileSync(join(dir, 'node_modules', 'real', 'index.js'), 'utf8'),
-    ).toBe('own install');
+  it('installs in the real path of the worktree', () => {
+    const dir = create('2.9z');
+    const install = vi.fn<SetUpSteps['install']>();
+    linkWorktree(main, dir, { install });
+    expect(install).toHaveBeenCalledExactlyOnceWith(realpathSync.native(dir));
   });
 
-  it('replaces a linked node_modules with replace = true', () => {
-    const dir = join(root, 'wt');
-    makeFolder(dir);
-    linkWorktree(main, dir, false);
-    linkWorktree(main, dir, true);
+  it('unlinks the links of an older worktree before it installs, and keeps main', () => {
+    write(join(main, 'node_modules', 'other-pkg', 'index.js'), 'main other');
+    const dir = olderLinked('2.9z');
+    const abs = realpathSync.native(dir);
+    const before = snapshot(main);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    let linksAtInstall: string[] | undefined;
+    let mainAtInstall: string[] | undefined;
+    const install = (installDir: string): void => {
+      linksAtInstall = findLinks(installDir);
+      mainAtInstall = snapshot(main);
+      fakeInstall(installDir);
+    };
+    linkWorktree(main, dir, { install });
+    expect(linksAtInstall).toEqual([]);
+    expect(mainAtInstall).toEqual(before);
+    expect(log).toHaveBeenCalledWith(
+      `unlinked 3 links that pointed outside ${abs}`,
+    );
+    expect(findLinks(dir)).toEqual([]);
     expect(
       readFileSync(join(dir, 'node_modules', 'left-pad', 'index.js'), 'utf8'),
-    ).toBe('main left-pad');
+    ).toBe('own left-pad');
+    expect(snapshot(main)).toEqual(before);
   });
 
-  it('refuses the main checkout with replace, and keeps every main file', () => {
+  it('installs nothing when a link cannot be unlinked, and keeps main', () => {
+    const dir = olderLinked('2.9z');
+    const failing = join(realpathSync.native(dir), 'internal');
     const before = snapshot(main);
-    expect(() => linkWorktree(main, main, true)).toThrow(
-      `${main} is the main checkout; worktree.ts never removes or relinks it`,
+    const install = vi.fn<SetUpSteps['install']>();
+    const unlink = (path: string): void => {
+      if (path === failing) throw new Error('EPERM: operation not permitted');
+      unlinkLink(path);
+    };
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    expect(() => linkWorktree(main, dir, { install, unlink })).toThrow(
+      `${failing} is a link that could not be unlinked (EPERM: operation not permitted); nothing was installed. Remove it by hand, then run link again`,
     );
+    expect(install).not.toHaveBeenCalled();
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('installs nothing when a scan after the unlinking still finds an outside link', () => {
+    const dir = olderLinked('2.9z');
+    const stuck = join(realpathSync.native(dir), 'internal');
+    const before = snapshot(main);
+    const install = vi.fn<SetUpSteps['install']>();
+    // An unlink that reports success and leaves the link in place.
+    const unlink = (path: string): void => {
+      if (path !== stuck) unlinkLink(path);
+    };
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    expect(() => linkWorktree(main, dir, { install, unlink })).toThrow(
+      `${stuck} is still a link that points outside the worktree after it was unlinked; nothing was installed. Remove it by hand, then run link again`,
+    );
+    expect(install).not.toHaveBeenCalled();
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('leaves a worktree that has its own packages as it is, and says nothing about links', () => {
+    const dir = create('2.9z');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    linkWorktree(main, dir, { install: fakeInstall });
+    expect(log).not.toHaveBeenCalled();
+    expect(
+      readFileSync(join(dir, 'node_modules', 'left-pad', 'index.js'), 'utf8'),
+    ).toBe('own left-pad');
+  });
+
+  it('refuses the main checkout, and keeps every main file', () => {
+    const before = snapshot(main);
+    const install = vi.fn<SetUpSteps['install']>();
+    expect(() => linkWorktree(main, main, { install })).toThrow(
+      `${realpathSync.native(main)} is the main checkout; worktree.ts never removes or relinks it`,
+    );
+    expect(install).not.toHaveBeenCalled();
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('refuses a folder that is not a worktree of this repository', () => {
+    const folder = join(main, 'node_modules', 'left-pad');
+    const before = snapshot(main);
+    const install = vi.fn<SetUpSteps['install']>();
+    expect(() => linkWorktree(main, folder, { install })).toThrow(
+      `${realpathSync.native(folder)} is not a worktree of this repository`,
+    );
+    expect(install).not.toHaveBeenCalled();
     expect(snapshot(main)).toEqual(before);
   });
 });
 
-describe('guardLinked', () => {
-  it('exits 1 in a linked folder and 0 elsewhere', () => {
-    const dir = join(root, 'linked');
-    mkdirSync(join(dir, 'node_modules'), { recursive: true });
-    expect(guardLinked(dir)).toBe(0);
-    writeFileSync(join(dir, 'node_modules', MARKER), 'marker');
-    expect(guardLinked(dir)).toBe(1);
-  });
+describe('npm ci in a worktree', () => {
+  it('installs with npm ci by default, and links only inside the worktree', () => {
+    // One dependency that is a folder of the repository, so npm ci needs no network.
+    write(
+      join(main, 'dep', 'package.json'),
+      '{"name":"dep","version":"1.0.0"}',
+    );
+    writeFileSync(
+      join(main, 'package.json'),
+      '{"name":"fixture","dependencies":{"dep":"file:./dep"}}\n',
+    );
+    writeFileSync(
+      join(main, 'package-lock.json'),
+      JSON.stringify({
+        name: 'fixture',
+        lockfileVersion: 3,
+        requires: true,
+        packages: {
+          '': { name: 'fixture', dependencies: { dep: 'file:./dep' } },
+          dep: { version: '1.0.0' },
+          'node_modules/dep': { resolved: 'dep', link: true },
+        },
+      }),
+    );
+    git(main, ['add', '-A']);
+    git(main, ['commit', '-q', '-m', 'dependency']);
+    const before = snapshot(main);
+    const dir = newWorktree(main, '2.9z', 'demo');
+    expect(
+      readFileSync(join(dir, 'node_modules', 'dep', 'package.json'), 'utf8'),
+    ).toBe('{"name":"dep","version":"1.0.0"}');
+    expect(
+      findLinks(dir).filter((link) => !linkPointsInside(link, dir)),
+    ).toEqual([]);
+    expect(snapshot(main)).toEqual(before);
+  }, 60_000);
 });
