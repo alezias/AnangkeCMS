@@ -352,4 +352,10 @@ export interface Strings {
   readonly languageLoadFailed: string;
   /** The editor's cover over the preview while the page being viewed answers 404 with the changes. */
   readonly pageMissing: string;
+  /** The cover's help when the open document has changes of its own: discarding them brings the page back. */
+  readonly pageMissingDiscard: string;
+  /** The cover's help when the open document has no changes: the page comes back when the change that removed it is undone. */
+  readonly pageMissingUndo: string;
+  /** The cover's quiet button that opens the home page of the preview. */
+  readonly goHomePage: string;
 }

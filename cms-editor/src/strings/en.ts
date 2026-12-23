@@ -311,4 +311,9 @@ export const en: Strings = {
   languageLabel: 'Language',
   languageLoadFailed: 'Could not load that language.',
   pageMissing: 'This page does not exist with your changes.',
+  pageMissingDiscard:
+    'Discard your changes to bring this page back. If you save and publish them, this page will be removed from the site.',
+  pageMissingUndo:
+    'To bring this page back, open the document that removed it and undo that change.',
+  goHomePage: 'Go to the home page',
 };
