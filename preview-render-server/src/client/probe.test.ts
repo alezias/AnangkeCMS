@@ -1544,11 +1544,39 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(clicksOf(h)).toHaveLength(1);
   });
 
-  it('ignores repeated edit-clicks messages in the same state', () => {
+  it('probes a page once when edit-clicks is on before its first render', async () => {
     const h = setup();
+    h.fetch.mockResolvedValue(probeAnswer());
     h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(h.idleCallbacks).toHaveLength(0);
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(h.idleCallbacks).toHaveLength(0);
+  });
+
+  it('ignores repeated edit-clicks messages in the same state', async () => {
+    const h = setup();
+    h.fetch.mockResolvedValue(probeAnswer());
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await flush();
+    h.sent.length = 0;
     h.probe.handle({ type: 'preview:edit-clicks', on: true });
     expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(h.idleCallbacks).toHaveLength(0);
+    h.sent.length = 0;
     h.probe.handle({ type: 'preview:edit-clicks', on: false });
     h.probe.handle({ type: 'preview:edit-clicks', on: false });
     const button = document.createElement('button');
