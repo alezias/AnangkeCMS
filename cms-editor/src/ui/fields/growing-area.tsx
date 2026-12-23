@@ -59,7 +59,7 @@ const MIRROR_STYLES = [
 ] as const;
 
 /** The element that scrolls the form: the nearest ancestor that scrolls vertically, or undefined for the window. */
-function scrollerOf(area: HTMLTextAreaElement): HTMLElement | undefined {
+export function scrollerOf(area: HTMLTextAreaElement): HTMLElement | undefined {
   for (let el = area.parentElement; el !== null; el = el.parentElement) {
     const overflow = getComputedStyle(el).overflowY;
     if (overflow === 'auto' || overflow === 'scroll') return el;
@@ -69,7 +69,7 @@ function scrollerOf(area: HTMLTextAreaElement): HTMLElement | undefined {
 
 /** The bottom of the caret's line in viewport coordinates. A copy of the text before the caret, laid out with the area's
  *  styles and width, gives the line; the area's own scroll is taken off. */
-function caretBottomOf(area: HTMLTextAreaElement): number {
+export function caretBottomOf(area: HTMLTextAreaElement): number {
   const computed = getComputedStyle(area);
   const mirror = document.createElement('div');
   for (const name of MIRROR_STYLES)
