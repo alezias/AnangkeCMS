@@ -104,7 +104,8 @@ function canScroll(style: CSSStyleDeclaration): boolean {
 
 /** The scroll containers around an element, innermost first, the page last. One with no overflow to show has nothing to move.
  *  The overflow of the body belongs to the window, not to the body, unless the root element has its own. Nothing outside a
- *  fixed box moves what is in it, so the list ends there, without the page. */
+ *  fixed box moves what is in it, so the list ends there, without the page; but a fixed box with an offset parent is held by
+ *  an ancestor (one with a transform, for example) and moves with it. */
 function scrollersOf(element: Element, win: ScrollWindow): Scroller[] {
   const { body, documentElement: page } = element.ownerDocument;
   const found: Scroller[] = [];
@@ -123,11 +124,26 @@ function scrollersOf(element: Element, win: ScrollWindow): Scroller[] {
         node.scrollWidth > node.clientWidth)
     )
       found.push({ node, still: sticky || style.overflowY === 'hidden' });
-    if (style.position === 'fixed') return found;
+    if (
+      style.position === 'fixed' &&
+      (node as Partial<HTMLElement>).offsetParent === null
+    )
+      return found;
     if (style.position === 'sticky') sticky = true;
   }
   found.push({ node: page, still: sticky });
   return found;
+}
+
+/** The visible part of a scroll container, inside its borders. */
+function innerBox(scroller: Element): Extent & Span {
+  const box = scroller.getBoundingClientRect();
+  return {
+    top: box.top + scroller.clientTop,
+    left: box.left + scroller.clientLeft,
+    height: scroller.clientHeight,
+    width: scroller.clientWidth,
+  };
 }
 
 /** Brings an element into view: each scroll container around it moves it into the band of its visible height (and the least
@@ -153,7 +169,7 @@ export function revealElement(element: Element, win: ScrollWindow): void {
     const view =
       scroller === page
         ? { top: 0, left: 0, height: win.innerHeight, width: win.innerWidth }
-        : scroller.getBoundingClientRect();
+        : innerBox(scroller);
     const holdsHeading = heading !== undefined && scroller.contains(heading);
     const targetTop = target.top - movedY;
     const inView =

@@ -354,14 +354,39 @@ describe('revealElement', () => {
   });
 
   describe('a fixed or sticky box', () => {
+    /** Sets what the fixed box of the test is held by: null for the window, else an ancestor. */
+    function heldBy(parent: Element | null): void {
+      const fixed = document.querySelector('.fixed');
+      if (!fixed) throw new Error('no fixed box');
+      stub(fixed, 'offsetParent', parent);
+    }
+
+    it('scrolls the page for a fixed box that an ancestor holds, a transformed one for example', () => {
+      document.body.innerHTML =
+        '<main><header class="fixed" style="position: fixed"><a id="t">Menu</a></header></main>';
+      heldBy(document.querySelector('main'));
+      const page = pageScrolls(500);
+      place(el('t'), { top: 1200, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(page).toHaveBeenCalledWith({
+        top: 1300,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+
     it.each([
-      ['the target itself', '<a id="t" style="position: fixed">Menu</a>'],
+      [
+        'the target itself',
+        '<a id="t" class="fixed" style="position: fixed">Menu</a>',
+      ],
       [
         'a box around the target',
-        '<header style="position: fixed"><a id="t">Menu</a></header>',
+        '<header class="fixed" style="position: fixed"><a id="t">Menu</a></header>',
       ],
     ])('never scrolls the page for %s that is fixed', (_name, html) => {
       document.body.innerHTML = html;
+      heldBy(null);
       const page = pageScrolls(500);
       place(el('t'), { top: 20, height: 30 });
       revealElement(el('t'), windowOf());
@@ -370,7 +395,8 @@ describe('revealElement', () => {
 
     it('still scrolls a container inside a fixed box', () => {
       document.body.innerHTML =
-        '<div style="position: fixed"><div id="box" style="overflow-y: auto"><p id="t">Target</p></div></div>';
+        '<div class="fixed" style="position: fixed"><div id="box" style="overflow-y: auto"><p id="t">Target</p></div></div>';
+      heldBy(null);
       const page = pageScrolls(500);
       const box = scrolls(el('box'), { clientHeight: 400, scrollHeight: 2000 });
       place(el('box'), { top: 100, height: 400 });
@@ -398,6 +424,31 @@ describe('revealElement', () => {
       expect(page).toHaveBeenCalledWith({
         top: 1300,
         left: 0,
+        behavior: 'auto',
+      });
+    });
+  });
+
+  describe('a container with borders', () => {
+    it('measures the view inside the borders', () => {
+      document.body.innerHTML =
+        '<div id="box" style="overflow: auto"><p id="t">Target</p></div>';
+      pageScrolls();
+      const box = scrolls(el('box'), {
+        clientHeight: 400,
+        scrollHeight: 2000,
+        clientWidth: 500,
+        scrollWidth: 2000,
+      });
+      stub(el('box'), 'clientTop', 20);
+      stub(el('box'), 'clientLeft', 30);
+      place(el('box'), { top: 200, height: 440, left: 100, width: 560 });
+      place(el('t'), { top: 1000, height: 100, left: 700, width: 50 });
+      revealElement(el('t'), windowOf());
+      // Down: 1050 to the band's centre, 220 + 180. Right: the end, 750, to the inner edge, 630.
+      expect(box).toHaveBeenCalledWith({
+        top: 650,
+        left: 120,
         behavior: 'auto',
       });
     });
