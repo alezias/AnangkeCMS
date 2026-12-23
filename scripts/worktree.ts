@@ -197,7 +197,13 @@ export interface RemoveSteps {
 }
 
 function deleteTree(path: string): void {
-  rmSync(path, { recursive: true, force: true });
+  // Windows can report a folder as not empty while its files are still being released, so the deletion is retried.
+  rmSync(path, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 200,
+  });
 }
 
 // Every link under dir that does not resolve to a place inside it. A link whose target is gone counts too.
