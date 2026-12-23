@@ -33,10 +33,23 @@ function isInside(path: string, dir: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
-// Removes a link itself. A junction is a directory on Windows, so it needs rmdir; nothing is followed.
+// Removes a link itself and nothing it points at; a path that is not a link is refused. On Windows a
+// junction or a directory link is a directory and needs rmdir, and a file link needs unlink: rmdir says
+// ENOTDIR for it.
 export function unlinkLink(path: string): void {
-  if (process.platform === 'win32') rmdirSync(path);
-  else unlinkSync(path);
+  if (!isLink(path)) {
+    throw new Error(`${path} is not a link; refusing to unlink it`);
+  }
+  if (process.platform !== 'win32') {
+    unlinkSync(path);
+    return;
+  }
+  try {
+    rmdirSync(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOTDIR') throw error;
+    unlinkSync(path);
+  }
 }
 
 // True when the link at path points to a folder inside root. A dangling link points nowhere, so it is not.
@@ -194,7 +207,8 @@ export function removeLinkedModules(
 export function findLinks(dir: string): string[] {
   const found: string[] = [];
   const walk = (current: string): void => {
-    for (const name of readdirSync(current)) {
+    // Sorted, so the links are always unlinked in the same order.
+    for (const name of readdirSync(current).sort()) {
       const path = join(current, name);
       const info = lstatSync(path);
       if (info.isSymbolicLink()) found.push(path);

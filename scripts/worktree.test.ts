@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MARKER, removeLinkedModules, unlinkLink } from './lib/link-modules.ts';
 import {
   guardLinked,
@@ -115,6 +115,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -252,7 +253,7 @@ describe('removeWorktree deletes only the worktree', () => {
     ).toHaveLength(1);
   });
 
-  it('a rerun with --force still refuses a link left outside the worktree', () => {
+  it('a rerun with --force unlinks a link that appeared after the folder stayed locked, and finishes', () => {
     const dir = newWorktree(main, '2.9z', 'demo', false);
     const before = snapshot(main);
     const locked = (): void => {
@@ -261,27 +262,13 @@ describe('removeWorktree deletes only the worktree', () => {
     expect(() =>
       removeWorktree(main, dir, false, { deleteFolder: locked }),
     ).toThrow('EBUSY: resource busy or locked');
-    const stray = join(realpathSync.native(dir), 'stray');
-    linkDir(join(main, 'node_modules', 'left-pad'), stray);
-    expect(() => removeWorktree(main, dir, true)).toThrow(
-      `${stray} is a link that does not point inside the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
+    linkDir(
+      join(main, 'node_modules', 'left-pad'),
+      join(realpathSync.native(dir), 'stray'),
     );
-    expect(lstatSync(stray).isSymbolicLink()).toBe(true);
+    removeWorktree(main, dir, true);
+    expect(existsSync(dir)).toBe(false);
     expect(snapshot(main)).toEqual(before);
-    expect(existsSync(dir)).toBe(true);
-  });
-
-  it('refuses a link left outside node_modules, even with --force, and keeps main', () => {
-    const dir = newWorktree(main, '2.9z', 'demo', false);
-    const before = snapshot(main);
-    const stray = join(realpathSync.native(dir), 'stray');
-    linkDir(join(main, 'node_modules', 'left-pad'), stray);
-    expect(() => removeWorktree(main, dir, true)).toThrow(
-      `${stray} is a link that does not point inside the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
-    );
-    expect(lstatSync(stray).isSymbolicLink()).toBe(true);
-    expect(snapshot(main)).toEqual(before);
-    expect(existsSync(dir)).toBe(true);
   });
 
   it('refuses the main checkout, with or without --force', () => {
@@ -316,7 +303,7 @@ describe('removeWorktree deletes only the worktree', () => {
     expect(snapshot(main)).toEqual(before);
   });
 
-  it('refuses an own install with a link to a folder outside the worktree, removes no link, and keeps that folder', () => {
+  it('removes an own install that links a folder outside the worktree, and keeps that folder', () => {
     writeFileSync(join(main, '.git', 'info', 'exclude'), 'cms-server\n');
     write(join(main, 'preview-protocol', 'src', 'index.ts'), 'main protocol');
     const dir = newWorktree(main, '2.9z', 'demo', false);
@@ -328,20 +315,14 @@ describe('removeWorktree deletes only the worktree', () => {
       join(main, 'preview-protocol'),
       join(dir, 'node_modules', 'preview-protocol'),
     );
-    const outside = join(
-      realpathSync.native(dir),
-      'node_modules',
-      'preview-protocol',
-    );
     const before = snapshot(main);
-    expect(() => removeWorktree(main, dir, false)).toThrow(
-      `${outside} is a link that does not point inside the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    removeWorktree(main, dir, false);
+    expect(log).toHaveBeenCalledWith(
+      'unlinked 1 links that pointed outside the worktree',
     );
+    expect(existsSync(dir)).toBe(false);
     expect(snapshot(main)).toEqual(before);
-    expect(
-      lstatSync(join(dir, 'node_modules', 'cms-server')).isSymbolicLink(),
-    ).toBe(true);
-    expect(existsSync(dir)).toBe(true);
   });
 
   it('removes a worktree whose workspace link is spelled with a short name', ({
@@ -356,12 +337,17 @@ describe('removeWorktree deletes only the worktree', () => {
     write(join(dir, 'cms-server', 'index.ts'), 'own server');
     linkDir(join(short, 'cms-server'), join(dir, 'node_modules', 'cms-server'));
     const before = snapshot(main);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     removeWorktree(main, dir, false);
+    // The short spelling resolves inside the worktree, so the link is not counted as an outside one.
+    expect(log).toHaveBeenCalledWith(
+      'unlinked 0 links that pointed outside the worktree',
+    );
     expect(existsSync(dir)).toBe(false);
     expect(snapshot(main)).toEqual(before);
   });
 
-  it('refuses a link spelled with a short name that points outside the worktree', ({
+  it('unlinks a link spelled with a short name that points outside the worktree', ({
     skip,
   }) => {
     const dir = newWorktree(main, '2.9z', 'demo', false);
@@ -369,15 +355,231 @@ describe('removeWorktree deletes only the worktree', () => {
       realpathSync.native(join(main, 'node_modules', 'left-pad')),
     );
     if (outside === undefined) return skip();
-    const stray = join(realpathSync.native(dir), 'stray');
-    linkDir(outside, stray);
+    linkDir(outside, join(realpathSync.native(dir), 'stray'));
     const before = snapshot(main);
-    expect(() => removeWorktree(main, dir, true)).toThrow(
-      `${stray} is a link that does not point inside the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    removeWorktree(main, dir, true);
+    expect(log).toHaveBeenCalledWith(
+      'unlinked 2 links that pointed outside the worktree',
     );
-    expect(lstatSync(stray).isSymbolicLink()).toBe(true);
+    expect(existsSync(dir)).toBe(false);
     expect(snapshot(main)).toEqual(before);
-    expect(existsSync(dir)).toBe(true);
+  });
+
+  it('counts a link spelled in another case as inside the worktree', ({
+    skip,
+  }) => {
+    if (process.platform !== 'win32') return skip();
+    writeFileSync(join(main, '.git', 'info', 'exclude'), 'cms-server\n');
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    removeLinkedModules(dir);
+    write(join(dir, 'cms-server', 'index.ts'), 'own server');
+    mkdirSync(join(dir, 'node_modules'));
+    linkDir(
+      join(realpathSync.native(dir), 'cms-server').toUpperCase(),
+      join(dir, 'node_modules', 'cms-server'),
+    );
+    const before = snapshot(main);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    removeWorktree(main, dir, false);
+    expect(log).toHaveBeenCalledWith(
+      'unlinked 0 links that pointed outside the worktree',
+    );
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
+  });
+});
+
+describe('removeWorktree unlinks links that point outside the worktree', () => {
+  // The preview build's own links: .build/<x>/node_modules/astro points at the main checkout's astro.
+  function mainAstro(): string {
+    write(join(main, 'node_modules', 'astro', 'package.json'), '{"astro":1}');
+    write(join(main, 'node_modules', 'astro', 'dist', 'a.js'), 'astro a');
+    return join(main, 'node_modules', 'astro');
+  }
+
+  // Git-ignored, as the real repo ignores .build, so the worktree stays clean.
+  function ignoreBuild(): void {
+    writeFileSync(join(main, '.git', 'info', 'exclude'), '.build\n');
+  }
+
+  function logSpy(): ReturnType<typeof vi.spyOn> {
+    return vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  }
+
+  it('removes a worktree with a link nested inside .build, and every target keeps its files', () => {
+    ignoreBuild();
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const astro = mainAstro();
+    mkdirSync(join(dir, '.build', 'x', 'node_modules'), { recursive: true });
+    linkDir(astro, join(dir, '.build', 'x', 'node_modules', 'astro'));
+    write(join(dir, '.build', 'x', 'out.txt'), 'built');
+    const before = snapshot(main);
+    logSpy();
+    removeWorktree(main, dir, false);
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
+    expect(readFileSync(join(astro, 'package.json'), 'utf8')).toBe(
+      '{"astro":1}',
+    );
+    expect(readFileSync(join(astro, 'dist', 'a.js'), 'utf8')).toBe('astro a');
+  });
+
+  it('unlinks every outside link and prints how many', () => {
+    ignoreBuild();
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const astro = mainAstro();
+    for (const name of ['a', 'b']) {
+      mkdirSync(join(dir, '.build', name, 'node_modules'), { recursive: true });
+      linkDir(astro, join(dir, '.build', name, 'node_modules', 'astro'));
+    }
+    linkDir(join(main, 'node_modules', 'left-pad'), join(dir, 'top'));
+    const before = snapshot(main);
+    const log = logSpy();
+    removeWorktree(main, dir, true);
+    // The three links above and node_modules/left-pad.
+    expect(log).toHaveBeenCalledWith(
+      'unlinked 4 links that pointed outside the worktree',
+    );
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('unlinks a link whose target is gone', () => {
+    ignoreBuild();
+    write(join(root, 'gone', 'x.md'), 'x');
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    mkdirSync(join(dir, '.build'), { recursive: true });
+    linkDir(join(root, 'gone'), join(dir, '.build', 'dangling'));
+    rmSync(join(root, 'gone'), { recursive: true });
+    const before = snapshot(main);
+    const log = logSpy();
+    removeWorktree(main, dir, false);
+    expect(log).toHaveBeenCalledWith(
+      'unlinked 2 links that pointed outside the worktree',
+    );
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('unlinks both links of a chain that ends outside the worktree', () => {
+    ignoreBuild();
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const astro = mainAstro();
+    mkdirSync(join(dir, '.build'), { recursive: true });
+    linkDir(astro, join(dir, '.build', 'second'));
+    linkDir(join(dir, '.build', 'second'), join(dir, '.build', 'first'));
+    const before = snapshot(main);
+    const log = logSpy();
+    removeWorktree(main, dir, false);
+    expect(log).toHaveBeenCalledWith(
+      'unlinked 3 links that pointed outside the worktree',
+    );
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('unlinks a file link without touching its target', ({ skip }) => {
+    ignoreBuild();
+    write(join(main, 'shared.txt'), 'main file');
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    mkdirSync(join(dir, '.build'), { recursive: true });
+    try {
+      symlinkSync(join(main, 'shared.txt'), join(dir, '.build', 'shared'));
+    } catch {
+      // Windows without the privilege to make file links.
+      return skip();
+    }
+    const log = logSpy();
+    removeWorktree(main, dir, false);
+    expect(log).toHaveBeenCalledWith(
+      'unlinked 2 links that pointed outside the worktree',
+    );
+    expect(existsSync(dir)).toBe(false);
+    expect(readFileSync(join(main, 'shared.txt'), 'utf8')).toBe('main file');
+  });
+
+  it('leaves a link that stays inside the worktree out of the count, and removes it with the folder', () => {
+    ignoreBuild();
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    write(join(dir, '.build', 'real', 'in.txt'), 'inside');
+    linkDir(join(dir, '.build', 'real'), join(dir, '.build', 'alias'));
+    const before = snapshot(main);
+    const log = logSpy();
+    removeWorktree(main, dir, false);
+    expect(log).toHaveBeenCalledWith(
+      'unlinked 1 links that pointed outside the worktree',
+    );
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(before);
+  });
+
+  it('stops before deleting any file when a link cannot be unlinked, and a rerun finishes', () => {
+    ignoreBuild();
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const astro = mainAstro();
+    mkdirSync(join(dir, '.build', 'x', 'node_modules'), { recursive: true });
+    const nested = join(
+      realpathSync.native(dir),
+      '.build',
+      'x',
+      'node_modules',
+      'astro',
+    );
+    linkDir(astro, nested);
+    write(join(dir, '.build', 'x', 'out.txt'), 'built');
+    write(join(dir, 'keep.txt'), 'kept');
+    const mainBefore = snapshot(main);
+    const filesBefore = snapshot(dir).filter(
+      (line) => !line.startsWith('link '),
+    );
+    const unlink = (path: string): void => {
+      if (path === nested) throw new Error('EPERM: operation not permitted');
+      unlinkLink(path);
+    };
+    expect(() => removeWorktree(main, dir, true, { unlink })).toThrow(
+      `${nested} is a link that could not be unlinked (EPERM: operation not permitted); nothing was deleted. Remove it by hand, then run remove again`,
+    );
+    expect(snapshot(dir).filter((line) => !line.startsWith('link '))).toEqual(
+      filesBefore,
+    );
+    expect(lstatSync(nested).isSymbolicLink()).toBe(true);
+    expect(snapshot(main)).toEqual(mainBefore);
+    expect(
+      git(main, ['worktree', 'list', '--porcelain'])
+        .split('\n')
+        .filter((line) => line.startsWith('worktree ')),
+    ).toHaveLength(2);
+    logSpy();
+    removeWorktree(main, dir, true);
+    expect(existsSync(dir)).toBe(false);
+    expect(snapshot(main)).toEqual(mainBefore);
+  });
+
+  it('stops before deleting any file when a scan after the unlinking still finds an outside link', () => {
+    ignoreBuild();
+    const dir = newWorktree(main, '2.9z', 'demo', false);
+    const astro = mainAstro();
+    mkdirSync(join(dir, '.build', 'x'), { recursive: true });
+    const stuck = join(realpathSync.native(dir), '.build', 'x', 'astro');
+    linkDir(astro, stuck);
+    write(join(dir, 'keep.txt'), 'kept');
+    const mainBefore = snapshot(main);
+    const filesBefore = snapshot(dir).filter(
+      (line) => !line.startsWith('link '),
+    );
+    // An unlink that reports success and leaves the link in place.
+    const unlink = (path: string): void => {
+      if (path !== stuck) unlinkLink(path);
+    };
+    expect(() => removeWorktree(main, dir, true, { unlink })).toThrow(
+      `${stuck} is still a link that points outside the worktree after it was unlinked; nothing was deleted. Remove it by hand, then run remove again`,
+    );
+    expect(snapshot(dir).filter((line) => !line.startsWith('link '))).toEqual(
+      filesBefore,
+    );
+    expect(lstatSync(stuck).isSymbolicLink()).toBe(true);
+    expect(snapshot(main)).toEqual(mainBefore);
   });
 });
 
