@@ -13,9 +13,11 @@ export interface Locator {
   indexes: number[];
   tagName: string;
   attribute?: string;
-  /** The hash (`wordsHash`) of what the element or the attribute showed in the probe, without tokens. Missing when
-   *  nothing is left. */
+  /** The hash (`wordsHash`, or `linkHash` for a link) of what the element or the attribute showed in the probe,
+   *  without tokens. Missing when nothing is left. */
   words?: number;
+  /** True when `words` counts the digits too: the probe showed no number token there. */
+  digits?: boolean;
 }
 
 /** What the probe HTML says about one token. */
@@ -82,16 +84,27 @@ function textHash(text: string): number {
   return hash >>> 0;
 }
 
-/** The `textHash` of an element's text with whitespace folded. A short hash stands in for the text itself, so
- *  a position's check needs one number and not a copy of the page. The content of a `<noscript>` is left out: it is raw
- *  text in a page that runs scripts, and elements in a parsed render. */
-export function elementHash(element: Element): number {
+/** What an element shows: the attribute's value, or its text. The content of a `<noscript>` is left out of the text:
+ *  it is raw text in a page that runs scripts, and elements in a parsed render. */
+function contentOf(element: Element, attribute?: string): string {
+  if (attribute !== undefined) return element.getAttribute(attribute) ?? '';
   let text = element.textContent ?? '';
   for (const { textContent } of Array.from(
     element.querySelectorAll('noscript'),
   ))
     text = text.replace(textContent ?? '', '');
+  return text;
+}
+
+/** The `textHash` of a text with whitespace folded. */
+function foldedHash(text: string): number {
   return textHash(text.replace(/\s+/g, ' ').trim());
+}
+
+/** The hash of an element's text with whitespace folded. A short hash stands in for the text itself, so a position's
+ *  check needs one number and not a copy of the page. */
+export function elementHash(element: Element): number {
+  return foldedHash(contentOf(element));
 }
 
 /** Text reduced to its letters and digits, case ignored. */
@@ -99,22 +112,30 @@ function letters(text: string): string {
   return text.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 }
 
-/** The hash of a text's letters. The digits are left out, because a number in the probe is a token. */
-export function wordsHash(text: string): number {
-  return textHash(letters(text).replace(/\p{N}/gu, ''));
+/** The hash of a text's letters, with its digits or without them. */
+export function wordsHash(text: string, digits = false): number {
+  const plain = letters(text);
+  return textHash(digits ? plain : plain.replace(/\p{N}/gu, ''));
 }
 
-/** Whether the element shows the text the probe had at the same position. Every letter must agree: `Alpha` is not
- *  `Alpha Beta`. */
+/** The hash of a link's address as the site wrote it, without the token the probe put after it. */
+export function linkHash(text: string): number {
+  return foldedHash(text.replace(/#?xcms[0-9a-z]+x/gi, ''));
+}
+
+/** Whether the element shows what the probe had at the same position. Every letter must agree: `Alpha` is not
+ *  `Alpha Beta`. The digits must agree too, unless the probe showed a number token there. A link's address is compared
+ *  as it is. */
 export function showsProbeText(
   element: Element,
-  { attribute, words }: Locator,
+  kind: ProbeKind,
+  { attribute, words, digits }: Locator,
 ): boolean {
-  const content =
-    attribute === undefined
-      ? element.textContent
-      : element.getAttribute(attribute);
-  return words === undefined || wordsHash(content ?? '') === words;
+  if (words === undefined) return true;
+  const content = contentOf(element, attribute);
+  return (
+    words === (kind === 'link' ? linkHash(content) : wordsHash(content, digits))
+  );
 }
 
 /** Whether the element shows the value a field has in the draft. It tells apart two fields that swapped places in a
@@ -129,10 +150,7 @@ export function showsValue(
   value: unknown,
   attribute?: string,
 ): boolean {
-  const content =
-    (attribute === undefined
-      ? element.textContent
-      : element.getAttribute(attribute)) ?? '';
+  const content = contentOf(element, attribute);
   switch (kind) {
     case 'string': {
       if (typeof value !== 'string' || value.trim() === '') return false;
@@ -210,16 +228,21 @@ export function buildLocators(
       field = { locators: [], head: false };
       located.set(token, field);
     }
-    const text = stripTokens(
-      (attribute === undefined
-        ? owner.textContent
-        : owner.getAttribute(attribute)) ?? '',
+    const content = contentOf(owner, attribute);
+    const text = stripTokens(content);
+    // A site can format a number token (`1,000,000,007`), so it is looked for in the letters and digits alone.
+    const digits = !/\d{9}/.test(
+      letters(content.replace(/xcms[0-9a-z]+x/gi, ' ')),
     );
     field.locators.push({
       indexes: indexesOf(doc.body, owner),
       tagName: owner.tagName,
       ...(attribute === undefined ? {} : { attribute }),
-      ...(text === '' ? {} : { words: wordsHash(text) }),
+      ...(text === ''
+        ? {}
+        : tokens[token]?.kind === 'link'
+          ? { words: linkHash(content) }
+          : { words: wordsHash(text, digits), ...(digits ? { digits } : {}) }),
     });
     recordText(field, owner);
   };

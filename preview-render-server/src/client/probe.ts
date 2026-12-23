@@ -193,9 +193,9 @@ export function startProbe(deps: {
     isRecord(value) && isRecord(value.data) && typeof value.body === 'string';
 
   /** Whether the element shows the token's value in the draft. A document that is not in the draft has no value here,
-   *  so a string is compared with the text the probe had at the position: the tokens themselves can change the order of
-   *  a sorted list. That text is never old, since a document that leaves the draft starts a new probe. A field the draft
-   *  does not set (the schema fills it) passes. A list item past the end was removed: it fails. */
+   *  so a string or a link is compared with what the probe had at the position: the tokens themselves can change the order
+   *  of a sorted list. That text is never old, since a document that leaves the draft starts a new probe. A number cannot
+   *  be compared, because the probe replaced it, so it passes. A field the draft does not set (the schema fills it) passes. A list item past the end was removed: it fails. */
   const showsDraftValue = (
     element: Element,
     token: ProbeToken,
@@ -203,7 +203,9 @@ export function startProbe(deps: {
   ): boolean => {
     let value: unknown = overlay.documents[token.document];
     if (value === undefined)
-      return token.kind !== 'string' || showsProbeText(element, locator);
+      return (
+        token.kind === 'number' || showsProbeText(element, token.kind, locator)
+      );
     for (const part of token.path) {
       const parent: unknown = value;
       value =

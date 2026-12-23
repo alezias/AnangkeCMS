@@ -1072,6 +1072,94 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
   });
 
+  it('does not open the link of another document without a draft when an edit moved its card', async () => {
+    const link = (document: string): ProbeToken => ({
+      document,
+      path: ['url'],
+      kind: 'link',
+    });
+    const h = await armed(
+      {},
+      answerFor(
+        '<a href="/plans/1#xcms1x">Go</a><a href="/plans/2#xcms2x">Go</a><a href="/plans/3#top#xcms3x">Go</a>',
+        { xcms1x: link('b/a'), xcms2x: link('b/b'), xcms3x: link('b/c') },
+      ),
+    );
+    h.page(
+      '<a href="/plans/2">Go</a><a href="/plans/1">Go</a><a href="/plans/3#top">Go</a>',
+    );
+    for (const item of Array.from(document.querySelectorAll('a'))) click(item);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Go', tag: 'A' },
+      { type: 'preview:click', text: 'Go', tag: 'A' },
+      {
+        type: 'preview:click',
+        text: 'Go',
+        tag: 'A',
+        document: 'b/c',
+        path: ['url'],
+      },
+    ]);
+  });
+
+  it('tells apart two texts without a draft that differ only in digits', async () => {
+    const title = (document: string): ProbeToken => ({
+      document,
+      path: ['title'],
+      kind: 'string',
+    });
+    const h = await armed(
+      {},
+      answerFor('<p>2024 review xcms1x</p><p>2025 review xcms2x</p>', {
+        xcms1x: title('blog/a'),
+        xcms2x: title('blog/b'),
+      }),
+    );
+    h.page('<p>2025 review</p><p>2024 review</p>');
+    for (const item of Array.from(document.querySelectorAll('p'))) click(item);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: '2025 review', tag: 'P' },
+      { type: 'preview:click', text: '2024 review', tag: 'P' },
+    ]);
+  });
+
+  it.each([
+    ['plain', '900000007'],
+    ['formatted by the site', '900,000,007.00'],
+  ])(
+    'keeps the position of a text without a draft beside a number token (%s)',
+    async (_name, shown) => {
+      const h = await armed(
+        {},
+        answerFor(`<p>Plan xcms1x costs ${shown}</p>`, {
+          xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+          xcms7x: { document: 'blog/a', path: ['price'], kind: 'number' },
+        }),
+      );
+      h.page('<p>Plan costs 19.00</p>');
+      click(document.querySelector('p')!);
+      expect(clicksOf(h)[0]).toMatchObject({ document: 'blog/a' });
+    },
+  );
+
+  it('keeps the position of a text without a draft that holds a noscript', async () => {
+    const h = await armed(
+      {},
+      answerFor('<p>Hello xcms1x<noscript><b>No script</b></noscript></p>', {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      }),
+    );
+    const html = '<p>Hello<noscript><b>No script</b></noscript></p>';
+    h.page(html);
+    // A page that runs scripts holds the content of a noscript as text.
+    document.querySelector('noscript')!.textContent = '<b>No script</b>';
+    click(document.querySelector('p')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
+  });
+
   it('keeps the position of an attribute in a document that has no draft', async () => {
     const h = await armed(
       {},
@@ -3016,7 +3104,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
   it('maps a built document link by tag check without a draft', async () => {
     const h = await armed(
       {},
-      answerFor('<a href="/contact#xcms1x">Read More</a>', {
+      answerFor('<a href="/site/contact#xcms1x">Read More</a>', {
         xcms1x: { document: 'blog/a', path: ['link'], kind: 'link' },
       }),
     );
