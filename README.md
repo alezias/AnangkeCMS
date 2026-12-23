@@ -63,7 +63,15 @@ Git is the storage: there is no database. The CMS works on its own clone of your
 5. **Publish.** Everything you saved goes to your repository as one commit, on top of what developers pushed.
 6. **Go live.** Your host rebuilds the site, as it does for any other commit.
 
-**Memory footprint.** About 150 MB with no one editing. While someone edits, the CMS server uses about 0.1 GB, and the preview about 0.3 GB, or about 0.5 GB with peaks of 0.8 GB for a site that keeps state between renders. These are estimates for one site, measured on Windows in December 2026; Linux figures will follow. Details: [footprint](docs/how-it-works.md#footprint).
+**Memory footprint.** From about 150 MB to about 1.7 GB for one site, depending on what it is doing:
+
+| State | Memory, about |
+| --- | --- |
+| Dormant: no one editing | 150 MB |
+| Editing | 0.4 to 0.6 GB |
+| Peak: editing a site that keeps state between renders, during a preview build | 1.7 GB |
+
+These are estimates from Windows, December 2026, and a large site can need more. The peak adds up parts that were measured separately. Linux figures will follow. Details: [footprint](docs/how-it-works.md#footprint).
 
 An npm workspace of small packages. The editor is Preact; the servers are Node and Hono; the site preview is rendered by Astro's container API.
 
