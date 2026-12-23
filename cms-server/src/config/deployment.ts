@@ -117,7 +117,10 @@ function overridesOf(value: Value, report: Report): ConfigOverrides {
   }
   const remote = value('SITE_REPO');
   if (remote !== undefined) {
-    if (isRemote(remote)) overrides.remote = remote;
+    // `docker --env-file` keeps the quotes of a value, and git would take them as part of the address.
+    if (remote !== remote.trim() || /["']/.test(remote))
+      report('SITE_REPO', 'must have no quotes and no space around it');
+    else if (isRemote(remote)) overrides.remote = remote;
     else report('SITE_REPO', 'is not a remote URL that git can use');
   }
   const branch = value('SITE_BRANCH');
@@ -155,6 +158,9 @@ function publicUrl(
     return report(name, 'must name a host, not an IP address');
   }
   const host = hostname.replace(/\.$/, '');
+  if (host.split('.').includes('')) {
+    return report(name, 'must name a host with no empty label');
+  }
   const usable = protocol === 'https:' || isLocalhost(host);
   if (!usable) report(name, 'must use https: http is only for localhost names');
   return { origin, host, usable };
@@ -278,12 +284,13 @@ export function unreportedError(
   const reported = problems.flatMap(
     ({ variable }) => CONFIG_KEYS.get(variable) ?? [],
   );
+  // A missing `origins` object is also explained by a problem of either URL. Any other problem of the
+  // object, such as an unknown key, stays.
+  const noOrigins = reported.some((name) => name.startsWith('origins.'));
   const issues = error.issues.filter((issue) => {
     const key = issue.path.join('.');
-    // A missing `origins` object is also explained by a problem of either URL.
-    return !reported.some(
-      (name) => name === key || (key !== '' && name.startsWith(`${key}.`)),
-    );
+    if (key === 'origins' && issue.code === 'invalid_type') return !noOrigins;
+    return !reported.includes(key);
   });
   return issues.length === 0 ? undefined : new ZodError(issues);
 }

@@ -37,7 +37,7 @@ An install sets these in its environment. Setting either public URL turns on hos
 | --- | --- | --- | --- |
 | `CMS_PUBLIC_URL` | `origins.cms` | | An origin (no path, query or sign-in), such as `https://cms.example.com`. |
 | `PREVIEW_PUBLIC_URL` | `origins.preview` | | The same, such as `https://cms-preview.example.com`. |
-| `SITE_REPO` | `remote` | the file's | A remote URL git can use. |
+| `SITE_REPO` | `remote` | the file's | A remote URL git can use, with no quotes and no space around it (`docker --env-file` keeps quotes). |
 | `SITE_BRANCH` | `branch` | the file's | A branch name. |
 | `SITE_ID` | `site` | the file's | The same rule as `site`. A changed `SITE_ID` leaves the old clone and the browser drafts behind. |
 | `DATA_DIR` | | `/data` | An absolute path to a folder that exists and that the server can write into. The server never creates it. The state goes to `<DATA_DIR>/.cms/<site>/`. Paths in the config file stay relative to the file. |
@@ -49,7 +49,7 @@ Rules for the two URLs:
 - Two different host names, and no IP address.
 - The same registrable domain, or the browser drops the preview cookie: `cms.example.com` with `cms-preview.example.com` passes, `example.com` with `example.org` does not. A shared host suffix counts as a public suffix, so two names under `fly.dev` are two domains. `localhost` names pass.
 
-Outside hosted mode, `SITE_REPO`, `SITE_BRANCH`, `SITE_ID`, `DATA_DIR` and `PORT` are ignored, and one start line names the ones that are set. `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` work the same in both modes (section 4). No message prints a secret or the sign-in inside `SITE_REPO`.
+Outside hosted mode, `SITE_REPO`, `SITE_BRANCH`, `SITE_ID`, `DATA_DIR` and `PORT` are ignored, and one start line names the ones that are set. `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` work the same in both modes (section 4). No start message and no doctor line prints a secret or the value of `SITE_REPO`.
 
 ## 2. Git access
 

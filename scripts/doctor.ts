@@ -23,7 +23,7 @@ import { describeError } from '../cms-server/src/config/describe-error.ts';
 import { loadConfig } from '../cms-server/src/config/load.ts';
 import type { CmsConfig } from '../cms-server/src/config/schema.ts';
 import type { Env } from '../cms-server/src/config/secrets.ts';
-import { remoteForReport } from '../cms-server/src/diagnostics/remote.ts';
+import { remoteWithoutSignIn } from '../cms-server/src/diagnostics/remote.ts';
 import { checkAstroResolves } from '../cms-server/src/preview/dependencies.ts';
 import { decodeState } from '../cms-server/src/preview/state.ts';
 import { packageVersionWarnings } from '../preview-render-server/src/package-versions.ts';
@@ -227,12 +227,22 @@ export function checkConfigInWorkspace(
   }
 }
 
-/** 6. The remote answers `git ls-remote`. */
-export function checkRemote(remote: string, run: RunCommand): CheckResult {
+/**
+ * 6. The remote answers `git ls-remote`. `variable` names where the remote comes from, when it is not the
+ * config file: its value is then never printed.
+ */
+export function checkRemote(
+  remote: string,
+  run: RunCommand,
+  variable?: string,
+): CheckResult {
   const result = run('git', ['ls-remote', remote], REMOTE_TIMEOUT_MS);
   if (result.status === 0) return OK;
   // The remote can carry credentials, and the line must not.
-  const shown = remoteForReport(remote);
+  const shown =
+    variable === undefined
+      ? (remoteWithoutSignIn(remote) ?? 'of the remote in cms.config.ts')
+      : `of ${variable}`;
   return fail(
     result.timedOut
       ? `git ls-remote ${shown} timed out. Check the network and the remote URL.`
@@ -558,7 +568,15 @@ export function checkDeployment(
  */
 export function checkOtherSites(cmsDir: string, site: string): CheckResult {
   if (!existsSync(cmsDir)) return OK;
-  const others = readdirSync(cmsDir).filter(
+  let names: string[];
+  try {
+    names = readdirSync(cmsDir);
+  } catch (error) {
+    return fail(
+      `${cmsDir} could not be read as a folder: ${(error as Error).message}. The CMS keeps its state there: move what is in its place.`,
+    );
+  }
+  const others = names.filter(
     (name) => name !== site && existsSync(join(cmsDir, name, 'repo')),
   );
   return others.length === 0
@@ -660,7 +678,16 @@ export async function main(
   }
   if (config !== undefined) {
     results.push(['config in workspace', checkConfigInWorkspace(configPath)]);
-    results.push(['remote', checkRemote(config.remote, effects.run)]);
+    const fromVariable =
+      deployment.hosted && deployment.overrides.remote !== undefined;
+    results.push([
+      'remote',
+      checkRemote(
+        config.remote,
+        effects.run,
+        fromVariable ? 'SITE_REPO' : undefined,
+      ),
+    ]);
   } else {
     const reason = 'no config to read';
     results.push(['config in workspace', skip(reason)]);

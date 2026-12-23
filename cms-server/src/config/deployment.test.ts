@@ -8,6 +8,7 @@ import {
   readDeployment,
   unreportedError,
 } from './deployment.ts';
+import { parseConfig } from './schema.ts';
 import type { Env } from './secrets.ts';
 
 const CMS = 'https://cms.example.com';
@@ -150,6 +151,31 @@ describe('the variables that replace the config file', () => {
   });
 });
 
+describe('SITE_REPO with a sign-in', () => {
+  const problemsOf = (remote: string) => problems({ SITE_REPO: remote });
+
+  it.each([
+    '"https://u:hunter2@example.com/o/r.git"',
+    "'https://u:hunter2@example.com/o/r.git'",
+    ' https://u:hunter2@example.com/o/r.git',
+    'https://u:hunter2@example.com/o/r.git\n',
+  ])('refuses %j for its quotes or its space, without quoting it', (remote) => {
+    expect(problemsOf(remote)).toEqual([
+      'SITE_REPO must have no quotes and no space around it',
+    ]);
+  });
+
+  // Git may use these, so they pass. Nothing about them is printed.
+  it.each([
+    'git::https://u:hunter2@example.com/o/r.git',
+    'https:/u:hunter2@example.com/o/r.git',
+    'u:hunter2@github.com:o/r.git',
+    'https://u:12/hunter2@example.com/o/r.git',
+  ])('passes %s with no message', (remote) => {
+    expect(problemsOf(remote)).toEqual([]);
+  });
+});
+
 describe('the public URLs', () => {
   it.each(['CMS_PUBLIC_URL', 'PREVIEW_PUBLIC_URL'])(
     'refuses a %s that is malformed or has a path',
@@ -174,6 +200,16 @@ describe('the public URLs', () => {
       ]);
     },
   );
+
+  it.each([
+    'https://.example.com',
+    'https://cms..example.com',
+    'https://cms.example.com..',
+  ])('refuses %s, which has an empty label', (url) => {
+    expect(problems({ CMS_PUBLIC_URL: url })).toEqual([
+      'CMS_PUBLIC_URL must name a host with no empty label',
+    ]);
+  });
 
   it('refuses http on a public name, and keeps the file value out of the merge', () => {
     const deployment = hosted({
@@ -367,11 +403,44 @@ describe('unreportedError', () => {
   });
 
   it('drops a missing origins object that a URL problem explains', () => {
+    const missing = new ZodError([
+      {
+        code: 'invalid_type',
+        expected: 'object',
+        path: ['origins'],
+        message: 'expected object',
+      },
+    ]);
     expect(
-      unreportedError(new ZodError([issue(['origins'])]), [
-        problem('PREVIEW_PUBLIC_URL'),
-      ]),
+      unreportedError(missing, [problem('PREVIEW_PUBLIC_URL')]),
     ).toBeUndefined();
+    expect(unreportedError(missing, [problem('SITE_REPO')])).toBeInstanceOf(
+      ZodError,
+    );
+  });
+
+  it('keeps an unknown key of origins while a URL has a problem', () => {
+    let error: unknown;
+    try {
+      parseConfig({
+        site: 'demo',
+        remote: 'git@example.com:o/r.git',
+        previewSiteConfig: 'site.config.ts',
+        origins: { previw: 'http://preview.localhost:4401' },
+      });
+    } catch (caught) {
+      error = caught;
+    }
+    const left = unreportedError(error, [
+      problem('CMS_PUBLIC_URL'),
+      problem('PREVIEW_PUBLIC_URL'),
+    ]);
+    expect((left as ZodError).issues).toEqual([
+      expect.objectContaining({
+        code: 'unrecognized_keys',
+        path: ['origins'],
+      }),
+    ]);
   });
 
   it('keeps every other error as it is', () => {

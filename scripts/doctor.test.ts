@@ -992,6 +992,41 @@ const HOSTED_URLS = {
   PREVIEW_PUBLIC_URL: 'https://cms-preview.example.com',
 };
 
+describe('the line of a failed remote', () => {
+  const line = (remote: string, variable?: string): string =>
+    JSON.stringify(checkRemote(remote, exits(128), variable));
+
+  it.each([
+    '"https://u:hunter2@example.com/o/r.git"',
+    ' https://u:hunter2@example.com/o/r.git',
+    'git::https://u:hunter2@example.com/o/r.git',
+    'https:/u:hunter2@example.com/o/r.git',
+    'u:hunter2@github.com:o/r.git',
+    'https://u:12/hunter2@example.com/o/r.git',
+  ])('names the config file and prints nothing of %j', (remote) => {
+    expect(line(remote)).toContain(
+      'git ls-remote of the remote in cms.config.ts failed.',
+    );
+    expect(line(remote)).not.toContain('hunter2');
+    expect(line(remote, 'SITE_REPO')).toContain(
+      'git ls-remote of SITE_REPO failed.',
+    );
+    expect(line(remote, 'SITE_REPO')).not.toContain('hunter2');
+  });
+
+  it('never prints the value of a variable, also on a timeout', () => {
+    const result = checkRemote(
+      'https://example.com/o/r.git',
+      exits(null, true),
+      'SITE_REPO',
+    );
+    expect(result).toEqual({
+      level: 'fail',
+      fix: 'git ls-remote of SITE_REPO timed out. Check the network and the remote URL.',
+    });
+  });
+});
+
 describe('checkDeployment', () => {
   it('says nothing on a machine that sets no deployment variable', () => {
     expect(checkDeployment({ hosted: false, ignored: [] })).toEqual([]);
@@ -1022,6 +1057,19 @@ describe('checkOtherSites', () => {
       mkdirSync(join(dir, 'demo', 'repo'), { recursive: true });
       mkdirSync(join(dir, 'other'));
       expect(checkOtherSites(dir, 'demo')).toEqual({ level: 'ok' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fails with one line when .cms is a file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'doctor-sites-'));
+    try {
+      const file = join(dir, '.cms');
+      writeFileSync(file, '');
+      const result = checkOtherSites(file, 'demo');
+      expect(result).toMatchObject({ level: 'fail' });
+      expect(JSON.stringify(result)).toContain('could not be read as a folder');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1150,6 +1198,18 @@ describe('main', () => {
     ).toBe(true);
     expect(lines.some((line) => line.includes('port x'))).toBe(false);
     expect(lines.join('\n')).not.toContain('hunter2');
+  });
+
+  it('names SITE_REPO, not its value, when the remote of the variable fails', async () => {
+    const { lines } = await doctor(FILE, {
+      env: {
+        ...HOSTED_URLS,
+        SITE_REPO: 'u:hunter3@github.com:o/r.git',
+      },
+      run: exits(128),
+    });
+    expect(lines.join('\n')).toContain('git ls-remote of SITE_REPO failed.');
+    expect(lines.join('\n')).not.toContain('hunter3');
   });
 
   it('skips the checks of the state folder when DATA_DIR is not usable', async () => {
