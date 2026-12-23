@@ -155,6 +155,88 @@ describe('startProbe: edit-clicks and clicks', () => {
   });
 });
 
+// Runs `run` with the document's adoptedStyleSheets accessor taken away, so the page looks as it does in a browser
+// without constructed style sheets, then puts it back.
+const withoutAdoptedStyleSheets = (run: () => void): void => {
+  let owner: object | null = document;
+  while (owner !== null && !Object.hasOwn(owner, 'adoptedStyleSheets')) {
+    owner = Object.getPrototypeOf(owner);
+  }
+  if (owner === null) throw new Error('no adoptedStyleSheets accessor');
+  const descriptor = Object.getOwnPropertyDescriptor(
+    owner,
+    'adoptedStyleSheets',
+  );
+  delete (owner as { adoptedStyleSheets?: unknown }).adoptedStyleSheets;
+  try {
+    run();
+  } finally {
+    if (descriptor !== undefined)
+      Object.defineProperty(owner, 'adoptedStyleSheets', descriptor);
+  }
+};
+
+describe('startProbe: the picker pointer', () => {
+  afterEach(() => {
+    document.adoptedStyleSheets = [];
+  });
+
+  it('adds one crosshair sheet on edit-clicks, however often it is turned on', () => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(document.adoptedStyleSheets).toHaveLength(1);
+    expect(document.adoptedStyleSheets[0]?.cssRules[0]?.cssText).toContain(
+      'cursor: crosshair',
+    );
+  });
+
+  it('removes its sheet on Browse and adds it again on the next Edit', () => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    harness.probe.handle({ type: 'preview:edit-clicks', on: false });
+    expect(document.adoptedStyleSheets).toHaveLength(0);
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(document.adoptedStyleSheets).toHaveLength(1);
+  });
+
+  it('keeps a sheet the site adopted itself, on and off', () => {
+    harness = setup();
+    const site = new harness.win.CSSStyleSheet();
+    document.adoptedStyleSheets = [site];
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(document.adoptedStyleSheets).toHaveLength(2);
+    expect(document.adoptedStyleSheets[0]).toBe(site);
+    harness.probe.handle({ type: 'preview:edit-clicks', on: false });
+    expect(document.adoptedStyleSheets).toHaveLength(1);
+    expect(document.adoptedStyleSheets[0]).toBe(site);
+  });
+
+  it('is removed by reset', () => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    harness.probe.reset();
+    expect(document.adoptedStyleSheets).toHaveLength(0);
+  });
+
+  it('leaves clicks reported on a page without adopted style sheets', () => {
+    const bridge = setup();
+    harness = bridge;
+    withoutAdoptedStyleSheets(() => {
+      bridge.probe.handle({ type: 'preview:edit-clicks', on: true });
+      const button = document.createElement('button');
+      button.textContent = 'Read More';
+      document.body.append(button);
+      button.dispatchEvent(
+        new Event('click', { bubbles: true, cancelable: true }),
+      );
+    });
+    expect(bridge.sent).toEqual([
+      { type: 'preview:click', text: 'Read More', tag: 'BUTTON' },
+    ]);
+  });
+});
+
 describe('startProbe: scroll-to', () => {
   it('answers found: no when nothing is located', () => {
     harness = setup();
