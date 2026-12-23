@@ -3,7 +3,7 @@
 // element that owns the text or the attribute, plus its tag name), and resolves
 // those locators in the live DOM. Loaded as a separate chunk on the first
 // probe, so the bridge entry stays within its size budget.
-import type { FieldPath, ProbeToken } from 'preview-protocol';
+import type { FieldPath, ProbeKind, ProbeToken } from 'preview-protocol';
 import { PROBE_NUMBER_BASE, probeToken } from 'preview-protocol';
 
 /** A token the bridge must locate, by the chain of child-element indexes from
@@ -85,6 +85,51 @@ export function elementHash(element: Element): number {
     hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
   }
   return hash >>> 0;
+}
+
+/** Text reduced to its letters and digits, case ignored. */
+function letters(text: string): string {
+  return text.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+}
+
+/** Whether the element shows the value a field has in the draft. It tells apart two fields that swapped places in a
+ *  sorted list, where the page and its render agree but the position now holds the other field.
+ *  - A string is looked for by its first 40 letters and digits, without the markup the site may have rendered
+ *    (images, link targets, HTML tags, entities). A string with no letter or digit at all cannot be told apart.
+ *  - A number is looked for by its digits, a link by the end of its href without the fragment.
+ *  - An image or a Markdown block is not compared. */
+export function showsValue(
+  element: Element,
+  kind: ProbeKind,
+  value: unknown,
+  attribute?: string,
+): boolean {
+  const content =
+    (attribute === undefined
+      ? element.textContent
+      : element.getAttribute(attribute)) ?? '';
+  switch (kind) {
+    case 'string': {
+      if (typeof value !== 'string' || value.trim() === '') return false;
+      const plain = value.replace(
+        /!\[[^\]]*\]\([^)]*\)|\]\([^)]*\)|<\/?[a-z][^>]*>|&#?\w+;/gi,
+        '',
+      );
+      return letters(content).includes(letters(plain).slice(0, 40));
+    }
+    case 'number':
+      return Number.isFinite(value) && content.includes(String(value));
+    case 'link': {
+      if (typeof value !== 'string') return false;
+      const target = (value.split('#')[0] ?? '').trim().toLowerCase();
+      const href = element.getAttribute(attribute ?? 'href') ?? '';
+      const current = (href.split('#')[0] ?? '').trim().toLowerCase();
+      return target !== '' && current.endsWith(target);
+    }
+    case 'image':
+    case 'markdown':
+      return true;
+  }
 }
 
 /** The key of a position: its tag name and index chain. */

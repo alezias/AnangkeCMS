@@ -942,7 +942,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
   }
 
   it('keeps the position of a value that starts with a link or bold text', async () => {
-    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    const h = await armed({
+      'blog/a': {
+        title:
+          '[Start here](/start) and **bold** then a long text that goes well past the first forty characters',
+      },
+    });
     const answer =
       '<a href="/start">Start here</a> and <b>bold</b> then a long text that goes well past the first forty characters';
     h.page(`<h1>${answer}</h1>`);
@@ -957,6 +962,60 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       document: 'blog/a',
       path: ['title'],
     });
+  });
+
+  it('does not open the field that had a position before a sorted list changed its order', async () => {
+    const before = [{ title: 'Zulu' }, { title: 'Alpha' }];
+    const after = [{ title: 'Aardvark' }, { title: 'Alpha' }];
+    const h = await armed(
+      { 'blog/a': { cards: before } },
+      answerFor('<ul><li>xcms2x Alpha</li><li>xcms1x Zulu</li></ul>', {
+        xcms1x: {
+          document: 'blog/a',
+          path: ['cards', 0, 'title'],
+          kind: 'string',
+        },
+        xcms2x: {
+          document: 'blog/a',
+          path: ['cards', 1, 'title'],
+          kind: 'string',
+        },
+      }),
+    );
+    const html = '<ul><li>Aardvark</li><li>Alpha</li></ul>';
+    document.body.innerHTML = html;
+    h.probe.rendered(
+      '/blog/a',
+      ['blog/a'],
+      { documents: { 'blog/a': { cards: after } }, media: {} },
+      html,
+    );
+    const scrolled: Array<string | null> = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element,
+    ) {
+      scrolled.push(this.textContent);
+    });
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
+      { width: 10, height: 10 },
+    ] as unknown as DOMRectList);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 10,
+      height: 10,
+    } as DOMRect);
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 1,
+      document: 'blog/a',
+      path: ['cards', 1, 'title'],
+    });
+    vi.restoreAllMocks();
+    expect(scrolled).toEqual(['Alpha']);
+    for (const item of Array.from(document.querySelectorAll('li'))) click(item);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Aardvark', tag: 'LI' },
+      { type: 'preview:click', text: 'Alpha', tag: 'LI' },
+    ]);
   });
 
   it('does not trust positions of a list that a script reordered after the render', async () => {
@@ -1744,7 +1803,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
   });
 
-  it('keeps every probe position whatever its path looks like in the draft', async () => {
+  it('keeps a position the draft has no value for, and drops one whose list item is gone or whose value differs', async () => {
     const paths: Array<[string, (string | number)[]]> = [
       ['xcms1x', ['blocks', 0, 'title']],
       ['xcms2x', ['blocks', 1, 'title']],
@@ -1794,12 +1853,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       click(paragraph);
     }
     expect(clicksOf(h)).toHaveLength(9);
-    expect(clicksOf(h)[0]).toMatchObject({
-      document: 'blog/a',
-      path: ['blocks', 0, 'title'],
-    });
+    // The title is text and not a list, and the last two are set nowhere: there is no value to compare.
+    const kept = [0, 4, 5, 7];
     for (const [index, [, path]] of paths.entries()) {
-      expect(clicksOf(h)[index]).toMatchObject({ document: 'blog/a', path });
+      if (kept.includes(index))
+        expect(clicksOf(h)[index]).toMatchObject({ document: 'blog/a', path });
+      else expect(clicksOf(h)[index]).not.toHaveProperty('path');
     }
     expect(clicksOf(h)[8]).toMatchObject({
       document: 'list/x',
@@ -2137,7 +2196,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
   });
 
-  it('trusts an image position by its tag and empty text, whatever its alt says', async () => {
+  it('compares the alt text of an image with the draft, not only its empty text', async () => {
     const answer = () =>
       Response.json({
         html: '<html><head></head><body><img id="cover" alt="xcms1x Alt value"></body></html>',
@@ -2174,7 +2233,11 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     document.querySelector('img')!.setAttribute('alt', 'Changed alt');
     click(document.querySelector('img')!);
     expect(clicksOf(h)).toHaveLength(2);
-    expect(clicksOf(h)[1]).toEqual(clicksOf(h)[0]);
+    expect(clicksOf(h)[1]).toEqual({
+      type: 'preview:click',
+      text: '',
+      tag: 'IMG',
+    });
   });
 
   it('validates attribute-backed strings on click and scroll for every attribute kind', async () => {

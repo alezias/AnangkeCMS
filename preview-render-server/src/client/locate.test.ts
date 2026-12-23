@@ -11,6 +11,7 @@ import {
   matchText,
   resolveLocator,
   samePath,
+  showsValue,
   visibleAncestor,
 } from './locate.ts';
 
@@ -300,6 +301,149 @@ describe('elementHash', () => {
     const hash = elementHash(document.getElementById('a')!);
     expect(elementHash(document.getElementById('b')!)).toBe(hash);
     expect(elementHash(missing)).toBe(hash);
+  });
+});
+
+describe('showsValue', () => {
+  it('matches a string or text with whitespace collapsed and case ignored', () => {
+    document.body.innerHTML = '<h1>Hello   World</h1>';
+    const element = document.querySelector('h1')!;
+    expect(showsValue(element, 'string', 'hello world')).toBe(true);
+    expect(showsValue(element, 'string', 'HELLO\nworld')).toBe(true);
+    expect(showsValue(element, 'string', 'Other')).toBe(false);
+  });
+
+  it('matches a long string by its first 40 letters and digits', () => {
+    const long =
+      'The first forty characters are what matter after a very long edit';
+    document.body.innerHTML = `<p>${long.slice(0, 52)} and a changed ending</p>`;
+    const element = document.querySelector('p')!;
+    expect(showsValue(element, 'string', long)).toBe(true);
+    expect(showsValue(element, 'string', 'A different start')).toBe(false);
+  });
+
+  it('matches a number by its digits', () => {
+    document.body.innerHTML = '<span>Price: 1200</span>';
+    const element = document.querySelector('span')!;
+    expect(showsValue(element, 'number', 1200)).toBe(true);
+    expect(showsValue(element, 'number', 5)).toBe(false);
+  });
+
+  it('matches a link when the href ends with the current value without its fragment', () => {
+    document.body.innerHTML =
+      '<a id="base" href="/site/blog/contact#token">Contact</a>' +
+      '<a id="other" href="/site/blog/about">About</a>';
+    const base = document.getElementById('base')!;
+    const other = document.getElementById('other')!;
+    expect(showsValue(base, 'link', '/blog/contact')).toBe(true);
+    expect(showsValue(base, 'link', 'https://example.com/blog/contact')).toBe(
+      false,
+    );
+    expect(showsValue(other, 'link', '/blog/contact')).toBe(false);
+    expect(showsValue(base, 'link', '/blog/contact#section')).toBe(true);
+  });
+
+  it('rejects non-string, empty and whitespace-only string values', () => {
+    document.body.innerHTML = '<p>Hello world</p>';
+    const element = document.querySelector('p')!;
+    expect(showsValue(element, 'string', null)).toBe(false);
+    expect(showsValue(element, 'string', 42)).toBe(false);
+    expect(showsValue(element, 'string', '')).toBe(false);
+    expect(showsValue(element, 'string', '   \n\t ')).toBe(false);
+  });
+
+  it('validates an attribute-backed string against that attribute, not its text', () => {
+    document.body.innerHTML =
+      '<p id="alt" alt="Current  Alt" title="Other" data-label="Label">Different text</p>';
+    const element = document.getElementById('alt')!;
+    expect(showsValue(element, 'string', 'current alt', 'alt')).toBe(true);
+    expect(showsValue(element, 'string', 'Different text', 'alt')).toBe(false);
+    expect(showsValue(element, 'string', 'Other', 'title')).toBe(true);
+    expect(showsValue(element, 'string', 'Label', 'data-label')).toBe(true);
+    expect(showsValue(element, 'string', 'Missing', 'aria-label')).toBe(false);
+
+    const forty = '1234567890123456789012345678901234567890';
+    document.body.innerHTML = `<p id="long" aria-label="${forty}EXTRA">Different</p>`;
+    const long = document.getElementById('long')!;
+    expect(showsValue(long, 'string', forty, 'aria-label')).toBe(true);
+    expect(showsValue(long, 'string', `${forty}CHANGED`, 'aria-label')).toBe(
+      true,
+    );
+    expect(showsValue(long, 'string', 'Not there', 'aria-label')).toBe(false);
+  });
+
+  it('treats a missing text content as empty text', () => {
+    const element = document.createElement('p');
+    Object.defineProperty(element, 'textContent', { value: null });
+    expect(showsValue(element, 'string', 'Hello')).toBe(false);
+    expect(showsValue(element, 'number', 10)).toBe(false);
+  });
+
+  it('uses the whole value at exactly 40 characters and the first 40 beyond that', () => {
+    const forty = '1234567890123456789012345678901234567890';
+    const beyond = `${forty}EXTRA`;
+    document.body.innerHTML = `<p>${forty} changed</p>`;
+    const element = document.querySelector('p')!;
+    expect(showsValue(element, 'string', forty)).toBe(true);
+    expect(showsValue(element, 'string', beyond)).toBe(true);
+    document.body.innerHTML = `<p>${forty.slice(0, 39)}</p>`;
+    expect(showsValue(document.querySelector('p')!, 'string', forty)).toBe(
+      false,
+    );
+  });
+
+  it('matches numbers only for finite numbers, including zero', () => {
+    document.body.innerHTML = '<span>count 0 Infinity NaN</span>';
+    const element = document.querySelector('span')!;
+    expect(showsValue(element, 'number', 0)).toBe(true);
+    expect(showsValue(element, 'number', '0')).toBe(false);
+    expect(showsValue(element, 'number', Number.NaN)).toBe(false);
+    expect(showsValue(element, 'number', Number.POSITIVE_INFINITY)).toBe(false);
+  });
+
+  it('ignores the markup of a string and compares letters and digits only', () => {
+    document.body.innerHTML =
+      '<p><a href="/start">Start here</a>, <b>señal</b> &amp; más: 24/7</p>';
+    const element = document.querySelector('p')!;
+    for (const value of [
+      '[Start here](https://example.com/a) **señal** &amp; más',
+      '![A photo](/a.png)[Start here](/start), <b class="x">SEÑAL</b> & más: 24/7',
+      'Start here señal',
+    ])
+      expect(showsValue(element, 'string', value), value).toBe(true);
+    for (const value of ['Start here senal', 'Start here señal & mas', '24/8'])
+      expect(showsValue(element, 'string', value), value).toBe(false);
+  });
+
+  it('cannot tell apart a string with no letter or digit, so it passes', () => {
+    document.body.innerHTML = '<p>Text</p>';
+    expect(showsValue(document.querySelector('p')!, 'string', '***')).toBe(
+      true,
+    );
+  });
+
+  it('rejects non-string, empty and href-less links', () => {
+    document.body.innerHTML =
+      '<a href="/blog/contact#token">Contact</a><p>x</p>';
+    const link = document.querySelector('a')!;
+    expect(showsValue(link, 'link', null)).toBe(false);
+    expect(showsValue(link, 'link', '#section')).toBe(false);
+    expect(showsValue(link, 'link', '')).toBe(false);
+    expect(showsValue(document.querySelector('p')!, 'link', '/contact')).toBe(
+      false,
+    );
+    expect(showsValue(link, 'link', '/BLOG/Contact')).toBe(true);
+  });
+
+  it('relies on the tag check alone for images and Markdown', () => {
+    document.body.innerHTML = '<img src="/changed.png"><p>Changed text</p>';
+    expect(showsValue(document.querySelector('img')!, 'image', '')).toBe(true);
+    expect(
+      showsValue(document.querySelector('p')!, 'markdown', 'Original'),
+    ).toBe(true);
+    expect(showsValue(document.querySelector('img')!, 'image', null)).toBe(
+      true,
+    );
   });
 });
 

@@ -26,6 +26,7 @@ import {
   matchText,
   resolveLocator,
   samePath,
+  showsValue,
   visibleAncestor,
 } from './locate.ts';
 import { blockSignature, structuralChange } from './structure.ts';
@@ -190,18 +191,41 @@ export function startProbe(deps: {
   ): value is { data: Record<string, unknown>; body: string } =>
     isRecord(value) && isRecord(value.data) && typeof value.body === 'string';
 
+  /** Whether the element shows the token's value in the draft. A document that is not in the draft, or a field it does
+   *  not set (the schema fills it), has no value to compare and passes. A list item past the end was removed: it fails. */
+  const showsDraftValue = (
+    element: Element,
+    token: ProbeToken,
+    attribute: string | undefined,
+  ): boolean => {
+    let value: unknown = overlay.documents[token.document];
+    if (value === undefined) return true;
+    for (const part of token.path) {
+      const parent: unknown = value;
+      value =
+        typeof parent === 'object' &&
+        parent !== null &&
+        Object.hasOwn(parent, part)
+          ? (parent as Record<string | number, unknown>)[part]
+          : undefined;
+      if (value === undefined) return !Array.isArray(parent);
+    }
+    return showsValue(element, token.kind, value, attribute);
+  };
+
   /** Whether the page still shows what the last render has at a position: the element has the tag name the probe saw
    *  (the caller checked it), and its text hashes to the text of the same chain in that render's HTML. Both sides are
    *  rendered text, so formatting inside a value cannot break it, and each render replaces it. It fails when a script
    *  moved or changed the element after the render: the chain then reaches another element or other text.
+   *  The field's draft value is compared too, since a new render can put another field at the same position.
    *  An image or a Markdown block relies on the tag name alone: its element is a container, and a script that adds
    *  text inside it (a copy button in a code block) would otherwise fail it after every probe. */
   const trusted = (
     element: Element,
     locator: Locator,
-    kind: ProbeToken['kind'],
+    token: ProbeToken,
   ): boolean => {
-    if (kind === 'image' || kind === 'markdown') return true;
+    if (token.kind === 'image' || token.kind === 'markdown') return true;
     if (renderHashes === undefined) {
       const positions = Array.from(
         located?.values() ?? [],
@@ -214,7 +238,8 @@ export function startProbe(deps: {
     }
     return (
       renderHashes.get(elementKey(locator.tagName, locator.indexes)) ===
-      elementHash(element)
+        elementHash(element) &&
+      showsDraftValue(element, token, locator.attribute)
     );
   };
 
@@ -565,7 +590,7 @@ export function startProbe(deps: {
           const entry = tokens[token];
           if (entry === undefined) continue;
           matched = true;
-          if (trusted(node, locator, entry.kind))
+          if (trusted(node, locator, entry))
             return { document: entry.document, path: entry.path };
           dropLocator(token, locator);
         }
@@ -637,10 +662,7 @@ export function startProbe(deps: {
         }
         for (const locator of [...field.locators]) {
           const resolved = resolveLocator(doc, locator);
-          if (
-            resolved !== undefined &&
-            trusted(resolved, locator, entry.kind)
-          ) {
+          if (resolved !== undefined && trusted(resolved, locator, entry)) {
             element = resolved;
             break;
           }
