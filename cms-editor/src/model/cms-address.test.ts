@@ -38,6 +38,21 @@ describe('cmsAddressOf', () => {
     );
   });
 
+  it('is undefined for a page opened from a file', () => {
+    expect(
+      cmsAddressOf('http://cms.localhost:4400/', 'file:///C:/site/index.html'),
+    ).toBe(undefined);
+  });
+
+  it('is undefined for a page on a scheme that the CMS scheme cannot replace, even with a host', () => {
+    expect(
+      cmsAddressOf(
+        'http://cms.localhost:4400/',
+        'app://localhost:4400/some/path?x=1#y',
+      ),
+    ).toBe(undefined);
+  });
+
   it('is undefined when either address does not parse', () => {
     expect(cmsAddressOf('not a url', 'http://localhost:4400/')).toBe(undefined);
     expect(cmsAddressOf('http://cms.localhost:4400/', 'not a url')).toBe(
