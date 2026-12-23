@@ -176,6 +176,32 @@ describe.each([
   });
 });
 
+/** The plain texts of a language: its texts, and the texts inside its tables. Functions are left to their probes. */
+function plainTextsOf(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (typeof value === 'object' && value !== null)
+    return Object.values(value).flatMap(plainTextsOf);
+  return [];
+}
+
+describe.each([
+  ['en', en],
+  ['es', es],
+] as const)('the words for unsaved work in %s', (_name, strings) => {
+  it('has no "draft" or "borrador" in any text, the texts with an argument included', () => {
+    const texts = [
+      ...plainTextsOf(strings),
+      ...(Object.entries(PROBES) as [FunctionKey, Probe<FunctionKey>][]).map(
+        ([key, probe]) =>
+          (strings[key] as (...args: unknown[]) => string)(...probe.args),
+      ),
+    ];
+    expect(texts.filter((text) => /draft|borrador/i.test(text))).toStrictEqual(
+      [],
+    );
+  });
+});
+
 describe('es', () => {
   it('says the number of matches with the singular for one, in the Spanish number form', () => {
     expect(es.contentMatches(1)).toBe('1 documento coincide.');
@@ -194,8 +220,24 @@ describe('es', () => {
     expect(es.saveWithCount(12345)).toBe('Guardar (12.345)');
   });
 
-  it('has the texts of the draft marks and of Discard changes, exactly', () => {
-    expect(es.changedMark).toBe('con cambios');
+  it('has the texts of the unsaved-changes marks and of Discard changes, exactly', () => {
+    expect(es.changedMark).toBe('cambios sin guardar');
+    expect(es.publishNeedsRestore).toBe(
+      'Espera mientras se restauran tus cambios sin guardar.',
+    );
+    expect(es.publishNeedsConflicts).toBe(
+      'Resuelve los cambios en conflicto para publicar.',
+    );
+    expect(es.draftsNotKept).toBe(
+      'Los cambios sin guardar no se están conservando en este navegador.',
+    );
+    expect(es.missingDrafts).toBe(
+      'Cambios sin guardar de documentos que ya no existen',
+    );
+    expect(es.retryDrafts).toBe('Volver a cargar los cambios sin guardar');
+    expect(es.draftChanged).toBe(
+      'Este documento cambió desde que empezaste a editarlo.',
+    );
     expect(es.discardChanges).toBe('Descartar cambios');
     expect(es.discardNothingChanged).toBe('Este documento no tiene cambios.');
     expect(es.discardNoDocument).toBe(
