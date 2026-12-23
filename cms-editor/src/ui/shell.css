@@ -561,8 +561,8 @@ button > svg {
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  outline: 3px solid var(--accent);
-  outline-offset: -3px;
+  outline: 5px solid var(--accent);
+  outline-offset: -5px;
 }
 
 /* While the cover shows, the edge is hidden: the cover's rounded corners would leave the outline's corners in sight. */
