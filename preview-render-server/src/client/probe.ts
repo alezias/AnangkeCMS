@@ -633,7 +633,9 @@ export function startProbe(deps: {
     if (on) {
       doc.addEventListener('click', onClick, true);
       editClicks = true;
-      schedule();
+      // Edit is on from the start of every page, before its first render, and that render schedules the page's probe:
+      // a probe here too would render the page twice on the server.
+      if (currentKey !== undefined) schedule();
     } else {
       doc.removeEventListener('click', onClick, true);
       editClicks = false;

@@ -10,6 +10,7 @@ import {
   type Page,
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { chooseClicks } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
@@ -20,7 +21,12 @@ const UNANSWERED =
 let browser: Browser | undefined;
 
 beforeAll(async () => {
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({
+    headless: true,
+    executablePath:
+      process.env.CHROME_PATH ??
+      'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  });
 }, 120_000);
 
 afterAll(async () => {
@@ -93,7 +99,9 @@ describe('the shell at /editor/ on the CMS origin', () => {
         ]);
 
         // A link of the sample's menu, clicked inside the frame: the bridge announces the new page and its render lists its documents.
+        // A link works only in Browse, so the test chooses Browse first.
         // The frame is 1024 px wide, above the sample header's md breakpoint, so the menu is open: click the link.
+        await chooseClicks(page, 'Browse');
         const frame = frameOf(page, previewOrigin);
         await clickInFrame(
           page,
