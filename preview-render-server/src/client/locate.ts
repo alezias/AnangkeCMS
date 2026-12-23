@@ -113,7 +113,7 @@ export function showsValue(
       if (typeof value !== 'string' || value.trim() === '') return false;
       const plain = value.replace(
         /!\[[^\]]*\]\([^)]*\)|\]\([^)]*\)|<\/?[a-z][^>]*>|&#?\w+;/gi,
-        '',
+        ' ',
       );
       return letters(content).includes(letters(plain).slice(0, 40));
     }
