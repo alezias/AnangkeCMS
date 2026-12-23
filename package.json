@@ -45,9 +45,10 @@
   },
   "overrides": {
     "qs": "~6.16.2",
-    "postcss-selector-parser": "~6.1.5",
+    "postcss-selector-parser": "~6.1.6",
     "css-what": "^8.1.0",
-    "parse5": "^8.1.1"
+    "parse5": "^8.1.1",
+    "domutils": "^4.1.2"
   },
   "scripts": {
     "check": "node scripts/check.ts",
