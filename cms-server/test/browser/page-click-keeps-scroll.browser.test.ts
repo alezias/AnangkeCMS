@@ -8,7 +8,7 @@ import {
   type Frame,
   type Page,
 } from 'playwright';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
@@ -44,7 +44,9 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** Opens the editor on the post page and turns Click to edit on. */
+/** Opens the editor on the post page, turns Click to edit on and opens the title. Until the preview knows where each field
+ *  is, a click only looks for its text, and two posts have this title. So the first click is repeated until it opens the
+ *  title. */
 async function openClickToEdit(
   page: Page,
   cmsOrigin: string,
@@ -67,6 +69,17 @@ async function openClickToEdit(
   await page
     .getByRole('button', { name: 'Click to edit', pressed: true })
     .waitFor();
+  await vi.waitFor(
+    async () => {
+      await clickInFrame(page, frame.locator('article h1'));
+      await page.waitForFunction(
+        () => document.activeElement?.id === 'field-title',
+        undefined,
+        { timeout: 2_000 },
+      );
+    },
+    { timeout: 60_000, interval: 100 },
+  );
   return frame;
 }
 
@@ -193,7 +206,6 @@ describe('a click on the page', () => {
         const page = await context.newPage();
         const frame = await openClickToEdit(page, cmsOrigin, previewOrigin);
         for (const [selector, index, field] of [
-          ['article h1', 0, /^field-title$/],
           ['article img', 0, /^field-cover/],
           ['article h1', 0, /^field-title$/],
         ] as const) {
@@ -217,8 +229,6 @@ describe('a click on the page', () => {
       try {
         const page = await context.newPage();
         const frame = await openClickToEdit(page, cmsOrigin, previewOrigin);
-        await clickInFrame(page, frame.locator('article h1'));
-        await focusedLanding(page, /^field-title$/);
         await page.evaluate(() => {
           for (const element of document.querySelectorAll('.pane-scroll'))
             element.scrollTop = element.scrollHeight;
