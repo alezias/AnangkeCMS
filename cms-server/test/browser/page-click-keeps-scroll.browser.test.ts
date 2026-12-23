@@ -164,7 +164,7 @@ async function focusedLanding(page: Page, id: RegExp): Promise<Landing> {
     }));
     throw new Error(`${JSON.stringify(state)} ${String(error)}`);
   }
-  // The form settles a frame after a landing (a row that opened is fitted in the next frame), so the place is read after two.
+  // The place is read after two frames, so a late change of the form's height would show.
   await page.evaluate(
     () =>
       new Promise<void>((done) => {

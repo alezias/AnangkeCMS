@@ -4,7 +4,7 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { FieldError } from 'preview-protocol';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
@@ -226,9 +226,9 @@ const settled = () =>
   act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
 /** A form of the opened document, on the page (a focus needs the element to be in it). */
-async function formOf(key: string) {
+async function formOf(key: string, fetchImpl: FetchLike = pagesFetch()) {
   const session = createDocumentSession({
-    fetchImpl: pagesFetch(),
+    fetchImpl,
     store: createDraftStore(),
     changed: vi.fn(),
   });
@@ -802,5 +802,80 @@ describe('the state of list rows', () => {
     await settled();
     expect(groupOfRow(root, 2).open).toBe(true);
     expect(groupOfRow(root, 0).open).toBe(true);
+  });
+});
+
+const NOTES_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          body: { type: 'string' },
+          title: { type: 'string' },
+        },
+      },
+    },
+  },
+};
+
+/** A document whose one row holds a text of two lines, which the form shows as a growing text area. */
+function notesFetch(): FetchLike {
+  return async (url) => {
+    if (url === '/api/schema')
+      return Response.json({
+        collections: [{ name: 'notes', schema: NOTES_SCHEMA }],
+      });
+    const key = decodeURIComponent(url.split('key=')[1] ?? '');
+    return Response.json({
+      key,
+      file: `src/content/${key}.json`,
+      format: 'json',
+      editable: true,
+      buildTime: false,
+      revision: `r-${key}`,
+      value: { items: [{ body: 'First line\nSecond line', title: 'T' }] },
+    });
+  };
+}
+
+describe('the height of a text area that a reveal opens', () => {
+  beforeEach(() => {
+    // A text area in a closed row has no width and keeps the height it was drawn with. Once its row is open it has a width,
+    // and its text takes 200 px.
+    Object.defineProperty(HTMLTextAreaElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLTextAreaElement) {
+        return this.closest('[hidden]') === null ? 300 : 0;
+      },
+    });
+    Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get(this: HTMLTextAreaElement) {
+        return this.closest('[hidden]') === null ? 200 : 36;
+      },
+    });
+    // No frame is ever run in this test: a height that the reveal sets must be set before any frame would run.
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLTextAreaElement.prototype, 'clientWidth');
+    Reflect.deleteProperty(HTMLTextAreaElement.prototype, 'scrollHeight');
+    vi.unstubAllGlobals();
+  });
+
+  it('is fitted to its text by the reveal that opens its row', async () => {
+    const { root, session } = await formOf('notes/one', notesFetch());
+    const area = root.querySelector<HTMLTextAreaElement>('#field-items-0-body');
+    if (area === null) throw new Error('no text area');
+    expect(area.closest('[hidden]')).not.toBeNull();
+    expect(area.style.height).toBe('36px');
+    session.expand.reveal(['items', 0, 'title'], 'form');
+    await settled();
+    expect(area.closest('[hidden]')).toBeNull();
+    expect(area.style.height).toBe('200px');
   });
 });
