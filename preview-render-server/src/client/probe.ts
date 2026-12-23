@@ -6,11 +6,13 @@
 import {
   type FieldPath,
   isEditClicksMessage,
+  isProbeOptionsMessage,
   isScrollToMessage,
   type MediaInfo,
   type PageMessage,
   PROBE_KINDS,
   type ProbeKind,
+  type ProbeOptions,
   type ProbeToken,
   type RenderResponse,
 } from 'preview-protocol';
@@ -89,6 +91,8 @@ export function startProbe(deps: {
   const doc = win.document;
 
   let editClicks = false;
+  // What the editor said this page's probe must leave alone.
+  let probeOptions: ProbeOptions | undefined;
   let lastProbedKey: string | undefined;
   let currentKey: string | undefined;
   /** The draftId of the render that set `currentKey`: a probe echoes the one it started with. */
@@ -380,6 +384,7 @@ export function startProbe(deps: {
       documents,
       complete,
       ...(draftId === undefined ? {} : { draftId }),
+      ...(probeOptions === undefined ? {} : { options: probeOptions }),
     });
   };
 
@@ -538,7 +543,7 @@ export function startProbe(deps: {
             media: overlay.media,
             // The front server skips the reload marks for a probe (the body is
             // authoritative), so its token-bearing HTML is never kept and served.
-            probe: true,
+            probe: probeOptions ?? true,
           }),
           cache: 'no-store',
           credentials: 'same-origin',
@@ -626,6 +631,13 @@ export function startProbe(deps: {
         : { document: resolved.document, path: resolved.path }),
       text,
       tag: element.tagName,
+      x: (event as MouseEvent).clientX,
+      y: (event as MouseEvent).clientY,
+      target: element.closest('img,picture,svg,video')
+        ? 'image'
+        : text
+          ? 'text'
+          : 'other',
     });
   };
 
@@ -699,6 +711,7 @@ export function startProbe(deps: {
       type: 'preview:scroll-result',
       requestId,
       found: hidden ? 'hidden' : 'yes',
+      via: 'self',
     });
   };
 
@@ -710,7 +723,9 @@ export function startProbe(deps: {
       }
       if (isScrollToMessage(data)) {
         scrollTo(data.requestId, data.document, data.path);
+        return;
       }
+      if (isProbeOptionsMessage(data)) probeOptions = data.options;
     },
     rendered(path, readDocuments, draft, html) {
       renderHtml = html;
@@ -772,6 +787,7 @@ export function startProbe(deps: {
     reset() {
       doc.removeEventListener('click', onClick, true);
       editClicks = false;
+      probeOptions = undefined;
       located = undefined;
       tokens = undefined;
       renderHtml = undefined;

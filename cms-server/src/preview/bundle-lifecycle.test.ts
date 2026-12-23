@@ -708,18 +708,21 @@ describe('the protocol check', () => {
     );
   });
 
-  it('a protocolVersion that differs is reported, and a rebuild that matches clears it', async () => {
-    const rig = await rigOf({ versions: new Map([['b-1', 1]]) });
-    await rig.lifecycle.trigger('publish');
-    expect(rig.build).toHaveBeenCalledTimes(2);
-    expect((await rig.status.snapshot()).errors.protocolMismatch).toBeNull();
-    expect(rig.store.get().protocolAttempts).toStrictEqual(
-      new Map([
-        ['b-1', 1],
-        ['b-2', 1],
-      ]),
-    );
-  });
+  it.each([1, 3])(
+    'a protocolVersion %i that differs is reported, and a rebuild that matches clears it',
+    async (version) => {
+      const rig = await rigOf({ versions: new Map([['b-1', version]]) });
+      await rig.lifecycle.trigger('publish');
+      expect(rig.build).toHaveBeenCalledTimes(2);
+      expect((await rig.status.snapshot()).errors.protocolMismatch).toBeNull();
+      expect(rig.store.get().protocolAttempts).toStrictEqual(
+        new Map([
+          ['b-1', 1],
+          ['b-2', 1],
+        ]),
+      );
+    },
+  );
 
   it('a bundle that was rebuilt once before is only reported on start-up: no second rebuild', async () => {
     const rig = await rigOf({

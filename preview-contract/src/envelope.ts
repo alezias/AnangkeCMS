@@ -5,7 +5,7 @@
 // that two readers can't drift). Messages match the renderer's, so a 400 body
 // reads the same whichever side produced it.
 
-import type { MediaInfo } from 'preview-protocol';
+import type { MediaInfo, ProbeOptions } from 'preview-protocol';
 import { z } from 'zod';
 import { objectOf } from './json.ts';
 
@@ -25,8 +25,9 @@ const IMAGE_FORMATS = new Set([
 export interface RenderRequest {
   documents: Record<string, unknown>;
   media: Record<string, MediaInfo>;
-  /** Set on a probe render: the overlay replaces mappable values with tokens. */
-  probe?: true;
+  /** Set on a probe render: the overlay replaces mappable values with tokens.
+   *  The options say what to leave alone. */
+  probe?: true | ProbeOptions;
   /** Reserved (optional) for the base-URL pass-through; not read yet. */
   base?: string;
 }
@@ -63,6 +64,32 @@ const mediaEntrySchema = z.object(
   { error: 'must be an object' },
 ) satisfies z.ZodType<MediaInfo>;
 
+const isObject = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isPathList = (value: unknown): boolean =>
+  Array.isArray(value) &&
+  value.every(
+    (path) =>
+      Array.isArray(path) &&
+      path.every(
+        (part) => typeof part === 'string' || typeof part === 'number',
+      ),
+  );
+
+// Checked in place, not with `z.record`, to keep a `__proto__` document key.
+const isProbeOptions = (value: unknown): boolean =>
+  isObject(value) &&
+  (!('json' in value) || value.json === false) &&
+  (!('exclude' in value) ||
+    (isObject(value.exclude) &&
+      Object.values(value.exclude).every(isPathList)));
+
+const probeSchema = z.union(
+  [z.literal(true), z.custom<ProbeOptions>(isProbeOptions)],
+  { error: '"probe" must be true or probe options' },
+);
+
 /** The envelope as a whole. `media` may be left out; its entries are checked
  *  one by one in `parseRenderRequest`, because `z.record` would drop a
  *  `__proto__` key. */
@@ -70,7 +97,7 @@ export const renderRequestSchema = z.object(
   {
     documents: objectOf('"documents" must be an object'),
     media: objectOf('"media" must be an object').optional(),
-    probe: z.literal(true).optional(),
+    probe: probeSchema.optional(),
     base: z.string().optional(),
   },
   { error: 'Body must be a JSON object with "documents"' },
@@ -109,7 +136,7 @@ export function parseRenderRequest(body: unknown): RenderRequestResult {
     ok: true,
     documents: parsed.data.documents,
     media: Object.fromEntries(media),
-    ...(parsed.data.probe === true ? { probe: true as const } : {}),
+    ...(parsed.data.probe === undefined ? {} : { probe: parsed.data.probe }),
     ...(parsed.data.base === undefined ? {} : { base: parsed.data.base }),
   };
 }

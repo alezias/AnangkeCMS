@@ -5,6 +5,7 @@ import {
   isEditorMessage,
   isImagePlaceholderLimit,
   isPageMessage,
+  isProbeOptionsMessage,
   isScrollToMessage,
   PROTOCOL_VERSION,
   protocolMismatch,
@@ -265,6 +266,7 @@ describe('the editor-side messages', () => {
     expect(
       isScrollToMessage({
         type: 'preview:scroll-to',
+        relative: true,
         requestId: 3,
         document: 'blog/blog-1',
         path: ['title'],
@@ -273,6 +275,7 @@ describe('the editor-side messages', () => {
     expect(
       isScrollToMessage({
         type: 'preview:scroll-to',
+        relative: true,
         requestId: 3,
         document: 'landing/product',
         path: ['blocks', 2, 'title'],
@@ -281,6 +284,7 @@ describe('the editor-side messages', () => {
     expect(
       isScrollToMessage({
         type: 'preview:scroll-to',
+        relative: true,
         requestId: '3',
         document: 'blog/blog-1',
         path: ['title'],
@@ -289,6 +293,7 @@ describe('the editor-side messages', () => {
     expect(
       isScrollToMessage({
         type: 'preview:scroll-to',
+        relative: true,
         requestId: 3,
         document: 'blog/blog-1',
         path: 'title',
@@ -297,11 +302,21 @@ describe('the editor-side messages', () => {
     expect(
       isScrollToMessage({
         type: 'preview:scroll-to',
+        relative: true,
         requestId: 3,
         document: 'blog/blog-1',
         path: [{ key: 'title' }],
       }),
     ).toBe(false);
+    const scrollTo = {
+      type: 'preview:scroll-to',
+      requestId: 3,
+      document: 'blog/blog-1',
+      path: ['title'],
+    };
+    expect(isScrollToMessage({ ...scrollTo, relative: false })).toBe(true);
+    expect(isScrollToMessage(scrollTo)).toBe(false);
+    expect(isScrollToMessage({ ...scrollTo, relative: 'yes' })).toBe(false);
   });
 
   it('isEditorMessage accepts the draft, the toggle and the scroll request', () => {
@@ -314,12 +329,59 @@ describe('the editor-side messages', () => {
     expect(
       isEditorMessage({
         type: 'preview:scroll-to',
+        relative: true,
         requestId: 1,
         document: 'a/b',
         path: ['x'],
       }),
     ).toBe(true);
     expect(isEditorMessage({ type: 'preview:ready', path: '/' })).toBe(false);
+  });
+
+  const mark = { type: 'preview:highlight', document: 'a/b', path: ['x'] };
+  const moved = { ...mark, kind: 'moved', from: ['y', 0], draftId: 2 };
+
+  it.each([
+    { type: 'preview:highlight', kind: 'none' },
+    { ...mark, kind: 'editing' },
+    { ...mark, kind: 'changed' },
+    moved,
+    { type: 'preview:probe-options', options: {} },
+    { type: 'preview:probe-options', options: { json: false } },
+    {
+      type: 'preview:probe-options',
+      options: { exclude: { 'a/b': [['x'], ['y', 0]] } },
+    },
+  ])('isEditorMessage accepts %j', (message) => {
+    expect(isEditorMessage(message)).toBe(true);
+  });
+
+  it.each([
+    { ...mark, kind: 'moved-to' },
+    { type: 'preview:highlight', kind: 'editing' },
+    { ...mark, kind: 'editing', document: 1 },
+    { ...mark, kind: 'changed', path: 'x' },
+    { ...moved, from: undefined },
+    { ...moved, from: [null] },
+    { ...moved, draftId: undefined },
+    { ...moved, draftId: '2' },
+    { type: 'preview:probe-options' },
+    { type: 'preview:probe-options', options: true },
+    { type: 'preview:probe-options', options: { json: true } },
+    { type: 'preview:probe-options', options: { exclude: [] } },
+    { type: 'preview:probe-options', options: { exclude: { 'a/b': ['x'] } } },
+    { type: 'preview:scroll-to', requestId: 1, document: 'a/b', path: ['x'] },
+  ])('isEditorMessage rejects %j', (message) => {
+    expect(isEditorMessage(message)).toBe(false);
+  });
+
+  it('isProbeOptionsMessage accepts only its own type', () => {
+    expect(
+      isProbeOptionsMessage({ type: 'preview:probe-options', options: {} }),
+    ).toBe(true);
+    expect(isProbeOptionsMessage({ type: 'preview:shown', options: {} })).toBe(
+      false,
+    );
   });
 });
 
@@ -329,6 +391,9 @@ describe('the click-to-field page messages', () => {
       type: 'preview:click',
       text: 'Read More',
       tag: 'A',
+      x: 10,
+      y: 20.5,
+      target: 'text',
     },
     {
       type: 'preview:click',
@@ -336,6 +401,10 @@ describe('the click-to-field page messages', () => {
       path: ['title'],
       text: 'A title',
       tag: 'H2',
+      x: 0,
+      y: -1,
+      target: 'image',
+      offset: 3,
     },
     {
       type: 'preview:scroll-result',
@@ -364,11 +433,82 @@ describe('the click-to-field page messages', () => {
       },
       complete: true,
     },
+    { type: 'preview:scroll-result', requestId: 3, found: 'yes', via: 'self' },
+    {
+      type: 'preview:scroll-result',
+      requestId: 3,
+      found: 'yes',
+      via: 'relative',
+    },
+    {
+      type: 'preview:scroll-result',
+      requestId: 3,
+      found: 'hidden',
+      via: 'head',
+    },
+    { type: 'preview:key', key: 's', mod: true, shift: false, alt: false },
+    {
+      type: 'preview:shown',
+      path: '/blog',
+      documents: {
+        'blog/a': {
+          body: [],
+          head: [],
+          relative: [['image', 'alt']],
+          skipped: [['tags', 0]],
+          landmarks: { header: [['title']], footer: [] },
+        },
+      },
+      options: { json: false, exclude: { 'blog/a': [['tags', 0]] } },
+      complete: true,
+    },
   ])('accepts $type', (message) => {
     expect(isPageMessage(message)).toBe(true);
   });
 
+  const click = {
+    type: 'preview:click',
+    text: 'x',
+    tag: 'A',
+    x: 1,
+    y: 2,
+    target: 'other',
+  };
+  const key = {
+    type: 'preview:key',
+    key: 's',
+    mod: false,
+    shift: false,
+    alt: false,
+  };
+  const shownEntry = (entry: object) => ({
+    type: 'preview:shown',
+    path: '/',
+    documents: { 'a/b': { body: [], head: [], ...entry } },
+    complete: true,
+  });
+
   it.each([
+    [{ ...click, x: undefined }],
+    [{ ...click, x: '1' }],
+    [{ ...click, x: Number.NaN }],
+    [{ ...click, y: undefined }],
+    [{ ...click, y: Number.POSITIVE_INFINITY }],
+    [{ ...click, target: undefined }],
+    [{ ...click, target: 'video' }],
+    [{ ...click, offset: 1.5 }],
+    [{ ...click, offset: '1' }],
+    [{ type: 'preview:scroll-result', requestId: 3, found: 'yes', via: 'x' }],
+    [{ ...key, key: 1 }],
+    [{ ...key, mod: undefined }],
+    [{ ...key, shift: 'no' }],
+    [{ ...key, alt: 0 }],
+    [shownEntry({ relative: ['title'] })],
+    [shownEntry({ skipped: 'title' })],
+    [shownEntry({ landmarks: [] })],
+    [shownEntry({ landmarks: { main: ['title'] } })],
+    [{ ...shownEntry({}), options: { json: true } }],
+    [{ ...shownEntry({}), options: null }],
     [{ type: 'preview:click', text: 'x', tag: 4 }],
     [{ type: 'preview:click', document: 1, text: 'x', tag: 'A' }],
     [

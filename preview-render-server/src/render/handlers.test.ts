@@ -84,23 +84,23 @@ describe('image placeholders', () => {
 });
 
 describe('a probe render', () => {
-  it('sets a probe state on the overlay and answers the token map', async () => {
-    const deps = makeDeps({
-      renderPage: vi.fn(async () => {
-        const context = currentOverlay()!;
-        expect(context.probeState).toBeDefined();
-        expect(context.probeState?.entries).toBeInstanceOf(Map);
-        return page;
-      }),
-    });
-    const response = await handleRender(
-      post({ documents: {}, probe: true }),
-      deps,
-    );
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.probe).toEqual({ tokens: {}, capped: false });
-  });
+  it.each([true, {}])(
+    'sets a probe state for probe %j and answers the token map',
+    async (probe) => {
+      const deps = makeDeps({
+        renderPage: vi.fn(async () => {
+          const context = currentOverlay()!;
+          expect(context.probeState).toBeDefined();
+          expect(context.probeState?.entries).toBeInstanceOf(Map);
+          return page;
+        }),
+      });
+      const response = await handleRender(post({ documents: {}, probe }), deps);
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.probe).toEqual({ tokens: {}, capped: false });
+    },
+  );
 
   it('a normal render answers no probe, and no collections beyond the empty list', async () => {
     const response = await handleRender(post({ documents: {} }), makeDeps());

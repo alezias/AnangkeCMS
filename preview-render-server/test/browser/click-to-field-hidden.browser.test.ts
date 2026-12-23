@@ -107,6 +107,7 @@ function scrollTo(probe: ProbeBridge, sent: PageMessage[], path: string[]) {
     requestId,
     document: 'x/y',
     path,
+    relative: true,
   });
   return sent.find(
     (m) => m.type === 'preview:scroll-result' && m.requestId === requestId,

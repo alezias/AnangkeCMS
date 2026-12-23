@@ -373,6 +373,7 @@ export function createShell(deps: ShellDeps): Shell {
     pauseMs: (path) =>
       isMarkedPage(path, reloadPaths) ? RELOAD_PAUSE_MS : DRAFT_PAUSE_MS,
     editClicks: deps.clickToField ?? true,
+    bundleId: () => frameBundleId,
   });
 
   /** Drops the negative claims of the evidence the shell holds: the split basis, and the marks that say a field is not shown
@@ -529,17 +530,13 @@ export function createShell(deps: ShellDeps): Shell {
       case 'shown':
         acceptShown(event);
         return;
-      case 'click':
+      case 'click': {
         // A click that was sent before the switch to Browse is dropped: Browse reports no clicks.
         if (!clickToField.peek()) return;
-        click.value = {
-          type: 'preview:click',
-          ...(event.document === undefined ? {} : { document: event.document }),
-          ...(event.path === undefined ? {} : { path: event.path }),
-          text: event.text,
-          tag: event.tag,
-        };
+        const { kind: _, ...clicked } = event;
+        click.value = { type: 'preview:click', ...clicked };
         return;
+      }
       case 'scroll-result': {
         const resolve = pendingScrolls.get(event.requestId);
         if (resolve === undefined) return;

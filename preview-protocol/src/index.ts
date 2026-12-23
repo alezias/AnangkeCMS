@@ -1,12 +1,12 @@
 // The postMessage protocol between an editor (parent window) and the bridge
-// (preview-render-server/src/client/bridge.ts, inside the previewed page), v3,
+// (preview-render-server/src/client/bridge.ts, inside the previewed page), v4,
 // and the shapes of the render route's answers.
 // Any editor that speaks it can drive the preview. No dependencies.
 
 /** Bumped when a message changes shape. Carried by `preview:ready` and
  *  `preview:draft`; the render route's answers don't carry it (the route and
  *  the bridge ship in the same bundle). */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** A draft-value path into a document, from the root: object keys and list
  *  indexes in turn. For Markdown and MDX documents the body is `['body']` and
@@ -83,7 +83,21 @@ export interface ProbeToken {
 export interface ProbeResult {
   tokens: Record<string, ProbeToken>;
   capped: boolean;
+  /** Document key to the fields the probe left alone. */
+  skipped?: Record<string, FieldPath[]>;
 }
+
+/** What a probe render must leave alone. One shape for the render request,
+ *  `preview:probe-options` and `preview:shown`. */
+export interface ProbeOptions {
+  /** No tokens in the values of JSON documents. */
+  json?: false;
+  /** Document key to the fields that get no token. */
+  exclude?: Record<string, FieldPath[]>;
+}
+
+/** The landmark element a field is located in. */
+export type Landmark = 'header' | 'nav' | 'main' | 'aside' | 'footer';
 
 /** 200 answer of POST /__preview/render. */
 export interface RenderResponse {
@@ -160,10 +174,44 @@ export interface ScrollToMessage {
   requestId: number;
   document: string;
   path: FieldPath;
+  /** Whether the page may show a relative of a field that has no position of
+   *  its own. */
+  relative: boolean;
+}
+
+/** editor -> page: marks a field in the page, or clears the mark (`none`). A
+ *  field with no position of its own follows the same relative rule as
+ *  `preview:scroll-to`. A path that names a list item or an object means the
+ *  smallest element that holds all its located fields. */
+export type HighlightMessage = { type: 'preview:highlight' } & (
+  | { kind: 'none' }
+  | { kind: 'editing' | 'changed'; document: string; path: FieldPath }
+  | {
+      kind: 'moved';
+      document: string;
+      /** Where the field is now. */
+      path: FieldPath;
+      /** Where it was. */
+      from: FieldPath;
+      /** The draft that carries the move. */
+      draftId: number;
+    }
+);
+
+/** editor -> page: what an earlier probe of this page ended with, sent after
+ *  `preview:ready` and before the draft. It never starts a probe. */
+export interface ProbeOptionsMessage {
+  type: 'preview:probe-options';
+  options: ProbeOptions;
 }
 
 /** What the editor may send the page. */
-export type EditorMessage = DraftMessage | EditClicksMessage | ScrollToMessage;
+export type EditorMessage =
+  | DraftMessage
+  | EditClicksMessage
+  | ScrollToMessage
+  | HighlightMessage
+  | ProbeOptionsMessage;
 
 /** page -> editor: a click on a located (or unlocated) element, with edit-clicks on. */
 export interface ClickMessage {
@@ -171,9 +219,17 @@ export interface ClickMessage {
   /** Present when the map resolved the click to a document and field. */
   document?: string;
   path?: FieldPath;
-  /** Always present, for the editor's fallback. */
+  /** Always present, for the editor's fallback. For a click inside a body, the
+   *  text of the clicked block. */
   text: string;
   tag: string;
+  /** The point of the click, in the frame's viewport coordinates. */
+  x: number;
+  y: number;
+  /** What was clicked. */
+  target: 'text' | 'image' | 'other';
+  /** The click's character position inside `text`. */
+  offset?: number;
 }
 
 /** page -> editor: the answer to a `preview:scroll-to`. */
@@ -181,6 +237,19 @@ export interface ScrollResultMessage {
   type: 'preview:scroll-result';
   requestId: number;
   found: 'yes' | 'hidden' | 'no';
+  /** How it was found: the field itself, a relative of it, or only in the head.
+   *  Absent when `found` is `no`. */
+  via?: 'self' | 'relative' | 'head';
+}
+
+/** page -> editor: a shortcut typed inside the frame. */
+export interface KeyMessage {
+  type: 'preview:key';
+  key: string;
+  /** Ctrl, or Command on a Mac. */
+  mod: boolean;
+  shift: boolean;
+  alt: boolean;
 }
 
 /** page -> editor: the fields a probe render found, per document. */
@@ -188,11 +257,24 @@ export interface ShownMessage {
   type: 'preview:shown';
   path: string;
   /** Document key to the field paths the probe located in the body and in the head (metadata), and the paths it
-   *  allocated a token for (optional: absent from a bundle built before it existed). */
+   *  allocated a token for (optional: absent from a bundle built before it existed). A field is in the first of `body`,
+   *  `head`, `relative` and `skipped` that applies. */
   documents: Record<
     string,
-    { body: FieldPath[]; head: FieldPath[]; allocated?: FieldPath[] }
+    {
+      body: FieldPath[];
+      head: FieldPath[];
+      allocated?: FieldPath[];
+      /** Fields with no position of their own that a relative's position stands for. */
+      relative?: FieldPath[];
+      /** Fields the probe left alone, the ones a client script reads included. */
+      skipped?: FieldPath[];
+      /** The located fields in each landmark. A field in none is in no list. */
+      landmarks?: Partial<Record<Landmark, FieldPath[]>>;
+    }
   >;
+  /** The probe options the last probe ended with, when it had any. */
+  options?: ProbeOptions;
   /** False when the probe failed, timed out or was capped. */
   complete: boolean;
   /** The draftId of the render the answer was built for: the render whose path, bundle and reads the probe read. Absent
@@ -227,7 +309,8 @@ export type PageMessage =
     }
   | ClickMessage
   | ScrollResultMessage
-  | ShownMessage;
+  | ShownMessage
+  | KeyMessage;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -251,6 +334,25 @@ function isFieldPath(value: unknown): value is FieldPath {
   );
 }
 
+/** Whether a value is one of the listed ones. */
+const isOneOf = (value: unknown, allowed: readonly unknown[]): boolean =>
+  allowed.includes(value);
+
+const isFieldPaths = (value: unknown): boolean =>
+  Array.isArray(value) && value.every(isFieldPath);
+
+/** Whether every value of an object is a list of field paths. */
+const isPathLists = (value: unknown): boolean =>
+  isObject(value) && Object.values(value).every(isFieldPaths);
+
+function isProbeOptions(value: unknown): value is ProbeOptions {
+  return (
+    isObject(value) &&
+    (value.json === undefined || value.json === false) &&
+    (value.exclude === undefined || isPathLists(value.exclude))
+  );
+}
+
 /** Runtime check for the click-toggle the editor sends. */
 export function isEditClicksMessage(data: unknown): data is EditClicksMessage {
   return (
@@ -267,14 +369,45 @@ export function isScrollToMessage(data: unknown): data is ScrollToMessage {
     data.type === 'preview:scroll-to' &&
     typeof data.requestId === 'number' &&
     typeof data.document === 'string' &&
-    isFieldPath(data.path)
+    isFieldPath(data.path) &&
+    typeof data.relative === 'boolean'
+  );
+}
+
+/** Runtime check for the mark the editor asks for. */
+function isHighlightMessage(data: unknown): data is HighlightMessage {
+  if (!isObject(data) || data.type !== 'preview:highlight') return false;
+  if (data.kind === 'none') return true;
+  return (
+    typeof data.document === 'string' &&
+    isFieldPath(data.path) &&
+    (data.kind === 'editing' ||
+      data.kind === 'changed' ||
+      (data.kind === 'moved' &&
+        isFieldPath(data.from) &&
+        typeof data.draftId === 'number'))
+  );
+}
+
+/** Runtime check for the probe options the editor sends back. */
+export function isProbeOptionsMessage(
+  data: unknown,
+): data is ProbeOptionsMessage {
+  return (
+    isObject(data) &&
+    data.type === 'preview:probe-options' &&
+    isProbeOptions(data.options)
   );
 }
 
 /** Runtime check for any message the editor sends the bridge. */
 export function isEditorMessage(data: unknown): data is EditorMessage {
   return (
-    isDraftMessage(data) || isEditClicksMessage(data) || isScrollToMessage(data)
+    isDraftMessage(data) ||
+    isEditClicksMessage(data) ||
+    isScrollToMessage(data) ||
+    isHighlightMessage(data) ||
+    isProbeOptionsMessage(data)
   );
 }
 
@@ -316,12 +449,22 @@ export function isPageMessage(data: unknown): data is PageMessage {
         typeof data.text === 'string' &&
         typeof data.tag === 'string' &&
         (data.document === undefined || typeof data.document === 'string') &&
-        (data.path === undefined || isFieldPath(data.path))
+        (data.path === undefined || isFieldPath(data.path)) &&
+        Number.isFinite(data.x) &&
+        Number.isFinite(data.y) &&
+        isOneOf(data.target, ['text', 'image', 'other']) &&
+        (data.offset === undefined || Number.isInteger(data.offset))
       );
     case 'preview:scroll-result':
       return (
         typeof data.requestId === 'number' &&
-        (data.found === 'yes' || data.found === 'hidden' || data.found === 'no')
+        isOneOf(data.found, ['yes', 'hidden', 'no']) &&
+        isOneOf(data.via, [undefined, 'self', 'relative', 'head'])
+      );
+    case 'preview:key':
+      return (
+        typeof data.key === 'string' &&
+        [data.mod, data.shift, data.alt].every((on) => typeof on === 'boolean')
       );
     case 'preview:shown':
       return (
@@ -330,14 +473,14 @@ export function isPageMessage(data: unknown): data is PageMessage {
         Object.values(data.documents).every(
           (entry) =>
             isObject(entry) &&
-            Array.isArray(entry.body) &&
-            entry.body.every(isFieldPath) &&
-            Array.isArray(entry.head) &&
-            entry.head.every(isFieldPath) &&
-            (entry.allocated === undefined ||
-              (Array.isArray(entry.allocated) &&
-                entry.allocated.every(isFieldPath))),
+            isFieldPaths(entry.body) &&
+            isFieldPaths(entry.head) &&
+            [entry.allocated, entry.relative, entry.skipped].every(
+              (paths) => paths === undefined || isFieldPaths(paths),
+            ) &&
+            (entry.landmarks === undefined || isPathLists(entry.landmarks)),
         ) &&
+        (data.options === undefined || isProbeOptions(data.options)) &&
         typeof data.complete === 'boolean' &&
         (data.draftId === undefined || typeof data.draftId === 'number')
       );
