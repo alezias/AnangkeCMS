@@ -17,10 +17,12 @@ import {
 
 import {
   buildLocators,
+  elementHash,
+  elementKey,
+  hashPositions,
   isHidden,
   type LocatedField,
   type Locator,
-  matchesValue,
   matchText,
   resolveLocator,
   samePath,
@@ -39,7 +41,9 @@ export interface ProbeBridge {
   /** A message from the editor that is not a draft: edit-clicks or scroll-to. */
   handle(data: unknown): void;
   /** A render just landed; a probe may be due when the page changed. The draft
-   *  is the overlay the probe re-renders with. */
+   *  is the overlay the probe re-renders with. `html` is that render's HTML:
+   *  a position is trusted only while the page still shows the text the render
+   *  has there. Without it no position is trusted. */
   rendered(
     path: string,
     readDocuments: string[],
@@ -48,6 +52,7 @@ export interface ProbeBridge {
       media: Record<string, MediaInfo>;
       draftId?: number;
     },
+    html?: string,
   ): void;
   /** A navigation replaced the page: drop the locators and the click listener. */
   reset(): void;
@@ -103,8 +108,10 @@ export function startProbe(deps: {
   let retryTimer: number | undefined;
   let retryUsed = false;
 
-  const elementKey = (tagName: string, indexes: number[]): string =>
-    `${tagName}:${indexes.join('.')}`;
+  /** The HTML of the render that landed last, and the hash of the text it has at each located position. The hashes
+   *  are made on the first check after a render or a probe and dropped with either, so typing costs nothing here. */
+  let renderHtml: string | undefined;
+  let renderHashes: Map<string, number> | undefined;
 
   const buildIndex = (
     nextLocated: Map<string, LocatedField> | undefined,
@@ -182,56 +189,25 @@ export function startProbe(deps: {
   ): value is { data: Record<string, unknown>; body: string } =>
     isRecord(value) && isRecord(value.data) && typeof value.body === 'string';
 
-  /** The field's current value in the draft or overlay, not from the DOM. A
-   *  document absent from the overlay has no draft value; a present document
-   *  whose field or path is missing returns an undefined value, so validation
-   *  fails rather than passes by tag only. The token path is a draft-value path. */
-  const currentValue = (
-    token: ProbeToken,
-  ): { found: boolean; value: unknown } => {
-    if (!Object.hasOwn(overlay.documents, token.document))
-      return { found: false, value: undefined };
-    let value: unknown = overlay.documents[token.document];
-    for (const part of token.path) {
-      if (Array.isArray(value) && typeof part === 'number') {
-        if (!Number.isInteger(part) || part < 0 || part >= value.length)
-          return { found: true, value: undefined };
-        value = value[part];
-      } else if (
-        isRecord(value) &&
-        typeof part === 'string' &&
-        Object.hasOwn(value, part)
-      ) {
-        value = value[part];
-      } else {
-        return { found: true, value: undefined };
-      }
+  /** Whether the page still shows what the last render has at a position: the element has the tag name the probe saw
+   *  (the caller checked it), and its text hashes to the text of the same chain in that render's HTML. Both sides are
+   *  rendered text, so formatting inside a value cannot break it, and each render replaces it. It fails when a script
+   *  moved or changed the element after the render: the chain then reaches another element or other text. */
+  const trusted = (element: Element, locator: Locator): boolean => {
+    if (renderHashes === undefined) {
+      const positions = Array.from(
+        located?.values() ?? [],
+        (field) => field.locators,
+      ).flat();
+      renderHashes =
+        renderHtml === undefined
+          ? new Map()
+          : hashPositions(win, renderHtml, positions);
     }
-    return { found: true, value };
-  };
-
-  /** Whether a resolved element still shows the field's current value. Image
-   *  and Markdown fields rely on the locator's tag check alone; a built
-   *  document with no draft validates string against its probe text. */
-  const validElement = (
-    element: Element,
-    token: ProbeToken,
-    locator?: Locator,
-    field?: LocatedField,
-  ): boolean => {
-    if (token.kind === 'image' || token.kind === 'markdown') return true;
-    const current = currentValue(token);
-    if (!current.found) {
-      if (token.kind === 'string' && field?.text !== undefined)
-        return matchesValue(
-          element,
-          token.kind,
-          field.text,
-          locator?.attribute,
-        );
-      return true;
-    }
-    return matchesValue(element, token.kind, current.value, locator?.attribute);
+    return (
+      renderHashes.get(elementKey(locator.tagName, locator.indexes)) ===
+      elementHash(element)
+    );
   };
 
   interface ValueChange {
@@ -548,6 +524,7 @@ export function startProbe(deps: {
       const shown = groupShown(nextTokens, nextLocated);
       tokens = nextTokens;
       located = nextLocated;
+      renderHashes = undefined;
       byLocator = nextIndex;
       sendShown(path, shown, !probe.capped, draftId);
       // Only a complete successful answer ends the invalidation and its retry.
@@ -579,8 +556,7 @@ export function startProbe(deps: {
           const entry = tokens[token];
           if (entry === undefined) continue;
           matched = true;
-          const field = located?.get(token);
-          if (validElement(node, entry, locator, field))
+          if (trusted(node, locator))
             return { document: entry.document, path: entry.path };
           dropLocator(token, locator);
         }
@@ -652,10 +628,7 @@ export function startProbe(deps: {
         }
         for (const locator of [...field.locators]) {
           const resolved = resolveLocator(doc, locator);
-          if (
-            resolved !== undefined &&
-            validElement(resolved, entry, locator, field)
-          ) {
+          if (resolved !== undefined && trusted(resolved, locator)) {
             element = resolved;
             break;
           }
@@ -697,7 +670,9 @@ export function startProbe(deps: {
         scrollTo(data.requestId, data.document, data.path);
       }
     },
-    rendered(path, readDocuments, draft) {
+    rendered(path, readDocuments, draft, html) {
+      renderHtml = html;
+      renderHashes = undefined;
       const previousKey = currentKey;
       const previous = overlay.documents;
       const changed: string[] = [];
@@ -757,6 +732,8 @@ export function startProbe(deps: {
       editClicks = false;
       located = undefined;
       tokens = undefined;
+      renderHtml = undefined;
+      renderHashes = undefined;
       byLocator = new Map();
       invalidatedDocuments = new Set();
       retryUsed = false;

@@ -189,7 +189,9 @@ export async function startBridge(
         collections: rendered.collections,
         renderMs: rendered.renderMs,
       });
-      withProbe((probe) => probe.rendered(path, rendered.documents, message));
+      withProbe((probe) =>
+        probe.rendered(path, rendered.documents, message, rendered.html),
+      );
     } catch (error) {
       if (id !== requestCount) return;
       console.error('[preview-bridge] draft failed', path, error);

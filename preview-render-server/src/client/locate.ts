@@ -3,7 +3,7 @@
 // element that owns the text or the attribute, plus its tag name), and resolves
 // those locators in the live DOM. Loaded as a separate chunk on the first
 // probe, so the bridge entry stays within its size budget.
-import type { FieldPath, ProbeKind, ProbeToken } from 'preview-protocol';
+import type { FieldPath, ProbeToken } from 'preview-protocol';
 import { PROBE_NUMBER_BASE, probeToken } from 'preview-protocol';
 
 /** A token the bridge must locate, by the chain of child-element indexes from
@@ -70,50 +70,20 @@ function stripTokens(text: string): string {
     .trim();
 }
 
-/** Text folded for comparison: whitespace collapsed and case ignored. */
-function fold(value: string): string {
-  return value.replace(/\s+/g, ' ').trim().toLowerCase();
+/** A 32-bit hash (FNV-1a) of an element's text with whitespace folded. A short hash stands in for the text itself, so
+ *  a position's check needs one number and not a copy of the page. */
+export function elementHash(element: Element): number {
+  let hash = 0x811c9dc5;
+  const text = (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+  for (let index = 0; index < text.length; index++) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  }
+  return hash >>> 0;
 }
 
-/** Whether the element still shows a value of this kind, before its locator is
- *  used for a click or a scroll. Image and Markdown locations rely on the tag
- *  check alone; links compare the href without its fragment; a string or text
- *  contains the current value (or its first 40 characters when longer); a
- *  number contains its digits. */
-export function matchesValue(
-  element: Element,
-  kind: ProbeKind,
-  value: unknown,
-  attribute?: string,
-): boolean {
-  const content =
-    attribute === undefined
-      ? (element.textContent ?? '')
-      : (element.getAttribute(attribute) ?? '');
-  switch (kind) {
-    case 'string': {
-      if (typeof value !== 'string') return false;
-      const first = value.length > 40 ? value.slice(0, 40) : value;
-      const needle = fold(first);
-      return needle !== '' && fold(content).includes(needle);
-    }
-    case 'number': {
-      if (typeof value !== 'number' || !Number.isFinite(value)) return false;
-      return fold(content).includes(String(value));
-    }
-    case 'link': {
-      if (typeof value !== 'string') return false;
-      const target = fold(value.split('#')[0] ?? '');
-      if (target === '') return false;
-      const href = element.getAttribute(attribute ?? 'href');
-      if (href === null) return false;
-      const current = fold(href.split('#')[0] ?? '');
-      return current.endsWith(target);
-    }
-    case 'image':
-    case 'markdown':
-      return true;
-  }
+/** The key of a position: its tag name and index chain. */
+export function elementKey(tagName: string, indexes: number[]): string {
+  return `${tagName}:${indexes.join('.')}`;
 }
 
 /** The chain of child-element indexes from `body` to `element`. Empty when the
@@ -227,6 +197,26 @@ export function resolveLocator(
     node = next as Element;
   }
   return node.tagName === locator.tagName ? node : undefined;
+}
+
+/** The hash of the text that each position has in a render's HTML, by position key. A position whose element is missing
+ *  from that render, or has another tag name there, is left out, so it is never trusted. */
+export function hashPositions(
+  win: Window & typeof globalThis,
+  html: string,
+  locators: Iterable<Locator>,
+): Map<string, number> {
+  const doc = new win.DOMParser().parseFromString(html, 'text/html');
+  const hashes = new Map<string, number>();
+  for (const locator of locators) {
+    const element = resolveLocator(doc, locator);
+    if (element !== undefined)
+      hashes.set(
+        elementKey(locator.tagName, locator.indexes),
+        elementHash(element),
+      );
+  }
+  return hashes;
 }
 
 /** The deepest elements whose visible text exactly equals `text`, for the

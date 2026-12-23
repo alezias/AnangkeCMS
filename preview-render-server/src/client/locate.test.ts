@@ -4,8 +4,10 @@ import type { ProbeToken } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   buildLocators,
+  elementHash,
+  elementKey,
+  hashPositions,
   isHidden,
-  matchesValue,
   matchText,
   resolveLocator,
   samePath,
@@ -262,131 +264,86 @@ describe('matchText', () => {
   });
 });
 
-describe('matchesValue', () => {
-  it('matches a string or text with whitespace collapsed and case ignored', () => {
-    document.body.innerHTML = '<h1>Hello   World</h1>';
-    const element = document.querySelector('h1')!;
-    expect(matchesValue(element, 'string', 'hello world')).toBe(true);
-    expect(matchesValue(element, 'string', 'HELLO\nworld')).toBe(true);
-    expect(matchesValue(element, 'string', 'Other')).toBe(false);
-  });
-
-  it('matches a long string by its first 40 characters', () => {
-    const long = 'The first forty characters are what matter after a long edit';
-    document.body.innerHTML = `<p>${long.slice(0, 40)} and a changed ending</p>`;
-    const element = document.querySelector('p')!;
-    expect(matchesValue(element, 'string', long)).toBe(true);
-    expect(matchesValue(element, 'string', 'A different start')).toBe(false);
-  });
-
-  it('matches a number by its digits', () => {
-    document.body.innerHTML = '<span>Price: 1200</span>';
-    const element = document.querySelector('span')!;
-    expect(matchesValue(element, 'number', 1200)).toBe(true);
-    expect(matchesValue(element, 'number', 5)).toBe(false);
-  });
-
-  it('matches a link when the href ends with the current value without its fragment', () => {
+describe('elementHash', () => {
+  it('ignores whitespace layout and tells different text apart', () => {
     document.body.innerHTML =
-      '<a id="base" href="/site/blog/contact#token">Contact</a>' +
-      '<a id="other" href="/site/blog/about">About</a>';
-    const base = document.getElementById('base')!;
-    const other = document.getElementById('other')!;
-    expect(matchesValue(base, 'link', '/blog/contact')).toBe(true);
-    expect(matchesValue(base, 'link', 'https://example.com/blog/contact')).toBe(
-      false,
-    );
-    expect(matchesValue(other, 'link', '/blog/contact')).toBe(false);
-    expect(matchesValue(base, 'link', '/blog/contact#section')).toBe(true);
+      '<p id="a">Hello   world</p><p id="b"> Hello\nworld </p><p id="c">hello world</p><p id="d">Hello</p>';
+    const hash = (id: string) => elementHash(document.getElementById(id)!);
+    expect(hash('a')).toBe(hash('b'));
+    expect(hash('a')).not.toBe(hash('c'));
+    expect(hash('a')).not.toBe(hash('d'));
   });
 
-  it('rejects non-string, empty and whitespace-only string values', () => {
-    document.body.innerHTML = '<p>Hello world</p>';
-    const element = document.querySelector('p')!;
-    expect(matchesValue(element, 'string', null)).toBe(false);
-    expect(matchesValue(element, 'string', 42)).toBe(false);
-    expect(matchesValue(element, 'string', '')).toBe(false);
-    expect(matchesValue(element, 'string', '   \n\t ')).toBe(false);
-  });
-
-  it('validates an attribute-backed string against that attribute, not its text', () => {
+  it('hashes the text of every descendant, so a link or bold part counts', () => {
     document.body.innerHTML =
-      '<p id="alt" alt="Current  Alt" title="Other" data-label="Label">Different text</p>';
-    const element = document.getElementById('alt')!;
-    expect(matchesValue(element, 'string', 'current alt', 'alt')).toBe(true);
-    expect(matchesValue(element, 'string', 'Different text', 'alt')).toBe(
-      false,
-    );
-    expect(matchesValue(element, 'string', 'Other', 'title')).toBe(true);
-    expect(matchesValue(element, 'string', 'Label', 'data-label')).toBe(true);
-    expect(matchesValue(element, 'string', 'Missing', 'aria-label')).toBe(
-      false,
-    );
-
-    const forty = '1234567890123456789012345678901234567890';
-    document.body.innerHTML = `<p id="long" aria-label="${forty}EXTRA">Different</p>`;
-    const long = document.getElementById('long')!;
-    expect(matchesValue(long, 'string', forty, 'aria-label')).toBe(true);
-    expect(matchesValue(long, 'string', `${forty}CHANGED`, 'aria-label')).toBe(
-      true,
-    );
-    expect(matchesValue(long, 'string', 'Not there', 'aria-label')).toBe(false);
+      '<p id="a"><a href="/x">Read</a> and <b>learn</b></p><p id="b">Read and learn</p><p id="c"><a href="/x">Read</a> and learn</p>';
+    const hash = (id: string) => elementHash(document.getElementById(id)!);
+    expect(hash('a')).toBe(hash('b'));
+    expect(hash('a')).toBe(hash('c'));
   });
 
-  it('treats a missing text content as empty text', () => {
-    const element = document.createElement('p');
-    Object.defineProperty(element, 'textContent', { value: null });
-    expect(matchesValue(element, 'string', 'Hello')).toBe(false);
-    expect(matchesValue(element, 'number', 10)).toBe(false);
+  it('is the same for an element with no text and for a missing text content', () => {
+    document.body.innerHTML = '<img id="a"><p id="b"></p>';
+    const missing = document.createElement('p');
+    Object.defineProperty(missing, 'textContent', { value: null });
+    const hash = elementHash(document.getElementById('a')!);
+    expect(elementHash(document.getElementById('b')!)).toBe(hash);
+    expect(elementHash(missing)).toBe(hash);
+  });
+});
+
+describe('hashPositions', () => {
+  const locator = (tagName: string, ...indexes: number[]) => ({
+    tagName,
+    indexes,
   });
 
-  it('uses the whole value at exactly 40 characters and the first 40 beyond that', () => {
-    const forty = '1234567890123456789012345678901234567890';
-    const beyond = `${forty}EXTRA`;
-    document.body.innerHTML = `<p>${forty} changed</p>`;
-    const element = document.querySelector('p')!;
-    expect(matchesValue(element, 'string', forty)).toBe(true);
-    expect(matchesValue(element, 'string', beyond)).toBe(true);
-    document.body.innerHTML = `<p>${forty.slice(0, 39)}</p>`;
-    expect(matchesValue(document.querySelector('p')!, 'string', forty)).toBe(
-      false,
+  it('hashes the text each position has in the render html, by position key', () => {
+    const html =
+      '<html><body><ul><li>One</li><li>Two <b>bold</b></li></ul></body></html>';
+    const hashes = hashPositions(window, html, [
+      locator('LI', 0, 0),
+      locator('LI', 0, 1),
+    ]);
+    document.body.innerHTML = '<li id="one">One</li><li id="two">Two bold</li>';
+    expect(hashes.get(elementKey('LI', [0, 0]))).toBe(
+      elementHash(document.getElementById('one')!),
+    );
+    expect(hashes.get(elementKey('LI', [0, 1]))).toBe(
+      elementHash(document.getElementById('two')!),
     );
   });
 
-  it('matches numbers only for finite numbers, including zero', () => {
-    document.body.innerHTML = '<span>count 0 Infinity NaN</span>';
-    const element = document.querySelector('span')!;
-    expect(matchesValue(element, 'number', 0)).toBe(true);
-    expect(matchesValue(element, 'number', '0')).toBe(false);
-    expect(matchesValue(element, 'number', Number.NaN)).toBe(false);
-    expect(matchesValue(element, 'number', Number.POSITIVE_INFINITY)).toBe(
-      false,
-    );
+  it('leaves out a position that is missing or has another tag in the render', () => {
+    const html = '<html><body><p>One</p></body></html>';
+    const hashes = hashPositions(window, html, [
+      locator('P', 0),
+      locator('P', 1),
+      locator('DIV', 0),
+    ]);
+    expect([...hashes.keys()]).toEqual([elementKey('P', [0])]);
   });
 
-  it('rejects non-string, empty and href-less links', () => {
-    document.body.innerHTML =
-      '<a href="/blog/contact#token">Contact</a><p>x</p>';
-    const link = document.querySelector('a')!;
-    expect(matchesValue(link, 'link', null)).toBe(false);
-    expect(matchesValue(link, 'link', '#section')).toBe(false);
-    expect(matchesValue(link, 'link', '')).toBe(false);
-    expect(matchesValue(document.querySelector('p')!, 'link', '/contact')).toBe(
-      false,
-    );
-    expect(matchesValue(link, 'link', '/BLOG/Contact')).toBe(true);
+  it('gives a reordered list other hashes at the same positions', () => {
+    const render = '<html><body><ul><li>A</li><li>B</li></ul></body></html>';
+    const reordered = '<html><body><ul><li>B</li><li>A</li></ul></body></html>';
+    const positions = [locator('LI', 0, 0), locator('LI', 0, 1)];
+    const before = hashPositions(window, render, positions);
+    const after = hashPositions(window, reordered, positions);
+    for (const position of positions) {
+      const key = elementKey(position.tagName, position.indexes);
+      expect(after.get(key)).not.toBe(before.get(key));
+    }
   });
 
-  it('relies on the tag check alone for images and Markdown', () => {
-    document.body.innerHTML = '<img src="/changed.png"><p>Changed text</p>';
-    expect(matchesValue(document.querySelector('img')!, 'image', '')).toBe(
-      true,
-    );
-    expect(
-      matchesValue(document.querySelector('p')!, 'markdown', 'Original'),
-    ).toBe(true);
-    expect(matchesValue(document.querySelector('img')!, 'image', null)).toBe(
-      true,
+  it('keeps a position whose value starts with a link or bold text', () => {
+    const long =
+      '<a href="/start">Start here</a> and then a <b>long answer</b> that goes well past the first forty characters';
+    const html = `<html><body><div>${long}</div></body></html>`;
+    const hashes = hashPositions(window, html, [locator('DIV', 0)]);
+    document.body.innerHTML = `<div id="live">${long}</div>`;
+    expect(hashes.get(elementKey('DIV', [0]))).toBe(
+      elementHash(document.getElementById('live')!),
     );
   });
 });
