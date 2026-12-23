@@ -32,6 +32,15 @@ describe('cmsAddressOf', () => {
     ).toBe('https://cms.example.com/blog');
   });
 
+  it('drops the port of the page when the CMS origin has none', () => {
+    expect(
+      cmsAddressOf(
+        'https://cms.example.com',
+        'http://localhost:4400/some/path?x=1#y',
+      ),
+    ).toBe('https://cms.example.com/some/path?x=1#y');
+  });
+
   it('is undefined when the page address is not an http or https address', () => {
     expect(cmsAddressOf('http://cms.localhost:4400/', 'about:blank')).toBe(
       undefined,

@@ -12,6 +12,8 @@ export function cmsAddressOf(
     const address = new URL(current);
     address.protocol = cms.protocol;
     address.host = cms.host;
+    // A host without a port leaves the page's own port in place.
+    address.port = cms.port;
     return address.protocol === cms.protocol && address.host === cms.host
       ? address.href
       : undefined;

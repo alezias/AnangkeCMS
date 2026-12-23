@@ -56,7 +56,7 @@ The unit of rendering is the **page**. The preview renders the whole page again 
 
 **The overlay.** In preview builds only, a Vite plugin rewrites the site's `astro:content` imports to a shim. The shim re-exports everything and wraps the read functions: when the overlay holds `collection/id`, the entry carries the unsaved changes; otherwise it is the built entry. The overlay lives in `AsyncLocalStorage`, set per request, so concurrent renders never see each other's unsaved changes. Every render also answers with the list of documents the page read, which is how the editor knows which forms belong to the page.
 
-**Raw data versus parsed data.** A built entry has been parsed by the collection's Zod schema (defaults applied, `image()` turned into image metadata, `reference()` into `{ collection, id }`). Unsaved changes are the file's raw data. The shim parses it with a copy of the schema that stubs `image()` and `reference()`, then converts those fields.
+**Raw data versus parsed data.** A built entry has been parsed by the collection's Zod schema (defaults applied, `image()` turned into image metadata, `reference()` into `{ collection, id }`). Unsaved changes are the file's raw data. The shim parses them with a copy of the schema that stubs `image()` and `reference()`, then converts those fields.
 
 **Which component renders a URL.** The bundle ships a route manifest. The render route matches the path, calls the page's `getStaticPaths()` with the overlay active (so a renamed slug or a new unsaved entry can be previewed), and renders the page with Astro's container API.
 
