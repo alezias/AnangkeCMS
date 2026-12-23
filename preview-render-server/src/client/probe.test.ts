@@ -27,6 +27,17 @@ interface Harness {
 
 const probes: ProbeBridge[] = [];
 
+// A scroll-to lands its element through the landing module. The tests record the element it is given, which is the
+// element the probe chose (the visible ancestor of a hidden one); where the page moves is tested in landing.test.ts.
+const revealed = vi.hoisted(() => ({
+  sink: undefined as Element[] | undefined,
+}));
+vi.mock('./landing.ts', () => ({
+  revealElement: (element: Element) => {
+    revealed.sink?.push(element);
+  },
+}));
+
 function setup({
   noIdle = false,
   bundleId = () => null,
@@ -108,6 +119,7 @@ afterEach(() => {
   for (const probe of probes) probe.reset();
   probes.length = 0;
   harness = undefined;
+  revealed.sink = undefined;
   document.body.innerHTML = '';
 });
 
@@ -990,12 +1002,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       { documents: { 'blog/a': { cards: after } }, media: {} },
       html,
     );
-    const scrolled: Array<string | null> = [];
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
-      this: Element,
-    ) {
-      scrolled.push(this.textContent);
-    });
+    const scrolled = scrollSpy();
     vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
       { width: 10, height: 10 },
     ] as unknown as DOMRectList);
@@ -1010,7 +1017,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       path: ['cards', 1, 'title'],
     });
     vi.restoreAllMocks();
-    expect(scrolled).toEqual(['Alpha']);
+    expect(scrolled.map((element) => element.textContent)).toEqual(['Alpha']);
     for (const item of Array.from(document.querySelectorAll('li'))) click(item);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Aardvark', tag: 'LI' },
@@ -1418,12 +1425,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     // The string's old element index no longer holds a P; the text match finds
     // the moved paragraph.
     document.body.innerHTML = '<main><h1>Other</h1><p>Hello</p></main>';
-    const scrolled: Element[] = [];
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
-      this: Element,
-    ) {
-      scrolled.push(this);
-    });
+    const scrolled = scrollSpy();
     vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
       { width: 10, height: 10 },
     ] as unknown as DOMRectList);
@@ -1504,11 +1506,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
 
   const scrollSpy = (): Element[] => {
     const scrolled: Element[] = [];
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
-      this: Element,
-    ) {
-      scrolled.push(this);
-    });
+    revealed.sink = scrolled;
     return scrolled;
   };
 
