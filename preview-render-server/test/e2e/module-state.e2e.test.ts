@@ -1,6 +1,6 @@
 // End-to-end: a site that keeps its posts in module state (its helper reads the collection once and returns that list on
-// later calls) shows an edited post under `fresh`. Each fresh render is a new worker, so an earlier render cannot leave the
-// saved post in the helper's state. The site pins its own Astro in its own node_modules: `npm run fixture:deps` installs
+// later calls) shows the right post under `fresh`. Each fresh render is a new worker, so an earlier render cannot leave its
+// post, edited or saved, in the helper's state. The site pins its own Astro in its own node_modules: `npm run fixture:deps` installs
 // it, and this file says so when it is missing.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -59,12 +59,9 @@ async function renderHome(documents: Record<string, unknown>) {
 }
 
 describe('a site that keeps its posts in module state, under fresh', () => {
-  it('shows an edited post after an earlier render read the saved one, then the saved post again', async () => {
-    const saved = await renderHome({});
-    expect(saved.status).toBe(200);
-    expect(saved.mode).toBe('fresh');
-    expect(saved.json.html).toContain(`<h1>${SAVED_TITLE}</h1>`);
-
+  it('shows the edited post, then the saved one, then the edited one again', async () => {
+    // The first render fills the list with the draft and the second with the saved post, so a list that outlives its
+    // render shows in the next one, whichever of the two it kept.
     const edited = await renderHome({ [POST]: DRAFT });
     expect(edited.status).toBe(200);
     expect(edited.mode).toBe('fresh');
@@ -73,9 +70,15 @@ describe('a site that keeps its posts in module state, under fresh', () => {
     expect(edited.json.documents).toEqual([POST]);
     expect(edited.json.limits).toEqual([]);
 
-    const restored = await renderHome({});
-    expect(restored.status).toBe(200);
-    expect(restored.json.html).toContain(`<h1>${SAVED_TITLE}</h1>`);
-    expect(restored.json.html).not.toContain(DRAFT.title);
+    const saved = await renderHome({});
+    expect(saved.status).toBe(200);
+    expect(saved.mode).toBe('fresh');
+    expect(saved.json.html).toContain(`<h1>${SAVED_TITLE}</h1>`);
+    expect(saved.json.html).not.toContain(DRAFT.title);
+
+    const again = await renderHome({ [POST]: DRAFT });
+    expect(again.status).toBe(200);
+    expect(again.json.html).toContain(`<h1>${DRAFT.title}</h1>`);
+    expect(again.json.html).not.toContain(SAVED_TITLE);
   }, 60_000);
 });
