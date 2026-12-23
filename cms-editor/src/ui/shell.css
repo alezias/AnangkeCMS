@@ -507,8 +507,9 @@ button > svg {
   inset: 0;
   box-sizing: border-box;
   display: grid;
-  place-content: center;
+  place-content: safe center;
   gap: 0.75rem;
+  overflow: auto;
   padding: 1.5rem;
   text-align: center;
   background: var(--field);
@@ -519,6 +520,18 @@ button > svg {
 
 .preview-cover > p {
   margin: 0;
+}
+
+.preview-cover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+/* The cover's buttons are 44 px high on any pointer, the size of a touch target. */
+.preview-cover .cover-action {
+  min-height: 2.75rem;
 }
 
 .preview-stage iframe {

@@ -805,6 +805,13 @@ export function App({
           toggleRef: panelToggle,
         }}
         {...(preview === undefined ? {} : { preview })}
+        openDocument={{
+          unsaved: discardReason === undefined,
+          busy: workflow?.busy.value === true,
+          discard: () => {
+            if (openKey !== undefined) discardDraft(openKey);
+          },
+        }}
       />
       <StatusBar
         view={view}
