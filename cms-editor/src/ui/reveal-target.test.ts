@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RevealRequest } from '../model/expand-state.ts';
-import { landInBand, targetOf } from './reveal-target.ts';
+import { landedControlOf, landInBand, targetOf } from './reveal-target.ts';
 
 const roots: HTMLElement[] = [];
 afterEach(() => {
@@ -374,6 +374,32 @@ function measured(element: HTMLElement, top: number, height: number): void {
   element.getBoundingClientRect = () =>
     ({ top, bottom: top + height, height }) as DOMRect;
 }
+
+describe('landedControlOf', () => {
+  const root = formOf(
+    '<div id="card"><input id="asked"><button id="add"></button></div><input id="neighbor">',
+  );
+  const card = el(root, 'card');
+  const scrollTo = el(root, 'asked');
+
+  it('takes the control with the focus when the card holds it', () => {
+    const focusOn = el(root, 'add');
+    expect(landedControlOf({ scrollTo, focusOn }, card)).toBe(focusOn);
+  });
+
+  it('takes the field asked for when the focus goes outside its card', () => {
+    const focusOn = el(root, 'neighbor');
+    expect(landedControlOf({ scrollTo, focusOn }, card)).toBe(scrollTo);
+  });
+
+  it('takes the control with the focus when there is no card, and the field asked for when nothing takes the focus', () => {
+    const focusOn = el(root, 'neighbor');
+    expect(landedControlOf({ scrollTo, focusOn }, null)).toBe(focusOn);
+    expect(landedControlOf({ scrollTo, focusOn: undefined }, null)).toBe(
+      scrollTo,
+    );
+  });
+});
 
 describe('landInBand', () => {
   /** A pane of this top and height that scrolls its content, with a field in it at this top and height. */

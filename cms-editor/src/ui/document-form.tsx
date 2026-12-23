@@ -78,7 +78,7 @@ import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
 import { firstEmptyRequiredOf } from './fields/union.ts';
 import { Icon } from './icons.tsx';
 import { InlineRow, ListRow, type RowSource } from './list-row.tsx';
-import { landInBand, targetOf } from './reveal-target.ts';
+import { landedControlOf, landInBand, targetOf } from './reveal-target.ts';
 
 export interface DocumentFormProps {
   readonly session: DocumentSession;
@@ -170,8 +170,7 @@ export function DocumentForm({
     const target =
       formEl.current === null ? undefined : targetOf(formEl.current, requested);
     const card = target === undefined ? null : cardOf(target.scrollTo);
-    if (target !== undefined)
-      landInBand(target.focusOn ?? target.scrollTo, card);
+    if (target !== undefined) landInBand(landedControlOf(target, card), card);
     if (target?.focusOn !== undefined) {
       revealOrigin.current = requested.origin;
       try {

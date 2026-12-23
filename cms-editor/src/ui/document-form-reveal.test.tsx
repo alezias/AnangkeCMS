@@ -667,10 +667,9 @@ describe('where reveal puts the focus', () => {
     expect(document.activeElement?.id).toBe('field-');
   });
 
-  it('answers a disabled field with the first control of its group that can take the focus, and scrolls to it', async () => {
+  it('scrolls to a disabled field and focuses the first control of its group that can take it', async () => {
     const { root, session } = await formOf('pages/one');
-    // The disabled field's card does not hold the control that takes the focus, so that control is what is shown.
-    measured(root.querySelector('#field-mixed-ok'), 5000, 40);
+    placeBelow(root.querySelector('#field-mixed-toString'));
     session.expand.reveal(['mixed', 'toString'], 'form');
     await settled();
     expect(document.documentElement.scrollTop).toBeCloseTo(

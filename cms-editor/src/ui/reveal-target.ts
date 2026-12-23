@@ -62,6 +62,16 @@ export interface RevealTarget {
   readonly focusOn: HTMLElement | undefined;
 }
 
+/** The control to land for a target: the one that takes the focus, unless it is outside the card the pulse shows on. A
+ *  disabled field is answered by a neighbor that can take the focus, and the field itself is what the user asked to see. */
+export function landedControlOf(
+  { scrollTo, focusOn }: RevealTarget,
+  card: HTMLElement | null,
+): HTMLElement {
+  if (focusOn === undefined) return scrollTo;
+  return card === null || card.contains(focusOn) ? focusOn : scrollTo;
+}
+
 /** A control the request names, answered only if it can take the focus; else its container's first control that can. */
 function answerOf(root: HTMLElement, control: HTMLElement): RevealTarget {
   if (isReachable(control, root))
