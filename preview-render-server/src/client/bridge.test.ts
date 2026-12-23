@@ -175,6 +175,11 @@ describe('protocol version', () => {
       'sent 1',
     ],
     [
+      'the protocol before this one',
+      { type: 'preview:draft', protocol: 3, documents: {}, media: {} },
+      'sent 3',
+    ],
+    [
       'no protocol',
       { type: 'preview:draft', documents: {}, media: {} },
       'sent none',

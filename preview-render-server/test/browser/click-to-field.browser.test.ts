@@ -322,11 +322,17 @@ describe('click-to-field', () => {
       type: 'preview:click',
       text: '',
       tag: 'IMG',
+      x: expect.any(Number),
+      y: expect.any(Number),
+      target: 'image',
     });
     expect(await clickMessage(page, '#b-image')).toEqual({
       type: 'preview:click',
       text: '',
       tag: 'IMG',
+      x: expect.any(Number),
+      y: expect.any(Number),
+      target: 'image',
     });
     await waitUntil(async () => shownOf(page).length >= 3);
     expect(shownOf(page).at(-1)?.complete).toBe(true);
@@ -336,11 +342,17 @@ describe('click-to-field', () => {
       path: ['data', 'image'],
       text: '',
       tag: 'IMG',
+      x: expect.any(Number),
+      y: expect.any(Number),
+      target: 'image',
     });
     expect(await clickMessage(page, '#promo-image')).toEqual({
       type: 'preview:click',
       text: '',
       tag: 'IMG',
+      x: expect.any(Number),
+      y: expect.any(Number),
+      target: 'image',
     });
   });
 
@@ -358,6 +370,9 @@ describe('click-to-field', () => {
       type: 'preview:click',
       text: 'Promo',
       tag: 'P',
+      x: expect.any(Number),
+      y: expect.any(Number),
+      target: 'text',
     });
     const before = await clickMessage(page, '#body-slot p:not(#promo-body)');
     expect(before).not.toHaveProperty('document');
@@ -371,11 +386,17 @@ describe('click-to-field', () => {
       path: ['body'],
       text: expect.stringContaining('Nemo vel'),
       tag: 'P',
+      x: expect.any(Number),
+      y: expect.any(Number),
+      target: 'text',
     });
     expect(await clickMessage(page, '#promo-body')).toEqual({
       type: 'preview:click',
       text: 'Promo',
       tag: 'P',
+      x: expect.any(Number),
+      y: expect.any(Number),
+      target: 'text',
     });
   });
 });

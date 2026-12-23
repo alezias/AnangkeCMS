@@ -2,6 +2,7 @@
 // without a reload, so the bridge's JavaScript survives it. The bridge drops an
 // answer to a draft sent before the navigation (it would be patched into the new
 // page), and announces `ready` again with the new path.
+import { PROTOCOL_VERSION } from 'preview-protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from 'vitest/browser';
 import {
@@ -55,7 +56,7 @@ describe('ClientRouter navigation', () => {
     expect(sinceNavigation[0]).toEqual({
       type: 'preview:ready',
       path: NEXT,
-      protocol: 3,
+      protocol: PROTOCOL_VERSION,
     });
     expect(
       page.messages.filter((m) => m.type === 'preview:rendered').length,

@@ -1,6 +1,6 @@
 // The preview state file of cms-server: `.cms/<site>/state.json`. It names the
 // bundle the node serves (`current`), the last bundle that served (`lastGood`), and how many protocol rebuilds each
-// bundle has had (`protocolAttempts`, keyed by bundleId). Each bundle entry records `baseCommit`, the origin/<branch>
+// bundle has had (`protocolAttempts`, keyed by protocol version, schema version and bundleId). Each bundle entry records `baseCommit`, the origin/<branch>
 // SHA the bundle was built on. The file is written atomically. A missing file, or one that does not parse, is an empty
 // state: a corrupt file is logged, and the start goes on.
 import { mkdir, readFile } from 'node:fs/promises';
@@ -15,7 +15,7 @@ export interface BundleEntry {
   readonly baseCommit: string;
 }
 
-/** The preview state. `protocolAttempts` is a Map from bundleId to the protocol rebuilds that bundle has had. */
+/** The preview state. `protocolAttempts` is a Map from a key of the server's versions and a bundleId to that bundle's protocol rebuilds. */
 export interface PreviewState {
   readonly current: BundleEntry | null;
   readonly lastGood: BundleEntry | null;

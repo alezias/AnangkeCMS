@@ -390,6 +390,9 @@ describe('the document view', () => {
     await act(async () => {
       click.value = {
         type: 'preview:click',
+        x: 0,
+        y: 0,
+        target: 'text',
         text: 'One',
         tag: 'H1',
         document: 'pages/one',
@@ -418,6 +421,9 @@ describe('the document view', () => {
       await act(async () => {
         click.value = {
           type: 'preview:click',
+          x: 0,
+          y: 0,
+          target: 'text',
           text: key,
           tag: 'H1',
           document: key,
@@ -495,6 +501,9 @@ describe('a page change', () => {
 describe('the click-to-edit matches', () => {
   const REPEATED: ClickMessage = {
     type: 'preview:click',
+    x: 0,
+    y: 0,
+    target: 'text',
     text: 'Repeated',
     tag: 'P',
   };
