@@ -663,7 +663,7 @@ describe('reveal in a list of rows', () => {
     const { root, session } = await formOf();
     const outer = rowsOf(listOf(root, 'Blocks'))[1] as HTMLElement;
     expect(bodyOf(outer).hidden).toBe(true);
-    session.expand.reveal(['blocks', 1, 'links', 1, 'label']);
+    session.expand.reveal(['blocks', 1, 'links', 1, 'label'], 'form');
     await settled();
     expect(bodyOf(outer).hidden).toBe(false);
     const inner = rowsOf(listOf(outer, 'Links'))[1] as HTMLElement;
@@ -681,7 +681,7 @@ describe('reveal in a list of rows', () => {
 
   it('opens the row it is asked to reveal, and focuses its first field', async () => {
     const { root, session } = await formOf();
-    session.expand.reveal(['cards', 2]);
+    session.expand.reveal(['cards', 2], 'form');
     await settled();
     const row = rowsOf(listOf(root, 'Cards'))[2] as HTMLElement;
     expect(bodyOf(row).hidden).toBe(false);
@@ -690,7 +690,7 @@ describe('reveal in a list of rows', () => {
 
   it('focuses the first field of a block row it is asked to reveal', async () => {
     const { root, session } = await formOf();
-    session.expand.reveal(['blocks', 2]);
+    session.expand.reveal(['blocks', 2], 'form');
     await settled();
     const row = rowsOf(listOf(root, 'Blocks'))[2] as HTMLElement;
     expect(bodyOf(row).hidden).toBe(false);
@@ -719,7 +719,7 @@ describe('reveal in a list of rows', () => {
 
   it('pulses the card of the field it brings the user to, and no other', async () => {
     const { root, session } = await formOf();
-    session.expand.reveal(['cards', 0, 'title']);
+    session.expand.reveal(['cards', 0, 'title'], 'form');
     await settled();
     const field = root.querySelector('#field-cards-0-title')?.closest('.field');
     expect(field?.hasAttribute('data-arrival')).toBe(true);

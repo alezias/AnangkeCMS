@@ -49,8 +49,12 @@ export async function withRig(
 ): Promise<void> {
   const root = await makeTestRoot();
   const configPath = path.join(root, 'cms.config.ts');
-  const cmsOrigin = `http://cms.localhost:${await freePort()}`;
-  const previewOrigin = `http://preview.localhost:${await freePort()}`;
+  const cmsPort = await freePort();
+  // The probe is closed before the second call, so the system can give the same port twice.
+  let previewPort = await freePort();
+  while (previewPort === cmsPort) previewPort = await freePort();
+  const cmsOrigin = `http://cms.localhost:${cmsPort}`;
+  const previewOrigin = `http://preview.localhost:${previewPort}`;
   const remote = await seedRemote(root);
   const config: CmsConfig = parseConfig({
     site: 'sample-site',

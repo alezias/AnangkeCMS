@@ -47,7 +47,7 @@ describe('the expand state of a document', () => {
     const state = createExpandState();
     expect(state.entryOf(['a', 1], false).value.open).toBe(false);
     expect(state.entryOf(['a', 1, 'b', 0], false).value.open).toBe(false);
-    state.reveal(['a', 1, 'b', 0, 'c']);
+    state.reveal(['a', 1, 'b', 0, 'c'], 'form');
     expect(state.entryOf(['a', 1]).value.open).toBe(true);
     expect(state.entryOf(['a', 1, 'b', 0]).value.open).toBe(true);
   });
@@ -111,17 +111,21 @@ describe('the expand state of a document', () => {
     state.set(['a'], false);
     state.set(['a', 0], false);
     const path = ['a', 0, 'b'] as const;
-    state.reveal(path);
+    state.reveal(path, 'form');
     expect(state.entryOf(['a']).value.open).toBe(true);
     expect(state.entryOf(['a', 0]).value.open).toBe(true);
-    expect(state.request.value).toEqual({ kind: 'field', path });
+    expect(state.request.value).toEqual({
+      kind: 'field',
+      path,
+      origin: 'form',
+    });
   });
 
   it('clears a request when it is answered, and only that one', () => {
     const state = createExpandState();
-    state.reveal(['a']);
+    state.reveal(['a'], 'form');
     const first = state.request.value;
-    state.reveal(['b']);
+    state.reveal(['b'], 'form');
     const second = state.request.value;
     if (first === undefined || second === undefined)
       throw new Error('no request');
@@ -133,10 +137,22 @@ describe('the expand state of a document', () => {
 
   it('asks for the body with a request no path can equal', () => {
     const state = createExpandState();
-    state.revealBody();
-    expect(state.request.value).toEqual({ kind: 'body' });
-    state.reveal(['body']);
-    expect(state.request.value).toEqual({ kind: 'field', path: ['body'] });
+    state.revealBody('form');
+    expect(state.request.value).toEqual({ kind: 'body', origin: 'form' });
+    state.reveal(['body'], 'form');
+    expect(state.request.value).toEqual({
+      kind: 'field',
+      path: ['body'],
+      origin: 'form',
+    });
+  });
+
+  it('keeps the side a request comes from', () => {
+    const state = createExpandState();
+    state.reveal(['a'], 'page');
+    expect(state.request.value).toMatchObject({ origin: 'page' });
+    state.revealBody('navigation');
+    expect(state.request.value).toMatchObject({ origin: 'navigation' });
   });
 
   it('moves the state of a row with the row, and drops that of a removed row', () => {
@@ -173,7 +189,7 @@ describe('the expand state of a document', () => {
   it('forgets the states and the request on reset', () => {
     const state = createExpandState();
     state.set(['a'], false);
-    state.reveal(['b']);
+    state.reveal(['b'], 'form');
     state.reset();
     expect(state.entryOf(['a']).value).toEqual({ open: true });
     expect(state.request.value).toBeUndefined();

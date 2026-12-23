@@ -90,7 +90,7 @@ export function Breadcrumbs({
       (crumb): Step => ({
         id: JSON.stringify(crumb.path),
         label: crumb.label,
-        act: () => session.expand.reveal(crumb.path),
+        act: () => session.expand.reveal(crumb.path, 'form'),
       }),
     ),
   ];
