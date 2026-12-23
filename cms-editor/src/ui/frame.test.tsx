@@ -22,6 +22,7 @@ const EMPTY: ShellView = {
   unanswered: false,
   path: undefined,
   documents: [],
+  pageReads: [],
   collections: [],
   lastValid: false,
   draftErrors: [],
@@ -621,7 +622,7 @@ describe('Frame, the cover of a page the changes remove', () => {
 
   it('offers Discard changes and the way home while the open document has changes, and announces only the first line', () => {
     const { root } = mount(MISSING, {
-      openDocument: { unsaved: true, busy: false, discard: vi.fn() },
+      openDocument: { offersDiscard: true, busy: false, discard: vi.fn() },
     });
     const cover = coverOf(root);
     expect(cover.querySelector('[role="status"]')?.textContent).toBe(
@@ -635,7 +636,7 @@ describe('Frame, the cover of a page the changes remove', () => {
 
   it('offers only the way home, with the help for undoing the change, when the open document has no changes', () => {
     const { root } = mount(MISSING, {
-      openDocument: { unsaved: false, busy: false, discard: vi.fn() },
+      openDocument: { offersDiscard: false, busy: false, discard: vi.fn() },
     });
     const cover = coverOf(root);
     expect(
@@ -650,7 +651,7 @@ describe('Frame, the cover of a page the changes remove', () => {
   });
 
   it('opens the home page of the preview, and keeps the changes', () => {
-    const control = { unsaved: true, busy: false, discard: vi.fn() };
+    const control = { offersDiscard: true, busy: false, discard: vi.fn() };
     const { root, shell } = mount(MISSING, { openDocument: control });
     buttonNamed(root, en.goHomePage).click();
     expect(shell.openPage).toHaveBeenCalledWith('/');
@@ -658,14 +659,14 @@ describe('Frame, the cover of a page the changes remove', () => {
   });
 
   it("drops the open document's changes once when Discard changes is pressed", () => {
-    const control = { unsaved: true, busy: false, discard: vi.fn() };
+    const control = { offersDiscard: true, busy: false, discard: vi.fn() };
     const { root } = mount(MISSING, { openDocument: control });
     buttonNamed(root, en.discardChanges).click();
     expect(control.discard).toHaveBeenCalledOnce();
   });
 
   it('refuses Discard changes while a save runs, and says so to the assistive technology', () => {
-    const control = { unsaved: true, busy: true, discard: vi.fn() };
+    const control = { offersDiscard: true, busy: true, discard: vi.fn() };
     const { root } = mount(MISSING, { openDocument: control });
     const button = buttonNamed(root, en.discardChanges);
     expect(button.getAttribute('aria-disabled')).toBe('true');
@@ -674,13 +675,13 @@ describe('Frame, the cover of a page the changes remove', () => {
   });
 
   it('keeps the cover with the way home when the discard does not bring the page back, and keeps the focus on that button', () => {
-    const control = { unsaved: true, busy: false, discard: vi.fn() };
+    const control = { offersDiscard: true, busy: false, discard: vi.fn() };
     const { root, draw } = mount(MISSING, { openDocument: control });
     const discard = buttonNamed(root, en.discardChanges);
     discard.focus();
     discard.click();
     // The discard has dropped the changes, and the page is still missing: the cover now offers only the way home.
-    draw(MISSING, { unsaved: false, busy: false, discard: vi.fn() });
+    draw(MISSING, { offersDiscard: false, busy: false, discard: vi.fn() });
     const cover = coverOf(root);
     expect(buttonsOf(cover)).toEqual([en.goHomePage]);
     expect(cover.querySelectorAll('p')[1]?.textContent).toBe(
@@ -700,14 +701,14 @@ describe('Frame, the cover of a page the changes remove', () => {
   });
 
   it('moves the focus to Reload preview when Discard changes brings the page back', () => {
-    const control = { unsaved: true, busy: false, discard: vi.fn() };
+    const control = { offersDiscard: true, busy: false, discard: vi.fn() };
     const { root, draw } = mount(MISSING, { openDocument: control });
     const discard = buttonNamed(root, en.discardChanges);
     discard.focus();
     discard.click();
     draw(
       { ...MISSING, pageMissing: false },
-      { unsaved: false, busy: false, discard: vi.fn() },
+      { offersDiscard: false, busy: false, discard: vi.fn() },
     );
     expect(root.querySelector('.preview-cover')).toBeNull();
     expect(document.activeElement).toBe(buttonNamed(root, en.reloadPreview));
@@ -715,7 +716,7 @@ describe('Frame, the cover of a page the changes remove', () => {
 
   it('does not move the focus into the cover when it appears', () => {
     const { root } = mount(MISSING, {
-      openDocument: { unsaved: true, busy: false, discard: vi.fn() },
+      openDocument: { offersDiscard: true, busy: false, discard: vi.fn() },
     });
     expect(root.contains(document.activeElement)).toBe(false);
   });
@@ -733,12 +734,12 @@ describe('Frame, the cover of a page the changes remove', () => {
   });
 
   it('leaves the focus in a field when the page comes back after a discard that did not bring it back', () => {
-    const control = { unsaved: true, busy: false, discard: vi.fn() };
+    const control = { offersDiscard: true, busy: false, discard: vi.fn() };
     const { root, draw } = mount(MISSING, { openDocument: control });
     const discard = buttonNamed(root, en.discardChanges);
     discard.focus();
     discard.click();
-    const undone = { unsaved: false, busy: false, discard: vi.fn() };
+    const undone = { offersDiscard: false, busy: false, discard: vi.fn() };
     draw(MISSING, undone);
     const field = document.createElement('input');
     document.body.append(field);
@@ -749,7 +750,7 @@ describe('Frame, the cover of a page the changes remove', () => {
   });
 
   it('leaves the focus in a field when the page comes back by itself after a discard refused during a save', () => {
-    const control = { unsaved: true, busy: true, discard: vi.fn() };
+    const control = { offersDiscard: true, busy: true, discard: vi.fn() };
     const { root, draw } = mount(MISSING, { openDocument: control });
     buttonNamed(root, en.discardChanges).click();
     const field = document.createElement('input');

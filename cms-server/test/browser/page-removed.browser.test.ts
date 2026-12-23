@@ -14,7 +14,11 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { withRig } from './rig.ts';
 
 const POST = { document: 'blog/blog-1', path: '/blog/blog-1' };
+// A page of the sample site that the post's page does not read (the post reads every blog, its author and the config).
+const OTHER_DOCUMENT = 'pages/privacy-policy';
 const COVER_TEXT = 'This page does not exist with your changes.';
+const UNDO_TEXT =
+  'To bring this page back, open the document that removed it and undo that change.';
 
 let browser: Browser | undefined;
 
@@ -95,6 +99,22 @@ async function openPost(page: Page, previewOrigin: string): Promise<void> {
   await page
     .locator(`section.form[data-document="${POST.document}"]`)
     .waitFor();
+}
+
+/** Opens a document of `collection` in the form from the All content tree, going back to the list first when a document is open. */
+async function openFromTree(
+  page: Page,
+  collection: string,
+  key: string,
+): Promise<void> {
+  const back = page.locator('.panel-back');
+  if ((await back.count()) > 0) await back.click();
+  await page.getByRole('tab', { name: 'All content' }).click();
+  await page
+    .locator(`[data-tree-id="collection:${collection}"] > .tree-row`)
+    .click();
+  await page.locator(`[data-tree-id="document:${key}"]`).click();
+  await page.locator(`section.form[data-document="${key}"]`).waitFor();
 }
 
 describe('A page the changes remove, on /editor/ on the CMS origin', () => {
@@ -244,6 +264,43 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         await browserExpect(
           page.getByRole('button', { name: 'Reload preview' }),
         ).toBeFocused();
+        expect(pageErrors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it('offers no Discard changes on the cover when the open document is changed but the removed page does not read it', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const pageErrors: string[] = [];
+        page.on('pageerror', (error) => pageErrors.push(error.message));
+        await page.goto(`${cmsOrigin}/editor/`);
+        await openPost(page, previewOrigin);
+
+        // The post's draft flag removes the page while the post is open, so the cover offers Discard changes.
+        await page.locator('#field-draft').check();
+        const cover = page.locator('.preview-cover');
+        await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
+        await browserExpect(
+          cover.getByRole('button', { name: 'Discard changes' }),
+        ).toBeVisible();
+
+        // Another document is opened and changed too. The page does not read it, so discarding it cannot bring the page back,
+        // and the cover does not offer Discard changes.
+        await openFromTree(page, 'pages', OTHER_DOCUMENT);
+        await page.locator('#field-draft').check();
+        await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
+        await browserExpect(cover.getByText(UNDO_TEXT)).toBeVisible();
+        await browserExpect(
+          cover.getByRole('button', { name: 'Discard changes' }),
+        ).toHaveCount(0);
+        await browserExpect(
+          cover.getByRole('button', { name: 'Go to the home page' }),
+        ).toBeVisible();
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();

@@ -381,6 +381,7 @@ describe('the shell and the node', () => {
       unanswered: false,
       path: undefined,
       documents: [],
+      pageReads: [],
       collections: [],
       lastValid: false,
       draftErrors: [],
@@ -4365,5 +4366,25 @@ describe('the shell and a page the changes remove', () => {
     send(failed(404));
     send({ ...ready('/blog/a'), protocol: PROTOCOL_VERSION + 1 });
     expect(h.shell.view.value.pageMissing).toBe(false);
+  });
+
+  it('keeps the documents the last good render of the page read when the page then answers 404', async () => {
+    const { h, send } = await started();
+    send(ready('/blog/a'));
+    send(rendered());
+    send(failed(404));
+    expect(h.shell.view.value.pageMissing).toBe(true);
+    expect(h.shell.view.value.pageReads).toStrictEqual(['blog/a']);
+  });
+
+  it('reads no documents on a missing page that has not rendered, though the documents of the page before stay', async () => {
+    const { h, send } = await started();
+    send(ready('/blog/a'));
+    send(rendered());
+    send(ready('/other'));
+    send(failed(404, undefined, '/other'));
+    expect(h.shell.view.value.pageMissing).toBe(true);
+    expect(h.shell.view.value.documents).toStrictEqual(['blog/a']);
+    expect(h.shell.view.value.pageReads).toStrictEqual([]);
   });
 });

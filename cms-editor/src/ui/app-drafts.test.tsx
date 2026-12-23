@@ -33,6 +33,7 @@ const VIEW: ShellView = {
   unanswered: false,
   path: undefined,
   documents: ['blog/a', 'blog/b'],
+  pageReads: [],
   collections: [],
   lastValid: false,
   draftErrors: [],

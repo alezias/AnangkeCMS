@@ -24,6 +24,7 @@ const VIEW: ShellView = {
   unanswered: false,
   path: '/blog',
   documents: [],
+  pageReads: [],
   collections: [],
   lastValid: false,
   draftErrors: [],
