@@ -19,7 +19,7 @@ The detailed rules: [implementation](development/implementation.md) (each one co
 
 ```sh
 npm ci            # once: installs every workspace package
-npm run fixture:deps  # once: the own-Astro e2e fixture has its own lock file, not a workspace
+npm run fixture:deps  # once: the two e2e fixtures with their own Astro have their own lock files, not a workspace
 npm run doctor    # checks Node, git, the *.localhost names, the ports and the config
 ```
 

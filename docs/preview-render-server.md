@@ -706,7 +706,7 @@ Measured on Windows in October 2026, on the preview node as a single process, be
 | Browser | `npm run test:browser` | 25 tests in Vitest browser mode (Chromium): the test pages play the editor and drive the real bridge in an iframe |
 | Everything | `npm run check` from the repo root | every gate, with `-- --e2e` and `-- --all` for the longer ones |
 
-The own-Astro fixture (`test/fixtures/own-astro-site`, Astro 7.3.1 in its own `node_modules`) is built and served by its own e2e file (`test/e2e/own-astro.e2e.test.ts`, in its `beforeAll`), so the other e2e files need no install. Its packages come from the fixture's committed `package-lock.json`: `npm run fixture:deps` installs them (`npm ci` in the fixture folder; CI runs it before the e2e suite). Without them that file fails with that command in its message.
+The own-Astro fixture (`test/fixtures/own-astro-site`, Astro 7.3.1 in its own `node_modules`) is built and served by its own e2e file (`test/e2e/own-astro.e2e.test.ts`, in its `beforeAll`), so the other e2e files need no install. Its packages come from the fixture's committed `package-lock.json`: `npm run fixture:deps` installs them (`npm ci` in the fixture folder; CI runs it before the e2e suite). Without them that file fails with that command in its message. The module-state fixture (`test/fixtures/module-state-site`, tested by `test/e2e/module-state.e2e.test.ts`) also has its own Astro and is installed by the same command. Its helper reads the posts once and keeps the list in module state, so the test shows that under `fresh` an earlier render cannot leave the saved post on the page.
 
 The gates, thresholds and how to read them are in
 [quality tooling](development/quality-tooling.md). How the unit tests are set up:
