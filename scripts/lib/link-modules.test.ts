@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   lstatSync,
@@ -5,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  rmdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -21,6 +23,7 @@ import {
   MARKER,
   removeInternalLink,
   removeLinkedModules,
+  unlinkLink,
 } from './link-modules.ts';
 
 // Each test gets its own folders: a fake main checkout (with node_modules and two workspace
@@ -196,6 +199,60 @@ describe('removeLinkedModules', () => {
   });
 });
 
+describe('unlinkLink', () => {
+  it('removes a directory link and keeps the folder it pointed at', () => {
+    workspaceLink(
+      join(worktree, 'link'),
+      join(main, 'node_modules', 'left-pad'),
+    );
+    unlinkLink(join(worktree, 'link'));
+    expect(existsSync(join(worktree, 'link'))).toBe(false);
+    expect(
+      readFileSync(join(main, 'node_modules', 'left-pad', 'index.js'), 'utf8'),
+    ).toBe('main left-pad');
+  });
+
+  it('removes a link whose target is gone', () => {
+    write(join(root, 'gone', 'x.md'), 'x');
+    workspaceLink(join(worktree, 'dangling'), join(root, 'gone'));
+    rmSync(join(root, 'gone'), { recursive: true });
+    unlinkLink(join(worktree, 'dangling'));
+    expect(() => lstatSync(join(worktree, 'dangling'))).toThrow(/ENOENT/);
+  });
+
+  it('removes a file link and keeps the file it pointed at', ({ skip }) => {
+    write(join(main, 'shared.txt'), 'main file');
+    try {
+      symlinkSync(
+        join(main, 'shared.txt'),
+        join(worktree, 'file-link'),
+        'file',
+      );
+    } catch {
+      // Windows without the privilege to make file links.
+      return skip();
+    }
+    unlinkLink(join(worktree, 'file-link'));
+    expect(() => lstatSync(join(worktree, 'file-link'))).toThrow(/ENOENT/);
+    expect(readFileSync(join(main, 'shared.txt'), 'utf8')).toBe('main file');
+  });
+
+  it('refuses a real folder and a real file, and keeps them', () => {
+    write(join(worktree, 'folder', 'own.md'), 'own');
+    write(join(worktree, 'file.txt'), 'own file');
+    expect(() => unlinkLink(join(worktree, 'folder'))).toThrow(
+      `${join(worktree, 'folder')} is not a link; refusing to unlink it`,
+    );
+    expect(() => unlinkLink(join(worktree, 'file.txt'))).toThrow(
+      `${join(worktree, 'file.txt')} is not a link; refusing to unlink it`,
+    );
+    expect(readFileSync(join(worktree, 'folder', 'own.md'), 'utf8')).toBe(
+      'own',
+    );
+    expect(readFileSync(join(worktree, 'file.txt'), 'utf8')).toBe('own file');
+  });
+});
+
 describe('linkPointsInside', () => {
   it('is true for a link into the folder, and false for one outside it', () => {
     write(join(worktree, 'pkg', 'index.js'), 'pkg');
@@ -222,6 +279,20 @@ describe('findLinks', () => {
     expect(findLinks(worktree)).toEqual([]);
   });
 
+  it('lists the links in name order', () => {
+    for (const name of ['c', 'a', 'b']) {
+      workspaceLink(
+        join(worktree, name),
+        join(main, 'node_modules', 'left-pad'),
+      );
+    }
+    expect(findLinks(worktree)).toEqual([
+      join(worktree, 'a'),
+      join(worktree, 'b'),
+      join(worktree, 'c'),
+    ]);
+  });
+
   it('lists each link, at any depth, without following it', () => {
     write(join(worktree, 'a', 'b.txt'), 'b');
     workspaceLink(
@@ -234,6 +305,29 @@ describe('findLinks', () => {
     );
   });
 });
+
+describe.runIf(process.platform === 'win32')(
+  'a junction to a volume name, which Windows reports as a plain folder',
+  () => {
+    it('is listed, not entered, and refused by unlinkLink', () => {
+      const drive = root.slice(0, 2);
+      const volume = execFileSync('mountvol', [`${drive}\\`, '/L'], {
+        encoding: 'utf8',
+      }).trim();
+      const target = join(main, 'node_modules', 'left-pad');
+      const path = join(worktree, 'volume');
+      symlinkSync(`${volume}${target.slice(3)}`, path, 'junction');
+      expect(lstatSync(path).isSymbolicLink()).toBe(false);
+      expect(findLinks(worktree)).toEqual([path]);
+      expect(() => unlinkLink(path)).toThrow(/is not a link/);
+      // The junction goes before the cleanup, which would delete through it.
+      rmdirSync(path);
+      expect(readFileSync(join(target, 'index.js'), 'utf8')).toBe(
+        'main left-pad',
+      );
+    });
+  },
+);
 
 describe('linkInternal', () => {
   it('does nothing when main has no internal folder', () => {
