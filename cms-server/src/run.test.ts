@@ -23,6 +23,7 @@ import { fetchLocal } from '../test/helpers/local-fetch.ts';
 import { saveRepoIn } from '../test/helpers/repo.ts';
 import { AUTHOR } from '../test/helpers/save-context.ts';
 import { type BundleSource, directoryBundleSource } from './bundle/source.ts';
+import type { DataDirState } from './config/deployment.ts';
 import { type CmsConfig, parseConfig } from './config/schema.ts';
 import type { Env, Secrets } from './config/secrets.ts';
 import type { EditorDist } from './editor/dist.ts';
@@ -36,7 +37,6 @@ import { encodeState } from './preview/state.ts';
 import type { Supervisor, SupervisorOptions } from './preview/supervisor.ts';
 import type { SweepOptions } from './preview/sweep.ts';
 import {
-  describeError,
   parseArgs,
   portOf,
   type RunDeps,
@@ -119,6 +119,8 @@ function harness(
     renderIsolation?: RenderIsolationSettings;
     /** The pages the site config marks to reload (none by default). */
     reloadPages?: string[];
+    /** What the check of DATA_DIR answers (ok by default). */
+    dataDirState?: DataDirState;
   } = {},
 ) {
   const servers: Server[] = [];
@@ -141,6 +143,7 @@ function harness(
     loadConfig: vi.fn((_path: string) =>
       Promise.resolve(options.config ?? configOf()),
     ),
+    checkDataDir: vi.fn((_path: string) => options.dataDirState ?? 'ok'),
     loadSecrets: vi.fn((_dir: string, _env: Env) => Promise.resolve(SECRETS)),
     ensureRepo: vi.fn((_options: EnsureRepoOptions) =>
       options.repoError === undefined
@@ -252,23 +255,106 @@ describe('portOf', () => {
   );
 });
 
-describe('describeError', () => {
-  it('prints each config problem on its own line, with its path', () => {
-    const error = new ZodError([
-      {
-        code: 'custom',
-        path: ['origins', 'cms'],
-        message: 'bad origin',
-        input: '',
+const HOSTED_ENV = {
+  CMS_PUBLIC_URL: 'https://cms.example.com',
+  PREVIEW_PUBLIC_URL: 'https://cms-preview.example.com',
+};
+const NOT_READY =
+  'Hosted mode is not ready yet: this version does not start with CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL set. Unset both to run the CMS locally.';
+
+describe('run with the deployment variables', () => {
+  const failureOf = (env: Env, deps: RunDeps): Promise<string> =>
+    run(['cms.config.ts'], env, deps).then(
+      () => 'started',
+      (error: unknown) => (error as Error).message,
+    );
+
+  function expectNothingTouched(deps: RunDeps): void {
+    for (const call of [
+      deps.loadSecrets,
+      deps.ensureRepo,
+      deps.startServer,
+      deps.createSupervisor,
+    ]) {
+      expect(call).not.toHaveBeenCalled();
+    }
+  }
+
+  it('checks a hosted start with the variables over the config, then stops before the repo', async () => {
+    const h = harness();
+    expect(await failureOf({ ...HOSTED_ENV, SITE_ID: 'demo' }, h.deps)).toBe(
+      NOT_READY,
+    );
+    expect(h.deps.loadConfig).toHaveBeenCalledWith(resolve('cms.config.ts'), {
+      site: 'demo',
+      origins: {
+        cms: 'https://cms.example.com',
+        preview: 'https://cms-preview.example.com',
       },
-      { code: 'custom', path: [], message: 'root problem', input: undefined },
-    ]);
-    expect(describeError(error)).toBe('origins.cms: bad origin\nroot problem');
+    });
+    expect(h.deps.checkDataDir).toHaveBeenCalledWith('/data');
+    expectNothingTouched(h.deps);
   });
 
-  it('prints the message of an error, and the text of anything else', () => {
-    expect(describeError(new Error('clone failed'))).toBe('clone failed');
-    expect(describeError('plain text')).toBe('plain text');
+  it('prints every problem of the variables and of the config, and no credentials', async () => {
+    const h = harness({ dataDirState: 'missing' });
+    const issue = (path: string[], message: string) => ({
+      code: 'custom' as const,
+      path,
+      message,
+      input: '',
+    });
+    vi.mocked(h.deps.loadConfig).mockRejectedValue(
+      new ZodError([
+        issue(['remote'], 'the file has no remote'),
+        issue(['media', 'folder'], 'bad folder'),
+      ]),
+    );
+    const message = await failureOf(
+      { ...HOSTED_ENV, SITE_REPO: 'https://user:hunter2@[broken' },
+      h.deps,
+    );
+    expect(message).toBe(
+      [
+        'SITE_REPO is not a remote URL that git can use',
+        'DATA_DIR /data does not exist. Mount the volume there: the CMS never creates DATA_DIR',
+        'media.folder: bad folder',
+        NOT_READY,
+      ].join('\n'),
+    );
+    expectNothingTouched(h.deps);
+  });
+
+  it('prints a config file that cannot be loaded', async () => {
+    const h = harness();
+    vi.mocked(h.deps.loadConfig).mockRejectedValue(new Error('no such file'));
+    expect(await failureOf(HOSTED_ENV, h.deps)).toBe(
+      `no such file\n${NOT_READY}`,
+    );
+  });
+
+  it('names the ignored variables once outside hosted mode, and starts as without them', async () => {
+    const h = harness();
+    const running = await run(
+      [],
+      { PORT: '9999', SITE_REPO: 'https://user:hunter2@example.com/a.git' },
+      h.deps,
+    );
+    await running.stop();
+    expect(
+      h.log.warn.mock.calls.filter(([text]) => /ignored/.test(text)),
+    ).toEqual([
+      [
+        'These variables are ignored: they count only when CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL is set',
+        { variables: ['SITE_REPO', 'PORT'] },
+      ],
+    ]);
+    expect(h.deps.loadConfig).toHaveBeenCalledWith(resolve('cms.config.ts'));
+    expect(h.deps.startServer).toHaveBeenCalledWith(expect.anything(), 4400);
+  });
+
+  it('checks DATA_DIR on the file system by default', () => {
+    expect(realDeps.checkDataDir(resolve('no-such-folder'))).toBe('missing');
   });
 });
 

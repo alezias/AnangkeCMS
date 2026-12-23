@@ -8,17 +8,20 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type CheckResult,
   checkBodyKeys,
   checkConfigInWorkspace,
+  checkDeployment,
   checkFixedCollections,
   checkGit,
   checkHost,
   checkMainPackages,
   checkMainPackagesFrom,
   checkNode,
+  checkOtherSites,
   checkPackageVersions,
   checkPort,
   checkRemote,
@@ -26,10 +29,12 @@ import {
   checkSiteFixedCollections,
   checkSitePackages,
   DEFAULT_PORTS,
+  type DoctorEffects,
   hostsOf,
   lastBundleCollections,
   lastBundleDocumentCollections,
   MAIN_PACKAGES,
+  main,
   portsOf,
   type RunCommand,
   readSiteBody,
@@ -979,5 +984,184 @@ describe('checkSiteFixedCollections', () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+const HOSTED_URLS = {
+  CMS_PUBLIC_URL: 'https://cms.example.com',
+  PREVIEW_PUBLIC_URL: 'https://cms-preview.example.com',
+};
+
+describe('checkDeployment', () => {
+  it('says nothing on a machine that sets no deployment variable', () => {
+    expect(checkDeployment({ hosted: false, ignored: [] })).toEqual([]);
+  });
+
+  it('warns about the variables that are ignored', () => {
+    expect(
+      checkDeployment({ hosted: false, ignored: ['SITE_ID', 'PORT'] }),
+    ).toEqual([
+      [
+        'deployment',
+        {
+          level: 'warn',
+          fix: 'SITE_ID, PORT set but ignored: they count only when CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL is set.',
+        },
+      ],
+    ]);
+  });
+});
+
+describe('checkOtherSites', () => {
+  it('passes with only the clone of this site, or no .cms folder yet', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'doctor-sites-'));
+    try {
+      expect(checkOtherSites(join(dir, 'none'), 'demo')).toEqual({
+        level: 'ok',
+      });
+      mkdirSync(join(dir, 'demo', 'repo'), { recursive: true });
+      mkdirSync(join(dir, 'other'));
+      expect(checkOtherSites(dir, 'demo')).toEqual({ level: 'ok' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('warns about the clone that a changed SITE_ID leaves behind', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'doctor-sites-'));
+    try {
+      mkdirSync(join(dir, 'old', 'repo'), { recursive: true });
+      expect(checkOtherSites(dir, 'demo')).toEqual({
+        level: 'warn',
+        fix: `${dir} also holds the clone of old, which the site name demo does not use. A changed SITE_ID leaves the old clone and the browser drafts behind: publish or copy its saves before you delete it.`,
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('main', () => {
+  // Inside the workspace, so the config file loads as it does for a user.
+  const TMP_ROOT = fileURLToPath(new URL('../.test-tmp/', import.meta.url));
+
+  async function doctor(
+    fileConfig: object,
+    given: Partial<DoctorEffects>,
+  ): Promise<{ lines: string[]; code: number; effects: DoctorEffects }> {
+    mkdirSync(TMP_ROOT, { recursive: true });
+    const root = mkdtempSync(join(TMP_ROOT, 'doctor-main-'));
+    const effects: DoctorEffects = {
+      env: {},
+      run: vi.fn(exits(0)),
+      resolveHost: vi.fn(() => Promise.resolve(['127.0.0.1'])),
+      isPortFree: vi.fn(() => Promise.resolve(true)),
+      checkDataDir: vi.fn(() => 'ok' as const),
+      ...given,
+    };
+    const printed: string[] = [];
+    const log = vi.spyOn(console, 'log').mockImplementation((line: string) => {
+      printed.push(line);
+    });
+    try {
+      writeFileSync(
+        join(root, 'package.json'),
+        JSON.stringify({ engines: { node: '>=26' } }),
+      );
+      writeFileSync(
+        join(root, 'cms.config.ts'),
+        `export default ${JSON.stringify(fileConfig)};\n`,
+      );
+      const code = await main([], root, effects);
+      return { lines: printed, code, effects };
+    } finally {
+      log.mockRestore();
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  const FILE = {
+    site: 'demo',
+    remote: 'https://user:hunter2@example.com/site.git',
+    previewSiteConfig: 'site.config.ts',
+    origins: {
+      cms: 'http://cms.localhost:4400',
+      preview: 'http://preview.localhost:4401',
+    },
+  };
+
+  it('checks the loopback names and ports of the config outside hosted mode', async () => {
+    const { lines, effects } = await doctor(FILE, {});
+    expect(lines).toContain('ok   cms.localhost');
+    expect(lines).toContain('ok   port 4400 (cms)');
+    expect(lines.join('\n')).not.toContain('deployment');
+    expect(effects.checkDataDir).not.toHaveBeenCalled();
+  });
+
+  it('prints what is set in hosted mode, and checks PORT and the port of the preview node', async () => {
+    const isPortFree = vi.fn(() => Promise.resolve(false));
+    const { lines, effects } = await doctor(
+      { site: 'demo', previewSiteConfig: 'site.config.ts' },
+      {
+        env: {
+          ...HOSTED_URLS,
+          PORT: '8080',
+          SITE_REPO: 'git@example.com:owner/site.git',
+          DATA_DIR: join(TMP_ROOT, 'doctor-data'),
+        },
+        isPortFree,
+      },
+    );
+    expect(lines).toContain(
+      'ok   deployment variables set: CMS_PUBLIC_URL, PREVIEW_PUBLIC_URL, SITE_REPO, DATA_DIR, PORT',
+    );
+    expect(lines).toContain(
+      'WARN hosted mode: not ready yet: this version does not start with CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL set.',
+    );
+    expect(lines).toContain(
+      'FAIL port 8080 (cms): Port 8080 is in use. Stop the program that holds it, or set PORT to a free port.',
+    );
+    expect(lines).toContain(
+      'FAIL port 4401 (preview): Port 4401 is in use. Stop the program that holds it, or free it: the port of the preview node is fixed.',
+    );
+    expect(lines).toContain('ok   remote');
+    expect(lines).toContain('ok   site name');
+    expect(effects.resolveHost).not.toHaveBeenCalled();
+    expect(isPortFree.mock.calls).toEqual([[8080], [4401]]);
+  });
+
+  it('prints each problem, skips what needs a good DATA_DIR, and prints no credentials', async () => {
+    const { lines, code } = await doctor(
+      { ...FILE, media: { folder: '' } },
+      {
+        env: { ...HOSTED_URLS, SITE_ID: 'Demo', PORT: 'x' },
+        checkDataDir: () => 'missing',
+      },
+    );
+    expect(code).toBe(1);
+    expect(lines).toContain(
+      'FAIL deployment: SITE_ID must be lower-case letters, digits and hyphens, starting with a letter or digit',
+    );
+    expect(lines).toContain(
+      'FAIL deployment: DATA_DIR /data does not exist. Mount the volume there: the CMS never creates DATA_DIR',
+    );
+    expect(
+      lines.some((line) => line.startsWith('FAIL config: media.folder: ')),
+    ).toBe(true);
+    expect(lines.some((line) => line.includes('port x'))).toBe(false);
+    expect(lines.join('\n')).not.toContain('hunter2');
+  });
+
+  it('skips the checks of the state folder when DATA_DIR is not usable', async () => {
+    const { lines } = await doctor(FILE, {
+      env: HOSTED_URLS,
+      checkDataDir: () => 'not-writable',
+      run: exits(128),
+    });
+    expect(lines).toContain('skip site packages: DATA_DIR is not usable');
+    expect(lines.join('\n')).toContain(
+      'git ls-remote https://example.com/site.git failed.',
+    );
+    expect(lines.join('\n')).not.toContain('hunter2');
   });
 });
