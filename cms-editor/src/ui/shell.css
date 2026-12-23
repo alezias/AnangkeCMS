@@ -492,6 +492,16 @@ button > svg {
   border-color: var(--accent);
 }
 
+/* The system colours replace the fills above, which would make the two segments look the same. */
+@media (forced-colors: active) {
+  .preview-clicks-option:has(input:checked) {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+    border-color: Highlight;
+  }
+}
+
 .preview-clicks-option:has(input:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 1px;

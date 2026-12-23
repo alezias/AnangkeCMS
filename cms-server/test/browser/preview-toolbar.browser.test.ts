@@ -770,6 +770,37 @@ describe('the preview toolbar', () => {
     180_000,
   );
 
+  it('fills only the chosen segment when the system replaces the colours', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext({
+        viewport: { width: 1100, height: 800 },
+        forcedColors: 'active',
+      });
+      try {
+        const page = await context.newPage();
+        await openPage(page, cmsOrigin, previewOrigin, '/');
+        const fills = () =>
+          page.evaluate(() => {
+            const probe = document.createElement('div');
+            probe.style.cssText =
+              'forced-color-adjust: none; background: Highlight';
+            document.body.append(probe);
+            const highlight = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            return [...document.querySelectorAll('.preview-clicks-option')].map(
+              (segment) =>
+                getComputedStyle(segment).backgroundColor === highlight,
+            );
+          });
+        expect(await fills()).toStrictEqual([true, false]);
+        await chooseClicks(page, 'Browse');
+        await expect.poll(fills).toStrictEqual([false, true]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
   it('makes each segment of the choice 44 px high on a coarse pointer, and keeps the fine toolbar at 32 px', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const measureWith = async (
