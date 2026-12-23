@@ -2,7 +2,13 @@
 // page answer 404. That is the page's own state, not a failed render: the editor covers the preview with its own layer, the
 // form stays open, Save is accepted, and undoing the change brings the page back without a reload of the frame. The texts
 // are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
-import { type Browser, chromium, type Frame, type Page } from 'playwright';
+import {
+  type Browser,
+  type BrowserContext,
+  chromium,
+  type Frame,
+  type Page,
+} from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { withRig } from './rig.ts';
@@ -39,6 +45,32 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
+/** Records, in the editor's window, how many `preview:ready` messages the frame sent and whether a 404 came after the last one. */
+async function recordLoads(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    if (window.top !== window) return;
+    const loads = { ready: 0, missing: false };
+    (window as unknown as { loads: typeof loads }).loads = loads;
+    window.addEventListener('message', (event) => {
+      const data = event.data as { type?: unknown; status?: unknown } | null;
+      if (data?.type === 'preview:ready') {
+        loads.ready += 1;
+        loads.missing = false;
+      }
+      if (data?.type === 'preview:error' && data.status === 404)
+        loads.missing = true;
+    });
+  });
+}
+
+function loadsOf(page: Page): Promise<{ ready: number; missing: boolean }> {
+  return page.evaluate(
+    () =>
+      (window as unknown as { loads: { ready: number; missing: boolean } })
+        .loads,
+  );
+}
+
 /** The status line of the footer whose text matches (its `ok` level). */
 function statusLine(page: Page, text: string | RegExp) {
   return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
@@ -70,6 +102,7 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext();
       try {
+        await recordLoads(context);
         const page = await context.newPage();
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -98,7 +131,18 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         await browserExpect(page.getByRole('alert')).toHaveCount(0);
         await browserExpect(cover).toHaveText(COVER_TEXT);
 
+        // The cover stays up while the frame loads, so wait for the answer of the new load before looking at it.
+        const { ready } = await loadsOf(page);
         await page.getByRole('button', { name: 'Reload preview' }).click();
+        await browserExpect
+          .poll(
+            async () => {
+              const loads = await loadsOf(page);
+              return loads.ready > ready && loads.missing;
+            },
+            { timeout: 30_000 },
+          )
+          .toBe(true);
         await browserExpect(cover).toHaveText(COVER_TEXT);
         expect(pageErrors).toEqual([]);
       } finally {

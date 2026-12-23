@@ -4262,6 +4262,26 @@ describe('the shell and a page the changes remove', () => {
     expect(h.shell.renderFailed.value).toEqual([]);
   });
 
+  it('lifts the refusal of an earlier failed render when the page then answers 404', async () => {
+    const { h, send } = await started();
+    send(rendered());
+    send(failed(500));
+    expect(h.shell.renderFailed.value).toEqual(['blog/a']);
+    send(failed(404));
+    expect(h.shell.renderFailed.value).toEqual([]);
+  });
+
+  it('clears the field errors of an earlier refused draft (422) when the page then answers 404', async () => {
+    const { h, send } = await started();
+    const errors = [{ key: 'blog/a', path: ['title'], message: 'Too short' }];
+    send(rendered());
+    send({ ...failed(422), errors });
+    expect(h.shell.view.value.draftErrors).toStrictEqual(errors);
+    send(failed(404));
+    expect(h.shell.view.value.draftErrors).toStrictEqual([]);
+    expect(h.shell.view.value.lastValid).toBe(false);
+  });
+
   it('takes the cover away when a current render succeeds again', async () => {
     const { h, send } = await started();
     send(rendered());
