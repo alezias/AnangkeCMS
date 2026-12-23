@@ -754,6 +754,102 @@ describe('App: the workflow, the actions and the discard', () => {
   });
 });
 
+describe('App: the cover of a page the changes remove', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  const MISSING: ShellView = { ...EMPTY, pageMissing: true };
+
+  /** A session with `blog/a` open, whose changes are `dirty` or not. */
+  function openWith(dirty: boolean) {
+    const open: OpenDocument = {
+      key: 'blog/a',
+      generation: 1,
+      format: 'json',
+      tree: { fields: [] },
+    };
+    return { ...sessionStub(open), dirty: signal(dirty) };
+  }
+
+  function coverOf(root: HTMLElement): HTMLElement {
+    return must(root.querySelector<HTMLElement>('.preview-cover'));
+  }
+
+  function coverButtonsOf(cover: HTMLElement): (string | null)[] {
+    return [...cover.querySelectorAll('button')].map(
+      (button) => button.textContent,
+    );
+  }
+
+  function coverTextsOf(cover: HTMLElement): (string | null)[] {
+    return [...cover.querySelectorAll('p')].map((item) => item.textContent);
+  }
+
+  function coverButton(root: HTMLElement, text: string): HTMLButtonElement {
+    return must(
+      [...coverOf(root).querySelectorAll('button')].find(
+        (button) => button.textContent === text,
+      ),
+    );
+  }
+
+  it('offers Discard changes and the way home when the open document has changes', () => {
+    const { root } = attachedApp({ view: MISSING, session: openWith(true) });
+    const cover = coverOf(root);
+    expect(coverTextsOf(cover)).toEqual([
+      en.pageMissing,
+      en.pageMissingDiscard,
+    ]);
+    expect(coverButtonsOf(cover)).toEqual([en.discardChanges, en.goHomePage]);
+  });
+
+  it('offers only the way home, with the help for undoing, when the open document has no changes', () => {
+    const { root } = attachedApp({ view: MISSING, session: openWith(false) });
+    const cover = coverOf(root);
+    expect(coverTextsOf(cover)).toEqual([en.pageMissing, en.pageMissingUndo]);
+    expect(coverButtonsOf(cover)).toEqual([en.goHomePage]);
+  });
+
+  it('offers only the way home, with the help for undoing, when no document is open', () => {
+    const { root } = attachedApp({ view: MISSING });
+    const cover = coverOf(root);
+    expect(coverTextsOf(cover)).toEqual([en.pageMissing, en.pageMissingUndo]);
+    expect(coverButtonsOf(cover)).toEqual([en.goHomePage]);
+  });
+
+  it('discards the open document when its Discard changes on the cover is pressed', () => {
+    const drafts = {
+      dirtyKeysChanged: () => signal(['blog/a']),
+      discard: vi.fn(),
+    };
+    const { root } = attachedApp({
+      view: MISSING,
+      session: openWith(true),
+      drafts,
+    });
+    coverButton(root, en.discardChanges).click();
+    expect(drafts.discard).toHaveBeenCalledExactlyOnceWith('blog/a');
+  });
+
+  it('refuses Discard changes on the cover while a save is busy', () => {
+    const drafts = {
+      dirtyKeysChanged: () => signal(['blog/a']),
+      discard: vi.fn(),
+    };
+    const { root } = attachedApp({
+      view: MISSING,
+      session: openWith(true),
+      workflow: workflowWith({ busy: true }),
+      drafts,
+    });
+    const discard = coverButton(root, en.discardChanges);
+    expect(discard.getAttribute('aria-disabled')).toBe('true');
+    discard.click();
+    expect(drafts.discard).not.toHaveBeenCalled();
+  });
+});
+
 describe('App: the side panel split', () => {
   afterEach(() => {
     document.body.replaceChildren();
