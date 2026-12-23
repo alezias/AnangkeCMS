@@ -605,6 +605,17 @@ describe('the form after a typed line', () => {
     expect(scroller.scrollTop).toBe(0);
   });
 
+  it('keeps the form where it was when the fit of a typed line shortens the form for a moment', async () => {
+    const scroller = scrollerWith({ scrollTop: 230 });
+    const { root, area, box } = await typingIn(scroller);
+    clampOnReset(area, scroller);
+    typeInto(area, 'x\ny');
+    box.scrollHeight = 122;
+    caretMarker.offsetTop = 200;
+    await draw(root, propsOf({ value: 'x\ny' }));
+    expect(scroller.scrollTop).toBe(230);
+  });
+
   it('does not measure the caret of an area that ends above the limit', async () => {
     const scroller = scrollerWith();
     const { root, area, box } = await typingIn(scroller);
