@@ -615,6 +615,7 @@ describe('the probe options a page reported', () => {
       schedule: timer.schedule,
       bundleId: () => bundle,
     });
+    controller.handle(ready('/blog'));
     controller.handle(shown('/blog', { options }));
     /** What one ready and the draft after it post. */
     const reload = (path: string) => {
@@ -665,6 +666,20 @@ describe('the probe options a page reported', () => {
   it('drops them when a later answer of the page has none', () => {
     const { controller, reload } = reported();
     controller.handle(shown('/blog'));
+    expect(types(reload('/blog'))).toStrictEqual(without);
+  });
+
+  it('keeps them when a probe of the page failed', () => {
+    const { controller, reload } = reported();
+    controller.handle(shown('/blog', { complete: false }));
+    expect(types(reload('/blog'))).toContain('preview:probe-options');
+  });
+
+  it('keeps an answer of the old page for the bundle that page came from', () => {
+    const { controller, reload, rebuild } = reported();
+    rebuild();
+    // The editor knows the new bundle, and the page of the old one still answers.
+    controller.handle(shown('/blog', { options }));
     expect(types(reload('/blog'))).toStrictEqual(without);
   });
 });

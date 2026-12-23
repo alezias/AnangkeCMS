@@ -23,6 +23,25 @@ describe('splitDocuments', () => {
     });
   });
 
+  it('lists a document with a field the probe knows nothing about', () => {
+    const skipped = [['logo']];
+    const evidence = evidenceOf({
+      'data:a.json': { body: [], head: [], allocated: [['title']], skipped },
+      'data:b.json': {
+        body: [],
+        head: [['title']],
+        allocated: [['title']],
+        skipped,
+      },
+    });
+    const keys = ['data:a.json', 'data:b.json'];
+    expect(splitDocuments(keys, evidence, NONE)).toStrictEqual({
+      listed: keys,
+      metadata: [],
+      notShown: [],
+    });
+  });
+
   it('lists a document with a body locator even when it also has a head one', () => {
     const evidence = evidenceOf({
       'blog/a': {

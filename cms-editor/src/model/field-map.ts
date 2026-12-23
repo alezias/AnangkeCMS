@@ -7,12 +7,13 @@ import type { ShownMessage } from 'preview-protocol';
 /** A draft-value path into a document, from the root. */
 export type PreviewPath = readonly FieldSegment[];
 
-/** The field paths of one document the probe located in the page body and in its head (metadata), and the paths it
- *  allocated a token for. */
+/** The field paths of one document the probe located in the page body and in its head (metadata), the paths it
+ *  allocated a token for, and the ones it knows nothing about. */
 interface ShownDocument {
   readonly body: readonly PreviewPath[];
   readonly head: readonly PreviewPath[];
   readonly allocated: readonly PreviewPath[];
+  readonly skipped: readonly PreviewPath[];
 }
 
 /** One preview:shown answer, with document keys held in a Map. */
@@ -45,6 +46,7 @@ export function shownFieldsOf(
       body: found.body.map((item) => [...item]),
       head: found.head.map((item) => [...item]),
       allocated: (found.allocated ?? []).map((item) => [...item]),
+      skipped: (found.skipped ?? []).map((item) => [...item]),
     });
   }
   return { path, documents: entries, complete };
@@ -60,6 +62,7 @@ export function withoutNegativeClaims(shown: ShownFields): ShownFields {
       body: found.body,
       head: [],
       allocated: found.body,
+      skipped: found.skipped,
     });
   return { path: shown.path, documents, complete: false };
 }
@@ -98,8 +101,8 @@ function allocatedOf(
   );
 }
 
-/** The kinds the probe maps to a token when it has a value to map. A data: document's fields are not probed, and an
- *  empty string is left untokened on purpose, so the not-shown mark still needs the probe's allocated list. An image()
+/** The kinds the probe maps to a token when it has a value to map. Some texts of a data: document (an image path, a size,
+ *  a color) and an empty string are left untokened on purpose, so the not-shown mark still needs the probe's allocated list. An image()
  *  field without a locator is left out of the not-shown mark: the probe leaves an unresolved or empty image untokened,
  *  and the image marks say what happened to it. */
 export function isMappableNode(node: FieldNode): boolean {
