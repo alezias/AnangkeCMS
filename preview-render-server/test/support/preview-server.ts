@@ -25,6 +25,10 @@ const AGENT_VARS = [
   'CLAUDE_AGENT_SDK_VERSION',
 ];
 
+/** The file in a build folder that keeps what the build printed. It is part of the folder, so a build served from the
+ *  cache has it too. */
+export const BUILD_LOG = 'build.log';
+
 export interface PreviewServer {
   baseUrl: string;
   buildDir: string;
@@ -90,6 +94,10 @@ export async function startPreviewServer(
             `Preview build failed (${build.status}):\n${build.stdout}\n${build.stderr}`,
           );
         }
+        fs.writeFileSync(
+          path.join(dir, BUILD_LOG),
+          `${build.stdout}\n${build.stderr}`,
+        );
       },
     });
   } catch (error) {
