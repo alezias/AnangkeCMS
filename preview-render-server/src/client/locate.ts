@@ -44,6 +44,17 @@ const ATTRIBUTES = [
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
 
+/** The token key that a run of digits stands for, or undefined when it is a number of the site's own. */
+function numberKeyOf(
+  digits: string,
+  tokens: Record<string, ProbeToken>,
+): string | undefined {
+  const value = Number(digits);
+  if (value < PROBE_NUMBER_BASE) return undefined;
+  const key = probeToken(value - PROBE_NUMBER_BASE);
+  return Object.hasOwn(tokens, key) ? key : undefined;
+}
+
 /** The token keys that appear in `text`: `xcms…x` tokens and number tokens. */
 function tokenKeysIn(
   text: string,
@@ -55,21 +66,18 @@ function tokenKeysIn(
     if (Object.hasOwn(tokens, key)) keys.push(key);
   }
   for (const match of text.matchAll(/\d+/g)) {
-    const value = Number(match[0]);
-    if (value >= PROBE_NUMBER_BASE) {
-      const key = probeToken(value - PROBE_NUMBER_BASE);
-      if (Object.hasOwn(tokens, key)) keys.push(key);
-    }
+    const key = numberKeyOf(match[0], tokens);
+    if (key !== undefined) keys.push(key);
   }
   return keys;
 }
 
 /** The text with every token (string or number) removed and whitespace folded. */
-function stripTokens(text: string): string {
+function stripTokens(text: string, tokens: Record<string, ProbeToken>): string {
   return text
     .replace(/xcms[0-9a-z]+x/gi, '')
     .replace(/\d{9,}/g, (digits) =>
-      Number(digits) >= PROBE_NUMBER_BASE ? '' : digits,
+      numberKeyOf(digits, tokens) === undefined ? digits : '',
     )
     .replace(/\s+/g, ' ')
     .trim();
@@ -120,7 +128,7 @@ export function wordsHash(text: string, digits = false): number {
 
 /** The hash of a link's address as the site wrote it, without the token the probe put after it. */
 export function linkHash(text: string): number {
-  return foldedHash(text.replace(/#?xcms[0-9a-z]+x/gi, ''));
+  return foldedHash(text.replace(/(?:#|%23)?xcms[0-9a-z]+x/gi, ''));
 }
 
 /** Whether the element shows what the probe had at the same position. Every letter must agree: `Alpha` is not
@@ -197,9 +205,13 @@ function indexesOf(body: Element, element: Element): number[] {
 }
 
 /** Records `text` (the element's visible text without tokens) on a field, once. */
-function recordText(field: LocatedField, element: Element): void {
+function recordText(
+  field: LocatedField,
+  element: Element,
+  tokens: Record<string, ProbeToken>,
+): void {
   if (field.text !== undefined) return;
-  const stripped = stripTokens(element.textContent ?? '');
+  const stripped = stripTokens(element.textContent ?? '', tokens);
   if (stripped !== '') field.text = stripped;
 }
 
@@ -216,6 +228,11 @@ export function buildLocators(
   const doc = new win.DOMParser().parseFromString(html, 'text/html');
   const located = new Map<string, LocatedField>();
   const headTokens = new Set<string>();
+  const numbers = Object.keys(tokens)
+    .filter((key) => tokens[key]?.kind === 'number')
+    .map((key) =>
+      String(PROBE_NUMBER_BASE + Number.parseInt(key.slice(4, -1), 36)),
+    );
 
   const record = (
     token: string,
@@ -229,11 +246,10 @@ export function buildLocators(
       located.set(token, field);
     }
     const content = contentOf(owner, attribute);
-    const text = stripTokens(content);
+    const text = stripTokens(content, tokens);
     // A site can format a number token (`1,000,000,007`), so it is looked for in the letters and digits alone.
-    const digits = !/\d{9}/.test(
-      letters(content.replace(/xcms[0-9a-z]+x/gi, ' ')),
-    );
+    const shown = letters(content.replace(/xcms[0-9a-z]+x/gi, ' '));
+    const digits = !numbers.some((number) => shown.includes(number));
     field.locators.push({
       indexes: indexesOf(doc.body, owner),
       tagName: owner.tagName,
@@ -244,7 +260,7 @@ export function buildLocators(
           ? { words: linkHash(content) }
           : { words: wordsHash(text, digits), ...(digits ? { digits } : {}) }),
     });
-    recordText(field, owner);
+    recordText(field, owner, tokens);
   };
 
   const visit = (node: Node, inHead: boolean): void => {

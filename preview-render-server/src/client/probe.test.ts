@@ -1123,6 +1123,54 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
   });
 
+  it('tells apart phone numbers and long numbers without a draft', async () => {
+    const phone = (document: string): ProbeToken => ({
+      document,
+      path: ['phone'],
+      kind: 'string',
+    });
+    const h = await armed(
+      {},
+      answerFor(
+        '<p>+1 (555) 111-2222 xcms1x</p><p>+1 (555) 333-4444 xcms2x</p><p>5551112222 xcms3x</p><p>5553334444 xcms4x</p>',
+        {
+          xcms1x: phone('team/a'),
+          xcms2x: phone('team/b'),
+          xcms3x: phone('team/c'),
+          xcms4x: phone('team/d'),
+        },
+      ),
+    );
+    h.page(
+      '<p>+1 (555) 333-4444</p><p>+1 (555) 111-2222</p><p>9995550000</p><p>5553334444</p>',
+    );
+    for (const item of Array.from(document.querySelectorAll('p'))) click(item);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: '+1 (555) 333-4444', tag: 'P' },
+      { type: 'preview:click', text: '+1 (555) 111-2222', tag: 'P' },
+      { type: 'preview:click', text: '9995550000', tag: 'P' },
+      {
+        type: 'preview:click',
+        text: '5553334444',
+        tag: 'P',
+        document: 'team/d',
+        path: ['phone'],
+      },
+    ]);
+  });
+
+  it('keeps the position of a link whose address holds an encoded token', async () => {
+    const h = await armed(
+      {},
+      answerFor('<a href="/share?u=%2Fa%23xcms1x">Share</a>', {
+        xcms1x: { document: 'blog/a', path: ['url'], kind: 'link' },
+      }),
+    );
+    h.page('<a href="/share?u=%2Fa">Share</a>');
+    click(document.querySelector('a')!);
+    expect(clicksOf(h)[0]).toMatchObject({ document: 'blog/a' });
+  });
+
   it.each([
     ['plain', '900000007'],
     ['formatted by the site', '900,000,007.00'],

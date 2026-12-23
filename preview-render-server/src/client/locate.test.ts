@@ -224,11 +224,12 @@ describe('buildLocators', () => {
         {
           indexes: [0],
           tagName: 'P',
-          words: wordsHash('Hello 123456789 899999999'),
+          words: wordsHash('Hello 123456789 899999999 900000009', true),
+          digits: true,
         },
       ],
       head: false,
-      text: 'Hello 123456789 899999999',
+      text: 'Hello 123456789 899999999 900000009',
     });
     expect(located.get('xcms7x')).toEqual({ locators: [], head: false });
   });
