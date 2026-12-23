@@ -15,6 +15,11 @@ describe('verticalShift', () => {
     expect(verticalShift({ top: 150, height: 600 }, VIEW)).toBe(0);
   });
 
+  it('counts a short target that touches one band edge as in the band', () => {
+    expect(verticalShift({ top: 150, height: 100 }, VIEW)).toBe(0);
+    expect(verticalShift({ top: 650, height: 100 }, VIEW)).toBe(0);
+  });
+
   it('centers a short target that is below the band', () => {
     // Its centre goes to the band's centre, 450: 800 - (150 + 250) = 400.
     expect(verticalShift({ top: 800, height: 100 }, VIEW)).toBe(400);
@@ -179,7 +184,10 @@ function windowOf({
     getComputedStyle: window.getComputedStyle.bind(window),
     innerHeight: 1000,
     innerWidth: 1000,
-    matchMedia: () => ({ matches: reduced }) as MediaQueryList,
+    matchMedia: (query) =>
+      ({
+        matches: reduced && query === '(prefers-reduced-motion: reduce)',
+      }) as MediaQueryList,
   };
 }
 
@@ -310,6 +318,76 @@ describe('revealElement', () => {
     });
   });
 
+  describe('the section heading', () => {
+    it('is not a heading after the target', () => {
+      document.body.innerHTML =
+        '<section><h2 id="h">Before</h2><p id="t">Target</p><h3 id="after">After</h3></section>';
+      const page = pageScrolls();
+      place(el('h'), { top: 1100, height: 40 });
+      place(el('t'), { top: 1200, height: 100 });
+      place(el('after'), { top: 1150, height: 40 });
+      revealElement(el('t'), windowOf());
+      expect(page).toHaveBeenCalledWith({
+        top: 950,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+
+    it('is not the heading that holds the target', () => {
+      document.body.innerHTML =
+        '<section><h1 id="h">Title</h1><h2 id="own"><span id="t">Target</span></h2></section>';
+      const page = pageScrolls();
+      place(el('h'), { top: 1100, height: 40 });
+      place(el('own'), { top: 1190, height: 120 });
+      place(el('t'), { top: 1200, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(page).toHaveBeenCalledWith({
+        top: 950,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+
+    it('moves with a container that holds it', () => {
+      document.body.innerHTML =
+        '<section id="box" style="overflow-y: auto"><h2 id="h">Title</h2><p id="t">Target</p></section>';
+      const page = pageScrolls(500);
+      const box = scrolls(el('box'), { clientHeight: 400, scrollHeight: 3000 });
+      stub(el('box'), 'scrollTop', 100);
+      place(el('box'), { top: 1000, height: 400 });
+      place(el('h'), { top: 1500, height: 40 });
+      place(el('t'), { top: 1600, height: 50 });
+      revealElement(el('t'), windowOf());
+      // The heading goes to the band's top in the box, 1060, so 440 up; then from 1060 to 150 in the page.
+      expect(box).toHaveBeenCalledWith({ top: 540, left: 0, behavior: 'auto' });
+      expect(page).toHaveBeenCalledWith({
+        top: 1410,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+
+    it('stays where it is when a container that does not hold it scrolls', () => {
+      document.body.innerHTML =
+        '<section><h2 id="h">Title</h2><div id="box" style="overflow-y: auto"><p id="t">Target</p></div></section>';
+      const page = pageScrolls(500);
+      const box = scrolls(el('box'), { clientHeight: 400, scrollHeight: 3000 });
+      stub(el('box'), 'scrollTop', 100);
+      place(el('h'), { top: 940, height: 40 });
+      place(el('box'), { top: 1000, height: 400 });
+      place(el('t'), { top: 1600, height: 50 });
+      revealElement(el('t'), windowOf());
+      // The target is centered in the box, at 1155; the heading is still at 940 and goes to 150 in the page.
+      expect(box).toHaveBeenCalledWith({ top: 545, left: 0, behavior: 'auto' });
+      expect(page).toHaveBeenCalledWith({
+        top: 1290,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+  });
+
   describe('a body with its own overflow', () => {
     it('scrolls the page, not the body, because the overflow of the body belongs to the window', () => {
       document.body.innerHTML = '<main><p id="t">Target</p></main>';
@@ -429,6 +507,66 @@ describe('revealElement', () => {
     });
   });
 
+  describe('what scrolls', () => {
+    it('is not the target itself', () => {
+      document.body.innerHTML =
+        '<main><pre id="t" style="overflow: auto">Target</pre></main>';
+      const page = pageScrolls();
+      const target = scrolls(el('t'), { clientHeight: 100, scrollHeight: 900 });
+      stub(el('t'), 'scrollTop', 200);
+      place(el('t'), { top: 1200, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(target).not.toHaveBeenCalled();
+      expect(page).toHaveBeenCalledWith({
+        top: 800,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+
+    it('is not a box that clips its overflow', () => {
+      document.body.innerHTML =
+        '<div id="box" style="overflow-x: clip; overflow-y: clip"><p id="t">Target</p></div>';
+      pageScrolls();
+      const box = scrolls(el('box'), { clientHeight: 400, scrollHeight: 2000 });
+      place(el('box'), { top: 0, height: 400 });
+      place(el('t'), { top: 1200, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(box).not.toHaveBeenCalled();
+    });
+
+    it('is each container sideways too, the outer one from where the inner one left the target', () => {
+      document.body.innerHTML =
+        '<div id="outer" style="overflow-x: auto"><div id="inner" style="overflow-x: auto"><p id="t">Target</p></div></div>';
+      pageScrolls();
+      const wide = {
+        clientHeight: 400,
+        scrollHeight: 400,
+        clientWidth: 500,
+        scrollWidth: 3000,
+      };
+      const outer = scrolls(el('outer'), wide);
+      const inner = scrolls(el('inner'), wide);
+      stub(el('outer'), 'scrollLeft', 40);
+      stub(el('inner'), 'scrollLeft', 100);
+      place(el('outer'), { top: 200, height: 400, left: 0, width: 500 });
+      place(el('inner'), { top: 200, height: 400, left: 300, width: 500 });
+      place(el('t'), { top: 300, height: 100, left: 1000, width: 50 });
+      revealElement(el('t'), windowOf());
+      // The end of the target goes from 1050 to 800 in the inner container, then from 800 to 500 in the outer one.
+      expect(inner).toHaveBeenCalledWith({
+        top: 0,
+        left: 350,
+        behavior: 'auto',
+      });
+      expect(outer).toHaveBeenCalledWith({
+        top: 0,
+        left: 340,
+        behavior: 'auto',
+      });
+    });
+  });
+
   describe('a container with borders', () => {
     it('measures the view inside the borders', () => {
       document.body.innerHTML =
@@ -466,6 +604,26 @@ describe('revealElement', () => {
       expect(box).not.toHaveBeenCalled();
       expect(page).toHaveBeenCalledWith({
         top: 500,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+
+    it.each([
+      ['above', -20],
+      ['below', 520],
+    ])('scrolls for a target that is cut off %s', (_name, top) => {
+      document.body.innerHTML =
+        '<section id="box" style="overflow-y: hidden"><a id="t">Buy</a></section>';
+      pageScrolls();
+      const box = scrolls(el('box'), { clientHeight: 600, scrollHeight: 2000 });
+      stub(el('box'), 'scrollTop', 500);
+      place(el('box'), { top: 0, height: 600 });
+      place(el('t'), { top, height: 100 });
+      revealElement(el('t'), windowOf());
+      // Its centre goes to the band's centre, 270.
+      expect(box).toHaveBeenCalledWith({
+        top: 500 + top + 50 - 270,
         left: 0,
         behavior: 'auto',
       });
