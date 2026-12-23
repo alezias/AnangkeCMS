@@ -43,7 +43,8 @@ describe('save and publish with siteDir set (monorepo)', () => {
       ),
     );
     const cmsPort = await freePort();
-    const previewPort = await freePort();
+    let previewPort = await freePort();
+    while (previewPort === cmsPort) previewPort = await freePort();
     const cmsOrigin = `http://127.0.0.1:${cmsPort}`;
     const remote = await seedRemote(root, { siteDir: SITE_DIR });
     const seed = (await git(remote, ['rev-parse', 'main'])).trim();
