@@ -24,6 +24,7 @@ describe('remoteWithoutSignIn', () => {
     ['https://host/org/r.git', 'https://host/org/r.git'],
     ['git@host:org/r.git', 'host:org/r.git'],
     ['host:org/r.git', 'host:org/r.git'],
+    ['work:/srv/r.git', 'work:/srv/r.git'],
     ['/srv/my remotes/r.git', '/srv/my remotes/r.git'],
     ['C:\\remotes\\r.git', 'C:\\remotes\\r.git'],
     ['../r.git', '../r.git'],

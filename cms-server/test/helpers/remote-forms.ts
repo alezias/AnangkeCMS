@@ -21,6 +21,11 @@ export const UNCLEAR_REMOTES: readonly string[] = [
   'https://host/r;token=hunter2',
   // A full-width `@`.
   'https://u:hunter2\uFF20host/r',
+  // A URL whose user info is percent-encoded as a whole, which must not read as `host:path`.
+  'https://u%3Ahunter2%40host/r',
+  'https:/u%3Ahunter2%40host/r',
+  // A second `@` in the user info: programs split at different ones.
+  'https://u:a@hunter2@host/r',
 ];
 
 /** What git or ssh can print of a remote: all of it, or any part from its sign-in on. */

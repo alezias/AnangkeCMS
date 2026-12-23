@@ -8,9 +8,12 @@ const USER_INFO = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*)@/i;
 // A URL of plain parts: a host name or a bracketed address, a numeric port and an ordinary path. Anything else
 // in those parts, or an `@` after the authority, may belong to a sign-in written another way.
 const PLAIN_URL =
-  /^[a-z][a-z0-9+.-]*:\/\/(?:[^\s"'\\/?#]*@)?(?:\[[\da-f:.%]*\]|[\p{L}\p{M}\p{N}._-]*)(?::\d*)?(?:\/[\p{L}\p{M}\p{N}._~%*+:/-]*)?(?:[?#][^\s@]*)?$/iu;
+  /^[a-z][a-z0-9+.-]*:\/\/(?:[^\s"'\\/?#@]*@)?(?:\[[\da-f:.%]*\]|[\p{L}\p{M}\p{N}._-]*)(?::\d*)?(?:\/[\p{L}\p{M}\p{N}._~%*+:/-]*)?(?:[?#][^\s@]*)?$/iu;
 // `user@host:path` or `host:path`, with a path of ordinary characters.
 const SCP_LIKE = /^(?:([\w.-]+)@)?([\w.-]{2,}):([\p{L}\p{M}\p{N}._~%*+/-]*)$/u;
+// A text that starts like a URL, which is never `host:path`: a scheme with `//`, or a transport name as the host.
+const URL_START =
+  /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:[\w.-]+@)?(?:https?|ssh|git|ftps?|file):\/)/i;
 // User names that hosting services use for a sign-in by token. Without `@`, `name:token` reads like
 // `host:path`, so these are the ones that can be told apart from an ssh alias.
 const TOKEN_USER =
@@ -28,7 +31,7 @@ export const HIDDEN = "hidden: the remote's form is not clear";
 export function remoteWithoutSignIn(remote: string): string | undefined {
   if (PLAIN_URL.test(remote))
     return remote.replace(USER_INFO, '$1').replace(/[?#][\s\S]*$/, '');
-  const scp = SCP_LIKE.exec(remote);
+  const scp = URL_START.test(remote) ? null : SCP_LIKE.exec(remote);
   if (scp !== null) {
     const [, user, host = '', path = ''] = scp;
     // A token may also stand before the colon, with the known name after it.
