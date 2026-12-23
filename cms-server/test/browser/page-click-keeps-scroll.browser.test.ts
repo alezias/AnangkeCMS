@@ -284,4 +284,54 @@ describe('a click on the page', () => {
       }
     });
   }, 180_000);
+
+  it('does not move the form near its end when the clicked field is in the band already', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const frame = await openClickToEdit(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          LONG_PAGE,
+        );
+        // Every question of the last block is opened: together their texts are tall enough to shorten the form past its end.
+        const questions = frame
+          .locator('section:has(.faq-head)')
+          .last()
+          .locator('.faq-head h4');
+        const last = (await questions.count()) - 1;
+        for (let item = 0; item <= last; item += 1) {
+          await clickInFrame(page, questions.nth(item));
+          await focusedLanding(
+            page,
+            new RegExp(`^field-blocks-42-items-${item}-question$`),
+          );
+        }
+        const question = questions.nth(last);
+        const field = new RegExp(`^field-blocks-42-items-${last}-question$`);
+        const { id } = await focusedLanding(page, field);
+        // The field is put at 20 % of the pane, inside the band, with the end of the form close below.
+        const before = await page.evaluate((fieldId) => {
+          const pane = document.querySelector<HTMLElement>('.pane-scroll');
+          const control = document.getElementById(fieldId);
+          if (pane === null || control === null) throw new Error('no field');
+          const view = pane.getBoundingClientRect();
+          pane.scrollTop +=
+            control.getBoundingClientRect().top - view.top - 0.2 * view.height;
+          control.blur();
+          return pane.scrollTop;
+        }, id);
+        await clickInFrame(page, question);
+        await focusedLanding(page, field);
+        const after = await page.evaluate(
+          () => document.querySelector('.pane-scroll')?.scrollTop,
+        );
+        expect(after).toBe(before);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
 });

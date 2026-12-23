@@ -240,6 +240,15 @@ function scrollerWith(box: Box = {}): HTMLElement {
   return scroller;
 }
 
+/** The area shortens the form while its height is reset, and the browser then clamps the form's scroll to 60. */
+function clampOnReset(area: HTMLTextAreaElement, scroller: HTMLElement): void {
+  boxOf(area).offsetHeight = (el) => {
+    if (el.style.height === 'auto')
+      scroller.scrollTop = Math.min(scroller.scrollTop, 60);
+    return parseFloat(el.style.height) || 40;
+  };
+}
+
 /** Types into the area as the user does: the value is set, the caret goes to its end, and the input event is fired. */
 function typeInto(area: HTMLTextAreaElement, value: string): void {
   area.value = value;
@@ -366,6 +375,15 @@ describe('fitGrowingAreasIn', () => {
     expect(plain.style.height).toBe('');
   });
 
+  it('keeps the form scrolled where it was when the reset of the heights moves it', () => {
+    const scroller = scrollerWith({ scrollTop: 230 });
+    const area = areaIn(scroller, 'grow', 300, 122);
+    clampOnReset(area, scroller);
+    fitGrowingAreasIn(scroller);
+    expect(parseFloat(area.style.height)).toBeGreaterThan(100);
+    expect(scroller.scrollTop).toBe(230);
+  });
+
   it('leaves the areas outside the element where they are', () => {
     const holder = holderIn();
     const outside = areaIn(holderIn(), 'grow', 300, 122);
@@ -478,6 +496,20 @@ describe('the fit when the area shows or its width changes', () => {
     expect(pending).toHaveLength(1);
     runFrames(pending);
     expect(area.style.height).toBe('204px');
+  });
+
+  it('keeps the form scrolled where it was when the area is fitted again', async () => {
+    const observers = stubObservers();
+    const { pending } = stubFrames();
+    const scroller = scrollerWith({ scrollTop: 230 });
+    const { area } = await mount(propsOf({ value: 'Hidden' }), scroller);
+    Object.assign(boxOf(area), { scrollHeight: 200, clientWidth: 300 });
+    clampOnReset(area, scroller);
+    const observer = observerOf(observers);
+    observer.callback([], observer as unknown as ResizeObserver);
+    runFrames(pending);
+    expect(parseFloat(area.style.height)).toBeGreaterThan(100);
+    expect(scroller.scrollTop).toBe(230);
   });
 
   it('does not fit again when the width did not change', async () => {
