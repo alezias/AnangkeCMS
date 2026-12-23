@@ -26,6 +26,7 @@ import {
   matchText,
   resolveLocator,
   samePath,
+  showsProbeText,
   showsValue,
   visibleAncestor,
 } from './locate.ts';
@@ -191,15 +192,18 @@ export function startProbe(deps: {
   ): value is { data: Record<string, unknown>; body: string } =>
     isRecord(value) && isRecord(value.data) && typeof value.body === 'string';
 
-  /** Whether the element shows the token's value in the draft. A document that is not in the draft, or a field it does
-   *  not set (the schema fills it), has no value to compare and passes. A list item past the end was removed: it fails. */
+  /** Whether the element shows the token's value in the draft. A document that is not in the draft has no value here,
+   *  so a string is compared with the text the probe had at the position: the tokens themselves can change the order of
+   *  a sorted list. That text is never old, since a document that leaves the draft starts a new probe. A field the draft
+   *  does not set (the schema fills it) passes. A list item past the end was removed: it fails. */
   const showsDraftValue = (
     element: Element,
     token: ProbeToken,
-    attribute: string | undefined,
+    locator: Locator,
   ): boolean => {
     let value: unknown = overlay.documents[token.document];
-    if (value === undefined) return true;
+    if (value === undefined)
+      return token.kind !== 'string' || showsProbeText(element, locator);
     for (const part of token.path) {
       const parent: unknown = value;
       value =
@@ -210,7 +214,7 @@ export function startProbe(deps: {
           : undefined;
       if (value === undefined) return !Array.isArray(parent);
     }
-    return showsValue(element, token.kind, value, attribute);
+    return showsValue(element, token.kind, value, locator.attribute);
   };
 
   /** Whether the page still shows what the last render has at a position: the element has the tag name the probe saw
@@ -238,8 +242,7 @@ export function startProbe(deps: {
     }
     return (
       renderHashes.get(elementKey(locator.tagName, locator.indexes)) ===
-        elementHash(element) &&
-      showsDraftValue(element, token, locator.attribute)
+        elementHash(element) && showsDraftValue(element, token, locator)
     );
   };
 

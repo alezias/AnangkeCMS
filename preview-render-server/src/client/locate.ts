@@ -13,6 +13,8 @@ export interface Locator {
   indexes: number[];
   tagName: string;
   attribute?: string;
+  /** What the element or the attribute showed in the probe, without tokens. Missing when nothing is left. */
+  text?: string;
 }
 
 /** What the probe HTML says about one token. */
@@ -90,6 +92,21 @@ export function elementHash(element: Element): number {
 /** Text reduced to its letters and digits, case ignored. */
 function letters(text: string): string {
   return text.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+}
+
+/** Whether the element shows the text the probe had at the same position. The digits may differ, because a number in the
+ *  probe is a token. All the other letters must agree: `Alpha` is not `Alpha Beta`. */
+export function showsProbeText(
+  element: Element,
+  { attribute, text }: Locator,
+): boolean {
+  const content =
+    attribute === undefined
+      ? element.textContent
+      : element.getAttribute(attribute);
+  const words = (value: string): string =>
+    letters(value).replace(/\p{N}/gu, '');
+  return text === undefined || words(content ?? '') === words(text);
 }
 
 /** Whether the element shows the value a field has in the draft. It tells apart two fields that swapped places in a
@@ -185,10 +202,16 @@ export function buildLocators(
       field = { locators: [], head: false };
       located.set(token, field);
     }
+    const text = stripTokens(
+      (attribute === undefined
+        ? owner.textContent
+        : owner.getAttribute(attribute)) ?? '',
+    );
     field.locators.push({
       indexes: indexesOf(doc.body, owner),
       tagName: owner.tagName,
       ...(attribute === undefined ? {} : { attribute }),
+      ...(text === '' ? {} : { text }),
     });
     recordText(field, owner);
   };

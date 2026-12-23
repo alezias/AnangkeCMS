@@ -1018,6 +1018,51 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
   });
 
+  it('does not open another field when the tokens changed the order of a sorted list that has no draft', async () => {
+    const titleOf = (index: number): ProbeToken => ({
+      document: 'blog/a',
+      path: ['cards', index, 'title'],
+      kind: 'string',
+    });
+    const h = await armed(
+      {},
+      answerFor(
+        '<ul><li>Alpha Beta xcms1x</li><li>Alpha xcms2x</li><li>Rank 900000003 of Gamma xcms4x</li></ul>',
+        {
+          xcms1x: titleOf(1),
+          xcms2x: titleOf(0),
+          xcms3x: { document: 'blog/a', path: ['rank'], kind: 'number' },
+          xcms4x: titleOf(2),
+        },
+      ),
+    );
+    h.page(
+      '<ul><li>Alpha</li><li>Alpha Beta</li><li>Rank 7 of Gamma</li></ul>',
+    );
+    for (const item of Array.from(document.querySelectorAll('li'))) click(item);
+    const clicks = clicksOf(h);
+    expect(clicks.slice(0, 2)).toEqual([
+      { type: 'preview:click', text: 'Alpha', tag: 'LI' },
+      { type: 'preview:click', text: 'Alpha Beta', tag: 'LI' },
+    ]);
+    expect(clicks[2]).toMatchObject({ document: 'blog/a' });
+  });
+
+  it('keeps the position of an attribute in a document that has no draft', async () => {
+    const h = await armed(
+      {},
+      answerFor('<a title="Read it xcms1x">Go</a>', {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      }),
+    );
+    h.page('<a title="Read it">Go</a>');
+    click(document.querySelector('a')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
+  });
+
   it('does not trust positions of a list that a script reordered after the render', async () => {
     const h = await armed(
       { 'blog/a': { title: 'Alpha', subtitle: 'Beta' } },

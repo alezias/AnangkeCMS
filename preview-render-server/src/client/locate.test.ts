@@ -66,17 +66,26 @@ describe('buildLocators', () => {
   it('locates body tokens by the chain of child indexes and the tag name', () => {
     const located = buildLocators(window, HTML, tokens);
     expect(located.get('xcms1x')).toEqual({
-      locators: [{ indexes: [0, 0], tagName: 'H1' }],
+      locators: [{ indexes: [0, 0], tagName: 'H1', text: 'Hello' }],
       head: false,
       text: 'Hello',
     });
     expect(located.get('xcms2x')).toEqual({
-      locators: [{ indexes: [0, 1], tagName: 'A', attribute: 'href' }],
+      locators: [
+        { indexes: [0, 1], tagName: 'A', attribute: 'href', text: '/blog#' },
+      ],
       head: false,
       text: 'Read More',
     });
     expect(located.get('xcms3x')).toEqual({
-      locators: [{ indexes: [0, 2], tagName: 'IMG', attribute: 'src' }],
+      locators: [
+        {
+          indexes: [0, 2],
+          tagName: 'IMG',
+          attribute: 'src',
+          text: '/img.png#',
+        },
+      ],
       head: false,
     });
     // A number token is found by its digits and resolved to its token key.
@@ -120,8 +129,8 @@ describe('buildLocators', () => {
       tokens,
     );
     expect(located.get('xcms1x')?.locators).toEqual([
-      { indexes: [0], tagName: 'P' },
-      { indexes: [1], tagName: 'P' },
+      { indexes: [0], tagName: 'P', text: 'one' },
+      { indexes: [1], tagName: 'P', text: 'two' },
     ]);
   });
 
@@ -133,14 +142,16 @@ describe('buildLocators', () => {
     );
     expect(located.get('xcms1x')).toEqual({
       locators: [
-        { indexes: [0], tagName: 'P' },
-        { indexes: [1], tagName: 'P' },
+        { indexes: [0], tagName: 'P', text: 'first' },
+        { indexes: [1], tagName: 'P', text: 'second' },
       ],
       head: false,
       text: 'first',
     });
     expect(located.get('xcms2x')).toEqual({
-      locators: [{ indexes: [2], tagName: 'IMG', attribute: 'src' }],
+      locators: [
+        { indexes: [2], tagName: 'IMG', attribute: 'src', text: '/x#' },
+      ],
       head: false,
     });
   });
@@ -184,7 +195,9 @@ describe('buildLocators', () => {
       { xcmsax: token(['title']), xcms7x: token(['missing']) },
     );
     expect(located.get('xcmsax')).toEqual({
-      locators: [{ indexes: [0], tagName: 'P' }],
+      locators: [
+        { indexes: [0], tagName: 'P', text: 'Hello 123456789 899999999' },
+      ],
       head: false,
       text: 'Hello 123456789 899999999',
     });
@@ -196,7 +209,7 @@ describe('buildLocators', () => {
       xcms1x: token(['title']),
     });
     expect(located.get('xcms1x')).toEqual({
-      locators: [{ indexes: [], tagName: 'BODY' }],
+      locators: [{ indexes: [], tagName: 'BODY', text: 'Bare text' }],
       head: false,
       text: 'Bare text',
     });
@@ -227,9 +240,13 @@ describe('resolveLocator', () => {
   });
 
   it('resolves the body itself from an empty chain', () => {
-    expect(resolveLocator(document, { indexes: [], tagName: 'BODY' })).toBe(
-      document.body,
-    );
+    expect(
+      resolveLocator(document, {
+        indexes: [],
+        tagName: 'BODY',
+        text: 'Bare text',
+      }),
+    ).toBe(document.body);
     expect(
       resolveLocator(document, { indexes: [], tagName: 'DIV' }),
     ).toBeUndefined();
