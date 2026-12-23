@@ -104,7 +104,22 @@ jobs:
             preview-render-server/test/fixtures/module-state-site/package-lock.json
       - name: Install dependencies
         run: npm ci
+      # Playwright's browsers are cached per runner OS and Playwright version. A hit needs only the OS libraries; a miss
+      # downloads the browsers too, and the cache is saved when the job passes.
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" >> "$GITHUB_OUTPUT"
+      - name: Cache the Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install the OS libraries for Chromium (the browsers come from the cache)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - name: Install Chromium for the browser suite
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
       - name: Build the editor (cms-server serves it and refuses to start without it)
         run: npm run build -w cms-editor
