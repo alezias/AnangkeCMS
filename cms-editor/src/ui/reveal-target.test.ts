@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RevealRequest } from '../model/expand-state.ts';
-import { targetOf } from './reveal-target.ts';
+import { landedControlOf, landInBand, targetOf } from './reveal-target.ts';
 
 const roots: HTMLElement[] = [];
 afterEach(() => {
+  document.documentElement.scrollTop = 0;
   for (const root of roots.splice(0)) root.remove();
 });
 
@@ -20,8 +21,9 @@ function formOf(html: string): HTMLElement {
 const field = (...path: (string | number)[]): RevealRequest => ({
   kind: 'field',
   path,
+  origin: 'form',
 });
-const BODY: RevealRequest = { kind: 'body' };
+const BODY: RevealRequest = { kind: 'body', origin: 'form' };
 
 /** The element with this id in the root. */
 function el(root: HTMLElement, id: string): HTMLElement {
@@ -364,5 +366,134 @@ describe('a json text that stands in for the field', () => {
     const target = targetOf(root, field('a', 'j'));
     expect(target?.scrollTo).toBe(el(root, 'j'));
     expect(target?.focusOn).toBe(el(root, 'k'));
+  });
+});
+
+/** What an element measures: a box at this top and height (a test page has no layout of its own). */
+function measured(element: HTMLElement, top: number, height: number): void {
+  element.getBoundingClientRect = () =>
+    ({ top, bottom: top + height, height }) as DOMRect;
+}
+
+describe('landedControlOf', () => {
+  const root = formOf(
+    '<div id="card"><input id="asked"><button id="add"></button></div><input id="neighbor">',
+  );
+  const card = el(root, 'card');
+  const scrollTo = el(root, 'asked');
+
+  it('takes the control with the focus when the card holds it', () => {
+    const focusOn = el(root, 'add');
+    expect(landedControlOf({ scrollTo, focusOn }, card)).toBe(focusOn);
+  });
+
+  it('takes the field asked for when the focus goes outside its card', () => {
+    const focusOn = el(root, 'neighbor');
+    expect(landedControlOf({ scrollTo, focusOn }, card)).toBe(scrollTo);
+  });
+
+  it('takes the control with the focus when there is no card, and the field asked for when nothing takes the focus', () => {
+    const focusOn = el(root, 'neighbor');
+    expect(landedControlOf({ scrollTo, focusOn }, null)).toBe(focusOn);
+    expect(landedControlOf({ scrollTo, focusOn: undefined }, null)).toBe(
+      scrollTo,
+    );
+  });
+});
+
+describe('landInBand', () => {
+  /** A pane of this top and height that scrolls its content, with a field in it at this top and height. */
+  function pane(
+    box: { top: number; height: number },
+    at: number,
+    high: number,
+  ) {
+    const root = formOf('<div class="scroll"><input id="x"></div>');
+    const scroller = root.querySelector<HTMLElement>('.scroll');
+    const input = el(root, 'x');
+    if (scroller === null) throw new Error('no scroller');
+    scroller.style.overflowY = 'auto';
+    Object.defineProperty(scroller, 'scrollHeight', {
+      value: 5000,
+      configurable: true,
+    });
+    Object.defineProperty(scroller, 'clientHeight', { value: box.height });
+    measured(scroller, box.top, box.height);
+    measured(input, at, high);
+    return { scroller, input };
+  }
+
+  it('scrolls the pane that scrolls, to center a field that is below its band', () => {
+    const { scroller, input } = pane({ top: 100, height: 1000 }, 3000, 100);
+    landInBand(input);
+    // The band is 250 to 850; a field of 100 high is centered with its top at 500.
+    expect(scroller.scrollTop).toBe(2500);
+  });
+
+  it('leaves a field that is inside the band where it is', () => {
+    const { scroller, input } = pane({ top: 100, height: 1000 }, 400, 100);
+    landInBand(input);
+    expect(scroller.scrollTop).toBe(0);
+  });
+
+  it('puts the top of a field taller than the band at its start', () => {
+    const { scroller, input } = pane({ top: 100, height: 1000 }, 3000, 900);
+    landInBand(input);
+    expect(scroller.scrollTop).toBe(2750);
+  });
+
+  it('lands the whole card of a field when the card fits the band', () => {
+    const { scroller, input } = pane({ top: 100, height: 1000 }, 3300, 40);
+    const card = document.createElement('div');
+    input.replaceWith(card);
+    card.append(input);
+    measured(card, 3000, 400);
+    landInBand(input, card);
+    // The card of 400 high is centered in the band, 250 to 850, with its top at 350.
+    expect(scroller.scrollTop).toBe(2650);
+  });
+
+  it('lands the field, not its card, in a card taller than the band', () => {
+    const { scroller, input } = pane({ top: 100, height: 1000 }, 4500, 100);
+    const card = document.createElement('div');
+    input.replaceWith(card);
+    card.append(input);
+    measured(card, 3000, 1800);
+    landInBand(input, card);
+    expect(scroller.scrollTop).toBe(4000);
+  });
+
+  it('lands the field when the card does not hold it', () => {
+    const { scroller, input } = pane({ top: 100, height: 1000 }, 3000, 100);
+    const card = document.createElement('div');
+    input.before(card);
+    measured(card, 1000, 40);
+    landInBand(input, card);
+    expect(scroller.scrollTop).toBe(2500);
+  });
+
+  it('scrolls up for a field above the band', () => {
+    const { scroller, input } = pane({ top: 100, height: 1000 }, -800, 100);
+    scroller.scrollTop = 2000;
+    landInBand(input);
+    expect(scroller.scrollTop).toBe(2000 - 1300);
+  });
+
+  it('scrolls the page where no ancestor scrolls', () => {
+    const root = formOf('<input id="x">');
+    const input = el(root, 'x');
+    measured(input, 5000, 40);
+    landInBand(input);
+    // A field of 40 high is centered in the band, 15 % to 75 % of the window.
+    const landed = 0.15 * innerHeight + (0.6 * innerHeight - 40) / 2;
+    expect(document.documentElement.scrollTop).toBeCloseTo(5000 - landed, 1);
+  });
+
+  it('skips an ancestor that allows scrolling but has nothing to scroll', () => {
+    const { scroller, input } = pane({ top: 100, height: 1000 }, 3000, 100);
+    Object.defineProperty(scroller, 'scrollHeight', { value: 1000 });
+    landInBand(input);
+    expect(scroller.scrollTop).toBe(0);
+    expect(document.documentElement.scrollTop).toBeGreaterThan(0);
   });
 });
