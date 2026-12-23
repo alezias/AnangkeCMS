@@ -1,0 +1,383 @@
+// @vitest-environment happy-dom
+
+import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { horizontalShift, revealElement, verticalShift } from './landing.ts';
+
+// A view 1000 tall: the band runs from 150 to 750, 600 tall.
+const VIEW = { top: 0, height: 1000 };
+
+describe('verticalShift', () => {
+  it('moves nothing when the target is in the band', () => {
+    expect(verticalShift({ top: 300, height: 100 }, VIEW)).toBe(0);
+  });
+
+  it('counts a target that touches both band edges as in the band', () => {
+    expect(verticalShift({ top: 150, height: 600 }, VIEW)).toBe(0);
+  });
+
+  it('centers a short target that is below the band', () => {
+    // Its centre goes to the band's centre, 450: 800 - (150 + 250) = 400.
+    expect(verticalShift({ top: 800, height: 100 }, VIEW)).toBe(400);
+  });
+
+  it('centers a short target that is above the band', () => {
+    expect(verticalShift({ top: 100, height: 100 }, VIEW)).toBe(-300);
+  });
+
+  it('puts the top of a target taller than the band at the band top', () => {
+    expect(verticalShift({ top: 800, height: 1000 }, VIEW)).toBe(650);
+    expect(verticalShift({ top: 50, height: 1000 }, VIEW)).toBe(-100);
+  });
+
+  it('centers a target exactly as tall as the band, since it is not taller', () => {
+    expect(verticalShift({ top: 100, height: 600 }, VIEW)).toBe(-50);
+  });
+
+  it('centers a target that sticks out of the band bottom by a little', () => {
+    // Its bottom is at 760, past the band bottom of 750: 700 - (150 + 270) = 280.
+    expect(verticalShift({ top: 700, height: 60 }, VIEW)).toBe(280);
+  });
+
+  it('measures the band from the top of the view', () => {
+    // The band of this view runs from 350 to 950.
+    const view = { top: 200, height: 1000 };
+    expect(verticalShift({ top: 100, height: 100 }, view)).toBe(-500);
+    expect(verticalShift({ top: 400, height: 100 }, view)).toBe(0);
+  });
+
+  describe('with the section heading', () => {
+    it('puts the heading top at the band top when it is less than a band above a target that then fits', () => {
+      // The heading is 100 above the target, so it moves to 150: 700 - 150 = 550.
+      expect(verticalShift({ top: 800, height: 100 }, VIEW, 700)).toBe(550);
+    });
+
+    it('accepts a heading exactly as far above as the target fits in the band', () => {
+      // The heading is 500 above a 100-tall target: the target then ends at 750, the band bottom.
+      expect(verticalShift({ top: 800, height: 100 }, VIEW, 300)).toBe(150);
+    });
+
+    it('refuses a heading when the target would then pass the band bottom', () => {
+      // The heading is 501 above: the target would end at 751. The target is centered instead.
+      expect(verticalShift({ top: 800, height: 100 }, VIEW, 299)).toBe(400);
+    });
+
+    it('refuses a heading a whole band above the target', () => {
+      expect(verticalShift({ top: 800, height: 100 }, VIEW, 200)).toBe(400);
+    });
+
+    it('refuses a heading that is not above the target', () => {
+      expect(verticalShift({ top: 800, height: 100 }, VIEW, 800)).toBe(400);
+      expect(verticalShift({ top: 800, height: 100 }, VIEW, 900)).toBe(400);
+    });
+
+    it('moves nothing for a target in the band, whatever its heading', () => {
+      expect(verticalShift({ top: 300, height: 100 }, VIEW, 100)).toBe(0);
+    });
+
+    it('refuses the heading rule for a target taller than the band', () => {
+      expect(verticalShift({ top: 800, height: 1000 }, VIEW, 700)).toBe(650);
+    });
+
+    it('moves a target above the band so its heading shows', () => {
+      // The heading is 10 above the target: the heading top goes to 150, so the shift is 90 - 150 = -60.
+      expect(verticalShift({ top: 100, height: 50 }, VIEW, 90)).toBe(-60);
+    });
+  });
+});
+
+describe('horizontalShift', () => {
+  const VIEW_X = { left: 0, width: 500 };
+
+  it('moves nothing when the span is inside the view', () => {
+    expect(horizontalShift({ left: 100, width: 50 }, VIEW_X)).toBe(0);
+    expect(horizontalShift({ left: 0, width: 50 }, VIEW_X)).toBe(0);
+    expect(horizontalShift({ left: 450, width: 50 }, VIEW_X)).toBe(0);
+  });
+
+  it('brings a span that starts left of the view to the view left edge', () => {
+    expect(horizontalShift({ left: -80, width: 50 }, VIEW_X)).toBe(-80);
+  });
+
+  it('brings a span that ends right of the view to the view right edge', () => {
+    // It ends at 530, 30 past the right edge of 500.
+    expect(horizontalShift({ left: 480, width: 50 }, VIEW_X)).toBe(30);
+  });
+
+  it('puts a span wider than the view at its left edge', () => {
+    expect(horizontalShift({ left: -100, width: 800 }, VIEW_X)).toBe(-100);
+    expect(horizontalShift({ left: 200, width: 800 }, VIEW_X)).toBe(200);
+  });
+
+  it('measures the view from its own left edge', () => {
+    expect(
+      horizontalShift({ left: 50, width: 20 }, { left: 100, width: 500 }),
+    ).toBe(-50);
+  });
+});
+
+/** The scroll requests of a container, and the test's stubs, which afterEach removes. */
+const stubbed: Array<[object, string]> = [];
+
+function stub(target: object, key: string, value: unknown): void {
+  Object.defineProperty(target, key, {
+    value,
+    configurable: true,
+    writable: true,
+  });
+  stubbed.push([target, key]);
+}
+
+interface Box {
+  readonly top: number;
+  readonly left?: number;
+  readonly width?: number;
+  readonly height: number;
+}
+
+/** Gives an element the layout box a test needs. */
+function place(element: Element, box: Box): void {
+  const rect = {
+    top: box.top,
+    left: box.left ?? 0,
+    width: box.width ?? 100,
+    height: box.height,
+  } as DOMRect;
+  stub(element, 'getBoundingClientRect', () => rect);
+}
+
+/** Makes an element a scroll container of the given size, and returns the mock of its scrollTo. */
+function scrolls(
+  element: Element,
+  size: {
+    readonly clientHeight: number;
+    readonly scrollHeight: number;
+    readonly clientWidth?: number;
+    readonly scrollWidth?: number;
+  },
+): Mock {
+  const scrollTo = vi.fn();
+  stub(element, 'scrollTo', scrollTo);
+  stub(element, 'scrollTop', 0);
+  stub(element, 'scrollLeft', 0);
+  stub(element, 'clientHeight', size.clientHeight);
+  stub(element, 'scrollHeight', size.scrollHeight);
+  stub(element, 'clientWidth', size.clientWidth ?? 500);
+  stub(element, 'scrollWidth', size.scrollWidth ?? size.clientWidth ?? 500);
+  return scrollTo;
+}
+
+/** A window of the given size; reduced says whether the visitor asks for reduced motion. */
+function windowOf({
+  reduced = false,
+}: {
+  reduced?: boolean;
+} = {}): Pick<
+  Window,
+  'getComputedStyle' | 'innerHeight' | 'innerWidth' | 'matchMedia'
+> {
+  return {
+    getComputedStyle: window.getComputedStyle.bind(window),
+    innerHeight: 1000,
+    innerWidth: 1000,
+    matchMedia: () => ({ matches: reduced }) as MediaQueryList,
+  };
+}
+
+function el(id: string): HTMLElement {
+  const found = document.getElementById(id);
+  if (!found) throw new Error(`no element ${id}`);
+  return found;
+}
+
+/** The page is a 1000 by 1000 view of a 3000 tall document. */
+function pageScrolls(): Mock {
+  return scrolls(document.documentElement, {
+    clientHeight: 1000,
+    scrollHeight: 3000,
+    clientWidth: 1000,
+    scrollWidth: 1000,
+  });
+}
+
+afterEach(() => {
+  for (const [target, key] of stubbed.splice(0)) {
+    Reflect.deleteProperty(target, key);
+  }
+  document.documentElement.removeAttribute('style');
+  document.body.innerHTML = '';
+});
+
+describe('revealElement', () => {
+  describe('the page', () => {
+    it('centers a short target that is below the band', () => {
+      document.body.innerHTML = '<main><p id="t">Target</p></main>';
+      const page = pageScrolls();
+      place(el('t'), { top: 1200, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(page).toHaveBeenCalledOnce();
+      expect(page).toHaveBeenCalledWith({
+        top: 800,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+
+    it('does not scroll when the target is in the band', () => {
+      document.body.innerHTML = '<main><p id="t">Target</p></main>';
+      const page = pageScrolls();
+      place(el('t'), { top: 300, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(page).not.toHaveBeenCalled();
+    });
+
+    it('does not scroll when the target is in the band, even with its heading out of it', () => {
+      document.body.innerHTML =
+        '<main><section><h2 id="h">Question</h2><p id="t">Answer</p></section></main>';
+      const page = pageScrolls();
+      place(el('h'), { top: 100, height: 40 });
+      place(el('t'), { top: 300, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(page).not.toHaveBeenCalled();
+    });
+
+    it('puts the heading at the band top when it is less than a band above the target', () => {
+      document.body.innerHTML =
+        '<main><section><h2 id="h">Question</h2><p id="t">Answer</p></section></main>';
+      const page = pageScrolls();
+      place(el('h'), { top: 1000, height: 40 });
+      place(el('t'), { top: 1100, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(page).toHaveBeenCalledWith({
+        top: 850,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+
+    it('centers the target when its heading is out of reach of the band', () => {
+      document.body.innerHTML =
+        '<main><section><h2 id="h">Question</h2><p id="t">Answer</p></section></main>';
+      const page = pageScrolls();
+      place(el('h'), { top: 400, height: 40 });
+      place(el('t'), { top: 1100, height: 550 });
+      revealElement(el('t'), windowOf());
+      expect(page).toHaveBeenCalledWith({
+        top: 925,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+
+    it('stops at the largest offset the document allows', () => {
+      document.body.innerHTML = '<main><p id="t">Target</p></main>';
+      const page = pageScrolls();
+      place(el('t'), { top: 2900, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(page).toHaveBeenCalledWith({
+        top: 2000,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+
+    it('gives an instant scroll to a visitor who prefers reduced motion', () => {
+      document.body.innerHTML = '<main><p id="t">Target</p></main>';
+      document.documentElement.style.scrollBehavior = 'smooth';
+      const page = pageScrolls();
+      place(el('t'), { top: 1200, height: 100 });
+      revealElement(el('t'), windowOf({ reduced: true }));
+      expect(page).toHaveBeenCalledWith({
+        top: 800,
+        left: 0,
+        behavior: 'instant',
+      });
+    });
+
+    it('leaves the scroll behavior to the page when reduced motion is not asked for', () => {
+      document.body.innerHTML = '<main><p id="t">Target</p></main>';
+      document.documentElement.style.scrollBehavior = 'smooth';
+      const page = pageScrolls();
+      place(el('t'), { top: 1200, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(page).toHaveBeenCalledWith({
+        top: 800,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+  });
+
+  describe('a scroll container', () => {
+    it('scrolls a container vertically and leaves the page alone when the target is then in the band', () => {
+      document.body.innerHTML =
+        '<div id="box" style="overflow-y: auto"><p id="t">Target</p></div>';
+      const page = pageScrolls();
+      const box = scrolls(el('box'), { clientHeight: 400, scrollHeight: 2000 });
+      place(el('box'), { top: 100, height: 400 });
+      place(el('t'), { top: 700, height: 40 });
+      revealElement(el('t'), windowOf());
+      // The container's band runs from 160 to 400: the target's centre goes to 280, so the top to 440.
+      expect(box).toHaveBeenCalledWith({ top: 440, left: 0, behavior: 'auto' });
+      expect(page).not.toHaveBeenCalled();
+    });
+
+    it('scrolls a container horizontally to show a target past its right edge', () => {
+      document.body.innerHTML =
+        '<div id="box" style="overflow-x: auto"><p id="t">Target</p></div>';
+      const page = pageScrolls();
+      const box = scrolls(el('box'), {
+        clientHeight: 400,
+        scrollHeight: 400,
+        clientWidth: 300,
+        scrollWidth: 1000,
+      });
+      place(el('box'), { top: 100, left: 200, width: 300, height: 400 });
+      place(el('t'), { top: 250, left: 700, width: 50, height: 40 });
+      revealElement(el('t'), windowOf());
+      // The target ends at 750, 250 past the container's right edge of 500.
+      expect(box).toHaveBeenCalledWith({ top: 0, left: 250, behavior: 'auto' });
+      expect(page).not.toHaveBeenCalled();
+    });
+
+    it('lets an inner container move a target into the band of the container around it', () => {
+      document.body.innerHTML =
+        '<div id="outer" style="overflow-y: auto"><div id="inner" style="overflow-y: auto"><p id="t">Target</p></div></div>';
+      const page = pageScrolls();
+      const outer = scrolls(el('outer'), {
+        clientHeight: 200,
+        scrollHeight: 2000,
+      });
+      const inner = scrolls(el('inner'), {
+        clientHeight: 100,
+        scrollHeight: 500,
+      });
+      place(el('outer'), { top: 100, height: 200 });
+      place(el('inner'), { top: 150, height: 100 });
+      place(el('t'), { top: 300, height: 20 });
+      revealElement(el('t'), windowOf());
+      // The inner container's band runs from 165 to 225: the target is centered there, its top at 185, a shift of 115.
+      // The target is then at 185, in the outer band of 130 to 250, so the outer container does not move.
+      expect(inner).toHaveBeenCalledWith({
+        top: 115,
+        left: 0,
+        behavior: 'auto',
+      });
+      expect(outer).not.toHaveBeenCalled();
+      expect(page).not.toHaveBeenCalled();
+    });
+
+    it('brings the heading of a target to the band top of its container', () => {
+      document.body.innerHTML =
+        '<div id="box" style="overflow-y: auto"><section><h2 id="h">Question</h2><p id="t">Answer</p></section></div>';
+      const page = pageScrolls();
+      const box = scrolls(el('box'), { clientHeight: 400, scrollHeight: 2000 });
+      place(el('box'), { top: 100, height: 400 });
+      place(el('h'), { top: 250, height: 20 });
+      place(el('t'), { top: 420, height: 40 });
+      revealElement(el('t'), windowOf());
+      // The heading is 170 above the target, which then ends at 210 below it: the heading top goes to 160, a shift of 90.
+      expect(box).toHaveBeenCalledWith({ top: 90, left: 0, behavior: 'auto' });
+      expect(page).not.toHaveBeenCalled();
+    });
+  });
+});

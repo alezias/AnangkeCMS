@@ -15,6 +15,7 @@ import {
   type RenderResponse,
 } from 'preview-protocol';
 
+import { revealElement } from './landing.ts';
 import {
   buildLocators,
   elementHash,
@@ -693,7 +694,7 @@ export function startProbe(deps: {
       return;
     }
     const hidden = isHidden(element);
-    (hidden ? visibleAncestor(element) : element).scrollIntoView();
+    revealElement(hidden ? visibleAncestor(element) : element, win);
     send({
       type: 'preview:scroll-result',
       requestId,

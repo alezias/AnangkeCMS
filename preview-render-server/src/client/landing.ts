@@ -1,0 +1,166 @@
+// Where a scroll request lands an element in the preview page. It is the band the editor's form uses
+// (cms-editor/src/model/landing.ts), with the section heading above a short element landing with it. A copy, kept in
+// step by hand: the client bundle must not import the editor.
+
+/** The comfort band of a view, as fractions of its visible height. */
+const BAND_TOP = 0.15;
+const BAND_BOTTOM = 0.75;
+/** The ancestors that hold the section heading of an element. */
+const SECTION = 'section, article, main, header, footer, li';
+const HEADING = 'h1, h2, h3, h4, h5, h6';
+
+/** A vertical extent: the same coordinate space for the target and the view. */
+export interface Extent {
+  readonly top: number;
+  readonly height: number;
+}
+
+/** A horizontal extent: the same coordinate space for the target and the view. */
+export interface Span {
+  readonly left: number;
+  readonly width: number;
+}
+
+/** How far the content of a view must scroll (positive: down) so that a target lands in the band of the view. Nothing moves
+ *  when the target is in the band already, even when its heading is out of it. Else, when `headingTop` (the top of the section
+ *  heading) is less than one band above the target and the target still fits below it in the band, the heading's top goes to
+ *  the band's top. Else a target that fits the band is centered in it, and a taller one has its top at the band's top. */
+export function verticalShift(
+  target: Extent,
+  view: Extent,
+  headingTop?: number,
+): number {
+  const bandTop = view.top + view.height * BAND_TOP;
+  const bandHeight = view.height * (BAND_BOTTOM - BAND_TOP);
+  if (
+    target.top >= bandTop &&
+    target.top + target.height <= bandTop + bandHeight
+  )
+    return 0;
+  if (headingTop !== undefined) {
+    const above = target.top - headingTop;
+    if (above > 0 && above < bandHeight && above + target.height <= bandHeight)
+      return headingTop - bandTop;
+  }
+  if (target.height > bandHeight) return target.top - bandTop;
+  return target.top - (bandTop + (bandHeight - target.height) / 2);
+}
+
+/** How far the content of a view must scroll (positive: right) so that a span is inside the view: 0 when it is inside already.
+ *  A span that is wider than the view, or starts before it, lands its left edge at the view's left edge. */
+export function horizontalShift(target: Span, view: Span): number {
+  if (
+    target.left >= view.left &&
+    target.left + target.width <= view.left + view.width
+  )
+    return 0;
+  if (target.width > view.width || target.left < view.left)
+    return target.left - view.left;
+  return target.left + target.width - (view.left + view.width);
+}
+
+/** The parts of a window that a scroll reads. */
+type ScrollWindow = Pick<
+  Window,
+  'getComputedStyle' | 'innerHeight' | 'innerWidth' | 'matchMedia'
+>;
+
+/** The offset of a scroll within its limits: from 0 to the largest offset the content allows. */
+function clamp(offset: number, limit: number): number {
+  return Math.max(0, Math.min(offset, limit));
+}
+
+/** The nearest earlier heading (h1 to h6) of an element, within its nearest section, article, main, header, footer or li
+ *  ancestor. A heading that holds the element is not earlier, so it is skipped. */
+function headingOf(element: Element): Element | undefined {
+  const section = element.parentElement?.closest(SECTION);
+  let found: Element | undefined;
+  for (const heading of section?.querySelectorAll(HEADING) ?? []) {
+    if (
+      !heading.contains(element) &&
+      (heading.compareDocumentPosition(element) &
+        Node.DOCUMENT_POSITION_FOLLOWING) !==
+        0
+    )
+      found = heading;
+  }
+  return found;
+}
+
+/** The scroll containers around an element, innermost first, the page last. An overflow other than visible or clip lets a
+ *  container scroll (hidden too, as scrollIntoView scrolled it); one with no overflow to show has nothing to move. */
+function scrollersOf(element: Element, win: ScrollWindow): Element[] {
+  const page = element.ownerDocument.documentElement;
+  const found: Element[] = [];
+  for (
+    let node = element.parentElement;
+    node !== null && node !== page;
+    node = node.parentElement
+  ) {
+    const style = win.getComputedStyle(node);
+    const scrolls = [style.overflowX, style.overflowY].some(
+      (value) => value !== 'visible' && value !== 'clip',
+    );
+    if (
+      scrolls &&
+      (node.scrollHeight > node.clientHeight ||
+        node.scrollWidth > node.clientWidth)
+    )
+      found.push(node);
+  }
+  found.push(page);
+  return found;
+}
+
+/** Brings an element into view: each scroll container around it moves it into the band of its visible height (and the least
+ *  horizontal distance), innermost first and the page last. Each container's scroll moves the element by what the container
+ *  really moved, so the next container sees where the element is. A visitor who prefers reduced motion gets an instant scroll,
+ *  also on a page whose CSS asks for smooth scrolling; otherwise the page's own scroll behavior applies. */
+export function revealElement(element: Element, win: ScrollWindow): void {
+  const page = element.ownerDocument.documentElement;
+  const behavior: ScrollBehavior = win.matchMedia(
+    '(prefers-reduced-motion: reduce)',
+  ).matches
+    ? 'instant'
+    : 'auto';
+  const target = element.getBoundingClientRect();
+  const heading = headingOf(element);
+  const headingBox = heading?.getBoundingClientRect();
+  // How far the target and the heading have moved so far: the target with every container, the heading with those that hold it.
+  let movedX = 0;
+  let movedY = 0;
+  let movedHeading = 0;
+  for (const scroller of scrollersOf(element, win)) {
+    const view =
+      scroller === page
+        ? { top: 0, left: 0, height: win.innerHeight, width: win.innerWidth }
+        : scroller.getBoundingClientRect();
+    const holdsHeading = heading !== undefined && scroller.contains(heading);
+    const dy = verticalShift(
+      { top: target.top - movedY, height: target.height },
+      view,
+      holdsHeading && headingBox !== undefined
+        ? headingBox.top - movedHeading
+        : undefined,
+    );
+    const dx = horizontalShift(
+      { left: target.left - movedX, width: target.width },
+      view,
+    );
+    const fromTop = scroller.scrollTop;
+    const fromLeft = scroller.scrollLeft;
+    const top = clamp(
+      fromTop + dy,
+      scroller.scrollHeight - scroller.clientHeight,
+    );
+    const left = clamp(
+      fromLeft + dx,
+      scroller.scrollWidth - scroller.clientWidth,
+    );
+    if (top !== fromTop || left !== fromLeft)
+      scroller.scrollTo({ top, left, behavior });
+    movedY += top - fromTop;
+    movedX += left - fromLeft;
+    if (holdsHeading) movedHeading += top - fromTop;
+  }
+}
