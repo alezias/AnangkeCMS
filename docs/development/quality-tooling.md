@@ -47,7 +47,7 @@ tests for it; the full unit suite is for a person running the checks.
 | Knip | dead code, unused exports and dependencies | `knip.json` | gate (should print nothing) | local, CI `fast` |
 | dependency-cruiser | import rules: client stays browser-safe, protocol is a leaf, read-only request path, cycles, tests | `tooling/dependency-cruiser/dependency-cruiser.cjs` | gate | local, pre-commit, CI `fast` |
 | Module graph (dependency-cruiser) | nothing: diagrams for people, an edge list for agents | `tooling/dependency-cruiser/dependency-cruiser-graph.cjs`, `scripts/graph.ts` | neither (a view) | local |
-| Budget tests | bridge size, editor size, render latency, memory growth | tests | gate | local `--e2e`, CI `e2e` |
+| Budget tests | bridge size, editor size, render latency, memory growth | tests | gate | the two sizes: local, CI `fast` (unit tests); the others: local `--e2e`, CI `e2e` |
 | Browser tests | the preview in a real Chromium: hydration, morphing, styles, editor origins | `preview-render-server/vitest.browser.config.ts` | gate | local `--e2e`, CI `e2e` |
 | Memory metric | rss and private memory of one preview process, idle, after warm-up, after renders | `scripts/measure-memory.mjs` | neither (a number to record) | local |
 | Memory of cms-server | commit charge (Windows, `PrivateMemorySize64`), rss and private memory of the cms-server process, at rest, after 10 saves (warm-up) and after 50 saves | `scripts/measure-cms-memory.mjs` | budget (R8, metric changed 2026-11-25): fails when commit charge grows more than 30 MB from save 10 to save 50, or is over 450 MB at save 50; rss is for information only. Not measured off Windows, and then not checked | local; CI `windows` weekly job |
@@ -111,7 +111,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     6646 B, budget 6650 B; 6650: fragment and router state kept, per-frame id
     in the window name, with a guard against site use of the name; raised from
     6400), because it ships into every preview page.
-  - *Editor size* (`cms-editor/scripts/build-size.test.ts`, a unit test): the
+  - *Editor size* (`cms-editor/scripts/build-size.test.ts`, a unit test, so CI runs it in `fast`): the
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
