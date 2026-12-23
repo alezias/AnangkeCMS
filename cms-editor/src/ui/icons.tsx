@@ -14,7 +14,6 @@ const SHAPES = {
     <path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4" />
   ),
   reload: () => <path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7" />,
-  pointer: () => <path d="M5 3l5.5 16 2.3-6.7L19.5 10zM13 13l6 6" />,
   monitor: () => (
     <>
       <rect x="3" y="4" width="18" height="12" rx="2" />

@@ -147,7 +147,7 @@ export function DocumentForm({
   const { expand } = session;
   const formEl = useRef<HTMLElement>(null);
   // Opening a document, or another one in its place, moves the focus to its heading. A redraw of the same document does not.
-  // A reveal already asked for names a field to focus (click to edit, a match): that field takes the focus, and the heading
+  // A reveal already asked for names a field to focus (a click in Edit, a match): that field takes the focus, and the heading
   // never does, so no order of the two effects can leave the focus on the heading. The heading is still owed the focus, and gets
   // it if the field the reveal named is not in the form.
   const headed = useRef<string | undefined>(undefined);

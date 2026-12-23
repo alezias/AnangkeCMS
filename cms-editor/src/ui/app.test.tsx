@@ -957,7 +957,6 @@ describe('App', () => {
       en.hidePanel,
       en.previewFit,
       en.reloadPreview,
-      en.clickToField,
     ]);
     const button = [...root.querySelectorAll('button')].find(
       (item) => item.textContent === en.discardDraft,

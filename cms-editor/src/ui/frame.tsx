@@ -1,6 +1,6 @@
-// The preview frame: the site, in an iframe on the preview origin, under a toolbar (panel toggle, width, Fit, Reload, Click to
-// edit, the page path). The buttons are icons: each keeps its words (hidden, so its name is what it always was) and shows them in
-// a tooltip. Until the node is ready the frame shows why it is not loaded, on a line under the toolbar.
+// The preview frame: the site, in an iframe on the preview origin, under a toolbar (panel toggle, width, Fit, Reload, the Edit
+// or Browse choice, the page path). The buttons are icons: each keeps its words (hidden, so its name is what it always was) and
+// shows them in a tooltip. Until the node is ready the frame shows why it is not loaded, on a line under the toolbar.
 // A change of width or of the pane only changes the iframe's style: it is the same element, so it never reloads.
 import type { ComponentChildren, RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -158,16 +158,33 @@ export function Frame({
           <Icon name="reload" />
           <span class="visually-hidden">{strings.reloadPreview}</span>
         </button>
-        <button
-          type="button"
-          class="btn-icon"
-          aria-pressed={shell.clickToField.value}
-          data-tip={strings.clickToField}
-          onClick={() => shell.setClickToField(!shell.clickToField.value)}
+        <div
+          class="preview-clicks"
+          role="radiogroup"
+          aria-label={strings.previewClicks}
+          data-tip={strings.previewClicks}
         >
-          <Icon name="pointer" />
-          <span class="visually-hidden">{strings.clickToField}</span>
-        </button>
+          <label class="preview-clicks-option">
+            <input
+              type="radio"
+              name="preview-clicks"
+              class="visually-hidden"
+              checked={shell.clickToField.value}
+              onChange={() => shell.setClickToField(true)}
+            />
+            <span>{strings.previewEdit}</span>
+          </label>
+          <label class="preview-clicks-option">
+            <input
+              type="radio"
+              name="preview-clicks"
+              class="visually-hidden"
+              checked={!shell.clickToField.value}
+              onChange={() => shell.setClickToField(false)}
+            />
+            <span>{strings.previewBrowse}</span>
+          </label>
+        </div>
         {view.path !== undefined && (
           <span class="preview-page" title={view.path}>
             <span class="visually-hidden">{strings.breadcrumbPage} </span>
@@ -187,6 +204,7 @@ export function Frame({
       <div class="preview-stage" ref={stage}>
         <div
           class="preview-box"
+          data-clicks={shell.clickToField.value ? 'edit' : 'browse'}
           style={{ width: `${box.boxWidth}px`, height: `${box.boxHeight}px` }}
         >
           <iframe
