@@ -21,6 +21,8 @@ interface Harness {
   idleCallbacks: IdleCall[];
   idle(): void;
   win: Window & typeof globalThis;
+  /** Puts `body` on the page as a render of the last draft: the page and the render's HTML are the same. */
+  page(body: string): void;
 }
 
 const probes: ProbeBridge[] = [];
@@ -59,7 +61,19 @@ function setup({
     bundleId,
   });
   probes.push(probe);
+  const announce = probe.rendered.bind(probe);
+  let lastRender: Parameters<ProbeBridge['rendered']> | undefined;
+  // A render announced without HTML is a page that is exactly its render: the live page's HTML stands in.
+  probe.rendered = (...args) => {
+    lastRender = args;
+    announce(args[0], args[1], args[2], args.length > 3 ? args[3] : liveHtml());
+  };
   return {
+    page(body) {
+      document.body.innerHTML = body;
+      if (lastRender !== undefined)
+        announce(lastRender[0], lastRender[1], lastRender[2], liveHtml());
+    },
     probe,
     sent,
     fetch,
@@ -68,6 +82,8 @@ function setup({
     win,
   };
 }
+
+const liveHtml = (): string => document.documentElement.outerHTML;
 
 const probePayload = () => ({
   html: '<html><head><title>T</title></head><body><h1>xcms1x Hello</h1></body></html>',
@@ -925,6 +941,365 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     return h;
   }
 
+  it('keeps the position of a value that starts with a link or bold text', async () => {
+    const h = await armed({
+      'blog/a': {
+        title:
+          '[Start here](/start) and **bold** then a long text that goes well past the first forty characters',
+      },
+    });
+    const answer =
+      '<a href="/start">Start here</a> and <b>bold</b> then a long text that goes well past the first forty characters';
+    h.page(`<h1>${answer}</h1>`);
+    click(document.querySelector('a')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+      tag: 'A',
+    });
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)[1]).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
+  });
+
+  it('does not open the field that had a position before a sorted list changed its order', async () => {
+    const before = [{ title: 'Zulu' }, { title: 'Alpha' }];
+    const after = [{ title: 'Aardvark' }, { title: 'Alpha' }];
+    const h = await armed(
+      { 'blog/a': { cards: before } },
+      answerFor('<ul><li>xcms2x Alpha</li><li>xcms1x Zulu</li></ul>', {
+        xcms1x: {
+          document: 'blog/a',
+          path: ['cards', 0, 'title'],
+          kind: 'string',
+        },
+        xcms2x: {
+          document: 'blog/a',
+          path: ['cards', 1, 'title'],
+          kind: 'string',
+        },
+      }),
+    );
+    const html = '<ul><li>Aardvark</li><li>Alpha</li></ul>';
+    document.body.innerHTML = html;
+    h.probe.rendered(
+      '/blog/a',
+      ['blog/a'],
+      { documents: { 'blog/a': { cards: after } }, media: {} },
+      html,
+    );
+    const scrolled: Array<string | null> = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element,
+    ) {
+      scrolled.push(this.textContent);
+    });
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
+      { width: 10, height: 10 },
+    ] as unknown as DOMRectList);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 10,
+      height: 10,
+    } as DOMRect);
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 1,
+      document: 'blog/a',
+      path: ['cards', 1, 'title'],
+    });
+    vi.restoreAllMocks();
+    expect(scrolled).toEqual(['Alpha']);
+    for (const item of Array.from(document.querySelectorAll('li'))) click(item);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Aardvark', tag: 'LI' },
+      { type: 'preview:click', text: 'Alpha', tag: 'LI' },
+    ]);
+  });
+
+  it('does not open another field when the tokens changed the order of a sorted list that has no draft', async () => {
+    const titleOf = (index: number): ProbeToken => ({
+      document: 'blog/a',
+      path: ['cards', index, 'title'],
+      kind: 'string',
+    });
+    const h = await armed(
+      {},
+      answerFor(
+        '<ul><li>Alpha Beta xcms1x</li><li>Alpha xcms2x</li><li>Rank 900000003 of Gamma xcms4x</li></ul>',
+        {
+          xcms1x: titleOf(1),
+          xcms2x: titleOf(0),
+          xcms3x: { document: 'blog/a', path: ['rank'], kind: 'number' },
+          xcms4x: titleOf(2),
+        },
+      ),
+    );
+    h.page(
+      '<ul><li>Alpha</li><li>Alpha Beta</li><li>Rank 7 of Gamma</li></ul>',
+    );
+    for (const item of Array.from(document.querySelectorAll('li'))) click(item);
+    const clicks = clicksOf(h);
+    expect(clicks.slice(0, 2)).toEqual([
+      { type: 'preview:click', text: 'Alpha', tag: 'LI' },
+      { type: 'preview:click', text: 'Alpha Beta', tag: 'LI' },
+    ]);
+    expect(clicks[2]).toMatchObject({ document: 'blog/a' });
+  });
+
+  it('does not open a document without a draft when an edit of another one moved its card', async () => {
+    const tokens: Record<string, ProbeToken> = {
+      xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      xcms2x: { document: 'blog/b', path: ['title'], kind: 'string' },
+    };
+    const h = await armed(
+      { 'blog/a': { title: 'Zulu' } },
+      answerFor('<ul><li>Bravo xcms2x</li><li>Zulu xcms1x</li></ul>', tokens),
+    );
+    const html = '<ul><li>Alpha</li><li>Bravo</li></ul>';
+    document.body.innerHTML = html;
+    h.probe.rendered(
+      '/blog/a',
+      ['blog/a'],
+      { documents: { 'blog/a': { title: 'Alpha' } }, media: {} },
+      html,
+    );
+    for (const item of Array.from(document.querySelectorAll('li'))) click(item);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Alpha', tag: 'LI' },
+      { type: 'preview:click', text: 'Bravo', tag: 'LI' },
+    ]);
+  });
+
+  it('does not open the link of another document without a draft when an edit moved its card', async () => {
+    const link = (document: string): ProbeToken => ({
+      document,
+      path: ['url'],
+      kind: 'link',
+    });
+    const h = await armed(
+      {},
+      answerFor(
+        '<a href="/plans/1#xcms1x">Go</a><a href="/plans/2#xcms2x">Go</a><a href="/plans/3#top#xcms3x">Go</a>',
+        { xcms1x: link('b/a'), xcms2x: link('b/b'), xcms3x: link('b/c') },
+      ),
+    );
+    h.page(
+      '<a href="/plans/2">Go</a><a href="/plans/1">Go</a><a href="/plans/3#top">Go</a>',
+    );
+    for (const item of Array.from(document.querySelectorAll('a'))) click(item);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Go', tag: 'A' },
+      { type: 'preview:click', text: 'Go', tag: 'A' },
+      {
+        type: 'preview:click',
+        text: 'Go',
+        tag: 'A',
+        document: 'b/c',
+        path: ['url'],
+      },
+    ]);
+  });
+
+  it('tells apart two texts without a draft that differ only in digits', async () => {
+    const title = (document: string): ProbeToken => ({
+      document,
+      path: ['title'],
+      kind: 'string',
+    });
+    const h = await armed(
+      {},
+      answerFor('<p>2024 review xcms1x</p><p>2025 review xcms2x</p>', {
+        xcms1x: title('blog/a'),
+        xcms2x: title('blog/b'),
+      }),
+    );
+    h.page('<p>2025 review</p><p>2024 review</p>');
+    for (const item of Array.from(document.querySelectorAll('p'))) click(item);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: '2025 review', tag: 'P' },
+      { type: 'preview:click', text: '2024 review', tag: 'P' },
+    ]);
+  });
+
+  it('tells apart phone numbers and long numbers without a draft', async () => {
+    const phone = (document: string): ProbeToken => ({
+      document,
+      path: ['phone'],
+      kind: 'string',
+    });
+    const h = await armed(
+      {},
+      answerFor(
+        '<p>+1 (555) 111-2222 xcms1x</p><p>+1 (555) 333-4444 xcms2x</p><p>5551112222 xcms3x</p><p>5553334444 xcms4x</p>',
+        {
+          xcms1x: phone('team/a'),
+          xcms2x: phone('team/b'),
+          xcms3x: phone('team/c'),
+          xcms4x: phone('team/d'),
+        },
+      ),
+    );
+    h.page(
+      '<p>+1 (555) 333-4444</p><p>+1 (555) 111-2222</p><p>9995550000</p><p>5553334444</p>',
+    );
+    for (const item of Array.from(document.querySelectorAll('p'))) click(item);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: '+1 (555) 333-4444', tag: 'P' },
+      { type: 'preview:click', text: '+1 (555) 111-2222', tag: 'P' },
+      { type: 'preview:click', text: '9995550000', tag: 'P' },
+      {
+        type: 'preview:click',
+        text: '5553334444',
+        tag: 'P',
+        document: 'team/d',
+        path: ['phone'],
+      },
+    ]);
+  });
+
+  it('keeps the position of a link whose address holds an encoded token', async () => {
+    const h = await armed(
+      {},
+      answerFor('<a href="/share?u=%2Fa%23xcms1x">Share</a>', {
+        xcms1x: { document: 'blog/a', path: ['url'], kind: 'link' },
+      }),
+    );
+    h.page('<a href="/share?u=%2Fa">Share</a>');
+    click(document.querySelector('a')!);
+    expect(clicksOf(h)[0]).toMatchObject({ document: 'blog/a' });
+  });
+
+  it.each([
+    ['plain', '900000007'],
+    ['formatted by the site', '900,000,007.00'],
+  ])(
+    'keeps the position of a text without a draft beside a number token (%s)',
+    async (_name, shown) => {
+      const h = await armed(
+        {},
+        answerFor(`<p>Plan xcms1x costs ${shown}</p>`, {
+          xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+          xcms7x: { document: 'blog/a', path: ['price'], kind: 'number' },
+        }),
+      );
+      h.page('<p>Plan costs 19.00</p>');
+      click(document.querySelector('p')!);
+      expect(clicksOf(h)[0]).toMatchObject({ document: 'blog/a' });
+    },
+  );
+
+  it('keeps the position of a text without a draft that holds a noscript', async () => {
+    const h = await armed(
+      {},
+      answerFor('<p>Hello xcms1x<noscript><b>No script</b></noscript></p>', {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      }),
+    );
+    const html = '<p>Hello<noscript><b>No script</b></noscript></p>';
+    h.page(html);
+    // A page that runs scripts holds the content of a noscript as text.
+    document.querySelector('noscript')!.textContent = '<b>No script</b>';
+    click(document.querySelector('p')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
+  });
+
+  it('keeps the position of an attribute in a document that has no draft', async () => {
+    const h = await armed(
+      {},
+      answerFor('<a title="Read it xcms1x">Go</a>', {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      }),
+    );
+    h.page('<a title="Read it">Go</a>');
+    click(document.querySelector('a')!);
+    expect(clicksOf(h)[0]).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
+  });
+
+  it('does not trust positions of a list that a script reordered after the render', async () => {
+    const h = await armed(
+      { 'blog/a': { title: 'Alpha', subtitle: 'Beta' } },
+      answerFor('<main><p>xcms1x Alpha</p><p>xcms2x Beta</p></main>', {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+        xcms2x: { document: 'blog/a', path: ['subtitle'], kind: 'string' },
+      }),
+    );
+    h.page('<main><p id="a">Alpha</p><p id="b">Beta</p></main>');
+    const main = document.querySelector('main')!;
+    main.append(document.getElementById('a')!);
+    click(document.getElementById('a')!);
+    click(document.getElementById('b')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Alpha', tag: 'P' },
+      { type: 'preview:click', text: 'Beta', tag: 'P' },
+    ]);
+  });
+
+  it('does not trust a position whose element a script gave other text', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    h.page('<h1>Hello</h1>');
+    document.querySelector('h1')!.textContent = 'Added by a script';
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Added by a script', tag: 'H1' },
+    ]);
+  });
+
+  it.each(['markdown', 'image'] as const)(
+    'keeps the position of a %s block whose text a script changed',
+    async (kind) => {
+      const h = await armed(
+        { 'blog/a': { title: 'Hello' } },
+        answerFor('<div>xcms1x Hello</div>', {
+          xcms1x: { document: 'blog/a', path: ['title'], kind },
+        }),
+      );
+      h.page('<div><pre>code</pre></div>');
+      document.querySelector('pre')!.append('Copy');
+      click(document.querySelector('pre')!);
+      click(document.querySelector('pre')!);
+      for (const message of clicksOf(h))
+        expect(message).toMatchObject({ document: 'blog/a', path: ['title'] });
+      expect(clicksOf(h)).toHaveLength(2);
+    },
+  );
+
+  it('does not trust a text position on a page whose probe render had another shape', async () => {
+    const h = await armed(
+      { 'blog/a': { subtitle: 'Beta' } },
+      answerFor('<main><p>xcms1x Beta</p></main>', {
+        xcms1x: { document: 'blog/a', path: ['subtitle'], kind: 'string' },
+      }),
+    );
+    h.page('<main><p>News</p><p>Beta</p></main>');
+    click(document.querySelector('p')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'News', tag: 'P' },
+    ]);
+  });
+
+  it('trusts no position when the render html is not known', async () => {
+    const h = await armed({ 'blog/a': { title: 'Hello' } });
+    document.body.innerHTML = '<h1>Hello</h1>';
+    h.probe.rendered(
+      '/blog/a',
+      ['blog/a'],
+      { documents: { 'blog/a': { title: 'Hello' } }, media: {} },
+      undefined,
+    );
+    click(document.querySelector('h1')!);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Hello', tag: 'H1' },
+    ]);
+  });
+
   it('a value edit keeps the locator, and validation passes', async () => {
     const h = await armed({ 'blog/a': { title: 'Hello' } });
     document.body.innerHTML = '<h1>Hello world</h1>';
@@ -1103,7 +1478,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         media: {},
       });
     }
-    document.body.innerHTML = `<h1>${title}</h1>`;
+    h.page(`<h1>${title}</h1>`);
     await vi.advanceTimersByTimeAsync(2000);
     h.idle();
     await flush();
@@ -1205,8 +1580,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         },
       });
     const h = await armed({ 'blog/a': { title: 'Inner text' } }, answer);
-    document.body.innerHTML =
-      '<a title="Inner text"><span>Inner text</span></a>';
+    h.page('<a title="Inner text"><span>Inner text</span></a>');
     click(document.querySelector('span')!);
     expect(clicksOf(h)).toEqual([
       {
@@ -1464,7 +1838,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
 
   it('validates a document absent from the overlay by the tag check alone', async () => {
     const h = await armed({});
-    document.body.innerHTML = '<h1>Hello</h1>';
+    h.page('<h1>Hello</h1>');
     click(document.querySelector('h1')!);
     expect(clicksOf(h)).toEqual([
       {
@@ -1499,7 +1873,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       answer,
     );
-    document.body.innerHTML = '<h1>Hello</h1>';
+    h.page('<h1>Hello</h1>');
     click(document.querySelector('h1')!);
     expect(clicksOf(h)[0]).toMatchObject({
       document: 'blog/a',
@@ -1537,7 +1911,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       answer,
     );
-    document.body.innerHTML = '<p>Front body</p><p>Rendered body</p>';
+    h.page('<p>Front body</p><p>Rendered body</p>');
     click(document.querySelectorAll('p')[0]!);
     click(document.querySelectorAll('p')[1]!);
     expect(clicksOf(h)).toEqual([
@@ -1575,7 +1949,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         },
       });
     const h = await armed({ 'blog/a': { body: 'JSON body' } }, answer);
-    document.body.innerHTML = '<p>JSON body</p>';
+    h.page('<p>JSON body</p>');
     click(document.querySelector('p')!);
     expect(clicksOf(h)[0]).toMatchObject({
       document: 'blog/a',
@@ -1613,7 +1987,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       { 'blog/a': { image: '/old.png', body: 'Old body' } },
       answer,
     );
-    document.body.innerHTML = '<img src="/new.png"><div>Changed</div>';
+    h.page('<img src="/new.png"><div>Changed</div>');
     click(document.querySelector('img')!);
     click(document.querySelector('div')!);
     expect(clicksOf(h)).toEqual([
@@ -1634,7 +2008,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
   });
 
-  it('reads nested list paths and fails invalid or missing paths', async () => {
+  it('keeps a position the draft has no value for, and drops one whose list item is gone or whose value differs', async () => {
     const paths: Array<[string, (string | number)[]]> = [
       ['xcms1x', ['blocks', 0, 'title']],
       ['xcms2x', ['blocks', 1, 'title']],
@@ -1675,20 +2049,21 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       answer,
     );
-    document.body.innerHTML = `${paths
-      .map((_item, index) => `<p>Text ${index}</p>`)
-      .join('')}<p>Hello</p>`;
+    h.page(
+      `${paths
+        .map((_item, index) => `<p>Text ${index}</p>`)
+        .join('')}<p>Hello</p>`,
+    );
     for (const paragraph of Array.from(document.querySelectorAll('p'))) {
       click(paragraph);
     }
     expect(clicksOf(h)).toHaveLength(9);
-    expect(clicksOf(h)[0]).toMatchObject({
-      document: 'blog/a',
-      path: ['blocks', 0, 'title'],
-    });
-    for (const index of [1, 2, 3, 4, 5, 6, 7]) {
-      expect(clicksOf(h)[index]).not.toHaveProperty('document');
-      expect(clicksOf(h)[index]).not.toHaveProperty('path');
+    // The title is text and not a list, and the last two are set nowhere: there is no value to compare.
+    const kept = [0, 4, 5, 7];
+    for (const [index, [, path]] of paths.entries()) {
+      if (kept.includes(index))
+        expect(clicksOf(h)[index]).toMatchObject({ document: 'blog/a', path });
+      else expect(clicksOf(h)[index]).not.toHaveProperty('path');
     }
     expect(clicksOf(h)[8]).toMatchObject({
       document: 'list/x',
@@ -2026,7 +2401,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
   });
 
-  it('validates a string field in alt against the attribute and falls back when alt changes', async () => {
+  it('compares the alt text of an image with the draft, not only its empty text', async () => {
     const answer = () =>
       Response.json({
         html: '<html><head></head><body><img id="cover" alt="xcms1x Alt value"></body></html>',
@@ -2048,7 +2423,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         },
       });
     const h = await armed({ 'blog/a': { alt: 'Alt value' } }, answer);
-    document.body.innerHTML = '<img id="cover" alt="Alt value">';
+    h.page('<img id="cover" alt="Alt value">');
     click(document.querySelector('img')!);
     expect(clicksOf(h)).toEqual([
       {
@@ -2060,7 +2435,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
     ]);
 
-    document.body.innerHTML = '<img id="cover" alt="Changed alt">';
+    document.querySelector('img')!.setAttribute('alt', 'Changed alt');
     click(document.querySelector('img')!);
     expect(clicksOf(h)).toHaveLength(2);
     expect(clicksOf(h)[1]).toEqual({
@@ -2118,16 +2493,18 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       answer,
     );
-    document.body.innerHTML = [
-      '<main>',
-      '<img id="alt" alt="Alt value">',
-      '<a id="title" title="Title value">Different link</a>',
-      '<button id="aria" aria-label="Aria value">Different button</button>',
-      '<input id="value" value="Input value">',
-      '<div id="data" data-label="Data value">Different data</div>',
-      '<div id="content" content="Content value">Different content</div>',
-      '</main>',
-    ].join('');
+    h.page(
+      [
+        '<main>',
+        '<img id="alt" alt="Alt value">',
+        '<a id="title" title="Title value">Different link</a>',
+        '<button id="aria" aria-label="Aria value">Different button</button>',
+        '<input id="value" value="Input value">',
+        '<div id="data" data-label="Data value">Different data</div>',
+        '<div id="content" content="Content value">Different content</div>',
+        '</main>',
+      ].join(''),
+    );
     const ids = ['alt', 'title', 'aria', 'value', 'data', 'content'];
     for (const id of ids) click(document.getElementById(id)!);
     expect(clicksOf(h).map((message) => message.document)).toEqual(
@@ -2421,8 +2798,9 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       answer(false),
     );
-    document.body.innerHTML =
-      '<section><img id="b-image" src="/cover.png"></section><section><p id="b-body">Body text</p></section>';
+    h.page(
+      '<section><img id="b-image" src="/cover.png"></section><section><p id="b-body">Body text</p></section>',
+    );
     click(document.getElementById('b-image')!);
     expect(clicksOf(h)[0]).toMatchObject({
       document: 'b/two',
@@ -2436,8 +2814,9 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       media: {},
     });
-    document.body.innerHTML =
-      '<section><img id="promo-image" src="/promo.png"><img id="b-image" src="/cover.png"></section><section><p id="promo-body">Promo</p><p id="b-body">Body text</p></section>';
+    h.page(
+      '<section><img id="promo-image" src="/promo.png"><img id="b-image" src="/cover.png"></section><section><p id="promo-body">Promo</p><p id="b-body">Body text</p></section>',
+    );
     for (const id of ['promo-image', 'b-image', 'promo-body', 'b-body'])
       click(document.getElementById(id)!);
     for (const message of clicksOf(h).slice(1)) {
@@ -2673,8 +3052,10 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       answer,
     );
-    document.body.innerHTML =
-      '<section><h1 id="b-title">Hello</h1></section><section><p id="b-body">Body text</p></section>';
+    h.page(
+      '<section><h1 id="b-title">Hello</h1></section><section><p id="b-body">Body text</p></section>',
+    );
+    document.getElementById('b-title')!.textContent = 'Edited';
     h.probe.rendered('/blog/a', ['blog/a'], {
       documents: {
         'a/one': { featured: false },
@@ -2682,7 +3063,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       media: {},
     });
-    document.getElementById('b-title')!.textContent = 'Edited';
     click(document.getElementById('b-title')!);
     click(document.getElementById('b-body')!);
     expect(clicksOf(h)).toEqual([
@@ -2733,7 +3113,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         xcms2x: { document: 'blog/a', path: ['subtitle'], kind: 'string' },
       }),
     );
-    document.body.innerHTML = '<main><p>First</p><p>Second</p></main>';
+    h.page('<main><p>First</p><p>Second</p></main>');
     click(document.querySelectorAll('p')[0]!);
     click(document.querySelectorAll('p')[1]!);
     expect(clicksOf(h)).toEqual([
@@ -2772,11 +3152,11 @@ describe('startProbe: stale map validation and structural re-probe', () => {
   it('maps a built document link by tag check without a draft', async () => {
     const h = await armed(
       {},
-      answerFor('<a href="/contact#xcms1x">Read More</a>', {
+      answerFor('<a href="/site/contact#xcms1x">Read More</a>', {
         xcms1x: { document: 'blog/a', path: ['link'], kind: 'link' },
       }),
     );
-    document.body.innerHTML = '<a href="/site/contact">Read More</a>';
+    h.page('<a href="/site/contact">Read More</a>');
     click(document.querySelector('a')!);
     expect(clicksOf(h)).toEqual([
       {
@@ -3312,7 +3692,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         xcms2x: { document: 'blog/a', path: ['subtitle'], kind: 'string' },
       }),
     );
-    document.body.innerHTML = tree('Same', 'Same');
+    h.page(tree('Same', 'Same'));
     const paragraphs = Array.from(document.querySelectorAll('p'));
     click(paragraphs[0]!);
     click(paragraphs[1]!);
@@ -3776,8 +4156,9 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
     });
     const h = await armed({ 'blog/a': { title: 'Hello' } }, answer);
-    document.body.innerHTML =
-      '<p id="target">Hello world extra</p><span id="other">Hello world</span>';
+    h.page(
+      '<p id="target">Hello world extra</p><span id="other">Hello world</span>',
+    );
     visibleLayout();
     const scrolled = scrollSpy();
     h.probe.handle({
@@ -3801,7 +4182,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         xcms1x: { document: 'blog/a', path: ['alt'], kind: 'string' },
       }),
     );
-    document.body.innerHTML = '<img alt="Alt value">';
+    h.page('<img alt="Alt value">');
     click(document.querySelector('img')!);
     expect(clicksOf(h)).toEqual([
       {
@@ -4108,8 +4489,8 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
     );
     const h = await armed({ 'blog/a': { title: 'Hello' } }, answer);
-    document.body.innerHTML =
-      '<main><p id="first">Hello</p><p id="second">Wrong</p></main>';
+    h.page('<main><p id="first">Hello</p><p id="second">Hello</p></main>');
+    document.getElementById('second')!.textContent = 'Wrong';
     click(document.getElementById('second')!);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Wrong', tag: 'P' },
@@ -4569,7 +4950,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     h.idle();
     await flush();
     expect(h.fetch).toHaveBeenCalledTimes(2);
-    document.body.innerHTML = '<h1>Hello</h1>';
+    h.page('<h1>Hello</h1>');
     click(document.querySelector('h1')!);
     expect(clicksOf(h)).toEqual([
       {
@@ -4771,7 +5152,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     h.idle();
     await flush();
     expect(h.fetch).toHaveBeenCalledTimes(2);
-    document.body.innerHTML = '<h1>Hello</h1>';
+    h.page('<h1>Hello</h1>');
     click(document.querySelector('h1')!);
     expect(clicksOf(h)).toEqual([
       {

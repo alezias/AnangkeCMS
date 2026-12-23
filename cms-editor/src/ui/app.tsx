@@ -3,6 +3,7 @@
 // It holds no text of its own: each text is a key of `strings`.
 import type { ReadonlySignal } from '@preact/signals';
 import type { FieldSegment } from 'cms-contract';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import { fieldCrumbsOf } from '../model/breadcrumbs.ts';
@@ -302,7 +303,12 @@ export function App({
   if (view.originOnly)
     return (
       <main>
-        <p role="alert">{strings.notCmsOrigin}</p>
+        <p role="alert">
+          <NotCmsOrigin
+            strings={strings}
+            origin={cmsOriginOf(view.cmsOrigin)}
+          />
+        </p>
       </main>
     );
   // The Save and Publish buttons and their one live line: the phases and the preview's build decide them.
@@ -812,6 +818,39 @@ export function App({
       />
     </main>
   );
+}
+
+/** The one message on another origin: the address to open is a link when it is a usable http or https URL. */
+function NotCmsOrigin({
+  strings,
+  origin,
+}: {
+  readonly strings: Strings;
+  readonly origin: string | undefined;
+}): ComponentChildren {
+  if (origin === undefined) return strings.notCmsOriginNoLink;
+  const text = strings.notCmsOrigin(origin);
+  const at = text.indexOf(origin);
+  return (
+    <>
+      {text.slice(0, at)}
+      <a href={origin}>{origin}</a>
+      {text.slice(at + origin.length)}
+    </>
+  );
+}
+
+/** The CMS origin to open, when the server named a valid http or https URL; undefined for any other scheme or no value. */
+function cmsOriginOf(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:'
+      ? url.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Focuses the list entry of a document the list view shows (the page list's row or the tree's), or else the chosen tab. */

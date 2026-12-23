@@ -101,6 +101,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             preview-render-server/test/fixtures/own-astro-site/package-lock.json
+            preview-render-server/test/fixtures/module-state-site/package-lock.json
       - name: Install dependencies
         run: npm ci
       - name: Install Chromium for the browser suite
@@ -114,7 +115,7 @@ jobs:
         run: |
           mkdir -p e2e-output
           npm run test:e2e -w cms-server -- --shard="$SHARD" 2>&1 | tee e2e-output/cms-server.log
-      - name: own-Astro fixture dependencies
+      - name: Dependencies of the fixtures with their own Astro
         run: npm run fixture:deps
       - name: preview end-to-end and budgets
         shell: bash

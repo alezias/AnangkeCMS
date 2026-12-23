@@ -59,16 +59,18 @@ describe('checkHost', () => {
       await checkHost('cms.localhost', async () => ['127.0.0.1', '::1']),
     ).toEqual({ level: 'ok' });
   });
-  it('warns when the name does not resolve, naming the hosts file', async () => {
+  it('warns when the name does not resolve, first saying Chrome, Edge and Firefox need nothing', async () => {
     const lookup = async (): Promise<string[]> => {
       throw new Error('ENOTFOUND');
     };
-    const win = await checkHost('cms.localhost', lookup, 'win32');
-    expect(win).toMatchObject({ level: 'warn' });
-    expect(JSON.stringify(win)).toContain('drivers');
-    expect(
-      JSON.stringify(await checkHost('cms.localhost', lookup, 'linux')),
-    ).toContain('/etc/hosts');
+    expect(await checkHost('cms.localhost', lookup, 'win32')).toStrictEqual({
+      level: 'warn',
+      fix: 'Chrome, Edge and Firefox need nothing: they map *.localhost themselves. Safari, curl and other tools may need a hosts entry in C:\\Windows\\System32\\drivers\\etc\\hosts: `127.0.0.1 cms.localhost`',
+    });
+    expect(await checkHost('cms.localhost', lookup, 'linux')).toStrictEqual({
+      level: 'warn',
+      fix: 'Chrome, Edge and Firefox need nothing: they map *.localhost themselves. Safari, curl and other tools may need a hosts entry in /etc/hosts: `127.0.0.1 cms.localhost`',
+    });
   });
   it('fails when it resolves to a non-loopback address', async () => {
     expect(

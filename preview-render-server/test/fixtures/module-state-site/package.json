@@ -1,0 +1,8 @@
+{
+  "name": "module-state-site",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "astro": "7.3.1"
+  }
+}

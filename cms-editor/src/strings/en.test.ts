@@ -170,8 +170,11 @@ describe('en', () => {
     expect(en.previewFitHint).toBe(
       'Scale the page down to fit the pane. Off, it shows at its real size and scrolls sideways.',
     );
-    expect(en.notCmsOrigin).toBe(
-      'Open the editor on origins.cms. This address is another origin, where the preview and saving do not work.',
+    expect(en.notCmsOrigin('http://cms.localhost:4400/')).toBe(
+      'Open the editor at http://cms.localhost:4400/. The preview and saving do not work on this address.',
+    );
+    expect(en.notCmsOriginNoLink).toBe(
+      'The preview and saving do not work on this address.',
     );
     expect(en.previewMismatch).toBe(
       'The preview bundle speaks another protocol version: update the preview, or update the editor.',

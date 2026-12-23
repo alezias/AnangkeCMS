@@ -107,8 +107,9 @@ export const en: Strings = {
   previewFit: 'Fit',
   previewFitHint:
     'Scale the page down to fit the pane. Off, it shows at its real size and scrolls sideways.',
-  notCmsOrigin:
-    'Open the editor on origins.cms. This address is another origin, where the preview and saving do not work.',
+  notCmsOrigin: (link) =>
+    `Open the editor at ${link}. The preview and saving do not work on this address.`,
+  notCmsOriginNoLink: 'The preview and saving do not work on this address.',
   previewMismatch:
     'The preview bundle speaks another protocol version: update the preview, or update the editor.',
   pageReady: (path) => `Page ready: ${path}`,
@@ -311,4 +312,5 @@ export const en: Strings = {
   openItsPageOf: (key) => `Open its page: ${key}`,
   languageLabel: 'Language',
   languageLoadFailed: 'Could not load that language.',
+  pageMissing: 'This page does not exist with your changes.',
 };

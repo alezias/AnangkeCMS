@@ -39,7 +39,7 @@ npm run demo
 Editor: http://cms.localhost:4400/  (press Ctrl+C to stop the CMS)
 ```
 
-Open that address in a Chromium-based browser. Open it exactly as printed: opened on `127.0.0.1` or `localhost`, the editor shows a message and no preview, and its saves are refused.
+Open that address in a Chromium-based browser. Open it exactly as printed: opened on `127.0.0.1` or `localhost`, the editor shows only a message with a link to the printed address, with no preview, and its saves are refused.
 
 The CMS writes its log as JSON lines in the same terminal. The first start also clones the sample site and builds its preview, which can take a few minutes; the status bar shows the build while it runs. Press Ctrl+C to stop.
 

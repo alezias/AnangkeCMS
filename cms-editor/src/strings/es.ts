@@ -115,8 +115,10 @@ export const es: Strings = {
   previewFit: 'Ajustar',
   previewFitHint:
     'Reduce la página para que quepa en el panel. Desactivado, se muestra a su tamaño real y se desplaza hacia los lados.',
-  notCmsOrigin:
-    'Abre el editor en origins.cms. Esta dirección es otro origen, donde la vista previa y el guardado no funcionan.',
+  notCmsOrigin: (link) =>
+    `Abre el editor en ${link}. La vista previa y el guardado no funcionan en esta dirección.`,
+  notCmsOriginNoLink:
+    'La vista previa y el guardado no funcionan en esta dirección.',
   previewMismatch:
     'El paquete de la vista previa usa otra versión del protocolo: actualiza la vista previa o actualiza el editor.',
   pageReady: (path) => `Página lista: ${path}`,
@@ -325,4 +327,5 @@ export const es: Strings = {
   openItsPageOf: (key) => `Abrir su página: ${key}`,
   languageLabel: 'Idioma',
   languageLoadFailed: 'No se pudo cargar ese idioma.',
+  pageMissing: 'Esta página no existe con tus cambios.',
 };
