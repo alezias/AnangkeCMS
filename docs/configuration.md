@@ -2,7 +2,7 @@
 
 The walk-through for your own site is in [run the CMS on your own site](own-site.md). This page is the reference behind it: the fields of `cms.config.ts`, git access, the publish build check, the logs and state, what a site must satisfy, and the browsers and systems.
 
-Each statement is checked against `cms-server/src/config/schema.ts`, `run.ts`, `log.ts`, `git/exec.ts` and `sync/build-check.ts`. How the server works inside is in [cms-server.md](cms-server.md).
+How the server works inside is in [cms-server.md](cms-server.md).
 
 ## 1. The config (`cms.config.ts`)
 
@@ -62,8 +62,6 @@ Before a publish pushes, it may build the candidate commit.
 Deleting `.cms/<site>/` also deletes the unpublished saves on `cms/work`. Publish or copy them first.
 
 ## 5. What a site must satisfy today
-
-Checked by building a second, unrelated Astro site on the workspace.
 
 **How a site gets its packages.** The workspace provides them. The CMS installs nothing: every package that the site imports (its Astro config, pages, layouts, components) must resolve from the workspace's `node_modules`, which today means what `sample-site`'s dependencies bring (the bigspring template). Astro is the exception: the build uses the Astro that the site's folder resolves, the site's own install when it has one and the workspace's otherwise, and the render uses the same copy. That Astro must be in `>=7.3.1 <8.0.0`. The build refuses a site with no Astro in reach, or one outside that range, and the log names the site's version and the range. A site bringing its own packages, with the preview integration installed into the site as a package, is not built.
 

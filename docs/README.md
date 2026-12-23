@@ -3,7 +3,7 @@
 | If you want to | Read |
 | --- | --- |
 | Try the editor on the sample site | [Getting started](getting-started.md) |
-| Run it on your own site | [Own site](own-site.md), then [Configuration](configuration.md) |
+| Run it on your own site | [Run the CMS on your own site](own-site.md), then [Configuration reference](configuration.md) |
 | Understand the design | [How it works](how-it-works.md), then [Decisions](decisions.md) |
 | Look up the browser editor: its parts, drafts, strings, how to add a language | [Editor](cms-editor.md) |
 | Look up the CMS server: processes, saves, git model, publish, API | [CMS server](cms-server.md) |

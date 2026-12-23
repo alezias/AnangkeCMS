@@ -15,6 +15,8 @@ import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
 const POST = '/blog/blog-1';
+/** A landing page whose services block holds a long text above a short button link, in each of its closed rows. */
+const LONG_PAGE = '/landing/long';
 const TOLERANCE = 3;
 
 let browser: Browser | undefined;
@@ -51,6 +53,7 @@ async function openClickToEdit(
   page: Page,
   cmsOrigin: string,
   previewOrigin: string,
+  path = POST,
 ): Promise<Frame> {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => {
@@ -68,17 +71,17 @@ async function openClickToEdit(
   const frame = frameOf(page, previewOrigin);
   await frame.evaluate((next) => {
     location.assign(next);
-  }, POST);
-  await frame.waitForURL(`**${POST}`);
-  await status(new RegExp(`^Page ${POST} rendered in `)).waitFor({
+  }, path);
+  await frame.waitForURL(`**${path}`);
+  await status(new RegExp(`^Page ${path} rendered in `)).waitFor({
     state: 'attached',
   });
   await page.waitForFunction(
-    (path) =>
+    (shown) =>
       (window as unknown as { shownPages: unknown[] }).shownPages.includes(
-        path,
+        shown,
       ),
-    POST,
+    path,
   );
   await waitForChoice(page, 'Edit');
   return frame;
@@ -159,6 +162,13 @@ async function focusedLanding(page: Page, id: RegExp): Promise<Landing> {
     }));
     throw new Error(`${JSON.stringify(state)} ${String(error)}`);
   }
+  // The place is read after two frames, so a late change of the form's height would show.
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }),
+  );
   return page.evaluate(() => {
     const active = document.activeElement as HTMLElement;
     const row = active.closest('.field') ?? active;
@@ -244,6 +254,79 @@ describe('a click on the page', () => {
         expectInBand(await focusedLanding(page, /^field-title$/));
         expect(await topOf(frame, 'article h1', 0)).toBeCloseTo(before, 0);
         expect(await scrollRequestCount(frame)).toBe(0);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('lands a button link in a closed row below a long text, the row opening on the click', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const frame = await openClickToEdit(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          LONG_PAGE,
+        );
+        await watchScrollTo(frame);
+        await clickInFrame(page, frame.getByText('Check it out').first());
+        expectInBand(
+          await focusedLanding(page, /^field-blocks-2-items-0-button-link$/),
+        );
+        expect(await scrollRequestCount(frame)).toBe(0);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('does not move the form near its end when the clicked field is in the band already', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const frame = await openClickToEdit(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          LONG_PAGE,
+        );
+        // Every question of the last block is opened: together their texts are tall enough to shorten the form past its end.
+        const questions = frame
+          .locator('section:has(.faq-head)')
+          .last()
+          .locator('.faq-head h4');
+        const last = (await questions.count()) - 1;
+        for (let item = 0; item <= last; item += 1) {
+          await clickInFrame(page, questions.nth(item));
+          await focusedLanding(
+            page,
+            new RegExp(`^field-blocks-42-items-${item}-question$`),
+          );
+        }
+        const question = questions.nth(last);
+        const field = new RegExp(`^field-blocks-42-items-${last}-question$`);
+        const { id } = await focusedLanding(page, field);
+        // The field is put at 20 % of the pane, inside the band, with the end of the form close below.
+        const before = await page.evaluate((fieldId) => {
+          const pane = document.querySelector<HTMLElement>('.pane-scroll');
+          const control = document.getElementById(fieldId);
+          if (pane === null || control === null) throw new Error('no field');
+          const view = pane.getBoundingClientRect();
+          pane.scrollTop +=
+            control.getBoundingClientRect().top - view.top - 0.2 * view.height;
+          control.blur();
+          return pane.scrollTop;
+        }, id);
+        await clickInFrame(page, question);
+        await focusedLanding(page, field);
+        const after = await page.evaluate(
+          () => document.querySelector('.pane-scroll')?.scrollTop,
+        );
+        expect(after).toBe(before);
       } finally {
         await context.close();
       }

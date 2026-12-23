@@ -2,17 +2,17 @@
 
 A visual editor for Astro sites that keep their content in files. Edit a document in a form, watch the page change in a live preview, then publish your changes as one git commit to your site's repository.
 
-> **MVP (`v0.1.0`).** It runs, and it has known limits. Read [Known limits](#known-limits) before you judge it.
+> **Pre-release.** The latest release is `v0.1.0-alpha.1`. The `main` branch is ahead of it and is on its way to `v0.1.0`, the first MVP. It runs, and it has [known limits](#known-limits).
 
-![The AnangkeCMS editor: the list of documents on the left, the site preview on the right](.github/assets/editor.png)
+![The AnangkeCMS editor: the form of the homepage on the left, with an edited title, and the page showing that title on the right](.github/assets/editor.png)
 
 ## Why
 
-Content for a static Astro site lives in Markdown, MDX, JSON or YAML files in git. Editing those by hand is fine for a developer and hard for everyone else. AnangkeCMS gives editors a form built from your site's own schema, shows the real page as they type, and leaves the result as a normal commit. No database, no hosted service, no change to how your site builds.
+Content for a static Astro site lives in Markdown, MDX, JSON or YAML files in git. Editing those by hand is fine for a developer and hard for everyone else. AnangkeCMS gives editors a form built from your site's own schema, shows the real page as they type, and leaves the result as a normal commit. There is no database, no hosted service and no change to how your site builds.
 
 - **Your files stay the source of truth.** The CMS works on its own clone of your site and never touches your working folder.
 - **A real preview.** The page is rendered by your site's own code, in a separate process, beside the form.
-- **One commit per publish.** Save checks your changes against the schema; Publish pushes them as a single commit.
+- **One commit per publish.** Save checks your changes against the schema and keeps them on your machine. Publish pushes everything you saved as a single commit.
 - **Runs on your machine.** Single user, local, no account.
 
 ## Quick start
@@ -26,20 +26,29 @@ npm ci
 npm run demo
 ```
 
-`npm run demo` checks your machine, makes a local git remote from the bundled sample site, builds the editor and prints its address. Open it exactly as printed (`http://cms.localhost:4400/`). The first start builds the sample site's preview, which can take a few minutes.
+`npm run demo` checks your machine, makes a local git remote from the bundled sample site, builds the editor and prints its address. Open it exactly as printed (`http://cms.localhost:4400/`). The first start also builds the preview of the sample site, which can take a few minutes.
 
-Then pick a page, edit a field, press **Save**, press **Publish**. The full tour, browser notes and troubleshooting are in the [quick start](docs/getting-started.md).
+Then make a first edit:
+
+1. Under **On this page**, choose **Homepage**. The list holds everything the previewed page shows.
+2. Change the banner's title and watch the page follow.
+3. Press **Save**, then **Publish**. The demo publishes to the local git remote, so nothing leaves your machine.
+
+The full tour, browser notes and known issues are in [getting started](docs/getting-started.md).
 
 ## Use it on your own site (experimental)
 
-Run the CMS against a site you already build with Astro. The walk-through, from `npm ci` to the first page, is in [run the CMS on your own site](docs/own-site.md). The config fields and what a site must satisfy are in the [configuration reference](docs/configuration.md).
+You can run the CMS on a site you already build with Astro. Not every site works yet. Follow [run the CMS on your own site](docs/own-site.md) step by step; the [configuration reference](docs/configuration.md) lists every config field and what a site must satisfy.
 
 ## Known limits
 
 - Chrome, Edge and Brave only. Safari shows no preview; Firefox is untested.
-- The preview updates about a moment after you stop typing; **Reload preview** forces it. Widgets that keep state may reset.
-- The editor is in English and Spanish; text that comes from the server (build errors, schema messages) stays in English. See the [release notes](docs/releases/v0.1.0.md#known-limitations) for the full list.
+- One user, on one machine: there is no login.
+- The preview updates a moment after you stop typing, and widgets that keep state may reset. **Reload preview** loads the page again.
+- The editor is in English and Spanish; text that comes from the server (build errors, schema messages) stays in English.
 - Developed on Windows 11. Linux is covered by CI; macOS has a weekly smoke run.
+
+The full list is in the [notes for v0.1.0](docs/releases/v0.1.0.md#known-limitations).
 
 ## How it is built
 
@@ -58,7 +67,7 @@ How it works and why: [how it works](docs/how-it-works.md) and [decisions](docs/
 
 ## Contributing
 
-Bug reports are welcome. In the editor, press **Report a problem** in the status bar, then [open an issue](https://github.com/alezias/AnangkeCMS/issues/new/choose). Read the downloaded file first: issues here are public. Ideas, questions and small fixes are in [CONTRIBUTING.md](CONTRIBUTING.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+Bug reports are welcome. In the editor, press **?** at the right end of the status bar, then **Report a problem**, and [open an issue](https://github.com/alezias/AnangkeCMS/issues/new/choose). Read the downloaded file first: issues here are public. Ideas, questions and small fixes are in [CONTRIBUTING.md](CONTRIBUTING.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## License
 

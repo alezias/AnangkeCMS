@@ -72,13 +72,19 @@ import type {
   FieldProps,
   FieldServices,
 } from './fields/field-props.ts';
+import { fitGrowingAreasIn } from './fields/growing-area.tsx';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
 import { hasRequiredField } from './fields/required-check.ts';
 import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
 import { firstEmptyRequiredOf } from './fields/union.ts';
 import { Icon } from './icons.tsx';
 import { InlineRow, ListRow, type RowSource } from './list-row.tsx';
-import { landedControlOf, landInBand, targetOf } from './reveal-target.ts';
+import {
+  landedControlOf,
+  landInBand,
+  openedBlockOf,
+  targetOf,
+} from './reveal-target.ts';
 
 export interface DocumentFormProps {
   readonly session: DocumentSession;
@@ -167,10 +173,17 @@ export function DocumentForm({
   const requested = expand.request.value;
   useEffect(() => {
     if (requested === undefined || expand.request.peek() !== requested) return;
-    const target =
-      formEl.current === null ? undefined : targetOf(formEl.current, requested);
+    const form = formEl.current;
+    const target = form === null ? undefined : targetOf(form, requested);
     const card = target === undefined ? null : cardOf(target.scrollTo);
-    if (target !== undefined) landInBand(landedControlOf(target, card), card);
+    if (target !== undefined && form !== null) {
+      const landed = landedControlOf(target, card);
+      // The rows that were closed when the form was drawn hold growing areas that were fitted to no height: they are fitted now,
+      // so that the landing measures the text as it shows.
+      const opened = openedBlockOf(landed, form);
+      if (opened !== undefined) fitGrowingAreasIn(opened);
+      landInBand(landed, card);
+    }
     if (target?.focusOn !== undefined) {
       revealOrigin.current = requested.origin;
       try {
