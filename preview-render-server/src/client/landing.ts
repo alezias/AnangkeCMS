@@ -65,9 +65,9 @@ type ScrollWindow = Pick<
   'getComputedStyle' | 'innerHeight' | 'innerWidth' | 'matchMedia'
 >;
 
-/** The offset of a scroll within its limits: from 0 to the largest offset the content allows. */
-function clamp(offset: number, limit: number): number {
-  return Math.max(0, Math.min(offset, limit));
+/** The offset of a scroll within its limits. */
+function clamp(offset: number, min: number, max: number): number {
+  return Math.max(min, Math.min(offset, max));
 }
 
 /** The nearest earlier heading (h1 to h6) of an element, within its nearest section, article, main, header, footer or li
@@ -87,11 +87,12 @@ function headingOf(element: Element): Element | undefined {
   return found;
 }
 
-/** A scroll container around an element. `pinned`: the element is in a sticky box, which can stay in place while the
- *  container scrolls. */
+/** A scroll container around an element. `still`: it does not scroll down or up for an element in view in it, because the
+ *  element is in a sticky box, which can stay in place while the container scrolls, or because the container hides its
+ *  overflow, so a visitor cannot scroll it back. */
 interface Scroller {
   readonly node: Element;
-  readonly pinned: boolean;
+  readonly still: boolean;
 }
 
 /** Whether an overflow other than visible or clip lets a box scroll (hidden too, as scrollIntoView scrolled it). */
@@ -107,7 +108,7 @@ function canScroll(style: CSSStyleDeclaration): boolean {
 function scrollersOf(element: Element, win: ScrollWindow): Scroller[] {
   const { body, documentElement: page } = element.ownerDocument;
   const found: Scroller[] = [];
-  let pinned = false;
+  let sticky = false;
   for (
     let node: Element | null = element;
     node !== null && node !== page;
@@ -121,16 +122,16 @@ function scrollersOf(element: Element, win: ScrollWindow): Scroller[] {
       (node.scrollHeight > node.clientHeight ||
         node.scrollWidth > node.clientWidth)
     )
-      found.push({ node, pinned });
+      found.push({ node, still: sticky || style.overflowY === 'hidden' });
     if (style.position === 'fixed') return found;
-    if (style.position === 'sticky') pinned = true;
+    if (style.position === 'sticky') sticky = true;
   }
-  found.push({ node: page, pinned });
+  found.push({ node: page, still: sticky });
   return found;
 }
 
 /** Brings an element into view: each scroll container around it moves it into the band of its visible height (and the least
- *  horizontal distance), innermost first and the page last. A target in a sticky box that is in view stays where it is. Each
+ *  horizontal distance), innermost first and the page last. A container that is still leaves an element in its view. Each
  *  container's scroll moves the element by what the container really moved, so the next container sees where the element is. A
  *  visitor who prefers reduced motion gets an instant scroll, also on a page whose CSS asks for smooth scrolling; otherwise the
  *  page's own scroll behavior applies. */
@@ -148,7 +149,7 @@ export function revealElement(element: Element, win: ScrollWindow): void {
   let movedX = 0;
   let movedY = 0;
   let movedHeading = 0;
-  for (const { node: scroller, pinned } of scrollersOf(element, win)) {
+  for (const { node: scroller, still } of scrollersOf(element, win)) {
     const view =
       scroller === page
         ? { top: 0, left: 0, height: win.innerHeight, width: win.innerWidth }
@@ -159,7 +160,7 @@ export function revealElement(element: Element, win: ScrollWindow): void {
       targetTop >= view.top &&
       targetTop + target.height <= view.top + view.height;
     const dy =
-      pinned && inView
+      still && inView
         ? 0
         : verticalShift(
             { top: targetTop, height: target.height },
@@ -174,14 +175,21 @@ export function revealElement(element: Element, win: ScrollWindow): void {
     );
     const fromTop = scroller.scrollTop;
     const fromLeft = scroller.scrollLeft;
-    const top = clamp(
-      fromTop + dy,
-      scroller.scrollHeight - scroller.clientHeight,
-    );
-    const left = clamp(
-      fromLeft + dx,
-      scroller.scrollWidth - scroller.clientWidth,
-    );
+    const limitX = scroller.scrollWidth - scroller.clientWidth;
+    const rightToLeft = win.getComputedStyle(scroller).direction === 'rtl';
+    // No shift keeps the offset as it is, also one below 0, which a reversed container has.
+    const top =
+      dy === 0
+        ? fromTop
+        : clamp(fromTop + dy, 0, scroller.scrollHeight - scroller.clientHeight);
+    const left =
+      dx === 0
+        ? fromLeft
+        : clamp(
+            fromLeft + dx,
+            rightToLeft ? -limitX : 0,
+            rightToLeft ? 0 : limitX,
+          );
     if (top !== fromTop || left !== fromLeft)
       scroller.scrollTo({ top, left, behavior });
     movedY += top - fromTop;

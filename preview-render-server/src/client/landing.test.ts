@@ -403,6 +403,97 @@ describe('revealElement', () => {
     });
   });
 
+  describe('a box that hides its overflow', () => {
+    it('stays still for a target in view in it, and the page lands the target', () => {
+      document.body.innerHTML =
+        '<section id="box" style="overflow-y: hidden"><a id="t">Buy</a></section>';
+      const page = pageScrolls();
+      const box = scrolls(el('box'), { clientHeight: 600, scrollHeight: 800 });
+      place(el('box'), { top: 400, height: 600 });
+      place(el('t'), { top: 900, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(box).not.toHaveBeenCalled();
+      expect(page).toHaveBeenCalledWith({
+        top: 500,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+
+    it('scrolls for a target out of view in it', () => {
+      document.body.innerHTML =
+        '<section id="box" style="overflow-y: hidden"><a id="t">Buy</a></section>';
+      pageScrolls();
+      const box = scrolls(el('box'), { clientHeight: 600, scrollHeight: 2000 });
+      place(el('box'), { top: 0, height: 600 });
+      place(el('t'), { top: 1000, height: 100 });
+      revealElement(el('t'), windowOf());
+      // Its centre goes to the band's centre, 270: 1050 - 270 = 780.
+      expect(box).toHaveBeenCalledWith({ top: 780, left: 0, behavior: 'auto' });
+    });
+  });
+
+  describe('a container with offsets below 0', () => {
+    /** A 500 wide carousel, scrolled to -300, with the target at the given left edge. */
+    function carousel(left: number): Mock {
+      document.body.innerHTML =
+        '<div id="box" style="overflow-x: auto; direction: rtl"><p id="t">Target</p></div>';
+      pageScrolls();
+      const box = scrolls(el('box'), {
+        clientHeight: 400,
+        scrollHeight: 400,
+        clientWidth: 500,
+        scrollWidth: 1500,
+      });
+      stub(el('box'), 'scrollLeft', -300);
+      place(el('box'), { top: 200, height: 400, width: 500 });
+      place(el('t'), { top: 300, height: 100, left });
+      return box;
+    }
+
+    it('keeps its offset when the target is in view', () => {
+      const box = carousel(100);
+      revealElement(el('t'), windowOf());
+      expect(box).not.toHaveBeenCalled();
+    });
+
+    it('scrolls a right-to-left container within its own range', () => {
+      const near = carousel(-200);
+      revealElement(el('t'), windowOf());
+      expect(near).toHaveBeenCalledWith({
+        top: 0,
+        left: -500,
+        behavior: 'auto',
+      });
+      const far = carousel(-900);
+      revealElement(el('t'), windowOf());
+      expect(far).toHaveBeenCalledWith({
+        top: 0,
+        left: -1000,
+        behavior: 'auto',
+      });
+      const start = carousel(900);
+      revealElement(el('t'), windowOf());
+      expect(start).toHaveBeenCalledWith({
+        top: 0,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+
+    it('keeps an offset above the start when the target is in the band', () => {
+      document.body.innerHTML =
+        '<div id="box" style="overflow-y: auto"><p id="t">Target</p></div>';
+      pageScrolls();
+      const box = scrolls(el('box'), { clientHeight: 400, scrollHeight: 2000 });
+      stub(el('box'), 'scrollTop', -300);
+      place(el('box'), { top: 200, height: 400 });
+      place(el('t'), { top: 300, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(box).not.toHaveBeenCalled();
+    });
+  });
+
   describe('a scroll container', () => {
     it('scrolls a container vertically and leaves the page alone when the target is then in the band', () => {
       document.body.innerHTML =

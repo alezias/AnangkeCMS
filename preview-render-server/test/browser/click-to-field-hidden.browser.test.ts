@@ -1,7 +1,7 @@
 // Real-browser hidden-element cases for scroll-to: a stylesheet display:none, a
 // media query hiding the element, the hidden attribute, a closed details
 // element's content, and a visible control. Each drives the probe bridge's
-// scroll-to and asserts the found answer and the element scrolled into view.
+// scroll-to and asserts the found answer and the element the page really landed.
 import type { PageMessage, ProbeToken } from 'preview-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ProbeBridge, startProbe } from '../../src/client/probe.ts';
@@ -9,6 +9,9 @@ import { type ProbeBridge, startProbe } from '../../src/client/probe.ts';
 const STYLE = `
   .hidden-by-class { display: none; }
   @media (max-width: 100000px) { .hidden-by-media { display: none; } }
+  /* More than a view between the targets, so only one can be in the view. */
+  body > * { display: block; margin: 150vh 0; }
+  #p-details { min-height: 200px; }
 `;
 
 const TOKENS: Record<string, ProbeToken> = {
@@ -23,7 +26,7 @@ const LIVE_BODY = `
   <div id="p-class" style="min-height:20px"><div id="by-class" class="hidden-by-class">class text</div></div>
   <div id="p-media" style="min-height:20px"><div id="by-media" class="hidden-by-media">media text</div></div>
   <div id="p-attr" style="min-height:20px"><div id="by-attr" hidden>attr text</div></div>
-  <div id="p-details" style="min-height:20px"><details><summary>summary</summary><span id="in-details">details text</span></details></div>
+  <div id="p-details"><details><summary>summary</summary><span id="in-details">details text</span></details></div>
   <button id="visible">visible control</button>
 `;
 
@@ -72,6 +75,10 @@ async function started() {
     fetch: fetchMock,
     setTimeout: window.setTimeout.bind(window),
     clearTimeout: window.clearTimeout.bind(window),
+    getComputedStyle: window.getComputedStyle.bind(window),
+    matchMedia: window.matchMedia.bind(window),
+    innerHeight: window.innerHeight,
+    innerWidth: window.innerWidth,
     requestIdleCallback: (cb: () => void) => {
       idle.push(cb);
       return idle.length;
@@ -91,14 +98,8 @@ async function started() {
   return { probe, sent };
 }
 
-/** Sends one scroll-to and returns its answer and the element scrolled into view. */
+/** Sends one scroll-to and returns its answer. */
 function scrollTo(probe: ProbeBridge, sent: PageMessage[], path: string[]) {
-  const scrolled: Element[] = [];
-  const spy = vi
-    .spyOn(Element.prototype, 'scrollIntoView')
-    .mockImplementation(function (this: Element) {
-      scrolled.push(this);
-    });
   const requestId =
     sent.filter((m) => m.type === 'preview:scroll-result').length + 1;
   probe.handle({
@@ -107,34 +108,35 @@ function scrollTo(probe: ProbeBridge, sent: PageMessage[], path: string[]) {
     document: 'x/y',
     path,
   });
-  spy.mockRestore();
-  const result = sent.find(
+  return sent.find(
     (m) => m.type === 'preview:scroll-result' && m.requestId === requestId,
   );
-  return { result, target: scrolled[0] };
+}
+
+/** How far the centre of an element is from the centre of the landing band, 45 % of the view. */
+function offBandCentre(selector: string): number {
+  const box = document.querySelector(selector)?.getBoundingClientRect();
+  if (!box) throw new Error(`no element ${selector}`);
+  return Math.abs(box.top + box.height / 2 - window.innerHeight * 0.45);
 }
 
 describe('scroll-to of hidden elements in a real browser', () => {
   it.each([
-    ['a stylesheet class display:none', ['byClass'], 'hidden', 'p-class'],
-    ['a media query hiding the element', ['byMedia'], 'hidden', 'p-media'],
-    ['the hidden attribute', ['byAttr'], 'hidden', 'p-attr'],
-    ['a closed details element content', ['inDetails'], 'hidden', 'DETAILS'],
-    ['a visible control', ['visible'], 'yes', 'visible'],
+    ['a stylesheet class display:none', ['byClass'], 'hidden', '#p-class'],
+    ['a media query hiding the element', ['byMedia'], 'hidden', '#p-media'],
+    ['the hidden attribute', ['byAttr'], 'hidden', '#p-attr'],
+    ['a closed details element content', ['inDetails'], 'hidden', 'details'],
+    ['a visible control', ['visible'], 'yes', '#visible'],
   ] as const)(
     '%s answers found and scrolls the right element',
-    async (_label, path, found, targetId) => {
+    async (_label, path, found, target) => {
       const { probe, sent } = await started();
-      const { result, target } = scrollTo(probe, sent, [...path]);
-      expect(result).toMatchObject({
+      expect(offBandCentre(target)).toBeGreaterThan(window.innerHeight);
+      expect(scrollTo(probe, sent, [...path])).toMatchObject({
         type: 'preview:scroll-result',
         found,
       });
-      if (targetId === 'DETAILS') {
-        expect(target?.tagName).toBe('DETAILS');
-      } else {
-        expect(target?.id).toBe(targetId);
-      }
+      expect(offBandCentre(target)).toBeLessThanOrEqual(1);
     },
   );
 });
