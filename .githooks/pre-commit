@@ -14,8 +14,30 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   exit 1
 fi
 gitleaks git --staged --config tooling/security/gitleaks.toml --redact --no-banner
-npm run typecheck -w preview-render-server
-npm run typecheck -w preview-protocol
+# A typecheck runs only when a staged path can change its result. Deleted and renamed paths count (--no-renames lists
+# both sides), and a commit that stages nothing (an amend of the message, --allow-empty) skips both typechecks.
+# The lists follow the imports: preview-render-server's program also reads cms-contract, preview-contract,
+# preview-protocol and scripts/lib; preview-protocol's program reads only itself. The root package.json,
+# package-lock.json and tsconfig*.json change the compiler and the types of both.
+# Limit: an amend checks only the paths it stages. The paths the commit already had are not checked again here;
+# `fast` in CI runs both typechecks.
+staged=$(git -c core.quotePath=false diff --cached --name-only --no-renames)
+render=0
+protocol=0
+while IFS= read -r path; do
+  case "$path" in
+    preview-render-server/* | preview-protocol/* | preview-contract/* | cms-contract/* | scripts/lib/* | package.json | package-lock.json | tsconfig*.json)
+      render=1 ;;
+  esac
+  case "$path" in
+    preview-protocol/* | package.json | package-lock.json | tsconfig*.json)
+      protocol=1 ;;
+  esac
+done <<EOF
+$staged
+EOF
+if [ "$render" = 1 ]; then npm run typecheck -w preview-render-server; fi
+if [ "$protocol" = 1 ]; then npm run typecheck -w preview-protocol; fi
 npm run lint
 npm run format:check
 npm run depcruise
