@@ -159,7 +159,7 @@ export function GrowingArea(props: GrowingAreaProps) {
     const el = area.current;
     if (el === null) return;
     const before = el.offsetHeight;
-    fit([el]);
+    fitInPlace([el]);
     width.current = el.clientWidth;
     const afterTyping = typed.current === text;
     typed.current = null;

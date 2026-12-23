@@ -387,6 +387,11 @@ describe('the controls of the panel (Chromium)', () => {
         const nestedTrash = nestedRow.locator(
           ':scope > .row-actions > .row-remove',
         );
+        // The rows get a Show in preview line when the preview answers, which moves the rows below: the pointer waits for it.
+        await nestedRow
+          .locator('button[data-preview-action="show"]')
+          .first()
+          .waitFor();
         await page.mouse.move(0, 0);
         await nestedRow.hover();
         await expect
