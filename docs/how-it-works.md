@@ -7,7 +7,7 @@ A short tour of the design. The two reference pages go deeper: [CMS server](cms-
 | Term | Meaning | Example |
 | --- | --- | --- |
 | **Document** | One content entry, identified by `collection/id`, usually stored in one file. Entries of a `file()` loader share one file, so a save rewrites only that entry, and the editor creates and deletes only documents that are files of their own (a glob loader). JSON data files that components import directly are documents too, keyed `data:<path>`. They have no schema, so the editor builds their form from the value: strings, numbers and booleans get their own fields, objects become groups and lists of one kind become lists. A value with no single kind (null, an empty list, mixed kinds) is edited as JSON. | `pages/home` is `src/content/pages/home.json` |
-| **Draft** | Unsaved edited data of a document, held by the editor. | the text in a form field |
+| **Unsaved changes** | Edited data of a document that is not saved yet, held by the editor. | the text in a form field |
 | **Changeset** | The documents (and uploaded images) changed since the last publish. | home page, navbar, one new image |
 | **Page** | One route of the site, rendered as a whole. | `/`, `/blog/hola` |
 | **Region** | An optional marked part of a rendered page that the preview can swap on its own. | header, main content, footer |
@@ -38,11 +38,11 @@ A short tour of the design. The two reference pages go deeper: [CMS server](cms-
 
 ## Preview rendering
 
-The unit of rendering is the **page**. The preview renders the whole page again with a content overlay, so a component that loads its own data (a navbar, a footer) shows the draft without any extra wiring.
+The unit of rendering is the **page**. The preview renders the whole page again with a content overlay, so a component that loads its own data (a navbar, a footer) shows the unsaved changes without any extra wiring.
 
 ```text
- editor (holds drafts)                 preview node (read-only)
- ─────────────────────                 ────────────────────────
+ editor (unsaved changes)              preview node (read-only)
+ ────────────────────────              ────────────────────────
         │ postMessage                    · serves the built pages and assets
         ▼                                · POST /__preview/render
  ┌──────────────── iframe ───────────────┐· getEntry / getCollection read the overlay
@@ -54,32 +54,32 @@ The unit of rendering is the **page**. The preview renders the whole page again 
  └───────────────────────────────────────┘
 ```
 
-**The overlay.** In preview builds only, a Vite plugin rewrites the site's `astro:content` imports to a shim. The shim re-exports everything and wraps the read functions: when the overlay holds `collection/id`, the entry carries the draft; otherwise it is the built entry. The overlay lives in `AsyncLocalStorage`, set per request, so concurrent renders never see each other's drafts. Every render also answers with the list of documents the page read, which is how the editor knows which forms belong to the page.
+**The overlay.** In preview builds only, a Vite plugin rewrites the site's `astro:content` imports to a shim. The shim re-exports everything and wraps the read functions: when the overlay holds `collection/id`, the entry carries the unsaved changes; otherwise it is the built entry. The overlay lives in `AsyncLocalStorage`, set per request, so concurrent renders never see each other's unsaved changes. Every render also answers with the list of documents the page read, which is how the editor knows which forms belong to the page.
 
-**Raw draft versus parsed data.** A built entry has been parsed by the collection's Zod schema (defaults applied, `image()` turned into image metadata, `reference()` into `{ collection, id }`). A draft is the file's raw data. The shim parses it with a copy of the schema that stubs `image()` and `reference()`, then converts those fields.
+**Raw data versus parsed data.** A built entry has been parsed by the collection's Zod schema (defaults applied, `image()` turned into image metadata, `reference()` into `{ collection, id }`). Unsaved changes are the file's raw data. The shim parses it with a copy of the schema that stubs `image()` and `reference()`, then converts those fields.
 
-**Which component renders a URL.** The bundle ships a route manifest. The render route matches the path, calls the page's `getStaticPaths()` with the overlay active (so a renamed slug or a new draft entry can be previewed), and renders the page with Astro's container API.
+**Which component renders a URL.** The bundle ships a route manifest. The render route matches the path, calls the page's `getStaticPaths()` with the overlay active (so a renamed slug or a new unsaved entry can be previewed), and renders the page with Astro's container API.
 
-**The bridge.** A small script inside the previewed page sends the editor's drafts to the render route and patches the answer into the live page: a region whose HTML changed is morphed into place, the head is updated, and a change outside any region morphs the body. A morph keeps unchanged nodes, so scroll position and focus survive. The newest edit wins; older answers are dropped. The bridge accepts messages only from the configured editor origin.
+**The bridge.** A small script inside the previewed page sends the editor's unsaved changes to the render route and patches the answer into the live page: a region whose HTML changed is morphed into place, the head is updated, and a change outside any region morphs the body. A morph keeps unchanged nodes, so scroll position and focus survive. The newest edit wins; older answers are dropped. The bridge accepts messages only from the configured editor origin.
 
 **What still needs a rebuild.** Markup, styles, new block types and schema changes are code, so they need a new preview bundle. Content never does: content saved since the last bundle travels in the overlay. Data read at build time (a theme file read by the Astro config, say) takes effect after an update that starts when you save; the editor says so once, above the form. The note appears when the document already holds a value at a listed field, or the listed field is an editable field reached through plain groups and the active branch of a block. Adding a listed key inside a JSON control or an unknown object under "Other fields" may start an update without showing the note; the note is advisory, and the save still starts the update, with the status bar showing the build. A listing inside a list (`blocks[].title`) counts as a change to the whole list: saving any change to that list starts the update.
 
-## Drafts, saving and publishing
+## Unsaved changes, saving and publishing
 
 ```text
-  draft ──Save──▶ saved ──Publish──▶ published
-  (editor)        (the CMS's clone,    (a commit pushed to your remote;
-                   not public yet)      your host rebuilds the site)
+  unsaved ──Save──▶ saved ──Publish──▶ published
+  (editor)          (the CMS's clone,    (a commit pushed to your remote;
+                     not public yet)      your host rebuilds the site)
 ```
 
 | State | Where it lives | Who sees it |
 | --- | --- | --- |
-| **Draft** | editor memory, mirrored to `localStorage` | the editor who made it |
+| **Unsaved changes** | editor memory, mirrored to `localStorage` | the editor who made it |
 | **Saved** | files in the CMS's clone | the editor, through the preview |
 | **Published** | a commit on your remote's branch | the public, after your host rebuilds |
 
-- **Drafts are keyed by document**, with the revision the draft started from: a hash of the document as loaded. For a standalone file that is a hash of the file's bytes; for an entry of a `file()` collection it is a hash of that entry, not of the shared file.
-- **Save sends a changeset, all or nothing.** If any file changed on disk since the draft began, the save answers `409` with the conflicting documents and writes nothing. A document that fails schema validation is not saved, and the editor shows the field errors.
+- **Unsaved changes are keyed by document**, with the revision they started from: a hash of the document as loaded. For a standalone file that is a hash of the file's bytes; for an entry of a `file()` collection it is a hash of that entry, not of the shared file.
+- **Save sends a changeset, all or nothing.** If any file changed on disk since the unsaved changes began, the save answers `409` with the conflicting documents and writes nothing. A document that fails schema validation is not saved, and the editor shows the field errors.
 - **Writes are atomic per file**, and each format has a codec that keeps what the original file had: key order and indentation for JSON, comments and order for YAML, the frontmatter and the body of Markdown and MDX. A save never converts a document's format.
 - **Validation has two levels.** The preview build exports each collection's schema as JSON Schema; the editor uses it for forms and quick checks. Before a save, the CMS asks the preview node to run the real schema, refinements included.
 - **Images.** An upload goes to a staging area and moves into the site on save. The path written into the document is relative to the file that holds it, which is what `image()` expects.
