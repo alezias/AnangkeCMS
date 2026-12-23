@@ -11,8 +11,8 @@ in section 9.
 | Workflow | Trigger | Job | What it runs | Limit |
 | --- | --- | --- | --- | --- |
 | `ci.yml` | push to `main`, pull request, by hand | `fast` | `npm run check -- --fast`: tsc (5 packages, the sample site included), Biome, unit tests with coverage floors, Knip, dependency-cruiser, osv-scanner | 25 min |
-| | | `e2e and browser (shard 1 of 3)` to `(shard 3 of 3)` | one third each of cms-server end-to-end, preview end-to-end and budgets, and the two browser suites (Chromium), by `vitest --shard=<n>/3` (section 1a) | 40 min each |
-| | | `e2e and browser` | the aggregate of the three shards, and the required check: passes only when all three passed | 5 min |
+| | | `e2e and browser (shard 1 of 5)` to `(shard 5 of 5)` | one fifth each of cms-server end-to-end, preview end-to-end and budgets, and the two browser suites (Chromium), by `vitest --shard=<n>/5` (section 1a) | 40 min each |
+| | | `e2e and browser` | the aggregate of the five shards, and the required check: passes only when all five passed | 5 min |
 | | | `mutation-diff` | Stryker on the source files the branch changed, then the judgement (section 3) | 240 min |
 | `mutation-full.yml` | nightly 03:17 UTC, by hand | `gate` | nightly only: skips the run when nothing outside `docs/` changed since the last green run (section 4) | 10 min |
 | | | `shard` x13 (needs `gate`) | Stryker on every file of one group each; `cms-server/src/` is seven groups: six by folder or file, plus the rest (section 3); `cms-editor` is the thirteenth | 120 min each |
@@ -42,16 +42,16 @@ in section 9.
   skipping, so nothing that is skipped locally is skipped in CI.
 - Node comes from `.node-version`. Actions are pinned to full commit SHAs (section 8).
 
-### 1a. The `e2e and browser` check is three shards and an aggregate
+### 1a. The `e2e and browser` check is five shards and an aggregate
 
-The end-to-end and browser suites took about 13 minutes in one job. They now run as three parallel jobs named `e2e and browser (shard 1 of 3)`, `(shard 2 of 3)` and `(shard 3 of 3)`.
+The end-to-end and browser suites took about 13 minutes in one job. They now run as five parallel jobs named `e2e and browser (shard 1 of 5)` to `(shard 5 of 5)`.
 
-- **What a shard runs.** The same steps as the single job did (install, Chromium, editor build, sample-site build, the four suites), and each of the four Vitest runs gets `--shard=<n>/3`. Vitest gives every spec file to exactly one shard, so the shards run distinct files and together run all of them. `fileParallelism` stays `false` inside a shard. Each shard job summary ends with its own "Test Files" and "Tests" lines per suite; add the three up to compare with an unsharded run.
+- **What a shard runs.** The same steps as the single job did (install, Chromium, editor build, sample-site build, the four suites), and each of the four Vitest runs gets `--shard=<n>/5`. Vitest gives every spec file to exactly one shard, so the shards run distinct files and together run all of them. `fileParallelism` stays `false` inside a shard. Each shard job summary ends with its own "Test Files" and "Tests" lines per suite; add the five up to compare with an unsharded run.
 - **The Playwright cache.** Each shard restores `~/.cache/ms-playwright`, keyed by runner OS and the Playwright version in `package-lock.json`. On a hit it runs only `playwright install-deps chromium` (the OS libraries); on a miss it runs the full `playwright install --with-deps chromium`, and the cache is saved when the job passes. A Playwright upgrade changes the key, so the first run after it downloads the browsers.
 - **The aggregate.** The job `e2e` (shown as `e2e and browser`) needs the shards and runs with `if: always()`. It fails when the shards' combined result is anything but success: a failed, cancelled or skipped shard fails it. It has the name the ruleset requires, so branch protection did not change. The shard names contain "shard", so they cannot be confused with the aggregate.
 - **A failed shard** uploads the artifact `e2e-output-shard-<n>` (14 days): the Vitest logs and, for the cms-server browser suite, the failure diagnostics of testing.md section 9.
-- **Changing the shard count** means changing `matrix.shard`, the `/3` in `SHARD` and in the job name. A suite needs at least as many spec files as shards, or an empty shard fails with "no test files found".
-- **Cost and gain.** Each shard repeats the install and the builds, so total runner minutes go up while the wait goes down. Measured 2026-12-20: the single job took 13 minutes; the slowest of the three shards took 6 to 6.7 minutes in two runs (the fastest shard 4 to 4.5). The shards' Test Files and Tests added up to the single job's counts, plus one spec added to `main` in between.
+- **Changing the shard count** means changing `matrix.shard`, the `/5` in `SHARD` and in the job name. A suite needs at least as many spec files as shards, or an empty shard fails with "no test files found". The smallest suite has 8 spec files (cms-server end-to-end), so up to 8 shards are possible.
+- **Cost and gain.** Each shard repeats the install and the builds, so total runner minutes go up while the wait goes down. Measured 2026-12-20 with three shards: the single job took 13 minutes; the slowest shard took 6 to 6.7 minutes in two runs (the fastest shard 4 to 4.5). The shards' Test Files and Tests added up to the single job's counts, plus one spec added to `main` in between. Five shards have not been measured yet.
 
 ## 2. What blocks a merge
 

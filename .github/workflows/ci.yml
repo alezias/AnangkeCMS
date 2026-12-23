@@ -1,5 +1,5 @@
 # CI. The gates run side by side. Gates: `fast` (the npm run check --fast set), `e2e` (end-to-end and browser
-# suites, run as three shards and judged by one aggregate job) and `mutation-diff` (Stryker on the files the branch changed; advisory, read before hand-over). The nightly whole-repo run is
+# suites, run as five shards and judged by one aggregate job) and `mutation-diff` (Stryker on the files the branch changed; advisory, read before hand-over). The nightly whole-repo run is
 # mutation-full.yml. Runs on push to main, pull requests
 # and by hand. Read-only token: no secret is needed.
 name: CI
@@ -78,20 +78,20 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # The end-to-end and browser suites, split over three parallel jobs. Each shard builds everything itself and runs
-  # `vitest --shard=<n>/3` in each of the four suites, so the shards run distinct spec files and together run all of them.
+  # The end-to-end and browser suites, split over five parallel jobs. Each shard builds everything itself and runs
+  # `vitest --shard=<n>/5` in each of the four suites, so the shards run distinct spec files and together run all of them.
   # Only the aggregate job `e2e` below carries the required check name `e2e and browser`.
   e2e-shard:
-    name: e2e and browser (shard ${{ matrix.shard }} of 3)
+    name: e2e and browser (shard ${{ matrix.shard }} of 5)
     # Pinned: ubuntu-latest moved to 26.04 on 2026-12-10, and `playwright install --with-deps` cannot find its font packages there.
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     env:
-      SHARD: ${{ matrix.shard }}/3
+      SHARD: ${{ matrix.shard }}/5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
