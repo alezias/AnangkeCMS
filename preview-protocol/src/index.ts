@@ -219,8 +219,8 @@ export interface ClickMessage {
   /** Present when the map resolved the click to a document and field. */
   document?: string;
   path?: FieldPath;
-  /** Always present, for the editor's fallback. For a click inside a body, the
-   *  text of the clicked block. */
+  /** Always present, for the editor's fallback: the clicked element's own text,
+   *  whitespace collapsed, cut at 200 characters. */
   text: string;
   tag: string;
   /** The point of the click, in the frame's viewport coordinates. */
