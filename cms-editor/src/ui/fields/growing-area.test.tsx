@@ -46,6 +46,10 @@ describe('scrollAmount', () => {
   it('moves the form by the part below the limit when the field shrank', () => {
     expect(scrollAmount(640, 600, -10)).toBe(40);
   });
+
+  it('does not move the form for a caret less than a pixel below the limit', () => {
+    expect(scrollAmount(600.33, 600, 0)).toBe(0);
+  });
 });
 
 describe('textOf', () => {
@@ -85,6 +89,8 @@ interface Box {
   scrollTop?: number;
   /** The height of the element, or a function of it (an area's height follows the height it was fitted to). */
   offsetHeight?: number | ((el: HTMLElement) => number);
+  /** The bottom edge in the viewport; the top plus the height when it is not set. */
+  bottom?: number;
 }
 
 const boxes = new WeakMap<Element, Box>();
@@ -148,8 +154,10 @@ beforeAll(() => {
   });
   replaceOnHtml('getBoundingClientRect', {
     value(this: HTMLElement) {
-      const top = boxOf(this).top ?? 0;
-      return { top, bottom: top, left: 0, right: 0, width: 0, height: 0 };
+      const box = boxOf(this);
+      const top = box.top ?? 0;
+      const bottom = box.bottom ?? top + this.offsetHeight;
+      return { top, bottom, left: 0, right: 0, width: 0, height: 0 };
     },
   });
 });
@@ -410,11 +418,13 @@ describe('caretBottomOf', () => {
     area.style.padding = '0 6px';
     area.style.lineHeight = '20px';
     boxOf(area).clientWidth = 300;
-    const append = vi.spyOn(document.body, 'append');
     caretBottomOf(area);
-    expect(append).toHaveBeenCalledTimes(1);
-    const mirror = append.mock.calls[0]?.[0] as HTMLElement;
-    expect(mirror.style.position).toBe('absolute');
+    const mirror = document.body.querySelector<HTMLElement>(
+      '[aria-hidden="true"]',
+    );
+    expect(mirror).not.toBeNull();
+    if (mirror === null) return;
+    expect(mirror.style.position).toBe('fixed');
     expect(mirror.style.visibility).toBe('hidden');
     expect(mirror.style.boxSizing).toBe('content-box');
     expect(mirror.style.width).toBe('288px');
@@ -425,7 +435,21 @@ describe('caretBottomOf', () => {
     expect(mirror.firstChild?.textContent).toBe('abc');
     expect(mirror.lastElementChild?.tagName).toBe('SPAN');
     expect(mirror.lastElementChild?.textContent).toBe(CARET_MARKER);
-    expect(document.body.contains(mirror)).toBe(false);
+  });
+
+  it('measures the caret in the same box, without adding a node to the page', () => {
+    const area = document.createElement('textarea');
+    document.body.append(area);
+    mounted.push(area);
+    area.value = 'abc';
+    area.setSelectionRange(3, 3);
+    caretBottomOf(area);
+    const append = vi.spyOn(document.body, 'append');
+    caretBottomOf(area);
+    expect(append).not.toHaveBeenCalled();
+    expect(document.body.querySelectorAll('[aria-hidden="true"]')).toHaveLength(
+      1,
+    );
   });
 });
 
@@ -511,6 +535,8 @@ describe('the form after a typed line', () => {
     const box = boxOf(area);
     Object.assign(box, {
       top: 50,
+      // The area reaches below the limit of the form, so its caret line is measured.
+      bottom: 1000,
       clientWidth: 300,
       clientHeight: 40,
       scrollHeight: 100,
@@ -546,6 +572,17 @@ describe('the form after a typed line', () => {
     typeInto(area, 'x\ny');
     box.scrollHeight = 122;
     caretMarker.offsetTop = 200;
+    await draw(root, propsOf({ value: 'x\ny' }));
+    expect(scroller.scrollTop).toBe(0);
+  });
+
+  it('does not measure the caret of an area that ends above the limit', async () => {
+    const scroller = scrollerWith();
+    const { root, area, box } = await typingIn(scroller);
+    box.bottom = 200;
+    typeInto(area, 'x\ny');
+    box.scrollHeight = 122;
+    caretMarker.offsetTop = 900;
     await draw(root, propsOf({ value: 'x\ny' }));
     expect(scroller.scrollTop).toBe(0);
   });

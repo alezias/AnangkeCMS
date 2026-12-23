@@ -27,6 +27,9 @@ function fit(area: HTMLTextAreaElement): void {
 /** The share of the form's visible height below which the caret line must stay after a typed line. */
 const CARET_LIMIT = 0.75;
 
+/** The smallest move of the form, in pixels: a smaller one shows nothing new and repaints the whole form on every key. */
+const MIN_SCROLL = 1;
+
 /** How far the form scrolls after a typed line: the growth of the field, or the part of the caret line below the limit
  *  when that is more. A field at its cap does not grow, and a caret placed low by a click is below the limit already. */
 export function scrollAmount(
@@ -35,7 +38,9 @@ export function scrollAmount(
   growth: number,
 ): number {
   const over = caretBottom - limit;
-  return over <= 0 ? 0 : Math.max(growth, over);
+  if (over <= 0) return 0;
+  const by = Math.max(growth, over);
+  return by < MIN_SCROLL ? 0 : by;
 }
 
 /** The styles that set where the text of an area breaks into lines, copied to the mirror of the area. */
@@ -67,33 +72,45 @@ export function scrollerOf(area: HTMLTextAreaElement): HTMLElement | undefined {
   return undefined;
 }
 
+/** The box that lays out the text before a caret. It is one box for every area, kept in the page: a typed line changes its
+ *  text instead of adding and removing a node of the page. It is fixed, hidden and contained, so it takes no room. */
+let mirror: HTMLDivElement | undefined;
+
+function mirrorOf(): HTMLDivElement {
+  if (mirror === undefined) {
+    mirror = document.createElement('div');
+    mirror.setAttribute('aria-hidden', 'true');
+    mirror.style.position = 'fixed';
+    mirror.style.top = '0';
+    mirror.style.left = '0';
+    mirror.style.visibility = 'hidden';
+    mirror.style.contain = 'strict';
+    mirror.style.boxSizing = 'content-box';
+    mirror.style.whiteSpace = 'pre-wrap';
+    mirror.style.overflowWrap = 'break-word';
+  }
+  if (!mirror.isConnected) document.body.append(mirror);
+  return mirror;
+}
+
 /** The bottom of the caret's line in viewport coordinates. A copy of the text before the caret, laid out with the area's
  *  styles and width, gives the line; the area's own scroll is taken off. */
 export function caretBottomOf(area: HTMLTextAreaElement): number {
   const computed = getComputedStyle(area);
-  const mirror = document.createElement('div');
+  const box = mirrorOf();
   for (const name of MIRROR_STYLES)
-    mirror.style.setProperty(name, computed.getPropertyValue(name));
+    box.style.setProperty(name, computed.getPropertyValue(name));
   const padding =
     parseFloat(computed.paddingLeft) + parseFloat(computed.paddingRight);
-  mirror.style.position = 'absolute';
-  mirror.style.visibility = 'hidden';
-  mirror.style.top = '0';
-  mirror.style.left = '0';
-  mirror.style.boxSizing = 'content-box';
-  mirror.style.width = `${area.clientWidth - padding}px`;
-  mirror.style.whiteSpace = 'pre-wrap';
-  mirror.style.overflowWrap = 'break-word';
-  mirror.textContent = area.value.slice(0, area.selectionEnd);
+  box.style.width = `${area.clientWidth - padding}px`;
+  box.textContent = area.value.slice(0, area.selectionEnd);
   const marker = document.createElement('span');
   // A zero-width space gives the caret a line of its own when the text ends with a line break.
   marker.textContent = '\u200b';
-  mirror.append(marker);
-  document.body.append(mirror);
+  box.append(marker);
   const lineHeight = parseFloat(computed.lineHeight) || marker.offsetHeight;
   // The marker's box is centred in its line, so the line's bottom is half a line below the box's centre.
   const bottom = marker.offsetTop + marker.offsetHeight / 2 + lineHeight / 2;
-  mirror.remove();
   return (
     area.getBoundingClientRect().top + area.clientTop + bottom - area.scrollTop
   );
@@ -128,11 +145,10 @@ export function GrowingArea(props: GrowingAreaProps) {
         : scroller.getBoundingClientRect().top + scroller.clientTop;
     const height =
       scroller === undefined ? window.innerHeight : scroller.clientHeight;
-    const by = scrollAmount(
-      caretBottomOf(el),
-      top + height * CARET_LIMIT,
-      el.offsetHeight - before,
-    );
+    const limit = top + height * CARET_LIMIT;
+    // The caret lies inside the area, so an area whose bottom edge is above the limit has no caret below it.
+    if (el.getBoundingClientRect().bottom <= limit) return;
+    const by = scrollAmount(caretBottomOf(el), limit, el.offsetHeight - before);
     if (by === 0) return;
     if (scroller === undefined) window.scrollBy(0, by);
     else scroller.scrollTop += by;
