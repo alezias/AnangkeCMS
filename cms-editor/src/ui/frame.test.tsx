@@ -704,4 +704,33 @@ describe('Frame, the cover of a page the changes remove', () => {
     });
     expect(root.contains(document.activeElement)).toBe(false);
   });
+
+  it('does not take the focus from a field the user is in when the cover goes by itself', () => {
+    const { root, draw } = mount(EMPTY);
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    draw(MISSING);
+    expect(root.querySelector('.preview-cover')).not.toBeNull();
+    draw({ ...MISSING, pageMissing: false });
+    expect(root.querySelector('.preview-cover')).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('does not take the focus when a second cover goes by itself, after the first one was used', () => {
+    const { root, draw } = mount(MISSING);
+    const home = buttonNamed(root, en.goHomePage);
+    home.focus();
+    home.click();
+    draw({ ...MISSING, pageMissing: false });
+    expect(document.activeElement).toBe(buttonNamed(root, en.reloadPreview));
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    draw(MISSING);
+    expect(root.querySelector('.preview-cover')).not.toBeNull();
+    draw({ ...MISSING, pageMissing: false });
+    expect(root.querySelector('.preview-cover')).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
 });
