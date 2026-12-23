@@ -350,4 +350,6 @@ export interface Strings {
   readonly languageLabel: string;
   /** The status bar's message when the texts of a chosen language did not load: the editor stays in the language shown. */
   readonly languageLoadFailed: string;
+  /** The editor's cover over the preview while the page being viewed answers 404 with the changes. */
+  readonly pageMissing: string;
 }

@@ -29,6 +29,7 @@ const VIEW: ShellView = {
   draftErrors: [],
   placeholder: undefined,
   markdownPlugins: undefined,
+  pageMissing: false,
   status: undefined,
   updating: false,
   message: undefined,

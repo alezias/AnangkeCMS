@@ -23,6 +23,7 @@ const EMPTY: ShellView = {
   draftErrors: [],
   placeholder: undefined,
   markdownPlugins: undefined,
+  pageMissing: false,
   status: undefined,
   updating: false,
   message: undefined,
@@ -94,6 +95,32 @@ describe('Frame', () => {
     expect(iframe?.getAttribute('src')).toBe('http://preview.localhost/');
     iframe?.dispatchEvent(new Event('load'));
     expect(shell.frameLoaded).toHaveBeenCalledOnce();
+  });
+
+  it('covers the page area with a status layer while the page is missing, and keeps focus out of the frame under it', () => {
+    const { root } = mount({
+      ...EMPTY,
+      frameSrc: 'http://preview.localhost/',
+      pageMissing: true,
+    });
+    const box = root.querySelector('.preview-box');
+    const cover = box?.querySelector('.preview-cover');
+    expect(cover?.getAttribute('role')).toBe('status');
+    expect(cover?.textContent).toBe(
+      'This page does not exist with your changes.',
+    );
+    expect(cover?.getAttribute('tabindex')).toBeNull();
+    expect(cover?.querySelector('button, a, input')).toBeNull();
+    expect(box?.querySelector('iframe')?.getAttribute('src')).toBe(
+      'http://preview.localhost/',
+    );
+    expect(box?.querySelector('iframe')?.inert).toBe(true);
+  });
+
+  it('shows no cover while the page exists', () => {
+    const { root } = mount({ ...EMPTY, frameSrc: 'http://preview.localhost/' });
+    expect(root.querySelector('.preview-cover')).toBeNull();
+    expect(root.querySelector('iframe')?.inert).toBe(false);
   });
 
   it('shows why the frame is not loaded, and no 9.4 message while it is not', () => {
