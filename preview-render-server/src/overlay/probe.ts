@@ -378,6 +378,11 @@ function walk(
         ? value
         : replaceFields(probe, branch.fields, value, path, target);
     }
+    case 'number':
+    case 'json':
+      // The page may show a number or a list of mixed values of a data file, so the field is named.
+      if (target.leaves !== undefined) addPath(probe.skipped, document, path);
+      return value;
     default:
       return value;
   }
