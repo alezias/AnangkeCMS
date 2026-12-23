@@ -13,6 +13,7 @@ import {
   samePath,
   showsValue,
   visibleAncestor,
+  wordsHash,
 } from './locate.ts';
 
 // happy-dom has no layout: it reports one 0x0 rect for every element, so the
@@ -66,13 +67,18 @@ describe('buildLocators', () => {
   it('locates body tokens by the chain of child indexes and the tag name', () => {
     const located = buildLocators(window, HTML, tokens);
     expect(located.get('xcms1x')).toEqual({
-      locators: [{ indexes: [0, 0], tagName: 'H1', text: 'Hello' }],
+      locators: [{ indexes: [0, 0], tagName: 'H1', words: wordsHash('Hello') }],
       head: false,
       text: 'Hello',
     });
     expect(located.get('xcms2x')).toEqual({
       locators: [
-        { indexes: [0, 1], tagName: 'A', attribute: 'href', text: '/blog#' },
+        {
+          indexes: [0, 1],
+          tagName: 'A',
+          attribute: 'href',
+          words: wordsHash('/blog#'),
+        },
       ],
       head: false,
       text: 'Read More',
@@ -83,7 +89,7 @@ describe('buildLocators', () => {
           indexes: [0, 2],
           tagName: 'IMG',
           attribute: 'src',
-          text: '/img.png#',
+          words: wordsHash('/img.png#'),
         },
       ],
       head: false,
@@ -129,8 +135,8 @@ describe('buildLocators', () => {
       tokens,
     );
     expect(located.get('xcms1x')?.locators).toEqual([
-      { indexes: [0], tagName: 'P', text: 'one' },
-      { indexes: [1], tagName: 'P', text: 'two' },
+      { indexes: [0], tagName: 'P', words: wordsHash('one') },
+      { indexes: [1], tagName: 'P', words: wordsHash('two') },
     ]);
   });
 
@@ -142,15 +148,20 @@ describe('buildLocators', () => {
     );
     expect(located.get('xcms1x')).toEqual({
       locators: [
-        { indexes: [0], tagName: 'P', text: 'first' },
-        { indexes: [1], tagName: 'P', text: 'second' },
+        { indexes: [0], tagName: 'P', words: wordsHash('first') },
+        { indexes: [1], tagName: 'P', words: wordsHash('second') },
       ],
       head: false,
       text: 'first',
     });
     expect(located.get('xcms2x')).toEqual({
       locators: [
-        { indexes: [2], tagName: 'IMG', attribute: 'src', text: '/x#' },
+        {
+          indexes: [2],
+          tagName: 'IMG',
+          attribute: 'src',
+          words: wordsHash('/x#'),
+        },
       ],
       head: false,
     });
@@ -196,7 +207,11 @@ describe('buildLocators', () => {
     );
     expect(located.get('xcmsax')).toEqual({
       locators: [
-        { indexes: [0], tagName: 'P', text: 'Hello 123456789 899999999' },
+        {
+          indexes: [0],
+          tagName: 'P',
+          words: wordsHash('Hello 123456789 899999999'),
+        },
       ],
       head: false,
       text: 'Hello 123456789 899999999',
@@ -209,7 +224,9 @@ describe('buildLocators', () => {
       xcms1x: token(['title']),
     });
     expect(located.get('xcms1x')).toEqual({
-      locators: [{ indexes: [], tagName: 'BODY', text: 'Bare text' }],
+      locators: [
+        { indexes: [], tagName: 'BODY', words: wordsHash('Bare text') },
+      ],
       head: false,
       text: 'Bare text',
     });
@@ -244,7 +261,7 @@ describe('resolveLocator', () => {
       resolveLocator(document, {
         indexes: [],
         tagName: 'BODY',
-        text: 'Bare text',
+        words: wordsHash('Bare text'),
       }),
     ).toBe(document.body);
     expect(

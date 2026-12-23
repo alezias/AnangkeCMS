@@ -13,8 +13,9 @@ export interface Locator {
   indexes: number[];
   tagName: string;
   attribute?: string;
-  /** What the element or the attribute showed in the probe, without tokens. Missing when nothing is left. */
-  text?: string;
+  /** The hash (`wordsHash`) of what the element or the attribute showed in the probe, without tokens. Missing when
+   *  nothing is left. */
+  words?: number;
 }
 
 /** What the probe HTML says about one token. */
@@ -72,21 +73,25 @@ function stripTokens(text: string): string {
     .trim();
 }
 
-/** A 32-bit hash (FNV-1a) of an element's text with whitespace folded. A short hash stands in for the text itself, so
+/** A 32-bit hash (FNV-1a) of a text. */
+function textHash(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/** The `textHash` of an element's text with whitespace folded. A short hash stands in for the text itself, so
  *  a position's check needs one number and not a copy of the page. The content of a `<noscript>` is left out: it is raw
  *  text in a page that runs scripts, and elements in a parsed render. */
 export function elementHash(element: Element): number {
-  let hash = 0x811c9dc5;
   let text = element.textContent ?? '';
   for (const { textContent } of Array.from(
     element.querySelectorAll('noscript'),
   ))
     text = text.replace(textContent ?? '', '');
-  text = text.replace(/\s+/g, ' ').trim();
-  for (let index = 0; index < text.length; index++) {
-    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
-  }
-  return hash >>> 0;
+  return textHash(text.replace(/\s+/g, ' ').trim());
 }
 
 /** Text reduced to its letters and digits, case ignored. */
@@ -94,19 +99,22 @@ function letters(text: string): string {
   return text.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 }
 
-/** Whether the element shows the text the probe had at the same position. The digits may differ, because a number in the
- *  probe is a token. All the other letters must agree: `Alpha` is not `Alpha Beta`. */
+/** The hash of a text's letters. The digits are left out, because a number in the probe is a token. */
+export function wordsHash(text: string): number {
+  return textHash(letters(text).replace(/\p{N}/gu, ''));
+}
+
+/** Whether the element shows the text the probe had at the same position. Every letter must agree: `Alpha` is not
+ *  `Alpha Beta`. */
 export function showsProbeText(
   element: Element,
-  { attribute, text }: Locator,
+  { attribute, words }: Locator,
 ): boolean {
   const content =
     attribute === undefined
       ? element.textContent
       : element.getAttribute(attribute);
-  const words = (value: string): string =>
-    letters(value).replace(/\p{N}/gu, '');
-  return text === undefined || words(content ?? '') === words(text);
+  return words === undefined || wordsHash(content ?? '') === words;
 }
 
 /** Whether the element shows the value a field has in the draft. It tells apart two fields that swapped places in a
@@ -211,7 +219,7 @@ export function buildLocators(
       indexes: indexesOf(doc.body, owner),
       tagName: owner.tagName,
       ...(attribute === undefined ? {} : { attribute }),
-      ...(text === '' ? {} : { text }),
+      ...(text === '' ? {} : { words: wordsHash(text) }),
     });
     recordText(field, owner);
   };

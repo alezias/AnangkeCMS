@@ -66,33 +66,44 @@ async function openPage(
   return frame;
 }
 
-/** The id and the start of the value of the form control that has the focus. */
+/** The id and the start of the value of the form control that has the focus. The id is empty when no control has it. */
 function focused(page: Page): Promise<{ id: string; start: string }> {
   return page.evaluate(() => {
-    const control = document.activeElement as HTMLTextAreaElement;
-    return { id: control.id, start: control.value?.slice(0, 40) ?? '' };
+    const control = document.activeElement;
+    if (
+      !(control instanceof HTMLTextAreaElement) &&
+      !(control instanceof HTMLInputElement)
+    )
+      return { id: '', start: '' };
+    return { id: control.id, start: control.value.slice(0, 40) };
   });
 }
 
-/** Clicks an answer until `settled` holds for the id of the control with the focus. The save renders the page again, and
- *  a click that comes before the new positions are known opens no field, so one click is not enough on a slow machine. */
+/** Clicks an answer until the control with the id `wanted` has the focus. The save renders the page again, and a click
+ *  that comes before the new positions are known opens no field, so one click is not enough on a slow machine. A click
+ *  that opens any other field fails the test. */
 async function clickUntil(
   page: Page,
   answer: Locator,
-  settled: (id: string) => boolean,
+  wanted: string,
 ): Promise<void> {
+  const before = (await focused(page)).id;
+  const wrong: string[] = [];
   await vi.waitFor(
     async () => {
       await clickInFrame(page, answer);
       await vi.waitFor(
         async () => {
-          if (!settled((await focused(page)).id)) throw new Error('not yet');
+          const { id } = await focused(page);
+          if (![wanted, before, ''].includes(id)) wrong.push(id);
+          if (id !== wanted) throw new Error(`the focus is on "${id}"`);
         },
         { timeout: 2_000 },
       );
     },
     { timeout: 60_000, interval: 100 },
   );
+  expect(wrong).toEqual([]);
 }
 
 describe('click on an answer that starts with a link', () => {
@@ -108,9 +119,17 @@ describe('click on an answer that starts with a link', () => {
           .waitFor();
 
         const answers = frame.locator('.faq-body');
-        await clickInFrame(page, answers.nth(0));
+        await clickInFrame(page, answers.nth(1));
         await page.waitForFunction(
           () => document.activeElement?.tagName === 'TEXTAREA',
+        );
+        const second = await focused(page);
+        await clickInFrame(page, answers.nth(0));
+        await page.waitForFunction(
+          (id) =>
+            document.activeElement?.tagName === 'TEXTAREA' &&
+            document.activeElement.id !== id,
+          second.id,
         );
         const first = await focused(page);
 
@@ -126,12 +145,8 @@ describe('click on an answer that starts with a link', () => {
         await page.locator('.save-bar .saved-chip').waitFor();
 
         // Another answer takes the focus, so the click on the first one has to bring it back.
-        await clickUntil(
-          page,
-          answers.nth(1),
-          (id) => id !== first.id && id !== '',
-        );
-        await clickUntil(page, answers.nth(0), (id) => id === first.id);
+        await clickUntil(page, answers.nth(1), second.id);
+        await clickUntil(page, answers.nth(0), first.id);
         expect((await focused(page)).start.startsWith(LINK.trim())).toBe(true);
       } finally {
         await context.close();

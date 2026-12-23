@@ -1048,6 +1048,30 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(clicks[2]).toMatchObject({ document: 'blog/a' });
   });
 
+  it('does not open a document without a draft when an edit of another one moved its card', async () => {
+    const tokens: Record<string, ProbeToken> = {
+      xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      xcms2x: { document: 'blog/b', path: ['title'], kind: 'string' },
+    };
+    const h = await armed(
+      { 'blog/a': { title: 'Zulu' } },
+      answerFor('<ul><li>Bravo xcms2x</li><li>Zulu xcms1x</li></ul>', tokens),
+    );
+    const html = '<ul><li>Alpha</li><li>Bravo</li></ul>';
+    document.body.innerHTML = html;
+    h.probe.rendered(
+      '/blog/a',
+      ['blog/a'],
+      { documents: { 'blog/a': { title: 'Alpha' } }, media: {} },
+      html,
+    );
+    for (const item of Array.from(document.querySelectorAll('li'))) click(item);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Alpha', tag: 'LI' },
+      { type: 'preview:click', text: 'Bravo', tag: 'LI' },
+    ]);
+  });
+
   it('keeps the position of an attribute in a document that has no draft', async () => {
     const h = await armed(
       {},
