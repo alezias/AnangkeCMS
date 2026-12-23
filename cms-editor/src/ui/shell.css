@@ -499,7 +499,7 @@ button > svg {
 
 @media (pointer: coarse) {
   .preview-clicks-option {
-    min-height: 2.25rem;
+    min-height: 2.75rem;
   }
 }
 
@@ -555,10 +555,16 @@ button > svg {
   outline-offset: -3px;
 }
 
+/* While the cover shows, the edge is hidden: the cover's rounded corners would leave the outline's corners in sight. */
+.preview-box[data-clicks="edit"]:has(.preview-cover)::after {
+  display: none;
+}
+
 /* The editor's layer over the frame, as large as the page area. It is a sibling of the frame, never inside the page. */
 .preview-cover {
   position: absolute;
   inset: 0;
+  z-index: 2;
   box-sizing: border-box;
   display: grid;
   place-content: center;
