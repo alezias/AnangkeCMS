@@ -80,8 +80,8 @@ required checks above (`fast`, `e2e`). Repository admins can bypass it, so an ad
    `cms-server` or `cms-git`. Say in the PR body why it is set. The release check still covers the code.
 4. **The release check** (section 4) is the backstop: `mutation-full` green, no file under 80.
 
-The local pre-commit hook (`.githooks/pre-commit`, about 7 seconds) is the fast tier
-in front of CI: a gitleaks scan of the staged changes, two typechecks, `lint`,
+The local pre-commit hook (`.githooks/pre-commit`, about 6 seconds, or about 15 with both typechecks) is the fast tier
+in front of CI: a gitleaks scan of the staged changes, the typechecks that the staged paths can affect, `lint`,
 `format:check` and `depcruise`; `fast` runs all of them again. CI is the gate; the hook only saves a red run. Enable it per
 clone with `git config core.hooksPath .githooks`, and keep that setting: the
 Stryker tripwire (`.githooks/reference-transaction`) needs it too.

@@ -256,8 +256,9 @@ The `depcruise` step enforces the import rules listed in the [annex](#annex-depe
 ### Pre-commit hook
 
 `.githooks/pre-commit` (plain `sh`) first scans the staged changes for secrets with gitleaks (`tooling/security/gitleaks.toml`;
-`winget install Gitleaks.Gitleaks`; the hook fails if it is missing), then runs both
-typechecks, `biome lint`, `biome format` and `depcruise`, stopping at the first failure (under ~10 s). Unit
+`winget install Gitleaks.Gitleaks`; the hook fails if it is missing). Then it runs a typecheck only when a staged path
+can change its result, then `biome lint`, `biome format` and `depcruise`, stopping at the first failure. Measured on
+Windows with a warm cache: about 6 s for a commit that needs no typecheck, about 15 s when both run. Unit
 tests, Knip and the audit stay in `npm run check`. Enable it once per clone:
 
 ```sh
@@ -267,6 +268,15 @@ git config core.hooksPath .githooks
 Git for Windows runs it with its bundled `sh`, so PowerShell needs nothing
 extra. Skip it with `git commit --no-verify` only rarely, and say why in the
 commit message.
+
+Which typecheck runs: `preview-render-server` (its program also reads
+`cms-contract`, `preview-contract`, `preview-protocol` and `scripts/lib`) when a
+staged path is under one of those folders, or is the root `package.json`,
+`package-lock.json` or a `tsconfig*.json`; `preview-protocol` when a staged path
+is under its own folder or is one of those root files. Deleted and renamed paths
+count. A commit with nothing staged (`--allow-empty`, or an amend that changes
+only the message) runs no typecheck. An amend checks only the paths it stages;
+`fast` in CI runs both typechecks on every push.
 
 ### How to read the results
 
