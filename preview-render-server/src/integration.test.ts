@@ -1851,12 +1851,13 @@ describe('previewRenderServer survivors', () => {
     );
   });
 
-  it('writes an empty build-time.json for a site with no buildTimeFields', () => {
+  it('writes an empty build-time.json and client-data.json for a site with neither', () => {
     const out = outputs();
     hooksFor({ ...site, ...out })['astro:build:done']!({
       logger: { warn: vi.fn() },
     });
     expect(jsonIn(out.manifestDir, 'build-time.json')).toStrictEqual({});
+    expect(jsonIn(out.manifestDir, 'client-data.json')).toStrictEqual([]);
   });
 
   it('writes an empty images.json for a site with no src folder', () => {

@@ -8,6 +8,7 @@ import { PROTOCOL_VERSION } from 'preview-protocol';
 import type { Plugin } from 'vite';
 import { newBundleId, readSiteCommit } from './bundle.ts';
 import { errorMessage } from './error-message.ts';
+import { CLIENT_DATA_FILE } from './manifest/client-data.ts';
 import {
   readDataStore,
   shapeDocuments,
@@ -86,6 +87,8 @@ export default function previewRenderServer(
   const contentConfig = findContentConfig(site.root);
   // Filled in by astro:config:setup, used when the build is done.
   let scan: ProjectScan = { buildTimeFiles: [], dataModules: [] };
+  // The data files that client scripts import, filled in while the client bundle is built.
+  const clientData = new Set<string>();
   let loaderKinds: Record<string, 'glob' | 'file' | undefined> = {};
   // schema.json and routes.json are computed early but written at build:done,
   // after the build has cleared outDir (see clearBundle).
@@ -205,6 +208,7 @@ export default function previewRenderServer(
                 proxyFile: fileURLToPath(
                   new URL('./overlay/data-proxy.ts', import.meta.url),
                 ),
+                onClientImport: (key) => clientData.add(key),
               }),
               serverOnlyTripwire(),
             ],
@@ -329,6 +333,7 @@ export default function previewRenderServer(
           writeManifest(site, 'documents.json', documents);
           // Every configured key, so the build check knows the fields of a document the bundle does not hold yet.
           writeManifest(site, 'build-time.json', site.buildTimeFields ?? {});
+          writeManifest(site, CLIENT_DATA_FILE, [...clientData].sort());
           writeManifest(site, LANGUAGES_FILE, {
             languages: collectLanguages(site.root, store, site.extraLanguages),
           });

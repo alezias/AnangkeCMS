@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createOverlayContext, runWithOverlay } from './context.ts';
+import {
+  createOverlayContext,
+  runModuleLoad,
+  runWithOverlay,
+} from './context.ts';
 import { proxyData } from './data-proxy.ts';
+import { createProbe, PROBE_DATA_TOKEN_CAP, probeResult } from './probe.ts';
 
 const KEY = 'data:src/config/menu.json';
 const built = { main: [{ name: 'Home' }], footer: [{ name: 'Terms' }] };
@@ -44,7 +49,7 @@ describe('proxyData', () => {
   it('a named export reads its own key of the overlay document', () => {
     const nav = proxyData(
       'data:src/config/config.json',
-      { label: 'Go' },
+      { nav_button: { label: 'Go' } },
       'nav_button',
     );
     const { value } = withDocs(
@@ -57,7 +62,7 @@ describe('proxyData', () => {
   it('falls back to the built value when the draft lacks that key or the document is null', () => {
     const nav = proxyData(
       'data:src/config/config.json',
-      { label: 'Go' },
+      { nav_button: { label: 'Go' } },
       'nav_button',
     );
     expect(
@@ -94,5 +99,135 @@ describe('proxyData', () => {
         },
       );
     expect(await Promise.all([read('A', 5), read('B', 1)])).toEqual(['A', 'B']);
+  });
+});
+
+describe('proxyData in a probe render', () => {
+  // Each test has its own file: what module code read is remembered per file.
+  const probing = (documents: Record<string, unknown> = {}, setup = {}) => {
+    const probe = createProbe(setup);
+    return {
+      probe,
+      context: createOverlayContext({ documents, probeState: probe }),
+    };
+  };
+  const file = {
+    main: [
+      { name: 'Home', url: '/' },
+      { name: 'Blog', url: '/blog', icon: '/images/a.png' },
+    ],
+    width: '200',
+  };
+
+  it('gives texts and links a token and names the values it leaves', () => {
+    const data = proxyData('data:probe-a.json', file);
+    const { probe, context } = probing();
+    const shown = runWithOverlay(context, () => structuredClone({ ...data }));
+    expect(shown).toEqual({
+      main: [
+        { name: 'Home xcms1x', url: '/#xcms2x' },
+        { name: 'Blog xcms3x', url: '/blog#xcms4x', icon: '/images/a.png' },
+      ],
+      width: '200',
+    });
+    const result = probeResult(probe);
+    expect(result.tokens.xcms4x).toEqual({
+      document: 'data:probe-a.json',
+      path: ['main', 1, 'url'],
+      kind: 'link',
+    });
+    expect(result.skipped).toEqual({
+      'data:probe-a.json': [['main', 1, 'icon'], ['width']],
+    });
+    expect(file.main[0]?.name).toBe('Home');
+  });
+
+  it('replaces the draft, and a named export shares the tokens of the file', () => {
+    const key = 'data:probe-b.json';
+    const data = proxyData(key, file);
+    const main = proxyData(key, file, 'main');
+    const { probe, context } = probing({
+      [key]: { main: [{ name: 'Draft', url: '/d' }] },
+    });
+    runWithOverlay(context, () => {
+      expect(main[0]).toEqual({ name: 'Draft xcms1x', url: '/d#xcms2x' });
+      expect(data.main).toBe(data.main);
+      expect(data.main[0]).toBe(main[0]);
+    });
+    expect(probeResult(probe).tokens.xcms1x?.path).toEqual(['main', 0, 'name']);
+  });
+
+  it('serves the built value of an export the draft lacks', () => {
+    const key = 'data:probe-c.json';
+    const main = proxyData(key, file, 'main');
+    const { context } = probing({ [key]: { width: '1' } });
+    expect(runWithOverlay(context, () => main[0]?.name)).toBe('Home');
+  });
+
+  it('leaves a file whose root is a list whole', () => {
+    const list = proxyData('data:probe-d.json', ['a', 'b']);
+    const { probe, context } = probing();
+    expect(runWithOverlay(context, () => [...list])).toEqual(['a', 'b']);
+    expect(probeResult(probe)).toEqual({ tokens: {}, capped: false });
+  });
+
+  it('a plain render after a probe reads no token', () => {
+    const data = proxyData('data:probe-e.json', file);
+    const { context } = probing();
+    expect(runWithOverlay(context, () => data.main[0]?.name)).toContain('xcms');
+    expect(
+      runWithOverlay(createOverlayContext(), () => JSON.stringify(data)),
+    ).toBe(JSON.stringify(file));
+  });
+
+  it('module code gets no token, since it keeps what it read, and the file is then unsure', async () => {
+    const data = proxyData('data:probe-f.json', file);
+    const { probe, context } = probing();
+    await runWithOverlay(context, async () => {
+      const kept = await runModuleLoad(async () => {
+        await Promise.resolve();
+        return data.main;
+      });
+      expect(JSON.stringify(kept)).not.toContain('xcms');
+      expect(data.main[0]?.name).toBe('Home xcms1x');
+    });
+    expect([...context.reads]).toEqual(['data:probe-f.json']);
+    expect(probeResult(probe).skipped?.['data:probe-f.json']).toContainEqual([
+      'main',
+      0,
+      'name',
+    ]);
+
+    // The module does not run again, so a later probe knows it too.
+    const later = probing();
+    runWithOverlay(later.context, () => data.main);
+    expect(
+      probeResult(later.probe).skipped?.['data:probe-f.json'],
+    ).toContainEqual(['main', 0, 'name']);
+  });
+
+  it('names the fields of a file a client script imports, which keep their tokens', () => {
+    const key = 'data:probe-g.json';
+    const data = proxyData(key, { title: 'Hi' });
+    const { probe, context } = probing({}, { clientRead: [key] });
+    expect(runWithOverlay(context, () => data.title)).toBe('Hi xcms1x');
+    expect(probeResult(probe).skipped).toEqual({ [key]: [['title']] });
+  });
+
+  it('a large file takes no token from the entries, and names the rest as skipped', () => {
+    const key = 'data:probe-h.json';
+    const texts = Array.from(
+      { length: PROBE_DATA_TOKEN_CAP + 1 },
+      (_, i) => `text ${i}`,
+    );
+    const data = proxyData(key, { texts });
+    const { probe, context } = probing();
+    expect(runWithOverlay(context, () => data.texts.at(-1))).toBe(texts.at(-1));
+    const result = probeResult(probe);
+    expect(Object.keys(result.tokens)).toHaveLength(PROBE_DATA_TOKEN_CAP);
+    expect(result.capped).toBe(false);
+    expect(result.skipped).toEqual({
+      [key]: [['texts', PROBE_DATA_TOKEN_CAP]],
+    });
   });
 });

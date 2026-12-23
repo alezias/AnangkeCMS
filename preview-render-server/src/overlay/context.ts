@@ -32,6 +32,8 @@ export interface OverlayContext {
   parsed: Map<string, unknown>;
   /** The probe render's token state, present only on a probe render. */
   probeState?: ProbeState;
+  /** Set while a page's modules load: what module code reads may outlive the request. */
+  loading?: true;
   /** Probed entries by document key, so a document read twice keeps its tokens. */
   probed: Map<string, unknown>;
   imagePlaceholders: boolean;
@@ -65,6 +67,15 @@ export function createOverlayContext(
 /** Runs `fn` (and everything it awaits) with `context` as the current overlay. */
 export function runWithOverlay<T>(context: OverlayContext, fn: () => T): T {
   return storage.run(context, fn);
+}
+
+/** Runs `load`, which imports site modules, within the current overlay. Module code runs once per process, and a value it
+ *  keeps is there for every later render, so the overlay says that a load is in progress. */
+export function runModuleLoad<T>(load: () => T): T {
+  const context = currentOverlay();
+  return context === undefined
+    ? load()
+    : storage.run({ ...context, loading: true }, load);
 }
 
 /** The overlay of the render in progress; undefined outside a preview render. */

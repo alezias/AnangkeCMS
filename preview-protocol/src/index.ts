@@ -79,11 +79,12 @@ export interface ProbeToken {
 }
 
 /** The probe render's answer: every token the overlay allocated, and whether the
- *  5,000-token cap was reached (then the map is incomplete). */
+ *  5,000-token cap of collection entries was reached (then the map is incomplete). */
 export interface ProbeResult {
   tokens: Record<string, ProbeToken>;
   capped: boolean;
-  /** Document key to the fields the probe left alone. */
+  /** Document key to the fields the probe left alone, and the fields of a document that code outside the probe reads too.
+   *  The latter also have a token: without a position, whether the page shows them is unknown. */
   skipped?: Record<string, FieldPath[]>;
 }
 

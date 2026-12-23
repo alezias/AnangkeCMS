@@ -13,7 +13,7 @@ import type { ValidationError } from '../overlay/content-api.ts';
 import type { OverlayContext } from '../overlay/context.ts';
 import { createOverlayContext, runWithOverlay } from '../overlay/context.ts';
 import { DraftError } from '../overlay/errors.ts';
-import { createProbe, probeResult } from '../overlay/probe.ts';
+import { createProbe, type ProbeSetup, probeResult } from '../overlay/probe.ts';
 import { rejectUnlessContentType } from '../request-guard.ts';
 import { discoveredDocuments } from './discover.ts';
 import type { Envelope } from './envelope.ts';
@@ -29,6 +29,8 @@ export interface HandlerDeps {
   validate(context: OverlayContext): Promise<ValidationError[]>;
   /** documents.json, if the build wrote it. */
   builtDocuments(): DocumentRecord[] | undefined;
+  /** What the build knows about the site's JSON data files, for a probe render. */
+  probeSetup(): Omit<ProbeSetup, 'json'>;
 }
 
 const json = (
@@ -152,7 +154,14 @@ export async function handleRender(
   const context = createOverlayContext({
     documents: envelope.documents,
     media: envelope.media,
-    ...(envelope.probe === undefined ? {} : { probeState: createProbe() }),
+    ...(envelope.probe === undefined
+      ? {}
+      : {
+          probeState: createProbe({
+            ...deps.probeSetup(),
+            json: envelope.probe === true || envelope.probe.json !== false,
+          }),
+        }),
     imagePlaceholders: true,
   });
   const started = performance.now();

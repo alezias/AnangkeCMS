@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ValidationError } from '../overlay/content-api.ts';
 import { currentOverlay, type OverlayContext } from '../overlay/context.ts';
+import { proxyData } from '../overlay/data-proxy.ts';
 import { DraftError } from '../overlay/errors.ts';
 import { addPlaceholder } from '../overlay/placeholder.ts';
 import type { HandlerDeps } from './handlers.ts';
@@ -21,6 +22,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
     builtDocuments: () => [
       { key: 'blog/a', format: 'md', buildTime: false, revision: 'r-blog' },
     ],
+    probeSetup: () => ({}),
     ...overrides,
   };
 }
@@ -975,5 +977,61 @@ describe('the kind of each 422 error', () => {
       message: 'Unsaved changes do not fit the schema',
       errors,
     });
+  });
+});
+
+describe('a probe render of JSON data', () => {
+  const KEY = 'data:src/config/menu.json';
+  const file = { name: 'Home', base: 'Site' };
+  const menu = proxyData(KEY, file);
+  const deps = makeDeps({
+    renderPage: vi.fn(async () => ({
+      ...page,
+      html: `<p>${menu.name}</p><p>${menu.base}</p>`,
+    })),
+    probeSetup: () => ({ buildTimeFields: { [KEY]: ['base'] } }),
+  });
+  const answer = async (probe?: unknown) =>
+    (
+      await handleRender(
+        post({ documents: {}, ...(probe === undefined ? {} : { probe }) }),
+        deps,
+      )
+    ).json();
+
+  it('answers the tokens and names the skipped fields', async () => {
+    const body = await answer(true);
+    expect(body.html).toBe('<p>Home xcms1x</p><p>Site</p>');
+    expect(body.probe).toStrictEqual({
+      tokens: { xcms1x: { document: KEY, path: ['name'], kind: 'string' } },
+      capped: false,
+      skipped: { [KEY]: [['base']] },
+    });
+  });
+
+  it('with json: false leaves every value and names every field', async () => {
+    const body = await answer({ json: false });
+    expect(body.html).toBe('<p>Home</p><p>Site</p>');
+    expect(body.probe).toStrictEqual({
+      tokens: {},
+      capped: false,
+      skipped: { [KEY]: [['name'], ['base']] },
+    });
+  });
+
+  it('options without json give tokens', async () => {
+    expect((await answer({})).html).toContain('xcms1x');
+  });
+
+  it('renders at the same time keep their own tokens and options', async () => {
+    const [plain, full, bare] = await Promise.all([
+      answer(),
+      answer(true),
+      answer({ json: false }),
+    ]);
+    expect(plain.html).toBe('<p>Home</p><p>Site</p>');
+    expect(plain).not.toHaveProperty('probe');
+    expect(full.html).toContain('Home xcms1x');
+    expect(bare.probe.tokens).toEqual({});
   });
 });
