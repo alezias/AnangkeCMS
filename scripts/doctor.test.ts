@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  type CheckResult,
   checkBodyKeys,
   checkConfigInWorkspace,
   checkFixedCollections,
@@ -18,6 +19,7 @@ import {
   checkMainPackages,
   checkMainPackagesFrom,
   checkNode,
+  checkPackageVersions,
   checkPort,
   checkRemote,
   checkSiteBody,
@@ -352,6 +354,86 @@ describe('checkSitePackages', () => {
     const result = checkSitePackages(pkg, (name) => name !== 'b');
     expect(result).toMatchObject({ level: 'fail' });
     expect(JSON.stringify(result)).toContain('b');
+  });
+});
+
+describe('checkPackageVersions', () => {
+  const folders: string[] = [];
+  afterEach(() => {
+    for (const folder of folders.splice(0)) {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  function writePackageFolder(folder: string, name: string, version: string) {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, 'package.json'),
+      JSON.stringify({ name, version }),
+    );
+  }
+
+  // A clone with its own Astro, whose vite is `siteVite`, and a workspace whose vite is `workspaceVite`.
+  function cloneAndWorkspace(siteVite: string, workspaceVite: string) {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-versions-'));
+    folders.push(root);
+    const clone = join(root, 'clone');
+    writePackageFolder(join(clone, 'node_modules', 'astro'), 'astro', '7.4.14');
+    writePackageFolder(
+      join(clone, 'node_modules', 'astro', 'node_modules', 'vite'),
+      'vite',
+      siteVite,
+    );
+    writePackageFolder(
+      join(root, 'workspace', 'node_modules', 'vite'),
+      'vite',
+      workspaceVite,
+    );
+    return {
+      clone,
+      workspaceFile: join(root, 'workspace', 'src', 'package-versions.ts'),
+    };
+  }
+
+  it('warns once per difference, with the exact text', () => {
+    const { clone, workspaceFile } = cloneAndWorkspace('8.0.0', '8.4.2');
+    expect(checkPackageVersions(clone, workspaceFile)).toEqual([
+      {
+        level: 'warn',
+        fix: "vite 8.0.0 in the site's Astro, 8.4.2 in the workspace: the preview can differ from the site's own build here.",
+      },
+    ]);
+  });
+
+  it('prints the difference as a WARN line and keeps the exit code at 0', () => {
+    const { clone, workspaceFile } = cloneAndWorkspace('8.0.0', '8.4.2');
+    const results = checkPackageVersions(clone, workspaceFile);
+    const out = summarize(
+      results.map((result): [string, CheckResult] => [
+        'package versions',
+        result,
+      ]),
+    );
+    expect(out.exitCode).toBe(0);
+    expect(out.lines[0]).toBe(
+      "WARN package versions: vite 8.0.0 in the site's Astro, 8.4.2 in the workspace: the preview can differ from the site's own build here.",
+    );
+  });
+
+  it('gives no result when the versions match', () => {
+    const { clone, workspaceFile } = cloneAndWorkspace('8.4.2', '8.4.2');
+    expect(checkPackageVersions(clone, workspaceFile)).toEqual([]);
+  });
+
+  it('gives no result when the clone resolves no Astro', () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-versions-'));
+    folders.push(root);
+    expect(
+      checkPackageVersions(
+        join(root, 'clone'),
+        join(root, 'workspace', 'src', 'x.ts'),
+      ),
+    ).toEqual([]);
   });
 });
 
