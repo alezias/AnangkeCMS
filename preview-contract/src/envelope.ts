@@ -5,7 +5,11 @@
 // that two readers can't drift). Messages match the renderer's, so a 400 body
 // reads the same whichever side produced it.
 
-import type { MediaInfo, ProbeOptions } from 'preview-protocol';
+import {
+  isProbeOptions,
+  type MediaInfo,
+  type ProbeOptions,
+} from 'preview-protocol';
 import { z } from 'zod';
 import { objectOf } from './json.ts';
 
@@ -67,24 +71,7 @@ const mediaEntrySchema = z.object(
 const isObject = (value: unknown): value is object =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const isPathList = (value: unknown): boolean =>
-  Array.isArray(value) &&
-  value.every(
-    (path) =>
-      Array.isArray(path) &&
-      path.every(
-        (part) => typeof part === 'string' || typeof part === 'number',
-      ),
-  );
-
 // Checked in place, not with `z.record`, to keep a `__proto__` document key.
-const isProbeOptions = (value: unknown): boolean =>
-  isObject(value) &&
-  (!('json' in value) || value.json === false) &&
-  (!('exclude' in value) ||
-    (isObject(value.exclude) &&
-      Object.values(value.exclude).every(isPathList)));
-
 const probeSchema = z.union(
   [z.literal(true), z.custom<ProbeOptions>(isProbeOptions)],
   { error: '"probe" must be true or probe options' },

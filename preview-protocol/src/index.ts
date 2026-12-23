@@ -339,18 +339,26 @@ function isFieldPath(value: unknown): value is FieldPath {
 const isOneOf = (value: unknown, allowed: readonly unknown[]): boolean =>
   allowed.includes(value);
 
-const isFieldPaths = (value: unknown): boolean =>
+const isFieldPaths = (value: unknown): value is FieldPath[] =>
   Array.isArray(value) && value.every(isFieldPath);
 
 /** Whether every value of an object is a list of field paths. */
-const isPathLists = (value: unknown): boolean =>
+const isPathLists = (value: unknown): value is Record<string, FieldPath[]> =>
   isObject(value) && Object.values(value).every(isFieldPaths);
 
-function isProbeOptions(value: unknown): value is ProbeOptions {
+/** The most fields one set of options may exclude, over all its documents. */
+export const PROBE_EXCLUDE_CAP = 5000;
+
+/** Runtime check for the options of a probe, for each side that receives them. An
+ *  option this version does not know is refused. */
+export function isProbeOptions(value: unknown): value is ProbeOptions {
   return (
     isObject(value) &&
+    Object.keys(value).every((key) => isOneOf(key, ['json', 'exclude'])) &&
     (value.json === undefined || value.json === false) &&
-    (value.exclude === undefined || isPathLists(value.exclude))
+    (value.exclude === undefined ||
+      (isPathLists(value.exclude) &&
+        Object.values(value.exclude).flat().length <= PROBE_EXCLUDE_CAP))
   );
 }
 
@@ -454,7 +462,8 @@ export function isPageMessage(data: unknown): data is PageMessage {
         Number.isFinite(data.x) &&
         Number.isFinite(data.y) &&
         isOneOf(data.target, ['text', 'image', 'other']) &&
-        (data.offset === undefined || Number.isInteger(data.offset))
+        (data.offset === undefined ||
+          (Number.isInteger(data.offset) && Number(data.offset) >= 0))
       );
     case 'preview:scroll-result':
       return (

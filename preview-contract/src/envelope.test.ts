@@ -94,6 +94,7 @@ describe('parseRenderRequest', () => {
     ['a document that is not a list', { exclude: { 'a/b': 'title' } }],
     ['a path that is not a list', { exclude: { 'a/b': ['title'] } }],
     ['a path part that is not a key', { exclude: { 'a/b': [[null]] } }],
+    ['an unknown option', { json: false, other: 1 }],
   ])('refuses a probe that is %s', (_name, probe) => {
     expect(message({ documents: {}, probe })).toBe(
       '"probe" must be true or probe options',
