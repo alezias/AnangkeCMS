@@ -115,6 +115,36 @@ describe('click-to-field', () => {
     );
   });
 
+  it('does not open or scroll to another card after an edit changes the sort order', async () => {
+    const fixture = await sampleContent<SortedFixture>(
+      'fixtures/define-vars.json',
+    );
+    preview = await openPreview('/fixtures/sorted');
+    await preview.draft({ 'fixtures/define-vars': fixture });
+    await firstShown(preview);
+    const cards = '[data-sort="title"] [data-card]';
+    const titles = () =>
+      preview!.eval<string>(
+        `[...document.querySelectorAll('${cards} h2')].map((title) => title.textContent).join()`,
+      );
+    expect(await titles()).toBe('Alpha,Mike,Zulu');
+
+    preview.editClicks(true);
+    const edited = {
+      ...fixture,
+      entries: fixture.entries.map((entry) =>
+        entry.title === 'Zulu' ? { ...entry, title: 'Aardvark' } : entry,
+      ),
+    };
+    await preview.draft({ 'fixtures/define-vars': edited });
+    await waitUntil(async () => (await titles()) === 'Aardvark,Alpha,Mike');
+
+    const click = await clickMessage(preview, `${cards} h2`);
+    expect(click.text).toBe('Aardvark');
+    // Either the field is known and is the renamed card's, or the text alone is sent.
+    expect([undefined, ['entries', 0, 'title']]).toContainEqual(click.path);
+  });
+
   it('keeps the fixture page order and each image locator with its card when sorted by title and rank', async () => {
     const path = '/fixtures/sorted';
     preview = await openPreview(path);
