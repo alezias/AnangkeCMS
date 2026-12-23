@@ -14,8 +14,15 @@ const noFields = z.object({});
 
 export const errorTable = {
   misdirected: { status: 421, fields: messageFields },
-  // A write whose Origin header is not the CMS's origin (http/guard.ts).
-  'cross-origin': { status: 403, fields: messageFields },
+  // A write whose Origin header is not the CMS's origin (http/guard.ts), or a preview URL request from
+  // another host, which also names the CMS origin to open (http/preview-url-routes.ts).
+  'cross-origin': {
+    status: 403,
+    fields: z.object({
+      message: z.string(),
+      cmsOrigin: z.string().optional(),
+    }),
+  },
   not_found: { status: 404, fields: noFields },
   'missing-query': { status: 400, fields: messageFields },
   'unknown-collection': { status: 404, fields: messageFields },

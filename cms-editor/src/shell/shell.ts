@@ -52,6 +52,8 @@ export interface ShellMessage {
 export interface ShellView {
   /** True on an origin other than origins.cms: the shell shows its one message and nothing else. */
   readonly originOnly: boolean;
+  /** The address the server named to open instead, when the refusal carried one. */
+  readonly cmsOrigin?: string | undefined;
   /** The URL of the frame, or undefined until the node is ready and the URL is asked for. */
   readonly frameSrc: string | undefined;
   /** Why the frame is not loaded (the node's state), or undefined when it is ready. */
@@ -706,7 +708,12 @@ export function createShell(deps: ShellDeps): Shell {
     if (request.bundleId !== nodeBundleId) return 'stale';
     if (!answer.ok) {
       if (answer.failure.code === 'cross-origin') {
-        update({ originOnly: true, frameSrc: undefined, frameText: undefined });
+        update({
+          originOnly: true,
+          cmsOrigin: answer.failure.body.cmsOrigin,
+          frameSrc: undefined,
+          frameText: undefined,
+        });
         return 'applied';
       }
       update({

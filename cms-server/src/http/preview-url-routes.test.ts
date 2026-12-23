@@ -112,7 +112,7 @@ describe('GET /api/preview-url', () => {
     ['the CMS host without its port', 'cms.localhost'],
     ['127.0.0.1 on the CMS port', '127.0.0.1:4400'],
   ])(
-    'refuses a page on %s with 403 cross-origin that names origins.cms, and does not warm the node',
+    'refuses a page on %s with 403 cross-origin that carries the CMS origin, and does not warm the node',
     async (_name, host) => {
       const warm = vi.fn(async () => {});
       const response = await appWith(warm).request(
@@ -124,6 +124,7 @@ describe('GET /api/preview-url', () => {
         error: 'cross-origin',
         message:
           'This page is not origins.cms. Open the editor at http://cms.localhost:4400/ instead: the preview shows only on that origin, and saves are refused here.',
+        cmsOrigin: CMS_ORIGIN,
       });
       expect(warm).not.toHaveBeenCalled();
     },

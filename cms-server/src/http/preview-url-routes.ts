@@ -46,6 +46,7 @@ export function registerPreviewUrlRoutes(
         c,
         apiError('cross-origin', {
           message: `This page is not origins.cms. Open the editor at ${deps.cmsOrigin}/ instead: the preview shows only on that origin, and saves are refused here.`,
+          cmsOrigin: deps.cmsOrigin,
         }),
       );
     const query = previewUrlQuerySchema.safeParse({

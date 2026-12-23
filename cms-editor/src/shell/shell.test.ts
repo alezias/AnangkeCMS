@@ -717,12 +717,17 @@ describe('the shell and the node', () => {
           return { status: 200, body: OVERLAY };
         return {
           status: 403,
-          body: { error: 'cross-origin', message: 'not origins.cms' },
+          body: {
+            error: 'cross-origin',
+            message: 'not origins.cms',
+            cmsOrigin: 'http://cms.localhost:4400',
+          },
         };
       },
     });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.originOnly).toBe(true));
+    expect(h.shell.view.value.cmsOrigin).toBe('http://cms.localhost:4400');
     expect(h.shell.view.value.frameSrc).toBeUndefined();
     expect(h.shell.view.value.frameText).toBeUndefined();
     h.setStatus({ ...statusBody('ready'), renderMode: 'shared' });
@@ -750,6 +755,7 @@ describe('the shell and the node', () => {
     });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.originOnly).toBe(true));
+    expect(h.shell.view.value.cmsOrigin).toBeUndefined();
     const statusBefore = h.shell.view.value.status;
     answer = { ...statusBody('ready'), renderMode: 'shared' };
     const statusCalls = () =>
