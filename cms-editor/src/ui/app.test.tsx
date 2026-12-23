@@ -933,9 +933,11 @@ describe('App: the side panel split', () => {
       ),
     });
     expect(
-      [...root.querySelectorAll('aside > ul > li')].map((item) =>
-        item.getAttribute('data-key'),
-      ),
+      [
+        ...root.querySelectorAll(
+          'section[aria-labelledby="list-group-this-page"] > ul > li',
+        ),
+      ].map((item) => item.getAttribute('data-key')),
     ).toStrictEqual(['blog/a', 'blog/b']);
     expect(root.querySelectorAll('aside details')).toHaveLength(0);
   });

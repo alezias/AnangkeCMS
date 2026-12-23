@@ -154,6 +154,12 @@ describe('en', () => {
     expect(en.metadataGroup(1)).toBe('Used in page metadata: 1');
     expect(en.breadcrumbLabel).toBe('Breadcrumb');
     expect(en.breadcrumbPage).toBe('Page');
+    expect(en.homeName).toBe('Home');
+    expect(en.thisPage).toBe('This page');
+    expect(en.sharedGroup).toBe('Shared across the site');
+    expect(en.unsavedGroup(2)).toBe('Unsaved changes (2)');
+    expect(en.unsavedGroup(12345)).toBe('Unsaved changes (12,345)');
+    expect(en.sharedDocumentNote).toBe('Changes here show on other pages too.');
     expect(en.breadcrumbItem(3)).toBe('Item 3');
     expect(en.itemTitle(4)).toBe('Item 4');
     expect(en.breadcrumbEmptyName).toBe('(empty name)');

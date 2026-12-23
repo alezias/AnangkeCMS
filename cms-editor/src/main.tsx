@@ -33,6 +33,7 @@ import {
 } from './model/preview-width.ts';
 import { createDraftRestoration } from './model/restore-drafts.ts';
 import { createSaveWorkflow } from './model/save-workflow.ts';
+import { createSiteSchema } from './model/site-schema.ts';
 import { createShell, scheduleTimeout } from './shell/shell.ts';
 import type { Locale } from './strings/locales.ts';
 import { App } from './ui/app.tsx';
@@ -156,10 +157,13 @@ if (root) {
     listCollection: (collection: string) =>
       getCollection(window.fetch.bind(window), collection),
   };
+  // The schema is read once when the editor starts: the All content tree and the page's name share its permalinks, and a failed
+  // read is read again when the tree asks.
+  const schema = createSiteSchema(() => getSchema(window.fetch.bind(window)));
   // The tree and the names of the documents read each collection through one place, so a list is asked once and its names are kept.
   const names = createDocumentNames(services.listCollection);
   const contentTree = {
-    readSchema: () => getSchema(window.fetch.bind(window)),
+    readSchema: schema.load,
     listCollection: names.list,
     reloadCollection: names.reload,
   };
@@ -186,6 +190,7 @@ if (root) {
         session={session}
         services={services}
         contentTree={contentTree}
+        permalinks={schema.permalinks}
         names={names}
         undo={undo}
         strings={texts}
@@ -204,4 +209,5 @@ if (root) {
   shell.start();
   void restoration.restore();
   void workflow.refreshChanges();
+  void schema.load();
 }

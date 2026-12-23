@@ -1,0 +1,78 @@
+import { schemaAnswerSchema } from 'cms-contract';
+import { describe, expect, it } from 'vitest';
+import type { ApiResult } from '../api/api.ts';
+import { createSiteSchema, permalinksOf } from './site-schema.ts';
+
+const BODY = schemaAnswerSchema.parse({
+  collections: [
+    { name: 'posts', permalink: '/blog/{id}', schema: {} },
+    { name: 'authors', schema: {} },
+  ],
+});
+
+const GOOD: ApiResult<typeof BODY> = { ok: true, body: BODY };
+const BAD: ApiResult<typeof BODY> = {
+  ok: false,
+  failure: { kind: 'shape', status: 500, text: 'The answer failed' },
+};
+
+describe('permalinksOf', () => {
+  it('maps each collection that has a permalink to its template, and leaves out the others', () => {
+    expect(permalinksOf(BODY)).toStrictEqual(
+      new Map([['posts', '/blog/{id}']]),
+    );
+  });
+});
+
+describe('createSiteSchema', () => {
+  it('has no permalinks before a read succeeds', () => {
+    const schema = createSiteSchema(
+      () => new Promise<ApiResult<typeof BODY>>(() => undefined),
+    );
+    expect(schema.permalinks.value.size).toBe(0);
+  });
+
+  it('reads once while a read is on its way, and both callers get its answer', async () => {
+    let reads = 0;
+    const schema = createSiteSchema(async () => {
+      reads += 1;
+      return GOOD;
+    });
+    const [first, second] = await Promise.all([schema.load(), schema.load()]);
+    expect(reads).toBe(1);
+    expect(first).toBe(GOOD);
+    expect(second).toBe(GOOD);
+  });
+
+  it('keeps a successful answer, so a later call does not read again', async () => {
+    let reads = 0;
+    const schema = createSiteSchema(async () => {
+      reads += 1;
+      return GOOD;
+    });
+    await schema.load();
+    expect(await schema.load()).toBe(GOOD);
+    expect(reads).toBe(1);
+  });
+
+  it('keeps the permalinks of a successful read in its signal', async () => {
+    const schema = createSiteSchema(async () => GOOD);
+    await schema.load();
+    expect(schema.permalinks.value.get('posts')).toBe('/blog/{id}');
+    expect(schema.permalinks.value.has('authors')).toBe(false);
+  });
+
+  it('does not keep a failure, so the next call reads again', async () => {
+    const answers = [BAD, GOOD];
+    let reads = 0;
+    const schema = createSiteSchema(async () => {
+      reads += 1;
+      return answers[reads - 1] ?? GOOD;
+    });
+    expect(await schema.load()).toBe(BAD);
+    expect(schema.permalinks.value.size).toBe(0);
+    expect(await schema.load()).toBe(GOOD);
+    expect(reads).toBe(2);
+    expect(schema.permalinks.value.get('posts')).toBe('/blog/{id}');
+  });
+});
