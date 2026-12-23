@@ -57,7 +57,7 @@
     "doctor": "node scripts/doctor.ts",
     "demo": "node scripts/demo.ts",
     "site:deps": "node scripts/site-deps.ts",
-    "fixture:deps": "npm ci --prefix preview-render-server/test/fixtures/own-astro-site --ignore-scripts",
+    "fixture:deps": "npm ci --prefix preview-render-server/test/fixtures/own-astro-site --ignore-scripts && npm ci --prefix preview-render-server/test/fixtures/module-state-site --ignore-scripts",
     "preinstall": "node scripts/worktree.ts guard",
     "worktree": "node scripts/worktree.ts",
     "audit": "osv-scanner scan source -L package-lock.json --config tooling/security/osv-scanner.toml",

@@ -41,6 +41,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             preview-render-server/test/fixtures/own-astro-site/package-lock.json
+            preview-render-server/test/fixtures/module-state-site/package-lock.json
       - name: Install dependencies
         run: npm ci
       - name: Machine
