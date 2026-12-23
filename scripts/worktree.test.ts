@@ -15,7 +15,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MARKER, removeLinkedModules, unlinkLink } from './lib/link-modules.ts';
+import {
+  findLinks,
+  MARKER,
+  removeLinkedModules,
+  unlinkLink,
+} from './lib/link-modules.ts';
 import {
   guardLinked,
   linkWorktree,
@@ -554,6 +559,19 @@ describe('removeWorktree unlinks links that point outside the worktree', () => {
     removeWorktree(main, dir, true);
     expect(existsSync(dir)).toBe(false);
     expect(snapshot(main)).toEqual(mainBefore);
+  });
+
+  it('deletes the folder only when no link is left in it', () => {
+    ignoreBuild();
+    const dir = newWorktree(main, '2.9y', 'demo', false);
+    mkdirSync(join(dir, '.build', 'x'), { recursive: true });
+    linkDir(mainAstro(), join(dir, '.build', 'x', 'astro'));
+    let left: string[] | undefined;
+    const deleteFolder = (path: string): void => {
+      left = findLinks(path);
+    };
+    removeWorktree(main, dir, true, { deleteFolder });
+    expect(left).toEqual([]);
   });
 
   it('stops before deleting any file when a scan after the unlinking still finds an outside link', () => {

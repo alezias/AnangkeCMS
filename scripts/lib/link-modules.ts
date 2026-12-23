@@ -33,23 +33,13 @@ function isInside(path: string, dir: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
-// Removes a link itself and nothing it points at; a path that is not a link is refused. On Windows a
-// junction or a directory link is a directory and needs rmdir, and a file link needs unlink: rmdir says
-// ENOTDIR for it.
+// Removes a link itself and nothing it points at; a path that is not a link is refused. Node's unlink also
+// removes a Windows junction or directory link, and it never follows one.
 export function unlinkLink(path: string): void {
   if (!isLink(path)) {
     throw new Error(`${path} is not a link; refusing to unlink it`);
   }
-  if (process.platform !== 'win32') {
-    unlinkSync(path);
-    return;
-  }
-  try {
-    rmdirSync(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOTDIR') throw error;
-    unlinkSync(path);
-  }
+  unlinkSync(path);
 }
 
 // True when the link at path points to a folder inside root. A dangling link points nowhere, so it is not.
@@ -203,7 +193,9 @@ export function removeLinkedModules(
   return removed + 2;
 }
 
-// Every junction and symlink under dir, found with lstat. A link is listed but never followed.
+// Every junction and symlink under dir, found with lstat. A link is listed but never followed. Windows
+// reports a junction to a volume name (\\?\Volume{...}) as a plain folder, so a folder that resolves to a
+// place outside dir is listed too and not entered.
 export function findLinks(dir: string): string[] {
   const found: string[] = [];
   const walk = (current: string): void => {
@@ -212,7 +204,10 @@ export function findLinks(dir: string): string[] {
       const path = join(current, name);
       const info = lstatSync(path);
       if (info.isSymbolicLink()) found.push(path);
-      else if (info.isDirectory()) walk(path);
+      else if (info.isDirectory()) {
+        if (linkPointsInside(path, dir)) walk(path);
+        else found.push(path);
+      }
     }
   };
   walk(dir);

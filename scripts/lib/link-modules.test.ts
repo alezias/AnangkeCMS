@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   lstatSync,
@@ -5,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  rmdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -303,6 +305,29 @@ describe('findLinks', () => {
     );
   });
 });
+
+describe.runIf(process.platform === 'win32')(
+  'a junction to a volume name, which Windows reports as a plain folder',
+  () => {
+    it('is listed, not entered, and refused by unlinkLink', () => {
+      const drive = root.slice(0, 2);
+      const volume = execFileSync('mountvol', [`${drive}\\`, '/L'], {
+        encoding: 'utf8',
+      }).trim();
+      const target = join(main, 'node_modules', 'left-pad');
+      const path = join(worktree, 'volume');
+      symlinkSync(`${volume}${target.slice(3)}`, path, 'junction');
+      expect(lstatSync(path).isSymbolicLink()).toBe(false);
+      expect(findLinks(worktree)).toEqual([path]);
+      expect(() => unlinkLink(path)).toThrow(/is not a link/);
+      // The junction goes before the cleanup, which would delete through it.
+      rmdirSync(path);
+      expect(readFileSync(join(target, 'index.js'), 'utf8')).toBe(
+        'main left-pad',
+      );
+    });
+  },
+);
 
 describe('linkInternal', () => {
   it('does nothing when main has no internal folder', () => {

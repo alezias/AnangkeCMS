@@ -244,13 +244,18 @@ function outsideLinks(dir: string): string[] {
   return findLinks(dir).filter((link) => !linkPointsInside(link, dir));
 }
 
-// Unlinks one link, or stops the removal with a message that names it. The link is never followed.
-function unlinkOrStop(link: string, unlink: (path: string) => void): void {
+// Unlinks one link, or stops the removal with a message that names it and says what is left (state). The link
+// is never followed.
+function unlinkOrStop(
+  link: string,
+  unlink: (path: string) => void,
+  state: string,
+): void {
   try {
     unlink(link);
   } catch (error) {
     throw new Error(
-      `${link} is a link that could not be unlinked (${(error as Error).message}); nothing was deleted. Remove it by hand, then run remove again`,
+      `${link} is a link that could not be unlinked (${(error as Error).message}); ${state}. Remove it by hand, then run remove again`,
     );
   }
 }
@@ -306,7 +311,7 @@ export function removeWorktree(
   // some inside .build), without following it. The folder is scanned again and nothing is deleted until
   // no such link is left, so a deletion can never reach the main checkout through one.
   const outside = outsideLinks(abs);
-  for (const link of outside) unlinkOrStop(link, unlink);
+  for (const link of outside) unlinkOrStop(link, unlink, 'nothing was deleted');
   console.log(
     `unlinked ${outside.length} links that pointed outside the worktree`,
   );
@@ -323,7 +328,8 @@ export function removeWorktree(
     console.log(`removed ${join(abs, 'node_modules')}`);
   }
   // npm's workspace links of an own install point into the worktree: they are removed as links too.
-  for (const link of findLinks(abs)) unlinkOrStop(link, unlink);
+  for (const link of findLinks(abs))
+    unlinkOrStop(link, unlink, 'the folder was not deleted');
   // The folder goes before git sees it: git worktree remove would follow a link left in it.
   deleteFolder(abs);
   gitText(mainRoot, ['worktree', 'prune']);
