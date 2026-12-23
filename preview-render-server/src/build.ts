@@ -8,6 +8,7 @@ import type * as AstroModule from 'astro';
 import { newBundleId } from './bundle.ts';
 import { parseCliOptions } from './cli-options.ts';
 import previewRenderServer from './integration.ts';
+import { packageVersionWarnings } from './package-versions.ts';
 import {
   resolveAstroFromSite,
   resolveSiteAstro,
@@ -41,6 +42,11 @@ try {
   // The `Name: message` form is the one cms-server reads as the build's reason.
   console.error(`${error.name}: ${error.message}`);
   process.exit(1);
+}
+// A shared package (vite, shiki, zod, unstorage) that the site's Astro and this workspace resolve at different versions
+// can build or render differently here, so the build says so once, per package.
+for (const line of packageVersionWarnings(site.root)) {
+  console.warn(`Warning: ${line}`);
 }
 const astro: typeof AstroModule = await import(
   pathToFileURL(siteAstro.entry).href

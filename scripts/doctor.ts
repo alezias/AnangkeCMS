@@ -14,6 +14,7 @@ import { loadConfig } from '../cms-server/src/config/load.ts';
 import type { CmsConfig } from '../cms-server/src/config/schema.ts';
 import { checkAstroResolves } from '../cms-server/src/preview/dependencies.ts';
 import { decodeState } from '../cms-server/src/preview/state.ts';
+import { packageVersionWarnings } from '../preview-render-server/src/package-versions.ts';
 import { mainCheckout } from './worktree.ts';
 
 /** The result of a check: `ok`, or the text that says how to fix it. */
@@ -440,6 +441,17 @@ export async function checkSiteBody(
   return checkBodyKeys(body, collections);
 }
 
+/**
+ * 10. The site's Astro and this workspace resolve each shared package (vite, shiki, zod, unstorage) to the same version.
+ * One warning per difference, never a failure; no result when they match, or when the clone resolves no Astro.
+ */
+export function checkPackageVersions(
+  clone: string,
+  workspaceFile?: string,
+): CheckResult[] {
+  return packageVersionWarnings(clone, workspaceFile).map(warn);
+}
+
 /** True when `name` resolves from `folder` upward, by its entry or by its package.json. */
 export function resolvesFrom(folder: string, name: string): boolean {
   const require = createRequire(join(folder, 'package.json'));
@@ -543,6 +555,9 @@ export async function main(argv: string[], root: string): Promise<number> {
           )
         : skip('no clone yet: it is made on the first start'),
     ]);
+    for (const result of checkPackageVersions(clone)) {
+      results.push(['package versions', result]);
+    }
     results.push(['body hints', await checkSiteBody(configPath, config)]);
     results.push([
       'fixed collections',

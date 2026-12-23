@@ -138,7 +138,7 @@ npm run doctor
 npm start
 ```
 
-`npm run doctor` checks this machine and the config: Node, git, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages, and the collection names in the site config (`body`, `fixedCollections`) against the last build. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
+`npm run doctor` checks this machine and the config: Node, git, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages, and the collection names in the site config (`body`, `fixedCollections`) against the last build. A `WARN package versions` line names each of `vite`, `shiki`, `zod` and `unstorage` that the site's Astro and the workspace resolve at different versions. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
 
 ```text
 ok   node

@@ -592,6 +592,7 @@ silently to another copy. `src/site-astro.ts` is the one resolver.
   removes only the link. The front process loads no Astro package: its request
   check uses the `zod` package that the front process declares itself (the same range as `preview-contract`, so one copy is installed).
 - **Record:** `bundle.json`'s `astroVersion` is the site's Astro.
+- **Shared packages:** `package-versions.ts` compares `vite`, `shiki`, `zod` and `unstorage` as the site's Astro and this workspace resolve them. The build log prints a `Warning:` line for each difference, and `npm run doctor` a `WARN package versions` line. It only warns; the build runs either way.
 - **One check differs between 7.3 and 7.4:** Astro 7.3 refuses a POST that has
   no content type and no `Origin` as a cross-site form submission, and 7.4 does
   not. The render workers' warm-up call is a JSON POST, which both accept.
