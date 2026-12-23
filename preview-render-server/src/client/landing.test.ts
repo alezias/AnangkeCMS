@@ -189,14 +189,16 @@ function el(id: string): HTMLElement {
   return found;
 }
 
-/** The page is a 1000 by 1000 view of a 3000 tall document. */
-function pageScrolls(): Mock {
-  return scrolls(document.documentElement, {
+/** The page is a 1000 by 1000 view of a 3000 tall document, scrolled down by the given distance. */
+function pageScrolls(scrolledBy = 0): Mock {
+  const scrollTo = scrolls(document.documentElement, {
     clientHeight: 1000,
     scrollHeight: 3000,
     clientWidth: 1000,
     scrollWidth: 1000,
   });
+  stub(document.documentElement, 'scrollTop', scrolledBy);
+  return scrollTo;
 }
 
 afterEach(() => {
@@ -204,6 +206,7 @@ afterEach(() => {
     Reflect.deleteProperty(target, key);
   }
   document.documentElement.removeAttribute('style');
+  document.body.removeAttribute('style');
   document.body.innerHTML = '';
 });
 
@@ -301,6 +304,99 @@ describe('revealElement', () => {
       revealElement(el('t'), windowOf());
       expect(page).toHaveBeenCalledWith({
         top: 800,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+  });
+
+  describe('a body with its own overflow', () => {
+    it('scrolls the page, not the body, because the overflow of the body belongs to the window', () => {
+      document.body.innerHTML = '<main><p id="t">Target</p></main>';
+      document.documentElement.style.overflowX = 'visible';
+      document.documentElement.style.overflowY = 'visible';
+      document.body.style.overflowX = 'hidden';
+      const page = pageScrolls();
+      const body = scrolls(document.body, {
+        clientHeight: 1000,
+        scrollHeight: 3000,
+      });
+      place(document.body, { top: 0, height: 1000 });
+      place(el('t'), { top: 1200, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(body).not.toHaveBeenCalled();
+      expect(page).toHaveBeenCalledWith({
+        top: 800,
+        left: 0,
+        behavior: 'auto',
+      });
+    });
+
+    it('scrolls the body when the root element has an overflow of its own', () => {
+      document.body.innerHTML = '<main><p id="t">Target</p></main>';
+      document.documentElement.style.overflowY = 'hidden';
+      document.body.style.overflowY = 'auto';
+      const page = pageScrolls();
+      const body = scrolls(document.body, {
+        clientHeight: 1000,
+        scrollHeight: 3000,
+      });
+      place(document.body, { top: 0, height: 1000 });
+      place(el('t'), { top: 1200, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(body).toHaveBeenCalledWith({
+        top: 800,
+        left: 0,
+        behavior: 'auto',
+      });
+      expect(page).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a fixed or sticky box', () => {
+    it.each([
+      ['the target itself', '<a id="t" style="position: fixed">Menu</a>'],
+      [
+        'a box around the target',
+        '<header style="position: fixed"><a id="t">Menu</a></header>',
+      ],
+    ])('never scrolls the page for %s that is fixed', (_name, html) => {
+      document.body.innerHTML = html;
+      const page = pageScrolls(500);
+      place(el('t'), { top: 20, height: 30 });
+      revealElement(el('t'), windowOf());
+      expect(page).not.toHaveBeenCalled();
+    });
+
+    it('still scrolls a container inside a fixed box', () => {
+      document.body.innerHTML =
+        '<div style="position: fixed"><div id="box" style="overflow-y: auto"><p id="t">Target</p></div></div>';
+      const page = pageScrolls(500);
+      const box = scrolls(el('box'), { clientHeight: 400, scrollHeight: 2000 });
+      place(el('box'), { top: 100, height: 400 });
+      place(el('t'), { top: 700, height: 40 });
+      revealElement(el('t'), windowOf());
+      expect(box).toHaveBeenCalledWith({ top: 440, left: 0, behavior: 'auto' });
+      expect(page).not.toHaveBeenCalled();
+    });
+
+    it('does not scroll the page for a target in view in a sticky box', () => {
+      document.body.innerHTML =
+        '<header style="position: sticky"><a id="t">Menu</a></header>';
+      const page = pageScrolls(500);
+      place(el('t'), { top: 0, height: 30 });
+      revealElement(el('t'), windowOf());
+      expect(page).not.toHaveBeenCalled();
+    });
+
+    it('scrolls the page for a target in a sticky box that is out of view', () => {
+      document.body.innerHTML =
+        '<aside style="position: sticky"><a id="t">Menu</a></aside>';
+      const page = pageScrolls(500);
+      place(el('t'), { top: 1200, height: 100 });
+      revealElement(el('t'), windowOf());
+      expect(page).toHaveBeenCalledWith({
+        top: 1300,
         left: 0,
         behavior: 'auto',
       });

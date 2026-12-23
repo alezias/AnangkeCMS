@@ -87,35 +87,53 @@ function headingOf(element: Element): Element | undefined {
   return found;
 }
 
-/** The scroll containers around an element, innermost first, the page last. An overflow other than visible or clip lets a
- *  container scroll (hidden too, as scrollIntoView scrolled it); one with no overflow to show has nothing to move. */
-function scrollersOf(element: Element, win: ScrollWindow): Element[] {
-  const page = element.ownerDocument.documentElement;
-  const found: Element[] = [];
+/** A scroll container around an element. `pinned`: the element is in a sticky box, which can stay in place while the
+ *  container scrolls. */
+interface Scroller {
+  readonly node: Element;
+  readonly pinned: boolean;
+}
+
+/** Whether an overflow other than visible or clip lets a box scroll (hidden too, as scrollIntoView scrolled it). */
+function canScroll(style: CSSStyleDeclaration): boolean {
+  return [style.overflowX, style.overflowY].some(
+    (value) => value !== 'visible' && value !== 'clip',
+  );
+}
+
+/** The scroll containers around an element, innermost first, the page last. One with no overflow to show has nothing to move.
+ *  The overflow of the body belongs to the window, not to the body, unless the root element has its own. Nothing outside a
+ *  fixed box moves what is in it, so the list ends there, without the page. */
+function scrollersOf(element: Element, win: ScrollWindow): Scroller[] {
+  const { body, documentElement: page } = element.ownerDocument;
+  const found: Scroller[] = [];
+  let pinned = false;
   for (
-    let node = element.parentElement;
+    let node: Element | null = element;
     node !== null && node !== page;
     node = node.parentElement
   ) {
     const style = win.getComputedStyle(node);
-    const scrolls = [style.overflowX, style.overflowY].some(
-      (value) => value !== 'visible' && value !== 'clip',
-    );
     if (
-      scrolls &&
+      node !== element &&
+      canScroll(style) &&
+      (node !== body || canScroll(win.getComputedStyle(page))) &&
       (node.scrollHeight > node.clientHeight ||
         node.scrollWidth > node.clientWidth)
     )
-      found.push(node);
+      found.push({ node, pinned });
+    if (style.position === 'fixed') return found;
+    if (style.position === 'sticky') pinned = true;
   }
-  found.push(page);
+  found.push({ node: page, pinned });
   return found;
 }
 
 /** Brings an element into view: each scroll container around it moves it into the band of its visible height (and the least
- *  horizontal distance), innermost first and the page last. Each container's scroll moves the element by what the container
- *  really moved, so the next container sees where the element is. A visitor who prefers reduced motion gets an instant scroll,
- *  also on a page whose CSS asks for smooth scrolling; otherwise the page's own scroll behavior applies. */
+ *  horizontal distance), innermost first and the page last. A target in a sticky box that is in view stays where it is. Each
+ *  container's scroll moves the element by what the container really moved, so the next container sees where the element is. A
+ *  visitor who prefers reduced motion gets an instant scroll, also on a page whose CSS asks for smooth scrolling; otherwise the
+ *  page's own scroll behavior applies. */
 export function revealElement(element: Element, win: ScrollWindow): void {
   const page = element.ownerDocument.documentElement;
   const behavior: ScrollBehavior = win.matchMedia(
@@ -130,19 +148,26 @@ export function revealElement(element: Element, win: ScrollWindow): void {
   let movedX = 0;
   let movedY = 0;
   let movedHeading = 0;
-  for (const scroller of scrollersOf(element, win)) {
+  for (const { node: scroller, pinned } of scrollersOf(element, win)) {
     const view =
       scroller === page
         ? { top: 0, left: 0, height: win.innerHeight, width: win.innerWidth }
         : scroller.getBoundingClientRect();
     const holdsHeading = heading !== undefined && scroller.contains(heading);
-    const dy = verticalShift(
-      { top: target.top - movedY, height: target.height },
-      view,
-      holdsHeading && headingBox !== undefined
-        ? headingBox.top - movedHeading
-        : undefined,
-    );
+    const targetTop = target.top - movedY;
+    const inView =
+      targetTop >= view.top &&
+      targetTop + target.height <= view.top + view.height;
+    const dy =
+      pinned && inView
+        ? 0
+        : verticalShift(
+            { top: targetTop, height: target.height },
+            view,
+            holdsHeading && headingBox !== undefined
+              ? headingBox.top - movedHeading
+              : undefined,
+          );
     const dx = horizontalShift(
       { left: target.left - movedX, width: target.width },
       view,
