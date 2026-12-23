@@ -112,8 +112,8 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         await browserExpect(cover).toHaveCount(0);
 
         await page.locator('#field-draft').check();
-        await browserExpect(cover).toHaveText(COVER_TEXT);
-        await browserExpect(cover).toHaveAttribute('role', 'status');
+        await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
+        await browserExpect(cover.getByRole('status')).toHaveCount(1);
         await browserExpect(
           page.locator(`section.form[data-document="${POST.document}"]`),
         ).toBeVisible();
@@ -129,7 +129,7 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         expect((await saved).status()).toBe(200);
         await browserExpect(page.getByRole('alert')).toHaveCount(0);
-        await browserExpect(cover).toHaveText(COVER_TEXT);
+        await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
 
         // The cover stays up while the frame loads, so wait for the answer of the new load before looking at it.
         const { ready } = await loadsOf(page);
@@ -143,7 +143,7 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
             { timeout: 30_000 },
           )
           .toBe(true);
-        await browserExpect(cover).toHaveText(COVER_TEXT);
+        await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();
@@ -165,7 +165,7 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         const draft = page.locator('#field-draft');
         const cover = page.locator('.preview-cover');
         await draft.check();
-        await browserExpect(cover).toHaveText(COVER_TEXT);
+        await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
         await draft.uncheck();
         await browserExpect(cover).toHaveCount(0);
         await statusLine(
@@ -177,6 +177,48 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
             () => (window as unknown as { loadedOnce?: boolean }).loadedOnce,
           ),
         ).toBe(true);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it('offers Discard changes on the cover: pressing it brings the page back, with the undo notice, and the focus goes to Reload preview', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const pageErrors: string[] = [];
+        page.on('pageerror', (error) => pageErrors.push(error.message));
+        await page.goto(`${cmsOrigin}/editor/`);
+        await openPost(page, previewOrigin);
+
+        // The post's draft flag is the change that removes the page, as in the test above.
+        await page.locator('#field-draft').check();
+        const cover = page.locator('.preview-cover');
+        await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
+        const discard = cover.getByRole('button', { name: 'Discard changes' });
+        const goHome = cover.getByRole('button', {
+          name: 'Go to the home page',
+        });
+        await browserExpect(discard).toBeVisible();
+        await browserExpect(goHome).toBeVisible();
+        for (const button of [discard, goHome]) {
+          expect(
+            (await button.boundingBox())?.height ?? 0,
+          ).toBeGreaterThanOrEqual(44);
+        }
+
+        await discard.click();
+        await browserExpect(cover).toHaveCount(0, { timeout: 30_000 });
+        await browserExpect(page.locator('#field-draft')).not.toBeChecked();
+        await browserExpect(page.locator('p.action-line')).toHaveText(
+          'Changes discarded. Undo',
+        );
+        await browserExpect(
+          page.getByRole('button', { name: 'Reload preview' }),
+        ).toBeFocused();
+        expect(pageErrors).toEqual([]);
       } finally {
         await context.close();
       }
