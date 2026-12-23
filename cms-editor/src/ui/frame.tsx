@@ -39,11 +39,27 @@ export interface FrameProps {
   };
   /** Without it the frame starts at the defaults and keeps no choice. */
   readonly preview?: PreviewControl;
+  /** The open document, for the cover of a page the changes remove: its Discard changes drops the document's changes. */
+  readonly openDocument?: OpenDocumentControl;
+}
+
+/** The open document as the cover of a removed page needs it: whether it has changes of its own, whether a save runs, and the
+ *  discard that drops those changes. */
+export interface OpenDocumentControl {
+  readonly unsaved: boolean;
+  readonly busy: boolean;
+  readonly discard: () => void;
 }
 
 const NO_PREVIEW_CONTROL: PreviewControl = {
   initial: DEFAULT_PREVIEW_SETTINGS,
   onChange: () => undefined,
+};
+
+const NO_OPEN_DOCUMENT: OpenDocumentControl = {
+  unsaved: false,
+  busy: false,
+  discard: () => undefined,
 };
 
 /** The names of the three widths, in the order of PREVIEW_SIZES. */
@@ -55,14 +71,10 @@ function widthNames(strings: Strings) {
   };
 }
 
-/** The editor's own layer over the preview, for a page that is not there with the changes. It takes its messages and actions as
- *  children and is announced as a status; it holds no focus. */
+/** The editor's own layer over the preview, for a page that is not there with the changes. It takes its texts and buttons as
+ *  children; only its first line is a status, so only that line is announced. */
 function PreviewCover({ children }: { readonly children: ComponentChildren }) {
-  return (
-    <div class="preview-cover" role="status">
-      {children}
-    </div>
-  );
+  return <div class="preview-cover">{children}</div>;
 }
 
 export function Frame({
@@ -71,8 +83,22 @@ export function Frame({
   strings,
   panel,
   preview = NO_PREVIEW_CONTROL,
+  openDocument = NO_OPEN_DOCUMENT,
 }: FrameProps) {
   const [settings, setSettings] = useState(preview.initial);
+  // A cover button that leaves the page takes the focus with it. The focus then goes to the cover's remaining button while the
+  // page is missing, and to Reload preview once the page is back.
+  const reloadButton = useRef<HTMLButtonElement>(null);
+  const homeButton = useRef<HTMLButtonElement>(null);
+  const coverUsed = useRef(false);
+  useLayoutEffect(() => {
+    if (!coverUsed.current) return;
+    if (!view.pageMissing) coverUsed.current = false;
+    // Focus is lost only when the button that had it has left the page; a focus that is somewhere else stays where it is.
+    const active = document.activeElement;
+    if (active === null || active === document.body || !active.isConnected)
+      (view.pageMissing ? homeButton : reloadButton).current?.focus();
+  });
   const change = (next: PreviewSettings) => {
     setSettings(next);
     preview.onChange(next);
@@ -152,6 +178,7 @@ export function Frame({
         <button
           type="button"
           class="btn-icon"
+          ref={reloadButton}
           data-tip={strings.reloadPreview}
           onClick={() => shell.reload()}
         >
@@ -222,7 +249,39 @@ export function Frame({
           />
           {view.pageMissing && (
             <PreviewCover>
-              <p>{strings.pageMissing}</p>
+              <p role="status">{strings.pageMissing}</p>
+              <p>
+                {openDocument.unsaved
+                  ? strings.pageMissingDiscard
+                  : strings.pageMissingUndo}
+              </p>
+              <div class="preview-cover-actions">
+                {openDocument.unsaved && (
+                  <button
+                    type="button"
+                    class="btn-cta btn-outlined cover-action"
+                    aria-disabled={openDocument.busy}
+                    onClick={() => {
+                      if (openDocument.busy) return;
+                      coverUsed.current = true;
+                      openDocument.discard();
+                    }}
+                  >
+                    {strings.discardChanges}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  class="btn-text cover-action"
+                  ref={homeButton}
+                  onClick={() => {
+                    coverUsed.current = true;
+                    shell.openPage('/');
+                  }}
+                >
+                  {strings.goHomePage}
+                </button>
+              </div>
             </PreviewCover>
           )}
         </div>

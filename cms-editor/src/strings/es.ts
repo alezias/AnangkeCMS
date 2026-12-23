@@ -329,4 +329,9 @@ export const es: Strings = {
   languageLabel: 'Idioma',
   languageLoadFailed: 'No se pudo cargar ese idioma.',
   pageMissing: 'Esta página no existe con tus cambios.',
+  pageMissingDiscard:
+    'Descarta tus cambios para recuperar esta página. Si los guardas y publicas, esta página se eliminará del sitio.',
+  pageMissingUndo:
+    'Para recuperar esta página, abre el documento que la eliminó y deshaz ese cambio.',
+  goHomePage: 'Ir a la página de inicio',
 };
