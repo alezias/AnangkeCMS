@@ -105,7 +105,10 @@ describe('visible drafts, on the sample site', () => {
         await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
           state: 'attached',
         });
-        const row = page.locator(`aside li[data-key="${POST}"]`);
+        // The page's own row is in This page; the changed document is listed again under Unsaved changes, where its dot is the same.
+        const row = page.locator(
+          `aside section[aria-labelledby="list-group-this-page"] li[data-key="${POST}"]`,
+        );
         await row.getByRole('button').first().click();
         await page.locator(`section.form[data-document="${POST}"]`).waitFor();
         // The open row says it is the current one, and nothing is marked yet.
@@ -138,6 +141,11 @@ describe('visible drafts, on the sample site', () => {
           'unsaved changes',
         );
         await browserExpect(row.locator('.draft-dot')).toHaveCount(1);
+        await browserExpect(
+          page.locator(
+            `aside section[aria-labelledby="list-group-unsaved"] li[data-key="${POST}"] .draft-dot`,
+          ),
+        ).toHaveCount(1);
         await browserExpect(save).toHaveText('Save (1)');
         await browserExpect(page.locator('.draft-count')).toHaveText(
           '1 changed document',

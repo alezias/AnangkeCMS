@@ -41,9 +41,11 @@ async function openDocument(page: Page, key: string) {
   // The document that is open hides the list: Back closes it first, and its draft stays.
   const back = page.locator('.panel-back');
   if ((await back.count()) > 0) await back.click();
+  // A changed document is listed under its page and again under Unsaved changes; the first row, which is the page's, opens it.
   await page
     .locator('aside li', { hasText: key })
     .getByRole('button', { name: key })
+    .first()
     .click();
   await page.locator(`section.form[data-document="${key}"]`).waitFor();
 }
