@@ -68,10 +68,6 @@ export default {
 
 **Do not copy `sample-site.config.ts`.** It describes the sample site, not yours. Its `buildTimeFields` name `data:src/config/config.json` and `data:src/config/theme.json`, and a `buildTimeFields` file your site does not have fails the build with `documents.json not written: <cause>`. Its `uiHints` name sample fields such as `blog.description` and `landing.blocks[].title`. A hint that matches no field is dropped with a warning: `ui hint "<key>" matches no field, so it is not applied`.
 
-**Protect the documents your build needs.** If a collection holds a fixed set of files, such as the `pages` and `settings` of a site whose build breaks when one is missing or stray, list it: `fixedCollections: ['pages', 'settings']`. Editors still edit those documents. The editor offers no way to create or delete one, and the server refuses it (`fixed-collection`, 422) in a save that tries, in a save that gives a document another id through its `slug`, and in a save that changes the discriminator of a collection whose schema is a discriminated union at its root (a page's `template`). For a collection the editor should show but never change, list it in `readOnlyCollections` instead: the editor marks its documents **Read-only**, and the server refuses a save that changes or deletes one of them, or creates one. A collection in both lists is read-only. A name that is no collection is dropped with a warning: `fixedCollections lists "<name>", which is not a collection of the build`. `npm run doctor` fails on such a name, and warns about a name that `readOnlyCollections` lists too (read-only already covers it) and about a fixed collection with no documents.
-
-**Tell the editor which pages show their Markdown body.** The form of a Markdown or MDX document offers a body field. If a collection's page never shows that text (the sample site's homepage), say so in the config: `body: { homepage: 'hidden' }`. The value is `'shown'` or `'hidden'`, keyed by collection name. Without `body`, a body with text shows its text area and an empty body shows an "Add body text" button. With `'shown'`, the text area is always there. With `'hidden'`, an empty body has no field, and a body with text stays editable, collapsed under "This page does not show this text". The editor never drops the text: a save writes the body back byte for byte. A name that is no collection is dropped with a warning: `body hint "<name>" matches no collection, so it is not applied`. `npm run doctor` also fails on such a name once a bundle exists.
-
 Check: this prints the object you wrote.
 
 ```sh
@@ -98,7 +94,7 @@ export default {
 - `site` names the folder `.cms/<site>/`. Use lower-case letters, digits and hyphens.
 - `remote` is your site's repository. `git@github.com:OWNER/REPO.git` signs in with SSH; `https://github.com/OWNER/REPO.git` uses the credential helper.
 - `previewSiteConfig` is relative to this file, so it starts at the repository root.
-- `origins` must differ, and should use two host names: cookies ignore the port, so one host name shares them.
+- `origins` must differ, and should use two host names: cookies ignore the port, so one host name shares them. The two names must belong to one site, as `cms.localhost` and `preview.localhost` do, or two subdomains of one domain; otherwise the preview and the image thumbnails do not load.
 - `publish.buildCheck` is `always`, `auto` or `never`. `auto` builds before the push only when the change needs it.
 
 Add one or both to the object when they apply:
@@ -142,7 +138,7 @@ npm run doctor
 npm start
 ```
 
-`npm run doctor` checks this machine and the config: Node, git, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages and the site config's `body` keys against the last bundle's collections. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
+`npm run doctor` checks this machine and the config: Node, git, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages, and the collection names in the site config (`body`, `fixedCollections`) against the last build. A `WARN package versions` line names each of `vite`, `shiki`, `zod` and `unstorage` that the site's Astro and the workspace resolve at different versions. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
 
 ```text
 ok   node
@@ -155,10 +151,11 @@ ok   config in workspace
 ok   remote
 skip site packages: no clone yet: it is made on the first start
 skip body hints: no bundle yet: it is made on the first build
-8 ok, 0 warn, 0 fail, 2 skip
+skip fixed collections: no bundle yet: it is made on the first build
+8 ok, 0 warn, 0 fail, 3 skip
 ```
 
-A `WARN` does not stop the start. `site packages` and `body hints` are skipped before the first start because there is no clone or bundle yet.
+A `WARN` does not stop the start. On Windows the two `*.localhost` names usually give one, and Chrome, Edge and Brave need nothing for them. The last three checks are skipped before the first start because there is no clone and no build yet.
 
 `npm start` builds the editor, then starts the CMS. Its JSON lines include `"message":"cms started"` with the two origins. The CMS clones your site before it listens; the first build starts once it listens.
 
@@ -179,6 +176,28 @@ Check: the editor opens, the status bar shows `Building the site` while the buil
 - The start clones your site before the server listens. The first build compiles a temporary worktree of that clone once; it can take a few minutes. Later builds are faster.
 - A save is a commit on the clone's `cms/work` branch. Nothing reaches your site until you press Publish.
 - If the first load answers 401, reload the page. This is a known issue.
+
+## Settings to add once it runs
+
+Both go in the preview site config from step 3. The preview reads that file when it is built, and a restart alone does not build again. After a change, stop the CMS, delete `.cms/<site>/bundles/` and `.cms/<site>/state.json`, then start it again. Your saved changes are kept: they are in `.cms/<site>/repo/`.
+
+### Protect the documents your build needs
+
+If a collection holds a fixed set of files, such as the `pages` and `settings` of a site whose build breaks when one is missing or stray, list it: `fixedCollections: ['pages', 'settings']`. Editors still edit those documents. The editor offers no way to create or delete one, and the server refuses it (`fixed-collection`, 422) in a save that tries, in a save that gives a document another id through its `slug`, and in a save that changes the discriminator of a collection whose schema is a discriminated union at its root (a page's `template`).
+
+For a collection the editor should show but never change, list it in `readOnlyCollections` instead: the editor marks its documents **Read-only**, and the server refuses a save that changes or deletes one of them, or creates one. A collection in both lists is read-only.
+
+A name that is no collection is dropped with a warning: `fixedCollections lists "<name>", which is not a collection of the build`. `npm run doctor` fails on such a name, and warns about a name that `readOnlyCollections` lists too (read-only already covers it) and about a fixed collection with no documents.
+
+### Say which pages show their Markdown body
+
+The form of a Markdown or MDX document offers a body field. If a collection's page never shows that text (the sample site's homepage), say so in the config: `body: { homepage: 'hidden' }`. The value is `'shown'` or `'hidden'`, keyed by collection name.
+
+- Without `body`, a body with text shows its text area and an empty body shows an "Add body text" button.
+- With `'shown'`, the text area is always there.
+- With `'hidden'`, an empty body has no field, and a body with text stays editable, collapsed under "This page does not show this text".
+
+The editor never drops the text: a save writes the body back byte for byte. A name that is no collection is dropped with a warning: `body hint "<name>" matches no collection, so it is not applied`. `npm run doctor` also fails on such a name once a bundle exists.
 
 ## Labels and help text for your fields
 
@@ -209,8 +228,7 @@ The **On this page** tab lists the documents that the previewed page reads. A do
 
 ## Limits today
 
-- **The workspace provides the packages.** Every package your site imports must resolve from this repository's `node_modules`; `site:deps` is how it gets there. A site that installs its own packages is not built, with one exception: Astro. The build uses the Astro your site's folder resolves (its own install, else the workspace's), which must be in `>=7.3.1 <8.0.0`.
-- **The build uses this repository's Astro**, not the version your site pins. Nothing checks the two.
+- **The workspace provides the packages.** Every package your site imports must resolve from this repository's `node_modules`; `site:deps` is how it gets there. A site that installs its own packages is not built, with one exception: Astro. The build uses the Astro your site's folder resolves (its own install, else the workspace's), which must be in `>=7.3.1 <8.0.0`. The build stops when it is not, and the log names the site's version and the range.
 - **Content collections must use `astro:content` with a glob or file loader.** Markdown and MDX documents both list.
 - **A template's `engines.node` must accept Node 26.**
 - **Component scripts do not run again on a swapped preview.** A component that hydrates keeps what it did on load. **Reload preview** forces a full reload.

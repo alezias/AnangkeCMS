@@ -306,7 +306,7 @@ describe('handleRender', () => {
     const response = await handleRender(post({ documents: {} }), deps);
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
-      message: 'A draft does not fit its schema',
+      message: 'Unsaved changes do not fit the schema',
       errors: all,
     });
   });
@@ -319,7 +319,7 @@ describe('handleRender', () => {
     const response = await handleRender(post({ documents: {} }), deps);
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
-      message: 'A draft does not fit its schema',
+      message: 'Unsaved changes do not fit the schema',
       errors: [
         {
           key: 'blog/a',
@@ -378,7 +378,7 @@ describe('handleValidate', () => {
     );
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
-      message: 'A draft does not fit its schema',
+      message: 'Unsaved changes do not fit the schema',
       errors,
     });
   });
@@ -443,7 +443,7 @@ describe('handleRender: the failure answers', () => {
     const response = await handleRender(post({ documents: {} }), deps);
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
-      message: 'A draft does not fit its schema',
+      message: 'Unsaved changes do not fit the schema',
       errors: [
         {
           key: 'blog/a',
@@ -873,7 +873,7 @@ describe('the kind of each 422 error', () => {
       deps,
     );
     expect(await response.json()).toEqual({
-      message: 'A draft does not fit its schema',
+      message: 'Unsaved changes do not fit the schema',
       errors: [
         {
           key: 'blog/a',
@@ -908,7 +908,7 @@ describe('the kind of each 422 error', () => {
     );
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
-      message: 'A draft does not fit its schema',
+      message: 'Unsaved changes do not fit the schema',
       errors,
     });
   });
@@ -923,7 +923,7 @@ describe('the kind of each 422 error', () => {
     );
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
-      message: 'A draft does not fit its schema',
+      message: 'Unsaved changes do not fit the schema',
       errors: [
         {
           key: 'blog/a',
@@ -945,7 +945,7 @@ describe('the kind of each 422 error', () => {
     );
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
-      message: 'A draft does not fit its schema',
+      message: 'Unsaved changes do not fit the schema',
       errors: [
         {
           key: 'blog/a',
@@ -972,7 +972,7 @@ describe('the kind of each 422 error', () => {
     );
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
-      message: 'A draft does not fit its schema',
+      message: 'Unsaved changes do not fit the schema',
       errors,
     });
   });

@@ -4,7 +4,7 @@ import type { ChangedDocument, DocumentListBody } from 'cms-contract';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   type ApiResult,
   type FetchLike,
@@ -1738,6 +1738,12 @@ describe('App', () => {
   });
 
   it('shows its one message alone on another origin, with the CMS address as a link', async () => {
+    const happy = window as unknown as {
+      happyDOM: { setURL(url: string): void };
+    };
+    const here = window.location.href;
+    happy.happyDOM.setURL('http://localhost:4400/some/path?x=1#y');
+    onTestFinished(() => happy.happyDOM.setURL(here));
     const { root } = await mounted({
       ...EMPTY,
       originOnly: true,
@@ -1746,7 +1752,9 @@ describe('App', () => {
     });
     const alert = root.querySelector('[role="alert"]');
     const link = alert?.querySelector('a');
-    expect(link?.getAttribute('href')).toBe('http://cms.localhost:4400/');
+    expect(link?.getAttribute('href')).toBe(
+      'http://cms.localhost:4400/some/path?x=1#y',
+    );
     expect(link?.textContent).toBe('http://cms.localhost:4400/');
     expect(alert?.textContent).toBe(
       en.notCmsOrigin('http://cms.localhost:4400/'),

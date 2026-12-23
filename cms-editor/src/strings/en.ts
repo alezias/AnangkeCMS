@@ -56,7 +56,7 @@ export const en: Strings = {
     new Intl.PluralRules(LOCALE).select(count) === 'one'
       ? `${numberOf(count, LOCALE)} changed document`
       : `${numberOf(count, LOCALE)} changed documents`,
-  changedMark: 'changed',
+  changedMark: 'unsaved changes',
   discardChanges: 'Discard changes',
   discardNothingChanged: 'Nothing has changed in this document.',
   discardNoDocument: 'Open a document to discard its changes.',
@@ -72,8 +72,8 @@ export const en: Strings = {
   savedUpdatingLine: 'Saved. The preview is updating.',
   publishingLine: 'Publishing…',
   waitingForPreview: 'Waiting for the preview to finish updating…',
-  publishNeedsRestore: 'Wait while your drafts are restored.',
-  publishNeedsConflicts: 'Resolve the conflicting drafts to publish.',
+  publishNeedsRestore: 'Wait while your unsaved changes are restored.',
+  publishNeedsConflicts: 'Resolve the conflicting changes to publish.',
   publishNeedsSave: 'Save your changes to publish them.',
   savedNotPublished: (count) =>
     `${numberOf(count, LOCALE)} saved, not published`,
@@ -84,11 +84,11 @@ export const en: Strings = {
     modified: 'Modified',
     deleted: 'Deleted',
   },
-  draftsNotKept: 'Drafts are not being kept in this browser.',
-  missingDrafts: 'Drafts for missing documents',
+  draftsNotKept: 'Unsaved changes are not being kept in this browser.',
+  missingDrafts: 'Unsaved changes for documents that no longer exist',
   copyDraft: 'Copy as JSON',
   discardDraft: 'Discard',
-  retryDrafts: 'Retry loading drafts',
+  retryDrafts: 'Retry loading your unsaved changes',
   frameWaiting: 'The preview opens when the preview node is ready.',
   nodeStopped: 'The preview node is stopped.',
   nodeStarting: 'The preview node is starting.',
@@ -206,7 +206,7 @@ export const en: Strings = {
   notOnThisPageHint: 'This document has unsaved changes, so it stays open.',
   closeDocument: 'Close',
   documentFailed: (text) => `Could not open the document: ${text}`,
-  draftChanged: 'This document changed since you started this draft.',
+  draftChanged: 'This document changed since you started editing it.',
   editedInAnotherTab:
     'This document is being edited in another tab. The tab that saves last wins.',
   readOnlyCollection:
@@ -257,7 +257,7 @@ export const en: Strings = {
     `${discriminator} is missing or names no document type, so the document is edited as JSON.`,
   documentType: 'Type',
   lastValidVersion:
-    'Showing the last valid version: the draft does not fit its schema. The fields that do not fit are marked.',
+    'Showing the last valid version: your changes do not fit the schema. The fields that do not fit are marked.',
   thumbnailOf: (path) => `Thumbnail of ${path}`,
   clearImage: 'Clear image',
   uploadingImage: 'Uploading the image…',

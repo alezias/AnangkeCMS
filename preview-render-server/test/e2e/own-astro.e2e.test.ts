@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  BUILD_LOG,
   type PreviewServer,
   startPreviewServer,
 } from '../support/preview-server.ts';
@@ -45,6 +46,22 @@ afterAll(async () => {
 const WORKSPACE_ASTRO = path.dirname(
   createRequire(import.meta.url).resolve('astro/package.json'),
 );
+
+/** The version of `name` that this workspace installs: the nearest node_modules above this file that holds it. */
+function workspaceVersion(name: string): string {
+  let folder = import.meta.dirname;
+  for (;;) {
+    const manifest = path.join(folder, 'node_modules', name, 'package.json');
+    if (fs.existsSync(manifest)) {
+      return (
+        JSON.parse(fs.readFileSync(manifest, 'utf8')) as { version: string }
+      ).version;
+    }
+    const parent = path.dirname(folder);
+    if (parent === folder) throw new Error(`${name} is not installed`);
+    folder = parent;
+  }
+}
 
 /** Every file under `dir`, with its path. */
 function filesUnder(dir: string): string[] {
@@ -150,4 +167,29 @@ describe('a site with its own Astro 7.3.1', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('image/webp');
   });
+});
+
+describe('the build log of a site whose Astro resolves other versions of shared packages', () => {
+  // The fixture pins each of these to an exact version that the workspace does not install.
+  const pinned = (
+    JSON.parse(fs.readFileSync(path.join(FIXTURE, 'package.json'), 'utf8')) as {
+      overrides: Record<string, string>;
+    }
+  ).overrides;
+
+  it.each(['vite', 'zod', 'unstorage', 'shiki'])(
+    "has one Warning line for %s, with the site's version and the workspace's",
+    (name) => {
+      const log = fs.readFileSync(
+        path.join(preview?.buildDir ?? '', BUILD_LOG),
+        'utf8',
+      );
+      const lines = log
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith(`Warning: ${name} `));
+      expect(lines).toEqual([
+        `Warning: ${name} ${pinned[name]} in the site's Astro, ${workspaceVersion(name)} in the workspace: the preview can differ from the site's own build here.`,
+      ]);
+    },
+  );
 });

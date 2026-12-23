@@ -120,7 +120,7 @@ A bundle is not self-running: it starts through `start.ts --out <bundle>`.
  gate closed?          409 publish-in-progress, nothing written (before the lock, and again under it)
  checkRevisions        409 conflict { documents: [{ key, revision, value }] }
  checkDeleteGuard      409 referenced-by { document, referrers, needsDeveloper? }
- rewriteStagedImages   draft image URLs become paths relative to the file (D5); files copied to media.folder
+ rewriteStagedImages   image URLs of unsaved changes become paths relative to the file (D5); files copied to media.folder
  planChanges           400 duplicate-key | outside-site | pattern-mismatch, 409 exists | file-missing,
                        422 read-only | fixed-collection | unwritable | unreadable
  validateChanges       the node's /__preview/validate; 422 invalid { errors }, 503 preview-unavailable
@@ -223,7 +223,7 @@ Columns: **idle**; **A** = `syncing`, `validating`, `squashing` (locked, before 
 | **Lock timeout** (30 s) | n/a | `503 busy`. Phase `idle`. | n/a | at the next lock: `503 busy`, candidate dropped, phase `idle` | `503 busy`. Phase `idle`. Nothing pushed. |
 | **Server stops or crashes** | Nothing to lose. | Nothing remote. `C` is unreferenced and the next `git gc` takes it. | same | The candidate worktree stays on disk; the start-up sweep removes it. `cms/work` is at `S`, so no save is lost. | **After the push, before `finishing`:** the remote has `C`, `cms/work` is at `S`. The first sync after the restart finds the same content on both and a changeset with nothing in it. |
 
-The status shows `failed` (with the message) after `424`, `502` and `500`, and `idle` after every other answer. The editor disables Save while `status.publish.state` is `publishing` and keeps the drafts, so a user rarely sees the `409`; it exists for a second tab and for the race.
+The status shows `failed` (with the message) after `424`, `502` and `500`, and `idle` after every other answer. The editor disables Save while `status.publish.state` is `publishing` and keeps the unsaved changes, so a user rarely sees the `409`; it exists for a second tab and for the race.
 
 ### Invariants
 

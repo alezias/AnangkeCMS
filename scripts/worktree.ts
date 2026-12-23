@@ -239,6 +239,27 @@ function deleteTree(path: string): void {
   rmSync(path, { recursive: true, force: true });
 }
 
+// Every link under dir that does not resolve to a place inside it. A link whose target is gone counts too.
+function outsideLinks(dir: string): string[] {
+  return findLinks(dir).filter((link) => !linkPointsInside(link, dir));
+}
+
+// Unlinks one link, or stops the removal with a message that names it and says what is left (state). The link
+// is never followed.
+function unlinkOrStop(
+  link: string,
+  unlink: (path: string) => void,
+  state: string,
+): void {
+  try {
+    unlink(link);
+  } catch (error) {
+    throw new Error(
+      `${link} is a link that could not be unlinked (${(error as Error).message}); ${state}. Remove it by hand, then run remove again`,
+    );
+  }
+}
+
 export function removeWorktree(
   mainRoot: string,
   dir: string,
@@ -286,24 +307,29 @@ export function removeWorktree(
     );
   }
   removeInternalLink(abs);
-  // A node_modules without the marker is a real install: it is not unlinked here, and the scan below
-  // refuses if it still holds a link.
-  if (isLinkedModules(abs)) {
-    const removed = removeLinkedModules(abs, unlink);
-    console.log(
-      `unlinked ${removed} entries from ${join(abs, 'node_modules')}`,
-    );
-  }
-  // npm's workspace links of an own install point into the worktree: they are removed as links. Any
-  // other link is refused before a link is removed, so a refusal leaves every link in place.
-  const links = findLinks(abs);
-  const outside = links.find((link) => !linkPointsInside(link, abs));
-  if (outside !== undefined) {
+  // Every link that points outside the worktree is unlinked first, at any depth (the preview build leaves
+  // some inside .build), without following it. The folder is scanned again and nothing is deleted until
+  // no such link is left, so a deletion can never reach the main checkout through one.
+  const outside = outsideLinks(abs);
+  for (const link of outside) unlinkOrStop(link, unlink, 'nothing was deleted');
+  console.log(
+    `unlinked ${outside.length} links that pointed outside the worktree`,
+  );
+  const left = outsideLinks(abs);
+  if (left.length > 0) {
     throw new Error(
-      `${outside} is a link that does not point inside the worktree; refusing to delete through it. Remove the link by hand, then run remove again`,
+      `${left[0]} is still a link that points outside the worktree after it was unlinked; nothing was deleted. Remove it by hand, then run remove again`,
     );
   }
-  for (const link of links) unlink(link);
+  // A node_modules without the marker is a real install: it is not removed here, and the unlinking of
+  // links below covers the links it holds.
+  if (isLinkedModules(abs)) {
+    removeLinkedModules(abs, unlink);
+    console.log(`removed ${join(abs, 'node_modules')}`);
+  }
+  // npm's workspace links of an own install point into the worktree: they are removed as links too.
+  for (const link of findLinks(abs))
+    unlinkOrStop(link, unlink, 'the folder was not deleted');
   // The folder goes before git sees it: git worktree remove would follow a link left in it.
   deleteFolder(abs);
   gitText(mainRoot, ['worktree', 'prune']);
@@ -322,7 +348,7 @@ export function guardLinked(dir: string): number {
 }
 
 // The main checkout, found through git's common folder, so the commands work from a linked worktree too.
-function mainCheckout(cwd: string): string {
+export function mainCheckout(cwd: string): string {
   const commonDir = gitText(cwd, [
     'rev-parse',
     '--path-format=absolute',

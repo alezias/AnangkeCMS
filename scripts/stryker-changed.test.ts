@@ -1,5 +1,42 @@
-import { describe, expect, it } from 'vitest';
-import { parseOptions } from './stryker-changed.ts';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Plan } from './lib/stryker-plan.ts';
+import { parseOptions, runGroups } from './stryker-changed.ts';
+
+type Planned = Plan & { base: string; mergeBase: string | undefined };
+
+// A plan as runGroups reads it: the groups, plus the base and merge base the plan file records.
+function planOf(groups: Record<string, string[]>): Planned {
+  return { groups, dropped: [], base: 'origin/main', mergeBase: 'abc1234' };
+}
+
+// A runner stub: each call returns the next status (an exhausted list returns 0) and is recorded.
+function stubRunner(statuses: (number | null)[]): {
+  run: (group: string, files: readonly string[]) => number | null;
+  calls: [string, string[]][];
+} {
+  const calls: [string, string[]][] = [];
+  return {
+    calls,
+    run: (group, files) => {
+      calls.push([group, [...files]]);
+      const next = statuses.shift();
+      return next === undefined ? 0 : next;
+    },
+  };
+}
+
+// A replan stub that returns the given plans in order, and throws when asked for more than the test expects.
+function plansInOrder(plans: Planned[]): () => Planned {
+  return () => {
+    const next = plans.shift();
+    if (next === undefined)
+      throw new Error('replan was called more often than the test expects');
+    return next;
+  };
+}
 
 describe('parseOptions', () => {
   it('plans the changed files against origin/main by default', () => {
@@ -39,5 +76,210 @@ describe('parseOptions', () => {
     ],
   ])('rejects %j', (args, message) => {
     expect(() => parseOptions(args)).toThrow(message);
+  });
+});
+
+describe('runGroups', () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'stryker-changed-'));
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('runs each group once, in plan order, and writes the plan file', () => {
+    const first = planOf({ a: ['x.ts'], b: ['y.ts'] });
+    const runner = stubRunner([0, 0]);
+    const clear = vi.fn();
+    const replan = vi.fn(() => planOf({}));
+    const result = runGroups(first, { root, clear, replan }, runner.run);
+    expect(result.code).toBe(0);
+    expect(runner.calls).toEqual([
+      ['a', ['x.ts']],
+      ['b', ['y.ts']],
+    ]);
+    expect(replan).not.toHaveBeenCalled();
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(readFileSync(join(root, 'plan.json'), 'utf8'))).toEqual(
+      first,
+    );
+  });
+
+  it('runs the group that exited 75 once more when the plan is the same', () => {
+    const first = planOf({ a: ['x.ts'], b: ['y.ts'] });
+    const runner = stubRunner([75, 0, 0]);
+    const clear = vi.fn();
+    const replan = vi.fn(() => planOf({ a: ['x.ts'], b: ['y.ts'] }));
+    const result = runGroups(first, { root, clear, replan }, runner.run);
+    expect(result.code).toBe(0);
+    expect(runner.calls).toEqual([
+      ['a', ['x.ts']],
+      ['a', ['x.ts']],
+      ['b', ['y.ts']],
+    ]);
+    expect(replan).toHaveBeenCalledTimes(1);
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(console.log).toHaveBeenCalledWith(
+      'stryker-changed: the plan is the same, so group a runs once more',
+    );
+  });
+
+  it('runs the new plan from the start, and writes its plan file, when the plan changed', () => {
+    const first = planOf({ a: ['x.ts'], b: ['y.ts'] });
+    const next = planOf({ a: ['x.ts', 'z.ts'], b: ['y.ts'] });
+    const runner = stubRunner([75, 0, 0]);
+    const clear = vi.fn();
+    const result = runGroups(
+      first,
+      { root, clear, replan: plansInOrder([next]) },
+      runner.run,
+    );
+    expect(result.code).toBe(0);
+    expect(result.plan).toEqual(next);
+    expect(runner.calls).toEqual([
+      ['a', ['x.ts']],
+      ['a', ['x.ts', 'z.ts']],
+      ['b', ['y.ts']],
+    ]);
+    expect(clear).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(readFileSync(join(root, 'plan.json'), 'utf8'))).toEqual(
+      next,
+    );
+    expect(console.log).toHaveBeenCalledWith(
+      'stryker-changed: changes: a: added z.ts',
+    );
+  });
+
+  it('does not run a group that the new plan no longer has', () => {
+    const first = planOf({ a: ['x.ts'], b: ['y.ts'] });
+    const next = planOf({ a: ['x.ts'] });
+    const runner = stubRunner([0, 75, 0]);
+    const result = runGroups(
+      first,
+      { root, clear: vi.fn(), replan: plansInOrder([next]) },
+      runner.run,
+    );
+    expect(result.code).toBe(0);
+    expect(runner.calls).toEqual([
+      ['a', ['x.ts']],
+      ['b', ['y.ts']],
+      ['a', ['x.ts']],
+    ]);
+    expect(JSON.parse(readFileSync(join(root, 'plan.json'), 'utf8'))).toEqual(
+      next,
+    );
+    expect(console.log).toHaveBeenCalledWith(
+      'stryker-changed: changes: b: removed y.ts',
+    );
+  });
+
+  it('runs a group that the new plan adds', () => {
+    const first = planOf({ a: ['x.ts'] });
+    const next = planOf({ a: ['x.ts'], c: ['w.ts'] });
+    const runner = stubRunner([75, 0, 0]);
+    const result = runGroups(
+      first,
+      { root, clear: vi.fn(), replan: plansInOrder([next]) },
+      runner.run,
+    );
+    expect(result.code).toBe(0);
+    expect(runner.calls).toEqual([
+      ['a', ['x.ts']],
+      ['a', ['x.ts']],
+      ['c', ['w.ts']],
+    ]);
+  });
+
+  it('stops when a second 75 comes and the plan is the same', () => {
+    const first = planOf({ a: ['x.ts'] });
+    const runner = stubRunner([75, 75]);
+    const replan = vi.fn(() => planOf({ a: ['x.ts'] }));
+    const result = runGroups(
+      first,
+      { root, clear: vi.fn(), replan },
+      runner.run,
+    );
+    expect(result.code).toBe(75);
+    expect(runner.calls).toEqual([
+      ['a', ['x.ts']],
+      ['a', ['x.ts']],
+    ]);
+    expect(console.error).toHaveBeenCalledWith(
+      'stryker-changed: the main checkout changed a second time, during group a; the run stops (the plan is the same)',
+    );
+  });
+
+  it('names what changed when a second 75 comes after a changed plan', () => {
+    const first = planOf({ a: ['x.ts'] });
+    const second = planOf({ a: ['x.ts'], c: ['q.ts'] });
+    const third = planOf({ a: ['x.ts'], c: ['q.ts', 'r.ts'] });
+    const runner = stubRunner([75, 0, 75]);
+    const result = runGroups(
+      first,
+      { root, clear: vi.fn(), replan: plansInOrder([second, third]) },
+      runner.run,
+    );
+    expect(result.code).toBe(75);
+    expect(runner.calls).toEqual([
+      ['a', ['x.ts']],
+      ['a', ['x.ts']],
+      ['c', ['q.ts']],
+    ]);
+    expect(console.error).toHaveBeenCalledWith(
+      'stryker-changed: the main checkout changed a second time, during group c; the run stops (the plan changed: c: added r.ts)',
+    );
+  });
+
+  it('runs nothing and exits 0 when the new plan has no groups', () => {
+    const first = planOf({ a: ['x.ts'] });
+    const next = planOf({});
+    const runner = stubRunner([75]);
+    const result = runGroups(
+      first,
+      { root, clear: vi.fn(), replan: plansInOrder([next]) },
+      runner.run,
+    );
+    expect(result.code).toBe(0);
+    expect(result.plan).toEqual(next);
+    expect(runner.calls).toEqual([['a', ['x.ts']]]);
+  });
+
+  it.each([
+    { status: 1, reason: 'exit 1', code: 1 },
+    { status: 2, reason: 'exit 2', code: 2 },
+    { status: null, reason: 'exit signal', code: 1 },
+  ])('does not retry a failure with $reason', ({ status, reason, code }) => {
+    const first = planOf({ a: ['x.ts'], b: ['y.ts'] });
+    const runner = stubRunner([status]);
+    const clear = vi.fn();
+    const replan = vi.fn(() => planOf({}));
+    const result = runGroups(first, { root, clear, replan }, runner.run);
+    expect(result.code).toBe(code);
+    expect(runner.calls).toEqual([['a', ['x.ts']]]);
+    expect(replan).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(
+      `stryker-changed: group a failed (${reason})`,
+    );
+  });
+
+  it('exits with the failure of the real runner for a group with no Stryker config', () => {
+    const result = runGroups(
+      planOf({ nope: ['scripts/lib/stryker-plan.ts'] }),
+      {
+        root,
+        clear: vi.fn(),
+        replan: vi.fn(() => planOf({})),
+      },
+    );
+    expect(result.code).toBe(1);
+    expect(console.error).toHaveBeenCalledWith(
+      'stryker-changed: group nope failed (exit 1)',
+    );
   });
 });

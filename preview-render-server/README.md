@@ -1,8 +1,8 @@
 # Preview render server
 
-Builds an Astro site once, then re-renders a whole page in memory with draft
-documents laid over the saved content: no Vite, no compiler, no `astro dev`. A
-bridge script in the previewed page sends the drafts and patches the new HTML
+Builds an Astro site once, then re-renders a whole page in memory with unsaved
+changes laid over the saved content: no Vite, no compiler, no `astro dev`. A
+bridge script in the previewed page sends the unsaved changes and patches the new HTML
 in as the editor types. The pattern is Tina's route and bridge, without Tina.
 Full write-up, with diagrams and measurements:
 [docs/preview-render-server.md](../docs/preview-render-server.md). The process that
@@ -45,7 +45,7 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
   overlay against the schemas. The logic is in `src/render/` (route matching,
   getStaticPaths and `paginate`, document discovery, handlers).
 - `src/warmup-route.ts`: `POST /__preview/warm` loads the Markdown renderer and
-  the code languages ahead of the first draft render, on a site with Markdown or
+  the code languages ahead of the first render of unsaved changes, on a site with Markdown or
   MDX bodies (the renderer loads the site's markdown config on first use).
 - `src/preview-config-route.ts`: `GET /__preview/config` answers the editor
   origins (from `PREVIEW_EDITOR_ORIGINS`), the bundle id and the protocol version.
@@ -63,7 +63,7 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
   script; the bridge reads the editor origins from `GET /__preview/config`.
 - `../preview-protocol/`: the `postMessage` message types, runtime checks and
   protocol version, shared by the bridge and the editor (a workspace package
-  of its own, D14).
+  of its own).
 - `src/types.ts` and `src/virtual.d.ts`: site config types and the generated
   virtual module's types.
 - `src/start.ts`: runs `.build/<site>/server/entry.mjs` behind the front server.
@@ -79,13 +79,12 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
   suite (`test/e2e/`). Unit tests sit next to each source file.
 
 The full annotated tree is in
-[the docs](../docs/preview-render-server.md#the-pieces), and the module graph
-(`npm run graph` at the repo root) is
-drawn by that command.
+[the docs](../docs/preview-render-server.md#the-pieces). `npm run graph` at the
+repo root draws the module graph.
 
 Rebuild when code changes (markup, CSS, schemas, new components) or when build
 code reads a changed data file (`buildTimeFields`). Other content changes never
-need a rebuild. Drafts live only in the editor tab; the node never writes to
+need a rebuild. Unsaved changes live only in the editor tab; the node never writes to
 the site.
 
 ## Run
@@ -103,8 +102,7 @@ npm run test:e2e       # builds into .build/e2e-*, starts the server on a free p
 npm run test:browser   # Chromium browser tests: the iframe, the bridge, hydration
 ```
 
-`npm run build` and `npm start` build and serve `sample-site` (since task 1.10
-of the work plan). `npm run check` at the repo root runs the fast gates; `npm run check -- --all` runs the full local set.
+`npm run build` and `npm start` build and serve `sample-site`. `npm run check` at the repo root runs the fast gates; `npm run check -- --all` runs the full local set.
 
 Each source file has a `*.test.ts` next to it. The tests render real `.astro`
 fixtures (`test/fixtures/`) through Astro's own Vite config. Browser code
@@ -119,7 +117,7 @@ unset (see [development](../docs/development.md)).
 
 ## Known limits
 
-- Drafts aren't saved or persisted.
+- Unsaved changes aren't saved or persisted.
 - Component `<script>`s aren't re-sent with fragments. The page ran them once
   on load, so they don't run on swapped-in HTML.
 - `experimental_AstroContainer` can change in any Astro release.

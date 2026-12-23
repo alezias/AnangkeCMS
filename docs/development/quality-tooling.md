@@ -7,14 +7,14 @@ its own.
 ## The project in one paragraph
 
 `AnangkeCMS` is the preview side of a CMS built on Astro. A visual editor
-sends a page's draft content to the **preview render server**, which renders
-the real site with that draft in memory (nothing is written to disk) and
+sends a page's unsaved content to the **preview render server**, which renders
+the real site with that unsaved content in memory (nothing is written to disk) and
 returns HTML. A small client script, the **bridge**, runs inside the previewed
-page and patches the DOM as drafts change. The code is a set of npm workspaces:
+page and patches the DOM as unsaved changes are made. The code is a set of npm workspaces:
 
 | Workspace | What it is | Checked by the tools below |
 | --- | --- | --- |
-| `preview-render-server` | The server, the Astro integration, the overlay that swaps in draft content, and the bridge (`src/client/`). All the production logic. | yes |
+| `preview-render-server` | The server, the Astro integration, the overlay that swaps in unsaved content, and the bridge (`src/client/`). All the production logic. | yes |
 | `preview-protocol` | Shared types for the messages between editor, server and bridge. | yes |
 | `preview-contract` | The contract between the renderer and `cms-server`: manifest shapes, `schema.json`, the render request body, with Zod schemas. Depends only on `preview-protocol` and Zod. | yes |
 | `cms-server` | The CMS server on `127.0.0.1`: Hono routes over plain modules for documents, git, media and preview nodes. Depends on `preview-protocol` and `preview-contract`, never on the renderer. | yes |
@@ -134,7 +134,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     production.
 - **Browser tests** (Vitest browser mode, Chromium through Playwright) are the
   only checks that see what the bridge does in a page: hydration of islands,
-  morphing of a draft into the live DOM, computed styles, and the editor-origin
+  morphing unsaved content into the live DOM, computed styles, and the editor-origin
   check. The harness page plays the editor and loads the preview in an iframe
   from a real server built with `test/browser/site.config.ts`. Their
   configuration, scope and file list are in the [browser suite](#browser-suite).
@@ -256,8 +256,9 @@ The `depcruise` step enforces the import rules listed in the [annex](#annex-depe
 ### Pre-commit hook
 
 `.githooks/pre-commit` (plain `sh`) first scans the staged changes for secrets with gitleaks (`tooling/security/gitleaks.toml`;
-`winget install Gitleaks.Gitleaks`; the hook fails if it is missing), then runs both
-typechecks, `biome lint`, `biome format` and `depcruise`, stopping at the first failure (under ~10 s). Unit
+`winget install Gitleaks.Gitleaks`; the hook fails if it is missing). Then it runs a typecheck only when a staged path
+can change its result, then `biome lint`, `biome format` and `depcruise`, stopping at the first failure. Measured on
+Windows with a warm cache: about 6 s for a commit that needs no typecheck, about 15 s when both run. Unit
 tests, Knip and the audit stay in `npm run check`. Enable it once per clone:
 
 ```sh
@@ -267,6 +268,15 @@ git config core.hooksPath .githooks
 Git for Windows runs it with its bundled `sh`, so PowerShell needs nothing
 extra. Skip it with `git commit --no-verify` only rarely, and say why in the
 commit message.
+
+Which typecheck runs: `preview-render-server` (its program also reads
+`cms-contract`, `preview-contract`, `preview-protocol` and `scripts/lib`) when a
+staged path is under one of those folders, or is the root `package.json`,
+`package-lock.json` or a `tsconfig*.json`; `preview-protocol` when a staged path
+is under its own folder or is one of those root files. Deleted and renamed paths
+count. A commit with nothing staged (`--allow-empty`, or an amend that changes
+only the message) runs no typecheck. An amend checks only the paths it stages;
+`fast` in CI runs both typechecks on every push.
 
 ### How to read the results
 
@@ -410,7 +420,7 @@ not updated. `--mutate` is required; the whole repo runs in CI as `mutation-full
 ## Browser suite
 
 The browser suite runs the preview in a real Chromium, which the HTTP tests
-cannot do: hydration of islands, morphing of a draft into the live page,
+cannot do: hydration of islands, morphing unsaved content into the live page,
 computed styles, and the editor-origin check.
 
 - **Where:** `preview-render-server/test/browser/`, ten `*.browser.test.ts`

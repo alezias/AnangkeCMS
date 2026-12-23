@@ -15,6 +15,8 @@ import { withRig } from './rig.ts';
 
 const PAGE = 'landing/long';
 const PATH = '/landing/long';
+/** The field of the last answer in the page's last block, a list of questions with long answers. */
+const LAST_ANSWER = 'field-blocks-42-items-2-answer';
 /** The fewest characters of a text that makes it a long one for these tests. */
 const LONG = 300;
 /** The number of typing steps: each types CHUNK into the field, which adds about one row of wrapped text. */
@@ -219,8 +221,9 @@ describe('a growing field at /editor/ on the CMS origin', () => {
         const index = await openLongField(page, LONG, false);
 
         // A field is fitted when it shows: its height is its text's height, or the stylesheet's cap when the text is longer.
-        const fit = await fieldAt(page, index).evaluate(
-          (area: HTMLTextAreaElement) => {
+        // The fit is made in the frame in which the row shows, so the measure is polled until the field agrees with its text.
+        const measure = (): Promise<{ height: number; wanted: number }> =>
+          fieldAt(page, index).evaluate((area: HTMLTextAreaElement) => {
             const style = getComputedStyle(area);
             const border =
               parseFloat(style.borderTopWidth) +
@@ -234,8 +237,20 @@ describe('a growing field at /editor/ on the CMS origin', () => {
               height: area.offsetHeight,
               wanted: Math.min(area.scrollHeight + border, cap),
             };
-          },
-        );
+          });
+        await expect
+          .poll(
+            async () => {
+              const settled = await measure();
+              return (
+                settled.height > LONG / 2 &&
+                Math.abs(settled.height - settled.wanted) <= 1
+              );
+            },
+            { timeout: 5000 },
+          )
+          .toBe(true);
+        const fit = await measure();
         expect(fit.height).toBeGreaterThan(LONG / 2);
         expect(Math.abs(fit.height - fit.wanted)).toBeLessThanOrEqual(1);
       });
@@ -274,6 +289,95 @@ describe('a growing field at /editor/ on the CMS origin', () => {
       });
     });
   }, 240_000);
+
+  it('does not move the form when a key is typed into a long field at the end of the form', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      await withPage(async (page) => {
+        await page.setViewportSize({ width: 1280, height: 1300 });
+        await openPage(page, cmsOrigin, previewOrigin);
+        // Every question of the last block is opened: together their texts are tall enough that the form is shorter than its
+        // scroll while one of them is measured.
+        const rows = await page
+          .locator(`#${LAST_ANSWER}`)
+          .evaluate((area: HTMLElement) => {
+            const own = area.closest<HTMLElement>('.list-row');
+            const block = own?.parentElement?.closest<HTMLElement>('.list-row');
+            const found = [
+              block,
+              ...(own?.parentElement?.querySelectorAll<HTMLElement>(
+                ':scope > .list-row',
+              ) ?? []),
+            ];
+            found.forEach((row, step) => {
+              row
+                ?.querySelector(':scope > .row-head > .row-toggle')
+                ?.setAttribute('data-open-step', String(step));
+            });
+            return found.length;
+          });
+        for (let step = 0; step < rows; step += 1) {
+          const toggle = page.locator(`[data-open-step="${step}"]`);
+          if ((await toggle.getAttribute('aria-expanded')) === 'false')
+            await toggle.click();
+        }
+        const field = page.locator(`#${LAST_ANSWER}`);
+        await field.evaluate((area: HTMLTextAreaElement) => {
+          area.focus({ preventScroll: true });
+          area.setSelectionRange(area.value.length, area.value.length);
+        });
+        const pane = page.locator('.pane-scroll').filter({ has: field });
+        // The rows are fitted in the frames after they open, so the form is put at its end until it stays there.
+        const offEnd = () =>
+          pane.evaluate(async (element: HTMLElement) => {
+            element.scrollTop = element.scrollHeight;
+            await new Promise<void>((done) => {
+              requestAnimationFrame(() => requestAnimationFrame(() => done()));
+            });
+            return (
+              element.scrollHeight - element.clientHeight - element.scrollTop
+            );
+          });
+        await expect.poll(offEnd, { timeout: 15_000 }).toBeLessThanOrEqual(1);
+        // At the end of the form the caret is above the view, and the browser brings its line into view at the first key. The
+        // form is measured after that, so a later move is not the browser's own.
+        await page.keyboard.type('x');
+        await expect
+          .poll(
+            async () => {
+              const at = await pane.evaluate((element) => element.scrollTop);
+              await page.waitForTimeout(300);
+              return (
+                (await pane.evaluate((element) => element.scrollTop)) === at
+              );
+            },
+            { timeout: 15_000 },
+          )
+          .toBe(true);
+        const before = await pane.evaluate((element) => element.scrollTop);
+        expect(before).toBeGreaterThan(0);
+        for (const key of ['q', 'z']) {
+          await page.keyboard.type(key);
+          await expect
+            .poll(
+              () => field.evaluate((area: HTMLTextAreaElement) => area.value),
+              { timeout: 15_000 },
+            )
+            .toMatch(new RegExp(`${key}$`));
+          await page.evaluate(
+            () =>
+              new Promise<void>((done) => {
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => done()),
+                );
+              }),
+          );
+          expect(await pane.evaluate((element) => element.scrollTop)).toBe(
+            before,
+          );
+        }
+      });
+    });
+  }, 120_000);
 
   it('types one key at a time into a long field with the caret at the limit, at a p95 under the budget', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {

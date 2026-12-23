@@ -105,7 +105,7 @@ describe('en', () => {
     expect(en.clearChoice).toBe('None');
     expect(en.chooseOption).toBe('Choose an option');
     expect(en.lastValidVersion).toBe(
-      'Showing the last valid version: the draft does not fit its schema. The fields that do not fit are marked.',
+      'Showing the last valid version: your changes do not fit the schema. The fields that do not fit are marked.',
     );
     expect(en.thumbnailOf('/images/a.png')).toBe('Thumbnail of /images/a.png');
   });
@@ -125,16 +125,25 @@ describe('en', () => {
     expect(en.waitingForPreview).toBe(
       'Waiting for the preview to finish updating…',
     );
-    expect(en.publishNeedsRestore).toBe('Wait while your drafts are restored.');
+    expect(en.publishNeedsRestore).toBe(
+      'Wait while your unsaved changes are restored.',
+    );
     expect(en.publishNeedsConflicts).toBe(
-      'Resolve the conflicting drafts to publish.',
+      'Resolve the conflicting changes to publish.',
     );
     expect(en.publishNeedsSave).toBe('Save your changes to publish them.');
     expect(en.keepMine).toBe('Keep mine');
     expect(en.discardMine).toBe('Discard mine');
     expect(en.draftChanged).toBe(
-      'This document changed since you started this draft.',
+      'This document changed since you started editing it.',
     );
+    expect(en.draftsNotKept).toBe(
+      'Unsaved changes are not being kept in this browser.',
+    );
+    expect(en.missingDrafts).toBe(
+      'Unsaved changes for documents that no longer exist',
+    );
+    expect(en.retryDrafts).toBe('Retry loading your unsaved changes');
     expect(en.previewTitle).toBe('Site preview');
     expect(en.documentsHeading).toBe('Documents on this page');
     expect(en.noDocuments).toBe('This page reads no documents.');
@@ -249,8 +258,8 @@ describe('en', () => {
     expect(en.languageLabel).toBe('Language');
   });
 
-  it('has the texts of the draft marks and of Discard changes, exactly', () => {
-    expect(en.changedMark).toBe('changed');
+  it('has the texts of the unsaved-changes marks and of Discard changes, exactly', () => {
+    expect(en.changedMark).toBe('unsaved changes');
     expect(en.saveWithCount(3)).toBe('Save (3)');
     expect(en.saveWithCount(12345)).toBe('Save (12,345)');
     expect(en.changedCount(1)).toBe('1 changed document');

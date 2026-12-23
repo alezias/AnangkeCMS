@@ -1,14 +1,25 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
+  type CheckResult,
   checkBodyKeys,
   checkConfigInWorkspace,
   checkFixedCollections,
   checkGit,
   checkHost,
+  checkMainPackages,
+  checkMainPackagesFrom,
   checkNode,
+  checkPackageVersions,
   checkPort,
   checkRemote,
   checkSiteBody,
@@ -18,6 +29,7 @@ import {
   hostsOf,
   lastBundleCollections,
   lastBundleDocumentCollections,
+  MAIN_PACKAGES,
   portsOf,
   type RunCommand,
   readSiteBody,
@@ -50,6 +62,159 @@ describe('checkGit', () => {
   });
   it('fails when it does not', () => {
     expect(checkGit(exits(null))).toMatchObject({ level: 'fail' });
+  });
+});
+
+// A fake main checkout's node_modules: the Astro binary and one file in each package folder.
+function healthyPackages(mainRoot: string): void {
+  const modules = join(mainRoot, 'node_modules');
+  mkdirSync(join(modules, '.bin'), { recursive: true });
+  writeFileSync(join(modules, '.bin', 'astro'), 'shim');
+  for (const name of MAIN_PACKAGES) {
+    mkdirSync(join(modules, name), { recursive: true });
+    writeFileSync(join(modules, name, 'package.json'), '{}');
+  }
+}
+
+describe('checkMainPackages', () => {
+  const folders: string[] = [];
+  afterEach(() => {
+    for (const folder of folders.splice(0)) {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+  const makeMain = (): string => {
+    const folder = mkdtempSync(join(tmpdir(), 'avc-doctor-main-'));
+    folders.push(folder);
+    return folder;
+  };
+  const damaged = (mainRoot: string, what: string): object => ({
+    level: 'fail',
+    fix: `The main checkout's packages are damaged: ${what}. Run \`npm ci\` in the main checkout (${mainRoot}), not in a worktree.`,
+  });
+
+  it('passes when the Astro binary exists and every folder holds a file', () => {
+    const mainRoot = makeMain();
+    healthyPackages(mainRoot);
+    expect(checkMainPackages(mainRoot)).toStrictEqual({ level: 'ok' });
+  });
+
+  it('passes with the Windows form of the Astro binary', () => {
+    const mainRoot = makeMain();
+    healthyPackages(mainRoot);
+    rmSync(join(mainRoot, 'node_modules', '.bin', 'astro'));
+    writeFileSync(join(mainRoot, 'node_modules', '.bin', 'astro.cmd'), 'shim');
+    expect(checkMainPackages(mainRoot)).toStrictEqual({ level: 'ok' });
+  });
+
+  it('fails when the Astro binary is missing', () => {
+    const mainRoot = makeMain();
+    healthyPackages(mainRoot);
+    rmSync(join(mainRoot, 'node_modules', '.bin', 'astro'));
+    expect(checkMainPackages(mainRoot)).toStrictEqual(
+      damaged(mainRoot, 'the Astro binary node_modules/.bin/astro is missing'),
+    );
+  });
+
+  it('fails when a package folder was emptied', () => {
+    const mainRoot = makeMain();
+    healthyPackages(mainRoot);
+    rmSync(join(mainRoot, 'node_modules', 'astro', 'package.json'));
+    expect(checkMainPackages(mainRoot)).toStrictEqual(
+      damaged(mainRoot, 'node_modules/astro is empty'),
+    );
+  });
+
+  it('fails when a package folder is missing', () => {
+    const mainRoot = makeMain();
+    healthyPackages(mainRoot);
+    rmSync(join(mainRoot, 'node_modules', '@astrojs', 'react'), {
+      recursive: true,
+    });
+    expect(checkMainPackages(mainRoot)).toStrictEqual(
+      damaged(mainRoot, 'node_modules/@astrojs/react is missing'),
+    );
+  });
+
+  it('names every problem when there is no node_modules at all', () => {
+    const mainRoot = makeMain();
+    expect(checkMainPackages(mainRoot)).toStrictEqual(
+      damaged(
+        mainRoot,
+        'the Astro binary node_modules/.bin/astro is missing; node_modules/astro is missing; node_modules/@astrojs/react is missing; node_modules/@biomejs/biome is missing; node_modules/vitest is missing',
+      ),
+    );
+  });
+});
+
+describe('checkMainPackagesFrom', () => {
+  const folders: string[] = [];
+  afterEach(() => {
+    for (const folder of folders.splice(0)) {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+  const git = (cwd: string, args: string[]): void => {
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+    if (result.status !== 0)
+      throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
+  };
+  // A real repository with one commit and a linked worktree next to it.
+  const makeRepo = (): { mainRoot: string; worktree: string } => {
+    const root = mkdtempSync(join(tmpdir(), 'avc-doctor-repo-'));
+    folders.push(root);
+    const mainRoot = join(root, 'main');
+    mkdirSync(mainRoot);
+    git(mainRoot, ['init', '-q', '-b', 'main']);
+    git(mainRoot, [
+      '-c',
+      'user.name=fixture',
+      '-c',
+      'user.email=fixture@example.invalid',
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      'init',
+    ]);
+    const worktree = join(root, 'wt');
+    git(mainRoot, ['worktree', 'add', '-q', '-b', 'task', worktree]);
+    return { mainRoot, worktree };
+  };
+
+  it('checks the main checkout when run from a linked worktree, and names main in the fix', () => {
+    const { mainRoot, worktree } = makeRepo();
+    healthyPackages(worktree);
+    // The worktree's own packages are whole; main's are not, and main is what is reported.
+    expect(checkMainPackagesFrom(worktree)).toStrictEqual({
+      level: 'fail',
+      fix: `The main checkout's packages are damaged: the Astro binary node_modules/.bin/astro is missing; node_modules/astro is missing; node_modules/@astrojs/react is missing; node_modules/@biomejs/biome is missing; node_modules/vitest is missing. Run \`npm ci\` in the main checkout (${realpathSync(mainRoot)}), not in a worktree.`,
+    });
+    healthyPackages(mainRoot);
+    expect(checkMainPackagesFrom(worktree)).toStrictEqual({ level: 'ok' });
+    expect(checkMainPackagesFrom(mainRoot)).toStrictEqual({ level: 'ok' });
+  });
+
+  it('skips outside a git checkout', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'avc-doctor-plain-'));
+    folders.push(folder);
+    expect(
+      checkMainPackagesFrom(folder, () => {
+        throw new Error('not a repository');
+      }),
+    ).toStrictEqual({
+      level: 'skip',
+      reason: 'not inside a git checkout, so the main checkout is unknown',
+    });
+  });
+
+  it('checks the folder the locator names', () => {
+    const mainRoot = mkdtempSync(join(tmpdir(), 'avc-doctor-main-'));
+    folders.push(mainRoot);
+    healthyPackages(mainRoot);
+    expect(checkMainPackagesFrom('anywhere', () => mainRoot)).toStrictEqual({
+      level: 'ok',
+    });
   });
 });
 
@@ -189,6 +354,86 @@ describe('checkSitePackages', () => {
     const result = checkSitePackages(pkg, (name) => name !== 'b');
     expect(result).toMatchObject({ level: 'fail' });
     expect(JSON.stringify(result)).toContain('b');
+  });
+});
+
+describe('checkPackageVersions', () => {
+  const folders: string[] = [];
+  afterEach(() => {
+    for (const folder of folders.splice(0)) {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  function writePackageFolder(folder: string, name: string, version: string) {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, 'package.json'),
+      JSON.stringify({ name, version }),
+    );
+  }
+
+  // A clone with its own Astro, whose vite is `siteVite`, and a workspace whose vite is `workspaceVite`.
+  function cloneAndWorkspace(siteVite: string, workspaceVite: string) {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-versions-'));
+    folders.push(root);
+    const clone = join(root, 'clone');
+    writePackageFolder(join(clone, 'node_modules', 'astro'), 'astro', '7.4.14');
+    writePackageFolder(
+      join(clone, 'node_modules', 'astro', 'node_modules', 'vite'),
+      'vite',
+      siteVite,
+    );
+    writePackageFolder(
+      join(root, 'workspace', 'node_modules', 'vite'),
+      'vite',
+      workspaceVite,
+    );
+    return {
+      clone,
+      workspaceFile: join(root, 'workspace', 'src', 'package-versions.ts'),
+    };
+  }
+
+  it('warns once per difference, with the exact text', () => {
+    const { clone, workspaceFile } = cloneAndWorkspace('8.0.0', '8.4.2');
+    expect(checkPackageVersions(clone, workspaceFile)).toEqual([
+      {
+        level: 'warn',
+        fix: "vite 8.0.0 in the site's Astro, 8.4.2 in the workspace: the preview can differ from the site's own build here.",
+      },
+    ]);
+  });
+
+  it('prints the difference as a WARN line and keeps the exit code at 0', () => {
+    const { clone, workspaceFile } = cloneAndWorkspace('8.0.0', '8.4.2');
+    const results = checkPackageVersions(clone, workspaceFile);
+    const out = summarize(
+      results.map((result): [string, CheckResult] => [
+        'package versions',
+        result,
+      ]),
+    );
+    expect(out.exitCode).toBe(0);
+    expect(out.lines[0]).toBe(
+      "WARN package versions: vite 8.0.0 in the site's Astro, 8.4.2 in the workspace: the preview can differ from the site's own build here.",
+    );
+  });
+
+  it('gives no result when the versions match', () => {
+    const { clone, workspaceFile } = cloneAndWorkspace('8.4.2', '8.4.2');
+    expect(checkPackageVersions(clone, workspaceFile)).toEqual([]);
+  });
+
+  it('gives no result when the clone resolves no Astro', () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-versions-'));
+    folders.push(root);
+    expect(
+      checkPackageVersions(
+        join(root, 'clone'),
+        join(root, 'workspace', 'src', 'x.ts'),
+      ),
+    ).toEqual([]);
   });
 });
 

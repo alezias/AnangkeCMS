@@ -133,7 +133,10 @@ describe('visible drafts, on the sample site', () => {
         await title.fill(`${original}!`);
         const mark = fieldRow(page, /^Title/).locator('label .draft-dot');
         await browserExpect(mark).toHaveCount(1);
-        await browserExpect(mark).toHaveAttribute('aria-label', 'changed');
+        await browserExpect(mark).toHaveAttribute(
+          'aria-label',
+          'unsaved changes',
+        );
         await browserExpect(row.locator('.draft-dot')).toHaveCount(1);
         await browserExpect(save).toHaveText('Save (1)');
         await browserExpect(page.locator('.draft-count')).toHaveText(
@@ -142,7 +145,7 @@ describe('visible drafts, on the sample site', () => {
         // The label keeps its text, so the field keeps its name.
         await browserExpect(
           fieldRow(page, /^Title/).locator('.label'),
-        ).not.toContainText('changed');
+        ).not.toContainText('unsaved changes');
         await page.waitForFunction(
           () =>
             Object.keys(localStorage).some((key) =>

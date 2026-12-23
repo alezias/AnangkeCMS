@@ -3,7 +3,7 @@
 // so the tests drive each pass and failure. Usage: npm run doctor [-- <path-to-cms.config.ts>]
 import { spawnSync } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
@@ -14,6 +14,8 @@ import { loadConfig } from '../cms-server/src/config/load.ts';
 import type { CmsConfig } from '../cms-server/src/config/schema.ts';
 import { checkAstroResolves } from '../cms-server/src/preview/dependencies.ts';
 import { decodeState } from '../cms-server/src/preview/state.ts';
+import { packageVersionWarnings } from '../preview-render-server/src/package-versions.ts';
+import { mainCheckout } from './worktree.ts';
 
 /** The result of a check: `ok`, or the text that says how to fix it. */
 export type CheckResult =
@@ -62,6 +64,58 @@ export function checkGit(run: RunCommand): CheckResult {
   return run('git', ['--version']).status === 0
     ? OK
     : fail('git was not found on PATH. Install git and open a new terminal.');
+}
+
+/** Package folders of the main checkout that must hold files; a deletion through a link empties them. */
+export const MAIN_PACKAGES = [
+  'astro',
+  '@astrojs/react',
+  '@biomejs/biome',
+  'vitest',
+] as const;
+
+/**
+ * 2b. The main checkout's packages are whole: the Astro binary exists and each folder of MAIN_PACKAGES is not
+ * empty. A worktree shares these packages through links, so a deletion that follows one leaves them empty.
+ */
+export function checkMainPackages(mainRoot: string): CheckResult {
+  const modules = join(mainRoot, 'node_modules');
+  const problems: string[] = [];
+  const bins = ['astro', 'astro.cmd'].map((name) =>
+    join(modules, '.bin', name),
+  );
+  if (!bins.some((bin) => existsSync(bin))) {
+    problems.push('the Astro binary node_modules/.bin/astro is missing');
+  }
+  for (const name of MAIN_PACKAGES) {
+    const folder = join(modules, name);
+    let entries: string[] | undefined;
+    try {
+      entries = readdirSync(folder);
+    } catch {
+      problems.push(`node_modules/${name} is missing`);
+    }
+    if (entries?.length === 0) problems.push(`node_modules/${name} is empty`);
+  }
+  return problems.length === 0
+    ? OK
+    : fail(
+        `The main checkout's packages are damaged: ${problems.join('; ')}. Run \`npm ci\` in the main checkout (${mainRoot}), not in a worktree.`,
+      );
+}
+
+/** The main checkout's packages, found from `cwd` through git, so the check is the same inside a linked worktree. */
+export function checkMainPackagesFrom(
+  cwd: string,
+  locate: (cwd: string) => string = mainCheckout,
+): CheckResult {
+  let mainRoot: string;
+  try {
+    mainRoot = locate(cwd);
+  } catch {
+    return skip('not inside a git checkout, so the main checkout is unknown');
+  }
+  return checkMainPackages(mainRoot);
 }
 
 /** The hosts file of the OS, named in the warning. */
@@ -387,6 +441,17 @@ export async function checkSiteBody(
   return checkBodyKeys(body, collections);
 }
 
+/**
+ * 10. The site's Astro and this workspace resolve each shared package (vite, shiki, zod, unstorage) to the same version.
+ * One warning per difference, never a failure; no result when they match, or when the clone resolves no Astro.
+ */
+export function checkPackageVersions(
+  clone: string,
+  workspaceFile?: string,
+): CheckResult[] {
+  return packageVersionWarnings(clone, workspaceFile).map(warn);
+}
+
 /** True when `name` resolves from `folder` upward, by its entry or by its package.json. */
 export function resolvesFrom(folder: string, name: string): boolean {
   const require = createRequire(join(folder, 'package.json'));
@@ -450,6 +515,7 @@ export async function main(argv: string[], root: string): Promise<number> {
   };
   results.push(['node', checkNode(process.version, rootPackage.engines?.node)]);
   results.push(['git', checkGit(runCommand)]);
+  results.push(['main packages', checkMainPackagesFrom(root)]);
   const configPath = resolve(root, argv[0] ?? 'cms.config.ts');
   let config: CmsConfig | undefined;
   if (existsSync(configPath)) {
@@ -489,6 +555,9 @@ export async function main(argv: string[], root: string): Promise<number> {
           )
         : skip('no clone yet: it is made on the first start'),
     ]);
+    for (const result of checkPackageVersions(clone)) {
+      results.push(['package versions', result]);
+    }
     results.push(['body hints', await checkSiteBody(configPath, config)]);
     results.push([
       'fixed collections',
