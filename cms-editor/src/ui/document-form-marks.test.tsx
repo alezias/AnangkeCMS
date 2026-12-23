@@ -220,7 +220,7 @@ describe('the mark of a changed field', () => {
     const dots = dotsIn(fieldOf(root, 'Title').querySelector('label'));
     expect(dots).toHaveLength(1);
     expect(dots[0]?.getAttribute('role')).toBe('img');
-    expect(dots[0]?.getAttribute('aria-label')).toBe('changed');
+    expect(dots[0]?.getAttribute('aria-label')).toBe('unsaved changes');
     expect(dotsIn(fieldOf(root, 'Count'))).toHaveLength(0);
     expect(dotsIn(root)).toHaveLength(1);
   });

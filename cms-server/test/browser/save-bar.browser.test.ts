@@ -629,7 +629,7 @@ describe('the save bar, on the sample site', () => {
         expectBarInView(await barPlace(page));
         // Publish says why it waits, in the bar.
         await browserExpect(
-          barOf(page).getByText('Resolve the conflicting drafts to publish.'),
+          barOf(page).getByText('Resolve the conflicting changes to publish.'),
         ).toBeVisible();
       } finally {
         await context.close();
