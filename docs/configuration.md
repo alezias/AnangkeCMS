@@ -27,6 +27,30 @@ Another config file: from `cms-server`, run `node src/main.ts path/to/cms.config
 | `collections` | no | `{}` | Per collection: `{ newEntryFormat?: "json" \| "md" \| "mdx" \| "yaml", permalink?: string, label?: string }`. `label` is what the editor calls the collection in its content tree (some text on one line, at most 80 characters); without it the editor reads the collection's name as words (`homepage` is "Homepage", `data:src/config` is "Config"). `permalink` is the path of a document's page, with `{id}` where the document id goes (for example `/blog/{id}`). It must start with a single `/`, have no scheme, `..`, `?` or `#`, and contain `{id}` exactly once; a bad value stops the start-up. With it, each document row of that collection in the editor's content tree has an "Open its page" button that loads the page in the preview. Each segment of a nested id is percent-encoded. |
 | `git.author` | no | `AnangkeCMS <cms@localhost>` | The commit identity, in the form `Name <email>`. |
 
+### Deployment variables (hosted mode)
+
+**Hosted mode does not start yet.** The variables are read and checked, and then the start stops: it lists every problem it found, and ends with `Hosted mode is not ready yet`. Unset `CMS_PUBLIC_URL` and `PREVIEW_PUBLIC_URL` to run the CMS.
+
+An install sets these in its environment. Setting either public URL turns on hosted mode, and then both are required. An empty variable counts as unset. A variable wins over the config file: it replaces the field before the config is checked, so the file may leave that field out. The config file still comes from the start argument.
+
+| Variable | Replaces | Default | Rule |
+| --- | --- | --- | --- |
+| `CMS_PUBLIC_URL` | `origins.cms` | | An origin (no path, query or sign-in), such as `https://cms.example.com`. |
+| `PREVIEW_PUBLIC_URL` | `origins.preview` | | The same, such as `https://cms-preview.example.com`. |
+| `SITE_REPO` | `remote` | the file's | A remote URL git can use, with no quotes and no space around it (`docker --env-file` keeps quotes). |
+| `SITE_BRANCH` | `branch` | the file's | A branch name. |
+| `SITE_ID` | `site` | the file's | The same rule as `site`. A changed `SITE_ID` leaves the old clone and the browser drafts behind. |
+| `DATA_DIR` | | `/data` | An absolute path to a folder that exists and that the server can write into. The server never creates it. The state goes to `<DATA_DIR>/.cms/<site>/`. Paths in the config file stay relative to the file. |
+| `PORT` | | `4400` | The public port, 1 to 65535. Not 4401, where the preview node listens. |
+
+Rules for the two URLs:
+
+- `https`, except for `localhost` names, where `http` passes.
+- Two different host names, and no IP address.
+- The same registrable domain, or the browser drops the preview cookie: `cms.example.com` with `cms-preview.example.com` passes, `example.com` with `example.org` does not. A shared host suffix counts as a public suffix, so two names under `fly.dev` are two domains. `localhost` names pass.
+
+Outside hosted mode, `SITE_REPO`, `SITE_BRANCH`, `SITE_ID`, `DATA_DIR` and `PORT` are ignored, and one start line names the ones that are set. `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` work the same in both modes (section 4). No start message and no doctor line prints a secret or the value of `SITE_REPO`.
+
 ## 2. Git access
 
 The server runs git without prompts (`GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, an empty `GIT_ASKPASS`). Sign-in must already work on the machine:

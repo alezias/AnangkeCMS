@@ -332,7 +332,7 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 
 ## Configuration and secrets
 
-The fields of `cms.config.ts` (`site`, `remote`, `branch`, `siteDir`, `previewSiteConfig`, `origins`, `publish.buildCheck`, `media.folder`, `syncIntervalSeconds`, `collections`, `git.author`) are in [configuration](configuration.md), checked against `config/schema.ts`. The preview token secret and the internal secret come from the environment (64 hex digits each) or are created once in `.cms/<site>/secrets.json`. Git credentials stay with the machine; the server stores none.
+The fields of `cms.config.ts` (`site`, `remote`, `branch`, `siteDir`, `previewSiteConfig`, `origins`, `publish.buildCheck`, `media.folder`, `syncIntervalSeconds`, `collections`, `git.author`) are in [configuration](configuration.md), checked against `config/schema.ts`. The preview token secret and the internal secret come from the environment (64 hex digits each) or are created once in `.cms/<site>/secrets.json`. Git credentials stay with the machine; the server stores none. The [deployment variables](configuration.md#deployment-variables-hosted-mode) are read and checked in `config/deployment.ts`; a start with a public URL set stops there, because hosted mode is not ready yet.
 
 ## What is not here
 

@@ -1,6 +1,7 @@
 // `npm run doctor`: checks that this machine can run the CMS. One function per check; each
 // returns `ok` or the text that tells the user how to fix it. The effects (DNS, ports, commands) are injected,
-// so the tests drive each pass and failure. Usage: npm run doctor [-- <path-to-cms.config.ts>]
+// so the tests drive each pass and failure. In hosted mode (either public URL set) it also checks the
+// deployment variables. Usage: npm run doctor [-- <path-to-cms.config.ts>]
 import { spawnSync } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -10,8 +11,19 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { documentRecordSchema, schemaJsonSchema } from 'preview-contract';
 import { readOptionalFile } from '../cms-server/src/bundle/read.ts';
+import { checkDataDir } from '../cms-server/src/config/data-dir.ts';
+import {
+  type CheckDataDir,
+  type Deployment,
+  PREVIEW_NODE_PORT,
+  readDeployment,
+  unreportedError,
+} from '../cms-server/src/config/deployment.ts';
+import { describeError } from '../cms-server/src/config/describe-error.ts';
 import { loadConfig } from '../cms-server/src/config/load.ts';
 import type { CmsConfig } from '../cms-server/src/config/schema.ts';
+import type { Env } from '../cms-server/src/config/secrets.ts';
+import { remoteWithoutSignIn } from '../cms-server/src/diagnostics/remote.ts';
 import { checkAstroResolves } from '../cms-server/src/preview/dependencies.ts';
 import { decodeState } from '../cms-server/src/preview/state.ts';
 import { packageVersionWarnings } from '../preview-render-server/src/package-versions.ts';
@@ -191,11 +203,12 @@ export function summarize(results: Array<[string, CheckResult]>): {
 export async function checkPort(
   port: number,
   isFree: (port: number) => Promise<boolean>,
+  change = 'change the port in the origins of cms.config.ts',
 ): Promise<CheckResult> {
   return (await isFree(port))
     ? OK
     : fail(
-        `Port ${port} is in use. Stop the program that holds it, or change the port in the origins of cms.config.ts.`,
+        `Port ${port} is in use. Stop the program that holds it, or ${change}.`,
       );
 }
 
@@ -214,14 +227,26 @@ export function checkConfigInWorkspace(
   }
 }
 
-/** 6. The remote answers `git ls-remote`. */
-export function checkRemote(remote: string, run: RunCommand): CheckResult {
+/**
+ * 6. The remote answers `git ls-remote`. `variable` names where the remote comes from, when it is not the
+ * config file: its value is then never printed.
+ */
+export function checkRemote(
+  remote: string,
+  run: RunCommand,
+  variable?: string,
+): CheckResult {
   const result = run('git', ['ls-remote', remote], REMOTE_TIMEOUT_MS);
   if (result.status === 0) return OK;
+  // The remote can carry credentials, and the line must not.
+  const shown =
+    variable === undefined
+      ? (remoteWithoutSignIn(remote) ?? 'of the remote in cms.config.ts')
+      : `of ${variable}`;
   return fail(
     result.timedOut
-      ? `git ls-remote ${remote} timed out. Check the network and the remote URL.`
-      : `git ls-remote ${remote} failed. Check the URL and the git sign-in (credential helper or SSH key).`,
+      ? `git ls-remote ${shown} timed out. Check the network and the remote URL.`
+      : `git ls-remote ${shown} failed. Check the URL and the git sign-in (credential helper or SSH key).`,
   );
 }
 
@@ -378,8 +403,8 @@ export function checkFixedCollections(
 export async function checkSiteFixedCollections(
   configPath: string,
   config: Pick<CmsConfig, 'site' | 'previewSiteConfig'>,
+  cmsDir: string = join(dirname(configPath), '.cms'),
 ): Promise<CheckResult> {
-  const cmsDir = join(dirname(configPath), '.cms');
   let collections: string[] | null | undefined;
   let withDocuments: Set<string> | undefined;
   try {
@@ -413,13 +438,11 @@ export async function checkSiteFixedCollections(
 export async function checkSiteBody(
   configPath: string,
   config: Pick<CmsConfig, 'site' | 'previewSiteConfig'>,
+  cmsDir: string = join(dirname(configPath), '.cms'),
 ): Promise<CheckResult> {
   let collections: string[] | null | undefined;
   try {
-    collections = await lastBundleCollections(
-      join(dirname(configPath), '.cms'),
-      config.site,
-    );
+    collections = await lastBundleCollections(cmsDir, config.site);
   } catch (error) {
     return fail(
       `The last bundle's schema.json could not be read: ${(error as Error).message}. Rebuild the preview.`,
@@ -505,8 +528,89 @@ export function portsOf(config: Pick<CmsConfig, 'origins'> | undefined): {
   };
 }
 
+/**
+ * The deployment variables: what is set, and what is wrong with them. No result for a machine that sets
+ * none of them.
+ */
+export function checkDeployment(
+  deployment: Deployment,
+): Array<[string, CheckResult]> {
+  if (!deployment.hosted) {
+    if (deployment.ignored.length === 0) return [];
+    return [
+      [
+        'deployment',
+        warn(
+          `${deployment.ignored.join(', ')} set but ignored: they count only when CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL is set.`,
+        ),
+      ],
+    ];
+  }
+  const failures = deployment.problems.map((problem): [string, CheckResult] => [
+    'deployment',
+    fail(problem.message),
+  ]);
+  return [
+    [`deployment variables set: ${deployment.set.join(', ')}`, OK],
+    ...failures,
+    [
+      'hosted mode',
+      warn(
+        'not ready yet: this version does not start with CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL set.',
+      ),
+    ],
+  ];
+}
+
+/**
+ * The clones that SITE_ID no longer names. A changed SITE_ID starts a new clone, and the old one keeps its
+ * unpublished saves, so it must not go unnoticed.
+ */
+export function checkOtherSites(cmsDir: string, site: string): CheckResult {
+  if (!existsSync(cmsDir)) return OK;
+  let names: string[];
+  try {
+    names = readdirSync(cmsDir);
+  } catch (error) {
+    return fail(
+      `${cmsDir} could not be read as a folder: ${(error as Error).message}. The CMS keeps its state there: move what is in its place.`,
+    );
+  }
+  const others = names.filter(
+    (name) => name !== site && existsSync(join(cmsDir, name, 'repo')),
+  );
+  return others.length === 0
+    ? OK
+    : warn(
+        `${cmsDir} also holds the clone of ${others.join(', ')}, which the site name ${site} does not use. A changed SITE_ID leaves the old clone and the browser drafts behind: publish or copy its saves before you delete it.`,
+      );
+}
+
+/** The effects of main(), so the tests run it without the network, the ports or the real environment. */
+export interface DoctorEffects {
+  env: Env;
+  run: RunCommand;
+  resolveHost: (host: string) => Promise<string[]>;
+  isPortFree: (port: number) => Promise<boolean>;
+  checkDataDir: CheckDataDir;
+}
+
+function realEffects(): DoctorEffects {
+  return {
+    env: process.env,
+    run: runCommand,
+    resolveHost: resolveLoopback,
+    isPortFree: portIsFree,
+    checkDataDir: (path) => checkDataDir(path),
+  };
+}
+
 /** Runs every check and returns one labelled result per check. */
-export async function main(argv: string[], root: string): Promise<number> {
+export async function main(
+  argv: string[],
+  root: string,
+  effects: DoctorEffects = realEffects(),
+): Promise<number> {
   const results: Array<[string, CheckResult]> = [];
   const rootPackage = JSON.parse(
     readFileSync(join(root, 'package.json'), 'utf8'),
@@ -514,37 +618,86 @@ export async function main(argv: string[], root: string): Promise<number> {
     engines?: { node?: string };
   };
   results.push(['node', checkNode(process.version, rootPackage.engines?.node)]);
-  results.push(['git', checkGit(runCommand)]);
+  results.push(['git', checkGit(effects.run)]);
   results.push(['main packages', checkMainPackagesFrom(root)]);
+  const deployment = readDeployment(effects.env, effects.checkDataDir);
+  results.push(...checkDeployment(deployment));
   const configPath = resolve(root, argv[0] ?? 'cms.config.ts');
   let config: CmsConfig | undefined;
   if (existsSync(configPath)) {
     try {
-      config = await loadConfig(configPath);
+      config = await loadConfig(
+        configPath,
+        deployment.hosted ? deployment.overrides : undefined,
+      );
     } catch (error) {
-      results.push([
-        'config',
-        fail(`${configPath} did not load: ${(error as Error).message}`),
-      ]);
+      if (!deployment.hosted) {
+        results.push([
+          'config',
+          fail(`${configPath} did not load: ${(error as Error).message}`),
+        ]);
+      } else {
+        const rest = unreportedError(error, deployment.problems);
+        if (rest !== undefined) {
+          for (const line of describeError(rest).split('\n')) {
+            results.push(['config', fail(line)]);
+          }
+        }
+      }
     }
   }
-  for (const host of hostsOf(config)) {
-    results.push([host, await checkHost(host, resolveLoopback)]);
+  // The public names of hosted mode are not loopback names, and the server listens on PORT and on the
+  // fixed port of the preview node, not on the ports of the URLs.
+  if (!deployment.hosted) {
+    for (const host of hostsOf(config)) {
+      results.push([host, await checkHost(host, effects.resolveHost)]);
+    }
   }
-  const ports = portsOf(config);
+  const ports = deployment.hosted
+    ? { cms: deployment.port, preview: PREVIEW_NODE_PORT }
+    : portsOf(config);
   for (const [name, port] of Object.entries(ports)) {
-    results.push([`port ${port} (${name})`, await checkPort(port, portIsFree)]);
+    if (port === undefined) continue;
+    const change = !deployment.hosted
+      ? undefined
+      : name === 'cms'
+        ? 'set PORT to a free port'
+        : 'free it: the port of the preview node is fixed';
+    results.push([
+      `port ${port} (${name})`,
+      await checkPort(port, effects.isPortFree, change),
+    ]);
+  }
+  // Where the clone and the builds are. Unknown when DATA_DIR has a problem.
+  let cmsDir: string | undefined = join(dirname(configPath), '.cms');
+  if (deployment.hosted) {
+    cmsDir =
+      deployment.dataDir === undefined
+        ? undefined
+        : join(deployment.dataDir, '.cms');
   }
   if (config !== undefined) {
     results.push(['config in workspace', checkConfigInWorkspace(configPath)]);
-    results.push(['remote', checkRemote(config.remote, runCommand)]);
-    const clone = join(
-      dirname(configPath),
-      '.cms',
-      config.site,
-      'repo',
-      config.siteDir,
-    );
+    const fromVariable =
+      deployment.hosted && deployment.overrides.remote !== undefined;
+    results.push([
+      'remote',
+      checkRemote(
+        config.remote,
+        effects.run,
+        fromVariable ? 'SITE_REPO' : undefined,
+      ),
+    ]);
+  } else {
+    const reason = 'no config to read';
+    results.push(['config in workspace', skip(reason)]);
+    results.push(['remote', skip(reason)]);
+  }
+  if (config !== undefined && cmsDir !== undefined) {
+    if (deployment.hosted) {
+      results.push(['site name', checkOtherSites(cmsDir, config.site)]);
+    }
+    const clone = join(cmsDir, config.site, 'repo', config.siteDir);
     const sitePackage = join(clone, 'package.json');
     results.push([
       'site packages',
@@ -558,15 +711,17 @@ export async function main(argv: string[], root: string): Promise<number> {
     for (const result of checkPackageVersions(clone)) {
       results.push(['package versions', result]);
     }
-    results.push(['body hints', await checkSiteBody(configPath, config)]);
+    results.push([
+      'body hints',
+      await checkSiteBody(configPath, config, cmsDir),
+    ]);
     results.push([
       'fixed collections',
-      await checkSiteFixedCollections(configPath, config),
+      await checkSiteFixedCollections(configPath, config, cmsDir),
     ]);
   } else {
-    const reason = 'no config to read';
-    results.push(['config in workspace', skip(reason)]);
-    results.push(['remote', skip(reason)]);
+    const reason =
+      config === undefined ? 'no config to read' : 'DATA_DIR is not usable';
     results.push(['site packages', skip(reason)]);
     results.push(['body hints', skip(reason)]);
     results.push(['fixed collections', skip(reason)]);
