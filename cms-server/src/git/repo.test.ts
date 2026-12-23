@@ -17,10 +17,16 @@ import {
   removeTestRoot,
   seedRemote,
 } from '../../test/helpers/git.ts';
+import {
+  echoesOf,
+  SIGN_IN,
+  UNCLEAR_REMOTES,
+} from '../../test/helpers/remote-forms.ts';
 import { parseConfig } from '../config/schema.ts';
+import { HIDDEN } from '../diagnostics/remote.ts';
 import type { Logger } from '../log.ts';
-import { type ExecFn, realExec, runGit } from './exec.ts';
-import { ensureRepo } from './repo.ts';
+import { type ExecFn, GitError, realExec, runGit } from './exec.ts';
+import { ensureRepo, type RepoError, repoErrorOf } from './repo.ts';
 
 // Each test runs real git against local bare remotes, and one start takes several git calls.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
@@ -906,7 +912,7 @@ describe('ensureRepo errors from git', () => {
       stderr: AUTH_SSH,
       kind: 'auth-failed',
       message: () =>
-        `Git could not sign in to ${GITHUB_SSH}. Check the machine's git credential helper or SSH key.`,
+        `Git could not sign in to github.com:owner/repo.git. Check the machine's git credential helper or SSH key.`,
     },
     {
       name: 'a repository that GitHub does not find',
@@ -1074,5 +1080,122 @@ describe('ensureRepo errors from git', () => {
       message: 'invalid ref: "a..b"',
     });
     expect(exec).not.toHaveBeenCalled();
+  });
+});
+
+// Everything of a repo error that can reach a log or a response.
+function shownBy(error: RepoError): string {
+  return JSON.stringify([error.message, error.stderr, error.stack]);
+}
+
+function gitFailure(remote: string, stderr: string): GitError {
+  return new GitError(
+    'failed',
+    `git clone -- ${remote} repo failed (exit 128)`,
+    { args: ['clone', '--', remote, 'repo'], exitCode: 128, stderr },
+  );
+}
+
+describe('repoErrorOf and the sign-in of the remote', () => {
+  it.each(UNCLEAR_REMOTES)('shows no part of it for %j', (remote) => {
+    for (const said of [
+      echoesOf(remote),
+      `Permission denied (publickey).\n${echoesOf(remote)}`,
+      `ERROR: Repository not found.\n${echoesOf(remote)}`,
+    ]) {
+      const error = repoErrorOf(gitFailure(remote, said), remote);
+      expect(shownBy(error)).not.toContain(SIGN_IN);
+      expect(error.stderr).toBe(HIDDEN);
+    }
+    expect(
+      repoErrorOf(gitFailure(remote, echoesOf(remote)), remote).message,
+    ).toBe(`git clone failed (${HIDDEN})`);
+  });
+
+  it.each([
+    [
+      'Permission denied (publickey).',
+      'auth-failed',
+      'Git could not sign in to',
+    ],
+    ['ERROR: Repository not found.', 'remote-not-found', 'The remote'],
+  ])('names the address of a clear remote after %s', (said, kind, start) => {
+    const remote = 'https://alice:hunter2@github.com/o/r.git?k=hunter2x';
+    const error = repoErrorOf(gitFailure(remote, said), remote);
+    expect(error.kind).toBe(kind);
+    expect(error.message).toContain(`${start} https://github.com/o/r.git`);
+    expect(shownBy(error)).not.toContain(SIGN_IN);
+  });
+
+  it('keeps what git said about a clear remote, without its sign-in', () => {
+    const remote = 'https://alice:hunter2@host/r.git?k=hunter2x';
+    const error = repoErrorOf(
+      gitFailure(remote, `fatal: unable to access '${remote}': 403`),
+      remote,
+    );
+    expect(error.message).toBe(
+      "git clone -- https://host/r.git repo failed (exit 128): fatal: unable to access 'https://host/r.git': 403",
+    );
+    expect(shownBy(error)).not.toContain(SIGN_IN);
+  });
+});
+
+describe('ensureRepo and a clone whose origin differs', () => {
+  // A clone folder with no real git: every call answers from here.
+  async function mismatch(origin: string, remote: string): Promise<RepoError> {
+    const cmsDir = await makeTestRoot();
+    const repoDir = join(cmsDir, 'demo', 'repo');
+    await mkdir(join(repoDir, '.git'), { recursive: true });
+    const exec: ExecFn = (_file, args) =>
+      Promise.resolve({
+        stdout: args.includes('--show-toplevel')
+          ? repoDir
+          : args.includes('get-url')
+            ? origin
+            : '0',
+        stderr: '',
+      });
+    try {
+      return await ensureRepo({
+        config: configFor(remote),
+        cmsDir,
+        exec,
+        log: spyLog(),
+      }).then(
+        () => {
+          throw new Error('expected a url-mismatch');
+        },
+        (error: unknown) => error as RepoError,
+      );
+    } finally {
+      await removeTestRoot(cmsDir);
+    }
+  }
+
+  it.each(UNCLEAR_REMOTES.filter((remote) => remote === remote.trim()))(
+    'shows no part of the sign-in of %j, as origin or as config',
+    async (remote) => {
+      for (const [origin, wanted] of [
+        [remote, 'https://host/o/r.git'],
+        ['https://host/o/r.git', remote],
+      ] as const) {
+        const error = await mismatch(origin, wanted);
+        expect(error.kind).toBe('url-mismatch');
+        expect(shownBy(error)).not.toContain(SIGN_IN);
+        expect(error.message).toContain(`(${HIDDEN})`);
+        expect(error.message).toContain('https://host/o/r.git');
+      }
+    },
+  );
+
+  it('shows both addresses, and says when they differ only in what is not shown', async () => {
+    const error = await mismatch(
+      'https://old-hunter2@host/r.git',
+      'https://new-hunter2@host/r.git',
+    );
+    expect(error.message).toContain(
+      'has origin https://host/r.git, but the config says https://host/r.git. The two differ in a part that is not shown.',
+    );
+    expect(shownBy(error)).not.toContain(SIGN_IN);
   });
 });

@@ -1,77 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+  echoesOf,
+  SIGN_IN,
+  UNCLEAR_REMOTES,
+} from '../../test/helpers/remote-forms.ts';
+import {
   credentialsOf,
+  HIDDEN,
   hideLocalPath,
   queryAndFragmentTextOf,
   queryValuesOf,
-  remoteForReport,
   remoteWithoutSignIn,
+  signInValuesOf,
+  withoutSignIn,
 } from './remote.ts';
-
-describe('remoteForReport', () => {
-  it('removes a query that runs across a line break', () => {
-    expect(remoteForReport('https://host/repo?t=ab\nmore')).toBe(
-      'https://host/repo',
-    );
-  });
-
-  it('removes the user, the password and the query string of a URL', () => {
-    expect(remoteForReport('https://user:token@host/repo.git?x=1')).toBe(
-      'https://host/repo.git',
-    );
-  });
-
-  it('removes the fragment, and keeps the port and the path', () => {
-    expect(remoteForReport('ssh://git:pw@host:2222/org/repo.git#main')).toBe(
-      'ssh://host:2222/org/repo.git',
-    );
-  });
-
-  it('keeps a URL with no credentials as it is', () => {
-    expect(remoteForReport('https://host/org/repo.git')).toBe(
-      'https://host/org/repo.git',
-    );
-  });
-
-  it('removes only the query, when there is no user info', () => {
-    expect(remoteForReport('https://host/repo.git?token=abc')).toBe(
-      'https://host/repo.git',
-    );
-  });
-
-  it('removes a user name that has no password, such as a token', () => {
-    expect(remoteForReport('https://ghp_token@host/repo.git')).toBe(
-      'https://host/repo.git',
-    );
-  });
-
-  it('keeps the at sign of a path after the host', () => {
-    expect(remoteForReport('https://host/a@b/repo.git')).toBe(
-      'https://host/a@b/repo.git',
-    );
-  });
-
-  it('keeps an scp-like remote as it is, since it has no scheme', () => {
-    expect(remoteForReport('git@host:org/repo.git')).toBe(
-      'git@host:org/repo.git',
-    );
-  });
-
-  it('keeps a local path as it is', () => {
-    expect(remoteForReport('/srv/remotes/repo.git')).toBe(
-      '/srv/remotes/repo.git',
-    );
-  });
-
-  it('keeps a remote with one slash after its colon, which is not a URL', () => {
-    expect(remoteForReport('https:/host/repo.git?x=1')).toBe(
-      'https:/host/repo.git?x=1',
-    );
-  });
-});
 
 describe('remoteWithoutSignIn', () => {
   it.each([
+    ['https://ghp_token@host/r.git', 'https://host/r.git'],
+    ['https://host/r.git?token=abc', 'https://host/r.git'],
     ['https://u:hunter2@host/r.git?x=1#y', 'https://host/r.git'],
     ['ssh://git@host:2222/org/r.git', 'ssh://host:2222/org/r.git'],
     ['https://host/org/r.git', 'https://host/org/r.git'],
@@ -80,23 +27,79 @@ describe('remoteWithoutSignIn', () => {
     ['/srv/my remotes/r.git', '/srv/my remotes/r.git'],
     ['C:\\remotes\\r.git', 'C:\\remotes\\r.git'],
     ['../r.git', '../r.git'],
+    ['git@host:owner/repo.git', 'host:owner/repo.git'],
+    ['work-alias:~alice/repo.git', 'work-alias:~alice/repo.git'],
+    ['https://[::1]:8443/org/r.git', 'https://[::1]:8443/org/r.git'],
+    [
+      'https://org@dev.azure.com/org/a%20project/_git/repo',
+      'https://dev.azure.com/org/a%20project/_git/repo',
+    ],
+    ['https://bücher.example/r.git', 'https://bücher.example/r.git'],
+    ['file:///C:/remotes/r.git', 'file:///C:/remotes/r.git'],
   ])('shows %s as %s', (remote, shown) => {
     expect(remoteWithoutSignIn(remote)).toBe(shown);
   });
 
-  it.each([
-    '"https://u:hunter2@host/o/r.git"',
-    "'u:hunter2@host:o/r.git'",
-    ' https://u:hunter2@host/o/r.git',
-    'https://u:hunter2@host/o/r.git ',
-    'git::https://u:hunter2@host/o/r.git',
-    'https:/u:hunter2@host/o/r.git',
-    'u:hunter2@github.com:o/r.git',
-    'https://u:12/hunter2@host/o/r.git',
-    'https://u:pa#hunter2@host/o/r.git',
-    'https://u:pa?hunter2@host/o/r.git',
-  ])('shows nothing of %j', (remote) => {
+  it.each(UNCLEAR_REMOTES)('shows nothing of %j', (remote) => {
     expect(remoteWithoutSignIn(remote)).toBeUndefined();
+  });
+});
+
+describe('signInValuesOf', () => {
+  it.each([
+    ['https://user:token@host/r.git?k=abcd1234', ['user', 'token', 'abcd1234']],
+    ['https://a%40b:p%21@host/r.git', ['a%40b', 'a@b', 'p%21', 'p!']],
+    ['https://a%zz@host/r.git', ['a%zz']],
+    ['ssh://git:pw@host/r.git', ['pw']],
+    ['deploy@host:org/r.git', ['deploy']],
+    ['git@host:org/r.git', []],
+    ['/srv/r.git', []],
+    ['u:pw@host:org/r.git', []],
+  ])('gives what must not show of %s', (remote, values) => {
+    expect(signInValuesOf(remote)).toEqual(values);
+  });
+});
+
+describe('withoutSignIn', () => {
+  it.each(UNCLEAR_REMOTES)('hides every text about %j', (remote) => {
+    expect(withoutSignIn(echoesOf(remote), remote)).toBe(HIDDEN);
+    expect(echoesOf(remote)).toContain(SIGN_IN);
+  });
+
+  it.each([
+    [
+      'https://alice:hunter2@host/r.git?k=abcd1234',
+      "fatal: unable to access 'https://***@host/r.git?k=abcd1234': 403",
+      "fatal: unable to access 'https://host/r.git': 403",
+    ],
+    [
+      'ssh://git:hunter2@host/r.git',
+      'git:hunter2@host: Permission denied (publickey).',
+      'host: Permission denied (publickey).',
+    ],
+    [
+      'deploy@host:org/r.git',
+      'deploy@host: Permission denied (publickey).',
+      'host: Permission denied (publickey).',
+    ],
+    [
+      'git@host:org/r.git',
+      'git@host: git fetch failed',
+      'git@host: git fetch failed',
+    ],
+    [
+      'C:/remotes/r.git',
+      "fatal: 'C:/remotes/r.git' is not a repository",
+      "fatal: 'C:/remotes/r.git' is not a repository",
+    ],
+  ])('keeps the error of %s readable', (remote, text, shown) => {
+    expect(withoutSignIn(text, remote)).toBe(shown);
+  });
+
+  it('removes the other secrets too', () => {
+    expect(
+      withoutSignIn('seen token-value', 'https://host/r.git', ['token-value']),
+    ).toBe('seen ***');
   });
 });
 
