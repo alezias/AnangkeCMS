@@ -32,12 +32,12 @@ describe('DraftDot', () => {
   it('is one empty image-like span named by the word for changed, in the language of the strings', async () => {
     const root = await show(<DraftDot strings={en} />);
     expect(root.innerHTML).toBe(
-      '<span class="draft-dot" role="img" aria-label="changed"></span>',
+      '<span class="draft-dot" role="img" aria-label="unsaved changes"></span>',
     );
     const spanish = await show(<DraftDot strings={es} />);
     expect(
       spanish.querySelector('.draft-dot')?.getAttribute('aria-label'),
-    ).toBe('con cambios');
+    ).toBe('cambios sin guardar');
   });
 });
 

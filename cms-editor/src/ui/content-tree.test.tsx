@@ -170,11 +170,11 @@ describe('ContentTree', () => {
     must(rowOf(root, 'collection:blog')).click();
     await flush();
     const alpha = must(rowOf(root, 'document:blog/a'));
-    // A changed document has the amber dot, named "changed", and no badge of its own.
+    // A changed document has the amber dot, named "unsaved changes", and no badge of its own.
     expect(alpha.querySelectorAll('.draft-dot')).toHaveLength(1);
     expect(alpha.querySelector('.draft-dot')?.getAttribute('role')).toBe('img');
     expect(alpha.querySelector('.draft-dot')?.getAttribute('aria-label')).toBe(
-      'changed',
+      'unsaved changes',
     );
     expect(alpha.querySelector('[data-badge="unsaved"]')).toBeNull();
     expect(alpha.querySelector('[data-badge="read-only"]')?.textContent).toBe(

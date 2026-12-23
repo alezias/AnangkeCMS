@@ -17,14 +17,14 @@ row says otherwise.
 ## In one sentence
 
 Build the site once, keeping its pages and components as compiled code, then
-run a plain Node process that re-renders a whole page in memory with draft
-documents laid over the saved content. A small script inside the previewed page
-sends the editor's drafts to it and patches the new HTML into the page: no
+run a plain Node process that re-renders a whole page in memory with unsaved
+changes laid over the saved content. A small script inside the previewed page
+sends the editor's unsaved changes to it and patches the new HTML into the page: no
 Vite, no compiler, no file watcher and no reload.
 
 ## Why not `astro dev`
 
-`astro dev` already renders drafts, because it re-renders on every file change.
+`astro dev` already renders unsaved changes, because it re-renders on every file change.
 But it carries the whole toolchain for every editor: Vite, the Astro compiler,
 Tailwind, the file watcher, HMR and the dependency optimizer. Most of that only
 matters when **code** changes. For content edits, the compiled pages are enough.
@@ -38,7 +38,7 @@ So we split the two jobs:
 
 The pattern is Tina's live preview (a server-rendered route that calls Astro's
 Container API, plus a bridge script that swaps the result into the page),
-without Tina Cloud: the editor sends the draft, nothing is fetched. AstroAdmin,
+without Tina Cloud: the editor sends the unsaved changes, nothing is fetched. AstroAdmin,
 the other local editor we studied, saves the file, waits for `astro dev` to
 notice, polls until the page's HTML changes (up to 2.5 s) and reloads the
 iframe. We skip all of that.
@@ -47,8 +47,8 @@ iframe. We skip all of that.
 
 - **Document:** one content entry (`pages/home`, `blog/blog-1`) or a JSON data
   file that components import (`data:src/config/menu.json`). The unit of
-  editing, drafting and validation (D1).
-- **Overlay:** the drafts of some documents, sent with each render request. The
+  editing and validation (D1).
+- **Overlay:** the unsaved changes of some documents, sent with each render request. The
   page reads them instead of the saved ones.
 - **Region:** an optional `data-preview-region` wrapper around a component. A
   patch hint only: it says where HTML can be swapped, and carries no data (D1).
@@ -128,7 +128,7 @@ when that pipe closes, so it leaves with `cms-server` even when the parent is
 killed (`src/stdin-exit.ts`; Windows never delivers `SIGTERM` to a killed
 process).
 
-The preview node never writes to the site and keeps no drafts (D4). The media
+The preview node never writes to the site and keeps no unsaved changes (D4). The media
 upload route, the only run-time writer, was removed; the CMS server
 stages media.
 
@@ -162,11 +162,11 @@ stages media.
 - **The bridge does the fetch, not the editor.** It runs on the preview's
   origin, so no CORS is needed. Any editor can drive it with `postMessage`
   alone.
-- **Newest edit wins.** Each draft gets a request id. A slow answer to an older
-  draft is dropped, so the page never steps back.
+- **Newest edit wins.** Each batch of unsaved changes gets a request id. A slow answer to an older
+  batch is dropped, so the page never steps back.
 - **A reload or navigation announces itself.** After the iframe reloads, or a
   `ClientRouter` navigation, the bridge sends `preview:ready` with the new path
-  and the editor answers with the drafts it holds.
+  and the editor answers with the unsaved changes it holds.
 - **Protocol version.** `preview:ready` and `preview:draft` carry
   `PROTOCOL_VERSION` (3). On a mismatch the bridge reports an error instead of
   guessing (D14).
@@ -218,33 +218,33 @@ editor and the render route's answers all use it.
 | page → editor | `{ type: 'preview:scroll-result', requestId, found }` where `found` is `yes`, `hidden` or `no` |
 | page → editor | `{ type: 'preview:shown', path, documents, complete, draftId? }` the fields a probe render located on the page |
 
-Protocol 3 is the version that adds the last five messages and the optional `draftId`, which the editor sends with a draft and the bridge echoes in its answers, so a late answer is matched to the draft it belongs to. Protocol 3 is fixed at the first release that ships it (`v0.1.0`): after that tag, any change to a message's shape or to what a path means needs a version bump. A preview bundle built before a protocol change must be rebuilt; the editor refuses a mismatch instead of guessing.
+Protocol 3 is the version that adds the last five messages and the optional `draftId`, which the editor sends with its unsaved changes and the bridge echoes in its answers, so a late answer is matched to the batch it belongs to. Protocol 3 is fixed at the first release that ships it (`v0.1.0`): after that tag, any change to a message's shape or to what a path means needs a version bump. A preview bundle built before a protocol change must be rebuilt; the editor refuses a mismatch instead of guessing.
 
 A **probe render** is a second render in which the overlay replaces each field it hands to the page by a short token, so the bridge can find the element that shows each field. That is how Show in preview and click to field locate a field without the site's markup knowing about the CMS. The map is capped at 5,000 tokens (`complete: false` when it is reached).
 
 `documents` maps a document key to its raw value (`null` means deleted in the
-draft). `media` holds the metadata of images that aren't in the bundle (D12).
+unsaved changes). `media` holds the metadata of images that aren't in the bundle (D12).
 `limits` lists what a render could not show: `mdx-body`, `schema-refinement`,
 `image-placeholder`, `markdown-plugins`, `code-language:<name>`. `image-placeholder`
-means an empty or unresolved draft image shows the bundle's smallest image. `markdown-plugins` means a Markdown
-draft rendered as plain Markdown, without the site's plugins and highlighting:
+means an empty or unresolved image in the unsaved changes shows the bundle's smallest image. `markdown-plugins` means a Markdown
+document in the unsaved changes rendered as plain Markdown, without the site's plugins and highlighting:
 a plugin threw, or the site's astro.config (which holds its `markdown` config)
 failed to load. The worker logs that load error once, with its first line, and
 the editor's status bar shows a note while the last render has the limit. The
 warm call loads the markdown config only for a glob collection whose pattern can
 match Markdown or MDX; Markdown bodies from a custom (non-glob) loader are not
-preloaded, and the first draft render of such a body loads the config.
+preloaded, and the first render of such a body loads the config.
 
-## Where the draft lives
+## Where the unsaved changes live
 
 ```text
   EDITOR TAB (browser memory)     PREVIEW NODE (stateless for content)   SITE FILES
   ───────────────────────────     ────────────────────────────────────   ──────────
-  the overlay (all drafts) ─────▶ renders the page with it, keeps nothing  (never
+  the overlay (all edits)  ─────▶ renders the page with it, keeps nothing  (never
   lost on tab close/reload        nothing is written at run time            written)
 ```
 
-- **Drafts exist only in the editor tab.** The node renders what it is sent and
+- **Unsaved changes exist only in the editor tab.** The node renders what it is sent and
   forgets it, so another tab shows the saved site.
 - **Saved content comes from elsewhere.** The node has no route that returns
   saved content. The CMS server serves and saves documents. The test
@@ -253,7 +253,7 @@ preloaded, and the first draft render of such a body loads the config.
   editor sends every document that differs from the bundle.
 
 A stateless node is simpler, scales by running more copies, and has nothing to
-lose or clean up. Saving, publishing and drafts across reloads belong to the
+lose or clean up. Saving, publishing and unsaved changes across reloads belong to the
 CMS server and the editor ([how it works](how-it-works.md)).
 
 ## One preview render (inside the server)
@@ -268,7 +268,7 @@ CMS server and the editor ([how it works](how-it-works.md)).
                             3. match `path` against routes.json
                                (static, dynamic, rest routes)   else 404
                             4. open the overlay (AsyncLocalStorage, per request)
-                               · parse each draft with the CMS schema
+                               · parse each unsaved document with the CMS schema
                                  (defaults, coercion, references)   else 422
                                · resolve images (bundle or media map)
                             5. dynamic route: run getStaticPaths with the
@@ -290,7 +290,7 @@ In the preview build only, a Vite plugin rewrites the site's
 compiles, except `content.config.*`) to a shim. The shim re-exports everything
 and wraps the read functions:
 
-- `getEntry` and `getEntries`: the draft for a key if the overlay has one, the
+- `getEntry` and `getEntries`: the unsaved copy for a key if the overlay has one, the
   built entry otherwise;
 - `getCollection`: built entries with overlay entries replaced, added or
   removed, then the caller's filter;
@@ -299,16 +299,16 @@ and wraps the read functions:
 
 Data files that components import directly (`src/config/*.json`) are overlaid
 the same way, under `data:<path>` keys (D10). Because the overlay lives in
-`AsyncLocalStorage`, concurrent renders never see each other's drafts. The read
+`AsyncLocalStorage`, concurrent renders never see each other's unsaved changes. The read
 log is how the editor learns which documents a page uses.
 
 The overlay runs on the server only. A client script (a `<script>` that Vite
-bundles for the browser) imports the built JSON, never a draft, as with the
+bundles for the browser) imports the built JSON, never the unsaved changes, as with the
 component-script limit under "Known limits". The build keeps overlay code out
 of client bundles and fails if it finds any.
 
-A draft is the file's raw JSON, so the shim does what Astro's loader would have
-done: it parses the draft with the **CMS schema** (a copy of the collection's
+Unsaved changes are the file's raw JSON, so the shim does what Astro's loader would have
+done: it parses the unsaved changes with the **CMS schema** (a copy of the collection's
 Zod schema with stubbed `image()` and `reference()`, built once at build time,
 D3), then turns images into `ImageMetadata` and references into
 `{ collection, id }`. `POST /__preview/validate` runs only that parse and is
@@ -323,7 +323,7 @@ rewritten. The preview build warns once per file:
 > `<absolute path>` imports astro:content but is outside src/: its reads won't be overlaid in previews
 
 The build still succeeds, but that code's reads show the saved content, not the
-draft. **Workaround:** import `astro:content` from a module under `src/` (for
+unsaved changes. **Workaround:** import `astro:content` from a module under `src/` (for
 example `src/lib/content.ts`), or wrap the plugin's data access in such a module.
 
 ### Request contract
@@ -338,7 +338,7 @@ example `src/lib/content.ts`), or wrap the plugin's data access in such a module
   - `500`: a render error, with the message for the editor.
 - **`POST /__preview/validate`**: the same body, no render. `200` or `422`.
 - **`POST /__preview/warm`**: loads the Markdown pipeline and the code
-  languages ahead of the first draft render (about 700 ms, +100 MB), on a site
+  languages ahead of the first render (about 700 ms, +100 MB), on a site
   whose collections may hold Markdown or MDX bodies. Only that pipeline loads the
   site's `markdown` config, and with it the whole astro.config (a dynamic import
   of `virtual:preview-markdown`); on any other site the warm call loads nothing.
@@ -398,7 +398,7 @@ What a preview build writes, and what `cms-server` and the node read:
    │                          and its revision at build time
    ├─ schema.json           the collections: loader, JSON Schema, read-only and fixed flags, body hint
    ├─ routes.json           the site's routes (the render route matches against it)
-   │                          Pages injected by site integrations (`injectRoute`) render drafts too: the build imports each one.
+   │                          Pages injected by site integrations (`injectRoute`) render unsaved changes too: the build imports each one.
    ├─ images.json           every image under src/: path and a hash of its bytes (D12)
    ├─ build-time.json       the fields that build code reads, per file (D1);
    │                          `cms-server`'s `auto` build check reads it
@@ -502,7 +502,7 @@ lists no regions: the morph handles everything it needs.
 ## Images
 
 - **Images in the bundle.** The integration imports every image under `src/`.
-  A draft's `"../assets/x.png"` is resolved against the folder of the file that
+  An image path in the unsaved changes, `"../assets/x.png"`, is resolved against the folder of the file that
   holds the document (D5), looked up in that list and turned into
   `ImageMetadata`; `<Image>` then outputs `/_image?href=…` and the server
   resizes with `sharp`.
@@ -542,11 +542,11 @@ when it already shows this overlay. The node keeps the newest render per preview
 `<head>`, the render's `<body>` and the built page's own body scripts (`src/reload/compose.ts`), with
 `Cache-Control: no-store`. A path with no built page uses a built page of its route (`src/reload/built.ts`).
 
-The bridge does not patch a marked page. On `reload` it waits 600 ms, so a run of drafts ends in one reload, then
+The bridge does not patch a marked page. On `reload` it waits 600 ms, so a run of edits ends in one reload, then
 calls `location.reload()`. The browser keeps the scroll position on a reload. The frame's URL stays the page's URL.
 
 The editor reads the same list from `GET /api/site` (as `reloadPaths`) and, on a marked page, waits longer after the
-last change before it sends a draft: 1000 ms, against the usual 120 ms. A run of typing then ends in one reload
+last change before it sends unsaved changes: 1000 ms, against the usual 120 ms. A run of typing then ends in one reload
 instead of one per short pause, and the typing-latency measurement (which excludes reload pages) keeps the 120 ms
 pause in its 250 ms budget.
 
@@ -679,7 +679,7 @@ Measured on Windows in October 2026, on the preview node as a single process, be
 | | Value |
 |---|---|
 | Idle private memory | 89 MB (98 MB RSS in a `--dev` build) |
-| First draft render of a Markdown body, cold | ~300 ms server, +113 MB (Shiki and the Markdown pipeline) |
+| First render of a Markdown body, cold | ~300 ms server, +113 MB (Shiki and the Markdown pipeline) |
 | After `POST /__preview/warm` | ~200 MB RSS in ~0.7 to 1.7 s; first render then 10 to 21 ms |
 | Memory after 150 renders (default sample) | 235 MB; 277 MB after 300 renders on the 200-post sample |
 | Render median: home / blog post / 44-block `landing/long` | 3.4 ms / 2.8 ms / 11.4 ms (200 posts: 2.1 / 3.4 / 16.8 ms) |
@@ -725,9 +725,9 @@ The gates, thresholds and how to read them are in
 ## Known limits and next steps
 
 
-- **Drafts aren't persisted.** They live only in the editor tab.
+- **Unsaved changes aren't persisted.** They live only in the editor tab.
 - **Component scripts** don't run on swapped HTML (D6).
-- **MDX bodies** show the saved body in a draft; the `mdx-body` limit says so
+- **MDX bodies** show the saved body in unsaved changes; the `mdx-body` limit says so
   (D11). A restricted renderer is not planned.
 - **Code fences in other languages** render as plain text until publish
   (`code-language:<name>`, D2).

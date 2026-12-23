@@ -211,7 +211,7 @@ describe('the content tree with a fixture of 1,000 documents (Chromium)', () => 
       );
       await browserExpect(abaco.locator('.draft-dot')).toHaveAttribute(
         'aria-label',
-        'changed',
+        'unsaved changes',
       );
       const locked = page.locator(
         '[data-tree-id="document:posts/notes/locked"]',

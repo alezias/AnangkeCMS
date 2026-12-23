@@ -122,7 +122,7 @@ async function readEnvelope(request: Request): Promise<Response | Envelope> {
 function validationFailure(errors: ValidationError[]): Response {
   return json(
     {
-      message: 'A draft does not fit its schema',
+      message: 'Unsaved changes do not fit the schema',
       errors: errors.map((error) => ({
         ...error,
         kind: error.kind ?? 'invalid',
