@@ -118,3 +118,24 @@ export function planFiles(
     dropped: dropped.sort(),
   };
 }
+
+// One line per group whose files differ between two plans: the files added and removed. Empty when the
+// groups are the same (the dropped files are not run, so they do not count).
+export function planChanges(before: Plan, after: Plan): string[] {
+  const was = new Map(Object.entries(before.groups));
+  const now = new Map(Object.entries(after.groups));
+  const names = [...new Set([...was.keys(), ...now.keys()])];
+  const lines: string[] = [];
+  for (const name of names) {
+    const previous = was.get(name) ?? [];
+    const current = now.get(name) ?? [];
+    const added = current.filter((file) => !previous.includes(file));
+    const removed = previous.filter((file) => !current.includes(file));
+    const parts = [
+      ...(added.length > 0 ? [`added ${added.join(', ')}`] : []),
+      ...(removed.length > 0 ? [`removed ${removed.join(', ')}`] : []),
+    ];
+    if (parts.length > 0) lines.push(`${name}: ${parts.join('; ')}`);
+  }
+  return lines;
+}

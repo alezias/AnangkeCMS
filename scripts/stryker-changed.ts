@@ -15,7 +15,12 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { GROUP_NAMES, type Plan, planFiles } from './lib/stryker-plan.ts';
+import {
+  GROUP_NAMES,
+  type Plan,
+  planChanges,
+  planFiles,
+} from './lib/stryker-plan.ts';
 import {
   judgeRun,
   publish,
@@ -101,8 +106,11 @@ function mutateList(): string[] {
   return config.mutate.map(String);
 }
 
-// Writes the plan and prints it: one line per group, and the dropped files.
-function plan(options: Options): { plan: Plan; mergeBase: string | undefined } {
+// A plan with the base and merge base it was made from: what the plan file records.
+type Planned = Plan & { base: string; mergeBase: string | undefined };
+
+// The plan for the options, read from git: the groups to run and the merge base they were made from. Prints nothing.
+function computePlan(options: Options): Planned {
   let mergeBase: string | undefined;
   let changed: string[];
   if (options.all) {
@@ -138,18 +146,29 @@ function plan(options: Options): { plan: Plan; mergeBase: string | undefined } {
             : {},
           dropped: full.dropped,
         };
+  return { ...selected, base: options.base, mergeBase };
+}
+
+// One line per group: its name, its file count and its files.
+function printGroups(planned: Plan): void {
+  for (const [group, files] of Object.entries(planned.groups)) {
+    console.log(`  ${group} (${files.length}): ${files.join(', ')}`);
+  }
+}
+
+// Plans and prints the plan: one line per group, and the dropped files.
+function plan(options: Options): Planned {
+  const planned = computePlan(options);
   const scope = options.all
     ? 'every source file'
     : `changed files since ${options.base}`;
   console.log(
-    `stryker-changed: ${scope}, ${Object.values(selected.groups).flat().length} to mutate`,
+    `stryker-changed: ${scope}, ${Object.values(planned.groups).flat().length} to mutate`,
   );
-  for (const [group, files] of Object.entries(selected.groups)) {
-    console.log(`  ${group} (${files.length}): ${files.join(', ')}`);
-  }
-  if (selected.dropped.length > 0)
-    console.log(`  not mutated: ${selected.dropped.length} file(s)`);
-  return { plan: selected, mergeBase };
+  printGroups(planned);
+  if (planned.dropped.length > 0)
+    console.log(`  not mutated: ${planned.dropped.length} file(s)`);
+  return planned;
 }
 
 function clean(options: Options): void {
@@ -168,55 +187,137 @@ function clean(options: Options): void {
 // The exit code of stryker-run.mjs when the main checkout changed while it ran (a pull, a checkout, an install).
 const CHECKOUT_CHANGED_EXIT = 75;
 
-// Runs the groups one after another. A group that stopped because the main checkout changed runs once more.
-// Each group's time goes to `timings` and to <group>/timing.json beside its report.
-function runGroups(
-  groups: Record<string, string[]>,
-  timings: GroupTiming[],
-): number {
-  for (const [group, files] of Object.entries(groups)) {
-    const out = join(REPORT_ROOT, group);
-    console.log(`\nstryker-changed: group ${group}, ${files.length} file(s)`);
-    const started = Date.now();
-    const runGroup = () =>
-      spawnSync(
-        process.execPath,
-        [
-          STRYKER_RUN,
-          `tooling/stryker/stryker.${group}.config.mjs`,
-          '--mutate',
-          files.join(','),
-        ],
-        {
-          cwd: REPO_ROOT,
-          stdio: 'inherit',
-          windowsHide: true,
-          env: { ...process.env, AVC_STRYKER_OUT: out },
-        },
-      );
-    let result = runGroup();
-    if (result.status === CHECKOUT_CHANGED_EXIT) {
+// Runs one group through stryker-run.mjs. Returns its exit status, or null when a signal stopped it.
+function runStrykerGroup(
+  group: string,
+  files: readonly string[],
+  out: string,
+): number | null {
+  const result = spawnSync(
+    process.execPath,
+    [
+      STRYKER_RUN,
+      `tooling/stryker/stryker.${group}.config.mjs`,
+      '--mutate',
+      files.join(','),
+    ],
+    {
+      cwd: REPO_ROOT,
+      stdio: 'inherit',
+      windowsHide: true,
+      env: { ...process.env, AVC_STRYKER_OUT: out },
+    },
+  );
+  return result.status;
+}
+
+export interface RunContext {
+  // The report folder: <root>/<group>/ for each group, and <root>/plan.json beside them.
+  root: string;
+  // Clears the reports that a pass of the groups writes.
+  clear: () => void;
+  // Makes the plan again, after the main checkout changed.
+  replan: () => Planned;
+}
+
+interface Job {
+  group: string;
+  files: string[];
+  // When the group first started. Kept across a retry, so the group's time covers both attempts.
+  started?: number;
+}
+
+// Runs the groups of the plan one after another. Each group's time goes to `timings` and to <group>/timing.json.
+// When a group exits 75 (the main checkout changed), the plan is made again:
+// - the same plan runs that group once more;
+// - a changed plan clears the reports and runs the new plan from the start, so every report covers one plan.
+//   A group that already ran runs again, a group the new plan no longer has is not run, and a new group runs;
+// - a second 75 stops the run and says what changed. Any other failure stops the run, with no retry.
+export function runGroups(
+  first: Planned,
+  context: RunContext,
+  run: (
+    group: string,
+    files: readonly string[],
+    out: string,
+  ) => number | null = runStrykerGroup,
+): { code: number; plan: Planned; timings: GroupTiming[] } {
+  let current = first;
+  let retried = false;
+  let timings: GroupTiming[] = [];
+  let queue: Job[] = [];
+  const begin = (planned: Planned): void => {
+    current = planned;
+    context.clear();
+    writePlan(context.root, planned);
+    timings = [];
+    queue = Object.entries(planned.groups).map(([group, files]) => ({
+      group,
+      files,
+    }));
+  };
+  begin(first);
+  for (let job = queue.shift(); job !== undefined; job = queue.shift()) {
+    const started = job.started ?? Date.now();
+    job.started = started;
+    console.log(
+      `\nstryker-changed: group ${job.group}, ${job.files.length} file(s)`,
+    );
+    const out = join(context.root, job.group);
+    const status = run(job.group, job.files, out);
+    if (status === CHECKOUT_CHANGED_EXIT) {
+      const replanned = context.replan();
+      const changes = planChanges(current, replanned);
+      if (retried) {
+        const detail =
+          changes.length === 0
+            ? 'the plan is the same'
+            : `the plan changed: ${changes.join('; ')}`;
+        console.error(
+          `stryker-changed: the main checkout changed a second time, during group ${job.group}; the run stops (${detail})`,
+        );
+        return { code: CHECKOUT_CHANGED_EXIT, plan: current, timings };
+      }
+      retried = true;
       console.log(
-        `stryker-changed: the main checkout changed during group ${group}; running it once more`,
+        `stryker-changed: the main checkout changed during group ${job.group}; the plan is made again`,
       );
-      result = runGroup();
+      if (changes.length === 0) {
+        console.log(
+          `stryker-changed: the plan is the same, so group ${job.group} runs once more`,
+        );
+        writePlan(context.root, replanned);
+        current = replanned;
+        queue.unshift(job);
+      } else {
+        console.log('stryker-changed: plan before the change:');
+        printGroups(current);
+        console.log('stryker-changed: plan after the change:');
+        printGroups(replanned);
+        console.log(`stryker-changed: changes: ${changes.join('; ')}`);
+        console.log(
+          'stryker-changed: the new plan runs from the start, and the earlier reports are cleared',
+        );
+        begin(replanned);
+      }
+      continue;
     }
     const timing = {
-      group,
-      files: files.length,
+      group: job.group,
+      files: job.files.length,
       seconds: (Date.now() - started) / 1000,
     };
     timings.push(timing);
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, 'timing.json'), `${JSON.stringify(timing)}\n`);
-    if (result.status !== 0) {
+    if (status !== 0) {
       console.error(
-        `stryker-changed: group ${group} failed (exit ${result.status ?? 'signal'})`,
+        `stryker-changed: group ${job.group} failed (exit ${status ?? 'signal'})`,
       );
-      return result.status ?? 1;
+      return { code: status ?? 1, plan: current, timings };
     }
   }
-  return 0;
+  return { code: 0, plan: current, timings };
 }
 
 // Prints the time per group and adds it to the CI job summary.
@@ -230,21 +331,22 @@ function publishTimings(timings: readonly GroupTiming[]): void {
 
 function main(args: readonly string[]): number {
   const options = parseOptions(args);
-  const { plan: planned, mergeBase } = plan(options);
+  const first = plan(options);
   if (!options.run) return 0;
-  clean(options);
-  writePlan(REPORT_ROOT, { ...planned, base: options.base, mergeBase });
-  const timings: GroupTiming[] = [];
-  const failed = runGroups(planned.groups, timings);
-  publishTimings(timings);
-  if (failed !== 0) return failed;
+  const run = runGroups(first, {
+    root: REPORT_ROOT,
+    clear: () => clean(options),
+    replan: () => computePlan(options),
+  });
+  publishTimings(run.timings);
+  if (run.code !== 0) return run.code;
   // A shard leaves the judgement to the merge job of mutation-full.yml.
   if (options.group !== undefined) return 0;
   const mode = options.all ? 'full' : 'diff';
   const verdict = judgeRun({
     mode,
     root: REPORT_ROOT,
-    plan: options.all ? undefined : planned,
+    plan: options.all ? undefined : run.plan,
     waivers: readWaivers(WAIVERS_FILE),
   });
   publish(verdict, mode, REPORT_ROOT);
