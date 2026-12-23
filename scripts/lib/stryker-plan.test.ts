@@ -4,6 +4,7 @@ import {
   GROUP_NAMES,
   groupOf,
   isMutated,
+  planChanges,
   planFiles,
   sourceOf,
 } from './stryker-plan.ts';
@@ -200,5 +201,40 @@ describe('planFiles', () => {
         () => true,
       ),
     ).toThrow('no Stryker group for sample-site/src/x.ts');
+  });
+});
+
+describe('planChanges', () => {
+  it('is empty when the groups are the same, even if the dropped files differ', () => {
+    expect(
+      planChanges(
+        { groups: { protocol: ['a.ts'] }, dropped: ['x.md'] },
+        { groups: { protocol: ['a.ts'] }, dropped: ['y.md'] },
+      ),
+    ).toEqual([]);
+  });
+
+  it('names the files added and removed in each group that changed', () => {
+    expect(
+      planChanges(
+        {
+          groups: { protocol: ['a.ts', 'b.ts'], contract: ['c.ts'] },
+          dropped: [],
+        },
+        {
+          groups: { protocol: ['a.ts', 'd.ts'], contract: ['c.ts'] },
+          dropped: [],
+        },
+      ),
+    ).toEqual(['protocol: added d.ts; removed b.ts']);
+  });
+
+  it('names a group that is no longer planned, and a group that is new', () => {
+    expect(
+      planChanges(
+        { groups: { serve: ['s.ts'] }, dropped: [] },
+        { groups: { renderer: ['r.ts'] }, dropped: [] },
+      ),
+    ).toEqual(['serve: removed s.ts', 'renderer: added r.ts']);
   });
 });
