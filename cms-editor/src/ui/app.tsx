@@ -7,6 +7,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import { fieldCrumbsOf } from '../model/breadcrumbs.ts';
+import { cmsAddressOf } from '../model/cms-address.ts';
 import { documentIdOf } from '../model/content-tree.ts';
 import type { DiscardUndo } from '../model/discard-undo.ts';
 import type { DocumentNames } from '../model/document-names.ts';
@@ -820,7 +821,10 @@ export function App({
   );
 }
 
-/** The one message on another origin: the address to open is a link when it is a usable http or https URL. */
+/**
+ * The one message on another origin: the address to open is a link when it is a usable http or https URL. The link goes to
+ * the page open here, on the CMS origin, and the address shown stays the CMS origin.
+ */
 function NotCmsOrigin({
   strings,
   origin,
@@ -831,10 +835,11 @@ function NotCmsOrigin({
   if (origin === undefined) return strings.notCmsOriginNoLink;
   const text = strings.notCmsOrigin(origin);
   const at = text.indexOf(origin);
+  const address = cmsAddressOf(origin, window.location.href) ?? origin;
   return (
     <>
       {text.slice(0, at)}
-      <a href={origin}>{origin}</a>
+      <a href={address}>{origin}</a>
       {text.slice(at + origin.length)}
     </>
   );
