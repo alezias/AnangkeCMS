@@ -1,10 +1,11 @@
 // Where `reveal` puts the focus: the control of the field the request names, in the form it was made for. A field
 // that has no control of its own (a group that is shown as json, a list that holds no row) is answered by the nearest control
-// that stands for it. Reads the DOM only; the form owns the root.
+// that stands for it. Reads the DOM, and scrolls the form to bring a field into its band; the form owns the root.
 
 import type { FieldSegment } from 'cms-contract';
 import { pathKeyOf, type RevealRequest } from '../model/expand-state.ts';
 import { idOfBody } from '../model/field-ids.ts';
+import { type Extent, fitsBand, landingShift } from '../model/landing.ts';
 
 const CONTROLS = 'input, select, textarea, button, summary';
 
@@ -59,6 +60,16 @@ function firstControlOf(container: HTMLElement): HTMLElement | undefined {
 export interface RevealTarget {
   readonly scrollTo: HTMLElement;
   readonly focusOn: HTMLElement | undefined;
+}
+
+/** The control to land for a target: the one that takes the focus, unless it is outside the card the pulse shows on. A
+ *  disabled field is answered by a neighbor that can take the focus, and the field itself is what the user asked to see. */
+export function landedControlOf(
+  { scrollTo, focusOn }: RevealTarget,
+  card: HTMLElement | null,
+): HTMLElement {
+  if (focusOn === undefined) return scrollTo;
+  return card === null || card.contains(focusOn) ? focusOn : scrollTo;
 }
 
 /** A control the request names, answered only if it can take the focus; else its container's first control that can. */
@@ -118,4 +129,42 @@ export function targetOf(
     if (found !== undefined) return answerOf(root, found);
   }
   return undefined;
+}
+
+/** The nearest ancestor that scrolls its content (its own height is smaller than its content and it allows scrolling), else the
+ *  page of the editor: the form scrolls in its pane, or in the page where the layout is one column. */
+function scrollerOf(element: HTMLElement): HTMLElement {
+  for (
+    let node = element.parentElement;
+    node !== null && node !== element.ownerDocument.documentElement;
+    node = node.parentElement
+  ) {
+    const overflow = getComputedStyle(node).overflowY;
+    if (
+      (overflow === 'auto' || overflow === 'scroll') &&
+      node.scrollHeight > node.clientHeight
+    )
+      return node;
+  }
+  return element.ownerDocument.documentElement;
+}
+
+/** Scrolls the form's scroller so that a control lands in the band of its visible height, with its whole card when the card
+ *  holds the control and fits the band. In a taller card (an open list row, a long list) the control can be far from the
+ *  card's top, so the control itself is landed. Nothing moves when the landed element is inside the band. */
+export function landInBand(
+  control: HTMLElement,
+  card: HTMLElement | null = null,
+): void {
+  const scroller = scrollerOf(control);
+  const page = scroller === control.ownerDocument.documentElement;
+  const view: Extent = page
+    ? { top: 0, height: window.innerHeight }
+    : scroller.getBoundingClientRect();
+  const whole =
+    card?.contains(control) === true &&
+    fitsBand(card.getBoundingClientRect(), view);
+  const landed = whole ? card : control;
+  const shift = landingShift(landed.getBoundingClientRect(), view);
+  if (shift !== 0) scroller.scrollTop += shift;
 }

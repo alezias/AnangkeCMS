@@ -7,6 +7,7 @@ import type { FetchLike } from '../api/api.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import { en } from '../strings/en.ts';
+import { cardOf } from './arrival-pulse.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
@@ -133,11 +134,20 @@ const fetchImpl: FetchLike = async (url) => {
 
 const roots: HTMLElement[] = [];
 afterEach(() => {
+  document.documentElement.scrollTop = 0;
   for (const root of roots.splice(0)) {
     render(null, root);
     root.remove();
   }
 });
+
+/** Puts the card of a field far below the window, so that showing it has to scroll the page by a known amount. */
+function placeBelow(field: HTMLElement | null): void {
+  const card = field === null ? null : cardOf(field);
+  if (card !== null)
+    card.getBoundingClientRect = () =>
+      ({ top: 5000, bottom: 5040, height: 40 }) as DOMRect;
+}
 
 const settled = () =>
   act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
@@ -302,7 +312,7 @@ describe('Breadcrumbs', () => {
     ].find((button) => button.textContent === 'openGraph');
     step?.click();
     await settled();
-    expect(reveal).toHaveBeenCalledWith(['metadata', 'openGraph']);
+    expect(reveal).toHaveBeenCalledWith(['metadata', 'openGraph'], 'form');
     expect(session.expand.entryOf(['metadata']).value.open).toBe(true);
     expect(root.querySelector('details')?.open).toBe(true);
     expect(document.activeElement?.id).toBe('field-metadata-openGraph-image');
@@ -334,8 +344,7 @@ describe('Breadcrumbs', () => {
     focusOn(root, '#field-blocks-0-heading');
     await settled();
     const second = root.querySelector<HTMLElement>('#field-blocks-1-heading');
-    const scroll = vi.fn();
-    if (second !== null) second.scrollIntoView = scroll;
+    placeBelow(second);
     // The step names the second item.
     focusOn(root, '#field-blocks-1-heading');
     await settled();
@@ -347,7 +356,7 @@ describe('Breadcrumbs', () => {
       .find((button) => button.textContent === 'Item 2')
       ?.click();
     await settled();
-    expect(scroll).toHaveBeenCalledOnce();
+    expect(document.documentElement.scrollTop).toBeGreaterThan(0);
     const block = root.querySelector('[data-path=\'["blocks",1]\']');
     expect(block?.contains(document.activeElement)).toBe(true);
     expect(document.activeElement?.id).toBe('field-blocks-1-heading');
@@ -361,7 +370,10 @@ describe('Breadcrumbs', () => {
     const buttons = [...root.querySelectorAll<HTMLButtonElement>('nav button')];
     buttons.find((button) => button.textContent === 'Item 2')?.click();
     buttons.find((button) => button.textContent === 'blocks')?.click();
-    expect(reveal.mock.calls).toStrictEqual([[['blocks', 1]], [['blocks']]]);
+    expect(reveal.mock.calls).toStrictEqual([
+      [['blocks', 1], 'form'],
+      [['blocks'], 'form'],
+    ]);
   });
 
   it('reveals the exact Markdown field for a top-level title and a group data.title', async () => {
@@ -383,7 +395,7 @@ describe('Breadcrumbs', () => {
         ?.click();
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
-    expect(reveal).toHaveBeenCalledWith(['data', 'data']);
+    expect(reveal).toHaveBeenCalledWith(['data', 'data'], 'form');
     expect(document.activeElement?.id).toBe('field-data-title');
   });
 
@@ -1191,7 +1203,7 @@ describe('Breadcrumbs and the focus of the page', () => {
         ...root.querySelectorAll<HTMLButtonElement>('nav button'),
       ].find((button) => button.textContent === 'metadata');
       step?.click();
-      expect(reveal).toHaveBeenCalledExactlyOnceWith(['metadata']);
+      expect(reveal).toHaveBeenCalledExactlyOnceWith(['metadata'], 'form');
     });
   });
 });

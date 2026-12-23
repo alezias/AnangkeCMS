@@ -9,6 +9,7 @@ import type { FetchLike } from '../api/api.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import { en } from '../strings/en.ts';
+import { cardOf } from './arrival-pulse.ts';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 
@@ -192,11 +193,33 @@ function pagesFetch(): FetchLike {
 
 const roots: HTMLElement[] = [];
 afterEach(() => {
+  document.documentElement.scrollTop = 0;
   for (const root of roots.splice(0)) {
     render(null, root);
     root.remove();
   }
 });
+
+/** What an element measures: a box at this top and height (a test page has no layout of its own). */
+function measured(
+  element: HTMLElement | null,
+  top: number,
+  height: number,
+): void {
+  if (element === null) throw new Error('nothing to measure');
+  element.getBoundingClientRect = () =>
+    ({ top, bottom: top + height, height }) as DOMRect;
+}
+
+/** Puts the card of a field far below the window, so that showing it has to scroll the page by a known amount. */
+function placeBelow(field: HTMLElement | null): void {
+  measured(field === null ? null : cardOf(field), 5000, 40);
+}
+
+/** Where the page is scrolled to once an element of this top and height is centered in the band, 15 % to 75 % of the window. */
+function landedAt(top: number, height: number): number {
+  return top - (0.15 * innerHeight + (0.6 * innerHeight - height) / 2);
+}
 
 /** Lets Preact render what the last change put on the page, and run the effects of that render. */
 const settled = () =>
@@ -264,13 +287,15 @@ describe('reveal', () => {
     await settled();
     expect(group.open).toBe(false);
     const field = root.querySelector<HTMLElement>('#field-blocks-0-meta-title');
-    const scroll = vi.fn();
-    if (field !== null) field.scrollIntoView = scroll;
-    session.expand.reveal(['blocks', 0, 'meta', 'title']);
+    placeBelow(field);
+    session.expand.reveal(['blocks', 0, 'meta', 'title'], 'form');
     await settled();
     expect(group.open).toBe(true);
     expect(document.activeElement).toBe(field);
-    expect(scroll).toHaveBeenCalledOnce();
+    expect(document.documentElement.scrollTop).toBeCloseTo(
+      landedAt(5000, 40),
+      1,
+    );
     expect(session.expand.entryOf(['blocks']).value.open).toBe(true);
     expect(session.expand.entryOf(['blocks', 0]).value.open).toBe(true);
     expect(session.expand.entryOf(['blocks', 0, 'meta']).value.open).toBe(true);
@@ -284,7 +309,7 @@ describe('reveal', () => {
       changed: vi.fn(),
     });
     await session.open('pages/one');
-    session.expand.reveal(['blocks', 0, 'meta', 'title']);
+    session.expand.reveal(['blocks', 0, 'meta', 'title'], 'form');
     const focused: string[] = [];
     const onFocus = (event: FocusEvent): void => {
       const target = event.target as HTMLElement;
@@ -320,7 +345,7 @@ describe('reveal', () => {
       changed: vi.fn(),
     });
     await session.open('pages/one');
-    session.expand.reveal(['nothing', 'here']);
+    session.expand.reveal(['nothing', 'here'], 'form');
     const root = document.createElement('div');
     document.body.append(root);
     roots.push(root);
@@ -357,7 +382,7 @@ describe('reveal', () => {
       changed: vi.fn(),
     });
     await session.open('pages/one');
-    session.expand.reveal(['nothing', 'here']);
+    session.expand.reveal(['nothing', 'here'], 'form');
     const root = document.createElement('div');
     document.body.append(root);
     roots.push(root);
@@ -381,7 +406,7 @@ describe('reveal', () => {
     await settled();
     const field = root.querySelector<HTMLElement>('#field-blocks-0-meta-title');
     field?.focus();
-    session.expand.reveal(['nothing', 'here']);
+    session.expand.reveal(['nothing', 'here'], 'form');
     await settled();
     expect(field).not.toBeNull();
     expect(document.activeElement).toBe(field);
@@ -390,7 +415,7 @@ describe('reveal', () => {
   it('focuses the first control inside a container it is asked to reveal', async () => {
     const { root, session } = await formOf('pages/one');
     collapse(groupOf(root, 'Meta'));
-    session.expand.reveal(['blocks', 0, 'meta']);
+    session.expand.reveal(['blocks', 0, 'meta'], 'form');
     await settled();
     expect(groupOf(root, 'Meta').open).toBe(true);
     expect(document.activeElement?.id).toBe('field-blocks-0-meta-title');
@@ -400,12 +425,12 @@ describe('reveal', () => {
     const { root, session } = await formOf('pages/one');
     collapse(groupOf(root, 'A.b'));
     collapse(groupOf(root, 'A'));
-    session.expand.reveal(['a.b', 'c-d']);
+    session.expand.reveal(['a.b', 'c-d'], 'form');
     await settled();
     expect(groupOf(root, 'A.b').open).toBe(true);
     expect(groupOf(root, 'A').open).toBe(false);
     expect(document.activeElement?.id).toBe('field-a.b-c%2Dd');
-    session.expand.reveal(['a', 'b']);
+    session.expand.reveal(['a', 'b'], 'form');
     await settled();
     expect(groupOf(root, 'A').open).toBe(true);
     expect(document.activeElement?.id).toBe('field-a-b');
@@ -414,7 +439,7 @@ describe('reveal', () => {
   it('opens a group under a refused key, whose controls are read-only', async () => {
     const { root, session } = await formOf('pages/one');
     collapse(groupOf(root, 'Constructor'));
-    session.expand.reveal(['constructor', 'label']);
+    session.expand.reveal(['constructor', 'label'], 'form');
     await settled();
     expect(groupOf(root, 'Constructor').open).toBe(true);
     expect(session.expand.request.value).toBeUndefined();
@@ -423,7 +448,7 @@ describe('reveal', () => {
   it('asks for nothing when the field is not on the page', async () => {
     const { session } = await formOf('pages/one');
     const before = document.activeElement;
-    session.expand.reveal(['blocks', 7, 'meta', 'title']);
+    session.expand.reveal(['blocks', 7, 'meta', 'title'], 'form');
     await settled();
     expect(document.activeElement).toBe(before);
     expect(session.expand.request.value).toBeUndefined();
@@ -492,7 +517,7 @@ describe('the open state of the form', () => {
 describe('where reveal puts the focus', () => {
   it('focuses the json that stands in for a group, a block or a document for its path and a nested path', async () => {
     const { root, session } = await formOf('pages/odd');
-    session.expand.reveal(['hero']);
+    session.expand.reveal(['hero'], 'form');
     await settled();
     expect(document.activeElement?.id).toBe('field-hero');
     expect(document.activeElement).toBe(
@@ -502,7 +527,7 @@ describe('where reveal puts the focus', () => {
     expect(document.activeElement).not.toBe(
       root.querySelector('textarea#field-hero'),
     );
-    session.expand.reveal(['hero', 'title']);
+    session.expand.reveal(['hero', 'title'], 'form');
     await settled();
     expect(document.activeElement).toBe(
       root.querySelector('textarea#field-hero'),
@@ -511,7 +536,7 @@ describe('where reveal puts the focus', () => {
 
   it('focuses a nested json stand-in for a deeper path', async () => {
     const { root, session } = await formOf('docs/broken');
-    session.expand.reveal(['box', 'hero', 'type']);
+    session.expand.reveal(['box', 'hero', 'type'], 'form');
     await settled();
     expect(document.activeElement?.id).toBe('field-box-hero');
     expect(document.activeElement).toBe(
@@ -521,19 +546,19 @@ describe('where reveal puts the focus', () => {
 
   it('gives the Markdown body a request of its own, apart from a key named body', async () => {
     const { session } = await formOf('pages/md');
-    session.expand.revealBody();
+    session.expand.revealBody('form');
     await settled();
     expect(document.activeElement?.id).toBe('body-field');
-    session.expand.reveal(['data', 'body']);
+    session.expand.reveal(['data', 'body'], 'form');
     await settled();
     expect(document.activeElement?.id).toBe('field-body');
-    session.expand.reveal(['data', '#body']);
+    session.expand.reveal(['data', '#body'], 'form');
     await settled();
     expect(document.activeElement?.id).toBe('field-%23body');
-    session.expand.reveal(['body']);
+    session.expand.reveal(['body'], 'form');
     await settled();
     expect(document.activeElement?.id).toBe('body-field');
-    session.expand.revealBody();
+    session.expand.revealBody('form');
     await settled();
     expect(document.activeElement?.id).toBe('body-field');
   });
@@ -543,11 +568,11 @@ describe('where reveal puts the focus', () => {
     const top = root.querySelector<HTMLElement>('#field-title');
     const front = root.querySelector<HTMLElement>('#field-data-title');
     if (top === null || front === null) throw new Error('missing fields');
-    session.expand.reveal(['title']);
+    session.expand.reveal(['title'], 'form');
     await settled();
     expect(document.activeElement).toBe(top);
     expect(document.activeElement?.id).toBe('field-title');
-    session.expand.reveal(['data', 'title']);
+    session.expand.reveal(['data', 'title'], 'form');
     await settled();
     expect(document.activeElement).toBe(front);
     expect(document.activeElement?.id).toBe('field-data-title');
@@ -559,7 +584,7 @@ describe('where reveal puts the focus', () => {
     const front = root.querySelector<HTMLElement>('#field-data-title');
     if (top === null || front === null) throw new Error('missing fields');
     expect(top.getAttribute('id')).not.toBe(front.getAttribute('id'));
-    session.expand.reveal(['data', 'title']);
+    session.expand.reveal(['data', 'title'], 'form');
     await settled();
     expect(document.activeElement).toBe(top);
     expect(document.activeElement?.id).toBe('field-title');
@@ -568,7 +593,7 @@ describe('where reveal puts the focus', () => {
     collapse(group);
     await settled();
     expect(group.open).toBe(false);
-    session.expand.reveal(['data', 'data', 'title']);
+    session.expand.reveal(['data', 'data', 'title'], 'form');
     await settled();
     expect(group.open).toBe(true);
     expect(document.activeElement).toBe(front);
@@ -576,7 +601,7 @@ describe('where reveal puts the focus', () => {
 
     collapse(group);
     await settled();
-    session.expand.reveal(['data', 'data']);
+    session.expand.reveal(['data', 'data'], 'form');
     await settled();
     expect(group.open).toBe(true);
     expect(document.activeElement).toBe(front);
@@ -609,7 +634,7 @@ describe('where reveal puts the focus', () => {
     expect(
       session.expand.entryOf(['data', 'cards', 0, 'meta']).value.open,
     ).toBe(false);
-    session.expand.reveal(['data', 'cards', 0, 'meta', 'note']);
+    session.expand.reveal(['data', 'cards', 0, 'meta', 'note'], 'form');
     await settled();
     expect(group.hasAttribute('open')).toBe(true);
     expect(document.activeElement?.id).toBe('field-cards-0-meta-note');
@@ -618,7 +643,7 @@ describe('where reveal puts the focus', () => {
   it('skips a control inside a group that is closed, and takes the next one', async () => {
     const { root, session } = await formOf('pages/one');
     collapse(containerAt(root, ['outer', 'inner']) as HTMLDetailsElement);
-    session.expand.reveal(['outer']);
+    session.expand.reveal(['outer'], 'form');
     await settled();
     expect(containerAt(root, ['outer', 'inner']).hasAttribute('open')).toBe(
       false,
@@ -631,38 +656,59 @@ describe('where reveal puts the focus', () => {
   it('does not fall back to the field with the empty key for a path that is not on the page', async () => {
     const { session } = await formOf('pages/one');
     const before = document.activeElement;
-    session.expand.reveal(['missing', 'child']);
+    session.expand.reveal(['missing', 'child'], 'form');
     await settled();
     expect(document.activeElement).toBe(before);
-    session.expand.reveal([]);
+    session.expand.reveal([], 'form');
     await settled();
     expect(document.activeElement).toBe(before);
-    session.expand.reveal(['']);
+    session.expand.reveal([''], 'form');
     await settled();
     expect(document.activeElement?.id).toBe('field-');
   });
 
   it('scrolls to a disabled field and focuses the first control of its group that can take it', async () => {
     const { root, session } = await formOf('pages/one');
-    const disabled = root.querySelector<HTMLElement>('#field-mixed-toString');
-    const scroll = vi.fn();
-    if (disabled !== null) disabled.scrollIntoView = scroll;
-    session.expand.reveal(['mixed', 'toString']);
+    placeBelow(root.querySelector('#field-mixed-toString'));
+    session.expand.reveal(['mixed', 'toString'], 'form');
     await settled();
-    expect(scroll).toHaveBeenCalledOnce();
+    expect(document.documentElement.scrollTop).toBeCloseTo(
+      landedAt(5000, 40),
+      1,
+    );
     expect(document.activeElement?.id).toBe('field-mixed-ok');
+  });
+
+  it('brings the add button of a long list of closed rows into view, not the top of the list', async () => {
+    const { root, session } = await formOf('pages/one');
+    session.expand.reveal(['things'], 'page');
+    await settled();
+    const button = document.activeElement as HTMLElement;
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.closest('.list-row')).toBeNull();
+    const list = cardOf(button);
+    expect(list).toBe(containerAt(root, ['things']));
+    document.documentElement.scrollTop = 0;
+    measured(list, 2000, 3040);
+    measured(button, 5000, 40);
+    session.expand.reveal(['things'], 'page');
+    await settled();
+    expect(document.documentElement.scrollTop).toBeCloseTo(
+      landedAt(5000, 40),
+      1,
+    );
   });
 
   it('skips a disabled control and takes the first one that can be used', async () => {
     const { session } = await formOf('pages/one');
-    session.expand.reveal(['mixed']);
+    session.expand.reveal(['mixed'], 'form');
     await settled();
     expect(document.activeElement?.id).toBe('field-mixed-ok');
   });
 
   it('takes the summary of a group that has no control to use', async () => {
     const { root, session } = await formOf('pages/one');
-    session.expand.reveal(['constructor']);
+    session.expand.reveal(['constructor'], 'form');
     await settled();
     expect(document.activeElement).toBe(
       containerAt(root, ['constructor']).querySelector('summary'),
@@ -671,7 +717,7 @@ describe('where reveal puts the focus', () => {
 
   it('takes the Add button of a list that has no row', async () => {
     const { root, session } = await formOf('pages/one');
-    session.expand.reveal(['empty']);
+    session.expand.reveal(['empty'], 'form');
     await settled();
     expect(document.activeElement).toBe(
       containerAt(root, ['empty']).querySelector('button'),
@@ -683,8 +729,8 @@ describe('where reveal puts the focus', () => {
 describe('the request of a reveal', () => {
   it('acts on the newest of two requests made together', async () => {
     const { session } = await formOf('pages/one');
-    session.expand.reveal(['a', 'b']);
-    session.expand.reveal(['a.b', 'c-d']);
+    session.expand.reveal(['a', 'b'], 'form');
+    session.expand.reveal(['a.b', 'c-d'], 'form');
     await settled();
     expect(document.activeElement?.id).toBe('field-a.b-c%2Dd');
   });
@@ -692,7 +738,7 @@ describe('the request of a reveal', () => {
   it('does nothing for a request that another document has reset', async () => {
     const { session } = await formOf('pages/one');
     const before = document.activeElement;
-    session.expand.reveal(['a', 'b']);
+    session.expand.reveal(['a', 'b'], 'form');
     await session.open('pages/two');
     await settled();
     expect(document.activeElement).toBe(before);
@@ -702,10 +748,10 @@ describe('the request of a reveal', () => {
   it('looks in its own form when two are on the page', async () => {
     const first = await formOf('pages/one');
     const second = await formOf('pages/one');
-    second.session.expand.reveal(['a', 'b']);
+    second.session.expand.reveal(['a', 'b'], 'form');
     await settled();
     expect(second.root.contains(document.activeElement)).toBe(true);
-    first.session.expand.reveal(['a', 'b']);
+    first.session.expand.reveal(['a', 'b'], 'form');
     await settled();
     expect(first.root.contains(document.activeElement)).toBe(true);
   });
@@ -713,7 +759,7 @@ describe('the request of a reveal', () => {
   it('moves the focus without a second scroll', async () => {
     const { session } = await formOf('pages/one');
     const focus = vi.spyOn(HTMLElement.prototype, 'focus');
-    session.expand.reveal(['a', 'b']);
+    session.expand.reveal(['a', 'b'], 'form');
     await settled();
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     focus.mockRestore();
