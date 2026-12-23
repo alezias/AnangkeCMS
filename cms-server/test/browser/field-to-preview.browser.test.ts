@@ -11,6 +11,7 @@ import {
   type Page,
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+import { chooseClicks, waitForChoice } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
@@ -270,10 +271,8 @@ describe('click-to-field and show in preview in the editor', () => {
         );
         await openDocument(page, AUTHOR);
         await waitForShowInPreview(page, /^Avatar/);
-        await page.getByRole('button', { name: 'Click to edit' }).click();
-        await page
-          .getByRole('button', { name: 'Click to edit', pressed: true })
-          .waitFor();
+        // A first visit starts in Edit, so the click opens the field with no step before it.
+        await waitForChoice(page, 'Edit');
         await clickInFrame(page, frame.locator('article h1'));
         await page.locator(`section.form[data-document="${POST}"]`).waitFor();
         await page.waitForFunction(
@@ -410,7 +409,7 @@ describe('click-to-field and show in preview in the editor', () => {
     }
   }, 180_000);
 
-  it('remembers the Click to edit toggle across a reload', async () => {
+  it('starts in Edit with nothing stored, and remembers the Edit or Browse choice across a reload', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -419,41 +418,37 @@ describe('click-to-field and show in preview in the editor', () => {
         await statusLine(page, /^Page \/ rendered in /).waitFor({
           state: 'attached',
         });
-        await page
-          .getByRole('button', { name: 'Click to edit', pressed: false })
-          .waitFor();
-        await page.getByRole('button', { name: 'Click to edit' }).click();
-        await page
-          .getByRole('button', { name: 'Click to edit', pressed: true })
-          .waitFor();
+        await waitForChoice(page, 'Edit');
         expect(
           await page.evaluate(() =>
             localStorage.getItem('avc:v1:click-to-edit'),
           ),
-        ).toBe('true');
+        ).toBe(null);
 
-        await page.reload();
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
-          state: 'attached',
-        });
-        await page
-          .getByRole('button', { name: 'Click to edit', pressed: true })
-          .waitFor();
-        expect(
-          await page.evaluate(() =>
-            localStorage.getItem('avc:v1:click-to-edit'),
-          ),
-        ).toBe('true');
-
-        await page.getByRole('button', { name: 'Click to edit' }).click();
-        await page
-          .getByRole('button', { name: 'Click to edit', pressed: false })
-          .waitFor();
+        await chooseClicks(page, 'Browse');
         expect(
           await page.evaluate(() =>
             localStorage.getItem('avc:v1:click-to-edit'),
           ),
         ).toBe('false');
+
+        await page.reload();
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
+        await waitForChoice(page, 'Browse');
+        expect(
+          await page.evaluate(() =>
+            localStorage.getItem('avc:v1:click-to-edit'),
+          ),
+        ).toBe('false');
+
+        await chooseClicks(page, 'Edit');
+        expect(
+          await page.evaluate(() =>
+            localStorage.getItem('avc:v1:click-to-edit'),
+          ),
+        ).toBe('true');
       } finally {
         await context.close();
       }
@@ -473,10 +468,7 @@ describe('click-to-field and show in preview in the editor', () => {
         );
         await openDocument(page, 'blog/blog-2');
         await waitForShowInPreview(page, /^Body/);
-        await page.getByRole('button', { name: 'Click to edit' }).click();
-        await page
-          .getByRole('button', { name: 'Click to edit', pressed: true })
-          .waitFor();
+        await waitForChoice(page, 'Edit');
         // The second paragraph has no token (the probe marked the first paragraph), and its text repeats in both posts.
         await clickInFrame(page, frame.locator('#body-slot p').nth(1));
         const matches = page.locator('section.click-matches');

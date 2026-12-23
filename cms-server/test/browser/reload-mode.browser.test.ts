@@ -3,6 +3,7 @@
 // last test are printed, for the pull request.
 import { type Browser, chromium, type Frame, type Page } from 'playwright';
 import { expect, inject, it } from 'vitest';
+import { chooseClicks } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
@@ -201,6 +202,7 @@ it('after a reload, a link on the landing page that goes to / swaps the page: th
           log.swaps.push('page-load'),
         );
       });
+      await chooseClicks(page, 'Browse');
       await clickInFrame(page, frame.locator('a[href="/"]').first());
       await frame.waitForFunction(
         () =>

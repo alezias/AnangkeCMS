@@ -34,6 +34,7 @@ function mount(
     hidden?: boolean;
     toggle?: () => void;
     preview?: PreviewControl;
+    edit?: boolean;
   } = {},
 ) {
   const shell: Shell = {
@@ -42,7 +43,7 @@ function mount(
     shown: signal<ShownFields | undefined>(undefined),
     evidence: signal<ShownFields | undefined>(undefined),
     click: signal<ClickMessage | undefined>(undefined),
-    clickToField: signal(false),
+    clickToField: signal(panel.edit ?? true),
     setClickToField: vi.fn(),
     relabel: vi.fn(),
     report: vi.fn(),
@@ -147,30 +148,48 @@ describe('Frame', () => {
     expect(button?.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('has the Click to edit toggle, which reports its state and asks the shell to toggle it', async () => {
-    const { root, shell } = mount(EMPTY);
-    const button = [...root.querySelectorAll('button')].find(
-      (item) => item.textContent === en.clickToField,
-    );
-    if (button === undefined) throw new Error('no Click to edit button');
-    expect(button.textContent).toBe('Click to edit');
-    expect(button.getAttribute('aria-pressed')).toBe('false');
-    button.click();
-    expect(shell.setClickToField).toHaveBeenCalledExactlyOnceWith(true);
-    render(
-      <Frame
-        view={EMPTY}
-        shell={{ ...shell, clickToField: signal(true) }}
-        strings={en}
-        panel={{ hidden: false, toggle: vi.fn(), toggleRef: createRef() }}
-      />,
-      root,
-    );
+  it('has the Edit or Browse choice: a radio group named for it, with Edit and Browse in that order', () => {
+    const { root } = mount(EMPTY);
     expect(
-      [...root.querySelectorAll('button')]
-        .find((item) => item.textContent === en.clickToField)
-        ?.getAttribute('aria-pressed'),
-    ).toBe('true');
+      root.querySelector('[role="radiogroup"]')?.getAttribute('aria-label'),
+    ).toBe('Clicks on the page');
+    const radios = [
+      ...root.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
+    ];
+    expect(
+      radios.map((radio) => radio.closest('label')?.textContent),
+    ).toStrictEqual(['Edit', 'Browse']);
+  });
+
+  it.each([
+    { edit: true, chosen: 'Edit', frame: 'edit' },
+    { edit: false, chosen: 'Browse', frame: 'browse' },
+  ])(
+    'shows $chosen as the chosen option, and marks the frame as $frame',
+    ({ edit, chosen, frame }) => {
+      const { root } = mount(EMPTY, { edit });
+      const checked = [
+        ...root.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
+      ]
+        .filter((radio) => radio.checked)
+        .map((radio) => radio.closest('label')?.textContent);
+      expect(checked).toStrictEqual([chosen]);
+      expect(
+        root.querySelector('.preview-box')?.getAttribute('data-clicks'),
+      ).toBe(frame);
+    },
+  );
+
+  it('asks the shell to switch when the other option is chosen', () => {
+    const { root, shell } = mount(EMPTY);
+    const [edit, browse] = root.querySelectorAll<HTMLInputElement>(
+      'input[type="radio"]',
+    );
+    browse?.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(shell.setClickToField).toHaveBeenLastCalledWith(false);
+    edit?.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(shell.setClickToField).toHaveBeenLastCalledWith(true);
+    expect(shell.setClickToField).toHaveBeenCalledTimes(2);
   });
 
   it('shows the last valid note only while the frame shows the last valid version', () => {
@@ -241,7 +260,7 @@ describe('the preview toolbar', () => {
     vi.unstubAllGlobals();
   });
 
-  it('draws the four buttons as icons that keep their words, hidden, and show them in a tooltip with no title', () => {
+  it('draws the three buttons as icons that keep their words, hidden, and show them in a tooltip with no title', () => {
     const { root } = mount(EMPTY);
     const buttons = [...root.querySelectorAll<HTMLButtonElement>('button')];
     expect(
@@ -256,7 +275,6 @@ describe('the preview toolbar', () => {
       ['panel-toggle btn-icon', 'Hide panel (Ctrl+\\)', 1, 'Hide panel', false],
       ['btn-icon', 'Fit', 1, 'Fit', false],
       ['btn-icon', 'Reload preview', 1, 'Reload preview', false],
-      ['btn-icon', 'Click to edit', 1, 'Click to edit', false],
     ]);
   });
 
@@ -264,14 +282,11 @@ describe('the preview toolbar', () => {
     const { root } = mount(EMPTY);
     const first = (name: string) =>
       buttonNamed(root, name).querySelector('svg')?.innerHTML;
-    const icons = ['Hide panel', 'Fit', 'Reload preview', 'Click to edit'].map(
-      first,
-    );
-    expect(new Set(icons).size).toBe(4);
+    const icons = ['Hide panel', 'Fit', 'Reload preview'].map(first);
+    expect(new Set(icons).size).toBe(3);
     expect(icons[0]).toContain('<rect');
     expect(icons[1]).toContain('M4 9V5');
     expect(icons[2]).toContain('M20 11');
-    expect(icons[3]).toContain('M5 3');
   });
 
   it('puts the shortcut in the panel toggle tooltip, as Command on Apple, and follows the panel state', () => {
@@ -326,7 +341,7 @@ describe('the preview toolbar', () => {
       'btn-icon',
       'tool-separator',
       'btn-icon',
-      'btn-icon',
+      'preview-clicks',
     ]);
     for (const rule of root.querySelectorAll('.tool-separator'))
       expect(rule.getAttribute('aria-hidden')).toBe('true');
@@ -349,7 +364,7 @@ describe('the preview toolbar', () => {
     expect(select?.value).toBe('desktop');
   });
 
-  it('has the Fit toggle on by default, with its hint as a description, and keeps it before Reload and Click to edit', () => {
+  it('has the Fit toggle on by default, with its hint as a description, and keeps it before Reload', () => {
     const { root } = mount(EMPTY);
     const fit = buttonNamed(root, 'Fit');
     expect(fit.getAttribute('aria-pressed')).toBe('true');
@@ -357,7 +372,7 @@ describe('the preview toolbar', () => {
     expect(fit.hasAttribute('title')).toBe(false);
     expect(
       [...root.querySelectorAll('button')].map((item) => item.textContent),
-    ).toStrictEqual(['Hide panel', 'Fit', 'Reload preview', 'Click to edit']);
+    ).toStrictEqual(['Hide panel', 'Fit', 'Reload preview']);
   });
 
   it('starts from the settings the browser kept', () => {

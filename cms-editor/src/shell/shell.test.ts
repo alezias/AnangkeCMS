@@ -1092,7 +1092,7 @@ describe('the shell and the node', () => {
     });
     h.fireTimers();
     expect(h.frame.postMessage.mock.calls).toStrictEqual([
-      [{ type: 'preview:edit-clicks', on: false }, ORIGIN],
+      [{ type: 'preview:edit-clicks', on: true }, ORIGIN],
       [
         {
           type: 'preview:draft',
@@ -1135,26 +1135,26 @@ describe('the shell and the node', () => {
     expect(h.frame.postMessage).not.toHaveBeenCalled();
   });
 
-  it('sends edit-clicks after each ready from the toggle, and saves each change', async () => {
+  it('starts in Edit, sends edit-clicks after each ready from the choice, and saves each change', async () => {
     const saveClickToField = vi.fn();
     const h = harness({ status: statusBody('ready'), saveClickToField });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
-    expect(h.shell.clickToField.value).toBe(false);
+    expect(h.shell.clickToField.value).toBe(true);
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
       data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
     });
     expect(h.frame.postMessage).toHaveBeenCalledExactlyOnceWith(
-      { type: 'preview:edit-clicks', on: false },
+      { type: 'preview:edit-clicks', on: true },
       ORIGIN,
     );
-    h.shell.setClickToField(true);
-    expect(h.shell.clickToField.value).toBe(true);
-    expect(saveClickToField).toHaveBeenLastCalledWith(true);
+    h.shell.setClickToField(false);
+    expect(h.shell.clickToField.value).toBe(false);
+    expect(saveClickToField).toHaveBeenLastCalledWith(false);
     expect(h.frame.postMessage).toHaveBeenLastCalledWith(
-      { type: 'preview:edit-clicks', on: true },
+      { type: 'preview:edit-clicks', on: false },
       ORIGIN,
     );
     h.deliver({
@@ -1168,13 +1168,13 @@ describe('the shell and the node', () => {
     });
     expect(h.frame.postMessage).toHaveBeenCalledTimes(3);
     expect(h.frame.postMessage).toHaveBeenLastCalledWith(
-      { type: 'preview:edit-clicks', on: true },
+      { type: 'preview:edit-clicks', on: false },
       ORIGIN,
     );
-    h.shell.setClickToField(false);
-    expect(saveClickToField).toHaveBeenLastCalledWith(false);
+    h.shell.setClickToField(true);
+    expect(saveClickToField).toHaveBeenLastCalledWith(true);
     expect(h.frame.postMessage).toHaveBeenLastCalledWith(
-      { type: 'preview:edit-clicks', on: false },
+      { type: 'preview:edit-clicks', on: true },
       ORIGIN,
     );
     h.deliver({
@@ -1188,27 +1188,56 @@ describe('the shell and the node', () => {
     });
     expect(h.frame.postMessage).toHaveBeenCalledTimes(5);
     expect(h.frame.postMessage).toHaveBeenLastCalledWith(
-      { type: 'preview:edit-clicks', on: false },
-      ORIGIN,
-    );
-
-    const startedOn = harness({
-      status: statusBody('ready'),
-      clickToField: true,
-    });
-    startedOn.shell.start();
-    await vi.waitFor(() =>
-      expect(startedOn.shell.view.value.frameSrc).toBeDefined(),
-    );
-    startedOn.deliver({
-      source: startedOn.frame,
-      origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
-    });
-    expect(startedOn.frame.postMessage).toHaveBeenCalledExactlyOnceWith(
       { type: 'preview:edit-clicks', on: true },
       ORIGIN,
     );
+
+    const startedBrowse = harness({
+      status: statusBody('ready'),
+      clickToField: false,
+    });
+    startedBrowse.shell.start();
+    await vi.waitFor(() =>
+      expect(startedBrowse.shell.view.value.frameSrc).toBeDefined(),
+    );
+    startedBrowse.deliver({
+      source: startedBrowse.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
+    });
+    expect(startedBrowse.frame.postMessage).toHaveBeenCalledExactlyOnceWith(
+      { type: 'preview:edit-clicks', on: false },
+      ORIGIN,
+    );
+  });
+
+  it('drops a click the preview sends after the switch to Browse, and keeps the last Edit click', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:click', text: 'Intro', tag: 'P' },
+    });
+    const editClick = h.shell.click.value;
+    expect(editClick).toStrictEqual({
+      type: 'preview:click',
+      text: 'Intro',
+      tag: 'P',
+    });
+    h.shell.setClickToField(false);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:click', text: 'Read More', tag: 'A' },
+    });
+    expect(h.shell.click.value).toBe(editClick);
   });
 
   it('keeps the shown field map of the current page, and clears it on a ready or a mismatch', async () => {

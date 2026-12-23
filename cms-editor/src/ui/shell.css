@@ -460,6 +460,49 @@ button > svg {
   }
 }
 
+/* The Edit or Browse choice: two segments in a tonal pill, the chosen one filled with the accent. The radios are visually
+   hidden and keep the keyboard, the group's name and the selected option; the segments are their labels. */
+.preview-clicks {
+  display: inline-flex;
+  flex: none;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  background: var(--tonal);
+  border-radius: 999px;
+}
+
+.preview-clicks-option {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 1.75rem;
+  padding: 0 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--on-tonal);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.preview-clicks-option:has(input:checked) {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.preview-clicks-option:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .preview-clicks-option {
+    min-height: 2.25rem;
+  }
+}
+
 /* The page path chip takes what the buttons leave and cuts a long path with an ellipsis; its full text is the title. Its basis
    is zero, so it never makes the toolbar wrap before it has shrunk. */
 .preview-page {
@@ -499,6 +542,17 @@ button > svg {
 .preview-box {
   position: relative;
   margin-inline: auto;
+}
+
+/* In Edit the frame has an accent edge, drawn inside the box so the page does not move: an outline, not a border. */
+.preview-box[data-clicks="edit"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
 }
 
 .preview-stage iframe {

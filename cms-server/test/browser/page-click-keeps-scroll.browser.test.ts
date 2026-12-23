@@ -9,6 +9,7 @@ import {
   type Page,
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { waitForChoice } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
@@ -44,7 +45,7 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** Opens the editor on the post page and turns Click to edit on. It waits for the preview's list of the page's fields:
+/** Opens the editor on the post page, which starts in Edit. It waits for the preview's list of the page's fields:
  *  before the preview knows where they are, a click only looks for its text, and two posts have the same title. */
 async function openClickToEdit(
   page: Page,
@@ -79,10 +80,7 @@ async function openClickToEdit(
       ),
     POST,
   );
-  await page.getByRole('button', { name: 'Click to edit' }).click();
-  await page
-    .getByRole('button', { name: 'Click to edit', pressed: true })
-    .waitFor();
+  await waitForChoice(page, 'Edit');
   return frame;
 }
 

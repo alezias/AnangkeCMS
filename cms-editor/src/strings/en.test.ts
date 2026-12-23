@@ -159,7 +159,9 @@ describe('en', () => {
       'The preview did not answer. This browser probably blocks the preview cookie: use a Chromium-based browser (Chrome, Edge, Brave). If you already do, press Reload preview.',
     );
     expect(en.reloadPreview).toBe('Reload preview');
-    expect(en.clickToField).toBe('Click to edit');
+    expect(en.previewClicks).toBe('Clicks on the page');
+    expect(en.previewEdit).toBe('Edit');
+    expect(en.previewBrowse).toBe('Browse');
     expect(en.previewWidth).toBe('Width');
     expect(en.previewWidthDesktop).toBe('Desktop (1024 px)');
     expect(en.previewWidthTablet).toBe('Tablet (768 px)');

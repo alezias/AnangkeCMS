@@ -1,6 +1,6 @@
 // Browser. The preview toolbar of the editor: the width select and Fit scale the frame (a transform from the top left, the same
-// iframe element), the choice survives a reload, Click to edit and Show in preview work through a scaled frame, hiding the
-// panel refits the frame, and in Spanish the toolbar holds its width. The texts are those of cms-editor/src/strings/en.ts and
+// iframe element), the Edit or Browse choice survives a reload and a page change, a click in Edit opens its field, Show in
+// preview works through a scaled frame, hiding the panel refits the frame, and in Spanish the toolbar holds its width. The texts are those of cms-editor/src/strings/en.ts and
 // es.ts; this test does not import cms-editor (a cms-server test never does).
 import {
   type Browser,
@@ -10,6 +10,7 @@ import {
   type Page,
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+import { chooseClicks, waitForChoice } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
@@ -187,6 +188,26 @@ function readyOf(page: Page): Promise<number> {
   );
 }
 
+/** The WCAG contrast ratio of two colours written as `rgb(r, g, b)`: from 1 to 21. */
+function contrastOf(first: string, second: string): number {
+  const luminance = (css: string): number => {
+    const [red = 0, green = 0, blue = 0] = (css.match(/\d+(?:\.\d+)?/g) ?? [])
+      .slice(0, 3)
+      .map(Number);
+    const [r, g, b] = [red, green, blue].map((channel) => {
+      const value = channel / 255;
+      return value <= 0.03928
+        ? value / 12.92
+        : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+  };
+  const [lighter, darker] = [luminance(first), luminance(second)].sort(
+    (a, b) => b - a,
+  );
+  return ((lighter ?? 0) + 0.05) / ((darker ?? 0) + 0.05);
+}
+
 describe('the preview toolbar', () => {
   it('fits the frame at 1440x900 with no sideways scrollbar, and remembers Width and Fit across a reload', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
@@ -321,7 +342,7 @@ describe('the preview toolbar', () => {
     });
   }, 180_000);
 
-  it('opens the right field on Click to edit, and scrolls to the element on Show in preview, in a scaled frame', async () => {
+  it('opens the right field on a click in Edit, which a first visit starts in, and scrolls to the element on Show in preview, in a scaled frame', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext({
         viewport: { width: 1100, height: 800 },
@@ -340,10 +361,8 @@ describe('the preview toolbar', () => {
           .getByRole('button', { name: 'Show in preview' })
           .waitFor();
 
-        await page.getByRole('button', { name: 'Click to edit' }).click();
-        await page
-          .getByRole('button', { name: 'Click to edit', pressed: true })
-          .waitFor();
+        // A first visit has no stored choice, so the page opens in Edit: a click in the page needs no step before it.
+        await waitForChoice(page, 'Edit');
         await clickInFrame(page, frame.locator('article h1'));
         await page.locator(`section.form[data-document="${POST}"]`).waitFor();
         await page.waitForFunction(
@@ -488,7 +507,7 @@ describe('the preview toolbar', () => {
           const buttons = row.items.filter((item) =>
             item.name.includes('btn-icon'),
           );
-          expect(buttons).toHaveLength(4);
+          expect(buttons).toHaveLength(3);
           for (const button of buttons) expect(button.width).toBe(32);
           const path = row.items.at(-1);
           expect(path?.name).toBe('preview-page');
@@ -588,6 +607,161 @@ describe('the preview toolbar', () => {
             page: 0,
             outside: [],
           });
+        } finally {
+          await context.close();
+        }
+      });
+    },
+    180_000,
+  );
+
+  it('in Browse, a link in the page navigates and the list follows each page, the focus stays on the choice, and a reload keeps Browse', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext({
+        viewport: { width: 1100, height: 800 },
+      });
+      try {
+        const page = await context.newPage();
+        await openPage(page, cmsOrigin, previewOrigin, '/');
+        await waitForScaleUnder(page, 1);
+        // The choice works from the keyboard: Edit has the focus, and the arrow key selects Browse and keeps the focus on it.
+        await page.getByRole('radio', { name: 'Edit', exact: true }).focus();
+        await page.keyboard.press('ArrowRight');
+        await waitForChoice(page, 'Browse');
+        expect(
+          await page.evaluate(
+            () => document.activeElement?.closest('label')?.textContent,
+          ),
+        ).toBe('Browse');
+
+        await clickInFrame(
+          page,
+          frameOf(page, previewOrigin)
+            .locator('a[href="/blog"]:visible')
+            .first(),
+        );
+        await statusLine(page, /^Page \/blog rendered in /).waitFor({
+          state: 'attached',
+        });
+        await page
+          .locator('aside details summary', {
+            hasText: 'Also read by this page (not shown)',
+          })
+          .waitFor();
+        expect(
+          await frameOf(page, previewOrigin).evaluate(() => window.scrollY),
+        ).toBe(0);
+
+        // A page change with the focus on the choice moves the focus neither to the list nor into the preview.
+        await page.getByRole('radio', { name: 'Browse', exact: true }).focus();
+        await frameOf(page, previewOrigin).evaluate(() => {
+          location.assign('/blog/blog-1');
+        });
+        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+          state: 'attached',
+        });
+        await page
+          .locator(`aside li[data-key="${POST}"]`)
+          .first()
+          .waitFor({ state: 'attached' });
+        expect(
+          await page.evaluate(
+            () => document.activeElement?.closest('label')?.textContent,
+          ),
+        ).toBe('Browse');
+        expect(
+          await frameOf(page, previewOrigin).evaluate(() => window.scrollY),
+        ).toBe(0);
+
+        await page.reload();
+        await page.locator('.preview-clicks').waitFor();
+        await waitForChoice(page, 'Browse');
+        expect(
+          await page.locator('.preview-box').getAttribute('data-clicks'),
+        ).toBe('browse');
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('draws the frame in the same box in Edit and in Browse, and draws the Edit edge only in Edit', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext({
+        viewport: { width: 1100, height: 800 },
+      });
+      try {
+        const page = await context.newPage();
+        await openPage(page, cmsOrigin, previewOrigin, '/');
+        await waitForScaleUnder(page, 1);
+        const drawn = () =>
+          page.evaluate(() => {
+            const box = document.querySelector<HTMLElement>('.preview-box');
+            const iframe =
+              document.querySelector<HTMLIFrameElement>('#preview');
+            if (box === null || iframe === null) throw new Error('no frame');
+            const rect = (element: Element) => {
+              const area = element.getBoundingClientRect();
+              return [area.left, area.top, area.width, area.height];
+            };
+            return {
+              clicks: box.dataset.clicks,
+              edge: getComputedStyle(box, '::after').outlineStyle,
+              box: rect(box),
+              frame: rect(iframe),
+            };
+          });
+        const edit = await drawn();
+        expect(edit.clicks).toBe('edit');
+        expect(edit.edge).toBe('solid');
+
+        await chooseClicks(page, 'Browse');
+        const browse = await drawn();
+        expect(browse.clicks).toBe('browse');
+        expect(browse.edge).toBe('none');
+        expect(browse.box).toStrictEqual(edit.box);
+        expect(browse.frame).toStrictEqual(edit.frame);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it.each(['light', 'dark'] as const)(
+    'draws the Edit edge in %s with at least 3 to 1 contrast against the stage behind the frame',
+    async (scheme) => {
+      await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+        const context = await browserOf().newContext({
+          colorScheme: scheme,
+          viewport: { width: 1100, height: 800 },
+        });
+        try {
+          const page = await context.newPage();
+          await openPage(page, cmsOrigin, previewOrigin, '/');
+          await waitForScaleUnder(page, 1);
+          const colours = await page.evaluate(() => {
+            const box = document.querySelector<HTMLElement>('.preview-box');
+            if (box === null) throw new Error('no frame box');
+            let behind: Element | null = box.parentElement;
+            while (
+              behind !== null &&
+              getComputedStyle(behind).backgroundColor === 'rgba(0, 0, 0, 0)'
+            )
+              behind = behind.parentElement;
+            if (behind === null) throw new Error('no background behind');
+            const edge = getComputedStyle(box, '::after');
+            return {
+              edge: edge.outlineColor,
+              outline: edge.outlineStyle,
+              behind: getComputedStyle(behind).backgroundColor,
+            };
+          });
+          // An opaque colour: a transparent edge would have no contrast to measure.
+          expect(colours.outline).toBe('solid');
+          expect(colours.edge).toMatch(/^rgb\(/);
+          expect(
+            contrastOf(colours.edge, colours.behind),
+          ).toBeGreaterThanOrEqual(3);
         } finally {
           await context.close();
         }

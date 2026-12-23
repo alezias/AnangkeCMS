@@ -123,10 +123,10 @@ export interface ShellDeps {
     documents: readonly string[],
     changed: boolean,
   ) => void;
-  /** Whether click-to-field is on: after each ready the page gets `preview:edit-clicks { on }`. Defaults to false,
-   *  so links in the preview navigate until the user turns edit clicks on. */
+  /** Whether the preview is in Edit: after each ready the page gets `preview:edit-clicks { on }`. Defaults to true (Edit),
+   *  so a click on the page opens its field; false (Browse) lets links in the preview navigate. */
   readonly clickToField?: boolean;
-  /** Called when the user turns click-to-field on or off, so the editor can keep the setting. */
+  /** Called when the user switches between Edit and Browse, so the editor can keep the choice. */
   readonly saveClickToField?: (on: boolean) => void;
 }
 
@@ -146,9 +146,9 @@ export interface Shell {
   readonly evidence: ReadonlySignal<ShownFields | undefined>;
   /** The last click in the preview, for click-to-field. Each click is a new object. */
   readonly click: ReadonlySignal<ClickMessage | undefined>;
-  /** Whether click-to-field is on: the preview's clicks report fields instead of navigating. */
+  /** Whether the preview is in Edit: its clicks report fields. In Browse the clicks are not reported and links navigate. */
   readonly clickToField: ReadonlySignal<boolean>;
-  /** Turns click-to-field on or off and tells the preview. */
+  /** Switches the preview between Edit (true) and Browse (false) and tells the preview. */
   setClickToField(on: boolean): void;
   /** Writes every text the editor made for the status bar and the frame (the status parts, the last message, the image and
    *  Markdown notes, the frame's note) again in the language shown now. Text the server wrote inside them stays as it is. */
@@ -245,8 +245,8 @@ export function createShell(deps: ShellDeps): Shell {
   let shownKey: string | undefined;
   /** The last click in the preview. */
   const click = signal<ClickMessage | undefined>(undefined);
-  /** Whether click-to-field is on. */
-  const clickToField = signal(deps.clickToField ?? false);
+  /** Whether the preview is in Edit. */
+  const clickToField = signal(deps.clickToField ?? true);
   /** The answers each sent scroll request waits for. */
   const pendingScrolls = new Map<number, (found: ScrollOutcome) => void>();
   /** Resolves every pending scroll request, for a page that moved on without answering. */
@@ -362,7 +362,7 @@ export function createShell(deps: ShellDeps): Shell {
     // A page marked to reload gets a longer pause before the draft is sent, so typing ends in one reload.
     pauseMs: (path) =>
       isMarkedPage(path, reloadPaths) ? RELOAD_PAUSE_MS : DRAFT_PAUSE_MS,
-    editClicks: deps.clickToField ?? false,
+    editClicks: deps.clickToField ?? true,
   });
 
   /** Drops the negative claims of the evidence the shell holds: the split basis, and the marks that say a field is not shown
@@ -514,6 +514,8 @@ export function createShell(deps: ShellDeps): Shell {
         acceptShown(event);
         return;
       case 'click':
+        // A click that was sent before the switch to Browse is dropped: Browse reports no clicks.
+        if (!clickToField.peek()) return;
         click.value = {
           type: 'preview:click',
           ...(event.document === undefined ? {} : { document: event.document }),

@@ -1,5 +1,5 @@
 // Browser. Lists as rows, and the arrival pulse, in the editor on the CMS origin, on the landing/product page: its blocks are a list
-// of closed rows, and the faq block holds a list of rows of its own. Click to edit in the preview brings the user to a field
+// of closed rows, and the faq block holds a list of rows of its own. A click in Edit in the preview brings the user to a field
 // in the inner list: both rows open on the way, the field takes the focus, and its card shows the ring. The texts are the
 // English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import {
@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { waitForChoice } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
 import { withRig } from './rig.ts';
 
@@ -168,7 +169,7 @@ describe('lists as rows at /editor/ on the CMS origin', () => {
         const page = await context.newPage();
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
-        const frame = await openProduct(page, cmsOrigin, previewOrigin);
+        await openProduct(page, cmsOrigin, previewOrigin);
 
         // One card of rows: each closed, with its block type and its title in the header, and nothing in the body in sight.
         const blocks = page.getByRole('group', { name: /^Blocks/ });
@@ -299,16 +300,16 @@ describe('lists as rows at /editor/ on the CMS origin', () => {
         await toggleOf(faq).click();
         await browserExpect(toggleOf(faq).locator('.draft-dot')).toHaveCount(0);
 
-        // Click to edit: a click on the second question in the preview opens the block and the item, and the field takes the
-        // focus; the card of that field shows the ring, and no other.
+        // In Edit, a click on the second question in the preview opens the block and the item, and the field takes the
+        // focus; the card of that field shows the ring, and no other. The page is opened again first: a click that comes
+        // straight after the drafts can land before the preview has answered them, and then it finds the text alone, which
+        // five documents of the page share.
+        const reopened = await openProduct(page, cmsOrigin, previewOrigin);
         await watchRings(page);
-        await page.getByRole('button', { name: 'Click to edit' }).click();
-        await page
-          .getByRole('button', { name: 'Click to edit', pressed: true })
-          .waitFor();
+        await waitForChoice(page, 'Edit');
         await clickInFrame(
           page,
-          frame.getByText(QUESTION, { exact: true }).first(),
+          reopened.getByText(QUESTION, { exact: true }).first(),
         );
         await browserExpect(
           page.locator('#field-blocks-4-items-1-question'),
@@ -429,10 +430,7 @@ describe('lists as rows at /editor/ on the CMS origin', () => {
         const page = await context.newPage();
         const frame = await openProduct(page, cmsOrigin, previewOrigin);
         await watchRings(page);
-        await page.getByRole('button', { name: 'Click to edit' }).click();
-        await page
-          .getByRole('button', { name: 'Click to edit', pressed: true })
-          .waitFor();
+        await waitForChoice(page, 'Edit');
         await clickInFrame(
           page,
           frame.getByText(QUESTION, { exact: true }).first(),

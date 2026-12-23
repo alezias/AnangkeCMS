@@ -105,7 +105,9 @@ export const es: Strings = {
   previewUnanswered:
     'La vista previa no respondió. Es probable que este navegador bloquee la cookie de la vista previa: usa un navegador basado en Chromium (Chrome, Edge, Brave). Si ya usas uno, pulsa Recargar vista previa.',
   reloadPreview: 'Recargar vista previa',
-  clickToField: 'Clic para editar',
+  previewClicks: 'Clics en la página',
+  previewEdit: 'Editar',
+  previewBrowse: 'Navegar',
   previewWidth: 'Ancho',
   previewWidthDesktop: 'Escritorio (1024 px)',
   previewWidthTablet: 'Tableta (768 px)',
