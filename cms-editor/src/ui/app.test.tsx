@@ -448,6 +448,8 @@ function attachedApp(
     drafts?: Parameters<typeof App>[0]['drafts'];
     services?: FieldServices;
     evidence?: ShownFields;
+    panelHidden?: boolean;
+    onPanelHidden?: (hidden: boolean) => void;
   } = {},
 ) {
   const { shell, state } = shellWith(options.view ?? EMPTY, options.evidence);
@@ -456,6 +458,10 @@ function attachedApp(
   document.body.append(root);
   render(
     <App
+      panelHidden={options.panelHidden ?? false}
+      {...(options.onPanelHidden === undefined
+        ? {}
+        : { onPanelHidden: options.onPanelHidden })}
       shell={shell}
       session={session}
       services={options.services ?? servicesStub()}
@@ -829,6 +835,27 @@ describe('App: the cover of a page the changes remove', () => {
       drafts,
     });
     coverButton(root, en.discardChanges).click();
+    expect(drafts.discard).toHaveBeenCalledExactlyOnceWith('blog/a');
+  });
+
+  it('shows a hidden panel when Discard changes on the cover is pressed, because the Undo is in the panel', async () => {
+    const drafts = {
+      dirtyKeysChanged: () => signal(['blog/a']),
+      discard: vi.fn(),
+    };
+    const onPanelHidden = vi.fn();
+    const { root } = attachedApp({
+      view: MISSING,
+      session: openWith(true),
+      drafts,
+      panelHidden: true,
+      onPanelHidden,
+    });
+    const main = must(root.querySelector('main'));
+    expect(main.getAttribute('data-panel')).toBe('hidden');
+    await act(() => coverButton(root, en.discardChanges).click());
+    expect(main.hasAttribute('data-panel')).toBe(false);
+    expect(onPanelHidden).toHaveBeenCalledExactlyOnceWith(false);
     expect(drafts.discard).toHaveBeenCalledExactlyOnceWith('blog/a');
   });
 

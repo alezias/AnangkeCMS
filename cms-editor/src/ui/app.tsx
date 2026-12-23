@@ -153,10 +153,12 @@ export function App({
   // The panel's toggle takes the focus on every change, so a shortcut leaves the focus on a control that is still shown.
   const [panelHidden, setPanelHidden] = useState(initialPanelHidden);
   const panelToggle = useRef<HTMLButtonElement>(null);
+  const changePanel = (hidden: boolean): void => {
+    setPanelHidden(hidden);
+    onPanelHidden?.(hidden);
+  };
   const togglePanel = (): void => {
-    const next = !panelHidden;
-    setPanelHidden(next);
-    onPanelHidden?.(next);
+    changePanel(!panelHidden);
     panelToggle.current?.focus();
   };
   // Ctrl or Command with S saves when Save is enabled; the browser's own save dialog never opens. The listener is set once
@@ -810,7 +812,10 @@ export function App({
           unsaved: discardReason === undefined,
           busy: workflow?.busy.value === true,
           discard: () => {
-            if (openKey !== undefined) discardDraft(openKey);
+            if (openKey === undefined) return;
+            // The Undo of a discard is in the panel, so a hidden panel is shown for it.
+            if (panelHidden) changePanel(false);
+            discardDraft(openKey);
           },
         }}
       />

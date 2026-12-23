@@ -203,7 +203,7 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
     });
   }, 240_000);
 
-  it('offers Discard changes on the cover: pressing it brings the page back, with the undo notice, and the focus goes to Reload preview', async () => {
+  it('offers Discard changes on the cover: pressing it with the panel hidden brings the page back, shows the panel with the undo notice, and the focus goes to Reload preview', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext();
       try {
@@ -229,12 +229,18 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
           ).toBeGreaterThanOrEqual(44);
         }
 
+        // The undo notice is in the panel, so the discard shows a panel that was hidden.
+        await page.getByRole('button', { name: 'Hide panel' }).click();
+        await browserExpect(page.locator('#editor-pane')).toBeHidden();
         await discard.click();
         await browserExpect(cover).toHaveCount(0, { timeout: 30_000 });
         await browserExpect(page.locator('#field-draft')).not.toBeChecked();
         await browserExpect(page.locator('p.action-line')).toHaveText(
           'Changes discarded. Undo',
         );
+        await browserExpect(
+          page.getByRole('button', { name: 'Undo', exact: true }),
+        ).toBeVisible();
         await browserExpect(
           page.getByRole('button', { name: 'Reload preview' }),
         ).toBeFocused();
