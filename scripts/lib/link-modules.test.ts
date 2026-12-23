@@ -17,12 +17,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   findLinks,
   hasRealInternal,
-  linkInternal,
   linkModules,
   linkPointsInside,
-  MARKER,
-  removeInternalLink,
-  removeLinkedModules,
   unlinkLink,
 } from './link-modules.ts';
 
@@ -113,9 +109,8 @@ describe('linkModules', () => {
     );
   });
 
-  it('writes the marker and reports what it did', () => {
+  it('reports what it did', () => {
     const summary = linkModules(main, worktree);
-    expect(existsSync(join(worktree, 'node_modules', MARKER))).toBe(true);
     expect(summary.linked).toBe(3);
     expect(summary.copied).toBe(1);
   });
@@ -132,70 +127,17 @@ describe('linkModules', () => {
     ).toBe('main left-pad');
   });
 
-  it('refuses a node_modules that was not made by this module', () => {
-    write(
-      join(worktree, 'node_modules', 'real-pkg', 'index.js'),
-      'real install',
-    );
+  it('refuses to replace a real folder where a link belongs, and keeps it', () => {
+    write(join(worktree, 'node_modules', 'left-pad', 'own.js'), 'own');
     expect(() => linkModules(main, worktree)).toThrow(
-      /exists and is not a linked folder/,
+      `${join(worktree, 'node_modules', 'left-pad')} is a real folder, not a link; refusing to replace it`,
     );
     expect(
       readFileSync(
-        join(worktree, 'node_modules', 'real-pkg', 'index.js'),
+        join(worktree, 'node_modules', 'left-pad', 'own.js'),
         'utf8',
       ),
-    ).toBe('real install');
-  });
-});
-
-describe('removeLinkedModules', () => {
-  it('removes the links without touching main', () => {
-    linkModules(main, worktree);
-    const removed = removeLinkedModules(worktree);
-    expect(removed).toBeGreaterThan(0);
-    expect(existsSync(join(worktree, 'node_modules'))).toBe(false);
-    expect(
-      readFileSync(join(main, 'node_modules', 'left-pad', 'index.js'), 'utf8'),
-    ).toBe('main left-pad');
-    expect(
-      readFileSync(join(main, 'preview-protocol', 'src', 'index.ts'), 'utf8'),
-    ).toBe('main protocol');
-    expect(
-      readFileSync(
-        join(main, 'node_modules', '@scope', 'pkg', 'index.js'),
-        'utf8',
-      ),
-    ).toBe('main scoped');
-  });
-
-  it('returns 0 when there is nothing to remove', () => {
-    expect(removeLinkedModules(worktree)).toBe(0);
-  });
-
-  it('refuses a node_modules without the marker, and keeps it', () => {
-    write(
-      join(worktree, 'node_modules', 'real-pkg', 'index.js'),
-      'real install',
-    );
-    expect(() => removeLinkedModules(worktree)).toThrow(
-      `${join(worktree, 'node_modules')} has no ${MARKER} marker, so this module did not link it; refusing to remove it`,
-    );
-    expect(
-      readFileSync(
-        join(worktree, 'node_modules', 'real-pkg', 'index.js'),
-        'utf8',
-      ),
-    ).toBe('real install');
-  });
-
-  it('removes a node_modules that is itself a link, and returns 1', () => {
-    workspaceLink(join(worktree, 'node_modules'), join(main, 'node_modules'));
-    expect(removeLinkedModules(worktree)).toBe(1);
-    expect(existsSync(join(worktree, 'node_modules'))).toBe(false);
-    expect(
-      readFileSync(join(main, 'node_modules', 'left-pad', 'index.js'), 'utf8'),
-    ).toBe('main left-pad');
+    ).toBe('own');
   });
 });
 
@@ -329,77 +271,13 @@ describe.runIf(process.platform === 'win32')(
   },
 );
 
-describe('linkInternal', () => {
-  it('does nothing when main has no internal folder', () => {
-    expect(linkInternal(main, worktree)).toBe(false);
-    expect(existsSync(join(worktree, 'internal'))).toBe(false);
-  });
-
-  it('links internal to main and reads through the link', () => {
-    write(join(main, 'internal', 'Workplans', 'plan.md'), 'the plan');
-    expect(linkInternal(main, worktree)).toBe(true);
-    expect(lstatSync(join(worktree, 'internal')).isSymbolicLink()).toBe(true);
-    expect(
-      readFileSync(join(worktree, 'internal', 'Workplans', 'plan.md'), 'utf8'),
-    ).toBe('the plan');
-  });
-
-  it('is safe to run again', () => {
-    write(join(main, 'internal', 'a.md'), 'a');
-    expect(linkInternal(main, worktree)).toBe(true);
-    expect(linkInternal(main, worktree)).toBe(false);
-  });
-
-  it('replaces a dangling link', () => {
-    write(join(main, 'internal', 'a.md'), 'a');
-    write(join(root, 'gone', 'x.md'), 'x');
-    symlinkSync(
-      join(root, 'gone'),
-      join(worktree, 'internal'),
-      process.platform === 'win32' ? 'junction' : 'dir',
-    );
-    rmSync(join(root, 'gone'), { recursive: true });
-    expect(linkInternal(main, worktree)).toBe(true);
-    expect(readFileSync(join(worktree, 'internal', 'a.md'), 'utf8')).toBe('a');
-  });
-
-  it('refuses to replace a real folder', () => {
-    write(join(main, 'internal', 'a.md'), 'a');
-    write(join(worktree, 'internal', 'own.md'), 'own');
-    expect(() => linkInternal(main, worktree)).toThrow(/real folder/);
-    expect(readFileSync(join(worktree, 'internal', 'own.md'), 'utf8')).toBe(
-      'own',
-    );
-  });
-});
-
-describe('removeInternalLink', () => {
-  it('removes the link and leaves main untouched', () => {
-    write(join(main, 'internal', 'a.md'), 'a');
-    linkInternal(main, worktree);
-    expect(removeInternalLink(worktree)).toBe(true);
-    expect(existsSync(join(worktree, 'internal'))).toBe(false);
-    expect(readFileSync(join(main, 'internal', 'a.md'), 'utf8')).toBe('a');
-  });
-
-  it('leaves a real folder alone', () => {
-    write(join(worktree, 'internal', 'own.md'), 'own');
-    expect(removeInternalLink(worktree)).toBe(false);
-    expect(existsSync(join(worktree, 'internal', 'own.md'))).toBe(true);
-  });
-
-  it('returns false when there is no link', () => {
-    expect(removeInternalLink(worktree)).toBe(false);
-  });
-});
-
 describe('hasRealInternal', () => {
   it('is true for a real folder, false for a link or nothing', () => {
     expect(hasRealInternal(worktree)).toBe(false);
     write(join(main, 'internal', 'a.md'), 'a');
-    linkInternal(main, worktree);
+    workspaceLink(join(worktree, 'internal'), join(main, 'internal'));
     expect(hasRealInternal(worktree)).toBe(false);
-    removeInternalLink(worktree);
+    unlinkLink(join(worktree, 'internal'));
     write(join(worktree, 'internal', 'own.md'), 'own');
     expect(hasRealInternal(worktree)).toBe(true);
   });

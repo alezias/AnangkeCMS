@@ -147,7 +147,7 @@ function exportHead() {
 }
 
 // Each node_modules of the main checkout becomes one in EXPORT, whose entries are junctions to the main
-// checkout's packages (scripts/lib/link-modules.ts, the same code the worktrees use): nothing is installed
+// checkout's packages (scripts/lib/link-modules.ts): nothing is installed
 // or copied. A workspace package is linked to the export's own copy instead, so tests and mutants use the
 // same source.
 function linkNodeModules() {

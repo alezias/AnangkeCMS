@@ -1,44 +1,25 @@
 // Worktrees for task branches. Run from the repo root:
-//   npm run worktree -- new <id> <slug> [--own-install]   add task/<id>-<slug> from main, then link
-//   npm run worktree -- link <dir> [--replace]             build or refresh node_modules junctions
-//                                                          (--replace: first remove the folder's linked node_modules)
-//   npm run worktree -- remove <dir> [--force]             unlink, delete the folder, then git worktree prune (keeps the branch)
-//   npm run worktree -- guard                              exits 1 in a linked worktree (root preinstall; it only warns)
-// remove and link never touch the main checkout, and remove only deletes a worktree of this repo.
-// The folders live in <CMSProject>\avc-wt\<id>, next to the repo. See docs/development.md, "Worktrees".
+//   npm run worktree -- new <id> <slug>        add task/<id>-<slug> from main, then install its packages
+//   npm run worktree -- link <dir>             install the packages of an existing worktree (npm ci)
+//   npm run worktree -- remove <dir> [--force] unlink, delete the folder, then git worktree prune (keeps the branch)
+// Every worktree has its own node_modules, from `npm ci --prefer-offline`, and holds no link that points outside
+// it. An older worktree whose node_modules or internal folder link into the main checkout loses those links
+// (as links, never followed) before the install. remove and link never touch the main checkout, and remove only
+// deletes a worktree of this repo. The folders live in <CMSProject>\avc-wt\<id>, next to the repo.
+// See docs/development.md, "Worktrees".
 import { spawnSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   findLinks,
   hasRealInternal,
-  isLinkedModules,
-  linkInternal,
-  linkModules,
   linkPointsInside,
-  MARKER,
-  removeInternalLink,
-  removeLinkedModules,
   unlinkLink,
 } from './lib/link-modules.ts';
 
 const ID = /^\d+\.\d+[a-z]$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const DEPENDENCY_KEYS = [
-  'dependencies',
-  'devDependencies',
-  'optionalDependencies',
-  'peerDependencies',
-  'overrides',
-  'workspaces',
-] as const;
 
 function git(
   cwd: string,
@@ -67,65 +48,43 @@ export function worktreesDir(mainRoot: string): string {
   return join(dirname(mainRoot), 'avc-wt');
 }
 
-// The dependency fields of package.json (scripts and metadata do not change what is installed).
-function dependencyShape(path: string): string {
-  const manifest = JSON.parse(readFileSync(path, 'utf8')) as Record<
-    string,
-    unknown
-  >;
-  return JSON.stringify(
-    DEPENDENCY_KEYS.map((key) => [key, manifest[key] ?? null]),
-  );
+// The steps of setUp that a test replaces, so it installs no real packages. The defaults are the real ones.
+export interface SetUpSteps {
+  readonly install: (dir: string) => void;
+  readonly unlink: (path: string) => void;
 }
 
-// The first file whose dependencies differ from main's, or undefined. A linked worktree shares
-// main's packages, so they must match main's; otherwise the task needs its own install.
-export function lockfileMismatch(
-  mainRoot: string,
-  worktreeRoot: string,
-): string | undefined {
-  if (
-    dependencyShape(join(mainRoot, 'package.json')) !==
-    dependencyShape(join(worktreeRoot, 'package.json'))
-  ) {
-    return 'package.json';
-  }
-  const lockInMain = readFileSync(join(mainRoot, 'package-lock.json'), 'utf8');
-  const lockInWorktree = readFileSync(
-    join(worktreeRoot, 'package-lock.json'),
-    'utf8',
-  );
-  return lockInMain === lockInWorktree ? undefined : 'package-lock.json';
+function npmCi(dir: string): void {
+  const install = spawnSync('npm ci --prefer-offline', {
+    cwd: dir,
+    stdio: 'inherit',
+    shell: true,
+  });
+  if (install.status !== 0) throw new Error(`npm ci failed in ${dir}`);
 }
 
-function setUp(mainRoot: string, dir: string, ownInstall: boolean): void {
-  if (linkInternal(mainRoot, dir)) console.log(`linked internal/ into ${dir}`);
-  if (ownInstall) {
-    const install = spawnSync('npm ci', {
-      cwd: dir,
-      stdio: 'inherit',
-      shell: true,
-    });
-    if (install.status !== 0) throw new Error(`npm ci failed in ${dir}`);
-    return;
-  }
-  const mismatch = lockfileMismatch(mainRoot, dir);
-  if (mismatch !== undefined) {
-    throw new Error(
-      `${mismatch} differs from main's. Merge main into the branch first, or use --own-install.`,
-    );
-  }
-  const summary = linkModules(mainRoot, dir);
-  console.log(
-    `linked ${summary.linked} packages, copied ${summary.copied} files into ${dir}`,
+// Gives the worktree its own packages. A link left by an older worktree (node_modules or internal pointing
+// into the main checkout) is unlinked first, as a link and without following it, because npm ci deletes
+// node_modules and must never reach the main checkout through one. Nothing is installed until none is left.
+function setUp(dir: string, steps: Partial<SetUpSteps>): void {
+  const { install = npmCi, unlink = unlinkLink } = steps;
+  const unlinked = unlinkOutsideLinks(
+    dir,
+    unlink,
+    'link',
+    'nothing was installed',
   );
+  if (unlinked > 0) {
+    console.log(`unlinked ${unlinked} links that pointed outside ${dir}`);
+  }
+  install(dir);
 }
 
 export function newWorktree(
   mainRoot: string,
   id: string,
   slug: string,
-  ownInstall: boolean,
+  steps: Partial<SetUpSteps> = {},
 ): string {
   if (!ID.test(id)) throw new Error(`task id "${id}" must look like 2.1n`);
   if (!SLUG.test(slug))
@@ -142,7 +101,7 @@ export function newWorktree(
   mkdirSync(worktreesDir(mainRoot), { recursive: true });
   gitText(mainRoot, ['worktree', 'add', '-b', branch, dir, 'main']);
   try {
-    setUp(mainRoot, dir, ownInstall);
+    setUp(dir, steps);
   } catch (error) {
     throw new Error(
       `worktree ${dir} is created on ${branch}, but setup failed: ${(error as Error).message}. ` +
@@ -213,20 +172,22 @@ function operationInProgress(worktree: string): string | undefined {
   return undefined;
 }
 
-// `replace` first removes the folder's own linked node_modules; a real install is refused.
+// Installs the packages of an existing worktree of this repository (see setUp).
 export function linkWorktree(
   mainRoot: string,
   dir: string,
-  replace: boolean,
+  steps: Partial<SetUpSteps> = {},
 ): void {
-  const abs = resolve(dir);
+  const abs = existsSync(dir) ? realpathSync.native(dir) : resolve(dir);
   if (isMainCheckout(mainRoot, abs)) {
     throw new Error(
       `${abs} is the main checkout; worktree.ts never removes or relinks it`,
     );
   }
-  if (replace) removeLinkedModules(abs);
-  setUp(mainRoot, abs, false);
+  if (!listedWorktrees(mainRoot).some((worktree) => worktree.path === abs)) {
+    throw new Error(`${abs} is not a worktree of this repository`);
+  }
+  setUp(abs, steps);
 }
 
 // The steps of removeWorktree that a test replaces to simulate a failure. The defaults are the real ones.
@@ -244,20 +205,41 @@ function outsideLinks(dir: string): string[] {
   return findLinks(dir).filter((link) => !linkPointsInside(link, dir));
 }
 
-// Unlinks one link, or stops the removal with a message that names it and says what is left (state). The link
-// is never followed.
+// Unlinks one link, or stops the work with a message that names it and says what is left (state). The link
+// is never followed. command is the one to run again after the link is removed by hand.
 function unlinkOrStop(
   link: string,
   unlink: (path: string) => void,
+  command: string,
   state: string,
 ): void {
   try {
     unlink(link);
   } catch (error) {
     throw new Error(
-      `${link} is a link that could not be unlinked (${(error as Error).message}); ${state}. Remove it by hand, then run remove again`,
+      `${link} is a link that could not be unlinked (${(error as Error).message}); ${state}. Remove it by hand, then run ${command} again`,
     );
   }
+}
+
+// Unlinks every link under dir that points outside it, at any depth (the preview build leaves some inside
+// .build), without following it. The folder is scanned again and the work stops unless no such link is left,
+// so nothing that follows is done while a link into the main checkout exists. Returns how many were unlinked.
+function unlinkOutsideLinks(
+  dir: string,
+  unlink: (path: string) => void,
+  command: string,
+  state: string,
+): number {
+  const outside = outsideLinks(dir);
+  for (const link of outside) unlinkOrStop(link, unlink, command, state);
+  const left = outsideLinks(dir);
+  if (left.length > 0) {
+    throw new Error(
+      `${left[0]} is still a link that points outside the worktree after it was unlinked; ${state}. Remove it by hand, then run ${command} again`,
+    );
+  }
+  return outside.length;
 }
 
 export function removeWorktree(
@@ -306,45 +288,19 @@ export function removeWorktree(
       `${abs} has changes; commit or stash them, or pass --force`,
     );
   }
-  removeInternalLink(abs);
-  // Every link that points outside the worktree is unlinked first, at any depth (the preview build leaves
-  // some inside .build), without following it. The folder is scanned again and nothing is deleted until
-  // no such link is left, so a deletion can never reach the main checkout through one.
-  const outside = outsideLinks(abs);
-  for (const link of outside) unlinkOrStop(link, unlink, 'nothing was deleted');
-  console.log(
-    `unlinked ${outside.length} links that pointed outside the worktree`,
+  const unlinked = unlinkOutsideLinks(
+    abs,
+    unlink,
+    'remove',
+    'nothing was deleted',
   );
-  const left = outsideLinks(abs);
-  if (left.length > 0) {
-    throw new Error(
-      `${left[0]} is still a link that points outside the worktree after it was unlinked; nothing was deleted. Remove it by hand, then run remove again`,
-    );
-  }
-  // A node_modules without the marker is a real install: it is not removed here, and the unlinking of
-  // links below covers the links it holds.
-  if (isLinkedModules(abs)) {
-    removeLinkedModules(abs, unlink);
-    console.log(`removed ${join(abs, 'node_modules')}`);
-  }
-  // npm's workspace links of an own install point into the worktree: they are removed as links too.
+  console.log(`unlinked ${unlinked} links that pointed outside the worktree`);
+  // npm's workspace links of the install point into the worktree: they are removed as links too.
   for (const link of findLinks(abs))
-    unlinkOrStop(link, unlink, 'the folder was not deleted');
+    unlinkOrStop(link, unlink, 'remove', 'the folder was not deleted');
   // The folder goes before git sees it: git worktree remove would follow a link left in it.
   deleteFolder(abs);
   gitText(mainRoot, ['worktree', 'prune']);
-}
-
-// Exit code for the root preinstall: 1 when the folder is a linked worktree. npm 11 runs preinstall
-// after the packages are installed, so this only warns: the install has already replaced the links.
-export function guardLinked(dir: string): number {
-  if (!existsSync(join(dir, 'node_modules', MARKER))) return 0;
-  console.error(
-    'This worktree shares node_modules with main (linked by `npm run worktree`). An install here ' +
-      'replaced the shared links with this worktree alone. For a task that changes dependencies, ' +
-      'use `new --own-install`. To go back to the shared packages, run `link <dir> --replace`.',
-  );
-  return 1;
 }
 
 // The main checkout, found through git's common folder, so the commands work from a linked worktree too.
@@ -360,24 +316,21 @@ export function mainCheckout(cwd: string): string {
 function main(argv: string[]): number {
   const [command, ...rest] = argv;
   const force = rest.includes('--force');
-  const ownInstall = rest.includes('--own-install');
-  const replace = rest.includes('--replace');
   const args = rest.filter((arg) => !arg.startsWith('--'));
   try {
     switch (command) {
       case 'new': {
         const [id, slug] = args;
         if (id === undefined || slug === undefined)
-          throw new Error('usage: new <id> <slug> [--own-install]');
+          throw new Error('usage: new <id> <slug>');
         console.log(
-          `created ${newWorktree(mainCheckout(process.cwd()), id, slug, ownInstall)}`,
+          `created ${newWorktree(mainCheckout(process.cwd()), id, slug)}`,
         );
         return 0;
       }
       case 'link':
-        if (args[0] === undefined)
-          throw new Error('usage: link <dir> [--replace]');
-        linkWorktree(mainCheckout(process.cwd()), args[0], replace);
+        if (args[0] === undefined) throw new Error('usage: link <dir>');
+        linkWorktree(mainCheckout(process.cwd()), args[0]);
         return 0;
       case 'remove': {
         if (args[0] === undefined)
@@ -385,10 +338,8 @@ function main(argv: string[]): number {
         removeWorktree(mainCheckout(process.cwd()), args[0], force);
         return 0;
       }
-      case 'guard':
-        return guardLinked(process.cwd());
       default:
-        throw new Error('usage: worktree.ts new | link | remove | guard');
+        throw new Error('usage: worktree.ts new | link | remove');
     }
   } catch (error) {
     console.error((error as Error).message);
