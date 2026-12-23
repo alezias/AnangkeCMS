@@ -4,7 +4,9 @@
 // A field that is hidden when it is drawn (a closed list item, a collapsed group) is fitted when it is shown, and a typed line
 // that passes the limit of the form's visible height moves the form, so the caret stays in view.
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { BAND_BOTTOM } from '../../model/landing.ts';
 import { oneLine } from '../../model/long-text.ts';
+import { scrollerOf } from '../reveal-target.ts';
 import { describedByOf, FieldFrame, requiredAttr } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 
@@ -18,14 +20,35 @@ export function textValue(text: string, nullable: boolean): string | null {
   return text === '' && nullable ? null : text;
 }
 
-/** Sets the height of the area to its text; the stylesheet's maximum keeps it to eight rows. */
-function fit(area: HTMLTextAreaElement): void {
-  area.style.height = 'auto';
-  area.style.height = `${area.scrollHeight + (area.offsetHeight - area.clientHeight)}px`;
+/** Sets the height of each area to its text; the stylesheet's maximum keeps it to eight rows. Every area is reset before any is
+ *  measured, so a batch of areas is laid out once rather than once for each area. */
+function fit(areas: readonly HTMLTextAreaElement[]): void {
+  for (const area of areas) area.style.height = 'auto';
+  const sizes = areas.map(
+    (area) =>
+      [
+        area,
+        area.scrollHeight + (area.offsetHeight - area.clientHeight),
+      ] as const,
+  );
+  for (const [area, height] of sizes) area.style.height = `${height}px`;
+}
+
+/** The selector of the text areas that grow: the class the component gives its area in the render below. */
+const GROWING_AREA = 'textarea.grow';
+
+/** Fits every growing area inside an element to its text now, so that the element can be measured at once. An area that is
+ *  hidden (its width is 0) is left out: it has no lines to measure, and it is fitted when it shows. */
+export function fitGrowingAreasIn(element: HTMLElement): void {
+  fit(
+    [...element.querySelectorAll<HTMLTextAreaElement>(GROWING_AREA)].filter(
+      (area) => area.clientWidth > 0,
+    ),
+  );
 }
 
 /** The share of the form's visible height below which the caret line must stay after a typed line. */
-const CARET_LIMIT = 0.75;
+const CARET_LIMIT = BAND_BOTTOM;
 
 /** The smallest move of the form, in pixels: a smaller one shows nothing new and repaints the whole form on every key. */
 const MIN_SCROLL = 1;
@@ -62,15 +85,6 @@ const MIRROR_STYLES = [
   'padding-bottom',
   'padding-left',
 ] as const;
-
-/** The element that scrolls the form: the nearest ancestor that scrolls vertically, or undefined for the window. */
-export function scrollerOf(area: HTMLTextAreaElement): HTMLElement | undefined {
-  for (let el = area.parentElement; el !== null; el = el.parentElement) {
-    const overflow = getComputedStyle(el).overflowY;
-    if (overflow === 'auto' || overflow === 'scroll') return el;
-  }
-  return undefined;
-}
 
 /** The box that lays out the text before a caret. It is one box for every area, kept in the page: a typed line changes its
  *  text instead of adding and removing a node of the page. It is fixed, hidden and contained, so it takes no room. */
@@ -133,24 +147,23 @@ export function GrowingArea(props: GrowingAreaProps) {
     const el = area.current;
     if (el === null) return;
     const before = el.offsetHeight;
-    fit(el);
+    fit([el]);
     width.current = el.clientWidth;
     const afterTyping = typed.current === text;
     typed.current = null;
     if (!afterTyping) return;
     const scroller = scrollerOf(el);
-    const top =
-      scroller === undefined
-        ? 0
-        : scroller.getBoundingClientRect().top + scroller.clientTop;
-    const height =
-      scroller === undefined ? window.innerHeight : scroller.clientHeight;
+    const page = scroller === document.documentElement;
+    const top = page
+      ? 0
+      : scroller.getBoundingClientRect().top + scroller.clientTop;
+    const height = page ? window.innerHeight : scroller.clientHeight;
     const limit = top + height * CARET_LIMIT;
     // The caret lies inside the area, so an area whose bottom edge is above the limit has no caret below it.
     if (el.getBoundingClientRect().bottom <= limit) return;
     const by = scrollAmount(caretBottomOf(el), limit, el.offsetHeight - before);
     if (by === 0) return;
-    if (scroller === undefined) window.scrollBy(0, by);
+    if (page) window.scrollBy(0, by);
     else scroller.scrollTop += by;
   }, [text]);
   // A change of the width (the area shown, or the window resized) changes its lines, so it is fitted again. The fit waits for
@@ -162,7 +175,7 @@ export function GrowingArea(props: GrowingAreaProps) {
       if (el.clientWidth === width.current) return;
       width.current = el.clientWidth;
       cancelAnimationFrame(frame.current);
-      frame.current = requestAnimationFrame(() => fit(el));
+      frame.current = requestAnimationFrame(() => fit([el]));
     });
     watch.observe(el);
     return () => {

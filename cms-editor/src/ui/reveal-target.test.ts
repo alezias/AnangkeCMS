@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RevealRequest } from '../model/expand-state.ts';
-import { landedControlOf, landInBand, targetOf } from './reveal-target.ts';
+import {
+  landedControlOf,
+  landInBand,
+  openedBlockOf,
+  scrollerOf,
+  targetOf,
+} from './reveal-target.ts';
 
 const roots: HTMLElement[] = [];
 afterEach(() => {
@@ -495,5 +501,82 @@ describe('landInBand', () => {
     landInBand(input);
     expect(scroller.scrollTop).toBe(0);
     expect(document.documentElement.scrollTop).toBeGreaterThan(0);
+  });
+});
+
+describe('scrollerOf', () => {
+  /** The element makes its content scroll: it allows scrolling, and its content is taller than its box. */
+  function scrollable(
+    element: HTMLElement,
+    content: number,
+    box: number,
+  ): void {
+    element.style.overflowY = 'auto';
+    Object.defineProperty(element, 'scrollHeight', {
+      value: content,
+      configurable: true,
+    });
+    Object.defineProperty(element, 'clientHeight', {
+      value: box,
+      configurable: true,
+    });
+  }
+
+  it('returns the nearest ancestor that scrolls and has content to scroll', () => {
+    const root = formOf(
+      '<div id="outer"><div id="inner"><input id="x"></div></div>',
+    );
+    scrollable(el(root, 'outer'), 900, 400);
+    scrollable(el(root, 'inner'), 900, 400);
+    expect(scrollerOf(el(root, 'x'))).toBe(el(root, 'inner'));
+  });
+
+  it('skips an ancestor that allows scrolling but has nothing to scroll', () => {
+    const root = formOf(
+      '<div id="outer"><div id="inner"><input id="x"></div></div>',
+    );
+    scrollable(el(root, 'outer'), 900, 400);
+    scrollable(el(root, 'inner'), 400, 400);
+    expect(scrollerOf(el(root, 'x'))).toBe(el(root, 'outer'));
+  });
+
+  it('returns the document element where no ancestor scrolls, so the page does', () => {
+    const root = formOf('<div id="inner"><input id="x"></div>');
+    expect(scrollerOf(el(root, 'x'))).toBe(document.documentElement);
+  });
+
+  it('returns the document element where the only ancestor that scrolls has nothing to scroll', () => {
+    const root = formOf('<div id="inner"><input id="x"></div>');
+    scrollable(el(root, 'inner'), 400, 400);
+    expect(scrollerOf(el(root, 'x'))).toBe(document.documentElement);
+  });
+});
+
+describe('openedBlockOf', () => {
+  it('is the outermost row or group that holds the control', () => {
+    const root = formOf(
+      '<details id="group"><div class="list-row" id="row"><div class="list-row" id="inner"><input id="x"></div></div></details>',
+    );
+    expect(openedBlockOf(el(root, 'x'), root)).toBe(el(root, 'group'));
+  });
+
+  it('is the row that holds the control when no group does', () => {
+    const root = formOf('<div class="list-row" id="row"><input id="x"></div>');
+    expect(openedBlockOf(el(root, 'x'), root)).toBe(el(root, 'row'));
+  });
+
+  it('is undefined when no row or group holds the control', () => {
+    const root = formOf('<fieldset><input id="x"></fieldset>');
+    expect(openedBlockOf(el(root, 'x'), root)).toBeUndefined();
+  });
+
+  it('does not look above the form for a row or group', () => {
+    const group = document.createElement('details');
+    const root = document.createElement('section');
+    root.innerHTML = '<input id="x">';
+    group.append(root);
+    document.body.append(group);
+    roots.push(group);
+    expect(openedBlockOf(el(root, 'x'), root)).toBeUndefined();
   });
 });

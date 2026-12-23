@@ -18,10 +18,10 @@ import { en } from '../../strings/en.ts';
 import type { FieldProps } from './field-props.ts';
 import {
   caretBottomOf,
+  fitGrowingAreasIn,
   GrowingArea,
   type GrowingAreaProps,
   scrollAmount,
-  scrollerOf,
   textOf,
   textValue,
 } from './growing-area.tsx';
@@ -223,7 +223,7 @@ function followFit(box: Box): void {
   box.offsetHeight = (el) => parseFloat(el.style.height) || 40;
 }
 
-/** A scroller that moves its content: the form is drawn inside it. */
+/** A scroller that moves its content: the form is drawn inside it, and its content is taller than its box. */
 function scrollerWith(box: Box = {}): HTMLElement {
   const scroller = document.createElement('div');
   scroller.style.overflowY = 'auto';
@@ -233,6 +233,7 @@ function scrollerWith(box: Box = {}): HTMLElement {
     top: 0,
     clientTop: 0,
     clientHeight: 400,
+    scrollHeight: 1000,
     scrollTop: 0,
     ...box,
   });
@@ -320,60 +321,56 @@ afterEach(async () => {
   Reflect.deleteProperty(document, 'execCommand');
 });
 
-describe('scrollerOf', () => {
-  it('returns the nearest ancestor that scrolls vertically', () => {
-    const outer = document.createElement('div');
-    outer.style.overflowY = 'auto';
-    const middle = document.createElement('div');
+describe('fitGrowingAreasIn', () => {
+  /** A text area of the class, in the holder, at this width and with this much text (its scroll height). */
+  function areaIn(
+    holder: HTMLElement,
+    className: string,
+    width: number,
+    text: number,
+  ): HTMLTextAreaElement {
     const area = document.createElement('textarea');
-    middle.append(area);
-    outer.append(middle);
-    document.body.append(outer);
-    mounted.push(outer);
-    expect(scrollerOf(area)).toBe(outer);
+    area.className = className;
+    holder.append(area);
+    Object.assign(boxOf(area), { clientWidth: width, scrollHeight: text });
+    return area;
+  }
+
+  function holderIn(): HTMLElement {
+    const holder = document.createElement('div');
+    document.body.append(holder);
+    mounted.push(holder);
+    return holder;
+  }
+
+  it('fits every growing area inside the element to its text', () => {
+    const holder = holderIn();
+    const first = areaIn(holder, 'grow', 300, 122);
+    const second = areaIn(holder, 'grow', 300, 80);
+    fitGrowingAreasIn(holder);
+    expect(first.style.height).toBe('122px');
+    expect(second.style.height).toBe('80px');
   });
 
-  it('accepts an ancestor that scrolls with a scroll setting', () => {
-    const outer = document.createElement('div');
-    outer.style.overflowY = 'scroll';
-    const area = document.createElement('textarea');
-    outer.append(area);
-    document.body.append(outer);
-    mounted.push(outer);
-    expect(scrollerOf(area)).toBe(outer);
+  it('leaves out an area that is hidden, which has no width to measure', () => {
+    const holder = holderIn();
+    const hidden = areaIn(holder, 'grow', 0, 122);
+    fitGrowingAreasIn(holder);
+    expect(hidden.style.height).toBe('');
   });
 
-  it('returns the nearest of two scrolling ancestors', () => {
-    const outer = document.createElement('div');
-    outer.style.overflowY = 'scroll';
-    const inner = document.createElement('div');
-    inner.style.overflowY = 'auto';
-    const area = document.createElement('textarea');
-    inner.append(area);
-    outer.append(inner);
-    document.body.append(outer);
-    mounted.push(outer);
-    expect(scrollerOf(area)).toBe(inner);
+  it('leaves out a text area that does not grow', () => {
+    const holder = holderIn();
+    const plain = areaIn(holder, '', 300, 122);
+    fitGrowingAreasIn(holder);
+    expect(plain.style.height).toBe('');
   });
 
-  it('skips an ancestor that hides its overflow', () => {
-    const outer = document.createElement('div');
-    outer.style.overflowY = 'auto';
-    const hidden = document.createElement('div');
-    hidden.style.overflowY = 'hidden';
-    const area = document.createElement('textarea');
-    hidden.append(area);
-    outer.append(hidden);
-    document.body.append(outer);
-    mounted.push(outer);
-    expect(scrollerOf(area)).toBe(outer);
-  });
-
-  it('returns undefined when no ancestor scrolls, so the window does', () => {
-    const area = document.createElement('textarea');
-    document.body.append(area);
-    mounted.push(area);
-    expect(scrollerOf(area)).toBeUndefined();
+  it('leaves the areas outside the element where they are', () => {
+    const holder = holderIn();
+    const outside = areaIn(holderIn(), 'grow', 300, 122);
+    fitGrowingAreasIn(holder);
+    expect(outside.style.height).toBe('');
   });
 });
 

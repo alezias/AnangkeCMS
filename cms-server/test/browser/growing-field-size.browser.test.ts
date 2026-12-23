@@ -219,8 +219,9 @@ describe('a growing field at /editor/ on the CMS origin', () => {
         const index = await openLongField(page, LONG, false);
 
         // A field is fitted when it shows: its height is its text's height, or the stylesheet's cap when the text is longer.
-        const fit = await fieldAt(page, index).evaluate(
-          (area: HTMLTextAreaElement) => {
+        // The fit is made in the frame in which the row shows, so the measure is polled until the field agrees with its text.
+        const measure = (): Promise<{ height: number; wanted: number }> =>
+          fieldAt(page, index).evaluate((area: HTMLTextAreaElement) => {
             const style = getComputedStyle(area);
             const border =
               parseFloat(style.borderTopWidth) +
@@ -234,8 +235,20 @@ describe('a growing field at /editor/ on the CMS origin', () => {
               height: area.offsetHeight,
               wanted: Math.min(area.scrollHeight + border, cap),
             };
-          },
-        );
+          });
+        await expect
+          .poll(
+            async () => {
+              const settled = await measure();
+              return (
+                settled.height > LONG / 2 &&
+                Math.abs(settled.height - settled.wanted) <= 1
+              );
+            },
+            { timeout: 5000 },
+          )
+          .toBe(true);
+        const fit = await measure();
         expect(fit.height).toBeGreaterThan(LONG / 2);
         expect(Math.abs(fit.height - fit.wanted)).toBeLessThanOrEqual(1);
       });

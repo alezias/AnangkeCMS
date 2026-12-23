@@ -14,6 +14,8 @@ import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
 const POST = '/blog/blog-1';
+/** A landing page whose services block holds a long text above a short button link, in each of its closed rows. */
+const LONG_PAGE = '/landing/long';
 const TOLERANCE = 3;
 
 let browser: Browser | undefined;
@@ -50,6 +52,7 @@ async function openClickToEdit(
   page: Page,
   cmsOrigin: string,
   previewOrigin: string,
+  path = POST,
 ): Promise<Frame> {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => {
@@ -67,17 +70,17 @@ async function openClickToEdit(
   const frame = frameOf(page, previewOrigin);
   await frame.evaluate((next) => {
     location.assign(next);
-  }, POST);
-  await frame.waitForURL(`**${POST}`);
-  await status(new RegExp(`^Page ${POST} rendered in `)).waitFor({
+  }, path);
+  await frame.waitForURL(`**${path}`);
+  await status(new RegExp(`^Page ${path} rendered in `)).waitFor({
     state: 'attached',
   });
   await page.waitForFunction(
-    (path) =>
+    (shown) =>
       (window as unknown as { shownPages: unknown[] }).shownPages.includes(
-        path,
+        shown,
       ),
-    POST,
+    path,
   );
   await page.getByRole('button', { name: 'Click to edit' }).click();
   await page
@@ -161,6 +164,13 @@ async function focusedLanding(page: Page, id: RegExp): Promise<Landing> {
     }));
     throw new Error(`${JSON.stringify(state)} ${String(error)}`);
   }
+  // The form settles a frame after a landing (a row that opened is fitted in the next frame), so the place is read after two.
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }),
+  );
   return page.evaluate(() => {
     const active = document.activeElement as HTMLElement;
     const row = active.closest('.field') ?? active;
@@ -245,6 +255,29 @@ describe('a click on the page', () => {
         await clickInFrame(page, frame.locator('article h1'));
         expectInBand(await focusedLanding(page, /^field-title$/));
         expect(await topOf(frame, 'article h1', 0)).toBeCloseTo(before, 0);
+        expect(await scrollRequestCount(frame)).toBe(0);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('lands a button link in a closed row below a long text, the row opening on the click', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const frame = await openClickToEdit(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          LONG_PAGE,
+        );
+        await watchScrollTo(frame);
+        await clickInFrame(page, frame.getByText('Check it out').first());
+        expectInBand(
+          await focusedLanding(page, /^field-blocks-2-items-0-button-link$/),
+        );
         expect(await scrollRequestCount(frame)).toBe(0);
       } finally {
         await context.close();
