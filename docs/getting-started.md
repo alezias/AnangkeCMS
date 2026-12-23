@@ -1,8 +1,8 @@
-# Quick start
+# Getting started
 
-This runs the AnangkeCMS editor on the sample site, on your machine, in one command. Then it shows how to use it on your own site, how to report a problem, and what is known to be missing.
+Run the AnangkeCMS editor on the bundled sample site, on your own machine, with one command. A five-minute tour follows, then where to go for your own site and how to report a problem.
 
-This is the first MVP (`v0.1.0`): it runs, and it still has known limits. Read [Known issues](#6-known-issues) and the [release notes](releases/v0.1.0.md) before you judge it.
+AnangkeCMS is a pre-release on its way to `v0.1.0`, the first MVP. It runs, and it has [known issues](#6-known-issues).
 
 ## 1. Prerequisites
 
@@ -23,13 +23,15 @@ Use Chrome, Edge or Brave. The preview is a page inside the editor, and it works
 ## 3. The one command
 
 ```sh
+git clone https://github.com/alezias/AnangkeCMS.git
+cd AnangkeCMS
 npm ci
 npm run demo
 ```
 
 `npm run demo` does, in order:
 
-1. Runs `doctor`, which checks Node, git, the two `*.localhost` names, the two ports and the config. A failed check prints its fix; run the demo again after you apply it.
+1. Runs `doctor`, which checks Node, git, the two `*.localhost` names, the two ports and the config. A `FAIL` line says how to fix the problem; run the demo again after that. A `WARN` on the `*.localhost` names is fine: Chrome, Edge and Brave need nothing.
 2. Makes a local bare git repository from `sample-site` in `.dev/remote.git`.
 3. Writes `cms.config.ts` for that repository. An existing `cms.config.ts` is kept.
 4. Builds the editor into `cms-editor/dist/`.
@@ -39,7 +41,7 @@ npm run demo
 Editor: http://cms.localhost:4400/  (press Ctrl+C to stop the CMS)
 ```
 
-Open that address in a Chromium-based browser. Open it exactly as printed: opened on `127.0.0.1` or `localhost`, the editor shows only a message with a link to the printed address, with no preview, and its saves are refused.
+Open that address in a Chromium-based browser. Open it exactly as printed. On `127.0.0.1` or `localhost` the editor shows only a message with a link to the right address.
 
 The CMS writes its log as JSON lines in the same terminal. The first start also clones the sample site and builds its preview, which can take a few minutes; the status bar shows the build while it runs. Press Ctrl+C to stop.
 
@@ -47,26 +49,24 @@ The CMS writes its log as JSON lines in the same terminal. The first start also 
 
 ## 4. A five-minute tour
 
-1. **Pick a page.** The preview on the right shows the sample site: browse to a page in it. The panel on the left has two tabs; **On this page** (the default) lists the documents that the page reads. Choose one.
-2. **Edit a field.** The panel shows the form of the document, with a back button above it. Change a text. The preview updates a moment later.
-3. **Save.** Press **Save**. A chip above the buttons counts the documents you saved, and opens the list of them. Nothing has left your machine yet.
-4. **Publish.** Press **Publish**. Your saved changes become one commit on the `main` branch of `.dev/remote.git`. Check it with `git -C .dev/remote.git log --oneline`.
-5. **Open a document from the tree.** The **All content** tab lists every collection and document of the site. A collection with a page address offers **Open its page**; the **language select** in the status bar switches the editor between English and Spanish.
-6. **If the preview does not change**, press **Reload preview**. If the frame stays empty and the editor says the preview did not answer, your browser is probably not Chromium-based.
+1. **Pick a page.** The preview on the right shows the sample site. Follow its links to the page you want, or stay on the homepage. On the left, the tab **On this page** lists the documents that the page reads. Choose **Homepage**.
+2. **Edit a field.** The panel now shows the form of the document. Change the banner's title. The preview updates a moment after you stop typing, and a dot marks the field you changed. **Show in preview** under a field scrolls the page to it; the link above the form takes you back to the list.
+3. **Save.** Press **Save**. A chip above the buttons counts the documents you saved and opens the list of them. Your site's repository has not changed yet.
+4. **Publish.** Press **Publish**. Your saved changes become one commit on the `main` branch of the demo's local remote. To see it, run `git -C .dev/remote.git log --oneline`.
+5. **Open a document from the tree.** The **All content** tab lists every collection and document of the site. A document with a page of its own, such as a blog post, offers **Open its page**.
+6. **Change the language.** **Language** in the status bar switches the editor between English and Spanish.
+7. **If the preview does not change**, press **Reload preview**. If the frame stays empty and the editor says the preview did not answer, your browser is probably not Chromium-based.
 
 ## 5. Your own site (experimental)
 
-The walk-through for your own site, from `npm ci` to the first page, is in [run the CMS on your own site](own-site.md). It covers the packages, the preview site config, `cms.config.ts`, git sign-in and the first start. What a site must satisfy is in the [configuration reference](configuration.md).
-
-- **Same site.** The editor and the preview must be on the same site: `cms.localhost` and `preview.localhost` as the demo uses, or two subdomains of one domain. The preview cookie and the image thumbnails are sent across the two origins, and a setup that puts them on different sites breaks both.
-- **Render isolation.** A site's code never runs in the CMS process: preview rendering runs in a separate process. In `fresh` mode each render gets a new child process; in `shared` mode one child is reused between renders; `auto` picks between them, and switches a site to `fresh` when a later render of a path reads fewer documents than its first render. The mode is chosen per site, and the status bar shows the mode in use. See [decisions](decisions.md), item 17.
+The walk-through for your own site, from `npm ci` to the first page, is in [run the CMS on your own site](own-site.md). It covers the packages, the two config files, git sign-in and the first start. What a site must satisfy is in the [configuration reference](configuration.md).
 
 ## 6. Known issues
 
 - **Safari:** the preview does not show. Use Chrome, Edge or Brave.
 - **Firefox:** untested.
-- **First load:** a 401 on the first editor load after a start. Reload the page. Not reproduced yet.
-- **Widgets that keep state** may reset when the preview updates on a page the site did not mark for reload: the page is patched in after you stop typing, and **Reload preview** forces a full reload.
+- **First load:** if the editor answers 401 on the first load after a start, reload the page.
+- **Widgets that keep state** may reset when the preview updates after an edit. **Reload preview** loads the page again.
 - **Spanish** is a first pass, and text that comes from the server (save refusals, build errors, schema messages) stays in English.
 - **Date-times** are shown in your local time zone.
 
@@ -76,13 +76,13 @@ If you hit something not on this list, report it (next section).
 
 ## 7. Report a problem
 
-Press **Report a problem** in the status bar. The browser downloads `avc-diagnostics.json`. It holds the setup of this CMS (versions, operating system, the remote without its password, the state of the build and the sync) and the first line of each error. It is meant to hold no content and no secret, but an error's first line can still show some text, so read it before you share it.
+Press **?** at the right end of the status bar, then **Report a problem**. The browser downloads `avc-diagnostics.json`. It holds the setup of this CMS (versions, operating system, the remote without its password, the state of the build and the sync) and the first line of each error. It is meant to hold no content and no secret, but an error's first line can still show some text, so read it before you share it.
 
-Then open a new issue in this repository and choose **Problem report**. The form asks for what happened, the operating system and the browser, and the diagnostics file.
+Then [open an issue](https://github.com/alezias/AnangkeCMS/issues/new/choose) and choose **Problem report**. The form asks for what happened, the operating system and the browser, and the diagnostics file.
 
 **Issues in this repository are public.** Read the downloaded file before you attach it, and remove anything you do not want to share.
 
 ## 8. License
 
-- The project is licensed under the **Apache License 2.0** (`LICENSE`).
-- The sample site in `sample-site/` keeps its own **MIT** license (`sample-site/LICENSE`).
+- The project is licensed under the **Apache License 2.0** ([`LICENSE`](../LICENSE)).
+- The sample site in `sample-site/` keeps its own **MIT** license ([`sample-site/LICENSE`](../sample-site/LICENSE)).

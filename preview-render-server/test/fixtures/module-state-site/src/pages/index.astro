@@ -1,0 +1,12 @@
+---
+import { allPosts } from '../lib/posts.ts';
+const posts = await allPosts();
+---
+<html lang="en">
+  <head>
+    <title>Module state fixture</title>
+  </head>
+  <body>
+    {posts.map((post) => <h1>{post.data.title}</h1>)}
+  </body>
+</html>

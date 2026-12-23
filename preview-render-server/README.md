@@ -63,7 +63,7 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
   script; the bridge reads the editor origins from `GET /__preview/config`.
 - `../preview-protocol/`: the `postMessage` message types, runtime checks and
   protocol version, shared by the bridge and the editor (a workspace package
-  of its own, D14).
+  of its own).
 - `src/types.ts` and `src/virtual.d.ts`: site config types and the generated
   virtual module's types.
 - `src/start.ts`: runs `.build/<site>/server/entry.mjs` behind the front server.
@@ -79,9 +79,8 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
   suite (`test/e2e/`). Unit tests sit next to each source file.
 
 The full annotated tree is in
-[the docs](../docs/preview-render-server.md#the-pieces), and the module graph
-(`npm run graph` at the repo root) is
-drawn by that command.
+[the docs](../docs/preview-render-server.md#the-pieces). `npm run graph` at the
+repo root draws the module graph.
 
 Rebuild when code changes (markup, CSS, schemas, new components) or when build
 code reads a changed data file (`buildTimeFields`). Other content changes never
@@ -103,8 +102,7 @@ npm run test:e2e       # builds into .build/e2e-*, starts the server on a free p
 npm run test:browser   # Chromium browser tests: the iframe, the bridge, hydration
 ```
 
-`npm run build` and `npm start` build and serve `sample-site` (since task 1.10
-of the work plan). `npm run check` at the repo root runs the fast gates; `npm run check -- --all` runs the full local set.
+`npm run build` and `npm start` build and serve `sample-site`. `npm run check` at the repo root runs the fast gates; `npm run check -- --all` runs the full local set.
 
 Each source file has a `*.test.ts` next to it. The tests render real `.astro`
 fixtures (`test/fixtures/`) through Astro's own Vite config. Browser code

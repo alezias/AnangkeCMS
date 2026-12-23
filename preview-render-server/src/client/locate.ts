@@ -13,6 +13,11 @@ export interface Locator {
   indexes: number[];
   tagName: string;
   attribute?: string;
+  /** The hash (`wordsHash`, or `linkHash` for a link) of what the element or the attribute showed in the probe,
+   *  without tokens. Missing when nothing is left. */
+  words?: number;
+  /** True when `words` counts the digits too: the probe showed no number token there. */
+  digits?: boolean;
 }
 
 /** What the probe HTML says about one token. */
@@ -39,6 +44,17 @@ const ATTRIBUTES = [
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
 
+/** The token key that a run of digits stands for, or undefined when it is a number of the site's own. */
+function numberKeyOf(
+  digits: string,
+  tokens: Record<string, ProbeToken>,
+): string | undefined {
+  const value = Number(digits);
+  if (value < PROBE_NUMBER_BASE) return undefined;
+  const key = probeToken(value - PROBE_NUMBER_BASE);
+  return Object.hasOwn(tokens, key) ? key : undefined;
+}
+
 /** The token keys that appear in `text`: `xcms…x` tokens and number tokens. */
 function tokenKeysIn(
   text: string,
@@ -50,70 +66,126 @@ function tokenKeysIn(
     if (Object.hasOwn(tokens, key)) keys.push(key);
   }
   for (const match of text.matchAll(/\d+/g)) {
-    const value = Number(match[0]);
-    if (value >= PROBE_NUMBER_BASE) {
-      const key = probeToken(value - PROBE_NUMBER_BASE);
-      if (Object.hasOwn(tokens, key)) keys.push(key);
-    }
+    const key = numberKeyOf(match[0], tokens);
+    if (key !== undefined) keys.push(key);
   }
   return keys;
 }
 
 /** The text with every token (string or number) removed and whitespace folded. */
-function stripTokens(text: string): string {
+function stripTokens(text: string, tokens: Record<string, ProbeToken>): string {
   return text
     .replace(/xcms[0-9a-z]+x/gi, '')
     .replace(/\d{9,}/g, (digits) =>
-      Number(digits) >= PROBE_NUMBER_BASE ? '' : digits,
+      numberKeyOf(digits, tokens) === undefined ? digits : '',
     )
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-/** Text folded for comparison: whitespace collapsed and case ignored. */
-function fold(value: string): string {
-  return value.replace(/\s+/g, ' ').trim().toLowerCase();
+/** A 32-bit hash (FNV-1a) of a text. */
+function textHash(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  }
+  return hash >>> 0;
 }
 
-/** Whether the element still shows a value of this kind, before its locator is
- *  used for a click or a scroll. Image and Markdown locations rely on the tag
- *  check alone; links compare the href without its fragment; a string or text
- *  contains the current value (or its first 40 characters when longer); a
- *  number contains its digits. */
-export function matchesValue(
+/** What an element shows: the attribute's value, or its text. The content of a `<noscript>` is left out of the text:
+ *  it is raw text in a page that runs scripts, and elements in a parsed render. */
+function contentOf(element: Element, attribute?: string): string {
+  if (attribute !== undefined) return element.getAttribute(attribute) ?? '';
+  let text = element.textContent ?? '';
+  for (const { textContent } of Array.from(
+    element.querySelectorAll('noscript'),
+  ))
+    text = text.replace(textContent ?? '', '');
+  return text;
+}
+
+/** The `textHash` of a text with whitespace folded. */
+function foldedHash(text: string): number {
+  return textHash(text.replace(/\s+/g, ' ').trim());
+}
+
+/** The hash of an element's text with whitespace folded. A short hash stands in for the text itself, so a position's
+ *  check needs one number and not a copy of the page. */
+export function elementHash(element: Element): number {
+  return foldedHash(contentOf(element));
+}
+
+/** Text reduced to its letters and digits, case ignored. */
+function letters(text: string): string {
+  return text.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+}
+
+/** The hash of a text's letters, with its digits or without them. */
+export function wordsHash(text: string, digits = false): number {
+  const plain = letters(text);
+  return textHash(digits ? plain : plain.replace(/\p{N}/gu, ''));
+}
+
+/** The hash of a link's address as the site wrote it, without the token the probe put after it. */
+export function linkHash(text: string): number {
+  return foldedHash(text.replace(/(?:#|%23)?xcms[0-9a-z]+x/gi, ''));
+}
+
+/** Whether the element shows what the probe had at the same position. Every letter must agree: `Alpha` is not
+ *  `Alpha Beta`. The digits must agree too, unless the probe showed a number token there. A link's address is compared
+ *  as it is. */
+export function showsProbeText(
+  element: Element,
+  kind: ProbeKind,
+  { attribute, words, digits }: Locator,
+): boolean {
+  if (words === undefined) return true;
+  const content = contentOf(element, attribute);
+  return (
+    words === (kind === 'link' ? linkHash(content) : wordsHash(content, digits))
+  );
+}
+
+/** Whether the element shows the value a field has in the draft. It tells apart two fields that swapped places in a
+ *  sorted list, where the page and its render agree but the position now holds the other field.
+ *  - A string is looked for by its first 40 letters and digits, without the markup the site may have rendered
+ *    (images, link targets, HTML tags, entities). A string with no letter or digit at all cannot be told apart.
+ *  - A number is looked for by its digits, a link by the end of its href without the fragment.
+ *  - An image or a Markdown block is not compared. */
+export function showsValue(
   element: Element,
   kind: ProbeKind,
   value: unknown,
   attribute?: string,
 ): boolean {
-  const content =
-    attribute === undefined
-      ? (element.textContent ?? '')
-      : (element.getAttribute(attribute) ?? '');
+  const content = contentOf(element, attribute);
   switch (kind) {
     case 'string': {
-      if (typeof value !== 'string') return false;
-      const first = value.length > 40 ? value.slice(0, 40) : value;
-      const needle = fold(first);
-      return needle !== '' && fold(content).includes(needle);
+      if (typeof value !== 'string' || value.trim() === '') return false;
+      const plain = value.replace(
+        /!\[[^\]]*\]\([^)]*\)|\]\([^)]*\)|<\/?[a-z][^>]*>|&#?\w+;/gi,
+        ' ',
+      );
+      return letters(content).includes(letters(plain).slice(0, 40));
     }
-    case 'number': {
-      if (typeof value !== 'number' || !Number.isFinite(value)) return false;
-      return fold(content).includes(String(value));
-    }
+    case 'number':
+      return Number.isFinite(value) && content.includes(String(value));
     case 'link': {
       if (typeof value !== 'string') return false;
-      const target = fold(value.split('#')[0] ?? '');
-      if (target === '') return false;
-      const href = element.getAttribute(attribute ?? 'href');
-      if (href === null) return false;
-      const current = fold(href.split('#')[0] ?? '');
-      return current.endsWith(target);
+      const target = (value.split('#')[0] ?? '').trim().toLowerCase();
+      const href = element.getAttribute(attribute ?? 'href') ?? '';
+      const current = (href.split('#')[0] ?? '').trim().toLowerCase();
+      return target !== '' && current.endsWith(target);
     }
     case 'image':
     case 'markdown':
       return true;
   }
+}
+
+/** The key of a position: its tag name and index chain. */
+export function elementKey(tagName: string, indexes: number[]): string {
+  return `${tagName}:${indexes.join('.')}`;
 }
 
 /** The chain of child-element indexes from `body` to `element`. Empty when the
@@ -133,9 +205,13 @@ function indexesOf(body: Element, element: Element): number[] {
 }
 
 /** Records `text` (the element's visible text without tokens) on a field, once. */
-function recordText(field: LocatedField, element: Element): void {
+function recordText(
+  field: LocatedField,
+  element: Element,
+  tokens: Record<string, ProbeToken>,
+): void {
   if (field.text !== undefined) return;
-  const stripped = stripTokens(element.textContent ?? '');
+  const stripped = stripTokens(element.textContent ?? '', tokens);
   if (stripped !== '') field.text = stripped;
 }
 
@@ -152,6 +228,11 @@ export function buildLocators(
   const doc = new win.DOMParser().parseFromString(html, 'text/html');
   const located = new Map<string, LocatedField>();
   const headTokens = new Set<string>();
+  const numbers = Object.keys(tokens)
+    .filter((key) => tokens[key]?.kind === 'number')
+    .map((key) =>
+      String(PROBE_NUMBER_BASE + Number.parseInt(key.slice(4, -1), 36)),
+    );
 
   const record = (
     token: string,
@@ -164,12 +245,22 @@ export function buildLocators(
       field = { locators: [], head: false };
       located.set(token, field);
     }
+    const content = contentOf(owner, attribute);
+    const text = stripTokens(content, tokens);
+    // A site can format a number token (`1,000,000,007`), so it is looked for in the letters and digits alone.
+    const shown = letters(content.replace(/xcms[0-9a-z]+x/gi, ' '));
+    const digits = !numbers.some((number) => shown.includes(number));
     field.locators.push({
       indexes: indexesOf(doc.body, owner),
       tagName: owner.tagName,
       ...(attribute === undefined ? {} : { attribute }),
+      ...(text === ''
+        ? {}
+        : tokens[token]?.kind === 'link'
+          ? { words: linkHash(content) }
+          : { words: wordsHash(text, digits), ...(digits ? { digits } : {}) }),
     });
-    recordText(field, owner);
+    recordText(field, owner, tokens);
   };
 
   const visit = (node: Node, inHead: boolean): void => {
@@ -227,6 +318,47 @@ export function resolveLocator(
     node = next as Element;
   }
   return node.tagName === locator.tagName ? node : undefined;
+}
+
+/** Whether two renders have the same child elements at every level on the way to a position. When they do not, the
+ *  same indexes can reach another element: a template that branches on a value renders another shape for a token. */
+function sameShape(a: Element, b: Element, indexes: number[]): boolean {
+  const tags = (element: Element): string =>
+    Array.from(element.children, (child) => child.tagName).join();
+  let [left, right]: (Element | undefined)[] = [a, b];
+  for (const index of indexes) {
+    if (!left || !right || tags(left) !== tags(right)) return false;
+    left = left.children[index];
+    right = right.children[index];
+  }
+  return true;
+}
+
+/** The hash of the text that each position has in a render's HTML, by position key. A position is left out, so it is
+ *  never trusted, when its element is missing from that render or has another tag name there, or when the probe's
+ *  HTML, where the position was found, has another shape on the way to it. */
+export function hashPositions(
+  win: Window & typeof globalThis,
+  html: string,
+  locators: Iterable<Locator>,
+  probeHtml: string,
+): Map<string, number> {
+  const parser = new win.DOMParser();
+  const doc = parser.parseFromString(html, 'text/html');
+  const probe = parser.parseFromString(probeHtml, 'text/html');
+  const hashes = new Map<string, number>();
+  for (const locator of locators) {
+    const element = resolveLocator(doc, locator);
+    if (
+      element !== undefined &&
+      sameShape(doc.body, probe.body, locator.indexes)
+    )
+      hashes.set(
+        elementKey(locator.tagName, locator.indexes),
+        elementHash(element),
+      );
+  }
+  return hashes;
 }
 
 /** The deepest elements whose visible text exactly equals `text`, for the

@@ -131,9 +131,27 @@ export function targetOf(
   return undefined;
 }
 
+/** The outermost row or group of the form that holds the control: a reveal opens each of them on the way to a control that was
+ *  in a closed one, so the growing areas it shows are all inside this block. Undefined when no row or group holds the control. */
+export function openedBlockOf(
+  control: HTMLElement,
+  root: HTMLElement,
+): HTMLElement | undefined {
+  let outermost: HTMLElement | undefined;
+  for (
+    let node: HTMLElement | null = control;
+    node !== null && node !== root;
+    node = node.parentElement
+  ) {
+    if (node.matches('.list-row, details')) outermost = node;
+  }
+  return outermost;
+}
+
 /** The nearest ancestor that scrolls its content (its own height is smaller than its content and it allows scrolling), else the
- *  page of the editor: the form scrolls in its pane, or in the page where the layout is one column. */
-function scrollerOf(element: HTMLElement): HTMLElement {
+ *  page of the editor: the form scrolls in its pane, or in the page where the layout is one column. The growing field
+ *  typing uses the same scroller. */
+export function scrollerOf(element: HTMLElement): HTMLElement {
   for (
     let node = element.parentElement;
     node !== null && node !== element.ownerDocument.documentElement;
