@@ -27,6 +27,7 @@ const EMPTY: ShellView = {
   unanswered: false,
   path: undefined,
   documents: [],
+  pageReads: [],
   collections: [],
   lastValid: false,
   draftErrors: [],

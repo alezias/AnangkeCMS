@@ -376,6 +376,12 @@ export function App({
     openKey !== undefined &&
     discardReason === undefined &&
     workflow?.busy.value !== true;
+  // The cover of a removed page offers Discard changes only when the page reads the open document: discarding a document the
+  // page does not read cannot bring the page back.
+  const coverOffersDiscard =
+    openKey !== undefined &&
+    discardReason === undefined &&
+    view.pageReads.includes(openKey);
   // The one notice under the buttons, for the next action. The others are kept in the page, hidden, for the buttons' descriptions.
   const notice = saveNoticeOf({
     error:
@@ -809,7 +815,7 @@ export function App({
         }}
         {...(preview === undefined ? {} : { preview })}
         openDocument={{
-          unsaved: discardReason === undefined,
+          offersDiscard: coverOffersDiscard,
           busy: workflow?.busy.value === true,
           discard: () => {
             if (openKey === undefined) return;

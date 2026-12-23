@@ -24,6 +24,7 @@ const VIEW: ShellView = {
   unanswered: false,
   path: '/pages',
   documents: ['pages/one', 'pages/two'],
+  pageReads: [],
   collections: [],
   lastValid: false,
   draftErrors: [],

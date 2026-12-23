@@ -43,10 +43,10 @@ export interface FrameProps {
   readonly openDocument?: OpenDocumentControl;
 }
 
-/** The open document as the cover of a removed page needs it: whether it has changes of its own, whether a save runs, and the
- *  discard that drops those changes. */
+/** The open document as the cover of a removed page needs it: whether the cover offers Discard changes, whether a save runs, and
+ *  the discard that drops the document's changes. */
 export interface OpenDocumentControl {
-  readonly unsaved: boolean;
+  readonly offersDiscard: boolean;
   readonly busy: boolean;
   readonly discard: () => void;
 }
@@ -57,7 +57,7 @@ const NO_PREVIEW_CONTROL: PreviewControl = {
 };
 
 const NO_OPEN_DOCUMENT: OpenDocumentControl = {
-  unsaved: false,
+  offersDiscard: false,
   busy: false,
   discard: () => undefined,
 };
@@ -251,12 +251,12 @@ export function Frame({
             <PreviewCover>
               <p role="status">{strings.pageMissing}</p>
               <p>
-                {openDocument.unsaved
+                {openDocument.offersDiscard
                   ? strings.pageMissingDiscard
                   : strings.pageMissingUndo}
               </p>
               <div class="preview-cover-actions">
-                {openDocument.unsaved && (
+                {openDocument.offersDiscard && (
                   <button
                     type="button"
                     class="btn-cta btn-outlined cover-action"

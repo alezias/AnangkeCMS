@@ -46,6 +46,7 @@ const EMPTY: ShellView = {
   unanswered: false,
   path: undefined,
   documents: [],
+  pageReads: [],
   collections: [],
   lastValid: false,
   draftErrors: [],
@@ -765,7 +766,12 @@ describe('App: the cover of a page the changes remove', () => {
     document.body.replaceChildren();
   });
 
-  const MISSING: ShellView = { ...EMPTY, pageMissing: true };
+  /** A removed page whose last render read `blog/a`, the document the tests open. */
+  const MISSING: ShellView = {
+    ...EMPTY,
+    pageMissing: true,
+    pageReads: ['blog/a'],
+  };
 
   /** A session with `blog/a` open, whose changes are `dirty` or not. */
   function openWith(dirty: boolean) {
@@ -800,7 +806,7 @@ describe('App: the cover of a page the changes remove', () => {
     );
   }
 
-  it('offers Discard changes and the way home when the open document has changes', () => {
+  it('offers Discard changes and the way home when the open document has changes that the page reads', () => {
     const { root } = attachedApp({ view: MISSING, session: openWith(true) });
     const cover = coverOf(root);
     expect(coverTextsOf(cover)).toEqual([
@@ -808,6 +814,31 @@ describe('App: the cover of a page the changes remove', () => {
       en.pageMissingDiscard,
     ]);
     expect(coverButtonsOf(cover)).toEqual([en.discardChanges, en.goHomePage]);
+  });
+
+  it('offers only the way home, with the help for undoing, when the open document has changes that the page does not read', () => {
+    const view: ShellView = {
+      ...EMPTY,
+      pageMissing: true,
+      documents: ['blog/a', 'blog/b'],
+      pageReads: ['blog/b'],
+    };
+    const { root } = attachedApp({ view, session: openWith(true) });
+    const cover = coverOf(root);
+    expect(coverTextsOf(cover)).toEqual([en.pageMissing, en.pageMissingUndo]);
+    expect(coverButtonsOf(cover)).toEqual([en.goHomePage]);
+  });
+
+  it('offers only the way home, with the help for undoing, when the page has not rendered since the editor opened', () => {
+    const view: ShellView = {
+      ...EMPTY,
+      pageMissing: true,
+      documents: ['blog/a'],
+    };
+    const { root } = attachedApp({ view, session: openWith(true) });
+    const cover = coverOf(root);
+    expect(coverTextsOf(cover)).toEqual([en.pageMissing, en.pageMissingUndo]);
+    expect(coverButtonsOf(cover)).toEqual([en.goHomePage]);
   });
 
   it('offers only the way home, with the help for undoing, when the open document has no changes', () => {

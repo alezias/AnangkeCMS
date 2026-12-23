@@ -64,6 +64,9 @@ export interface ShellView {
   readonly path: string | undefined;
   /** The documents the last render of the page read, in the order it read them. */
   readonly documents: readonly string[];
+  /** The documents the newest successful render of the page the frame is on read. Unlike `documents`, it starts empty when the
+   *  frame moves to another page, so a page that has not rendered reads none. */
+  readonly pageReads: readonly string[];
   /** The collections the last render of the page read whole, in the order it read them. */
   readonly collections: readonly string[];
   /** True after a render refused a draft (422): the frame shows the last valid version until a render succeeds. */
@@ -223,6 +226,7 @@ export function createShell(deps: ShellDeps): Shell {
     unanswered: false,
     path: undefined,
     documents: [],
+    pageReads: [],
     collections: [],
     lastValid: false,
     draftErrors: [],
@@ -502,7 +506,7 @@ export function createShell(deps: ShellDeps): Shell {
         update({
           path: event.path,
           unanswered: false,
-          ...(otherPage ? { pageMissing: false } : {}),
+          ...(otherPage ? { pageMissing: false, pageReads: [] } : {}),
           message: messageOf('ok', (texts) => texts.pageReady(event.path)),
         });
         return;
@@ -583,6 +587,7 @@ export function createShell(deps: ShellDeps): Shell {
         };
         update({
           documents: event.documents,
+          pageReads: event.documents,
           collections: event.collections,
           pageMissing: false,
           lastValid: false,
