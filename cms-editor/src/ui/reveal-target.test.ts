@@ -416,6 +416,36 @@ describe('landInBand', () => {
     expect(scroller.scrollTop).toBe(2750);
   });
 
+  it('lands the whole card of a field when the card fits the band', () => {
+    const { scroller, input } = pane({ top: 100, height: 1000 }, 3300, 40);
+    const card = document.createElement('div');
+    input.replaceWith(card);
+    card.append(input);
+    measured(card, 3000, 400);
+    landInBand(input, card);
+    // The card of 400 high is centered in the band, 250 to 850, with its top at 350.
+    expect(scroller.scrollTop).toBe(2650);
+  });
+
+  it('lands the field, not its card, in a card taller than the band', () => {
+    const { scroller, input } = pane({ top: 100, height: 1000 }, 4500, 100);
+    const card = document.createElement('div');
+    input.replaceWith(card);
+    card.append(input);
+    measured(card, 3000, 1800);
+    landInBand(input, card);
+    expect(scroller.scrollTop).toBe(4000);
+  });
+
+  it('lands the field when the card does not hold it', () => {
+    const { scroller, input } = pane({ top: 100, height: 1000 }, 3000, 100);
+    const card = document.createElement('div');
+    input.before(card);
+    measured(card, 1000, 40);
+    landInBand(input, card);
+    expect(scroller.scrollTop).toBe(2500);
+  });
+
   it('scrolls up for a field above the band', () => {
     const { scroller, input } = pane({ top: 100, height: 1000 }, -800, 100);
     scroller.scrollTop = 2000;

@@ -54,7 +54,7 @@ Save and Publish show their state in words (saving, saved, publishing, published
 
 **Show in preview** scrolls the preview to the field being edited. **Click to edit** (off by default, remembered per browser) turns a click in the preview into a jump to the field that shows that text. Both ask the bridge through the protocol described in [preview render server](preview-render-server.md#message-protocol).
 
-The side the user acts on never moves; the other side brings the target into view. A click in the preview scrolls only the form: the field lands in the band from 15 % to 75 % of the form's height (nothing moves when it is already inside; a field shorter than the band is centered, a taller one has its top at 15 %), and the preview is not asked to scroll, so the clicked text stays where it was. A focus that starts in the form scrolls the preview to the field and does not move the form.
+The side the user acts on never moves; the other side brings the target into view. A click in the preview scrolls only the form: the field lands in the band from 15 % to 75 % of the form's height (nothing moves when it is already inside; a field shorter than the band is centered, a taller one has its top at 15 %). The field lands with its whole card (its label, group or list row) when the card fits the band, and alone when it does not. The preview is not asked to scroll, so the clicked text stays where it was; in the one-column layout of a narrow window the form and the preview share one scroll, so there the page does move to the field. A focus that starts in the form scrolls the preview to the field and does not move the form.
 
 ## Strings and languages
 

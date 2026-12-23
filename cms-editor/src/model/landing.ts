@@ -21,6 +21,11 @@ export function pageFollows(origin: Origin): boolean {
   return origin === 'form';
 }
 
+/** Whether a target of this height fits in the band of the view. */
+export function fitsBand(target: Extent, view: Extent): boolean {
+  return target.height <= view.height * (BAND_BOTTOM - BAND_TOP);
+}
+
 /** How far the content of a view must scroll (positive: down) to land a target in the view's band. Inside the band, 0. A target
  *  that fits the band is centered in it; a taller one gets its top at the band's start. */
 export function landingShift(target: Extent, view: Extent): number {
@@ -29,9 +34,8 @@ export function landingShift(target: Extent, view: Extent): number {
   const inside =
     target.top >= bandTop && target.top + target.height <= bandTop + bandHeight;
   if (inside) return 0;
-  const wanted =
-    target.height <= bandHeight
-      ? bandTop + (bandHeight - target.height) / 2
-      : bandTop;
+  const wanted = fitsBand(target, view)
+    ? bandTop + (bandHeight - target.height) / 2
+    : bandTop;
   return target.top - wanted;
 }

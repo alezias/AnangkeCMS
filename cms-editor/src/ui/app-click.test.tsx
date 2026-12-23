@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type FetchLike, getCollection, getSchema } from '../api/api.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
-import type { ShownFields } from '../model/field-map.ts';
+import { type ShownFields, shownFieldsOf } from '../model/field-map.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
@@ -199,10 +199,11 @@ function mount(
   const view = signal<ShellView>({ ...VIEW, documents: listed });
   const click = signal<ClickMessage | undefined>(undefined);
   const noteOpened = vi.fn();
+  const shown = signal<ShownFields | undefined>(undefined);
   const shell: Shell = {
     view,
     imageState: signal(NO_IMAGE_STATE),
-    shown: signal<ShownFields | undefined>(undefined),
+    shown,
     evidence: signal<ShownFields | undefined>(undefined),
     click,
     clickToField: signal(false),
@@ -252,7 +253,7 @@ function mount(
     />,
     root,
   );
-  return { root, session, click, noteOpened, view };
+  return { root, session, click, noteOpened, view, shown, shell };
 }
 
 async function clickOn(
@@ -542,7 +543,7 @@ describe('App click-to-field', () => {
   });
 
   it('lists several text matches and opens the one clicked', async () => {
-    const { root, session, click } = mount(
+    const { root, session, click, shown, shell } = mount(
       {
         'pages/one': {
           format: 'json',
@@ -555,6 +556,8 @@ describe('App click-to-field', () => {
       },
       ['pages/one', 'pages/two'],
     );
+    const located = { body: [['shared']], head: [], allocated: [['shared']] };
+    shown.value = shownFieldsOf('/blog', { 'pages/one': located }, true);
     await clickOn(click, {
       type: 'preview:click',
       text: 'Repeated',
@@ -588,6 +591,10 @@ describe('App click-to-field', () => {
     );
     expect(session.current.value?.key).toBe('pages/one');
     expect(root.querySelector('section.click-matches')).toBeNull();
+    // The choice was made in the list, not on the page, so the page is asked to show the field.
+    expect(shell.scrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', [
+      'shared',
+    ]);
   });
 
   it('says so when no field matches the clicked text', async () => {

@@ -170,7 +170,8 @@ export function DocumentForm({
     const target =
       formEl.current === null ? undefined : targetOf(formEl.current, requested);
     const card = target === undefined ? null : cardOf(target.scrollTo);
-    if (target !== undefined) landInBand(card ?? target.scrollTo);
+    if (target !== undefined)
+      landInBand(target.focusOn ?? target.scrollTo, card);
     if (target?.focusOn !== undefined) {
       revealOrigin.current = requested.origin;
       try {

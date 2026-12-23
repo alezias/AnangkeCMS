@@ -5,7 +5,7 @@
 import type { FieldSegment } from 'cms-contract';
 import { pathKeyOf, type RevealRequest } from '../model/expand-state.ts';
 import { idOfBody } from '../model/field-ids.ts';
-import { landingShift } from '../model/landing.ts';
+import { type Extent, fitsBand, landingShift } from '../model/landing.ts';
 
 const CONTROLS = 'input, select, textarea, button, summary';
 
@@ -139,18 +139,22 @@ function scrollerOf(element: HTMLElement): HTMLElement {
   return element.ownerDocument.documentElement;
 }
 
-/** Scrolls the form's scroller so that `element` lands in the band of its visible height: nothing moves when it is inside, a
- *  shorter one is centered, a taller one gets its top at the band's start. */
-export function landInBand(element: HTMLElement): void {
-  const scroller = scrollerOf(element);
-  const page = scroller === element.ownerDocument.documentElement;
-  const view = page
+/** Scrolls the form's scroller so that a control lands in the band of its visible height, with its whole card when the card
+ *  holds the control and fits the band. In a taller card (an open list row, a long list) the control can be far from the
+ *  card's top, so the control itself is landed. Nothing moves when the landed element is inside the band. */
+export function landInBand(
+  control: HTMLElement,
+  card: HTMLElement | null = null,
+): void {
+  const scroller = scrollerOf(control);
+  const page = scroller === control.ownerDocument.documentElement;
+  const view: Extent = page
     ? { top: 0, height: window.innerHeight }
     : scroller.getBoundingClientRect();
-  const box = element.getBoundingClientRect();
-  const shift = landingShift(
-    { top: box.top, height: box.height },
-    { top: view.top, height: view.height },
-  );
+  const whole =
+    card?.contains(control) === true &&
+    fitsBand(card.getBoundingClientRect(), view);
+  const landed = whole ? card : control;
+  const shift = landingShift(landed.getBoundingClientRect(), view);
   if (shift !== 0) scroller.scrollTop += shift;
 }

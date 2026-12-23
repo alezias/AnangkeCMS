@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BAND_BOTTOM, BAND_TOP, landingShift, pageFollows } from './landing.ts';
+import {
+  BAND_BOTTOM,
+  BAND_TOP,
+  fitsBand,
+  landingShift,
+  pageFollows,
+} from './landing.ts';
 
 // A view 1000 high at the top of the window: its band is 150 to 750, 600 high.
 const VIEW = { top: 0, height: 1000 };
@@ -8,6 +14,14 @@ describe('the comfort band', () => {
   it('runs from 15 % to 75 % of the visible height', () => {
     expect(BAND_TOP).toBe(0.15);
     expect(BAND_BOTTOM).toBe(0.75);
+  });
+});
+
+describe('fitsBand', () => {
+  it('takes a target up to the height of the band, wherever it is', () => {
+    expect(fitsBand({ top: 5000, height: 599 }, VIEW)).toBe(true);
+    expect(fitsBand({ top: 5000, height: 600 }, VIEW)).toBe(true);
+    expect(fitsBand({ top: 150, height: 601 }, VIEW)).toBe(false);
   });
 });
 

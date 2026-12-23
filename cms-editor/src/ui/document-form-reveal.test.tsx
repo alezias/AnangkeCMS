@@ -200,12 +200,25 @@ afterEach(() => {
   }
 });
 
+/** What an element measures: a box at this top and height (a test page has no layout of its own). */
+function measured(
+  element: HTMLElement | null,
+  top: number,
+  height: number,
+): void {
+  if (element === null) throw new Error('nothing to measure');
+  element.getBoundingClientRect = () =>
+    ({ top, bottom: top + height, height }) as DOMRect;
+}
+
 /** Puts the card of a field far below the window, so that showing it has to scroll the page by a known amount. */
 function placeBelow(field: HTMLElement | null): void {
-  const card = field === null ? null : cardOf(field);
-  if (card !== null)
-    card.getBoundingClientRect = () =>
-      ({ top: 5000, bottom: 5040, height: 40 }) as DOMRect;
+  measured(field === null ? null : cardOf(field), 5000, 40);
+}
+
+/** Where the page is scrolled to once an element of this top and height is centered in the band, 15 % to 75 % of the window. */
+function landedAt(top: number, height: number): number {
+  return top - (0.15 * innerHeight + (0.6 * innerHeight - height) / 2);
 }
 
 /** Lets Preact render what the last change put on the page, and run the effects of that render. */
@@ -279,7 +292,10 @@ describe('reveal', () => {
     await settled();
     expect(group.open).toBe(true);
     expect(document.activeElement).toBe(field);
-    expect(document.documentElement.scrollTop).toBeGreaterThan(0);
+    expect(document.documentElement.scrollTop).toBeCloseTo(
+      landedAt(5000, 40),
+      1,
+    );
     expect(session.expand.entryOf(['blocks']).value.open).toBe(true);
     expect(session.expand.entryOf(['blocks', 0]).value.open).toBe(true);
     expect(session.expand.entryOf(['blocks', 0, 'meta']).value.open).toBe(true);
@@ -651,14 +667,37 @@ describe('where reveal puts the focus', () => {
     expect(document.activeElement?.id).toBe('field-');
   });
 
-  it('scrolls to a disabled field and focuses the first control of its group that can take it', async () => {
+  it('answers a disabled field with the first control of its group that can take the focus, and scrolls to it', async () => {
     const { root, session } = await formOf('pages/one');
-    const disabled = root.querySelector<HTMLElement>('#field-mixed-toString');
-    placeBelow(disabled);
+    // The disabled field's card does not hold the control that takes the focus, so that control is what is shown.
+    measured(root.querySelector('#field-mixed-ok'), 5000, 40);
     session.expand.reveal(['mixed', 'toString'], 'form');
     await settled();
-    expect(document.documentElement.scrollTop).toBeGreaterThan(0);
+    expect(document.documentElement.scrollTop).toBeCloseTo(
+      landedAt(5000, 40),
+      1,
+    );
     expect(document.activeElement?.id).toBe('field-mixed-ok');
+  });
+
+  it('brings the add button of a long list of closed rows into view, not the top of the list', async () => {
+    const { root, session } = await formOf('pages/one');
+    session.expand.reveal(['things'], 'page');
+    await settled();
+    const button = document.activeElement as HTMLElement;
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.closest('.list-row')).toBeNull();
+    const list = cardOf(button);
+    expect(list).toBe(containerAt(root, ['things']));
+    document.documentElement.scrollTop = 0;
+    measured(list, 2000, 3040);
+    measured(button, 5000, 40);
+    session.expand.reveal(['things'], 'page');
+    await settled();
+    expect(document.documentElement.scrollTop).toBeCloseTo(
+      landedAt(5000, 40),
+      1,
+    );
   });
 
   it('skips a disabled control and takes the first one that can be used', async () => {
