@@ -130,6 +130,8 @@ describe('the shared group of the side panel names the places of its documents',
         });
         const row = sharedRow(page, SOCIAL);
         await row.waitFor();
+        // The place arrives after the row, with the page's render.
+        await row.locator('.row-place').waitFor();
         const atRest = await lookOf(row);
         expect(atRest.placeOpacity).toBe('0');
         await browserExpect(row).toHaveAccessibleName(/Social.*footer/);
@@ -176,6 +178,7 @@ describe('the shared group of the side panel names the places of its documents',
         ).toBe(true);
         const row = sharedRow(page, SOCIAL);
         await row.waitFor();
+        await row.locator('.row-place').waitFor();
         expect((await lookOf(row)).placeOpacity).toBe('1');
         await browserExpect(row).toHaveAccessibleName(/Social.*footer/);
       } finally {
@@ -202,6 +205,12 @@ describe('the shared group of the side panel names the places of its documents',
         expect(await tooltip()).toBe('none');
         await heading.hover();
         expect(await tooltip()).toBe('"Also used on other pages." / ""');
+        // Above the heading, by its own height and a gap, so it covers no row.
+        expect(
+          await heading.evaluate(
+            (element) => getComputedStyle(element, '::after').translate,
+          ),
+        ).toBe('0px calc(-100% - 4px)');
         await page.mouse.move(0, 0);
         expect(await tooltip()).toBe('none');
         await browserExpect(heading).toHaveAccessibleDescription(

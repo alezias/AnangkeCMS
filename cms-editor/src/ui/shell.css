@@ -2399,10 +2399,11 @@ dialog.picker p {
   opacity: 0;
 }
 
-/* The heading's tooltip is placed where its box starts, under the heading, and not after its text: a flex box puts the start of the
-   tooltip at the heading's edge. */
+/* The heading's tooltip is placed where its box starts, above the heading so it covers no row, and not after its text: a flex box
+   puts the start of the tooltip at the heading's edge. */
 .list-group-shared > h3 {
   display: flex;
+  --tip-y: calc(-100% - 0.25rem);
 }
 
 .list-group-shared > ul > li > button:is(:hover, :focus-visible) .row-place {
