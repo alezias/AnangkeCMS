@@ -2261,6 +2261,7 @@ dialog.picker p {
 .page-menu li > button {
   --fill: transparent;
   --layer: var(--ink);
+  display: flex;
   justify-content: flex-start;
   gap: 0.5rem;
   width: 100%;
