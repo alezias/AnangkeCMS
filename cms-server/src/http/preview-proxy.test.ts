@@ -319,7 +319,9 @@ describe('createPreviewProxy', () => {
   });
 
   it('passes on an answer that the node gives before the body has all arrived', async () => {
-    const port = await frontOf((_, res) => {
+    const port = await frontOf((req, res) => {
+      // The node keeps reading: one that closed here could reset the connection and lose its own answer.
+      req.resume();
       res.writeHead(413, { 'content-length': 9 });
       res.end('too large');
     });
