@@ -106,6 +106,63 @@ describe('createSiteSchema', () => {
   });
 });
 
+const SITE = {
+  ...BODY,
+  fixedPages: ['/', '/faq'],
+  base: '/docs',
+  siteUrl: 'https://example.com:8443/docs/?a=1',
+};
+
+describe('the signals of createSiteSchema', () => {
+  it('are empty before a read succeeds, and after a failed one', async () => {
+    const schema = createSiteSchema(async () => BAD);
+    const signals = () => [
+      schema.permalinks.value,
+      schema.fixedPages.value,
+      schema.base.value,
+      schema.liveOrigin.value,
+    ];
+    const empty = [new Map(), [], undefined, undefined];
+    expect(signals()).toStrictEqual(empty);
+    await schema.load();
+    expect(signals()).toStrictEqual(empty);
+  });
+
+  it('hold what a successful read answered, the live address as its origin only', async () => {
+    const schema = createSiteSchema(async () => ({ ok: true, body: SITE }));
+    await schema.load();
+    expect(schema.fixedPages.value).toStrictEqual(['/', '/faq']);
+    expect(schema.base.value).toBe('/docs');
+    expect(schema.liveOrigin.value).toBe('https://example.com:8443');
+  });
+
+  it.each([
+    ['no live address', undefined],
+    ['a live address that is not a URL', 'example.com'],
+  ])('name no live origin for %s', async (_name, siteUrl) => {
+    const schema = createSiteSchema(async () => ({
+      ok: true,
+      body: { ...SITE, siteUrl },
+    }));
+    await expect(schema.load()).resolves.toMatchObject({ ok: true });
+    expect(schema.liveOrigin.value).toBeUndefined();
+    expect(schema.base.value).toBe('/docs');
+  });
+
+  it('pass on a read that throws, and do not keep it', async () => {
+    const reason = new Error('offline');
+    let reads = 0;
+    const schema = createSiteSchema(async () => {
+      reads += 1;
+      if (reads === 1) throw reason;
+      return GOOD;
+    });
+    await expect(schema.load()).rejects.toBe(reason);
+    expect(await schema.load()).toBe(GOOD);
+    expect(reads).toBe(2);
+  });
+});
+
 describe('loadWhenReady', () => {
   it('reads again when the site becomes ready after a failed read, and fills the permalinks', async () => {
     const answers = [BAD, GOOD];
