@@ -795,6 +795,7 @@ describe('startProbe: scheduling, request and answer paths', () => {
       documents: { 'blog/a': {}, 'blog/b': {} },
       media: {},
     });
+    h.page('<h1>Hello</h1><p>B</p>');
     h.idle();
     await flush();
     expect(h.sent).toEqual([
@@ -1117,6 +1118,14 @@ describe('startProbe: stale map validation and structural re-probe', () => {
   const clickUnanswered = async (element: Element): Promise<void> => {
     click(element);
     await vi.advanceTimersByTimeAsync(5000);
+  };
+
+  /** Lets the probe that is due run and fail, so that none is due for a while. */
+  const failDueProbe = async (h: Harness): Promise<void> => {
+    h.fetch.mockResolvedValueOnce(new Response('busy', { status: 503 }));
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await flush();
   };
 
   /** Starts with edit-clicks on and one completed probe for `documents`. */
@@ -2941,6 +2950,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       { type: 'preview:click', text: 'Hello', tag: 'H1' },
       { type: 'preview:click', text: '', tag: 'IMG' },
     ]);
+    await failDueProbe(h);
     h.probe.handle({
       type: 'preview:scroll-to',
       relative: true,
@@ -2955,8 +2965,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       document: 'blog/a',
       path: ['cover'],
     });
-    // The image has no answer now, so its request waits for the probe, which does not run here.
-    await vi.advanceTimersByTimeAsync(5000);
     expect(
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 20,
@@ -2974,10 +2982,11 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ).toEqual({ type: 'preview:scroll-result', requestId: 21, found: 'no' });
     expect(scrolled[0]?.tagName).toBe('H1');
 
-    await vi.advanceTimersByTimeAsync(1000);
+    // The retry of the failed probe.
+    await vi.advanceTimersByTimeAsync(5000);
     h.idle();
     await flush();
-    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.fetch).toHaveBeenCalledTimes(3);
     click(document.querySelector('h1')!);
     click(document.querySelector('img')!);
     expect(clicksOf(h).slice(2)).toEqual([
@@ -3533,7 +3542,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         'b/two': { cover: 'Hello' },
       },
       answerFor(
-        '<h1>xcms1x Hello</h1>',
+        '<h1>xcms1x Hello</h1><img src="/a.png#xcms2x">',
         {
           xcms1x: { document: 'b/two', path: ['cover'], kind: 'string' },
           xcms2x: { document: 'a/one', path: ['cover'], kind: 'image' },
@@ -3541,7 +3550,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         ['a/one', 'b/two'],
       ),
     );
-    document.body.innerHTML = '<h1>Edited</h1>';
+    document.body.innerHTML = '<h1>Edited</h1><img src="/a.png">';
     h.probe.rendered('/blog/a', ['blog/a'], {
       documents: {
         'a/one': { cover: '/a.png' },
@@ -4343,6 +4352,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       media: {},
     });
+    await failDueProbe(h);
     h.probe.handle({
       type: 'preview:scroll-to',
       relative: true,
@@ -4371,8 +4381,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       document: 'b/two',
       path: ['link'],
     });
-    // Nothing answers it now, so it waits for the probe, which does not run here.
-    await vi.advanceTimersByTimeAsync(5000);
     expect(
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 61,
@@ -5164,6 +5172,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Hello', tag: 'H1' },
     ]);
+    await failDueProbe(h);
     expect(() =>
       h.probe.handle({
         type: 'preview:scroll-to',
@@ -5363,6 +5372,13 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       }),
     ).not.toThrow();
     document.body.innerHTML = '<h1>Hello</h1>';
+    // The probe that is due gets a malformed answer: none is due then, and its retry waits.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.idleCallbacks).toHaveLength(1);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(3);
+    expect(vi.getTimerCount()).toBe(1);
     visibleLayout();
     const scrolled = scrollSpy();
     h.probe.handle({
@@ -5387,14 +5403,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Hello', tag: 'H1' },
     ]);
-
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(h.idleCallbacks).toHaveLength(1);
-    h.idle();
-    await flush();
-    expect(h.fetch).toHaveBeenCalledTimes(3);
-    expect(vi.getTimerCount()).toBe(1);
-    await vi.advanceTimersByTimeAsync(5000);
+    // The click waited 5 s, the pause of the retry.
     expect(h.idleCallbacks).toHaveLength(1);
   });
 
@@ -6259,15 +6268,15 @@ describe('startProbe: what waits for a probe', () => {
 
   it('answers a scroll request at once when the page shows the field, or none is due', async () => {
     const h = await changed();
-    // The text of the last probe still finds the title.
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    answer(new Response('busy', { status: 503 }));
+    await tick();
+    // No probe is due, so the text of the last one finds the title.
     scroll(h, 1);
     expect(results(h)).toEqual([
       expect.objectContaining({ requestId: 1, found: 'yes' }),
     ]);
-    await vi.advanceTimersByTimeAsync(1000);
-    h.idle();
-    answer(located());
-    await tick();
     scroll(h, 2, ['nothing']);
     expect(results(h).at(-1)).toEqual(no(2));
   });
@@ -6368,5 +6377,282 @@ describe('startProbe: what waits for a probe', () => {
     answer(new Response('nope', { status: 503 }));
     await tick();
     expect(results(h)).toEqual([no(1)]);
+  });
+});
+
+describe('startProbe: a page that changes shape', () => {
+  // With its token the icon is not found, and the site prints words where the icon stood.
+  const RENDER = '<h1>Hello</h1><ul><li><svg></svg></li></ul>';
+  const PROBE_BODY =
+    '<h1>xcms1x Hello</h1><ul><li><p>Icon not found</p></li></ul>';
+  const tokens: Record<string, ProbeToken> = {
+    xcms1x: titleToken(['title']),
+    xcms2x: titleToken(['cards', 0, 'icon']),
+  };
+  const narrowed = { exclude: { 'blog/a': [['cards', 0, 'icon']] } };
+  const first = () => answerWith(PROBE_BODY, tokens);
+  const second = () =>
+    Response.json({
+      ...probePayload(),
+      html: `<html><body><h1>xcms1x Hello</h1><ul><li><svg></svg></li></ul></body></html>`,
+      probe: {
+        tokens: { xcms1x: tokens.xcms1x },
+        capped: false,
+        skipped: { 'blog/a': [['cards', 0, 'icon']] },
+      },
+    });
+  const draft = (more: Record<string, unknown> = {}) => ({
+    documents: {
+      'blog/a': { title: 'Hello', cards: [{ icon: 'Fa' }], ...more },
+    },
+    media: {},
+  });
+  const probesAsked = (h: Harness) =>
+    h.fetch.mock.calls.map((call) => JSON.parse(String(call[1]?.body)).probe);
+  const shownOf = (h: Harness) =>
+    h.sent.filter((message) => message.type === 'preview:shown');
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const run = async (
+    answers: Array<() => Response | Promise<Response>>,
+    h: Harness = setup(),
+    page: string = RENDER,
+    start = draft(),
+  ) => {
+    for (const answer of answers)
+      h.fetch.mockImplementationOnce(async () => answer());
+    h.probe.rendered('/blog/a', ['blog/a'], start);
+    h.page(page);
+    h.idle();
+    await tick();
+    return h;
+  };
+  /** What the probe after a change of the draft asks for, once the pause is over. */
+  const askedAfter = async (h: Harness, next: ReturnType<typeof draft>) => {
+    const before = h.fetch.mock.calls.length;
+    h.fetch.mockImplementation(async () => second());
+    h.probe.rendered('/blog/a', ['blog/a'], next);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await tick();
+    return probesAsked(h)[before];
+  };
+
+  it('probes once more without the fields it found nowhere, and says what it shows once', async () => {
+    const h = await run([first, second]);
+    expect(probesAsked(h)).toEqual([true, narrowed]);
+    expect(shownOf(h)).toEqual([
+      {
+        type: 'preview:shown',
+        path: '/blog/a',
+        documents: {
+          'blog/a': {
+            body: [['title']],
+            head: [],
+            allocated: [['title']],
+            skipped: [['cards', 0, 'icon']],
+          },
+        },
+        options: narrowed,
+        complete: true,
+      },
+    ]);
+  });
+
+  it('probes once when the two pages have the same elements', async () => {
+    const h = await run(
+      [first],
+      setup(),
+      '<h1>Hello</h1><ul><li><p>Words</p></li></ul>',
+    );
+    expect(probesAsked(h)).toEqual([true]);
+    expect(shownOf(h)).toHaveLength(1);
+    expect(shownOf(h)[0]).not.toHaveProperty('options');
+  });
+
+  it('probes once when the editor already sent the list, and the pages agree', async () => {
+    const h = setup();
+    h.probe.handle({ type: 'preview:probe-options', options: narrowed });
+    await run([second], h);
+    expect(probesAsked(h)).toEqual([narrowed]);
+    expect(shownOf(h)).toHaveLength(1);
+  });
+
+  it.each([
+    ['is refused', () => new Response('busy', { status: 503 })],
+    ['fails on the page', () => new Response('broken', { status: 500 })],
+    ['is not JSON', () => new Response('<html>')],
+    ['never leaves', () => Promise.reject(new TypeError('offline'))],
+  ])('sends the first answer when the second probe %s', async (_, failure) => {
+    const h = await run([first, failure]);
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(shownOf(h)).toEqual([
+      expect.objectContaining({
+        complete: true,
+        documents: {
+          'blog/a': {
+            body: [['title']],
+            head: [],
+            allocated: [['title'], ['cards', 0, 'icon']],
+          },
+        },
+      }),
+    ]);
+    expect(shownOf(h)[0]).not.toHaveProperty('options');
+  });
+
+  it('sends the first answer when the second probe takes too long, and no other after it', async () => {
+    let late: (response: Response) => void = () => {};
+    const h = await run([
+      first,
+      () =>
+        new Promise<Response>((resolve) => {
+          late = resolve;
+        }),
+    ]);
+    expect(shownOf(h)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(shownOf(h)).toHaveLength(1);
+    late(second());
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(shownOf(h)).toHaveLength(1);
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks no third probe after one that was repeated without data files', async () => {
+    const h = await run([() => new Response('x', { status: 500 }), first]);
+    expect(probesAsked(h)).toEqual([true, { json: false }]);
+    expect(shownOf(h)).toHaveLength(1);
+    expect(shownOf(h)[0]).toMatchObject({ options: { json: false } });
+  });
+
+  it('drops the list when the structure of a document changes', async () => {
+    const h = await run([first, second]);
+    expect(await askedAfter(h, draft({ cards: [] }))).toBe(true);
+  });
+
+  it('drops the list when a section is turned on', async () => {
+    const h = await run(
+      [first, second],
+      setup(),
+      RENDER,
+      draft({ featured: false }),
+    );
+    expect(await askedAfter(h, draft({ featured: true }))).toBe(true);
+  });
+
+  it('drops the list when a section is turned on in another document', async () => {
+    const withSettings = (on: boolean) => ({
+      documents: { ...draft().documents, 'blog/b': { on } },
+      media: {},
+    });
+    const h = await run([first, second], setup(), RENDER, withSettings(false));
+    expect(await askedAfter(h, withSettings(true))).toBe(true);
+  });
+
+  it('keeps data files left alone when it drops the list', async () => {
+    const h = setup();
+    const options = { json: false as const, ...narrowed };
+    h.probe.handle({ type: 'preview:probe-options', options });
+    await run([second], h, RENDER, draft({ featured: false }));
+    expect(probesAsked(h)).toEqual([options]);
+    expect(await askedAfter(h, draft({ featured: true }))).toEqual({
+      json: false,
+    });
+  });
+
+  it('drops what the editor sent when a change comes before the first probe answers', async () => {
+    const h = setup();
+    h.probe.handle({ type: 'preview:probe-options', options: narrowed });
+    h.fetch.mockImplementation(async () => second());
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.page(RENDER);
+    h.probe.rendered('/blog/a', ['blog/a'], draft({ featured: true }));
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await tick();
+    expect(probesAsked(h)).toEqual([true]);
+  });
+
+  it('keeps them while only a text changes', async () => {
+    const h = await run([first, second]);
+    h.fetch.mockImplementation(async () => second());
+    h.probe.rendered('/blog/a', ['blog/a', 'blog/b'], draft({ title: 'Hi' }));
+    h.idle();
+    await tick();
+    expect(probesAsked(h)[2]).toEqual(narrowed);
+  });
+
+  it('keeps what the editor sent through the first render of a page with unsaved changes', async () => {
+    const h = setup();
+    h.probe.handle({ type: 'preview:probe-options', options: narrowed });
+    await run([second], h);
+    expect(probesAsked(h)).toEqual([narrowed]);
+  });
+});
+
+describe('startProbe: a scroll request after items changed places', () => {
+  const rects = Element.prototype.getClientRects;
+  const box = Element.prototype.getBoundingClientRect;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Element.prototype.getClientRects = () =>
+      [{ width: 10, height: 10 }] as unknown as DOMRectList;
+    Element.prototype.getBoundingClientRect = () =>
+      ({ width: 10, height: 10 }) as DOMRect;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    Element.prototype.getClientRects = rects;
+    Element.prototype.getBoundingClientRect = box;
+  });
+
+  const list = (...names: string[]) =>
+    `<ul>${names.map((name) => `<li>${name}</li>`).join('')}</ul>`;
+  const tokens: Record<string, ProbeToken> = {
+    xcms1x: titleToken(['items', 0]),
+    xcms2x: titleToken(['items', 1]),
+  };
+  const answer = (...names: string[]) =>
+    answerWith(list(`xcms1x ${names[0]}`, `xcms2x ${names[1]}`), tokens);
+  const draft = (...items: string[]) => ({
+    documents: { 'blog/a': { items } },
+    media: {},
+  });
+
+  it('goes to the item that is there now, and not to where its text was', async () => {
+    const h = setup();
+    const found: Element[] = [];
+    revealed.sink = found;
+    h.fetch.mockResolvedValueOnce(answer('First', 'Second'));
+    h.probe.rendered('/blog/a', ['blog/a'], draft('First', 'Second'));
+    h.page(list('First', 'Second'));
+    h.idle();
+    await tick();
+    h.probe.rendered('/blog/a', ['blog/a'], draft('Second', 'First'));
+    h.page(list('Second', 'First'));
+    h.sent.length = 0;
+    h.fetch.mockResolvedValueOnce(answer('Second', 'First'));
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 1,
+      document: 'blog/a',
+      path: ['items', 1],
+      relative: true,
+    });
+    expect(h.sent).toEqual([]);
+    h.idle();
+    await tick();
+    expect(found.map((element) => element.textContent)).toEqual(['First']);
+    expect(h.sent.at(-1)).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 1,
+      found: 'yes',
+      via: 'self',
+    });
   });
 });

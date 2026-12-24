@@ -3,11 +3,13 @@
 // element that owns the text or the attribute, plus its tag name), and resolves
 // those locators in the live DOM. Loaded as a separate chunk on the first
 // probe, so the bridge entry stays within its size budget.
-import type {
-  FieldPath,
-  Landmark,
-  ProbeKind,
-  ProbeToken,
+import {
+  type FieldPath,
+  type Landmark,
+  PROBE_EXCLUDE_CAP,
+  type ProbeKind,
+  type ProbeOptions,
+  type ProbeToken,
 } from 'preview-protocol';
 
 /** A token the bridge must locate, by the chain of child-element indexes from
@@ -319,6 +321,63 @@ export function hashPositions(
       );
   }
   return hashes;
+}
+
+/** The tag names of the elements under `body`, in document order. What a `<noscript>` holds is left out, since a page
+ *  that runs scripts holds it as text. */
+function tagsOf(win: Window & typeof globalThis, html: string): string {
+  const { body } = new win.DOMParser().parseFromString(html, 'text/html');
+  return Array.from(body.getElementsByTagName('*'))
+    .filter((element) => !element.parentElement?.closest('noscript'))
+    .map((element) => element.tagName)
+    .join();
+}
+
+/** The options of one more probe, when the probe's page has other elements than the render: a token changed what the
+ *  page does (an icon name that is not found, for example). They add to `options` the fields whose token is in neither
+ *  the body nor the head, of a document that has another field in the body. Undefined when the two pages agree, when no
+ *  field is left to exclude, or when there are more than one probe may exclude. */
+export function excludeUnlocated(
+  win: Window & typeof globalThis,
+  html: { probe: string; render: string },
+  tokens: Record<string, ProbeToken>,
+  located: Map<string, LocatedField>,
+  options: ProbeOptions | undefined,
+): ProbeOptions | undefined {
+  if (tagsOf(win, html.probe) === tagsOf(win, html.render)) return undefined;
+  // By field: a field with several tokens is located when any of them is.
+  const fields = new Map<string, { token: ProbeToken; found: boolean }>();
+  for (const [key, token] of Object.entries(tokens)) {
+    const id = JSON.stringify([token.document, token.path]);
+    const place = located.get(key);
+    fields.set(id, {
+      token,
+      found:
+        fields.get(id)?.found === true ||
+        place?.head === true ||
+        (place?.locators.length ?? 0) > 0,
+    });
+  }
+  const exclude = new Map(Object.entries(options?.exclude ?? {}));
+  let added = false;
+  // A document with no field in the body is one the page reads and does not show, also when the head names one of its
+  // fields: its fields stay, so that this is still said of them.
+  const shownDocuments = new Set(
+    Object.entries(tokens)
+      .filter(([key]) => (located.get(key)?.locators.length ?? 0) > 0)
+      .map(([, token]) => token.document),
+  );
+  for (const { token, found } of fields.values()) {
+    if (found || !shownDocuments.has(token.document)) continue;
+    exclude.set(token.document, [
+      ...(exclude.get(token.document) ?? []),
+      token.path,
+    ]);
+    added = true;
+  }
+  return added && [...exclude.values()].flat().length <= PROBE_EXCLUDE_CAP
+    ? { ...options, exclude: Object.fromEntries(exclude) }
+    : undefined;
 }
 
 /** The deepest elements whose visible text exactly equals `text`, for the

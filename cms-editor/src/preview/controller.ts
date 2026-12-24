@@ -115,6 +115,18 @@ export interface PreviewController {
   handle(data: unknown): PreviewEvent | undefined;
 }
 
+/** The options a probe of a page ended with. */
+interface ProbedPage {
+  readonly options: ProbeOptions;
+  /** The documents the list of excluded fields was found with, as text. Absent when the options hold no list. */
+  readonly documents?: string;
+}
+
+/** The options without the list of excluded fields, or undefined when nothing is left of them. */
+function withoutList(options: ProbeOptions): ProbeOptions | undefined {
+  return options.json === false ? { json: false } : undefined;
+}
+
 export function createPreviewController(
   options: PreviewControllerOptions,
 ): PreviewController {
@@ -129,12 +141,14 @@ export function createPreviewController(
   /** The id of the newest draft sent: a counter for this editor session. Undefined after a ready, until the next send. */
   let draftCounter = 0;
   let latest: number | undefined;
+  /** The documents of the newest draft sent. */
+  let sent: Envelope['documents'] = {};
   /** The id of the newest scroll request; a counter for this editor session. */
   let scrollCounter = 0;
   /** The path the page last announced, for a pause that depends on it. Empty before the first ready. */
   let currentPath = '';
   /** What the last probe of each page ended with, by bundle and path. */
-  const probeOptions = new Map<string, ProbeOptions>();
+  const probeOptions = new Map<string, ProbedPage>();
   /** The bundle of the page that announced itself last: the one its answers come from, also once the editor knows a newer. */
   let pageBundle: string | undefined;
   const pageKey = (path: string) => JSON.stringify([pageBundle, path]);
@@ -144,10 +158,11 @@ export function createPreviewController(
     if (mismatched) return;
     const draftId = ++draftCounter;
     latest = draftId;
+    sent = { ...envelope.documents };
     post({
       type: 'preview:draft',
       protocol: PROTOCOL_VERSION,
-      documents: { ...envelope.documents },
+      documents: sent,
       media: { ...envelope.media },
       draftId,
     });
@@ -166,6 +181,41 @@ export function createPreviewController(
   /** An answer is current when it answers the newest draft. An answer without an id (a bundle built before ids) is current. */
   function isCurrent(draftId: number | undefined): boolean {
     return draftId === undefined || draftId === latest;
+  }
+
+  /** Keeps what the probe of a page ended with. A list of fields holds only for the documents its probe rendered,
+   *  and those are known for an answer to the newest draft alone. */
+  function remember(
+    page: string,
+    found: ProbeOptions,
+    draftId: number | undefined,
+  ): void {
+    if (
+      found.exclude !== undefined &&
+      draftId !== undefined &&
+      draftId === latest
+    ) {
+      probeOptions.set(page, {
+        options: found,
+        documents: JSON.stringify(sent),
+      });
+      return;
+    }
+    const options = withoutList(found);
+    if (options === undefined) probeOptions.delete(page);
+    else probeOptions.set(page, { options });
+  }
+
+  /** The remembered options of a page that still hold: the list only while the documents are the ones it was found
+   *  with. A field it names can show something else, or be another field, once they change. */
+  function remembered(page: string): ProbeOptions | undefined {
+    const known = probeOptions.get(page);
+    if (
+      known?.documents === undefined ||
+      known.documents === JSON.stringify(envelope.documents)
+    )
+      return known?.options;
+    return withoutList(known.options);
   }
 
   /** A click event with its optional document and path copied, so later changes to the message cannot alter it. */
@@ -221,7 +271,7 @@ export function createPreviewController(
         pageBundle = options.bundleId?.();
         // The bridge starts with edit clicks off at each page load: send the editor's state again after every ready.
         post({ type: 'preview:edit-clicks', on: editClicks });
-        const known = probeOptions.get(pageKey(data.path));
+        const known = remembered(pageKey(data.path));
         if (known !== undefined)
           post({ type: 'preview:probe-options', options: known });
         sendLater();
@@ -242,7 +292,7 @@ export function createPreviewController(
       if (data.type === 'preview:shown') {
         // Only a complete probe says that the page needs no options: a failed one leaves the record as it is.
         if (data.options !== undefined)
-          probeOptions.set(pageKey(data.path), data.options);
+          remember(pageKey(data.path), data.options, data.draftId);
         else if (data.complete) probeOptions.delete(pageKey(data.path));
         return {
           kind: 'shown',

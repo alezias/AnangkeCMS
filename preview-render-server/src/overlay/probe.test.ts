@@ -6,6 +6,7 @@ import {
   isProbeMetadata,
   PROBE_TOKEN_CAP,
   probeResult,
+  replaceData,
   replaceEntry,
 } from './probe.ts';
 
@@ -1025,5 +1026,44 @@ describe('the token cap', () => {
     const past = readEntry(probe, { title: 'Past' }, undefined);
     expect(past.data).toEqual({ title: 'Past' });
     expect(probeResult(probe).capped).toBe(true);
+  });
+});
+
+describe('excluded fields', () => {
+  it('gives no token to an excluded field of an entry, and names it as skipped', () => {
+    const probe = createProbe({
+      exclude: { 'blog/a': [['data', 'title'], ['body']] },
+    });
+    const out = readEntry(probe, data(), 'Words');
+    expect(out.data).toMatchObject({ title: 'Hello' });
+    expect(out.body).toBe('Words');
+    const result = probeResult(probe);
+    expect(result.skipped).toEqual({
+      'blog/a': [['data', 'title'], ['body']],
+    });
+    expect(
+      Object.values(result.tokens).map((entry) => entry.path),
+    ).toContainEqual(['data', 'note']);
+  });
+
+  it('excludes one item of a data file, and no field of another document', () => {
+    const probe = createProbe({
+      exclude: {
+        'data:src/config/social.json': [['main', 1, 'icon']],
+        'data:src/config/other.json': [['main', 0, 'icon']],
+      },
+    });
+    const value = { main: [{ icon: 'FaA' }, { icon: 'FaB' }] };
+    expect(
+      replaceData(probe, {
+        document: 'data:src/config/social.json',
+        built: value,
+        shown: value,
+      }),
+    ).toEqual({ main: [{ icon: 'FaA xcms1x' }, { icon: 'FaB' }] });
+    expect(probeResult(probe).skipped).toEqual({
+      'data:src/config/social.json': [['main', 1, 'icon']],
+    });
+    expect(probe.dataTokens).toBe(1);
   });
 });

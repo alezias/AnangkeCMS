@@ -48,6 +48,8 @@ export function isProbeMetadata(value: unknown): value is TaggedProbeImage {
 export interface ProbeSetup {
   /** False: the values of JSON data files get no token. */
   json?: boolean;
+  /** Document key to the field paths that get no token. They are named as skipped. */
+  exclude?: Readonly<Record<string, readonly FieldPath[]>>;
   /** Document key to the field paths that build code reads (`*`: the whole file). */
   buildTimeFields?: Readonly<Record<string, readonly string[]>>;
   /** Keys of the data files a client script imports: it writes the built values, so a field that is not found may still
@@ -64,6 +66,8 @@ export interface ProbeState {
   /** Documents that were also read where the probe has no say: a field of theirs that is not found may be on the page. */
   readonly unsure: Set<string>;
   readonly json: boolean;
+  /** Document key to the excluded field paths, each as JSON. */
+  readonly exclude: ReadonlyMap<string, ReadonlySet<string>>;
   readonly buildTimeFields: ReadonlyMap<string, readonly string[]>;
   /** How many of the tokens stand for a field of a JSON data file. */
   dataTokens: number;
@@ -77,11 +81,25 @@ export function createProbe(setup: ProbeSetup = {}): ProbeState {
     skipped: new Map(),
     unsure: new Set(setup.clientRead),
     json: setup.json ?? true,
+    exclude: new Map(
+      Object.entries(setup.exclude ?? {}).map(([document, paths]) => [
+        document,
+        new Set(paths.map((path) => JSON.stringify(path))),
+      ]),
+    ),
     buildTimeFields: new Map(Object.entries(setup.buildTimeFields ?? {})),
     dataTokens: 0,
     capped: false,
     next: 1,
   };
+}
+
+function isExcluded(
+  probe: ProbeState,
+  document: string,
+  path: FieldPath,
+): boolean {
+  return probe.exclude.get(document)?.has(JSON.stringify(path)) === true;
 }
 
 /** The probe's answer, as the render route sends it. A field of an unsure document has a token and is also named as
@@ -178,6 +196,10 @@ function allocate(
   kind: ProbeKind,
   list = false,
 ): string | undefined {
+  if (isExcluded(probe, document, path)) {
+    addPath(probe.skipped, document, path);
+    return undefined;
+  }
   const allocated = nextToken(probe);
   if (allocated === undefined) return undefined;
   probe.entries.set(allocated.token, {
@@ -324,7 +346,11 @@ interface WalkTarget {
   readonly document: string;
   /** The walk is in a Markdown frontmatter. */
   readonly frontmatter?: boolean;
-  readonly leaves?: (node: FieldNode, value: string) => boolean;
+  readonly leaves?: (
+    node: FieldNode,
+    value: string,
+    path: FieldPath,
+  ) => boolean;
 }
 
 /** Replaces the mappable values of `value`, walking `fields` (a group's own, or
@@ -361,7 +387,7 @@ function walk(
     case 'string':
     case 'text': {
       if (typeof value !== 'string' || value === '') return value;
-      if (target.leaves?.(node, value) === true) {
+      if (target.leaves?.(node, value, path) === true) {
         addPath(probe.skipped, document, path);
         return value;
       }
@@ -473,9 +499,11 @@ export function replaceData(
   const buildTime = probe.buildTimeFields.get(document) ?? [];
   return replaceFields(probe, fields, shown, [], {
     document,
-    leaves: (node, value) => {
+    leaves: (node, value, path) => {
       if (
         !probe.json ||
+        // Asked here too, so that an excluded field takes no place in the count of the data tokens.
+        isExcluded(probe, document, path) ||
         isStaticSkip(value) ||
         isBuildTimePath(buildTime, node.path) ||
         probe.dataTokens >= PROBE_DATA_TOKEN_CAP

@@ -30,7 +30,7 @@ export interface HandlerDeps {
   /** documents.json, if the build wrote it. */
   builtDocuments(): DocumentRecord[] | undefined;
   /** What the build knows about the site's JSON data files, for a probe render. */
-  probeSetup(): Omit<ProbeSetup, 'json'>;
+  probeSetup(): Omit<ProbeSetup, 'json' | 'exclude'>;
 }
 
 const json = (
@@ -160,6 +160,9 @@ export async function handleRender(
           probeState: createProbe({
             ...deps.probeSetup(),
             json: envelope.probe === true || envelope.probe.json !== false,
+            ...(envelope.probe === true || envelope.probe.exclude === undefined
+              ? {}
+              : { exclude: envelope.probe.exclude }),
           }),
         }),
     imagePlaceholders: true,
