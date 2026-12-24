@@ -32,3 +32,16 @@ cms-editor/.build/
 # local agent settings
 /.claude/
 /CLAUDE.local.md
+
+# per-site configs for local runs: a copy that names a site stays on this machine. Tracked samples are excepted.
+/cms.*.config.ts
+preview-render-server/sites/*.config.ts
+!preview-render-server/sites/sample-site.config.ts
+
+# secrets: environment files, private keys and certificates. Tracked samples are excepted.
+.env*
+*.pem
+*.key
+*.p12
+*.pfx
+!preview-render-server/sites/local-insecure.env
