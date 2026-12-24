@@ -334,9 +334,10 @@ function colonOf(text: string, sibling: Node | undefined): string {
   return text.slice(endOf(key), value.offset);
 }
 
-// A file with a value right after a colon, as minified JSON has, takes no space inside one line.
+// A file with a value right after a key's colon, as minified JSON has, takes no space inside one
+// line. What stands before the closing quote keeps a string that starts with a colon from counting.
 function isCompact(text: string): boolean {
-  return /":(?=\S)/.test(text);
+  return /[^\\:,[{\s]":(?=\S)/.test(text);
 }
 
 // The text of a new value. `indent` is the indentation of the line it starts on.

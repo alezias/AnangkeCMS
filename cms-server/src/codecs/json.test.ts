@@ -639,6 +639,13 @@ describe('jsonCodec.write: removing and adding', () => {
     ['{"a": [1, 2], "b": 1}', { a: { c: 1 }, b: 1 }, '{"a": {"c": 1}, "b": 1}'],
     ['{\n  "a": [1]\n}', { a: { c: 1 } }, '{\n  "a": {"c": 1}\n}'],
     ['{"a": 1, "b": 2}', { a: [3], b: 2 }, '{"a": [3], "b": 2}'],
+    // Strings that start with a colon do not make a file minified.
+    [
+      '{"sel": ":root", "b": [1]}',
+      { sel: ':root', b: [1, 2] },
+      '{"sel": ":root", "b": [1, 2]}',
+    ],
+    ['["a", ":b"]', ['a', ':b', 'c'], '["a", ":b", "c"]'],
   ])(
     'writes %j as asked, on one line where it was',
     (original, value, expected) => {

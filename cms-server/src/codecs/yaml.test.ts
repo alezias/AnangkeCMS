@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { markdownCodec } from './frontmatter.ts';
 import { CodecError } from './types.ts';
 import { yamlCodec } from './yaml.ts';
 
@@ -845,5 +846,112 @@ describe('yamlCodec.write: lists and objects on one line', () => {
         'Value cannot be written as YAML: it does not read back as given',
       format: 'yaml',
     });
+  });
+});
+
+// A comment is written once: none is lost, and none is doubled by the copy of a list or object.
+describe('yamlCodec.write: the comments around lists and objects on one line', () => {
+  // Each comment is `#!` and a number, so that a `#` inside a string is not taken for one.
+  const COLLECTIONS = [
+    '[a]',
+    '["/a#top"]',
+    "['#b', c]",
+    '{k: "#c"}',
+    '[x, #!1\n    y]',
+    '[x, y #!1\n  ]',
+    '[x, y, #!1\n  ]',
+    '[ #!1\n  ]',
+    '[["#a"], #!1\n  ]',
+    '[["#a"], #!1\n    [b]]',
+    '[[x, #!1\n    ], #!6\n    b]',
+    '[[a] #!1\n    , b]',
+    '{k: 1, j: [z], #!1\n  }',
+  ];
+  // What follows the closing bracket: comments on its line and on lines of their own.
+  const AFTER = [
+    '',
+    ' #!2',
+    '\n  #!3',
+    ' #!2\n  #!3\n\n  #!4',
+    '\n#!5',
+    '\n\n  #!3\n',
+    '\n    #!3\n#!5',
+  ];
+
+  const comments = (text) => (text.match(/#!\d/g) ?? []).toSorted();
+
+  // [what holds the collection, the text before it]
+  const PLACES = [
+    ['a key', 'm: '],
+    ['a list item', 'm:\n  - '],
+    ['a nested key', 'm:\n  n: '],
+  ];
+
+  it.each(PLACES)('keeps each comment once after %s', (_place, before) => {
+    for (const collection of COLLECTIONS)
+      for (const after of AFTER) {
+        const text = `${before}${collection}${after}\ntitle: Old\n`;
+        const value = yamlCodec.parse(text);
+        const changed = { ...value, title: 'New' };
+        const written = yamlCodec.write(text, changed);
+        const context = JSON.stringify([text, written]);
+        expect(yamlCodec.parse(written), context).toStrictEqual(changed);
+        expect(comments(written), context).toEqual(comments(text));
+
+        // The list or object itself changes, so the library writes it.
+        const holder = before === 'm: ' ? value : value.m;
+        const key = before === 'm: ' ? 'm' : Array.isArray(holder) ? 0 : 'n';
+        const list = holder[key];
+        if (Array.isArray(list)) list.push('n');
+        else list.added = 'n';
+        const grown = yamlCodec.write(text, value);
+        const grownContext = JSON.stringify([text, grown]);
+        expect(yamlCodec.parse(grown), grownContext).toStrictEqual(value);
+        expect(comments(grown), grownContext).toEqual(comments(text));
+      }
+  });
+
+  it.each([
+    'links: ["/a#top"]\n  # TODO: replace\ntitle: Old\n',
+    'a: [x, # in\n  y]\n  # keep me\ntitle: Old\n',
+    'a: [x, # in\n  y] # out\n  # more\n\n  # even more\ntitle: Old\n',
+    'm: [["#a"], # c\n  ]\ntitle: Old\n',
+  ])('changes only the title line of %j', (text) => {
+    for (const eol of ['\n', '\r\n']) {
+      const original = text.replaceAll('\n', eol);
+      const value = { ...yamlCodec.parse(original), title: 'New' };
+      expect(yamlCodec.write(original, value)).toBe(
+        original.replace('Old', 'New'),
+      );
+    }
+  });
+
+  it.each(COLLECTIONS)(
+    'keeps each comment once after %j at the end',
+    (collection) => {
+      for (const after of AFTER) {
+        const text = `title: Old\nm: ${collection}${after}\n`;
+        const value = { ...yamlCodec.parse(text), title: 'New' };
+        const written = yamlCodec.write(text, value);
+        expect(comments(written), JSON.stringify(written)).toEqual(
+          comments(text),
+        );
+      }
+    },
+  );
+
+  it('writes a comment once when a list inside the changed one has it', () => {
+    const written = yamlCodec.write('m: [["#a"], # c\n  ]\n', {
+      m: [['#a'], 'n'],
+    });
+    expect(written.match(/# c/g)).toHaveLength(1);
+  });
+
+  it('keeps the comments in the frontmatter of a page', () => {
+    const text =
+      '---\nlinks: ["/a#top"]\n  # TODO: replace\ntitle: Old\n---\nHi\n';
+    const value = markdownCodec.parse(text);
+    value.data.title = 'New';
+    expect(markdownCodec.write(text, value)).toBe(text.replace('Old', 'New'));
   });
 });

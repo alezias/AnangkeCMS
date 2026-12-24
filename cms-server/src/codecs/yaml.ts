@@ -9,6 +9,7 @@
 import {
   Document,
   isAlias,
+  isCollection,
   isMap,
   isNode,
   isScalar,
@@ -74,7 +75,7 @@ function edited(
 ): string | undefined {
   const doc = readDocument(original);
   const layout = layoutOf(outsideFlows(doc, original));
-  const flows = keepFlow ? flowCollections(doc) : new Map<FlowNode, unknown>();
+  const flows = keepFlow ? flowCollections(doc) : new Map<FlowNode, Flow>();
   doc.contents = patchNode(
     doc,
     doc.contents,
@@ -122,12 +123,20 @@ function outsideFlows(doc: Document, source: string): string {
   );
 }
 
-// Every `[…]` and `{…}` of the document, with what it reads as.
-function flowCollections(doc: Document): Map<FlowNode, unknown> {
-  const flows = new Map<FlowNode, unknown>();
+/** A `[…]` or `{…}` before the changes: what it read as, and whether it stood inside another one. */
+interface Flow {
+  value: unknown;
+  nested: boolean;
+}
+
+// Every `[…]` and `{…}` of the document.
+function flowCollections(doc: Document): Map<FlowNode, Flow> {
+  const flows = new Map<FlowNode, Flow>();
   visit(doc, {
-    Collection: (_, node) => {
-      if (node.flow) flows.set(node, node.toJS(doc));
+    Collection: (_, node, path) => {
+      if (!node.flow) return;
+      const nested = path.some((parent) => isCollection(parent) && parent.flow);
+      flows.set(node, { value: node.toJS(doc), nested });
     },
   });
   return flows;
@@ -139,26 +148,32 @@ function flowCollections(doc: Document): Map<FlowNode, unknown> {
 function keepFlows(
   doc: Document,
   source: string,
-  flows: Map<FlowNode, unknown>,
+  flows: Map<FlowNode, Flow>,
 ): [string, string][] {
   const copies: [string, string][] = [];
   for (const [node, before] of flows) {
-    const [start, end] = node.range as [number, number, number];
+    const [start, end, after] = node.range as [number, number, number];
     const write = node.toString.bind(node);
-    if (!sameValue(before, node.toJS(doc))) {
+    if (!sameValue(before.value, node.toJS(doc))) {
       const pad = source[start + 1] === ' ' ? ' ' : '';
       node.toString = (ctx, ...rest) =>
         write(ctx && { ...ctx, flowCollectionPadding: pad }, ...rest);
       continue;
     }
-    const copy = source.slice(start, end);
+    // The comments after the closing bracket are copied too, so that they stay on their lines. Not
+    // inside another `[…]` or `{…}`, where a comma follows that the comment would hide.
+    const copy = source.slice(start, before.nested ? end : after).trimEnd();
     // NUL never comes out of the library as it is, so the mark is in no other text. It opens with the
     // bracket, by which the library places an anchor on the same line.
     const mark = `${copy.charAt(0)}\0${copies.length}\0`;
     copies.push([mark, copy]);
-    // A comment inside the brackets is part of the copy, so only the one after them stays.
-    if (copy.includes('#'))
-      node.comment = /^[ \t,]*#([^\r\n]*)/.exec(source.slice(end))?.[1] ?? null;
+    // The library must not write a comment that the copy already has. Outside another `[…]` or `{…}`,
+    // that is the node's whole comment. Inside one, it is the first part, read from the copy alone,
+    // and the rest, from after the comma, stays.
+    const copied = before.nested && parseDocument(copy).contents?.comment;
+    if (!before.nested) node.comment = null;
+    else if (copied)
+      node.comment = node.comment?.slice(copied.length + 1) || null;
     node.toString = (ctx) => {
       // An alias further on may name an anchor inside the copy.
       visit(node, {
