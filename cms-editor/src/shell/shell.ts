@@ -142,6 +142,8 @@ export interface ShellDeps {
   readonly saveClickToField?: (on: boolean) => void;
   /** Called with each status answer's count of changed files, null when the server could not count them. */
   readonly changesetCounted?: (size: number | null) => void;
+  /** The site's `base`, once the schema answered: the preview's paths carry it. */
+  readonly base?: () => string | undefined;
 }
 
 /** The drafts of a shell without any: no entry, so the overlay goes unchanged. */
@@ -379,7 +381,9 @@ export function createShell(deps: ShellDeps): Shell {
     schedule,
     // A page marked to reload gets a longer pause before the draft is sent, so typing ends in one reload.
     pauseMs: (path) =>
-      isMarkedPage(path, reloadPaths) ? RELOAD_PAUSE_MS : DRAFT_PAUSE_MS,
+      isMarkedPage(path, reloadPaths, deps.base?.())
+        ? RELOAD_PAUSE_MS
+        : DRAFT_PAUSE_MS,
     editClicks: deps.clickToField ?? true,
     bundleId: () => frameBundleId,
   });

@@ -65,6 +65,20 @@ describe('readBuiltRoutes', () => {
 });
 
 describe('createBuiltPages', () => {
+  it('reads a path under the base of the site from files written without it', () => {
+    writePage('/', '<html>root</html>');
+    writePage('/landing/home-v2', '<html>home-v2</html>');
+    const built = createBuiltPages({
+      clientDir: root,
+      routes: ROUTES,
+      base: '/docs',
+    });
+    expect(built('/docs/landing/home-v2')).toBe('<html>home-v2</html>');
+    expect(built('/docs')).toBe('<html>root</html>');
+    // A new entry takes the built page of its route.
+    expect(built('/docs/landing/new-entry')).toBe('<html>home-v2</html>');
+  });
+
   it('reads the built file of a path folder, with its index.html', () => {
     writePage('/landing/home-v2', '<html>home-v2</html>');
     const built = createBuiltPages({ clientDir: root, routes: ROUTES });

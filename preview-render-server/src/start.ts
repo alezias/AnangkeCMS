@@ -55,11 +55,14 @@ process.env.PORT = choosePort(options.port, process.env.PORT, site.port);
 const settings = readServeSettings(process.env);
 const gate = createGate(settings.gate);
 // Reload mode: the pages that reload instead of patch, and the built HTML a reload starts from (reload/).
+const base = builtBase(site.manifestDir);
 const reload = createReloadMarks({
+  base,
   paths: parseReloadPaths(process.env.PREVIEW_RELOAD_PATHS),
   builtPage: createBuiltPages({
     clientDir: path.join(site.outDir, 'client'),
     routes: readBuiltRoutes(site.manifestDir),
+    base,
   }),
 });
 
@@ -116,7 +119,7 @@ const server = createFrontServer({
   handler: entry.handler as AdapterHandler,
   csp: settings.csp,
   editorOrigins: parseEditorOrigins(process.env.PREVIEW_EDITOR_ORIGINS),
-  base: builtBase(site.manifestDir),
+  base,
   gate,
   pool,
   reload,

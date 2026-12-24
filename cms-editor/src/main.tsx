@@ -90,6 +90,7 @@ if (root) {
     clickToField: readClickToEdit(storage),
     saveClickToField: (on) => writeClickToEdit(storage, on),
     changesetCounted: (size) => workflow.changesetCounted(size),
+    base: () => schema.base.value,
   });
   const persistDraft = (key: string) => persistDraftOf(drafts, persister, key);
   const restoration = createDraftRestoration({

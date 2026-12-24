@@ -118,6 +118,7 @@ function harness(
     holdOverlay?: boolean;
     strings?: () => Strings;
     changesetCounted?: (size: number | null) => void;
+    base?: () => string | undefined;
   } = {},
 ): Harness {
   let status: unknown = options.status ?? statusBody('starting');
@@ -146,6 +147,7 @@ function harness(
   const deps: ShellDeps = {
     fetchImpl: options.holdOverlay === true ? holding : api.fetchImpl,
     strings: options.strings ?? (() => en),
+    ...(options.base === undefined ? {} : { base: options.base }),
     timeZone: 'UTC',
     frameWindow: () => (options.frameMissing === true ? undefined : frame),
     win: {
@@ -2991,8 +2993,9 @@ describe('the pause before a draft', () => {
   };
 
   /** A started shell whose /api/site answer marks `reloadPaths`, settled so the read has answered. */
-  async function started(reloadPaths: string[]) {
+  async function started(reloadPaths: string[], base?: string) {
     const h = harness({
+      base: () => base,
       status: statusBody('ready'),
       replies: (url) => {
         if (url.startsWith('/api/status'))
@@ -3022,6 +3025,21 @@ describe('the pause before a draft', () => {
       data: {
         type: 'preview:ready',
         path: '/landing/home-v2',
+        protocol: PROTOCOL_VERSION,
+      },
+    });
+    expect(h.timers[before]?.ms).toBe(RELOAD_PAUSE_MS);
+  });
+
+  it('uses the longer pause on a marked page of a site with a base', async () => {
+    const h = await started(['/landing/home-v2'], '/docs');
+    const before = h.timers.length;
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:ready',
+        path: '/docs/landing/home-v2',
         protocol: PROTOCOL_VERSION,
       },
     });

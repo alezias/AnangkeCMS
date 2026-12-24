@@ -575,7 +575,8 @@ rules and the cases covered by browser tests.
 
 A page whose scripts build its DOM (the carousels of `landing/home-v2`) cannot be patched: a morph leaves the widget
 as the server rendered it. The site marks such pages in its config, `reload: ['/landing/home-v2']` (a list of URL
-paths; the sample site marks `/landing/home-v2`). cms-server reads the list from the same file and passes it
+paths, written without the site's `base`, which the node and the editor take off a page's address before they
+compare; the sample site marks `/landing/home-v2`). cms-server reads the list from the same file and passes it
 to the node as `PREVIEW_RELOAD_PATHS`; `GET /__preview/config` answers it as `reloadPaths`. A standalone start (`start:sample`)
 takes the config's list when `PREVIEW_RELOAD_PATHS` is absent; a variable that is set, even empty, wins.
 

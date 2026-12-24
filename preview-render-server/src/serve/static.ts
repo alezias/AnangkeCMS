@@ -1,6 +1,7 @@
 import { createReadStream, realpathSync, type Stats, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
+import { withoutBase } from 'cms-contract';
 
 // Static files of the built client folder. Astro's own static handler exists only
 // in standalone mode, so in middleware mode the front server serves them first.
@@ -50,15 +51,6 @@ export function serveStatic(
     .on('error', () => res.destroy())
     .pipe(res);
   return true;
-}
-
-/** The URL without the site's `base`; one outside it is kept. */
-function withoutBase(base: string, url: string): string {
-  const prefix = base.replace(/\/+$/, '');
-  if (prefix === '' || !url.startsWith(prefix)) return url;
-  const rest = url.slice(prefix.length);
-  if (rest === '' || /^[?#]/.test(rest)) return `/${rest}`;
-  return rest.startsWith('/') ? rest : url;
 }
 
 // The path is decoded and resolved against the client folder, then checked to

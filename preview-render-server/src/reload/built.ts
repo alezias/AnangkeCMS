@@ -3,6 +3,7 @@
 // route, so its head and scripts are the route's own.
 import fs from 'node:fs';
 import path from 'node:path';
+import { withoutBase } from 'cms-contract';
 import type { RouteRecord } from '../manifest/types.ts';
 import { matchRoutes, type UrlRules } from '../render/match-route.ts';
 
@@ -17,7 +18,7 @@ export function readBuiltRoutes(manifestDir: string): RouteRecord[] {
   return value as RouteRecord[];
 }
 
-/** The URL rules the sibling lookup uses: the sites this renderer serves sit at `/` and keep their trailing slash as written. */
+/** The URL rules the sibling lookup uses: paths here have no base, and keep their trailing slash as written. */
 const RULES: UrlRules = { base: '/', trailingSlash: 'ignore' };
 
 interface BuiltPagesOptions {
@@ -25,6 +26,8 @@ interface BuiltPagesOptions {
   readonly clientDir: string;
   /** The routes of the build (routes.json). */
   readonly routes: readonly RouteRecord[];
+  /** The site's `base`: the asked paths carry it, the built files do not. Default: the root. */
+  readonly base?: string | undefined;
   /** Reads a file as text. Default: the file system. */
   readonly read?: (file: string) => string;
 }
@@ -42,7 +45,8 @@ export function createBuiltPages(
     return pages;
   };
 
-  return (pathname) => {
+  return (asked) => {
+    const pathname = withoutBase(options.base, asked);
     const own = fileOf(root, pathname);
     if (own !== undefined) return read(own);
     const route = routeOf(options.routes, pathname);
