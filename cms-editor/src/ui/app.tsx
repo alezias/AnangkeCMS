@@ -21,6 +21,7 @@ import {
 } from '../model/field-text-match.ts';
 import type { Origin } from '../model/landing.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
+import { ownDocumentOf, pageTitleOf } from '../model/page-owner.ts';
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
@@ -65,6 +66,8 @@ function blurCommitOf(element: Element | null): HTMLInputElement | undefined {
     : undefined;
 }
 
+const NO_PERMALINKS: ReadonlyMap<string, string> = new Map();
+
 export interface AppProps {
   readonly shell: Shell;
   readonly session: DocumentSession;
@@ -94,10 +97,12 @@ export interface AppProps {
     ContentTreeProps,
     'readSchema' | 'listCollection' | 'reloadCollection'
   >;
+  /** The permalink of each collection, read once when the editor starts: the page's name and its own document come from it. */
+  readonly permalinks?: ReadonlySignal<ReadonlyMap<string, string>>;
   /** The documents another tab writes while this tab holds them dirty: the form of each shows a notice. */
   readonly otherTab?: OtherTabEdits;
   /** The readable names of the documents. Without it every document is shown by its key. */
-  readonly names?: DocumentNames;
+  readonly names?: DocumentNames | undefined;
   /** The undo of a discard: without it a discard cannot be undone. */
   readonly undo?: DiscardUndo;
 }
@@ -120,6 +125,7 @@ export function App({
   persistence,
   drafts,
   contentTree,
+  permalinks,
   otherTab,
   names,
   undo,
@@ -300,9 +306,26 @@ export function App({
     names?.refresh();
   }, [names, changes]);
   const nameOf = names?.nameOf;
+  // The page's own document and the page's name: the page tab, the breadcrumbs' first step and the groups of the list use them.
+  const pageKey =
+    view.path === undefined
+      ? undefined
+      : ownDocumentOf(
+          view.path,
+          view.documents,
+          permalinks?.value ?? NO_PERMALINKS,
+        );
+  const pageName =
+    view.path === undefined
+      ? strings.breadcrumbPage
+      : pageTitleOf(
+          view.path,
+          pageKey,
+          (key) => nameOf?.(key),
+          strings.homeName,
+        );
   /** The name of the tab the document view came from. */
-  const listLabel =
-    listTab === 'page' ? strings.tabOnThisPage : strings.contentHeading;
+  const listLabel = listTab === 'page' ? pageName : strings.contentHeading;
   if (view.originOnly)
     return (
       <main>
@@ -428,7 +451,8 @@ export function App({
         onFocusIn={(event) => {
           focusInDocument.current =
             event.target instanceof Element &&
-            event.target.closest('section.form, .panel-back') !== null;
+            event.target.closest('section.form, .panel-back, .breadcrumbs') !==
+              null;
         }}
       >
         <div className="pane-scroll">
@@ -565,6 +589,8 @@ export function App({
             dirtyDocuments={drafts?.dirtyKeysChanged().value ?? []}
             evidence={shell.evidence.value}
             openDocument={session.current.value?.key}
+            own={pageKey}
+            pageName={pageName}
             wholeCollections={view.collections}
             strings={strings}
             nameOf={nameOf}
@@ -631,7 +657,11 @@ export function App({
               </button>
               <Breadcrumbs
                 session={session}
-                page={view.path}
+                pageName={pageName}
+                onPageList={() => {
+                  setTab('page');
+                  session.close();
+                }}
                 strings={strings}
                 nameOf={nameOf}
               />

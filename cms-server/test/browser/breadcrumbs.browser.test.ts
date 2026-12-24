@@ -133,11 +133,12 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
           PAGE,
         );
 
-        // The page and the document by its name, the document the current step, as plain text.
+        // The page by its name, a button to the page's list, and the document by its name, the current step, as plain text.
         const nav = page.getByRole('navigation', { name: 'Breadcrumb' });
         const steps = nav.getByRole('listitem');
-        await browserExpect(steps).toHaveText([`Page ${PATH}`, NAME]);
-        await browserExpect(nav.getByRole('button')).toHaveCount(0);
+        await browserExpect(steps).toHaveText([NAME, NAME]);
+        await browserExpect(nav.getByRole('button')).toHaveCount(1);
+        await browserExpect(steps.first().getByRole('button')).toHaveText(NAME);
         await browserExpect(steps.last()).toHaveAttribute(
           'aria-current',
           'location',
@@ -160,21 +161,16 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         await nav.evaluate((el) => {
           el.style.width = '250px';
         });
-        await browserExpect(steps).toHaveText([
-          `Page ${PATH}`,
-          NAME,
-          '…',
-          'label',
-        ]);
+        await browserExpect(steps).toHaveText([NAME, NAME, '…', 'label']);
         await steadyTrail(page);
-        await nav.getByRole('button', { name: NAME }).focus();
+        await steps.nth(1).getByRole('button').focus();
         await page.keyboard.press('Tab');
         await browserExpect(
           nav.getByRole('button', { name: 'Show the steps in between' }),
         ).toBeFocused();
         await page.keyboard.press('Enter');
         await browserExpect(steps).toHaveText([
-          `Page ${PATH}`,
+          NAME,
           NAME,
           'blocks',
           'Item 1',
@@ -214,14 +210,15 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         await statusLine(page, /^Page \/ rendered in /).waitFor({
           state: 'attached',
         });
+        // The line is gone when the document has closed with the page change; while the document stays open, its first step names the home page.
         await browserExpect
           .poll(async () => {
-            const first = nav.getByRole('listitem').first();
+            const first = steps.first();
             return (await first.count()) === 0
-              ? 'Page /'
+              ? 'closed'
               : await first.textContent();
           })
-          .toBe('Page /');
+          .toMatch(/^(closed|Home)$/);
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();
@@ -329,6 +326,10 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
                 );
               };
               const items = [...line.querySelectorAll('li')];
+              // The page's own step comes first; the document is the step after it.
+              const documentStep = line.querySelectorAll(
+                'li button:not([aria-label])',
+              )[1];
               return {
                 overflow: line.scrollWidth - line.clientWidth,
                 texts: items.map((item) => item.textContent),
@@ -346,12 +347,8 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
                     item.getBoundingClientRect().right + 0.01
                   );
                 })(),
-                documentTitle: line
-                  .querySelector('li button:not([aria-label])')
-                  ?.getAttribute('title'),
-                documentFits: inside(
-                  line.querySelector('li button:not([aria-label])'),
-                ),
+                documentTitle: documentStep?.getAttribute('title'),
+                documentFits: inside(documentStep),
                 page:
                   document.documentElement.scrollWidth <=
                   document.documentElement.clientWidth,

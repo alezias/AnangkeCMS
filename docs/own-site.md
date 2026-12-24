@@ -172,7 +172,7 @@ Check: the editor opens, the status bar shows `Building the site` while the buil
 ## What you should see
 
 - The status bar shows `Building the site` while a build runs, and `Build failed: …` after a failed build until the next build succeeds. With no build running it shows only the sync, `Synced 17:40`; its tooltip has the full time with seconds. Its Details hold the full sync time, `Builds are off` when the site turned builds off, and the mode: `Preview mode: shared`, `Preview mode: fresh` or `Preview mode: auto, checking`.
-- The **On this page** tab of the panel lists the documents that the previewed page reads.
+- The tab of the panel named after the previewed page (for example **Home**) lists the documents that the page reads. Every unsaved draft, of any page, is under **Unsaved changes**.
 - The start clones your site before the server listens. The first build compiles a temporary worktree of that clone once; it can take a few minutes. Later builds are faster.
 - A save is a commit on the clone's `cms/work` branch. Nothing reaches your site until you press Publish.
 - If the first load answers 401, reload the page. This is a known issue.
@@ -224,7 +224,7 @@ Content stays in your site's repository, in the folder that each collection load
 
 The editor writes into its clone under `.cms/<site>/repo/`, never into your working folder. A save is a commit on `cms/work` in that clone. Publish pushes them as one commit to your site's repository, so your content reaches the site through git.
 
-The **On this page** tab lists the documents that the previewed page reads. A document the page reads but does not show, such as a post that a listing page reads and leaves out, goes into a collapsed group under the list. To reach a post, follow the site's links in the preview to the page that lists it, for example the blog page.
+The page's tab lists the documents that the previewed page reads. A document the page reads but does not show, such as a post that a listing page reads and leaves out, goes into a collapsed group under the list. To reach a post, follow the site's links in the preview to the page that lists it, for example the blog page.
 
 ## Limits today
 
@@ -233,7 +233,7 @@ The **On this page** tab lists the documents that the previewed page reads. A do
 - **A template's `engines.node` must accept Node 26.**
 - **Component scripts do not run again on a swapped preview.** A component that hydrates keeps what it did on load. **Reload preview** forces a full reload.
 - **MDX bodies show the saved body in the preview** until publish; code fences in a language the site does not use render as plain text.
-- **Chrome, Edge and Brave show the preview.** Safari does not; Firefox is untested.
+- **Chrome, Edge and Brave show the preview.** Safari does not. Firefox works in a manual check on Windows (version 162), but the automated tests do not cover it.
 - **One user, no login.** The server listens on `127.0.0.1`; run it on a machine you trust.
 
 ## Worked example: AstroWind
@@ -275,4 +275,4 @@ AstroWind is an Astro template with a `post` collection loaded by a glob from `s
 
 6. Open `http://cms.localhost:4400/`. In the preview, open the Blog menu, then Blog List.
 
-The blog page lists the `post` collection, so the **On this page** tab shows its documents from `src/data/post`. Choose a post, change its title, press Save, then press Publish. Publish pushes one commit to `main` of `OWNER/REPO`, unless you set `branch`.
+The blog page lists the `post` collection, so the blog page's tab shows its documents from `src/data/post`. Choose a post, change its title, press Save, then press Publish. Publish pushes one commit to `main` of `OWNER/REPO`, unless you set `branch`.

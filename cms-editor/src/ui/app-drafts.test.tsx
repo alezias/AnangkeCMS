@@ -361,7 +361,8 @@ describe('the rows of the page list', () => {
     const dots = [...root.querySelectorAll('aside li')].map((row) =>
       row.querySelectorAll('button:first-child .draft-dot'),
     );
-    expect(dots.map((list) => list.length)).toEqual([1, 0]);
+    // The changed document is listed under its page and again under Unsaved changes (the third row); both carry the dot.
+    expect(dots.map((list) => list.length)).toEqual([1, 0, 1]);
     expect(dots[0]?.[0]?.getAttribute('role')).toBe('img');
     expect(dots[0]?.[0]?.getAttribute('aria-label')).toBe('unsaved changes');
     await edit(store, 'blog/a', 'A');

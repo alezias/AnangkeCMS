@@ -244,9 +244,13 @@ async function settle(): Promise<void> {
 }
 
 /** The App with the content tree on: a `blog` collection of one document, `blog/a`. `ready` is the draft restoration's state. */
-function mountedWithTree(view: ShellView, ready?: boolean, creatable = false) {
+function mountedWithTree(
+  view: ShellView,
+  ready?: boolean,
+  creatable = false,
+  session: DocumentSession = sessionStub(),
+) {
   const { shell } = shellWith(view);
-  const session = sessionStub();
   const root = document.createElement('div');
   render(
     <App
@@ -318,6 +322,32 @@ describe('App with the content tree', () => {
     await settle();
     expect(session.open).toHaveBeenCalledWith('blog/a', { pinned: true });
     expect(shell.noteOpened).not.toHaveBeenCalled();
+  });
+
+  it('closes the open document and shows the page tab when the first breadcrumb is chosen, with All content chosen', async () => {
+    const session = createDocumentSession({
+      fetchImpl: formFetch,
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    const { root } = mountedWithTree(EMPTY, undefined, false, session);
+    await openBlogInTree(root);
+    must(
+      root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
+    ).click();
+    await settle();
+    expect(root.querySelector('section.form')).not.toBeNull();
+    must(
+      root.querySelector<HTMLButtonElement>(
+        'nav.breadcrumbs li:first-child button',
+      ),
+    ).click();
+    await settle();
+    expect(session.current.value).toBeUndefined();
+    expect(root.querySelector('section.form')).toBeNull();
+    expect(
+      must(root.querySelector('#list-tab-page')).getAttribute('aria-selected'),
+    ).toBe('true');
   });
 
   it('waits for the draft restoration before a tree row opens its document', async () => {
@@ -933,9 +963,11 @@ describe('App: the side panel split', () => {
       ),
     });
     expect(
-      [...root.querySelectorAll('aside > ul > li')].map((item) =>
-        item.getAttribute('data-key'),
-      ),
+      [
+        ...root.querySelectorAll(
+          'section[aria-labelledby="list-group-this-page"] > ul > li',
+        ),
+      ].map((item) => item.getAttribute('data-key')),
     ).toStrictEqual(['blog/a', 'blog/b']);
     expect(root.querySelectorAll('aside details')).toHaveLength(0);
   });
