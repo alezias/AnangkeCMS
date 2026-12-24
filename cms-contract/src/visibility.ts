@@ -28,7 +28,8 @@ type Obj = Readonly<Record<string, unknown>>;
  * The visibility rule of a document, from its collection's schema entry (`schema`, `visibility`, `fixed`, `readOnly`), or
  * undefined when the document has no switch: the entry is read-only, the convention is off, or the schema has no such
  * top-level boolean. `visibility` wins over `fixed`; a fixed collection that has the field is always shown, as is one the
- * site config marks `'always'`, with the field or without it.
+ * site config marks `'always'`, with the field or without it. A `draft` that a `ui` hint takes off the form gives no
+ * switch, unless the config names the field.
  *
  * `data` is the document's data. It picks the branch of a root union; without it, any branch that has the field counts.
  */
@@ -43,6 +44,8 @@ export function visibilityOf(
   if (isRefusedKey(field)) return undefined;
   const found = booleanFieldOf(entry.schema, field, data);
   if (found === undefined && config !== 'always') return undefined;
+  if (config === undefined && found !== undefined && isOffForm(found.node))
+    return undefined;
   const always =
     config === 'always' || (config === undefined && entry.fixed === true);
   const fallback = found?.node.default;
@@ -105,6 +108,15 @@ function rootsOf(schema: unknown, data: unknown): readonly Obj[] {
     const discriminator = properties[key];
     return isObject(discriminator) && discriminator.const === type;
   });
+}
+
+/** Whether a `ui` hint takes the field off the form. A nullable node may carry its hints on its non-null schema. */
+function isOffForm(node: Obj): boolean {
+  const inner = Array.isArray(node.anyOf)
+    ? node.anyOf.find((branch) => isObject(branch) && branch.type !== 'null')
+    : undefined;
+  const ui = isObject(node.ui) ? node.ui : (inner as Obj | undefined)?.ui;
+  return isObject(ui) && ui.hidden === true;
 }
 
 /** A boolean, or a nullable one. A literal (`const`) is no field a switch can write. */

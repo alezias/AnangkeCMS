@@ -40,6 +40,8 @@ export function VisibilitySwitch({
   const stateId = `${id}-state`;
   const helpId = `${id}-help`;
   const locked = always || disabled;
+  // The field's help text is about hiding, which a document that is always shown cannot do.
+  const help = always ? undefined : description;
   const state = always
     ? strings.alwaysShown
     : shown
@@ -61,7 +63,7 @@ export function VisibilitySwitch({
           aria-checked={shown}
           aria-disabled={locked ? 'true' : undefined}
           aria-describedby={
-            description === undefined ? stateId : `${stateId} ${helpId}`
+            help === undefined ? stateId : `${stateId} ${helpId}`
           }
           onClick={() => {
             if (!locked) onChange(!shown);
@@ -75,7 +77,7 @@ export function VisibilitySwitch({
       <p class="visibility-state" id={stateId}>
         {state}
       </p>
-      <FieldDescription id={helpId} text={description} />
+      <FieldDescription id={helpId} text={help} />
       {error !== undefined && (
         <p class="error" role="alert">
           {error}

@@ -330,7 +330,8 @@ export const en: Strings = {
   languageLoadFailed: 'Could not load that language.',
   showOnSite: 'Show on the site',
   shownOnSite: 'Visitors will see this document once it is published.',
-  hiddenOnSite: 'This document is hidden on the site.',
+  hiddenOnSite:
+    "Visitors won't see this document after you publish. It stays here, and you can show it again at any time.",
   alwaysShown: 'This page is always shown. The site has no way to hide it.',
   pageHidden: 'This page is now hidden on the site.',
   showAgain: 'Show it again',

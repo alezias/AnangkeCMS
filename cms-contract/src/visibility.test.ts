@@ -54,6 +54,19 @@ describe('visibilityOf', () => {
     },
   );
 
+  it('has no rule for a draft hidden from the form, unless the config names it', () => {
+    const off = { ...flag, ui: { hidden: true } };
+    const nullable = { anyOf: [off, { type: 'null' }] };
+    for (const draft of [off, nullable]) {
+      expect(visibilityOf(entryOf({ draft }))).toBeUndefined();
+      expect(visibilityOf(entryOf({ draft }, { fixed: true }))).toBeUndefined();
+      const named = { field: 'draft', hiddenWhen: true };
+      expect(
+        visibilityOf(entryOf({ draft }, { visibility: named })),
+      ).toStrictEqual(plain);
+    }
+  });
+
   it('has no rule for a read-only collection', () => {
     expect(
       visibilityOf(entryOf({ draft: flag }, { readOnly: true })),

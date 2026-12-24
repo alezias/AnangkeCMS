@@ -51,7 +51,9 @@ describe('VisibilitySwitch', () => {
   it('is off for a hidden document, and turns it on', () => {
     const { button, state, onChange } = drawn({ shown: false });
     expect(button.getAttribute('aria-checked')).toBe('false');
-    expect(state).toBe('This document is hidden on the site.');
+    expect(state).toBe(
+      "Visitors won't see this document after you publish. It stays here, and you can show it again at any time.",
+    );
     button.click();
     expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
   });
@@ -65,6 +67,13 @@ describe('VisibilitySwitch', () => {
     );
     button.click();
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("leaves out the field's help text for a document that is always shown", () => {
+    const { root, button } = drawn({ always: true, description: 'Help' });
+    expect(root.querySelector('#field-draft-help')).toBeNull();
+    expect(button.getAttribute('aria-describedby')).toBe('field-draft-state');
+    expect(root.textContent).not.toContain('Help');
   });
 
   it('does nothing while disabled', () => {

@@ -155,7 +155,7 @@ skip site packages: no clone yet: it is made on the first start
 skip body hints: no bundle yet: it is made on the first build
 skip fixed collections: no bundle yet: it is made on the first build
 skip hidden switch: no bundle yet: it is made on the first build
-8 ok, 0 warn, 0 fail, 3 skip
+8 ok, 0 warn, 0 fail, 4 skip
 ```
 
 A `WARN` does not stop the start. On Windows the two `*.localhost` names usually give one, and Chrome, Edge and Brave need nothing for them. The last three checks are skipped before the first start because there is no clone and no build yet.
@@ -215,7 +215,7 @@ visibility: {
 ```
 
 - A collection in `fixedCollections` that has the `draft` field is always shown, unless it has a `visibility` entry.
-- Only a top-level field of a collection's documents counts: never a field of a block or a list item, or a shared data file.
+- Only a top-level field of a collection's documents counts: never a field of a block or a list item, or a shared data file, and not a `draft` that `uiHints` hides from the form, unless `visibility` names it.
 - A name that is no collection, or a field that is not a top-level boolean, is a warning in the build log, and the entry is not applied.
 - `npm run doctor` warns about a collection that gets the switch by the convention, is not fixed, and has no `permalink`, so nothing shows that its pages honor the field.
 

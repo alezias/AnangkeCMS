@@ -346,9 +346,9 @@ export const es: Strings = {
   languageLoadFailed: 'No se pudo cargar ese idioma.',
   showOnSite: 'Mostrar en el sitio',
   shownOnSite: 'Los visitantes verán este documento cuando se publique.',
-  hiddenOnSite: 'Este documento está oculto en el sitio.',
-  alwaysShown:
-    'Esta página siempre se muestra. El sitio no tiene forma de ocultarla.',
+  hiddenOnSite:
+    'Los visitantes no verán este documento después de publicar. Se queda aquí y puedes volver a mostrarlo cuando quieras.',
+  alwaysShown: 'Esta página siempre se muestra. El sitio no puede ocultarla.',
   pageHidden: 'Esta página ahora está oculta en el sitio.',
   showAgain: 'Volver a mostrarla',
   pageMissing: 'Esta página no existe con tus cambios.',

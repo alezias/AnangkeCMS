@@ -106,7 +106,9 @@ describe('The switch that shows a document on the site', () => {
           page.locator('nav [aria-current="location"]'),
         ).toHaveText('Show on the site');
         await browserExpect(
-          page.getByText('This document is hidden on the site.'),
+          page.getByText(
+            "Visitors won't see this document after you publish. It stays here, and you can show it again at any time.",
+          ),
         ).toBeVisible();
         expect(await save(page)).toBe(200);
 
