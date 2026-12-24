@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   findReports,
   loadCounts,
+  missingReports,
+  partFolder,
+  readParts,
   readPlan,
   writePlan,
 } from './stryker-reports.ts';
@@ -117,5 +120,45 @@ describe('readPlan and writePlan', () => {
     expect(() => readPlan(path.join(root, 'plan.json'))).toThrow(
       'run scripts/stryker-changed.ts first',
     );
+  });
+});
+
+describe('a run in parts', () => {
+  const parts = [
+    { id: 1, groups: { protocol: ['a.ts'] } },
+    { id: 2, groups: { protocol: ['b.ts'], contract: ['c.ts'] } },
+  ];
+
+  it('counts the files of one group from two parts', () => {
+    for (const [id, file] of [
+      [1, 'a.ts'],
+      [2, 'b.ts'],
+    ] as const) {
+      const folder = path.join(partFolder(root, id), 'protocol', 'mutation');
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(
+        path.join(folder, 'triage-protocol.json'),
+        JSON.stringify({
+          files: { [file]: { mutants: [{ status: 'Killed' }] } },
+        }),
+      );
+    }
+    expect([...loadCounts(root).counts.keys()].sort()).toEqual([
+      'a.ts',
+      'b.ts',
+    ]);
+    // The report of part 1 does not stand for the group of part 2.
+    rmSync(partFolder(root, 2), { recursive: true });
+    expect(missingReports(root, parts)).toEqual([
+      'no Stryker report for group protocol of part 2: the run did not finish',
+      'no Stryker report for group contract of part 2: the run did not finish',
+    ]);
+  });
+
+  it('reads the parts file, and knows a run without one', () => {
+    const file = path.join(root, 'parts.json');
+    expect(readParts(file)).toBeUndefined();
+    writeFileSync(file, JSON.stringify(parts));
+    expect(readParts(file)).toEqual(parts);
   });
 });

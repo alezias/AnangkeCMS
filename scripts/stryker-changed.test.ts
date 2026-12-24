@@ -45,6 +45,8 @@ describe('parseOptions', () => {
       run: false,
       all: false,
       group: undefined,
+      split: false,
+      part: undefined,
     });
   });
 
@@ -54,17 +56,32 @@ describe('parseOptions', () => {
       run: true,
       all: false,
       group: undefined,
+      split: false,
+      part: undefined,
     });
     expect(parseOptions(['--all', '--group', 'protocol', '--run'])).toEqual({
       base: 'origin/main',
       run: true,
       all: true,
       group: 'protocol',
+      split: false,
+      part: undefined,
+    });
+  });
+
+  it('reads --split, and --part with --run', () => {
+    expect(parseOptions(['--split'])).toMatchObject({ split: true });
+    expect(parseOptions(['--part', '2', '--run'])).toMatchObject({
+      run: true,
+      part: 2,
     });
   });
 
   it.each([
     [['--base'], '--base needs a value'],
+    [['--split', '--run'], '--split goes with --base only'],
+    [['--part', '2'], '--part needs --run, and no --all'],
+    [['--part', '0', '--run'], '--part must be a number from 1'],
     [['--frobnicate'], 'unknown option: --frobnicate'],
     [
       ['--group', 'protocol', '--run'],

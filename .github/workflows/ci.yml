@@ -1,5 +1,5 @@
 # CI. The gates run side by side. Gates: `fast` (the npm run check --fast set), `e2e` (end-to-end and browser
-# suites, run as five shards and judged by one aggregate job) and `mutation-diff` (Stryker on the files the branch changed; advisory, read before hand-over). The nightly whole-repo run is
+# suites, run as five shards and judged by one aggregate job) and `mutation-diff` (Stryker on the files the branch changed, in parallel parts and one verdict; advisory, read before hand-over). The nightly whole-repo run is
 # mutation-full.yml. Runs on push to main, pull requests
 # and by hand. Read-only token: no secret is needed.
 name: CI
@@ -188,20 +188,60 @@ jobs:
           echo "e2e shards: $SHARDS_RESULT"
           test "$SHARDS_RESULT" = success
 
-  mutation-diff:
-    # No `needs: fast`: the three gates run side by side, so a push waits for the slowest one.
-    # Stryker on the source files this branch changed (against origin/main). Blocks when the changed set scores
-    # under 75 overall, or a file under 80 unless tooling/mutation-waivers.json lowers its floor.
-    # On main the changed set is empty, so the job passes at once.
-    name: mutation on changed files
-    # Advisory, not a required check: read it before a task is handed over. The `no-mutation` label, set when the pull request is opened or before a push, skips it.
+  # Mutation testing of the source files this branch changed (against origin/main), as parallel parts:
+  # mutation-plan splits the files, mutation-part runs Stryker on one part, mutation-diff judges them all.
+  # No `needs: fast`: the gates run side by side, so a push waits for the slowest one.
+  # On main the changed set is empty, so no part runs and the verdict passes at once.
+  mutation-plan:
+    name: mutation plan
+    # The `no-mutation` label, set when the pull request is opened or before a push, skips all three jobs.
     if: github.event_name != 'pull_request' || !contains(github.event.pull_request.labels.*.name, 'no-mutation')
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 10
+    outputs:
+      key: ${{ steps.split.outputs.key }}
+      parts: ${{ steps.reuse.outputs.cache-hit == 'true' && '[]' || steps.split.outputs.parts }}
+      reused: ${{ steps.reuse.outputs.cache-hit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Split the changed files into parts
+        id: split
+        run: node scripts/stryker-changed.ts --split
+      - name: Upload the plan
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-plan
+          path: reports/mutation-diff
+          # A second attempt uploads under the same name.
+          retention-days: 14
+          overwrite: true
+      # A passed run on the same code and tools is not repeated. "Re-run all jobs" does run it again.
+      - name: Look for a passed run on the same code
+        id: reuse
+        if: github.event_name == 'pull_request' && github.run_attempt == 1
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: reports/mutation-diff
+          key: mutation-diff-${{ steps.split.outputs.key }}
+          lookup-only: true
+
+  mutation-part:
+    name: mutation part ${{ matrix.part }}
+    needs: mutation-plan
+    if: needs.mutation-plan.outputs.parts != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.mutation-plan.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -212,8 +252,89 @@ jobs:
           git config --global user.email "ci@users.noreply.github.com"
       - name: Install dependencies
         run: npm ci
-      - name: Stryker on the changed files
-        run: node scripts/stryker-changed.ts --run
+      - name: Download the plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutation-plan
+          path: reports/mutation-diff
+      - name: Stryker on the files of this part
+        run: node scripts/stryker-changed.ts --part ${{ matrix.part }} --run
+      - name: Upload the reports of this part
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-part-${{ matrix.part }}
+          # parts.json is in every upload, so the paths in it start at reports/mutation-diff.
+          path: |
+            reports/mutation-diff/parts.json
+            reports/mutation-diff/part-${{ matrix.part }}
+          retention-days: 14
+          overwrite: true
+          if-no-files-found: ignore
+
+  mutation-diff:
+    # The verdict. Red when the changed set scores under 75 overall, a file scores under 80 unless
+    # tooling/mutation-waivers.json lowers its floor, or a part did not finish.
+    name: mutation on changed files
+    # Advisory, not a required check: read it before a task is handed over.
+    needs: [mutation-plan, mutation-part]
+    # Also after a cancel: a skipped check counts as passed on the pull request.
+    if: ${{ always() && needs.mutation-plan.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      REUSED: ${{ needs.mutation-plan.outputs.reused }}
+    steps:
+      - name: Every part finished
+        env:
+          PLAN: ${{ needs.mutation-plan.result }}
+          PARTS: ${{ needs.mutation-part.result }}
+          EXPECTED: ${{ needs.mutation-plan.outputs.parts }}
+        run: |
+          echo "plan: $PLAN, parts: $PARTS ($EXPECTED), reused: $REUSED"
+          [ "$PLAN" = success ]
+          [ "$PARTS" = success ] || [ "$EXPECTED" = "[]" ]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Bring back the reports of the passed run
+        if: env.REUSED == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: reports/mutation-diff
+          key: mutation-diff-${{ needs.mutation-plan.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Say which run is reused
+        if: env.REUSED == 'true'
+        run: cat reports/mutation-diff/source.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Download the plan
+        if: env.REUSED != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutation-plan
+          path: reports/mutation-diff
+      - name: Download the reports of the parts
+        if: env.REUSED != 'true' && needs.mutation-plan.outputs.parts != '[]'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutation-part-*
+          merge-multiple: true
+          path: reports/mutation-diff
+      - name: Judge the changed files
+        run: node scripts/stryker-summary.ts
+      - name: Note the source of the reports
+        if: env.REUSED != 'true'
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: echo "Reused, not run again. The code and tests of this change are the same as in [this passed run]($RUN_URL); its parts have the survivors." > reports/mutation-diff/source.md
+      # Only a passed verdict is kept, so a red one is always run again.
+      - name: Keep the passed run for the next push
+        if: env.REUSED != 'true' && github.event_name == 'pull_request' && needs.mutation-plan.outputs.parts != '[]'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: reports/mutation-diff
+          key: mutation-diff-${{ needs.mutation-plan.outputs.key }}
       - name: Upload the Stryker reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -221,4 +342,5 @@ jobs:
           name: mutation-diff
           path: reports/mutation-diff
           retention-days: 14
+          overwrite: true
           if-no-files-found: ignore
