@@ -9,12 +9,20 @@ on:
       - Dockerfile
       - .dockerignore
       - docker/**
+      - .npmrc
+      - package.json
       - package-lock.json
-      - cms-server/src/**
-      - preview-render-server/src/**
+      - LICENSE
+      - cms-contract/**
+      - cms-editor/**
+      - cms-server/**
+      - preview-contract/**
+      - preview-protocol/**
+      - preview-render-server/**
+      - sample-site/package.json
       - sample-site/cms/**
-      - scripts/image-smoke*.ts
-      - scripts/site-deps.ts
+      - scripts/**
+      - .node-version
       - .github/workflows/image.yml
   pull_request:
     paths: *paths
