@@ -43,6 +43,8 @@ export interface SpawnOptions {
 export interface SupervisorOptions {
   /** The port the node listens on. A swap keeps it. */
   readonly port: number;
+  /** True when the port is not a setting (hosted mode), so the message for a taken port offers no other one. */
+  readonly fixedPort?: boolean;
   /** The site name the preview token is checked against (PREVIEW_SITE). */
   readonly site: string;
   /** The CMS origin, the only one allowed to frame the preview (PREVIEW_EDITOR_ORIGINS). */
@@ -143,9 +145,12 @@ export function restartDelayMs(failures: number): number {
   return Math.min(MAX_DELAY_MS, 1_000 * 2 ** (failures - 1));
 }
 
-/** The error for a port that is already in use. It names the port. */
-function portInUseMessage(port: number): string {
-  return `Port ${port} is already in use: the preview node cannot listen on it. Stop the other process or choose another port.`;
+/** The error for a port that is already in use. It names the port, and what can be done about it. */
+function portInUseMessage(port: number, fixed: boolean): string {
+  const fix = fixed
+    ? 'Another process uses the port, and in hosted mode the port cannot be changed: stop that process.'
+    : 'Stop the other process or choose another port.';
+  return `Port ${port} is already in use: the preview node cannot listen on it. ${fix}`;
 }
 
 /** The environment of the node: the allowlisted variables of `parent`, then the
@@ -174,6 +179,7 @@ export function childEnvironment(
 
 export function createSupervisor(options: SupervisorOptions): Supervisor {
   const { port, site, editorOrigin, secrets, siteConfig } = options;
+  const fixedPort = options.fixedPort ?? false;
   // One leaked value would open both the cookie and the internal bearer.
   if (secrets.previewTokenSecret === secrets.previewInternalSecret) {
     throw new Error(
@@ -287,7 +293,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       return {
         kind: 'failed',
         child: spawned,
-        error: portInUseMessage(port),
+        error: portInUseMessage(port, fixedPort),
         fatal: true,
       };
     }
@@ -404,7 +410,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     if (gen !== generation) return STOPPED_RESULT;
     if (taken) {
       state = 'failed';
-      lastError = portInUseMessage(port);
+      lastError = portInUseMessage(port, fixedPort);
       return { ok: false, error: lastError };
     }
     failures = 0;

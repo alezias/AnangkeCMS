@@ -101,7 +101,7 @@ export interface RunDeps {
   openEditorDist: () => Promise<EditorDist>;
   directoryBundleSource: (dir: string) => BundleSource;
   sweepLeftovers: (options: SweepOptions) => Promise<SweepResult>;
-  checkAstroResolves: (siteFolder: string) => string;
+  checkAstroResolves: (siteFolder: string, hosted: boolean) => string;
   createBuilder: (options: BuildCommitOptions) => Builder;
   startServer: (
     deps: AppDeps,
@@ -270,6 +270,8 @@ export async function run(
     secrets,
     siteConfig: resolve(configDir, config.previewSiteConfig),
     reloadPaths,
+    // In hosted mode the node's port is not a setting, so the message for a taken port must not offer one.
+    fixedPort: hosted !== undefined,
   });
   // The builder is on unless --bundle names a folder. With --bundle there is no lifecycle: no trigger runs.
   // The render isolation settings of the site config, which the node reads too.
@@ -329,6 +331,7 @@ export async function run(
       cmsDir,
       site: config.site,
       siteFolder: repo.siteFolder,
+      hosted: hosted !== undefined,
       stateFile: join(siteDir, 'state.json'),
     });
     // The served bundle is the one the state names, so a swap or a rollback changes what the source answers.
@@ -487,6 +490,8 @@ export async function run(
     media,
     cmsOrigin: config.origins.cms,
     actor,
+    // GET /healthz and /readyz. The server listens only after the clone is made ready, so the node is what is left.
+    health: { ready: () => supervisor.status().state === 'ready' },
     // GET /api/site: the name, the preview origin, the versions and the pages that reload.
     site: {
       site: config.site,
@@ -642,6 +647,7 @@ async function prepareBuilder(
     readonly cmsDir: string;
     readonly site: string;
     readonly siteFolder: string;
+    readonly hosted: boolean;
     readonly stateFile: string;
   },
 ): Promise<StateStore> {
@@ -651,7 +657,7 @@ async function prepareBuilder(
     site: start.site,
     log: deps.logger,
   });
-  deps.checkAstroResolves(start.siteFolder);
+  deps.checkAstroResolves(start.siteFolder, start.hosted);
   const initial = await readState(start.stateFile, deps.logger);
   return createStateStore(start.stateFile, initial, deps.logger);
 }

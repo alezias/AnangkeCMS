@@ -20,6 +20,7 @@ import {
   removeTestRoot,
 } from '../test/helpers/git.ts';
 import { fetchLocal } from '../test/helpers/local-fetch.ts';
+import { rawRequest, statusOf } from '../test/helpers/raw-http.ts';
 import { saveRepoIn } from '../test/helpers/repo.ts';
 import { AUTHOR } from '../test/helpers/save-context.ts';
 import { type BundleSource, directoryBundleSource } from './bundle/source.ts';
@@ -332,9 +333,17 @@ describe('run with the deployment variables', () => {
       expect.objectContaining({
         port: 4523,
         editorOrigin: 'https://cms.example.com',
+        fixedPort: true,
       }),
     );
     expect(h.log.warn.mock.calls).toContainEqual([NO_SIGN_IN]);
+  });
+
+  it('tells the astro check that the start is hosted, so its message names DATA_DIR', async () => {
+    const h = harness();
+    const running = await run(['cms.config.ts'], HOSTED_ENV, h.deps);
+    await running.stop();
+    expect(h.deps.checkAstroResolves).toHaveBeenCalledWith('repo', true);
   });
 
   it('listens on 4400 and keeps the state in /data when PORT and DATA_DIR are unset', async () => {
@@ -351,6 +360,32 @@ describe('run with the deployment variables', () => {
       expect.anything(),
     );
   });
+
+  it.each([
+    ['ready', 200],
+    ['starting', 503],
+    ['restarting', 503],
+    ['failed', 503],
+    ['stopped', 503],
+  ] as const)(
+    'answers /readyz by the node state: %s is %i',
+    async (nodeState, status) => {
+      const h = harness({ nodeState });
+      const running = await run(['site/cms.config.ts'], {}, h.deps);
+      try {
+        const port = portOfServer(running.server);
+        // A bare loopback name: the harness listens on a free port, not on the one in origins.cms.
+        const ready = await rawRequest(port, [
+          'GET /readyz HTTP/1.1',
+          'Host: localhost',
+          'Connection: close',
+        ]);
+        expect(statusOf(ready)).toBe(status);
+      } finally {
+        await running.stop();
+      }
+    },
+  );
 
   it('keeps the preview node on 4401 by default', () => {
     expect(realDeps.previewNodePort).toBe(4401);
@@ -471,6 +506,7 @@ describe('run', () => {
           'preview-render-server/sites/sample-site.config.ts',
         ),
         reloadPaths: [],
+        fixedPort: false,
       });
       expect(h.deps.startServer).toHaveBeenCalledWith(
         {
@@ -488,6 +524,7 @@ describe('run', () => {
           cmsOrigin: CMS_ORIGIN,
           // The actor is git.author, and the report and the site answer the versions read at start.
           actor: { name: 'AnangkeCMS', email: 'cms@localhost' },
+          health: { ready: expect.any(Function) as () => boolean },
           site: {
             site: 'sample-site',
             previewOrigin: PREVIEW_ORIGIN,
@@ -721,7 +758,7 @@ describe('run', () => {
         site: 'sample-site',
         log: h.log,
       });
-      expect(h.deps.checkAstroResolves).toHaveBeenCalledWith('repo');
+      expect(h.deps.checkAstroResolves).toHaveBeenCalledWith('repo', false);
       expect(h.deps.createBuilder).toHaveBeenCalledWith({
         repo: expect.any(Object) as Repo,
         cmsDir: join(configDir, '.cms'),

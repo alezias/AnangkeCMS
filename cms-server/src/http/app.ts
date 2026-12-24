@@ -13,6 +13,7 @@ import { registerDiagnosticsRoutes } from './diagnostics-routes.ts';
 import { type EditorRouteDeps, editorRoutes } from './editor-routes.ts';
 import { errorJson } from './errors.ts';
 import { rejectForeignOrigin, rejectUnlessHostAllowed } from './guard.ts';
+import { type HealthRouteDeps, registerHealthRoutes } from './health-routes.ts';
 import { type MediaRouteDeps, mediaRoutes } from './media.ts';
 import { registerMediaUsageRoutes } from './media-usage-routes.ts';
 import {
@@ -38,6 +39,8 @@ export interface AppDeps {
   readonly cmsOrigin: string;
   // The actor of every request (the actor seam): save and publish take the commit author from it. run.ts sets it from git.author.
   readonly actor: Actor;
+  // GET /healthz and GET /readyz. Registered whenever it is given.
+  readonly health?: HealthRouteDeps | undefined;
   // GET /api/site. Registered whenever it is given.
   readonly site?: SiteRouteDeps | undefined;
   // GET /api/diagnostics. Registered whenever it is given.
@@ -86,6 +89,7 @@ export function createApp(deps: AppDeps): Hono {
     deps.activity?.touch();
     await next();
   });
+  if (deps.health !== undefined) registerHealthRoutes(app, deps.health);
   app.route('/', editorRoutes(deps.editor));
   app.route('/', mediaRoutes(deps.media));
   // GET /api/media/public: the images of the site's public folder. It reads only the working copy.

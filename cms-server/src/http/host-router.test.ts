@@ -100,6 +100,7 @@ describe('createHostRouter', () => {
   it.each([
     ['another host', ['Host: other.example.com']],
     ['a loopback name', ['Host: localhost']],
+    ['a loopback name with a port', ['Host: localhost:4400']],
     ['a loopback address', ['Host: 127.0.0.1']],
     ['an empty Host', ['Host: ']],
     ['no Host', []],
@@ -119,6 +120,68 @@ describe('createHostRouter', () => {
       error: 'misdirected',
       message: 'The Host header is not an address of this CMS.',
     });
+  });
+});
+
+describe('createHostRouter and the health checks', () => {
+  async function ask(target: string, ...hosts: string[]): Promise<string> {
+    return rawRequest(await rig(), [
+      `GET ${target} HTTP/1.1`,
+      ...hosts,
+      'Connection: close',
+    ]);
+  }
+
+  it.each(
+    [
+      'localhost',
+      'LocalHost:4400',
+      '127.0.0.1',
+      '127.0.0.1:4400',
+      '[::1]:4400',
+    ].flatMap((host) =>
+      ['/healthz', '/readyz', '/readyz?x=1'].map((target) => [host, target]),
+    ),
+  )('gives the CMS %s %s', async (host, target) => {
+    const answer = await ask(target ?? '', `Host: ${host}`);
+    expect(bodyOf(answer)).toBe('cms cms.example.com');
+  });
+
+  it.each([
+    '/',
+    '/api/status',
+    '/healthz/',
+    '/healthzz',
+    '/Healthz',
+    '/api/healthz',
+    '/healthz/../api/status',
+    '//other/healthz',
+    'http://localhost/healthz',
+  ])('answers 421 to a loopback name that asks for %s', async (target) => {
+    expect(statusOf(await ask(target, 'Host: localhost'))).toBe(421);
+  });
+
+  it.each([
+    'localhost.example.com',
+    'evil-localhost',
+    'cms.localhost',
+    '127.0.0.2',
+    '127x0x0x1',
+    '::1',
+    'localhost:',
+    'localhost:4400:1',
+  ])('answers 421 to a health check that names %s', async (host) => {
+    expect(statusOf(await ask('/healthz', `Host: ${host}`))).toBe(421);
+  });
+
+  it('answers 421 to a health check with two loopback Hosts', async () => {
+    const answer = await ask('/healthz', 'Host: localhost', 'Host: localhost');
+    expect(statusOf(answer)).toBe(421);
+  });
+
+  it('gives the preview host its own /healthz', async () => {
+    const answer = await ask('/healthz', 'Host: cms-preview.example.com');
+    expect(bodyOf(answer)).toBe('preview cms-preview.example.com');
   });
 });
 
