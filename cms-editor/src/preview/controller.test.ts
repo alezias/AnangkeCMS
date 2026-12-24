@@ -823,3 +823,25 @@ describe('the media of the envelope', () => {
     });
   });
 });
+
+describe('resend', () => {
+  it('sends the draft again at once with a new id, and not while a send already waits', () => {
+    const post = vi.fn();
+    const timers: (() => void)[] = [];
+    const controller = createPreviewController({
+      post,
+      schedule: (run) => {
+        timers.push(run);
+        return () => undefined;
+      },
+    });
+    controller.setEnvelope({ documents: { 'blog/a': {} }, media: {} });
+    controller.resend();
+    expect(post).not.toHaveBeenCalled();
+    timers[0]?.();
+    controller.resend();
+    expect(post.mock.calls.map(([message]) => message.draftId)).toStrictEqual([
+      1, 2,
+    ]);
+  });
+});
