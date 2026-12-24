@@ -83,10 +83,9 @@ describe('en', () => {
     expect(en.usedInMetadata).toBe('used in page metadata');
     expect(en.hiddenOnPage).toBe('hidden on this page');
     expect(en.notFoundOnPage).toBe('not found on this page');
-    expect(en.clickNoMatch('Hello')).toBe('No field matches "Hello".');
-    expect(en.clickMatches('Hello')).toBe('Several fields match "Hello":');
-    expect(en.clickMatchesLabel).toBe('Matching fields');
-    expect(en.clickMatch('blog/a', 'title')).toBe('blog/a: title');
+    expect(en.alsoLabel).toBe('Also:');
+    expect(en.addressName).toBe('Address');
+    expect(en.nothingToEdit).toBe('Not editable');
     expect(en.fieldPathLabel(['a', 'Item 1'])).toBe('a › Item 1');
     expect(en.valueMismatch).toBe(
       'This value does not fit the field its schema describes, so it is edited as JSON.',

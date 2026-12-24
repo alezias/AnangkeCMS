@@ -146,7 +146,10 @@ function actionsOf(
   return {
     save: buttons[0],
     publish: buttons[1],
-    live: [...root.querySelectorAll<HTMLElement>('[aria-live]')],
+    // The frame's own region, which announces a click's note, is not one of the bar's lines.
+    live: [
+      ...root.querySelectorAll<HTMLElement>('[aria-live]:not(.click-notes)'),
+    ],
   };
 }
 

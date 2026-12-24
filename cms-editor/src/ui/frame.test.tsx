@@ -10,6 +10,7 @@ import type { PreviewSettings } from '../model/preview-width.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
 import {
+  type ClickPoint,
   Frame,
   type OpenDocumentControl,
   type PreviewControl,
@@ -42,6 +43,7 @@ function mount(
     preview?: PreviewControl;
     openDocument?: OpenDocumentControl;
     edit?: boolean;
+    note?: ClickPoint;
   } = {},
 ) {
   const shell: Shell = {
@@ -89,6 +91,7 @@ function mount(
         panel={panelProps}
         {...(panel.preview === undefined ? {} : { preview: panel.preview })}
         {...(control === undefined ? {} : { openDocument: control })}
+        note={panel.note}
       />,
       root,
     );
@@ -155,6 +158,27 @@ describe('Frame', () => {
       en.previewUnanswered,
     );
     expect(root.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('draws the note of a click over the frame, at the click past the frame border', () => {
+    const { root } = mount(EMPTY, { note: { x: 40, y: 20, id: 1 } });
+    const note = root.querySelector<HTMLElement>(
+      '.preview-box > [aria-live="polite"] > .click-note',
+    );
+    expect(note?.textContent).toBe(en.nothingToEdit);
+    // The click is at (41, 21) past the border. With no measured pane the box has no height, so the note, which has no size
+    // here, goes over the click.
+    expect(note?.style.left).toBe('27px');
+    expect(note?.style.top).toBe('9px');
+    expect(note?.dataset.side).toBe('above');
+  });
+
+  it('draws no note over the cover of a missing page', () => {
+    const { root } = mount(
+      { ...EMPTY, pageMissing: true },
+      { note: { x: 40, y: 20, id: 1 } },
+    );
+    expect(root.querySelector('.click-note')).toBeNull();
   });
 
   it('has the Reload preview button, which asks the shell to reload', () => {

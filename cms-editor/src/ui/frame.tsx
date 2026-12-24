@@ -4,6 +4,7 @@
 // A change of width or of the pane only changes the iframe's style: it is the same element, so it never reloads.
 import type { ComponentChildren, RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { notePlaceOf } from '../model/note-place.ts';
 import { type PaneSize, previewBoxOf } from '../model/preview-fit.ts';
 import {
   DEFAULT_PREVIEW_SETTINGS,
@@ -39,8 +40,51 @@ export interface FrameProps {
   };
   /** Without it the frame starts at the defaults and keeps no choice. */
   readonly preview?: PreviewControl;
+  /** Where the last click that led to no field was: the note is drawn there. */
+  readonly note?: ClickPoint | undefined;
   /** The open document, for the cover of a page the changes remove: its Discard changes drops the document's changes. */
   readonly openDocument?: OpenDocumentControl;
+}
+
+/** A click in the page, in the frame's viewport coordinates. `id` tells two clicks at one place apart. */
+export interface ClickPoint {
+  readonly x: number;
+  readonly y: number;
+  readonly id: number;
+}
+
+/** The width of the frame's border, which its page starts after. */
+const FRAME_BORDER = 1;
+
+/** The note of a click that leads nowhere, drawn over the frame by the editor. `point` is the click's place in the box. */
+function ClickNote({
+  point,
+  box,
+  text,
+}: {
+  readonly point: { readonly x: number; readonly y: number };
+  readonly box: { readonly width: number; readonly height: number };
+  readonly text: string;
+}) {
+  const element = useRef<HTMLParagraphElement>(null);
+  // Placed once the note has its size.
+  useLayoutEffect(() => {
+    const note = element.current;
+    if (note === null) return;
+    const place = notePlaceOf(point, box, {
+      width: note.offsetWidth,
+      height: note.offsetHeight,
+    });
+    note.style.left = `${place.left}px`;
+    note.style.top = `${place.top}px`;
+    note.style.setProperty('--arrow', `${place.arrow}px`);
+    note.dataset.side = place.side;
+  });
+  return (
+    <p class="click-note" ref={element}>
+      {text}
+    </p>
+  );
 }
 
 /** The open document as the cover of a removed page needs it: whether the cover offers Discard changes, whether a save runs, and
@@ -84,6 +128,7 @@ export function Frame({
   panel,
   preview = NO_PREVIEW_CONTROL,
   openDocument = NO_OPEN_DOCUMENT,
+  note,
 }: FrameProps) {
   const [settings, setSettings] = useState(preview.initial);
   // A cover button that leaves the page takes the focus with it. The focus then goes to the cover's remaining button while the
@@ -247,6 +292,20 @@ export function Frame({
             }}
             onLoad={() => shell.frameLoaded()}
           />
+          {/* The live region is always there, so a note put in it is announced. */}
+          <div class="click-notes" aria-live="polite" aria-atomic="true">
+            {note !== undefined && !view.pageMissing && (
+              <ClickNote
+                key={note.id}
+                point={{
+                  x: (FRAME_BORDER + note.x) * box.scale,
+                  y: (FRAME_BORDER + note.y) * box.scale,
+                }}
+                box={{ width: box.boxWidth, height: box.boxHeight }}
+                text={strings.nothingToEdit}
+              />
+            )}
+          </div>
           {view.pageMissing && (
             <PreviewCover>
               <p role="status">{strings.pageMissing}</p>

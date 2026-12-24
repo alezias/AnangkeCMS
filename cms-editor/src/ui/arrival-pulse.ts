@@ -1,11 +1,11 @@
-// The arrival pulse: when a click in Edit, a match or a reveal brings the user to a field, the field's card shows an accent ring
-// that fades. The ring is an attribute on the card, set for 400 ms; the stylesheet draws it (an outline, so nothing moves) and
-// fades it, or holds it still under reduced motion. It reads and writes the card only: it never moves the focus.
+// The arrival pulse: when a click in Edit, a match or a reveal brings the user to a field, the field's card is washed with the
+// accent, which fades. The wash is an attribute on the card, set for 1.4 s; the stylesheet draws it (nothing moves) and fades
+// it, or draws a steady outline under reduced motion. It reads and writes the card only: it never moves the focus.
 
-/** How long the ring stays, which is also how long it takes to fade. */
-export const PULSE_MS = 400;
+/** How long the wash stays: the stylesheet holds it for half a second and then fades it. */
+export const PULSE_MS = 1400;
 
-/** The attribute the stylesheet draws the ring for. */
+/** The attribute the stylesheet draws the wash for. */
 export const PULSE_ATTRIBUTE = 'data-arrival';
 
 const timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
@@ -15,7 +15,7 @@ export function cardOf(control: HTMLElement): HTMLElement | null {
   return control.closest<HTMLElement>('.field, details, fieldset, .list-row');
 }
 
-/** Shows the ring on a card for 400 ms. A card that is still showing it starts again, so a second arrival is seen. */
+/** Shows the wash on a card for 1.4 s. A card that is still showing it starts again, so a second arrival is seen. */
 export function pulseArrival(card: HTMLElement): void {
   const running = timers.get(card);
   if (running !== undefined) {

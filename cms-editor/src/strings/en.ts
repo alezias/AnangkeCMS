@@ -239,10 +239,9 @@ export const en: Strings = {
   usedInMetadata: 'used in page metadata',
   hiddenOnPage: 'hidden on this page',
   notFoundOnPage: 'not found on this page',
-  clickNoMatch: (text) => `No field matches "${text}".`,
-  clickMatches: (text) => `Several fields match "${text}":`,
-  clickMatchesLabel: 'Matching fields',
-  clickMatch: (document, field) => `${document}: ${field}`,
+  alsoLabel: 'Also:',
+  addressName: 'Address',
+  nothingToEdit: 'Not editable',
   fieldPathLabel: (labels) => labels.join(' › '),
   valueMismatch:
     'This value does not fit the field its schema describes, so it is edited as JSON.',
