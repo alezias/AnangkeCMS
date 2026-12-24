@@ -44,7 +44,7 @@ What the automated tests and CI cover, and what they do not.
 
 | Area | Tested | Not tested or not supported |
 | --- | --- | --- |
-| Astro | 7.3.1, the oldest supported version, and 7.4.14, the version the workspace uses. Supported range: `>=7.3.1 <8.0.0`. | Other 7.x versions: not tested. Astro 8 and later, and pre-releases: not supported. |
+| Astro | 7.3.1, the oldest supported version, and 7.4.14, the version the workspace uses; and, in a weekly run (not a required check), the newest release and a pre-release. Supported range: `>=7.3.1 <8.0.0`. | The other 7.x versions: not tested. Astro 8 and later, and pre-releases: not supported. |
 | Node | 26 (`.node-version`) | Other versions: not tested. Below 26: not supported. |
 | Browsers | Chromium in the CI browser suite (Playwright's build, on Ubuntu 24.04). Chrome, Edge and Brave are Chromium-based. | Firefox: not in the automated tests; a manual check on Windows (version 162) worked. Safari: no preview. |
 | Operating systems | **Linux:** CI runs the checks and unit tests on `ubuntu-latest`, and the end-to-end and browser suites on Ubuntu 24.04, on every push to `main` and every pull request. **macOS:** a weekly CI run of the unit tests and one start test (not a required check). **Windows 11:** the developer's machine, and a weekly CI run of the unit tests and the memory budget (not a required check). | Other systems: not tested. The end-to-end and browser suites do not run on macOS or Windows. |
