@@ -41,7 +41,7 @@ docker run -d \
 
 - **The volume goes at `/app/data`** (`DATA_DIR`). It holds the clone, the unpublished work and the secrets. With no volume there, the start stops: the image does not make the folder, so that work is never kept in a container that the next deploy replaces.
 - The volume may be owned by root. The start gives it to the `node` user and drops to that user.
-- The [deployment variables](configuration.md#deployment-variables-hosted-mode) set the rest. The container gets no git credentials of its own: the remote's are yours to provide ([Git access](configuration.md#2-git-access)).
+- The [deployment variables](configuration.md#deployment-variables-hosted-mode) set the rest. The container gets no git credentials of its own: give it one with `GIT_SSH_KEY` or `GIT_TOKEN` ([Git access](configuration.md#2-git-access)).
 - The health check of the image asks `/healthz`. Do not restart on `/readyz`: it answers `503` while a build runs or when the site does not build, and the editor is what says why.
 
 ## Packages of a site

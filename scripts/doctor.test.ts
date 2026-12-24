@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
@@ -9,7 +9,16 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  openGitCredential,
+  readGitCredential,
+} from '../cms-server/src/git/credential.ts';
+import {
+  bareRepo,
+  type GitHost,
+  startGitHost,
+} from '../cms-server/test/helpers/git-http.ts';
 import {
   type CheckResult,
   checkBodyKeys,
@@ -24,6 +33,7 @@ import {
   checkOtherSites,
   checkPackageVersions,
   checkPort,
+  checkPush,
   checkRemote,
   checkSiteBody,
   checkSiteFixedCollections,
@@ -40,6 +50,7 @@ import {
   readSiteBody,
   readSiteNames,
   resolvesFrom,
+  runCommand,
   summarize,
 } from './doctor.ts';
 
@@ -1263,5 +1274,91 @@ describe('main', () => {
       'git ls-remote https://example.com/site.git failed.',
     );
     expect(lines.join('\n')).not.toContain('hunter2');
+  });
+});
+
+describe('a git credential', { timeout: 60_000 }, () => {
+  const TOKEN = 'made-up-token-0123456789';
+  let folder: string;
+  const hosts: GitHost[] = [];
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'doctor-credential-'));
+    writeFileSync(join(folder, 'gitconfig'), '');
+    vi.stubEnv('GIT_CONFIG_GLOBAL', join(folder, 'gitconfig'));
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await Promise.all(hosts.splice(0).map((host) => host.stop()));
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  it.each([
+    [false, 'ok'],
+    [true, 'fail'],
+  ])(
+    'asks a real push without writing (read-only host: %s)',
+    async (readOnly, level) => {
+      const bare = await bareRepo(folder);
+      const host = await startGitHost(folder, TOKEN, { readOnly });
+      hosts.push(host);
+      const { spec } = readGitCredential({ GIT_TOKEN: TOKEN }, host.url);
+      if (spec === undefined) throw new Error('no credential');
+      const credential = openGitCredential(spec);
+      expect(
+        checkRemote(host.url, runCommand, undefined, undefined, credential),
+      ).toEqual({ level: 'ok' });
+      const result = checkPush(host.url, runCommand, credential);
+      expect(result.level).toBe(level);
+      expect(JSON.stringify(result)).not.toContain(TOKEN);
+      const refs = execFileSync(
+        'git',
+        ['for-each-ref', '--format=%(refname)'],
+        {
+          cwd: bare,
+          encoding: 'utf8',
+        },
+      );
+      expect(refs.trim()).toBe('refs/heads/main');
+    },
+  );
+
+  it('checks the push of a hosted install, and never names the token', async () => {
+    const run = vi.fn<RunCommand>((_command, args) => ({
+      status: args.includes('push') ? 1 : 0,
+      timedOut: false,
+      stdout: 'git version 2.47.0',
+    }));
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((line: string) => {
+      lines.push(line);
+    });
+    writeFileSync(join(folder, 'package.json'), '{}');
+    writeFileSync(
+      join(folder, 'cms.config.ts'),
+      "export default { site: 'demo', remote: 'https://git.example.com/a.git', previewSiteConfig: 'site.config.ts' };\n",
+    );
+    const exitCode = await main([], folder, {
+      env: {
+        CMS_PUBLIC_URL: 'https://cms.example.com',
+        PREVIEW_PUBLIC_URL: 'https://cms-preview.example.com',
+        GIT_TOKEN: TOKEN,
+      },
+      run,
+      resolveHost: async () => [],
+      isPortFree: async () => true,
+      checkDataDir: () => 'ok',
+    });
+    vi.restoreAllMocks();
+    expect(exitCode).toBe(1);
+    expect(lines.join('\n')).toContain(
+      'FAIL push: git push --dry-run failed. Check that the deploy key or token has write access',
+    );
+    expect(lines.join('\n')).not.toContain(TOKEN);
+    expect(JSON.stringify(run.mock.calls.map((call) => call[1]))).not.toContain(
+      TOKEN,
+    );
   });
 });

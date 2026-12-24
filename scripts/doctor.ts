@@ -4,9 +4,16 @@
 // deployment variables. Usage: npm run doctor [-- <path-to-cms.config.ts>]
 import { spawnSync } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { documentRecordSchema, schemaJsonSchema } from 'preview-contract';
@@ -24,6 +31,11 @@ import { loadConfig } from '../cms-server/src/config/load.ts';
 import type { CmsConfig } from '../cms-server/src/config/schema.ts';
 import type { Env } from '../cms-server/src/config/secrets.ts';
 import { remoteWithoutSignIn } from '../cms-server/src/diagnostics/remote.ts';
+import {
+  type GitCredential,
+  openGitCredential,
+  readGitCredential,
+} from '../cms-server/src/git/credential.ts';
 import { checkAstroResolves } from '../cms-server/src/preview/dependencies.ts';
 import { decodeState } from '../cms-server/src/preview/state.ts';
 import { packageVersionWarnings } from '../preview-render-server/src/package-versions.ts';
@@ -50,6 +62,7 @@ export type RunCommand = (
   command: string,
   args: string[],
   timeoutMs?: number,
+  env?: NodeJS.ProcessEnv,
 ) => { status: number | null; timedOut: boolean; stdout?: string };
 
 /** 1. The running Node's major version satisfies `engines.node` (">=N") of the root package.json. */
@@ -261,8 +274,9 @@ export function checkRemote(
   run: RunCommand,
   variable?: string,
   configName = 'cms.config.ts',
+  credential?: GitCredential,
 ): CheckResult {
-  const result = run('git', ['ls-remote', remote], REMOTE_TIMEOUT_MS);
+  const result = runRemote(run, ['ls-remote', remote], credential);
   if (result.status === 0) return OK;
   // The remote can carry credentials, and the line must not.
   const shown =
@@ -274,6 +288,71 @@ export function checkRemote(
       ? `git ls-remote ${shown} timed out. Check the network and the remote URL.`
       : `git ls-remote ${shown} failed. Check the URL and the git sign-in (credential helper or SSH key).`,
   );
+}
+
+// A git call that reaches the remote, with the credential of the variables when one is set.
+function runRemote(
+  run: RunCommand,
+  args: string[],
+  credential: GitCredential | undefined,
+): ReturnType<RunCommand> {
+  const call = credential?.invocation(args);
+  return call === undefined
+    ? run('git', args, REMOTE_TIMEOUT_MS)
+    : run('git', call.args, REMOTE_TIMEOUT_MS, call.env);
+}
+
+/**
+ * 6b. The credential can push: `git push --dry-run` of a new branch from an empty scratch repo. Nothing is
+ * written to the remote. A branch protection rule or a server hook is not asked by a dry run.
+ */
+export function checkPush(
+  remote: string,
+  run: RunCommand,
+  credential: GitCredential,
+): CheckResult {
+  const scratch = mkdtempSync(join(tmpdir(), 'cms-doctor-'));
+  // The scratch repo is the one named, whatever the environment says.
+  const local = { GIT_DIR: undefined, GIT_WORK_TREE: undefined };
+  const git = (args: string[]) =>
+    run('git', ['-C', scratch, ...args], REMOTE_TIMEOUT_MS, local);
+  try {
+    const quiet = [
+      `core.hooksPath=${join(scratch, 'no-hooks')}`,
+      'commit.gpgsign=false',
+      'user.name=doctor',
+      'user.email=doctor@localhost',
+      'protocol.ext.allow=never',
+    ].flatMap((option) => ['-c', option]);
+    const made =
+      git(['init', '--quiet']).status === 0 &&
+      git([...quiet, 'commit', '--quiet', '--allow-empty', '-m', 'push check'])
+        .status === 0;
+    if (!made)
+      return fail('A scratch repository for the push check could not be made.');
+    const call = credential.invocation([
+      '-C',
+      scratch,
+      ...quiet,
+      'push',
+      '--dry-run',
+      '--quiet',
+      remote,
+      'HEAD:refs/heads/cms-push-check',
+    ]);
+    const result = run('git', call.args, REMOTE_TIMEOUT_MS, {
+      ...call.env,
+      ...local,
+    });
+    if (result.status === 0) return OK;
+    return fail(
+      result.timedOut
+        ? 'git push --dry-run timed out. Check the network and the remote URL.'
+        : 'git push --dry-run failed. Check that the deploy key or token has write access to the repository.',
+    );
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 /** 7. Every package the site's package.json names resolves from the workspace (the rule). */
@@ -515,14 +594,19 @@ export function resolvesFrom(folder: string, name: string): boolean {
   return false;
 }
 
-const runCommand: RunCommand = (command, args, timeoutMs) => {
+export const runCommand: RunCommand = (command, args, timeoutMs, env) => {
   const result = spawnSync(command, args, {
     encoding: 'utf8',
     // Only a version is read. The refs of a large remote could overflow the output buffer.
     stdio: ['ignore', args[0] === '--version' ? 'pipe' : 'ignore', 'ignore'],
     windowsHide: true,
     timeout: timeoutMs,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+    env: {
+      ...process.env,
+      GIT_TERMINAL_PROMPT: '0',
+      GCM_INTERACTIVE: 'never',
+      ...env,
+    },
   });
   return {
     status: result.status,
@@ -708,15 +792,33 @@ export async function main(
     results.push(['config in workspace', checkConfigInWorkspace(configPath)]);
     const fromVariable =
       deployment.hosted && deployment.overrides.remote !== undefined;
-    results.push([
-      'remote',
-      checkRemote(
-        config.remote,
-        effects.run,
-        fromVariable ? 'SITE_REPO' : undefined,
-        basename(configPath),
-      ),
-    ]);
+    const git = deployment.hosted
+      ? readGitCredential(effects.env, config.remote)
+      : undefined;
+    for (const problem of git?.problems ?? []) {
+      results.push(['deployment', fail(problem.message)]);
+    }
+    const credential = git?.spec && openGitCredential(git.spec);
+    try {
+      results.push([
+        'remote',
+        checkRemote(
+          config.remote,
+          effects.run,
+          fromVariable ? 'SITE_REPO' : undefined,
+          basename(configPath),
+          credential,
+        ),
+      ]);
+      if (credential !== undefined) {
+        results.push([
+          'push',
+          checkPush(config.remote, effects.run, credential),
+        ]);
+      }
+    } finally {
+      credential?.close();
+    }
   } else {
     const reason = 'no config to read';
     results.push(['config in workspace', skip(reason)]);

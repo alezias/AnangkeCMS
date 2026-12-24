@@ -175,7 +175,7 @@ Remote is the truth; on a conflict in the same document, the CMS change wins and
  publish                          ◆ one commit on top of origin/main, pushed
 ```
 
-- **Working copy:** `.cms/<site>/repo/`, a clone of `remote`; the local branch is `cms/work`. Git runs as the CLI through `execFile` with fixed arguments and no shell, with prompts off, credentials from the machine (SSH agent or credential helper), and no hooks.
+- **Working copy:** `.cms/<site>/repo/`, a clone of `remote`; the local branch is `cms/work`. Git runs as the CLI through `execFile` with fixed arguments and no shell, with prompts off, credentials from the machine (SSH agent or credential helper) or, in hosted mode, from `GIT_SSH_KEY` or `GIT_TOKEN`, and no hooks.
 - **Save:** one local commit on `cms/work`. Atomic, survives a crash, never pushed by itself.
 - **Undo:** one more local commit on `cms/work` that copies files back from the merge base (see above).
 - **The changeset** is the set of documents that differ between the merge base and `cms/work`: each with its saved value (or deleted) and the base revision it was saved over. `GET /api/changes` answers it, and gives each document its current `revision` too (`null` when it is deleted).
