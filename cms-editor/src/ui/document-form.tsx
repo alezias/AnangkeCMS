@@ -38,6 +38,7 @@ import {
 import {
   fieldMarkOf,
   hasBodyLocator,
+  locatorsOf,
   type PreviewPath,
   type ShownFields,
 } from '../model/field-map.ts';
@@ -282,6 +283,10 @@ export function DocumentForm({
       return { generation, results: next };
     });
     void request(documentKey, previewPath).then((result) => {
+      // The page scrolls to a relative only while the positions of its last probe still hold, so for a field with no
+      // position of its own a 'no' does not say that the page lacks the field.
+      if (result === 'no' && !locatorsOf(shown, documentKey, previewPath).body)
+        return;
       setScrollState((previous) => {
         const next =
           previous.generation === generation

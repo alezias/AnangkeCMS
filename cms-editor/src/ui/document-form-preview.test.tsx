@@ -285,6 +285,32 @@ describe('the preview map in the field rows', () => {
     expect(fieldRow(root, 'Title').querySelector('[role="status"]')).toBeNull();
   });
 
+  it('says nothing about a field that a relative stands for when the page answers that it did not find it', async () => {
+    const shown = shownFieldsOf(
+      '/pages/one',
+      {
+        'pages/one': {
+          body: [['title']],
+          head: [],
+          relative: [['description']],
+        },
+      },
+      true,
+    );
+    const onScrollTo = vi.fn(async (): Promise<ScrollOutcome> => 'no');
+    const { root } = await formOf('pages/one', { shown, onScrollTo });
+    const button = fieldRow(root, 'Description').querySelector('button');
+    if (button === null) throw new Error('no Show in preview button');
+    button.click();
+    await settled();
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', [
+      'description',
+    ]);
+    expect(
+      fieldRow(root, 'Description').querySelector('[role="status"]'),
+    ).toBeNull();
+  });
+
   it('scrolls on a focus only for a shown field, ignores the Show button focus, and never scrolls on typing', async () => {
     const shown = shownFieldsOf(
       '/pages/one',
