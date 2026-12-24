@@ -2,6 +2,7 @@
 // config (tooling/stryker/stryker.<group>.config.mjs), which runs only the Vitest tests that cover the group. Pure: the
 // caller reads git and the file system, so these rules are tested without either.
 import { existsSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 
 // First matching rule wins. Prefixes are repo-relative with forward slashes. Every file the base
@@ -117,6 +118,32 @@ export function planFiles(
     ),
     dropped: dropped.sort(),
   };
+}
+
+// True for a .ts file that holds only types and comments. It has no mutant and no related test, so Stryker fails a run
+// that has nothing else to do.
+export function isTypeOnly(file: string, source: string): boolean {
+  if (!file.endsWith('.ts')) return false;
+  let code: string;
+  try {
+    code = stripTypeScriptTypes(source);
+  } catch {
+    // Syntax that cannot be stripped, such as an enum, is code.
+    return false;
+  }
+  return code.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').trim() === '';
+}
+
+// The plan without the files that hold only types: they are dropped, and a group left with no file is left out.
+export function dropTypeOnly(plan: Plan, read: (file: string) => string): Plan {
+  const groups: Record<string, string[]> = {};
+  const dropped = [...plan.dropped];
+  for (const [name, files] of Object.entries(plan.groups)) {
+    const kept = files.filter((file) => !isTypeOnly(file, read(file)));
+    dropped.push(...files.filter((file) => !kept.includes(file)));
+    if (kept.length > 0) groups[name] = kept;
+  }
+  return { groups, dropped: dropped.sort() };
 }
 
 // One line per group whose files differ between two plans: the files added and removed. Empty when the

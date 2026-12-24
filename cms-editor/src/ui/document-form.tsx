@@ -96,6 +96,9 @@ export interface DocumentFormProps {
   readonly errors: readonly FieldError[];
   /** Shows the open document's page. Absent for a document with no page of its own. */
   readonly onOpenPage?: (() => void) | undefined;
+  /** For a text field's value: what opens the page the value names, or undefined when it names none. Without it the form
+   *  offers no Go to this page button. */
+  readonly goToPage?: ((text: string) => (() => void) | undefined) | undefined;
   /** What the page's last render says about images: the image fields it marks. Undefined: none are marked. */
   readonly images?: ImageState;
   /** The origin of the preview, where a public image's thumbnail is read from. */
@@ -122,6 +125,7 @@ interface FieldMapProps extends RowSource {
   /** Whether the saved document holds an upload's file anywhere (see `holdsUpload`). */
   readonly savedHolds: (address: string) => boolean;
   readonly shown: ShownFields | undefined;
+  readonly goToPage: DocumentFormProps['goToPage'];
   readonly resultOf: (previewPathKey: string) => ScrollOutcome | undefined;
   readonly onScroll: (path: PreviewPath, previewPathKey: string) => void;
 }
@@ -147,6 +151,7 @@ export function DocumentForm({
   otherTab,
   nameOf,
   onOpenPage,
+  goToPage,
 }: DocumentFormProps) {
   const open = session.current.value;
   const failure = session.failure.value;
@@ -302,6 +307,7 @@ export function DocumentForm({
     savedHolds: (address) =>
       holdsUpload(session.savedValue(open.key).value, address),
     shown,
+    goToPage,
     documentKey: open.key,
     generation: open.generation,
     changedAt: (path) => session.changedAt(open.key, path),
@@ -1023,6 +1029,12 @@ function FieldView({
     // An item of a list ends its path with its index: it is emptied, never taken away.
     removable: node.required !== true && typeof path.at(-1) === 'string',
     savedHolds: node.kind === 'image' ? fieldMap.savedHolds : undefined,
+    onGoToPage:
+      typeof value === 'string' &&
+      widget !== 'image' &&
+      widget !== 'public-image'
+        ? fieldMap.goToPage?.(value)
+        : undefined,
     disabled: disabled || refused,
     note,
     error,
