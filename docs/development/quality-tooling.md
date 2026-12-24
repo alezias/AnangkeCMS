@@ -115,15 +115,13 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 102498 B, budget 112000 B), because the browser downloads the
+    budget (measured 101632 B, budget 112000 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
-    size on origin/main then, plus 3 %, rounded to 100 B). It is raised to 112000 B
-    for the page's name and its groups in the bar (the page list's "This page",
-    "Shared across the site" and "Unsaved changes (N)" groups, the name in the
-    header and the breadcrumb root): origin/main measured 101261 B before that
-    change, and 102498 B after it, a growth of 1237 B. The room left is for the
-    page picker and the other bar changes that come after it. A raise is made on
-    purpose, in the pull request that needs it, and is recorded here with its reason.
+    size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
+    undo request and answer in the shared contract, which the editor bundles, and
+    the room left is for the bar and panel changes planned next; it is lowered
+    again after the last of them. A raise is made on purpose, in the pull request
+    that needs it, and is recorded here with its reason.
   - *Render latency* (e2e, `test/e2e/budgets.e2e.test.ts`): after
     warmup, median render under 30 ms and p95 under 50 ms, for an HTML page and
     for a Markdown document. The `landing/long` render budget (100 consecutive
