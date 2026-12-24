@@ -5747,17 +5747,67 @@ describe('startProbe: JSON data files', () => {
     });
   });
 
-  it.each([null, { [MENU]: 'name' }, { [MENU]: ['name'] }])(
-    'refuses an answer whose skipped is %j',
-    async (skipped) => {
-      const h = setup();
-      h.fetch.mockResolvedValue(menuAnswer('', skipped as never));
-      land(h);
-      h.idle();
-      await tick();
-      expect(shownOf(h)[0]).toMatchObject({ complete: false });
-    },
-  );
+  it.each([
+    null,
+    { [MENU]: 'name' },
+    { [MENU]: ['name'] },
+    { [MENU]: [['name'], 'url'] },
+    { [MENU]: [['name']], 'data:src/theme.json': 'color' },
+  ])('refuses an answer whose skipped is %j', async (skipped) => {
+    const h = setup();
+    h.fetch.mockResolvedValue(menuAnswer('', skipped as never));
+    land(h);
+    h.idle();
+    await tick();
+    expect(shownOf(h)[0]).toMatchObject({ complete: false });
+  });
+});
+
+describe('startProbe: an answer with one bad token among good ones', () => {
+  it('is refused whole', async () => {
+    const h = setup();
+    const answer = probePayload();
+    h.fetch.mockResolvedValue(
+      Response.json({
+        ...answer,
+        probe: {
+          ...answer.probe,
+          tokens: { ...answer.probe.tokens, xcms9x: { document: 'blog/a' } },
+        },
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.idle();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.sent).toEqual([
+      expect.objectContaining({ type: 'preview:shown', complete: false }),
+    ]);
+  });
+});
+
+describe('startProbe: a failed answer of a page that was reset', () => {
+  it('is not asked again, also when the same page is rendered anew', async () => {
+    const h = setup();
+    const answers: ((response: Response) => void)[] = [];
+    h.fetch.mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve)),
+    );
+    const land = () =>
+      h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    land();
+    h.idle();
+    h.probe.reset();
+    land();
+    answers[0]!(new Response('nope', { status: 500 }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.fetch).toHaveBeenCalledOnce();
+    // The page still gets its own probe, with the tokens of data files.
+    h.idle();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(h.fetch.mock.calls[1]?.[1]?.body)).probe).toBe(
+      true,
+    );
+  });
 });
 
 describe('startProbe: a click while the probe runs', () => {
@@ -5830,6 +5880,37 @@ describe('startProbe: a click while the probe runs', () => {
       expect.objectContaining({ text: 'Other', tag: 'P' }),
     ]);
     expect(clicks(h)[0]).not.toHaveProperty('document');
+  });
+
+  it('the last one has the whole time limit, whenever the one before it came', async () => {
+    const h = start();
+    press('h1');
+    await vi.advanceTimersByTimeAsync(3000);
+    press('p');
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(clicks(h)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(clicks(h)).toEqual([expect.objectContaining({ text: 'Other' })]);
+  });
+
+  it('waits on for the probe that a change of the structure still owes', async () => {
+    const h = start();
+    h.idle();
+    press('h1');
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'Hello', tags: ['a'] } },
+      media: {},
+    });
+    answer(located());
+    await tick();
+    expect(clicks(h)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    answer(located());
+    await tick();
+    expect(clicks(h)).toEqual([
+      expect.objectContaining({ document: 'blog/a', path: ['title'] }),
+    ]);
   });
 
   it('is answered by its text when the probe fails', async () => {

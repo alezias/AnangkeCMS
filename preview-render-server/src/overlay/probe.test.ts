@@ -946,6 +946,19 @@ describe('the token cap', () => {
     expect(probeResult(probe)).toEqual({ tokens: {}, capped: true });
   });
 
+  it('does not count the tokens of data files', () => {
+    const probe = createProbe();
+    probe.next = PROBE_TOKEN_CAP + 1;
+    probe.dataTokens = 1;
+    const token = `xcms${(PROBE_TOKEN_CAP + 1).toString(36)}x`;
+    expect(readEntry(probe, { title: 'Last' }, undefined).data).toEqual({
+      title: `Last ${token}`,
+    });
+    expect(probeResult(probe).capped).toBe(false);
+    readEntry(probe, { title: 'Past' }, undefined);
+    expect(probeResult(probe).capped).toBe(true);
+  });
+
   it('still allocates the last token at the cap and marks only the next one', () => {
     const probe = createProbe();
     probe.next = PROBE_TOKEN_CAP;

@@ -1860,6 +1860,49 @@ describe('previewRenderServer survivors', () => {
     expect(jsonIn(out.manifestDir, 'client-data.json')).toStrictEqual([]);
   });
 
+  it('writes the data files that client scripts import, sorted', async () => {
+    const root = path.join(tmp, `client-data-${extraCount++}`);
+    fs.mkdirSync(path.join(root, 'src/pages'), { recursive: true });
+    const names = ['menu', 'config'];
+    for (const name of names)
+      fs.writeFileSync(path.join(root, `src/${name}.json`), '{}');
+    const page = path.join(root, 'src/pages/index.astro');
+    fs.writeFileSync(
+      page,
+      "---\nimport menu from '../menu.json';\nimport config from '../config.json';\n---\n",
+    );
+    const out = outputs();
+    const { hooks, plugins } = await runSetup({ ...site, root, ...out });
+    hooks['astro:config:done']!({
+      config: {
+        cacheDir: new URL(`file:///${posix(root)}/cache/`),
+        base: '/',
+        trailingSlash: 'ignore',
+      },
+    });
+    const resolveId = hook(
+      plugins.find(
+        (plugin) => plugin.name === 'preview-render-server:data-modules',
+      )!,
+      'resolveId',
+    );
+    for (const name of names)
+      await resolveId.call(
+        {
+          environment: { config: { consumer: 'client' } },
+          resolve: async () => ({ id: path.join(root, `src/${name}.json`) }),
+        },
+        `../${name}.json`,
+        page,
+        {},
+      );
+    hooks['astro:build:done']!({ logger: { warn: vi.fn() } });
+    expect(jsonIn(out.manifestDir, 'client-data.json')).toStrictEqual([
+      'data:src/config.json',
+      'data:src/menu.json',
+    ]);
+  });
+
   it('writes an empty images.json for a site with no src folder', () => {
     const root = path.join(tmp, `no-src-${extraCount++}`);
     fs.mkdirSync(root, { recursive: true });

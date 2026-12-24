@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createOverlayContext,
+  currentOverlay,
   runModuleLoad,
   runWithOverlay,
 } from './context.ts';
@@ -169,6 +170,39 @@ describe('proxyData in a probe render', () => {
     const { probe, context } = probing();
     expect(runWithOverlay(context, () => [...list])).toEqual(['a', 'b']);
     expect(probeResult(probe)).toEqual({ tokens: {}, capped: false });
+  });
+
+  it('names a number and a list of mixed values, which the page may show', () => {
+    const key = 'data:probe-i.json';
+    const data = proxyData(key, { columns: 3, mixed: ['a', 1], wide: true });
+    const { probe, context } = probing();
+    expect(runWithOverlay(context, () => ({ ...data }))).toEqual({
+      columns: 3,
+      mixed: ['a', 1],
+      wide: true,
+    });
+    expect(probeResult(probe)).toEqual({
+      tokens: {},
+      capped: false,
+      skipped: { [key]: [['columns'], ['mixed']] },
+    });
+  });
+
+  it('serves a draft that became a list whole', () => {
+    const key = 'data:probe-j.json';
+    const data = proxyData<object>(key, { name: 'Home' });
+    const { probe, context } = probing({ [key]: ['a'] });
+    expect(runWithOverlay(context, () => Reflect.get(data, 0))).toBe('a');
+    expect(probeResult(probe)).toEqual({ tokens: {}, capped: false });
+  });
+
+  it('module code reads the draft in a plain render and the built value outside one', () => {
+    const key = 'data:probe-k.json';
+    const data = proxyData(key, { name: 'Home' });
+    const load = () => runModuleLoad(() => data.name);
+    expect(withDocs({ [key]: { name: 'Draft' } }, load).value).toBe('Draft');
+    expect(load()).toBe('Home');
+    expect(runModuleLoad(currentOverlay)).toBeUndefined();
   });
 
   it('a plain render after a probe reads no token', () => {
