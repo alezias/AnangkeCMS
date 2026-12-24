@@ -473,6 +473,11 @@ describe('replaceEntry by kind', () => {
     const code = probedBody('```js\nconst a = 1;\n```');
     expect(code.body).toBe('```js\nconst a = 1;\n```');
     expect(code.tokens).toEqual({});
+    // A body that starts with a list says so, for the page to find the whole list.
+    for (const list of ['- One\n\n- Two', '1. One', '* [ ] Task'])
+      expect(probedBody(list).tokens.xcms1x, list).toHaveProperty('list', true);
+    for (const other of ['# Title\n- One', '> - Quoted', '-5 degrees'])
+      expect(probedBody(other).tokens.xcms1x, other).not.toHaveProperty('list');
   });
 
   it('records the kind of each token for validation on use', () => {

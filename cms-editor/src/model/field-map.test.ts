@@ -123,12 +123,14 @@ describe('the shown field map', () => {
       body: [['title'], ['items', 0]],
       head: [['title']],
       allocated: [],
+      relative: [],
       skipped: [],
     });
     expect(shown.documents.get('constructor')).toStrictEqual({
       body: [['name']],
       head: [],
       allocated: [],
+      relative: [],
       skipped: [],
     });
     expect(shown.documents.get('toString')).toBeUndefined();
@@ -249,6 +251,37 @@ describe('the field mark', () => {
     expect(hasBodyLocator(kept, 'blog/a', ['title'])).toBe(true);
     expect(kept.complete).toBe(false);
     expect(kept.path).toBe('/blog');
+  });
+
+  it('offers a field that a nearby one stands for, and never marks it as not shown', () => {
+    const answer = shownFieldsOf(
+      '/blog',
+      {
+        'blog/a': {
+          body: [['links', 0, 'url']],
+          head: [],
+          allocated: [
+            ['links', 0, 'url'],
+            ['links', 0, 'icon'],
+            ['links', 1, 'icon'],
+          ],
+          relative: [['links', 0, 'icon']],
+        },
+      },
+      true,
+    );
+    const icon = (item: number) => ['links', item, 'icon'];
+    expect(hasBodyLocator(answer, 'blog/a', icon(0))).toBe(true);
+    expect(hasBodyLocator(answer, 'blog/a', icon(1))).toBe(false);
+    expect(hasBodyLocator(answer, 'blog/b', icon(0))).toBe(false);
+    expect(
+      fieldMarkOf(answer, 'blog/a', icon(0), nodeOf('string')),
+    ).toBeUndefined();
+    expect(fieldMarkOf(answer, 'blog/a', icon(1), nodeOf('string'))).toBe(
+      'not-shown',
+    );
+    const kept = withoutNegativeClaims(answer);
+    expect(hasBodyLocator(kept, 'blog/a', icon(0))).toBe(true);
   });
 
   const shown = (complete = true) =>

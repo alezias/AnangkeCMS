@@ -65,6 +65,7 @@ async function setup(
     },
     name: extra.name ?? '',
     setTimeout: window.setTimeout.bind(window),
+    clearTimeout: window.clearTimeout.bind(window),
     __PREVIEW_BRIDGE_DEBUG__: debugFlag,
   }) as unknown as Window & typeof globalThis;
   const stop = await startBridge(win, fetch, debug);
