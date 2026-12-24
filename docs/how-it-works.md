@@ -83,8 +83,9 @@ The unit of rendering is the **page**. The preview renders the whole page again 
 - **Writes are atomic per file**, and each format has a codec that keeps what the original file had: key order and indentation for JSON, comments and order for YAML, the frontmatter and the body of Markdown and MDX. A save never converts a document's format.
 - **Validation has two levels.** The preview build exports each collection's schema as JSON Schema; the editor uses it for forms and quick checks. Before a save, the CMS asks the preview node to run the real schema, refinements included.
 - **Images.** An upload goes to a staging area and moves into the site on save. The path written into the document is relative to the file that holds it, which is what `image()` expects.
+- **A saved change can be undone.** The server takes named documents, or all of them, back to the published version in one new commit, or writes nothing. The editor has no button for it yet.
 - **Publish** turns the saved changes into **one commit**, with a message that lists the documents, and pushes it without force. The remote is the truth: saved documents are re-applied onto the latest remote, per document, so a developer's unrelated commits are never lost. If someone changed the same document on the remote, the CMS version reaches the site and the commit message names what it overwrote. Before the push, the CMS can build the candidate commit (`publish.buildCheck`) so a change that breaks the site is not pushed.
-- **While a publish runs**, a save answers `409 publish-in-progress` and writes nothing, so the saved state cannot move between the build and the push.
+- **While a publish runs**, a save or an undo answers `409 publish-in-progress` and writes nothing, so the saved state cannot move between the build and the push.
 
 ## The API
 
@@ -95,6 +96,7 @@ The unit of rendering is the **page**. The preview renders the whole page again 
 | `POST /api/media` | upload an image to staging |
 | `PUT /api/changes` | save a changeset: `200` new revisions, `409` conflicts, `422` validation errors |
 | `GET /api/changes` | saved but unpublished documents |
+| `POST /api/changes/undo` | take saved changes back to the published version |
 | `POST /api/publish` | commit, re-apply on the remote, push |
 | `GET /api/overlay` | the documents that differ from the current preview bundle, sent with every render |
 

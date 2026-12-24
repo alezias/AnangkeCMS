@@ -40,6 +40,8 @@ const AUTHOR = /^(.+?)\s*<([^<>\s]+)>$/;
 const AUTH_FAILED =
   /authentication failed|could not read username|permission denied \(publickey\)/i;
 const NOT_FOUND = /repository.*not found/i;
+// Said without the value: a refused remote can still hold a sign-in.
+const REFUSED_REMOTE = 'The remote in the config is not one the CMS accepts';
 
 export type RepoErrorKind =
   | 'auth-failed'
@@ -121,7 +123,7 @@ async function syncRepo(
 ): Promise<RepoState> {
   const { site, remote, branch, siteDir } = config;
   const identity = identityOf(config.git.author);
-  assertRemoteUrl(remote);
+  assertAcceptedRemote(remote);
   assertRef(branch);
   const siteRoot = join(cmsDir, site);
   const repoDir = join(siteRoot, 'repo');
@@ -181,6 +183,17 @@ async function syncRepo(
     siteFolder: join(repoDir, siteDir),
     recovered: dirty.length > 0,
   };
+}
+
+// A remote that git must not be given (git/exec.ts).
+function assertAcceptedRemote(remote: string): void {
+  try {
+    assertRemoteUrl(remote);
+  } catch (error: unknown) {
+    if (error instanceof GitError && error.kind === 'invalid-argument')
+      throw new RepoError('failed', REFUSED_REMOTE);
+    throw error;
+  }
 }
 
 // The URL check comes before any other change, so a wrong remote changes nothing.

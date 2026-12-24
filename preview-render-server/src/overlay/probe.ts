@@ -6,12 +6,22 @@
 // patched or cached as the page.
 import type { ImageMetadata } from 'astro';
 import { branchOf, type FieldNode, fieldTree, rootUnionOf } from 'cms-contract';
-import type { FieldPath, ProbeKind, ProbeToken } from 'preview-protocol';
+import type {
+  FieldPath,
+  ProbeKind,
+  ProbeResult,
+  ProbeToken,
+} from 'preview-protocol';
 import { probeToken } from 'preview-protocol';
+import { isBuildTimePath, isStaticSkip } from './probe-skips.ts';
 
-/** The most tokens one probe allocates. Past it the probe is capped and the
+/** The most tokens one probe allocates to the entries of collections. Past it the probe is capped and the
  *  rest of the values are left alone. */
 export const PROBE_TOKEN_CAP = 5000;
+
+/** The most tokens one probe allocates to JSON data files. Past it a field is named as skipped. It is a count of its own, so
+ *  a large data file takes no token from the entries of the page. */
+export const PROBE_DATA_TOKEN_CAP = 2000;
 
 /** Marks a probe-tagged ImageMetadata, so the image service passes it through
  *  unchanged instead of optimizing it. */
@@ -34,24 +44,74 @@ export function isProbeMetadata(value: unknown): value is TaggedProbeImage {
   );
 }
 
+/** What one probe render knows before it starts, all of it about JSON data files. */
+export interface ProbeSetup {
+  /** False: the values of JSON data files get no token. */
+  json?: boolean;
+  /** Document key to the field paths that build code reads (`*`: the whole file). */
+  buildTimeFields?: Readonly<Record<string, readonly string[]>>;
+  /** Keys of the data files a client script imports: it writes the built values, so a field that is not found may still
+   *  be on the page. */
+  clientRead?: readonly string[];
+}
+
 /** The state of one probe render: the tokens it allocated and the cap flag. */
 export interface ProbeState {
   /** Token to the document and field path it stands for. */
   readonly entries: Map<string, ProbeToken>;
+  /** Document key to the fields that were left alone. */
+  readonly skipped: Map<string, FieldPath[]>;
+  /** Documents that were also read where the probe has no say: a field of theirs that is not found may be on the page. */
+  readonly unsure: Set<string>;
+  readonly json: boolean;
+  readonly buildTimeFields: ReadonlyMap<string, readonly string[]>;
+  /** How many of the tokens stand for a field of a JSON data file. */
+  dataTokens: number;
   capped: boolean;
   next: number;
 }
 
-export function createProbe(): ProbeState {
-  return { entries: new Map(), capped: false, next: 1 };
+export function createProbe(setup: ProbeSetup = {}): ProbeState {
+  return {
+    entries: new Map(),
+    skipped: new Map(),
+    unsure: new Set(setup.clientRead),
+    json: setup.json ?? true,
+    buildTimeFields: new Map(Object.entries(setup.buildTimeFields ?? {})),
+    dataTokens: 0,
+    capped: false,
+    next: 1,
+  };
 }
 
-/** The probe's answer, as the render route sends it. */
-export function probeResult(probe: ProbeState): {
-  tokens: Record<string, ProbeToken>;
-  capped: boolean;
-} {
-  return { tokens: Object.fromEntries(probe.entries), capped: probe.capped };
+/** The probe's answer, as the render route sends it. A field of an unsure document has a token and is also named as
+ *  skipped: when the page does not hold its token, nothing is known about it. So is a text at the root of a data file: a
+ *  named import of it is a plain value, which the overlay does not see read. */
+export function probeResult(probe: ProbeState): ProbeResult {
+  const skipped = new Map(
+    [...probe.skipped].map(([document, paths]) => [document, [...paths]]),
+  );
+  for (const { document, path } of probe.entries.values())
+    if (
+      probe.unsure.has(document) ||
+      (document.startsWith('data:') && path.length === 1)
+    )
+      addPath(skipped, document, path);
+  return {
+    tokens: Object.fromEntries(probe.entries),
+    capped: probe.capped,
+    ...(skipped.size === 0 ? {} : { skipped: Object.fromEntries(skipped) }),
+  };
+}
+
+function addPath(
+  lists: Map<string, FieldPath[]>,
+  document: string,
+  path: FieldPath,
+): void {
+  const list = lists.get(document);
+  if (list === undefined) lists.set(document, [path]);
+  else list.push(path);
 }
 
 /** One document the probe walks: its parsed data and body, the schema.json
@@ -92,7 +152,7 @@ function isImageMetadata(value: unknown): value is ImageMetadata {
 function nextToken(
   probe: ProbeState,
 ): { id: number; token: string } | undefined {
-  if (probe.next > PROBE_TOKEN_CAP) {
+  if (probe.next - probe.dataTokens > PROBE_TOKEN_CAP) {
     probe.capped = true;
     return undefined;
   }
@@ -239,6 +299,12 @@ function probedBody(probe: ProbeState, body: string, document: string): string {
   );
 }
 
+/** The document a walk is in, and which of its strings the walk leaves alone (none when absent). */
+interface WalkTarget {
+  readonly document: string;
+  readonly leaves?: (node: FieldNode, value: string) => boolean;
+}
+
 /** Replaces the mappable values of `value`, walking `fields` (a group's own, or
  *  a union branch's). Keys the fields do not name ("Other fields") stay. */
 function replaceFields(
@@ -246,14 +312,14 @@ function replaceFields(
   fields: readonly FieldNode[],
   value: Obj,
   path: FieldPath,
-  document: string,
+  target: WalkTarget,
 ): Obj {
   return Object.fromEntries(
     Object.entries(value).map(([key, child]) => {
       const field = fields.find((node) => node.key === key);
       return field === undefined
         ? [key, child]
-        : [key, walk(probe, field, child, [...path, key], document)];
+        : [key, walk(probe, field, child, [...path, key], target)];
     }),
   );
 }
@@ -265,13 +331,18 @@ function walk(
   node: FieldNode,
   value: unknown,
   path: FieldPath,
-  document: string,
+  target: WalkTarget,
 ): unknown {
   if (node.hidden) return value;
+  const { document } = target;
   switch (node.kind) {
     case 'string':
     case 'text': {
       if (typeof value !== 'string' || value === '') return value;
+      if (target.leaves?.(node, value) === true) {
+        addPath(probe.skipped, document, path);
+        return value;
+      }
       const kind: ProbeKind =
         node.kind === 'string' && node.publicImage === true
           ? 'image'
@@ -297,12 +368,12 @@ function walk(
     case 'list': {
       if (!Array.isArray(value)) return value;
       return value.map((item, index) =>
-        walk(probe, node.item, item, [...path, index], document),
+        walk(probe, node.item, item, [...path, index], target),
       );
     }
     case 'group': {
       if (!isObject(value)) return value;
-      return replaceFields(probe, node.fields, value, path, document);
+      return replaceFields(probe, node.fields, value, path, target);
     }
     case 'union': {
       if (!isObject(value)) return value;
@@ -310,8 +381,13 @@ function walk(
       const branch = node.branches.find((item) => item.type === type);
       return branch === undefined
         ? value
-        : replaceFields(probe, branch.fields, value, path, document);
+        : replaceFields(probe, branch.fields, value, path, target);
     }
+    case 'number':
+    case 'json':
+      // The page may show a number or a list of mixed values of a data file, so the field is named.
+      if (target.leaves !== undefined) addPath(probe.skipped, document, path);
+      return value;
     default:
       return value;
   }
@@ -342,7 +418,7 @@ export function replaceEntry(
         branch?.fields ?? tree.fields,
         input.data,
         dataPath,
-        input.document,
+        { document: input.document },
       )
     : input.data;
   const body =
@@ -350,4 +426,37 @@ export function replaceEntry(
       ? undefined
       : probedBody(probe, input.body, input.document);
   return { data, body };
+}
+
+/** The value of a JSON data file with its texts replaced, over the fields the form infers: typed by the saved value
+ *  `built` and reconciled with the draft `shown`. Values that code computes with stay and are named as skipped. A file
+ *  whose root is a list has no fields, so it stays whole. */
+export function replaceData(
+  probe: ProbeState,
+  input: { document: string; built: unknown; shown: unknown },
+): unknown {
+  const { document, built, shown } = input;
+  if (!isObject(shown) || !isObject(built)) return shown;
+  const { fields } = fieldTree({
+    document: { format: 'json' },
+    entry: undefined,
+    value: built,
+    shown,
+  });
+  const buildTime = probe.buildTimeFields.get(document) ?? [];
+  return replaceFields(probe, fields, shown, [], {
+    document,
+    leaves: (node, value) => {
+      if (
+        !probe.json ||
+        isStaticSkip(value) ||
+        isBuildTimePath(buildTime, node.path) ||
+        probe.dataTokens >= PROBE_DATA_TOKEN_CAP
+      )
+        return true;
+      // The walk gives every text it does not leave alone one token.
+      probe.dataTokens += 1;
+      return false;
+    },
+  });
 }

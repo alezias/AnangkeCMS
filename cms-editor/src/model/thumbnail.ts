@@ -7,6 +7,11 @@ import { kindOf } from './public-images.ts';
 /** A staged upload's address: an origin, then `/media/staging/` and one file name, with no query or fragment. */
 const STAGED_URL = /^https?:\/\/[^/?#]+\/media\/staging\/[^/?#]+$/;
 
+/** True for the address of an upload that the CMS still holds in its staging folder. */
+export function isStagedUpload(value: string): boolean {
+  return STAGED_URL.test(value);
+}
+
 /** The address of the thumbnail of a field whose value is `value`, or undefined for none. `previewOrigin` is the preview's origin. */
 export function thumbnailAddressOf(
   node: FieldNode,
@@ -19,7 +24,7 @@ export function thumbnailAddressOf(
     (node.kind === 'string' && node.publicImage === true);
   if (!isImage) return undefined;
   // Only an image() field holds a staged upload; a public image never shows one, and never an address of another site.
-  if (node.kind === 'image' && STAGED_URL.test(value)) return value;
+  if (node.kind === 'image' && isStagedUpload(value)) return value;
   if (previewOrigin === undefined || kindOf(value) !== 'local')
     return undefined;
   return `${previewOrigin}${value}`;

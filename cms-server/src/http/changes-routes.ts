@@ -2,7 +2,8 @@
 // cms/work, with their base revisions and saved values. A document that cannot be read carries its own `error`, so a
 // broken file still answers 200. PUT saves a change list. No bundle answers 503 and a bundle file
 // that does not parse answers 500, as the other bundle routes do. A git failure answers 500 `changes-unavailable`. While
-// a publish runs, PUT answers 409 `publish-in-progress` and writes nothing.
+// a publish runs, PUT answers 409 `publish-in-progress` and writes nothing. POST /api/changes/undo takes saved changes
+// back to the published version, with the checks and the answers of a write.
 import { apiError, type ChangesBody } from 'cms-contract';
 import type { Context, Hono } from 'hono';
 import type { BundleSource } from '../bundle/source.ts';
@@ -12,7 +13,7 @@ import { changesetOf } from '../documents/changeset.ts';
 import { GitError } from '../git/exec.ts';
 import type { Repo } from '../git/ops.ts';
 import { type Logger, logger } from '../log.ts';
-import { parseSaveBody } from '../save/body.ts';
+import { parseSaveBody, parseUndoBody } from '../save/body.ts';
 import { busyStop } from '../save/busy.ts';
 import type {
   AfterCommitHook,
@@ -21,6 +22,7 @@ import type {
 } from '../save/context.ts';
 import { createDeleteGuard } from '../save/delete-guard.ts';
 import { saveChanges } from '../save/pipeline.ts';
+import { undoChanges } from '../save/undo.ts';
 import type { PublishGate } from '../sync/publish-gate.ts';
 import { BodyTooLargeError, readBody } from './body.ts';
 import { withBundle } from './bundle-routes.ts';
@@ -72,7 +74,34 @@ export function changesUnavailable(c: Context, error: unknown): Response {
   );
 }
 
-/** Registers GET /api/changes on `app`, and PUT /api/changes when `deps.save` is given. */
+// The text of a write request's JSON body, or the answer that refuses the request: 404 for another content type, 403
+// for a cross-site request, and 413 for a body over the limit.
+async function writeBody(c: Context): Promise<string | Response> {
+  const request = c.req.raw;
+  const rejection = rejectUnlessContentType(request, JSON_CONTENT_TYPE);
+  if (rejection) return rejection;
+  try {
+    return new TextDecoder().decode(await readBody(request, MAX_BODY_BYTES));
+  } catch (error) {
+    if (!(error instanceof BodyTooLargeError)) throw error;
+    return errorJson(
+      c,
+      apiError('body-too-large', {
+        message: `The body is larger than ${MAX_BODY_BYTES} bytes`,
+      }),
+    );
+  }
+}
+
+// The answer of a write that threw. A lock that stayed busy for 30 s is 503 busy: the write did not start. A git
+// failure escapes only from the reads before the write (the write answers its own), so nothing was written.
+function writeFailed(c: Context, error: unknown): Response {
+  const busy = busyStop(error);
+  if (busy !== undefined) return c.json(busy.body, busy.status);
+  return changesUnavailable(c, error);
+}
+
+/** Registers GET /api/changes on `app`, and PUT /api/changes and POST /api/changes/undo when `deps.save` is given. */
 export function registerChangeRoutes(app: Hono, deps: ChangeRouteDeps): void {
   const store = createBundleStore(deps.source);
   app.get('/api/changes', (c) =>
@@ -102,24 +131,9 @@ export function registerChangeRoutes(app: Hono, deps: ChangeRouteDeps): void {
       save.onCommit?.();
     };
     app.put('/api/changes', async (c) => {
-      const request = c.req.raw;
-      const rejection = rejectUnlessContentType(request, JSON_CONTENT_TYPE);
-      if (rejection) return rejection;
-
-      let bytes: Uint8Array;
-      try {
-        bytes = await readBody(request, MAX_BODY_BYTES);
-      } catch (error) {
-        if (error instanceof BodyTooLargeError)
-          return errorJson(
-            c,
-            apiError('body-too-large', {
-              message: `The body is larger than ${MAX_BODY_BYTES} bytes`,
-            }),
-          );
-        throw error;
-      }
-      const body = parseSaveBody(new TextDecoder().decode(bytes));
+      const text = await writeBody(c);
+      if (typeof text !== 'string') return text;
+      const body = parseSaveBody(text);
       if (!body.ok)
         return errorJson(
           c,
@@ -146,11 +160,37 @@ export function registerChangeRoutes(app: Hono, deps: ChangeRouteDeps): void {
         );
         return c.json(answer.body, answer.status);
       } catch (error: unknown) {
-        // A lock that stayed busy for 30 s is 503 busy; the save did not start.
-        const busy = busyStop(error);
-        if (busy !== undefined) return c.json(busy.body, busy.status);
-        // A git failure escapes only from the stages before the write (write.ts answers its own), so nothing was written.
-        return changesUnavailable(c, error);
+        return writeFailed(c, error);
+      }
+    });
+    app.post('/api/changes/undo', async (c) => {
+      const text = await writeBody(c);
+      if (typeof text !== 'string') return text;
+      const body = parseUndoBody(text);
+      if (!body.ok)
+        return errorJson(
+          c,
+          apiError('invalid-body', { message: body.message }),
+        );
+      try {
+        const answer = await undoChanges(
+          {
+            request: body.request,
+            author: c.get('actor'),
+            bundles: store,
+            siteFolder: deps.siteFolder,
+            config: save.config,
+            log,
+            guard,
+            gate: save.gate,
+            onRebuild: save.onRebuild,
+            onCommit: save.onCommit,
+          },
+          deps.repo,
+        );
+        return c.json(answer.body, answer.status);
+      } catch (error: unknown) {
+        return writeFailed(c, error);
       }
     });
   }

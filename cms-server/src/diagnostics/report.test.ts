@@ -307,6 +307,22 @@ describe('diagnosticsOf', () => {
     expect(body.remote).toBe(`.${sep}remote.git`);
   });
 
+  it('shows the data folder of hosted mode as ., in an error and in a local remote', async () => {
+    const dataDir = join(homedir(), 'volume');
+    const body = await diagnosticsOf(
+      inputOf({
+        dataDir,
+        remote: join(dataDir, 'remote.git'),
+        status: statusSource(
+          statusOf({ syncError: `read ${join(dataDir, 'demo.json')}` }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.remote).toBe(`.${sep}remote.git`);
+    expect(body.errors.sync).toBe(`read .${sep}demo.json`);
+  });
+
   it('shows a path under the home folder relative to the site, or as ~ outside it', async () => {
     const body = await diagnosticsOf(
       inputOf({

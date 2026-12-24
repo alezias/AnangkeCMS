@@ -305,8 +305,16 @@ const blogCollection = defineCollection({
     meta_title: z.string().optional(),
     description: z.string().optional(),
     date: z.coerce.date().optional(),
-    image: z.string().optional(),
-    cover: image().optional(),
+    image: z
+      .string()
+      .optional()
+      .meta({ description: "Used when there is no Cover." }),
+    cover: image()
+      .optional()
+      .meta({
+        description:
+          "Upload a picture for this post. It is shown instead of Image.",
+      }),
     author: reference("authors").optional(),
     authors: z.array(z.string()).default(() => ["admin"]),
     categories: z.array(z.string()).default(() => ["others"]),

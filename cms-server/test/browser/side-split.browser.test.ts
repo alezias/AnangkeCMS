@@ -17,7 +17,7 @@ const PAGE = '/fixtures/post-list';
 const SHOWN = ['blog/blog-1', 'blog/blog-2'];
 /** The rest of the collection, read and not shown, in the order the page read them. */
 const NOT_SHOWN = ['blog/-index', 'blog/blog-3', 'blog/blog-4', 'blog/blog-5'];
-/** The configuration documents the layout reads: they have no token, so they stay in the list. */
+/** The configuration documents the layout reads: the page shows them, or the probe left some of their values alone, so they stay in the list. */
 const CONFIG = [
   'data:src/config/config.json',
   'data:src/config/menu.json',

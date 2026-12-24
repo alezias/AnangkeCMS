@@ -57,7 +57,8 @@ iframe. We skip all of that.
   `.cms/<site>/bundles/<bundleId>/`.
 - **Manifests:** the files in the bundle's `manifest/` folder, written at build
   time: `bundle.json`, `documents.json`, `schema.json`, `routes.json`,
-  `images.json`, `build-time.json` and `code-languages.json` (see "The bundle").
+  `images.json`, `build-time.json`, `client-data.json` and `code-languages.json`
+  (see "The bundle").
 
 ## The two phases
 
@@ -96,7 +97,8 @@ iframe. We skip all of that.
               preview-render-server/.build/
               ├─ sample-site/            client/ + server/entry.mjs
               │    └─ manifest/          bundle.json, documents.json, schema.json, routes.json,
-              │                         images.json, build-time.json, code-languages.json
+              │                         images.json, build-time.json, client-data.json,
+              │                         code-languages.json
               ├─ sample-site-regions/    generated wrappers
               └─ e2e-*, browser-*/       temporary, during the test suites
 
@@ -223,13 +225,26 @@ editor and the render route's answers all use it.
 
 A `preview:scroll-to` lands its element in the band from 15 % to 75 % of the page's visible height, the band the editor's form uses. Nothing moves when the element is in the band already. An element shorter than the band is centered in it, and a taller one has its top at 15 %. When its section heading (the nearest earlier h1 to h6 in the same section, article, main, header, footer or li) is less than a band above it, and the element still fits in the band below the heading, the heading's top goes to 15 % instead. Each scroll container around the element is moved the same way, innermost first, and then the page. An element in a fixed box, or in view in a sticky one (a site header, for example), does not move the page, and a box with hidden overflow does not move for an element in view in it. A visitor who prefers reduced motion gets an instant scroll. The rule is a copy in `src/client/landing.ts`: the bridge does not import the editor. A click in the preview never scrolls the page.
 
-The editor sends an optional `draftId` with its unsaved changes and the bridge echoes it in its answers, so a late answer is matched to the batch it belongs to. Protocol 4 adds `preview:highlight`, `preview:probe-options`, `preview:key` and the newer fields of the messages above. The bridge does not act on `preview:highlight` or `relative` yet, and sends no `preview:key`, `offset`, `skipped`, `relative` or `landmarks` yet.
+The editor sends an optional `draftId` with its unsaved changes and the bridge echoes it in its answers, so a late answer is matched to the batch it belongs to. Protocol 4 adds `preview:highlight`, `preview:probe-options`, `preview:key` and the newer fields of the messages above. The bridge does not act on `preview:highlight` or `relative` yet, and sends no `preview:key`, `offset`, `relative` or `landmarks` yet.
 
-The options of `preview:probe-options` are `{ json?: false, exclude? }`: `json: false` asks for no tokens in the values of JSON documents, and `exclude` lists, per document, fields that get none. The editor keeps what `preview:shown` reported, in memory, per bundle and page, and sends it back after `ready` and before the draft. The bridge passes it to the render route as `probe` (`true` or the options), and the route does not apply it yet.
+The options of `preview:probe-options` are `{ json?: false, exclude? }`: `json: false` asks for no tokens in the values of JSON documents, and `exclude` lists, per document, fields that get none. The editor keeps what `preview:shown` reported, in memory, per bundle and page, and sends it back after `ready` and before the draft. The bridge passes it to the render route as `probe` (`true` or the options). The route applies `json: false`; it does not apply `exclude` yet. Options with an unknown key, or with more than 5,000 excluded fields, are refused.
 
 Protocol 4 is fixed at the first release that ships it (`v0.1.0`): after that tag, any change to a message's shape or to what a path means needs a version bump. A preview bundle built before a protocol change must be rebuilt; the editor refuses a mismatch instead of guessing.
 
-A **probe render** is a second render in which the overlay replaces each field it hands to the page by a short token, so the bridge can find the element that shows each field. That is how Show in preview and click to field locate a field without the site's markup knowing about the CMS. The map is capped at 5,000 tokens (`complete: false` when it is reached).
+A **probe render** is a second render in which the overlay replaces each field it hands to the page by a short token, so the bridge can find the element that shows each field. That is how Show in preview and click to field locate a field without the site's markup knowing about the CMS. The fields of collections are capped at 5,000 tokens (`complete: false` when the cap is reached); JSON data files have a limit of their own.
+
+The strings of JSON data files (a menu, the site settings) get a token too, with the paths of the inferred field tree and a limit of 2,000 tokens of their own, which does not set `complete: false` when it is passed. The probe leaves alone, and names in `skipped`, the values that are not texts of the page: image paths, numbers and sizes, hex colors, the fields of `buildTimeFields`, and the fields past the limit. It also names every field of a file whose values can reach the page without the probe: a file that a client script imports (`client-data.json`), or that a site module read while it loaded. The texts at the root of a file are named as well, because a named import (`import { title } from './site.json'`) reads them as plain values that the overlay does not see. Whether the page shows a skipped field is unknown unless it was located, so the editor never says that the page does not show it.
+
+Site code may compute with a value and fail on its token. When the route answers a probe with 404 or 500, the bridge asks once more with `json: false`, and the page keeps the positions of its collections; a timeout or another failure is not asked again this way. The visible page is never touched by a probe.
+
+A probe starts when the browser is idle, or 100 ms after the render. The limit is short because the browser reports no idle time in the editor's frame after a page change. A click on the page while the probe is due or running is held and answered with the probe: by position when it has one, by the text otherwise. Only the last click is held, for at most the probe's time limit (5 s), and a page change drops it. On an element with several fields (a button has a label and a link) the visible text wins. A position is used only when the probe's page and the last render have the same elements on the way to it; otherwise the click is answered by its text.
+
+Known limits of the positions:
+
+- A JSON data file whose root is a list gets none.
+- A token can change what a template does without an error: with `config.layout === 'grid'`, or a text of a data file used as the id in `getEntry`, the probe takes another branch than the visible page. A block that only the visible page has is then missing from the probe, and its fields read "not shown".
+- After a probe that was asked again without JSON tokens, the fields of data files have none on that page until the next build of the bundle, also when the value that failed is corrected before.
+- A browser without `requestIdleCallback` (Safari) starts no probe: no field has a position, and a click is answered at once by its text.
 
 `documents` maps a document key to its raw value (`null` means deleted in the
 unsaved changes). `media` holds the metadata of images that aren't in the bundle (D12).
@@ -409,6 +424,7 @@ What a preview build writes, and what `cms-server` and the node read:
    ├─ routes.json           the site's routes (the render route matches against it)
    │                          Pages injected by site integrations (`injectRoute`) render unsaved changes too: the build imports each one.
    ├─ images.json           every image under src/: path and a hash of its bytes (D12)
+   ├─ client-data.json      the JSON data files that client scripts import;
    ├─ build-time.json       the fields that build code reads, per file (D1);
    │                          `cms-server`'s `auto` build check reads it
    └─ code-languages.json   the code languages Shiki loads
@@ -422,7 +438,7 @@ What a preview build writes, and what `cms-server` and the node read:
   `astroConfig`, so layouts that read `Astro.site` render. Without it, behaviour
   is as before. A `cms-server` older than this field refuses a bundle that has
   it; both ship from this repo, so the protocol version did not change.
-- A build that cannot write `documents.json` (or `build-time.json` or
+- A build that cannot write `documents.json` (or `build-time.json`, `client-data.json` or
   `code-languages.json`, which are written in the same step) fails with
   `documents.json not written: <cause>`, for example a `buildTimeFields` file the
   site does not have. A failure to write `bundle.json`, `images.json`

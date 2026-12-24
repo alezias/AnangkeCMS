@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { changesAnswerSchema } from 'cms-contract';
 import { Hono } from 'hono';
@@ -163,7 +164,12 @@ async function saveApp(
     clearFailed: () => undefined,
   },
   onCommit?: () => void,
-): Promise<{ app: Hono; siteFolder: string; repoDir: string }> {
+): Promise<{
+  app: Hono;
+  root: string;
+  siteFolder: string;
+  repoDir: string;
+}> {
   const root = await makeTestRoot();
   folders.push(root);
   const { repo: saves, state, config } = await saveRepoIn(root);
@@ -179,7 +185,7 @@ async function saveApp(
     repo: saves,
     save: { config, preview, guard, onRebuild, gate, onCommit },
   });
-  return { app, siteFolder: state.siteFolder, repoDir: state.repoDir };
+  return { app, root, siteFolder: state.siteFolder, repoDir: state.repoDir };
 }
 
 // A PUT of `body` (a string, sent as it is) with the JSON content type unless `headers` says otherwise.
@@ -362,6 +368,73 @@ describe('PUT /api/changes', () => {
     const before = await readFile(join(siteFolder, ANA), 'utf8');
     expect((await put(app, anaUpdate(before, 'Ana T.'))).status).toBe(200);
     expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  // A save under the lock that a crashed git left, then the same save without it. `bodyOf` makes the body from the
+  // author's file, and may stage an image under `root` first.
+  async function saveUnderLock(
+    bodyOf: (before: string, root: string) => Promise<string>,
+  ): Promise<{ siteFolder: string; repoDir: string }> {
+    const { app, root, siteFolder, repoDir } = await saveApp(previewSays());
+    const body = await bodyOf(
+      await readFile(join(siteFolder, ANA), 'utf8'),
+      root,
+    );
+    const head = await git(repoDir, ['rev-parse', 'HEAD']);
+    const changed = () =>
+      git(repoDir, ['status', '--porcelain', '--untracked-files=all']);
+    const lock = join(repoDir, '.git', 'index.lock');
+    await writeFile(lock, '');
+
+    const refused = await put(app, body);
+    expect(refused.status).toBe(500);
+    expect(await refused.json()).toStrictEqual({
+      error: 'save-failed',
+      message: expect.stringContaining('Nothing was saved: '),
+    });
+    expect(await changed()).toBe('');
+    expect(await git(repoDir, ['rev-parse', 'HEAD'])).toBe(head);
+
+    await rm(lock);
+    expect((await put(app, body)).status).toBe(200);
+    expect(await changed()).toBe('');
+    expect(await git(repoDir, ['rev-parse', 'HEAD'])).not.toBe(head);
+    return { siteFolder, repoDir };
+  }
+
+  it('writes nothing while the git index is locked, and saves once the lock is gone', async () => {
+    const { siteFolder } = await saveUnderLock(async (before) =>
+      anaUpdate(before, 'Ana T.'),
+    );
+    expect(await readFile(join(siteFolder, ANA), 'utf8')).toContain('Ana T.');
+  });
+
+  it('copies no staged image while the git index is locked', async () => {
+    const bytes = 'staged image';
+    const id = createHash('sha256').update(bytes).digest('hex');
+    const { repoDir } = await saveUnderLock(async (before, root) => {
+      await mkdir(join(root, 'staging'), { recursive: true });
+      await writeFile(join(root, 'staging', `${id}.png`), bytes);
+      await writeFile(
+        join(root, 'media.json'),
+        JSON.stringify({ [id]: { width: 2, height: 3, format: 'png' } }),
+      );
+      return JSON.stringify({
+        changes: [
+          {
+            document: 'authors/ana-torres',
+            baseRevision: revisionOf(before),
+            data: {
+              ...JSON.parse(before),
+              avatar: `http://cms.localhost:4400/media/staging/${id}.png`,
+            },
+          },
+        ],
+      });
+    });
+    expect(
+      await git(repoDir, ['show', '--name-only', '--format=', 'HEAD']),
+    ).toContain(`${id.slice(0, 16)}.png`);
   });
 
   it('saves two documents in one commit', async () => {
@@ -825,5 +898,89 @@ describe('PUT /api/changes: the publish gate', () => {
     gate.end();
     const saved = await put(app, anaUpdate(before, 'Ana T.'));
     expect(saved.status).toBe(200);
+  });
+});
+
+describe('POST /api/changes/undo', () => {
+  const ANA_KEY = 'authors/ana-torres';
+
+  async function post(
+    app: Hono,
+    body: string,
+    headers: Record<string, string> = { 'content-type': 'application/json' },
+  ): Promise<Response> {
+    return app.request('/api/changes/undo', { method: 'POST', headers, body });
+  }
+
+  it('puts a saved change back, answers the rebuild flag and runs the commit hook', async () => {
+    const onCommit = vi.fn();
+    const { app, siteFolder, repoDir } = await saveApp(
+      previewSays(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      onCommit,
+    );
+    const before = await readFile(join(siteFolder, ANA), 'utf8');
+    const saved = await put(app, anaUpdate(before, 'Ana T.'));
+    const { revisions } = await saved.json();
+
+    const res = await post(
+      app,
+      JSON.stringify({
+        documents: [{ document: ANA_KEY, revision: revisions[ANA_KEY] }],
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toStrictEqual({ rebuild: false });
+    expect(await readFile(join(siteFolder, ANA), 'utf8')).toBe(before);
+    expect(await git(repoDir, ['status', '--porcelain'])).toBe('');
+    expect(onCommit).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers 400 invalid-body for an empty list without "all"', async () => {
+    const { app } = await saveApp(previewSays());
+    const res = await post(app, '{"documents":[]}');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toStrictEqual({
+      error: 'invalid-body',
+      message: 'documents: must not be empty unless "all" is true',
+    });
+  });
+
+  it('refuses another content type, a cross-site request and a body over the cap', async () => {
+    const { app } = await saveApp(previewSays());
+    const text = await post(app, '{}', { 'content-type': 'text/plain' });
+    const crossSite = await post(app, '{"documents":[],"all":true}', {
+      'content-type': 'application/json',
+      'sec-fetch-site': 'cross-site',
+    });
+    const big = await post(app, 'x'.repeat(MAX_BODY_BYTES + 1));
+    expect([text.status, crossSite.status, big.status]).toStrictEqual([
+      404, 403, 413,
+    ]);
+  });
+
+  it('answers 503 busy when the repo lock stays busy', async () => {
+    const app = new Hono();
+    registerChangeRoutes(app, {
+      source: directoryBundleSource(FIXTURE_BUNDLE),
+      repo: {
+        ...repo,
+        locked: () => Promise.reject(new LockTimeoutError('publish', 30_000)),
+      },
+      siteFolder: await workingCopy(),
+      media: fakeAppDeps().media,
+      save: {
+        config: { collections: {}, media: { folder: 'src/assets/uploads' } },
+        preview: previewSays(),
+        gate: { saveStop: () => undefined, clearFailed: () => undefined },
+      },
+    });
+    const res = await post(app, '{"documents":[],"all":true}');
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe('busy');
   });
 });

@@ -7,14 +7,16 @@ function hasControl(text: string): boolean {
 }
 
 // The messages name only the rule: the path of an issue (`changes.0.data`) already names the field.
+const documentKeySchema = z
+  .string({ error: 'must be a string' })
+  .min(1, { error: 'must not be empty' })
+  .refine((key) => !hasControl(key), {
+    error: 'must not contain control characters',
+  });
+
 const changeSchema = z
   .object({
-    document: z
-      .string({ error: 'must be a string' })
-      .min(1, { error: 'must not be empty' })
-      .refine((key) => !hasControl(key), {
-        error: 'must not contain control characters',
-      }),
+    document: documentKeySchema,
     baseRevision: z.string({ error: 'must be a string or null' }).nullable(),
     deleted: z.boolean({ error: 'must be true or false' }).optional(),
     data: z.unknown().optional(),
@@ -36,6 +38,33 @@ export const saveRequestSchema = z.object(
 
 /** The body of PUT /api/changes, as the schema parses it. */
 export type SaveRequest = z.infer<typeof saveRequestSchema>;
+
+/**
+ * The body of POST /api/changes/undo: the documents to take back to what is published, each with the revision of its
+ * working copy as the client saw it (null for a deleted one). With `all`, every saved change goes back, and the list
+ * names every changed document; it may then be empty, when only a file that holds no document changed.
+ */
+export const undoRequestSchema = z
+  .object(
+    {
+      documents: z.array(
+        z.object({
+          document: documentKeySchema,
+          revision: z.string({ error: 'must be a string or null' }).nullable(),
+        }),
+        { error: 'must be a list' },
+      ),
+      all: z.boolean({ error: 'must be true or false' }).optional(),
+    },
+    { error: 'Body must be a JSON object with "documents"' },
+  )
+  .refine((body) => body.all === true || body.documents.length > 0, {
+    error: 'must not be empty unless "all" is true',
+    path: ['documents'],
+  });
+
+/** The body of POST /api/changes/undo, as the schema parses it. */
+export type UndoRequest = z.infer<typeof undoRequestSchema>;
 
 /** The query of GET /api/documents: `key` (one document) wins over `collection` (a list). Which one is given is checked by the route. */
 export const documentsQuerySchema = z.object({

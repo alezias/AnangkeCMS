@@ -3,6 +3,7 @@ import {
   documentsQuerySchema,
   previewUrlQuerySchema,
   saveRequestSchema,
+  undoRequestSchema,
 } from './requests.ts';
 
 describe('saveRequestSchema', () => {
@@ -114,5 +115,55 @@ describe('query schemas', () => {
     expect(previewUrlQuerySchema.parse({ path: '/about' })).toEqual({
       path: '/about',
     });
+  });
+});
+
+describe('undoRequestSchema', () => {
+  it.each([
+    [
+      'named documents, one of them deleted',
+      {
+        documents: [
+          { document: 'posts/a', revision: 'r1' },
+          { document: 'posts/b', revision: null },
+        ],
+      },
+    ],
+    ['"all" with no document', { documents: [], all: true }],
+  ])('accepts %s', (_name, body) => {
+    expect(undoRequestSchema.parse(body)).toEqual(body);
+  });
+
+  it.each([
+    [
+      'an empty list without "all"',
+      { documents: [] },
+      'documents: must not be empty unless "all" is true',
+    ],
+    [
+      'an empty list with "all" false',
+      { documents: [], all: false },
+      'documents: must not be empty unless "all" is true',
+    ],
+    ['no list', { all: true }, 'documents: must be a list'],
+    [
+      'a key with a line break',
+      { documents: [{ document: 'a\nb', revision: 'r' }] },
+      'documents.0.document: must not contain control characters',
+    ],
+    [
+      'no revision',
+      { documents: [{ document: 'a/b' }] },
+      'documents.0.revision: must be a string or null',
+    ],
+    [
+      '"all" that is a string',
+      { documents: [], all: 'yes' },
+      'all: must be true or false',
+    ],
+    ['a list as the body', [], ': Body must be a JSON object with "documents"'],
+  ])('refuses %s', (_name, body, message) => {
+    const issue = undoRequestSchema.safeParse(body).error?.issues[0];
+    expect(`${issue?.path.join('.')}: ${issue?.message}`).toBe(message);
   });
 });

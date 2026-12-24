@@ -36,15 +36,23 @@ import {
 } from './locate.ts';
 import { blockSignature, structuralChange } from './structure.ts';
 
-/** How long the bridge waits on idle before a probe, and on a probe's answer. */
-const IDLE_TIMEOUT_MS = 2000;
+/** How long the bridge waits on idle before a probe. Short: in the editor's frame the browser reports no idle time after
+ *  a page change, so the wait is this limit, and clicks have no positions until the probe answers. */
+const IDLE_TIMEOUT_MS = 100;
+/** How long the bridge waits on a probe's answer. */
 const PROBE_TIMEOUT_MS = 5000;
+/** The answers of a page that threw, or was not found, with the probe's values in it. The other failures (a busy or
+ *  stopped worker, a draft that does not fit the schema) say nothing about the values. */
+const PAGE_FAILED = [404, 500];
 const PROBE_RETRY_DELAY_MS = 5000;
 /** The minimum wait after the last draft before a structural re-probe. */
 const RE_PROBE_DELAY_MS = 1000;
 /** While the page takes clicks for editing, every element shows the crosshair, whatever the site sets. */
 const PICKER_POINTER_RULE =
   '*, *::before, *::after { cursor: crosshair !important }';
+
+/** What `preview:shown` says of each document. */
+type Shown = Extract<PageMessage, { type: 'preview:shown' }>['documents'];
 
 export interface ProbeBridge {
   /** A message from the editor that is not a draft: edit-clicks or scroll-to. */
@@ -97,6 +105,10 @@ export function startProbe(deps: {
   let editClicks = false;
   // What the editor said this page's probe must leave alone.
   let probeOptions: ProbeOptions | undefined;
+  /** The path `probeOptions` is for. */
+  let optionsPath = '';
+  /** The last click made while a probe was due or running: it is answered when the probe is. */
+  let held: { path: string; timer: number; send(): void } | undefined;
   let lastProbedKey: string | undefined;
   let currentKey: string | undefined;
   /** The draftId of the render that set `currentKey`: a probe echoes the one it started with. */
@@ -190,11 +202,17 @@ export function startProbe(deps: {
   ): value is {
     readonly tokens: Record<string, ProbeToken>;
     readonly capped: boolean;
+    readonly skipped?: Record<string, FieldPath[]>;
   } =>
     isRecord(value) &&
     typeof value.capped === 'boolean' &&
     isRecord(value.tokens) &&
-    Object.values(value.tokens).every(isProbeToken);
+    Object.values(value.tokens).every(isProbeToken) &&
+    (value.skipped === undefined ||
+      (isRecord(value.skipped) &&
+        Object.values(value.skipped).every(
+          (paths) => Array.isArray(paths) && paths.every(isProbePath),
+        )));
 
   const isMarkdownDocument = (
     value: unknown,
@@ -233,14 +251,14 @@ export function startProbe(deps: {
    *  rendered text, so formatting inside a value cannot break it, and each render replaces it. It fails when a script
    *  moved or changed the element after the render: the chain then reaches another element or other text.
    *  The field's draft value is compared too, since a new render can put another field at the same position.
-   *  An image or a Markdown block relies on the tag name alone: its element is a container, and a script that adds
+   *  An image or a Markdown block is not compared by its text, only by its place (the tag names on the way to it are
+   *  the same in the probe and in the render): its element is a container, and a script that adds
    *  text inside it (a copy button in a code block) would otherwise fail it after every probe. */
   const trusted = (
     element: Element,
     locator: Locator,
     token: ProbeToken,
   ): boolean => {
-    if (token.kind === 'image' || token.kind === 'markdown') return true;
     if (renderHashes === undefined) {
       const positions = Array.from(
         located?.values() ?? [],
@@ -251,9 +269,11 @@ export function startProbe(deps: {
           ? new Map()
           : hashPositions(win, renderHtml, positions, probeHtml);
     }
+    const hash = renderHashes.get(elementKey(locator.tagName, locator.indexes));
+    if (token.kind === 'image' || token.kind === 'markdown')
+      return hash !== undefined;
     return (
-      renderHashes.get(elementKey(locator.tagName, locator.indexes)) ===
-        elementHash(element) && showsDraftValue(element, token, locator)
+      hash === elementHash(element) && showsDraftValue(element, token, locator)
     );
   };
 
@@ -356,29 +376,9 @@ export function startProbe(deps: {
     return chain.reverse();
   };
 
-  /** Runs `cb` on idle, with a timeout so a busy tab still probes. A browser
-   *  without `requestIdleCallback` probes nothing: the editor's click-to-field
-   *  is a progressive enhancement, and the unit tests (happy-dom) have no such
-   *  callback, so no probe fires there either. */
-  const onIdle = (cb: () => void): void => {
-    const requestIdle = (
-      win as {
-        requestIdleCallback?: (
-          cb: () => void,
-          options?: { timeout?: number },
-        ) => number;
-      }
-    ).requestIdleCallback;
-    if (typeof requestIdle === 'function')
-      requestIdle(cb, { timeout: IDLE_TIMEOUT_MS });
-  };
-
   const sendShown = (
     path: string,
-    documents: Record<
-      string,
-      { body: FieldPath[]; head: FieldPath[]; allocated: FieldPath[] }
-    >,
+    documents: Shown,
     complete: boolean,
     draftId: number | undefined,
   ): void => {
@@ -393,34 +393,50 @@ export function startProbe(deps: {
   };
 
   /** Groups each token's field path per document: the allocated paths, and where the page located them (body or
-   *  head). An allocated token the page did not locate is still listed, so the editor can tell it from no token. */
+   *  head). An allocated token the page did not locate is still listed, so the editor can tell it from no token. A field
+   *  the probe names as skipped is listed as that when it was not located, and then never as allocated. */
   const groupShown = (
-    nextTokens: Record<string, ProbeToken> | undefined,
-    nextLocated: Map<string, LocatedField> | undefined,
-  ): Record<
-    string,
-    { body: FieldPath[]; head: FieldPath[]; allocated: FieldPath[] }
-  > => {
+    nextTokens: Record<string, ProbeToken>,
+    nextLocated: Map<string, LocatedField>,
+    skipped: Record<string, FieldPath[]> = {},
+  ): Shown => {
     const grouped = new Map<
       string,
-      { body: FieldPath[]; head: FieldPath[]; allocated: FieldPath[] }
+      Shown[string] & { allocated: FieldPath[] }
     >();
-    if (nextTokens === undefined || nextLocated === undefined) return {};
+    const entryOf = (document: string) => {
+      const entry = grouped.get(document) ?? {
+        body: [],
+        head: [],
+        allocated: [],
+      };
+      grouped.set(document, entry);
+      return entry;
+    };
+    const keyOf = (document: string, path: FieldPath): string =>
+      JSON.stringify([document, path]);
+    const unknown = new Map<string, [string, FieldPath]>();
+    for (const [document, paths] of Object.entries(skipped))
+      for (const path of paths)
+        unknown.set(keyOf(document, path), [document, path]);
     for (const [token, { document, path }] of Object.entries(nextTokens)) {
-      let entry = grouped.get(document);
-      if (entry === undefined) {
-        entry = { body: [], head: [], allocated: [] };
-        grouped.set(document, entry);
-      }
-      entry.allocated.push(path);
+      const entry = entryOf(document);
       const field = nextLocated.get(token);
-      if (field === undefined) continue;
-      const where = field.head
+      const where = field?.head
         ? 'head'
-        : field.locators.length > 0
+        : field?.locators.length
           ? 'body'
           : undefined;
-      if (where !== undefined) entry[where].push(path);
+      const key = keyOf(document, path);
+      if (where !== undefined) {
+        entry[where].push(path);
+        unknown.delete(key);
+      }
+      if (!unknown.has(key)) entry.allocated.push(path);
+    }
+    for (const [document, path] of unknown.values()) {
+      const entry = entryOf(document);
+      entry.skipped = [...(entry.skipped ?? []), path];
     }
     return Object.fromEntries(grouped);
   };
@@ -440,16 +456,23 @@ export function startProbe(deps: {
     }
   };
 
+  /** Starts a probe on idle, with a timeout so a busy tab still probes. A browser
+   *  without `requestIdleCallback` probes nothing: the editor's click-to-field
+   *  is a progressive enhancement, and the unit tests (happy-dom) have no such
+   *  callback, so no probe fires there either. */
   const schedule = (): void => {
     cancelStructural();
     cancelRetry();
-    if (scheduled) return;
+    if (scheduled || typeof win.requestIdleCallback !== 'function') return;
     scheduled = true;
     try {
-      onIdle(() => {
-        scheduled = false;
-        void runProbe();
-      });
+      win.requestIdleCallback(
+        () => {
+          scheduled = false;
+          void runProbe();
+        },
+        { timeout: IDLE_TIMEOUT_MS },
+      );
     } catch (error) {
       scheduled = false;
       throw error;
@@ -496,6 +519,18 @@ export function startProbe(deps: {
     }, RE_PROBE_DELAY_MS);
   };
 
+  const dropHeld = (): void => {
+    if (held !== undefined) win.clearTimeout(held.timer);
+    held = undefined;
+  };
+
+  /** Answers the held click with what is known now. A click on a page that is gone is dropped. */
+  const answerHeld = (): void => {
+    const click = held;
+    dropHeld();
+    if (click?.path === currentPath()) click.send();
+  };
+
   const runProbe = async (): Promise<void> => {
     if (probing) return;
     // Resolve the page before marking the probe active, so a throwing path getter leaves no probe stuck open.
@@ -522,6 +557,7 @@ export function startProbe(deps: {
         needsProbe = false;
         schedule();
       }
+      if (!scheduled && structuralTimer === undefined) answerHeld();
     };
     const fail = (): void => {
       if (settled) return;
@@ -532,9 +568,11 @@ export function startProbe(deps: {
       scheduleRetry();
     };
     let timeoutId: number | undefined;
-    try {
+    const { documents, media } = overlay;
+    let options = probeOptions;
+    const ask = async (): Promise<[Response, string]> => {
       timeoutId = win.setTimeout(fail, PROBE_TIMEOUT_MS);
-      const response = await win.fetch.bind(win)(
+      const response = await win.fetch(
         `/__preview/render?path=${encodeURIComponent(path)}`,
         {
           method: 'POST',
@@ -543,11 +581,11 @@ export function startProbe(deps: {
             'X-Preview-Frame': frame,
           },
           body: JSON.stringify({
-            documents: overlay.documents,
-            media: overlay.media,
+            documents,
+            media,
             // The front server skips the reload marks for a probe (the body is
             // authoritative), so its token-bearing HTML is never kept and served.
-            probe: probeOptions ?? true,
+            probe: options ?? true,
           }),
           cache: 'no-store',
           credentials: 'same-origin',
@@ -555,6 +593,21 @@ export function startProbe(deps: {
       );
       const text = await response.text();
       win.clearTimeout(timeoutId);
+      return [response, text];
+    };
+    try {
+      let [response, text] = await ask();
+      if (
+        !settled &&
+        id === probeSeq &&
+        key === currentKey &&
+        PAGE_FAILED.includes(response.status) &&
+        options?.json !== false
+      ) {
+        // Site code may compute with a value of a data file and fail on its token: ask once more without them.
+        options = { ...options, json: false };
+        [response, text] = await ask();
+      }
       if (settled) return;
       if (!response.ok) return fail();
       const answer = JSON.parse(text) as RenderResponse;
@@ -569,7 +622,10 @@ export function startProbe(deps: {
       const nextLocated = buildLocators(win, answer.html, nextTokens);
       // The new answer covers every document, so build its index without the previous invalidation.
       const nextIndex = buildIndex(nextLocated, new Set<string>(), nextTokens);
-      const shown = groupShown(nextTokens, nextLocated);
+      const shown = groupShown(nextTokens, nextLocated, probe.skipped);
+      // The page's next probe starts from the options that gave an answer.
+      probeOptions = options;
+      optionsPath = path;
       tokens = nextTokens;
       located = nextLocated;
       probeHtml = answer.html;
@@ -601,7 +657,11 @@ export function startProbe(deps: {
       );
       if (candidates !== undefined) {
         let matched = false;
-        for (const { token, locator } of candidates) {
+        // A link has a text and an address on one element: the text is what the user sees and clicks.
+        for (const { token, locator } of [...candidates].sort(
+          (a, b) =>
+            Number(!!a.locator.attribute) - Number(!!b.locator.attribute),
+        )) {
           const entry = tokens[token];
           if (entry === undefined) continue;
           matched = true;
@@ -627,12 +687,8 @@ export function startProbe(deps: {
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 200);
-    const resolved = fieldForElement(element);
-    send({
-      type: 'preview:click',
-      ...(resolved === undefined
-        ? {}
-        : { document: resolved.document, path: resolved.path }),
+    const click = {
+      type: 'preview:click' as const,
       text,
       tag: element.tagName,
       x: (event as MouseEvent).clientX,
@@ -642,7 +698,21 @@ export function startProbe(deps: {
         : text
           ? 'text'
           : 'other',
-    });
+    } satisfies PageMessage;
+    // Of the clicks made while a probe runs, only the last counts.
+    dropHeld();
+    const resolved = fieldForElement(element);
+    if (resolved === undefined) {
+      if (scheduled || probing) {
+        held = {
+          path: currentPath(),
+          timer: win.setTimeout(answerHeld, PROBE_TIMEOUT_MS),
+          send: () => send({ ...click, ...fieldForElement(element) }),
+        };
+        return;
+      }
+    }
+    send({ ...click, ...resolved });
   };
 
   // The crosshair is a constructed sheet among the page's adopted sheets, so it reaches the light DOM and leaves
@@ -678,6 +748,7 @@ export function startProbe(deps: {
     } else {
       doc.removeEventListener('click', onClick, true);
       editClicks = false;
+      dropHeld();
       setPickerPointer(false);
     }
   };
@@ -752,9 +823,14 @@ export function startProbe(deps: {
         scrollTo(data.requestId, data.document, data.path);
         return;
       }
-      if (isProbeOptionsMessage(data)) probeOptions = data.options;
+      if (isProbeOptionsMessage(data)) {
+        probeOptions = data.options;
+        optionsPath = currentPath();
+      }
     },
     rendered(path, readDocuments, draft, html) {
+      // A site can change its path without a page load, and then no reset comes.
+      if (path !== optionsPath) probeOptions = undefined;
       renderHtml = html;
       renderHashes = undefined;
       const previousKey = currentKey;
@@ -814,6 +890,7 @@ export function startProbe(deps: {
     reset() {
       doc.removeEventListener('click', onClick, true);
       editClicks = false;
+      dropHeld();
       setPickerPointer(false);
       probeOptions = undefined;
       located = undefined;

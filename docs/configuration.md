@@ -29,7 +29,7 @@ Another config file: from `cms-server`, run `node src/main.ts path/to/cms.config
 
 ### Deployment variables (hosted mode)
 
-**Hosted mode does not start yet.** The variables are read and checked, and then the start stops: it lists every problem it found, and ends with `Hosted mode is not ready yet`. Unset `CMS_PUBLIC_URL` and `PREVIEW_PUBLIC_URL` to run the CMS.
+**Hosted mode has no sign-in yet:** anyone who can reach the server can edit and publish, and the start logs a warning that says so. The server listens on `127.0.0.1` only, in hosted mode too.
 
 An install sets these in its environment. Setting either public URL turns on hosted mode, and then both are required. An empty variable counts as unset. A variable wins over the config file: it replaces the field before the config is checked, so the file may leave that field out. The config file still comes from the start argument.
 
@@ -48,6 +48,16 @@ Rules for the two URLs:
 - `https`, except for `localhost` names, where `http` passes.
 - Two different host names, and no IP address.
 - The same registrable domain, or the browser drops the preview cookie: `cms.example.com` with `cms-preview.example.com` passes, `example.com` with `example.org` does not. A shared host suffix counts as a public suffix, so two names under `fly.dev` are two domains. `localhost` names pass.
+
+In hosted mode both hosts are served on one port, `PORT`, and the `Host` header says which one a request is for. A proxy in front of the server must pass that header on as the browser sent it.
+
+**Known limit:** the clone under `DATA_DIR` must still find the site's packages, and nothing installs them there yet. A `DATA_DIR` outside the workspace stops the start with `dependencies-missing`, unless the start is given a ready bundle with `--bundle`.
+
+- The host of `CMS_PUBLIC_URL` gets the editor and its API.
+- The host of `PREVIEW_PUBLIC_URL` is passed on to the preview node on port 4401: the pages of the site, and of the routes under `/__preview/` only `render` and `config`. An `Authorization` header is not passed on. While the preview is not ready, it answers `503` with `Retry-After`.
+- Any other `Host` answers `421`. Upgrade requests are refused.
+
+A start with a problem in the variables or in the config stops and lists every problem it found.
 
 Outside hosted mode, `SITE_REPO`, `SITE_BRANCH`, `SITE_ID`, `DATA_DIR` and `PORT` are ignored, and one start line names the ones that are set. `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` work the same in both modes (section 4). No start message and no doctor line prints a secret or the value of `SITE_REPO`.
 
@@ -74,7 +84,7 @@ Before a publish pushes, it may build the candidate commit.
 - **Build logs:** `.cms/<site>/logs/<bundleId>.log`, one per build.
 - **Why a build failed:** `/api/status` (`build.error`) and the `Build finished` line of the log name the first error. The full output is in the build log above.
 - **Secrets:** `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` (64 hex digits each) come from the environment when set. Otherwise they are created once in `.cms/<site>/secrets.json`, so a restart keeps the sessions.
-- **`.cms/<site>/`:** in the folder of `cms.config.ts` (the repo root), gitignored.
+- **`.cms/<site>/`:** in the folder of `cms.config.ts` (the repo root), gitignored. In hosted mode it is under `DATA_DIR` instead.
   - `repo/`: the clone. Saves are commits on the `cms/work` branch here, not yet published.
   - `worktrees/`: the build worktrees.
   - `bundles/<bundleId>/`: the built sites (and `<bundleId>-regions/`, generated wrappers).

@@ -42,6 +42,8 @@ export interface DiagnosticsInput {
   readonly remote: string;
   /** The folder of cms.config.ts, which the report shows as `.`. */
   readonly siteFolder: string;
+  /** DATA_DIR in hosted mode, which the report shows as `.` too. */
+  readonly dataDir?: string | undefined;
   /** Values that must not show: the preview secrets. The remote's own credentials are added to them. */
   readonly secrets: readonly string[];
   readonly bundle: BundleSource;
@@ -57,6 +59,7 @@ export async function diagnosticsOf(
   const scrub = scrubberOf({
     secrets: [...input.secrets, ...signInValuesOf(input.remote)],
     siteFolder: input.siteFolder,
+    dataDir: input.dataDir,
     homeFolder: homedir(),
   });
   // A known secret is masked in the remote as configured, before parts of it are cut away.

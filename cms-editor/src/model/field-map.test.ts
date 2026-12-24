@@ -123,11 +123,13 @@ describe('the shown field map', () => {
       body: [['title'], ['items', 0]],
       head: [['title']],
       allocated: [],
+      skipped: [],
     });
     expect(shown.documents.get('constructor')).toStrictEqual({
       body: [['name']],
       head: [],
       allocated: [],
+      skipped: [],
     });
     expect(shown.documents.get('toString')).toBeUndefined();
     Object.entries(message.documents)

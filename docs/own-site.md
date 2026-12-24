@@ -6,7 +6,7 @@ The CMS runs beside your site. It keeps its own clone under `.cms/<site>/` and p
 
 The own-site setup is experimental: not every site works. The limits are at the end.
 
-You need Node 26, git, Chrome, Edge or Brave, and ports 4400 and 4401 free. This repository is the CMS. Your site is a separate folder. You also need a local checkout of your site, because `site:deps` reads its `package.json`.
+You need Node 26, git 2.29 or newer, Chrome, Edge or Brave, and ports 4400 and 4401 free. This repository is the CMS. Your site is a separate folder. You also need a local checkout of your site, because `site:deps` reads its `package.json`.
 
 ## 1. Stop any running CMS
 
@@ -138,7 +138,7 @@ npm run doctor
 npm start
 ```
 
-`npm run doctor` checks this machine and the config: Node, git, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages, and the collection names in the site config (`body`, `fixedCollections`) against the last build. When a [deployment variable](configuration.md#deployment-variables-hosted-mode) is set, it also prints which ones are set and what is wrong with them. In hosted mode it checks `PORT` and 4401 in place of the config's names and ports, reads the state under `DATA_DIR`, warns that hosted mode does not start yet, and warns when `DATA_DIR` holds the clone of another site name. A `WARN package versions` line names each of `vite`, `shiki`, `zod` and `unstorage` that the site's Astro and the workspace resolve at different versions. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
+`npm run doctor` checks this machine and the config: Node, git, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages, and the collection names in the site config (`body`, `fixedCollections`) against the last build. When a [deployment variable](configuration.md#deployment-variables-hosted-mode) is set, it also prints which ones are set and what is wrong with them. In hosted mode it checks `PORT` and 4401 in place of the config's names and ports, reads the state under `DATA_DIR`, warns that there is no sign-in yet, and warns when `DATA_DIR` holds the clone of another site name. A `WARN package versions` line names each of `vite`, `shiki`, `zod` and `unstorage` that the site's Astro and the workspace resolve at different versions. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
 
 ```text
 ok   node

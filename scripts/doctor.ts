@@ -45,11 +45,12 @@ export const DEFAULT_PORTS = { cms: 4400, preview: 4401 } as const;
 const DEFAULT_HOSTS = ['cms.localhost', 'preview.localhost'] as const;
 const REMOTE_TIMEOUT_MS = 15_000;
 
+/** Runs one command. `stdout` is read for a `--version` call only. */
 export type RunCommand = (
   command: string,
   args: string[],
   timeoutMs?: number,
-) => { status: number | null; timedOut: boolean };
+) => { status: number | null; timedOut: boolean; stdout?: string };
 
 /** 1. The running Node's major version satisfies `engines.node` (">=N") of the root package.json. */
 export function checkNode(
@@ -71,11 +72,35 @@ export function checkNode(
       );
 }
 
-/** 2. git is on PATH. */
+/**
+ * The oldest git with every option cms-server gives it. The newest of them is `fetch --no-auto-maintenance`.
+ * The documents that list the requirements name this version too.
+ */
+export const MIN_GIT = { major: 2, minor: 29 } as const;
+
+/** 2. git is on PATH, and its version is MIN_GIT or newer. A version text that cannot be read is a warning. */
 export function checkGit(run: RunCommand): CheckResult {
-  return run('git', ['--version']).status === 0
-    ? OK
-    : fail('git was not found on PATH. Install git and open a new terminal.');
+  const { status, stdout = '' } = run('git', ['--version']);
+  if (status !== 0)
+    return fail(
+      'git was not found on PATH. Install git and open a new terminal.',
+    );
+  const need = `${MIN_GIT.major}.${MIN_GIT.minor}`;
+  // Windows and Apple builds add to the number, such as `2.47.0.windows.1` or `2.39.5 (Apple Git-154)`.
+  const found = /^git version ((\d+)\.(\d+)\S*)/.exec(stdout);
+  if (found === null)
+    return warn(
+      `The version of git could not be read from "${stdout.trim()}". git ${need} or newer is needed.`,
+    );
+  const [, version, major, minor] = found;
+  const older =
+    Number(major) < MIN_GIT.major ||
+    (Number(major) === MIN_GIT.major && Number(minor) < MIN_GIT.minor);
+  return older
+    ? fail(
+        `git ${need} or newer is needed, this is ${version}. Install a newer git and open a new terminal.`,
+      )
+    : OK;
 }
 
 /** Package folders of the main checkout that must hold files; a deletion through a link empties them. */
@@ -492,13 +517,15 @@ export function resolvesFrom(folder: string, name: string): boolean {
 const runCommand: RunCommand = (command, args, timeoutMs) => {
   const result = spawnSync(command, args, {
     encoding: 'utf8',
-    stdio: 'ignore',
+    // Only a version is read. The refs of a large remote could overflow the output buffer.
+    stdio: ['ignore', args[0] === '--version' ? 'pipe' : 'ignore', 'ignore'],
     windowsHide: true,
     timeout: timeoutMs,
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
   });
   return {
     status: result.status,
+    stdout: result.stdout ?? '',
     timedOut:
       (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT',
   };
@@ -556,7 +583,7 @@ export function checkDeployment(
     [
       'hosted mode',
       warn(
-        'not ready yet: this version does not start with CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL set.',
+        'there is no sign-in yet: anyone who can reach the server can edit and publish.',
       ),
     ],
   ];

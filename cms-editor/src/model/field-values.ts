@@ -48,6 +48,25 @@ export function isMissingRequired(
   return value === null && node.nullable === true ? false : isEmptyValue(value);
 }
 
+/** What clearing an image field writes: null when its schema allows null; else undefined, which removes the key,
+ *  for a field that can be absent; else the empty text, which Save refuses in a required field. */
+export function clearedImageValueOf(field: {
+  readonly nullable: boolean;
+  readonly removable?: boolean | undefined;
+}): null | '' | undefined {
+  if (field.nullable) return null;
+  return field.removable === true ? undefined : '';
+}
+
+/** Whether an image field has something to clear: a text that clearing would change. An empty text left by an
+ *  earlier draft or file counts where clearing takes it away. */
+export function canClearImage(
+  value: unknown,
+  cleared: null | '' | undefined,
+): boolean {
+  return typeof value === 'string' && value !== cleared;
+}
+
 /** The text of a json field: the value, pretty-printed. An absent value is the empty text. */
 export function jsonTextOf(value: unknown): string {
   return value === undefined ? '' : (JSON.stringify(value, null, 2) ?? '');

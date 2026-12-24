@@ -44,8 +44,12 @@ import {
 } from './doctor.ts';
 
 const exits =
-  (status: number | null, timedOut = false): RunCommand =>
-  () => ({ status, timedOut });
+  (
+    status: number | null,
+    timedOut = false,
+    stdout = 'git version 2.47.0\n',
+  ): RunCommand =>
+  () => ({ status, timedOut, stdout });
 
 describe('checkNode', () => {
   it('passes at or above the engines major', () => {
@@ -66,8 +70,44 @@ describe('checkGit', () => {
     expect(checkGit(exits(0))).toEqual({ level: 'ok' });
   });
   it('fails when it does not', () => {
-    expect(checkGit(exits(null))).toMatchObject({ level: 'fail' });
+    expect(checkGit(exits(null))).toEqual({
+      level: 'fail',
+      fix: 'git was not found on PATH. Install git and open a new terminal.',
+    });
   });
+
+  const answers = (text: string) => checkGit(exits(0, false, text));
+
+  it.each([
+    'git version 2.29.0\n',
+    'git version 2.30\n',
+    'git version 2.47.0.windows.1\n',
+    'git version 2.39.5 (Apple Git-154)\n',
+    'git version 3.0.0\n',
+  ])('passes %j', (text) => {
+    expect(answers(text)).toEqual({ level: 'ok' });
+  });
+
+  it.each([
+    ['git version 2.28.1\n', '2.28.1'],
+    ['git version 1.99.0\n', '1.99.0'],
+    ['git version 2.9.5.windows.1\n', '2.9.5.windows.1'],
+  ])('fails %j, and names the found and the needed version', (text, found) => {
+    expect(answers(text)).toEqual({
+      level: 'fail',
+      fix: `git 2.29 or newer is needed, this is ${found}. Install a newer git and open a new terminal.`,
+    });
+  });
+
+  it.each(['', 'hub version 2.14.2\n', 'git version next\n'])(
+    'warns when the version cannot be read from %j',
+    (text) => {
+      expect(answers(text)).toEqual({
+        level: 'warn',
+        fix: `The version of git could not be read from "${text.trim()}". git 2.29 or newer is needed.`,
+      });
+    },
+  );
 });
 
 // A fake main checkout's node_modules: the Astro binary and one file in each package folder.
@@ -1164,7 +1204,7 @@ describe('main', () => {
       'ok   deployment variables set: CMS_PUBLIC_URL, PREVIEW_PUBLIC_URL, SITE_REPO, DATA_DIR, PORT',
     );
     expect(lines).toContain(
-      'WARN hosted mode: not ready yet: this version does not start with CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL set.',
+      'WARN hosted mode: there is no sign-in yet: anyone who can reach the server can edit and publish.',
     );
     expect(lines).toContain(
       'FAIL port 8080 (cms): Port 8080 is in use. Stop the program that holds it, or set PORT to a free port.',
