@@ -49,7 +49,7 @@ What the automated tests and CI cover, and what they do not.
 | Browsers | Chromium in the CI browser suite (Playwright's build, on Ubuntu 24.04). Chrome, Edge and Brave are Chromium-based. | Firefox: not in the automated tests; a manual check on Windows (version 162) worked. Safari: no preview. |
 | Operating systems | **Linux:** CI runs the checks and unit tests on `ubuntu-latest`, and the end-to-end and browser suites on Ubuntu 24.04, on every push to `main` and every pull request. **macOS:** a weekly CI run of the unit tests and one start test (not a required check). **Windows 11:** the developer's machine, and a weekly CI run of the unit tests and the memory budget (not a required check). | Other systems: not tested. The end-to-end and browser suites do not run on macOS or Windows. |
 | Content formats | JSON; YAML (`.yaml`, `.yml`); Markdown (`.md`) and MDX (`.mdx`), with YAML frontmatter. Each is edited in the form and saved in its own format. | TOML and other formats: read-only, shown as built. Markdoc, and TOML or JSON frontmatter: not supported. YAML or TOML files that components import: not supported. |
-| Other | — | Several users or a login. A site's packages must come from the workspace, except Astro: `npm run site:deps` installs them for your site. |
+| Other | — | Several users or a login. A site's own `node_modules` is not used, except for Astro: `npm run site:deps` installs your site's packages into the workspace. |
 
 ## Use it on your own site (experimental)
 

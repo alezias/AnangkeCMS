@@ -22,7 +22,7 @@ Use Chrome, Edge or Brave. The preview is a page inside the editor, and the auto
 
 ## 3. The one command
 
-Check out `main`: this README describes it, and a release tag such as `v0.1.0-alpha.1` is a copy of `main` from the time of that release.
+Check out `main`: these pages describe it, and a release tag such as `v0.1.0-alpha.1` is a copy of `main` from the time of that release.
 
 ```sh
 git clone https://github.com/alezias/AnangkeCMS.git
