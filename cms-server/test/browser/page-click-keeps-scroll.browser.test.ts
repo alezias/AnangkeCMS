@@ -155,7 +155,7 @@ async function focusedLanding(page: Page, id: RegExp): Promise<Landing> {
   } catch (error) {
     const state = await page.evaluate(() => ({
       active: document.activeElement?.id,
-      matches: document.querySelector('.click-matches')?.textContent,
+      note: document.querySelector('.click-note')?.textContent,
       ids: [...document.querySelectorAll('section.form [id]')]
         .map((e) => e.id)
         .slice(0, 30),

@@ -103,6 +103,7 @@ function bodyOf(row: Locator): Locator {
 interface Sighting {
   readonly id: string;
   readonly animation: string;
+  readonly wash: string;
   readonly outline: string;
   readonly later: string;
   readonly rectAtStart: string;
@@ -110,7 +111,7 @@ interface Sighting {
   readonly rectAfter: string;
 }
 
-/** Records every arrival ring on a field's card from now on: the animation and outline when it is set, the outline 300 ms later,
+/** Records every arrival ring on a field's card from now on: the animation and background when it is set, the background 900 ms later,
  *  and the card's box before, during and after (the ring moves nothing). */
 async function watchRings(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -132,7 +133,8 @@ async function watchRings(page: Page): Promise<void> {
         const sighting = {
           id: card.querySelector('[id]')?.id ?? '',
           animation: styled.animationName,
-          outline: styled.outlineColor,
+          wash: styled.backgroundColor,
+          outline: `${styled.outlineStyle} ${styled.outlineColor}`,
           later: '',
           rectAtStart: box(card),
           rectLater: '',
@@ -140,12 +142,12 @@ async function watchRings(page: Page): Promise<void> {
         };
         store.rings.push(sighting);
         setTimeout(() => {
-          sighting.later = getComputedStyle(card).outlineColor;
+          sighting.later = getComputedStyle(card).backgroundColor;
           sighting.rectLater = box(card);
-        }, 300);
+        }, 900);
         setTimeout(() => {
           sighting.rectAfter = box(card);
-        }, 600);
+        }, 1600);
       }
     }).observe(document.body, {
       subtree: true,
@@ -322,15 +324,15 @@ describe('lists as rows at /editor/ on the CMS origin', () => {
         await browserExpect
           .poll(async () => (await ringsOf(page)).length)
           .toBeGreaterThan(0);
-        await page.waitForTimeout(700);
+        await page.waitForTimeout(1700);
         const rings = await ringsOf(page);
         expect(rings.map((ring) => ring.id)).toEqual([
           'field-blocks-4-items-1-question',
         ]);
         const [ring] = rings;
-        // With motion, the ring fades; the card moves nowhere while it shows and after it goes.
-        expect(ring?.animation).toBe('arrival-fade');
-        expect(ring?.later).not.toBe(ring?.outline);
+        // With motion, the wash fades; the card moves nowhere while it shows and after it goes.
+        expect(ring?.animation).toBe('arrival-wash');
+        expect(ring?.later).not.toBe(ring?.wash);
         expect(ring?.rectLater).toBe(ring?.rectAtStart);
         expect(ring?.rectAfter).toBe(ring?.rectAtStart);
         await browserExpect(page.locator('[data-arrival]')).toHaveCount(0);
@@ -421,7 +423,7 @@ describe('lists as rows at /editor/ on the CMS origin', () => {
     });
   }, 240_000);
 
-  it('shows the ring still for its 400 ms when the user asks for reduced motion', async () => {
+  it('shows a steady outline for its 1.4 s when the user asks for reduced motion', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext({
         reducedMotion: 'reduce',
@@ -441,12 +443,13 @@ describe('lists as rows at /editor/ on the CMS origin', () => {
         await browserExpect
           .poll(async () => (await ringsOf(page)).length)
           .toBeGreaterThan(0);
-        await page.waitForTimeout(700);
+        await page.waitForTimeout(1700);
         const [ring] = await ringsOf(page);
         expect(ring?.animation).toBe('none');
-        // The same ring at the start and 300 ms later: no fade, and not transparent.
-        expect(ring?.later).toBe(ring?.outline);
-        expect(ring?.outline).not.toBe('rgba(0, 0, 0, 0)');
+        // No wash at all: an outline that stays as it is while the attribute is there.
+        expect(ring?.wash).toBe('rgba(0, 0, 0, 0)');
+        expect(ring?.later).toBe(ring?.wash);
+        expect(ring?.outline).toMatch(/^solid /);
         expect(ring?.rectLater).toBe(ring?.rectAtStart);
         await browserExpect(page.locator('[data-arrival]')).toHaveCount(0);
       } finally {

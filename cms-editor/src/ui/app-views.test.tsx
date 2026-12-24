@@ -585,55 +585,28 @@ describe('the click-to-edit matches', () => {
     tag: 'P',
   };
 
-  it('show above the list in the list view, and above the back button in the document view', async () => {
+  it('opens the open document first, else the first, and offers the other under the field', async () => {
     const { root, session, click } = mount();
     await settle();
-    await act(async () => {
-      click.value = REPEATED;
-      await settle();
-    });
-    await vi.waitFor(() =>
-      expect(
-        root.querySelectorAll('section.click-matches button'),
-      ).toHaveLength(2),
-    );
-    const matches = must(root.querySelector('section.click-matches'));
-    expect(
-      matches.compareDocumentPosition(must(root.querySelector('#list-view'))) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(listHidden(root)).toBe(false);
-
-    await openFromList(root, 'pages/one');
+    const clickAgain = async (): Promise<void> => {
+      await act(async () => {
+        click.value = { ...REPEATED };
+        await settle();
+      });
+    };
+    const links = (): (string | null)[] =>
+      [...root.querySelectorAll('.also button')].map(
+        (button) => button.textContent,
+      );
+    await clickAgain();
+    await vi.waitFor(() => expect(links()).toHaveLength(1));
     expect(session.current.value?.key).toBe('pages/one');
-    await act(async () => {
-      click.value = { ...REPEATED };
-      await settle();
-    });
-    await vi.waitFor(() =>
-      expect(
-        root.querySelectorAll('section.click-matches button'),
-      ).toHaveLength(2),
-    );
     expect(listHidden(root)).toBe(true);
-    // The open document's match comes first, and no other is dropped.
-    const listedFirst = (): string =>
-      must(root.querySelector('section.click-matches button')).textContent ??
-      '';
-    expect(listedFirst()).toContain('pages/one');
+
     await openFromList(root, 'pages/two');
-    await act(async () => {
-      click.value = { ...REPEATED };
-      await settle();
-    });
-    await vi.waitFor(() => expect(listedFirst()).toContain('pages/two'));
-    expect(root.querySelectorAll('section.click-matches button')).toHaveLength(
-      2,
-    );
-    expect(
-      must(root.querySelector('section.click-matches')).compareDocumentPosition(
-        must(backOf(root)),
-      ) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(links()).toStrictEqual([]);
+    await clickAgain();
+    await vi.waitFor(() => expect(links()).toHaveLength(1));
+    expect(session.current.value?.key).toBe('pages/two');
   });
 });

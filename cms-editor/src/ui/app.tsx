@@ -2,18 +2,28 @@
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
 import type { ReadonlySignal } from '@preact/signals';
-import type { FieldSegment } from 'cms-contract';
+import { documentName } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
-import { fieldCrumbsOf } from '../model/breadcrumbs.ts';
+import {
+  type AlsoDocument,
+  type AlsoEntry,
+  alsoNamesOf,
+  besideTargetsOf,
+  entryOf,
+} from '../model/click-also.ts';
 import { type ClickTarget, targetsOfClick } from '../model/click-to-edit.ts';
 import { cmsAddressOf } from '../model/cms-address.ts';
 import { documentIdOf } from '../model/content-tree.ts';
 import type { DiscardUndo } from '../model/discard-undo.ts';
 import type { DocumentNames } from '../model/document-names.ts';
-import type { DocumentSession } from '../model/document-session.ts';
+import type {
+  DocumentSession,
+  OpenDocument,
+} from '../model/document-session.ts';
 import type { DraftStore } from '../model/draft-store.ts';
+import { pathKeyOf } from '../model/expand-state.ts';
 import { sameFieldPath } from '../model/field-map.ts';
 import type { Origin } from '../model/landing.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
@@ -32,25 +42,29 @@ import {
 } from '../model/shortcuts.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
+import { AlsoContext, type AlsoLineValue } from './also-line.tsx';
 import { blurCommitOf } from './blur-commit.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
 import type { ContentTreeProps } from './content-tree.tsx';
 import { DocumentForm } from './document-form.tsx';
 import { Drawers } from './drawers.tsx';
 import type { FieldServices } from './fields/field-props.ts';
-import { Frame, type PreviewControl } from './frame.tsx';
+import { type ClickPoint, Frame, type PreviewControl } from './frame.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
 import { type LanguageChoice, StatusBar } from './status-bar.tsx';
 import { UndoHold } from './undo-hold.tsx';
 
-type ClickResult =
-  | { readonly kind: 'none'; readonly text: string }
-  | {
-      readonly kind: 'matches';
-      readonly text: string;
-      readonly matches: readonly ClickTarget[];
-    };
+/** The "Also" line of the field a click opened, in the open of the document it was made for. */
+interface AlsoState {
+  readonly generation: number;
+  readonly opened: ClickTarget;
+  /** Every field the click leads to, the opened one among them. */
+  readonly entries: readonly AlsoEntry[];
+}
+
+/** How long the note of a click that leads nowhere stays. */
+export const NOTE_MS = 4000;
 
 const NO_PERMALINKS: ReadonlyMap<string, string> = new Map();
 
@@ -212,9 +226,10 @@ export function App({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
   const click = shell.click.value;
-  const [clickResult, setClickResult] = useState<ClickResult | undefined>(
-    undefined,
-  );
+  const [also, setAlso] = useState<AlsoState | undefined>(undefined);
+  /** The place of the last click that led to no field, while its note shows. */
+  const [note, setNote] = useState<ClickPoint | undefined>(undefined);
+  const noteCount = useRef(0);
   const clickSeq = useRef(0);
   /** The preview path the render last saw: a new page invalidates a held click search. */
   const seenPath = useRef<string | undefined>(view.path);
@@ -222,9 +237,14 @@ export function App({
     seenPath.current = view.path;
     clickSeq.current += 1;
   }
+  /** Takes away what the last click left: its note and its "Also" line. */
+  const forgetClick = (): void => {
+    setNote(undefined);
+    setAlso(undefined);
+  };
   const invalidateSearch = (): void => {
     clickSeq.current += 1;
-    setClickResult(undefined);
+    forgetClick();
   };
   const canOpen = (): boolean =>
     restoration === undefined || restoration.ready.peek();
@@ -233,6 +253,7 @@ export function App({
     { document: documentKey, path }: ClickTarget,
     seq: number,
     origin: Origin,
+    entriesOf: (open: OpenDocument) => readonly AlsoEntry[],
   ): Promise<void> {
     if (!canOpen() || clickSeq.current !== seq) return;
     // No list row opened it, unless it is the document the row already opened.
@@ -242,16 +263,25 @@ export function App({
     if (clickSeq.current !== seq) return;
     const open = session.current.peek();
     if (open?.key !== documentKey) return;
+    setAlso({
+      generation: open.generation,
+      opened: { document: documentKey, path },
+      entries: entriesOf(open),
+    });
     const body = open.tree.body !== undefined && sameFieldPath(path, ['body']);
     if (body) session.expand.revealBody(origin);
     else session.expand.reveal([...path], origin);
   }
-  // A click in the preview: one field opens its document and reveals the path, several are listed and none says so. A
-  // new click, a new preview path and an explicit open invalidate a click still waiting for its reads.
+  const alsoLabels = {
+    item: strings.breadcrumbItem,
+    address: strings.addressName,
+  };
+  // A click in the preview opens the best field and offers the others under it; with none, a note says so where the click
+  // was. A new click, a new preview path and an explicit open invalidate a click still waiting for its reads.
   useEffect(() => {
     if (click === undefined) return;
     const seq = ++clickSeq.current;
-    setClickResult(undefined);
+    forgetClick();
     void (async () => {
       if (!canOpen()) return;
       const targets = await targetsOfClick(click, {
@@ -261,21 +291,56 @@ export function App({
         ownKey: pageKey,
       });
       if (clickSeq.current !== seq) return;
-      const only = targets.length === 1 ? targets[0] : undefined;
-      if (only !== undefined) {
-        await openAndReveal(only, seq, 'page');
+      const [first] = targets;
+      if (first === undefined) {
+        noteCount.current += 1;
+        setNote({ x: click.x, y: click.y, id: noteCount.current });
         return;
       }
-      setClickResult(
-        targets.length === 0
-          ? { kind: 'none', text: click.text }
-          : { kind: 'matches', text: click.text, matches: targets },
+      const { path } = click;
+      if (
+        path !== undefined &&
+        click.document === first.document &&
+        sameFieldPath(first.path, path)
+      ) {
+        // The page named the field: the ones beside it are read from the document as it opens.
+        await openAndReveal(first, seq, 'page', (open) => {
+          const document: AlsoDocument = {
+            ...open,
+            value: session.value.peek(),
+          };
+          return [
+            first,
+            ...besideTargetsOf(document, first.path, alsoLabels),
+          ].map((target) => entryOf(document, target.path, alsoLabels));
+        });
+        return;
+      }
+      const matched = await Promise.all(
+        targets.map(async (target) => {
+          const document = await session.searchable(target.document);
+          return document === undefined
+            ? undefined
+            : entryOf(document, target.path, alsoLabels);
+        }),
       );
+      if (clickSeq.current !== seq) return;
+      const entries = matched.filter((entry) => entry !== undefined);
+      await openAndReveal(first, seq, 'page', () => entries);
     })();
   }, [click]);
+  useEffect(forgetClick, [view.path]);
+  // The note leaves after a few seconds, or on a click in the editor. A click on the page is a new click, handled above.
   useEffect(() => {
-    setClickResult(undefined);
-  }, [view.path]);
+    if (note === undefined) return;
+    const leave = (): void => setNote(undefined);
+    const timer = setTimeout(leave, NOTE_MS);
+    document.addEventListener('pointerdown', leave, true);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('pointerdown', leave, true);
+    };
+  }, [note]);
   // The documents this view names: the page's, the dirty ones, the open one and the saved changes. Their collections are read once.
   const changes = workflow?.changes.value;
   // The documents that differ from their saved value. The signal notifies when this set changes, not on each keystroke.
@@ -298,6 +363,40 @@ export function App({
     names?.refresh();
   }, [names, changes]);
   const nameOf = names?.nameOf;
+  const openNow = session.current.value;
+  const alsoLine: AlsoLineValue | undefined = (() => {
+    if (
+      also === undefined ||
+      openNow?.generation !== also.generation ||
+      openNow.key !== also.opened.document
+    )
+      return undefined;
+    const { opened, entries } = also;
+    const others = entries.filter(
+      ({ target }) =>
+        target.document !== opened.document ||
+        !sameFieldPath(target.path, opened.path),
+    );
+    const texts = alsoNamesOf(
+      others,
+      opened,
+      (key) => nameOf?.(key) ?? documentName(key, undefined),
+      strings.fieldPathLabel,
+    );
+    return {
+      pathKey: pathKeyOf(opened.path),
+      label: strings.alsoLabel,
+      links: others.map(({ target }, at) => ({
+        key: `${target.document}:${pathKeyOf(target.path)}`,
+        name: texts[at] ?? '',
+        open: () => {
+          const seq = clickSeq.current + 1;
+          clickSeq.current = seq;
+          void openAndReveal(target, seq, 'form', () => entries);
+        },
+      })),
+    };
+  })();
   // The page's own document and the page's name: the page tab, the breadcrumbs' first step and the groups of the list use them.
   const pageKey =
     view.path === undefined
@@ -496,42 +595,6 @@ export function App({
               </button>
             </div>
           ))}
-          {clickResult?.kind === 'none' && (
-            <p class="click-matches" role="status">
-              {strings.clickNoMatch(clickResult.text)}
-            </p>
-          )}
-          {clickResult?.kind === 'matches' && (
-            <section
-              class="click-matches"
-              aria-label={strings.clickMatchesLabel}
-            >
-              <p>{strings.clickMatches(clickResult.text)}</p>
-              <ul>
-                {clickResult.matches.map((match) => (
-                  <li key={`${match.document}:${JSON.stringify(match.path)}`}>
-                    <button
-                      type="button"
-                      class="btn-text"
-                      onClick={() => {
-                        const seq = clickSeq.current + 1;
-                        clickSeq.current = seq;
-                        setClickResult(undefined);
-                        void openAndReveal(match, seq, 'form');
-                      }}
-                    >
-                      {strings.clickMatch(
-                        match.document,
-                        strings.fieldPathLabel(
-                          fieldLabelsOf(match.path, strings),
-                        ),
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
           {persistence !== undefined && persistence.value !== 'kept' && (
             <p role="alert">{strings.draftsNotKept}</p>
           )}
@@ -656,23 +719,27 @@ export function App({
                 strings={strings}
                 nameOf={nameOf}
               />
-              <DocumentForm
-                session={session}
-                onRemove={
-                  workflow === undefined
-                    ? undefined
-                    : (key) => void workflow.remove(key)
-                }
-                errors={view.draftErrors}
-                images={shell.imageState.value}
-                shown={shell.shown.value}
-                onScrollTo={(document, path) => shell.scrollTo(document, path)}
-                previewOrigin={originOf(view.frameSrc)}
-                services={services}
-                strings={strings}
-                otherTab={otherTab}
-                nameOf={nameOf}
-              />
+              <AlsoContext.Provider value={alsoLine}>
+                <DocumentForm
+                  session={session}
+                  onRemove={
+                    workflow === undefined
+                      ? undefined
+                      : (key) => void workflow.remove(key)
+                  }
+                  errors={view.draftErrors}
+                  images={shell.imageState.value}
+                  shown={shell.shown.value}
+                  onScrollTo={(document, path) =>
+                    shell.scrollTo(document, path)
+                  }
+                  previewOrigin={originOf(view.frameSrc)}
+                  services={services}
+                  strings={strings}
+                  otherTab={otherTab}
+                  nameOf={nameOf}
+                />
+              </AlsoContext.Provider>
             </>
           )}
           {version !== undefined && (
@@ -822,6 +889,7 @@ export function App({
           toggleRef: panelToggle,
         }}
         {...(preview === undefined ? {} : { preview })}
+        note={note}
         openDocument={{
           offersDiscard: coverOffersDiscard,
           busy: workflow?.busy.value === true,
@@ -907,17 +975,6 @@ function focusListEntry(documentKey: string | undefined): void {
     list.querySelector<HTMLElement>('button') ??
     list
   ).focus();
-}
-
-/** The breadcrumb labels of a field path, for a match of the text fallback. */
-function fieldLabelsOf(
-  path: readonly FieldSegment[],
-  strings: Strings,
-): readonly string[] {
-  return fieldCrumbsOf(path, {
-    item: strings.breadcrumbItem,
-    emptyName: strings.breadcrumbEmptyName,
-  }).map((crumb) => crumb.label);
 }
 
 /** The origin of the frame's URL, which is the preview's. Undefined before the URL is known, or when it is not a URL. */

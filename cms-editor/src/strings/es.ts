@@ -249,10 +249,9 @@ export const es: Strings = {
   usedInMetadata: 'se usa en los metadatos de la página',
   hiddenOnPage: 'oculto en esta página',
   notFoundOnPage: 'no se encontró en esta página',
-  clickNoMatch: (text) => `Ningún campo coincide con «${text}».`,
-  clickMatches: (text) => `Varios campos coinciden con «${text}»:`,
-  clickMatchesLabel: 'Campos que coinciden',
-  clickMatch: (document, field) => `${document}: ${field}`,
+  alsoLabel: 'También:',
+  addressName: 'Dirección',
+  nothingToEdit: 'Aquí no hay nada que editar',
   fieldPathLabel: (labels) => labels.join(' › '),
   valueMismatch:
     'Este valor no se ajusta al campo que describe su esquema, así que se edita como JSON.',

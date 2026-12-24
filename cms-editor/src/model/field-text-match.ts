@@ -30,6 +30,11 @@ export interface TextFieldMatch {
 /** A whole value that is an address: a web, mail or phone link, or a path. */
 const ADDRESS = /^(?:(?:https?|mailto|tel):|\.{0,2}\/|#)\S*$/i;
 
+/** Whether a whole value is an address. */
+export function isAddress(value: string): boolean {
+  return ADDRESS.test(value.trim());
+}
+
 /** The address of a Markdown link, which a page does not show. */
 const LINK_ADDRESS = /\]\([^()\n]*\)/g;
 const NOT_WORD = /[^\p{L}\p{N}]+/gu;
@@ -78,7 +83,7 @@ function walk(
           document,
           path,
           body: false,
-          address: ADDRESS.test(value.trim()),
+          address: isAddress(value),
         });
       return;
     case 'list':

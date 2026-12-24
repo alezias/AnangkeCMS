@@ -259,11 +259,12 @@ export interface Strings {
   readonly usedInMetadata: string;
   readonly hiddenOnPage: string;
   readonly notFoundOnPage: string;
-  /** Click-to-field's text fallback: no field matches, several fields match, and one match in the list. */
-  readonly clickNoMatch: (text: string) => string;
-  readonly clickMatches: (text: string) => string;
-  readonly clickMatchesLabel: string;
-  readonly clickMatch: (document: string, field: string) => string;
+  /** Before the other fields a click could have opened, in the line under the one it opened. */
+  readonly alsoLabel: string;
+  /** The name, in that line, of an address field whose only label is its key. */
+  readonly addressName: string;
+  /** The note next to a click in the page that leads to no field. */
+  readonly nothingToEdit: string;
   readonly fieldPathLabel: (labels: readonly string[]) => string;
   /** The note of a field whose value does not fit its kind. */
   readonly valueMismatch: string;

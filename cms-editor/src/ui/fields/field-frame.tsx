@@ -2,6 +2,7 @@
 // under it. The control is inside the label, so the label is the control's name.
 import type { ComponentChildren } from 'preact';
 import { idOfDescription } from '../../model/field-ids.ts';
+import { AlsoLine } from '../also-line.tsx';
 import type { FieldProps } from './field-props.ts';
 
 export interface FieldFrameProps extends FieldProps {
@@ -110,6 +111,7 @@ export function FieldFrame({
           {error}
         </p>
       )}
+      <AlsoLine pathKey={pathKey} />
     </div>
   );
 }

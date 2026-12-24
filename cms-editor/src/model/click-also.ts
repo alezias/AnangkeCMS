@@ -1,0 +1,187 @@
+// The "Also" line under the field a click opened: the other fields it offers and their names. After a click whose field the
+// page named, the fields beside it in the same group or list item: the addresses, or the texts when the named one is an
+// address. After a text search, the other matches. A name is built from labels and item titles, never from a file. Pure.
+import {
+  branchOf,
+  type FieldNode,
+  type FieldSegment,
+  type FieldTree,
+} from 'cms-contract';
+import type { ClickTarget } from './click-to-edit.ts';
+import { isAddress } from './field-text-match.ts';
+import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
+import { getPath } from './paths.ts';
+import { rowTitleOf } from './row-title.ts';
+
+/** The part of a document the names and the fields beside a field are read from. */
+export interface AlsoDocument {
+  readonly key: string;
+  readonly format: string;
+  readonly value: unknown;
+  readonly tree: FieldTree;
+}
+
+export interface AlsoLabels {
+  readonly item: (position: number) => string;
+  /** The name of an address field whose only label is its key. */
+  readonly address: string;
+}
+
+/** A field the line can offer, with the labels and item titles that lead to it, outermost first. */
+export interface AlsoEntry {
+  readonly target: ClickTarget;
+  readonly trail: readonly string[];
+}
+
+/** The labels of a key that nobody named: they read as the address they hold. */
+const BARE_ADDRESS_LABELS: ReadonlySet<string> = new Set([
+  'Url',
+  'URL',
+  'Href',
+]);
+
+/** The fields one step holds, and the value they are read from. */
+interface Container {
+  readonly fields: readonly FieldNode[];
+  readonly value: unknown;
+}
+
+function fieldsOf(node: FieldNode, value: unknown): readonly FieldNode[] {
+  if (node.kind === 'group') return node.fields;
+  if (node.kind === 'union') return branchOf(node, value)?.fields ?? [];
+  return [];
+}
+
+/** One walk down a draft path: the labels and item titles passed, and the group or list item that holds the last field
+ *  (none when the path does not end at a field of one). */
+function walk(
+  document: AlsoDocument,
+  path: readonly FieldSegment[],
+  labels: AlsoLabels,
+): { readonly trail: readonly string[]; readonly holder?: Container } {
+  const markdown = isMarkdown(document.format);
+  const { tree } = document;
+  if (tree.body !== undefined && path.length === 1 && path[0] === 'body')
+    return { trail: [tree.body.label] };
+  const segments = markdown && path[0] === 'data' ? path.slice(1) : path;
+  let fields = tree.fields;
+  let value = dataOf(markdown, document.value);
+  let node: FieldNode | undefined;
+  let holder: Container | undefined;
+  const trail: string[] = [];
+  for (const segment of segments) {
+    if (typeof segment === 'number') {
+      const item: FieldNode | undefined =
+        node?.kind === 'list' ? node.item : undefined;
+      value = getPath(value, [segment]);
+      const title = item === undefined ? '' : rowTitleOf(item, value);
+      trail.push(title === '' ? labels.item(segment + 1) : title);
+      node = item;
+      holder = undefined;
+      fields = item === undefined ? [] : fieldsOf(item, value);
+      continue;
+    }
+    holder = { fields, value };
+    node = fields.find((field) => field.key === segment);
+    value = getPath(value, [segment]);
+    trail.push(node?.label ?? segment);
+    fields = node === undefined ? [] : fieldsOf(node, value);
+  }
+  if (node !== undefined && BARE_ADDRESS_LABELS.has(node.label))
+    trail[trail.length - 1] = labels.address;
+  return holder === undefined ? { trail } : { trail, holder };
+}
+
+export function entryOf(
+  document: AlsoDocument,
+  path: readonly FieldSegment[],
+  labels: AlsoLabels,
+): AlsoEntry {
+  return {
+    target: { document: document.key, path },
+    trail: walk(document, path, labels).trail,
+  };
+}
+
+/** What a field holds, for the choice of the ones beside it: an address, a text, or neither. */
+function holdsOf(
+  node: FieldNode,
+  value: unknown,
+): 'address' | 'text' | undefined {
+  if (node.hidden || typeof value !== 'string' || value === '')
+    return undefined;
+  if (node.kind === 'image') return 'address';
+  if (
+    node.kind !== 'string' &&
+    node.kind !== 'text' &&
+    node.kind !== 'markdown'
+  )
+    return undefined;
+  if (node.kind === 'string' && node.publicImage === true) return 'address';
+  return isAddress(value) ? 'address' : 'text';
+}
+
+/** The fields beside a named one in the same group or list item: its addresses, or its texts when it holds an address.
+ *  A picture is not offered as an address beside a text: it is clicked for itself. */
+export function besideTargetsOf(
+  document: AlsoDocument,
+  path: readonly FieldSegment[],
+  labels: AlsoLabels,
+): readonly ClickTarget[] {
+  const { holder } = walk(document, path, labels);
+  const key = path.at(-1);
+  if (holder === undefined || typeof key !== 'string') return [];
+  const named = holder.fields.find((field) => field.key === key);
+  if (named === undefined) return [];
+  const wanted =
+    holdsOf(named, getPath(holder.value, [key])) === 'address'
+      ? 'text'
+      : 'address';
+  const markdown = isMarkdown(document.format);
+  const above = path.slice(0, -1);
+  return holder.fields.flatMap((field) => {
+    if (field.key === undefined || field.key === key) return [];
+    if (wanted === 'address' && field.kind === 'image') return [];
+    if (holdsOf(field, getPath(holder.value, [field.key])) !== wanted)
+      return [];
+    const beside =
+      above.length === 0
+        ? fieldPathOf(markdown, field.key)
+        : [...above, field.key];
+    return [{ document: document.key, path: beside }];
+  });
+}
+
+/** Whether two paths are fields of one group or list item. */
+function isBeside(one: ClickTarget, other: ClickTarget): boolean {
+  return (
+    one.document === other.document &&
+    one.path.length === other.path.length &&
+    one.path.slice(0, -1).every((segment, at) => segment === other.path[at])
+  );
+}
+
+/** The names of the entries as the line under `opened` shows them: a field beside it by its label alone, another field of
+ *  its document by its trail, and a field of another document with that document's name before. Two entries that would
+ *  read the same are numbered. */
+export function alsoNamesOf(
+  entries: readonly AlsoEntry[],
+  opened: ClickTarget,
+  documentName: (key: string) => string,
+  join: (labels: readonly string[]) => string,
+): readonly string[] {
+  const names = entries.map(({ target, trail }) => {
+    if (isBeside(target, opened)) return join(trail.slice(-1));
+    return join(
+      target.document === opened.document
+        ? trail
+        : [documentName(target.document), ...trail],
+    );
+  });
+  const seen = new Map<string, number>();
+  return names.map((name) => {
+    const count = (seen.get(name) ?? 0) + 1;
+    seen.set(name, count);
+    return count === 1 ? name : `${name} (${count})`;
+  });
+}

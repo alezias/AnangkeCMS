@@ -24,41 +24,41 @@ function card(): HTMLElement {
 }
 
 describe('pulseArrival', () => {
-  it('sets the ring for 400 ms, and takes it off at 400', () => {
-    expect(PULSE_MS).toBe(400);
+  it('sets the wash for 1.4 s, and takes it off then', () => {
+    expect(PULSE_MS).toBe(1400);
     expect(PULSE_ATTRIBUTE).toBe('data-arrival');
     const element = card();
     pulseArrival(element);
     expect(element.hasAttribute('data-arrival')).toBe(true);
-    vi.advanceTimersByTime(399);
+    vi.advanceTimersByTime(1399);
     expect(element.hasAttribute('data-arrival')).toBe(true);
     vi.advanceTimersByTime(1);
     expect(element.hasAttribute('data-arrival')).toBe(false);
   });
 
-  it('starts again when the card is pulsed while it shows the ring, and ends 400 ms after the last one', () => {
+  it('starts again when the card is pulsed while it shows the wash, and ends 1.4 s after the last one', () => {
     const element = card();
     const attributes: boolean[] = [];
     pulseArrival(element);
     vi.advanceTimersByTime(300);
     const remove = vi.spyOn(element, 'removeAttribute');
     pulseArrival(element);
-    // The ring was taken off and put on again, so the browser starts the fade again.
+    // The wash was taken off and put on again, so the browser starts the fade again.
     expect(remove).toHaveBeenCalledWith('data-arrival');
     attributes.push(element.hasAttribute('data-arrival'));
-    vi.advanceTimersByTime(399);
+    vi.advanceTimersByTime(1399);
     attributes.push(element.hasAttribute('data-arrival'));
     vi.advanceTimersByTime(1);
     attributes.push(element.hasAttribute('data-arrival'));
     expect(attributes).toStrictEqual([true, true, false]);
   });
 
-  it('does not start again for a card that is not showing the ring', () => {
+  it('does not start again for a card that is not showing the wash', () => {
     const element = card();
     const remove = vi.spyOn(element, 'removeAttribute');
     pulseArrival(element);
     expect(remove).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(400);
+    vi.advanceTimersByTime(1400);
     expect(remove).toHaveBeenCalledOnce();
   });
 
@@ -68,7 +68,7 @@ describe('pulseArrival', () => {
     pulseArrival(first);
     vi.advanceTimersByTime(200);
     pulseArrival(second);
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(1200);
     expect(first.hasAttribute('data-arrival')).toBe(false);
     expect(second.hasAttribute('data-arrival')).toBe(true);
     vi.advanceTimersByTime(200);

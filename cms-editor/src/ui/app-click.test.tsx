@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Click-to-field in the App: a mapped click opens its document and reveals the path; the text fallback opens one match,
-// lists several matches, and says so when none matches.
+// offers the other matches under it, and notes when none matches.
 import { signal } from '@preact/signals';
 import { fieldTree } from 'cms-contract';
 import { render } from 'preact';
@@ -14,7 +14,7 @@ import { type ShownFields, shownFieldsOf } from '../model/field-map.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
-import { App } from './app.tsx';
+import { App, NOTE_MS } from './app.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 
 const VIEW: ShellView = {
@@ -580,7 +580,26 @@ describe('App click-to-field', () => {
     );
   });
 
-  it('lists several text matches and opens the one clicked', async () => {
+  /** The text links of the "Also" line, and the field whose frame holds it. */
+  const alsoOf = (root: HTMLElement) => ({
+    names: [...root.querySelectorAll('.also button')].map(
+      (button) => button.textContent,
+    ),
+    under: root
+      .querySelector('.also')
+      ?.closest('.field')
+      ?.getAttribute('data-field-path'),
+  });
+  const textClick = (text: string): ClickMessage => ({
+    type: 'preview:click',
+    x: 0,
+    y: 0,
+    target: 'text',
+    text,
+    tag: 'P',
+  });
+
+  it('opens the best text match and offers the others under its field, with no list', async () => {
     const { root, session, click, shown, shell } = mount(
       {
         'pages/one': {
@@ -595,51 +614,108 @@ describe('App click-to-field', () => {
       ['pages/one', 'pages/two'],
     );
     const located = { body: [['shared']], head: [], allocated: [['shared']] };
-    shown.value = shownFieldsOf('/blog', { 'pages/one': located }, true);
-    await clickOn(click, {
-      type: 'preview:click',
-      x: 0,
-      y: 0,
-      target: 'text',
-      text: 'Repeated',
-      tag: 'P',
-    });
-    await vi.waitFor(() =>
-      expect(
-        root.querySelectorAll('section.click-matches button'),
-      ).toHaveLength(2),
-    );
-    expect(
-      [...root.querySelectorAll('section.click-matches button')].map(
-        (button) => button.textContent,
-      ),
-    ).toStrictEqual(['pages/one: shared', 'pages/two: shared']);
-    expect(
-      [...root.querySelectorAll('section.click-matches button')].map(
-        (button) => button.className,
-      ),
-    ).toStrictEqual(['btn-text', 'btn-text']);
-    const first = root.querySelector<HTMLButtonElement>(
-      'section.click-matches button',
-    );
-    if (first === null) throw new Error('no match button');
-    await act(async () => {
-      first.click();
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    });
+    shown.value = shownFieldsOf('/blog', { 'pages/two': located }, true);
+    await clickOn(click, textClick('Repeated'));
     await vi.waitFor(() =>
       expect(document.activeElement?.id).toBe('field-shared'),
     );
     expect(session.current.value?.key).toBe('pages/one');
-    expect(root.querySelector('section.click-matches')).toBeNull();
-    // The choice was made in the list, not on the page, so the page is asked to show the field.
-    expect(shell.scrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', [
+    await vi.waitFor(() =>
+      expect(alsoOf(root)).toStrictEqual({
+        names: ['Two › Shared'],
+        under: '["shared"]',
+      }),
+    );
+    expect(root.querySelector('.also span')?.textContent).toBe(en.alsoLabel);
+
+    const link = root.querySelector<HTMLButtonElement>('.also button');
+    if (link === null) throw new Error('no also link');
+    await act(async () => {
+      link.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await vi.waitFor(() =>
+      expect(session.current.value?.key).toBe('pages/two'),
+    );
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('field-shared'),
+    );
+    expect(document.activeElement?.closest('[data-arrival]')).not.toBeNull();
+    // The field it came from is now the one offered.
+    await vi.waitFor(() =>
+      expect(alsoOf(root).names).toStrictEqual(['One › Shared']),
+    );
+    // The link is not the page: the page is asked to show the field.
+    expect(shell.scrollTo).toHaveBeenCalledExactlyOnceWith('pages/two', [
       'shared',
     ]);
   });
 
-  it('says so when no field matches the clicked text', async () => {
+  it('offers the address beside a field the page named, by its label alone', async () => {
     const { root, click } = mount(
+      {
+        'pages/one': {
+          format: 'json',
+          value: { title: 'Pricing', shared: '/pricing' },
+        },
+      },
+      ['pages/one'],
+    );
+    await clickOn(click, {
+      ...textClick('Pricing'),
+      document: 'pages/one',
+      path: ['title'],
+    });
+    await vi.waitFor(() =>
+      expect(alsoOf(root)).toStrictEqual({
+        names: ['Shared'],
+        under: '["title"]',
+      }),
+    );
+    // Another field focused by hand keeps the line where it is and washes nothing.
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-arrival]')).not.toBeNull(),
+    );
+    document.querySelector('[data-arrival]')?.removeAttribute('data-arrival');
+    await act(async () => {
+      document.querySelector<HTMLElement>('#field-shared')?.focus();
+    });
+    expect(document.querySelector('[data-arrival]')).toBeNull();
+    expect(alsoOf(root).under).toBe('["title"]');
+  });
+
+  it('takes the line away at the next click and when the preview navigates', async () => {
+    const { root, click, view } = mount(
+      {
+        'pages/one': {
+          format: 'json',
+          value: { title: 'Pricing', shared: '/pricing' },
+        },
+      },
+      ['pages/one'],
+    );
+    const named: ClickMessage = {
+      ...textClick('Pricing'),
+      document: 'pages/one',
+      path: ['title'],
+    };
+    await clickOn(click, named);
+    await vi.waitFor(() => expect(root.querySelector('.also')).not.toBeNull());
+    await clickOn(click, textClick('Nothing here'));
+    await vi.waitFor(() => expect(root.querySelector('.also')).toBeNull());
+    await clickOn(click, { ...named });
+    await vi.waitFor(() => expect(root.querySelector('.also')).not.toBeNull());
+    await act(async () => {
+      view.value = { ...view.value, path: '/other' };
+    });
+    await vi.waitFor(() => expect(root.querySelector('.also')).toBeNull());
+  });
+
+  const noteOf = (root: HTMLElement) =>
+    root.querySelector('[aria-live="polite"] .click-note')?.textContent;
+
+  it('notes over the frame that there is nothing to edit, until the next click', async () => {
+    const { root, session, click } = mount(
       {
         'pages/one': {
           format: 'json',
@@ -648,19 +724,42 @@ describe('App click-to-field', () => {
       },
       ['pages/one'],
     );
-    await clickOn(click, {
-      type: 'preview:click',
-      x: 0,
-      y: 0,
-      target: 'text',
-      text: 'Nothing here',
-      tag: 'P',
-    });
+    await clickOn(click, textClick('Nothing here'));
+    await vi.waitFor(() => expect(noteOf(root)).toBe(en.nothingToEdit));
+    expect(session.current.value).toBeUndefined();
+    await clickOn(click, textClick('Same'));
     await vi.waitFor(() =>
-      expect(root.querySelector('.click-matches')?.textContent).toBe(
-        en.clickNoMatch('Nothing here'),
-      ),
+      expect(session.current.value?.key).toBe('pages/one'),
     );
+    expect(noteOf(root)).toBeUndefined();
+  });
+
+  it('takes the note away on a press in the editor', async () => {
+    const { root, click } = mount({}, []);
+    await clickOn(click, textClick('Nothing here'));
+    await vi.waitFor(() => expect(noteOf(root)).toBe(en.nothingToEdit));
+    await act(async () => {
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(noteOf(root)).toBeUndefined());
+  });
+
+  it('gives the note a clock of four seconds, which takes it away', async () => {
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    const { root, click } = mount({}, []);
+    await clickOn(click, textClick('Nothing here'));
+    await vi.waitFor(() => expect(noteOf(root)).toBe(en.nothingToEdit));
+    expect(NOTE_MS).toBe(4000);
+    const clock = await vi.waitFor(() => {
+      const call = timers.mock.calls.find(([, delay]) => delay === 4000);
+      if (call === undefined) throw new Error('no clock');
+      return call[0] as () => void;
+    });
+    await act(async () => {
+      clock();
+    });
+    await vi.waitFor(() => expect(noteOf(root)).toBeUndefined());
+    timers.mockRestore();
   });
 
   it('discards a held text search when the preview navigates', async () => {
@@ -695,7 +794,7 @@ describe('App click-to-field', () => {
     });
     expect(session.current.value).toBeUndefined();
     expect(document.activeElement?.id).not.toBe('field-title');
-    expect(root.querySelector('.click-matches')).toBeNull();
+    expect(root.querySelector('.also, .click-note')).toBeNull();
   });
 
   it('discards a held text search when a document is opened explicitly from the list', async () => {
@@ -746,7 +845,7 @@ describe('App click-to-field', () => {
     });
     expect(session.current.value?.key).toBe('pages/two');
     expect(document.activeElement?.id).not.toBe('field-title');
-    expect(root.querySelector('.click-matches')).toBeNull();
+    expect(root.querySelector('.also, .click-note')).toBeNull();
   });
 
   it('discards the older held text search when a later click starts a new one', async () => {
@@ -803,7 +902,7 @@ describe('App click-to-field', () => {
     });
     expect(session.current.value?.key).toBe('pages/two');
     expect(document.activeElement?.id).toBe('field-title');
-    expect(root.querySelector('.click-matches')).toBeNull();
+    expect(root.querySelector('.also, .click-note')).toBeNull();
   });
 
   it('discards a held text search when a new document is created', async () => {
@@ -876,7 +975,7 @@ describe('App click-to-field', () => {
     });
     expect(session.current.value?.key).toBe('pages/new-page');
     expect(document.activeElement?.id).not.toBe('field-title');
-    expect(root.querySelector('.click-matches')).toBeNull();
+    expect(root.querySelector('.also, .click-note')).toBeNull();
   });
 
   it('reveals only the newest of two mapped clicks into the same document', async () => {
