@@ -1,6 +1,10 @@
 // The image widget: a thumbnail of the value, an upload through `POST /api/media`, and clear.
 // The upload's URL is written to the field; the save moves the staged file into the site (cms-server save/images.ts).
 import { useState } from 'preact/hooks';
+import {
+  canClearImage,
+  clearedImageValueOf,
+} from '../../model/field-values.ts';
 import { describedByOf, FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 import { useThumbnailHint } from './thumbnail-hint.ts';
@@ -12,6 +16,7 @@ export function ImageField(props: FieldProps) {
   const [uploading, setUploading] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const text = typeof props.value === 'string' ? props.value : '';
+  const cleared = clearedImageValueOf(props);
   const thumbnailHint = useThumbnailHint(props.thumbnail);
   const upload = async (file: Blob) => {
     setUploading(true);
@@ -52,8 +57,10 @@ export function ImageField(props: FieldProps) {
       />
       <button
         type="button"
-        disabled={props.disabled || uploading || text === ''}
-        onClick={() => props.onChange(props.nullable ? null : '')}
+        disabled={
+          props.disabled || uploading || !canClearImage(props.value, cleared)
+        }
+        onClick={() => props.onChange(cleared)}
       >
         {props.strings.clearImage}
       </button>

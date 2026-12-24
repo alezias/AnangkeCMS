@@ -1007,6 +1007,8 @@ function FieldView({
     required: node.required === true,
     textShape: chosen.shape,
     nullable: node.nullable === true,
+    // An item of a list ends its path with its index: it is emptied, never taken away.
+    removable: node.required !== true && typeof path.at(-1) === 'string',
     disabled: disabled || refused,
     note,
     error,

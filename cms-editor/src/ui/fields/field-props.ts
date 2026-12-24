@@ -58,6 +58,8 @@ export interface FieldProps {
   readonly textShape?: TextShape;
   /** The schema allows null: clearing the field writes null. */
   readonly nullable: boolean;
+  /** The field is an optional key of an object: clearing an image takes the key away. */
+  readonly removable?: boolean;
   readonly disabled: boolean;
   /** The text beside the field, when there is a reason to show one. */
   readonly note: string | undefined;

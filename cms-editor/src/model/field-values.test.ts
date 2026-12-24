@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canClearImage,
+  clearedImageValueOf,
   dataOf,
   fieldPathOf,
   isEmptyValue,
@@ -136,4 +138,38 @@ describe('isMissingRequired: null is a value in a nullable field', () => {
       missing,
     );
   });
+});
+
+describe('clearedImageValueOf and canClearImage: the Clear button of an image field', () => {
+  it.each<[boolean, boolean | undefined, null | '' | undefined]>([
+    [true, true, null],
+    [true, false, null],
+    [false, true, undefined],
+    [false, false, ''],
+    [false, undefined, ''],
+  ])(
+    'for nullable %s and removable %s writes %j',
+    (nullable, removable, cleared) => {
+      expect(clearedImageValueOf({ nullable, removable })).toBe(cleared);
+    },
+  );
+
+  it.each<[unknown, null | '' | undefined, boolean]>([
+    ['/a.png', '', true],
+    ['/a.png', null, true],
+    ['/a.png', undefined, true],
+    ['', '', false],
+    ['', null, true],
+    ['', undefined, true],
+    [undefined, undefined, false],
+    [undefined, '', false],
+    [null, null, false],
+    [null, undefined, false],
+    [3, undefined, false],
+  ])(
+    'has something to clear in %j, clearing to %j: %s',
+    (value, cleared, can) => {
+      expect(canClearImage(value, cleared)).toBe(can);
+    },
+  );
 });

@@ -502,3 +502,16 @@ describe('markdownCodec: a key the value does not name', () => {
     });
   });
 });
+
+describe('markdownCodec: a key the value no longer has', () => {
+  it('takes its line out of the frontmatter, and keeps the rest and the body', () => {
+    const text =
+      '---\ntitle: Post A\ncover: ../a.jpg\ndraft: false\n---\nBody A\n';
+    expect(
+      markdownCodec.write(text, {
+        data: { title: 'Post A', draft: false },
+        body: 'Body A\n',
+      }),
+    ).toBe('---\ntitle: Post A\ndraft: false\n---\nBody A\n');
+  });
+});
