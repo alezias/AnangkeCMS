@@ -255,20 +255,19 @@ describe('click-to-field', () => {
     });
   });
 
-  it('says nothing of a post the listing page does not render, on a page its icon names change', async () => {
+  it('reports a post the listing page does not render with no locator, complete', async () => {
     preview = await openPreview('/blog');
     preview.post({});
     const shown = await firstShown(preview);
 
     expect(shown.complete).toBe(true);
     // blog-1 is the oldest of five posts; the listing page paginates to four,
-    // so it is read but never rendered. Its fields are found nowhere, so the
-    // second probe leaves them alone with the icon names.
+    // so it is read but never rendered: it has no body or head locator, though
+    // its allocated tokens include the body path, so the field is not shown.
     expect(shown.documents['blog/blog-1']).toEqual({
       body: [],
       head: [],
-      allocated: [],
-      skipped: expect.arrayContaining([['body']]),
+      allocated: expect.arrayContaining([['body']]),
     });
     // The newest post is the featured one: its title is located.
     expect(bodyPaths(shown, 'blog/blog-5')).toEqual(

@@ -851,7 +851,10 @@ describe('excludeUnlocated', () => {
 
   it('sees elements in another order', () => {
     expect(
-      excluded('<body><p></p><i></i></body>', '<body><i></i><p></p></body>'),
+      excluded(
+        '<body><p>xcms1x</p><i></i></body>',
+        '<body><i></i><p></p></body>',
+      ),
     ).toBeDefined();
   });
 
@@ -874,12 +877,13 @@ describe('excludeUnlocated', () => {
   it('adds to the list and keeps the other options, also for a key of the object prototype', () => {
     expect(
       excluded(
-        PROBE,
+        PROBE.replace('</body>', '<b>xcms4x</b></body>'),
         RENDER,
         { json: false, exclude: { 'blog/a': [['old']] } },
         {
           ...nowhere,
           xcms3x: { document: '__proto__', path: ['x'], kind: 'string' },
+          xcms4x: { document: '__proto__', path: ['y'], kind: 'string' },
         },
       ),
     ).toEqual({
@@ -889,6 +893,15 @@ describe('excludeUnlocated', () => {
         ['__proto__', [['x']]],
       ]),
     });
+  });
+
+  it('keeps the fields of a document of which nothing is found', () => {
+    expect(
+      excluded(PROBE, RENDER, undefined, {
+        ...nowhere,
+        xcms3x: { document: 'blog/b', path: ['title'], kind: 'string' },
+      }),
+    ).toEqual({ exclude: { 'blog/a': [['icon']] } });
   });
 
   it('gives nothing when every field was found', () => {
