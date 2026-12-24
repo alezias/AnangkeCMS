@@ -386,6 +386,14 @@ export interface Strings {
   readonly languageLabel: string;
   /** The status bar's message when the texts of a chosen language did not load: the editor stays in the language shown. */
   readonly languageLoadFailed: string;
+  /** The switch that shows a document on the site, and the line under it: on, off, and for a page that cannot be hidden. */
+  readonly showOnSite: string;
+  readonly shownOnSite: string;
+  readonly hiddenOnSite: string;
+  readonly alwaysShown: string;
+  /** The cover of a page that is missing because its own document is switched off, and its button. */
+  readonly pageHidden: string;
+  readonly showAgain: string;
   /** The editor's cover over the preview while the page being viewed answers 404 with the changes. */
   readonly pageMissing: string;
   /** The cover's help when the open document has changes of its own: discarding them brings the page back. */

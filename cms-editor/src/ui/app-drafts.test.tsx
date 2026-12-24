@@ -98,6 +98,8 @@ function sessionOf(store: DraftStore, open?: string) {
       return key !== undefined && store.entry(key)?.value.dirty === true;
     }),
     removing: signal(false),
+    hidden: signal(false),
+    setShown: vi.fn(),
     changedAt: () => signal(false),
     openCount: () => 0,
     open: vi.fn(async () => undefined),

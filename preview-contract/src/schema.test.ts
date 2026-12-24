@@ -67,6 +67,22 @@ describe('schemaJsonSchema', () => {
     },
   );
 
+  it.each(['always', 'none', { field: 'live', hiddenWhen: false }])(
+    'keeps the visibility %j',
+    (visibility) => {
+      const schemaJson = { pages: { visibility } };
+      expect(schemaJsonSchema.parse(schemaJson)).toStrictEqual(schemaJson);
+    },
+  );
+
+  it.each([
+    'maybe',
+    { field: 'live' },
+    { field: 'live', hiddenWhen: true, extra: 1 },
+  ])('refuses the visibility %j', (visibility) => {
+    expect(() => schemaJsonSchema.parse({ pages: { visibility } })).toThrow();
+  });
+
   it('refuses a body hint that is neither shown nor hidden', () => {
     expect(() =>
       schemaJsonSchema.parse({ pages: { body: 'maybe' } }),

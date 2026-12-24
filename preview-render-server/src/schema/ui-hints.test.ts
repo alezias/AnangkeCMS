@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { UiHint } from '../types.ts';
 import type { CollectionSchema } from './json-schema.ts';
-import { applyBodyHints, applyUiHints } from './ui-hints.ts';
+import { applyBodyHints, applyUiHints, applyVisibility } from './ui-hints.ts';
 
 /** The messages of the warnings a call gives: one per hint that names no field, which is then not applied. */
 const warned = (
@@ -598,4 +598,57 @@ describe('applyBodyHints', () => {
       expect(result).toStrictEqual(blogOf());
     },
   );
+});
+
+describe('applyVisibility', () => {
+  const collections = (): Record<string, CollectionSchema> => ({
+    posts: {
+      schema: {
+        type: 'object',
+        properties: { live: { type: 'boolean' }, title: { type: 'string' } },
+      },
+    },
+  });
+
+  it.each(['always', 'none', { field: 'live', hiddenWhen: false }] as const)(
+    'copies the entry %j onto its collection',
+    (value) => {
+      const warn = vi.fn();
+      const before = collections();
+      const result = applyVisibility(before, { posts: value }, warn);
+      expect(result.posts).toStrictEqual({
+        ...collections().posts,
+        visibility: value,
+      });
+      expect(before).toStrictEqual(collections());
+      expect(warn).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['pages', 'none', 'matches no collection'],
+    ['constructor', 'none', 'matches no collection'],
+    ['posts', 'never', "is not 'always', 'none' or { field, hiddenWhen }"],
+    [
+      'posts',
+      { field: 'title', hiddenWhen: true },
+      'names "title", which is not a top-level boolean field',
+    ],
+    [
+      'posts',
+      { field: 'gone', hiddenWhen: true },
+      'names "gone", which is not a top-level boolean field',
+    ],
+  ])('warns about %s: %j and applies nothing', (name, value, why) => {
+    const warn = vi.fn();
+    const result = applyVisibility(
+      collections(),
+      Object.fromEntries([[name, value as 'none']]),
+      warn,
+    );
+    expect(result).toStrictEqual(collections());
+    expect(warn.mock.calls).toStrictEqual([
+      [`visibility "${name}" ${why}, so it is not applied`],
+    ]);
+  });
 });

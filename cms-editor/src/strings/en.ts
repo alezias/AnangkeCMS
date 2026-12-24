@@ -328,6 +328,12 @@ export const en: Strings = {
   openItsPageOf: (key) => `Open its page: ${key}`,
   languageLabel: 'Language',
   languageLoadFailed: 'Could not load that language.',
+  showOnSite: 'Show on the site',
+  shownOnSite: 'Visitors will see this document once it is published.',
+  hiddenOnSite: 'This document is hidden on the site.',
+  alwaysShown: 'This page is always shown. The site has no way to hide it.',
+  pageHidden: 'This page is now hidden on the site.',
+  showAgain: 'Show it again',
   pageMissing: 'This page does not exist with your changes.',
   pageMissingDiscard:
     'Discard your changes to bring this page back. If you save and publish them, this page will be removed from the site.',

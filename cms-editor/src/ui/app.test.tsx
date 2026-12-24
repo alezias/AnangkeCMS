@@ -231,6 +231,8 @@ function sessionStub(open?: OpenDocument) {
     offPage: signal(false),
     dirty: signal(false),
     removing: signal(false),
+    hidden: signal(false),
+    setShown: vi.fn(),
     changedAt: () => signal(false),
     openCount: () => 0,
     open: vi.fn(async () => undefined),
@@ -3032,5 +3034,73 @@ describe("a document's Open its page", () => {
     });
     root.querySelector<HTMLButtonElement>('.doc-open-page')?.click();
     expect(shell.openPage).toHaveBeenCalledExactlyOnceWith('/docs/blog/new');
+  });
+});
+
+describe('App: the cover of a page with its own document', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  function cover(open: string, reads: string[], hidden = false) {
+    const session = {
+      ...sessionStub({
+        key: open,
+        generation: 1,
+        format: 'json',
+        tree: { fields: [] },
+      }),
+      dirty: signal(true),
+      hidden: signal(hidden),
+    };
+    const view: ShellView = {
+      ...EMPTY,
+      path: '/blog/a',
+      pageMissing: true,
+      documents: ['blog/a', 'blog/b'],
+      pageReads: reads,
+    };
+    const { root } = attachedApp({ view, session });
+    const box = must(root.querySelector('.preview-cover'));
+    return {
+      session,
+      texts: [...box.querySelectorAll('p')].map((p) => p.textContent),
+      buttons: [...box.querySelectorAll('button')],
+    };
+  }
+
+  it("offers Discard changes for the page's own document", () => {
+    expect(cover('blog/a', ['blog/a']).texts).toEqual([
+      en.pageMissing,
+      en.pageMissingDiscard,
+    ]);
+  });
+
+  it('offers no Discard changes for another entry the page reads', () => {
+    expect(cover('blog/b', ['blog/a', 'blog/b']).texts).toEqual([
+      en.pageMissing,
+      en.pageMissingUndo,
+    ]);
+  });
+
+  it('offers Discard changes for a data file the page reads', () => {
+    expect(cover('data:src/a.json', ['data:src/a.json']).texts).toEqual([
+      en.pageMissing,
+      en.pageMissingDiscard,
+    ]);
+  });
+
+  it('offers to show a hidden page again', () => {
+    const { texts, buttons, session } = cover('blog/a', ['blog/a'], true);
+    expect(texts).toEqual([en.pageHidden]);
+    must(buttons.find((b) => b.textContent === en.showAgain)).click();
+    expect(session.setShown).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('does not offer it for another hidden entry', () => {
+    expect(cover('blog/b', ['blog/b'], true).texts).toEqual([
+      en.pageMissing,
+      en.pageMissingUndo,
+    ]);
   });
 });

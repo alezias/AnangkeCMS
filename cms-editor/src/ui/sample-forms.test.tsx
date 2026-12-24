@@ -235,7 +235,10 @@ function problemsOf(
   for (const el of root.querySelectorAll('[data-path]'))
     containers.set(el.getAttribute('data-path') ?? '', el);
   const fields = new Map<string, Element>();
-  for (const el of root.querySelectorAll('.field[data-field-path]'))
+  // The top-level `draft` is drawn as the heading's switch, not as a field of the form.
+  for (const el of root.querySelectorAll(
+    '.field[data-field-path], .visibility[data-field-path]',
+  ))
     fields.set(el.getAttribute('data-field-path') ?? '', el);
   const problems: string[] = [];
   for (const { at, node } of shown) {
@@ -254,7 +257,11 @@ function problemsOf(
         : container?.tagName === tag;
       if (!drawn) problems.push(`${docKey} ${key}: no ${node.kind}`);
     } else {
-      const control = fields.get(key)?.querySelector(controlOf(node));
+      const isSwitch =
+        key === pathKeyOf(['draft']) || key === pathKeyOf(['data', 'draft']);
+      const control = fields
+        .get(key)
+        ?.querySelector(isSwitch ? 'button[role="switch"]' : controlOf(node));
       if (control === undefined || control === null)
         problems.push(`${docKey} ${key}: no ${node.kind} control`);
     }

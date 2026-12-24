@@ -36,7 +36,11 @@ import {
   shapeSchemas,
 } from './schema/json-schema.ts';
 import type { LoaderInfo } from './schema/stubs-flavor1.ts';
-import { applyBodyHints, applyUiHints } from './schema/ui-hints.ts';
+import {
+  applyBodyHints,
+  applyUiHints,
+  applyVisibility,
+} from './schema/ui-hints.ts';
 import { linkSiteAstro, type SiteAstro } from './site-astro.ts';
 import type { ResolvedSiteConfig } from './types.ts';
 
@@ -255,6 +259,12 @@ export default function previewRenderServer(
         schemaManifest = applyBodyHints(
           schemaManifest,
           site.body ?? {},
+          (message) => logger.warn(message),
+        );
+        // And the visibility entries, checked against each collection's exported fields.
+        schemaManifest = applyVisibility(
+          schemaManifest,
+          site.visibility ?? {},
           (message) => logger.warn(message),
         );
       },

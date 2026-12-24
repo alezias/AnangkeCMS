@@ -4,8 +4,16 @@
 // preview.
 
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
-import type { DocumentBody, SchemaBody } from 'cms-contract';
-import { type FieldTree, fieldTree } from 'cms-contract';
+import {
+  type DocumentBody,
+  type FieldTree,
+  fieldTree,
+  isHidden,
+  type SchemaBody,
+  type VisibilityRule,
+  visibilityOf,
+  visibilityValue,
+} from 'cms-contract';
 import type { DocumentRecord } from 'preview-contract';
 import {
   type ApiResult,
@@ -22,7 +30,7 @@ import {
 import type { DraftStore, StoredDraft } from './draft-store.ts';
 import { createExpandState, type ExpandState } from './expand-state.ts';
 import type { SearchableDocument } from './field-text-match.ts';
-import { dataOf, isMarkdown } from './field-values.ts';
+import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import type { FieldPath } from './paths.ts';
 
 type SchemaEntry = SchemaBody['collections'][number];
@@ -49,6 +57,8 @@ export interface OpenDocument {
   readonly removable?: boolean;
   /** True for a saved document of a fixed collection: the form has no Delete and says why. */
   readonly fixed?: boolean;
+  /** How the document is shown on or taken off the site; absent for a document with no such switch. */
+  readonly visibility?: VisibilityRule;
 }
 
 /** What Save checks a draft against: the field tree of the document, and its format. */
@@ -82,6 +92,11 @@ export interface DocumentSession {
   readonly offPage: ReadonlySignal<boolean>;
   /** True while the open document has a draft. Read from the draft, so a save or a discard changes it. */
   readonly dirty: ReadonlySignal<boolean>;
+  /** True while the open document's draft takes it off the site. */
+  readonly hidden: ReadonlySignal<boolean>;
+  /** Shows the open document on the site or hides it, by writing the field its `visibility` names. A document with none,
+   *  or one that is always shown, is not written. `generation` is as for `write`. */
+  setShown(shown: boolean, generation?: number): void;
   /** A signal that is true while the value at a path of an open document differs from the saved one: the mark of a changed
    *  field, and of each container above it. It notifies only when the answer flips. A document that is not open has none. */
   changedAt(key: string, path: FieldPath): ReadonlySignal<boolean>;
@@ -170,6 +185,12 @@ export function createDocumentSession(
     const open = current.value;
     return open !== undefined && store.entry(open.key)?.value.dirty === true;
   });
+  const hidden = computed(() => {
+    const open = current.value;
+    if (open?.visibility === undefined) return false;
+    const draft = store.entry(open.key)?.value.value;
+    return isHidden(open.visibility, dataOf(isMarkdown(open.format), draft));
+  });
   const removing = computed(() => {
     const open = current.value;
     return open !== undefined && deps.removing?.value === open.key;
@@ -235,6 +256,17 @@ export function createDocumentSession(
     closedByPage,
     dirty,
     removing,
+    hidden,
+    setShown(shown, generation) {
+      const open = current.peek();
+      const rule = open?.visibility;
+      if (open === undefined || rule === undefined || rule.always) return;
+      session.write(
+        fieldPathOf(isMarkdown(open.format), rule.field),
+        visibilityValue(rule, shown),
+        generation,
+      );
+    },
     // A document that is not open (a new one that was just discarded) has no change to mark: its form is closing.
     changedAt: (key, path) =>
       store.entry(key) === undefined ? NEVER_CHANGED : store.changed(key, path),
@@ -362,6 +394,7 @@ export function createDocumentSession(
         ...(doc.error === undefined ? {} : { unreadable: doc.error.message }),
         ...(removable ? { removable: true } : {}),
         ...(fixed ? { fixed: true } : {}),
+        ...visibilityFor(doc, entry, tree, shown),
       };
       if (current.peek()?.key !== next.key) expand.reset();
       current.value = next;
@@ -391,7 +424,7 @@ export function createDocumentSession(
         format === undefined
       )
         return;
-      const value = newValueOf(format, title, entry?.schema, type);
+      const value = newValueOf(format, title, entry?.schema, type, entry);
       // A root union takes a new document only of one of its types.
       if (value === undefined) return;
       // A draft already held for this key is shown as it is: a new draft never replaces a draft the user wrote.
@@ -419,13 +452,15 @@ export function createDocumentSession(
       records.set(key, doc);
       failure.value = undefined;
       if (current.peek()?.key !== key) expand.reset();
+      const tree = treeFrom(doc, schema.entries, shown);
       current.value = {
         key,
         generation: ++openCount,
         format,
-        tree: treeFrom(doc, schema.entries, shown),
+        tree,
         pinned: true,
         removable: true,
+        ...visibilityFor(doc, entry, tree, shown),
       };
     },
 
@@ -536,6 +571,18 @@ function treeFrom(
     saveValue: doc.value,
     shown: dataOf(isMarkdown(doc.format), shown),
   });
+}
+
+/** The `visibility` of an open document, as a part of it: none for one the form cannot edit. */
+function visibilityFor(
+  doc: DocumentBody,
+  entry: SchemaEntry | undefined,
+  tree: FieldTree,
+  shown: unknown,
+): { readonly visibility?: VisibilityRule } {
+  if (tree.readOnly !== undefined || doc.error !== undefined) return {};
+  const rule = visibilityOf(entry, dataOf(isMarkdown(doc.format), shown));
+  return rule === undefined ? {} : { visibility: rule };
 }
 
 /** The part of a document record the field tree reads, from the document's answer. An absent flag is left out. */

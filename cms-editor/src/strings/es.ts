@@ -344,6 +344,13 @@ export const es: Strings = {
   openItsPageOf: (key) => `Abrir su página: ${key}`,
   languageLabel: 'Idioma',
   languageLoadFailed: 'No se pudo cargar ese idioma.',
+  showOnSite: 'Mostrar en el sitio',
+  shownOnSite: 'Los visitantes verán este documento cuando se publique.',
+  hiddenOnSite: 'Este documento está oculto en el sitio.',
+  alwaysShown:
+    'Esta página siempre se muestra. El sitio no tiene forma de ocultarla.',
+  pageHidden: 'Esta página ahora está oculta en el sitio.',
+  showAgain: 'Volver a mostrarla',
   pageMissing: 'Esta página no existe con tus cambios.',
   pageMissingDiscard:
     'Descarta tus cambios para recuperar esta página. Si los guardas y publicas, esta página se eliminará del sitio.',

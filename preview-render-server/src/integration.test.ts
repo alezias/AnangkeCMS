@@ -1517,15 +1517,19 @@ describe('previewRenderServer setup', () => {
       root: path.join(fixtures, 'schema-site'),
       regions: {},
       body: { posts: 'hidden', missing: 'shown' },
+      visibility: { posts: 'always', gone: 'none' },
     });
     hooks['astro:build:done']!({ logger: { warn: vi.fn() } });
     const schema = JSON.parse(
       fs.readFileSync(path.join(out.manifestDir, 'schema.json'), 'utf8'),
-    ) as Record<string, { body?: string }>;
+    ) as Record<string, { body?: string; visibility?: unknown }>;
     expect(schema.posts?.body).toBe('hidden');
+    expect(schema.posts?.visibility).toBe('always');
+    expect(schema.authors).not.toHaveProperty('visibility');
     expect(schema.authors).not.toHaveProperty('body');
     expect(warn.mock.calls).toStrictEqual([
       ['body hint "missing" matches no collection, so it is not applied'],
+      ['visibility "gone" matches no collection, so it is not applied'],
     ]);
     expect(updateConfig).toHaveBeenCalled();
   });

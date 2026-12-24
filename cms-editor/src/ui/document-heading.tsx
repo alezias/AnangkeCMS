@@ -5,6 +5,7 @@
 // component of its own so that a name arriving (which changes what `nameOf` answers) draws the heading again and nothing
 // else: the form below it is not drawn again, so a field being typed in keeps its text.
 import { documentName } from 'cms-contract';
+import type { ComponentChildren } from 'preact';
 import type { Strings } from '../strings/strings.ts';
 
 export interface DocumentHeadingProps {
@@ -17,6 +18,8 @@ export interface DocumentHeadingProps {
   /** Shows the document's page. Absent for a document with no page of its own. */
   readonly onOpenPage?: (() => void) | undefined;
   readonly strings: Strings;
+  /** What the heading ends with: the switch that shows the document on the site. */
+  readonly children?: ComponentChildren;
 }
 
 export function DocumentHeading({
@@ -25,6 +28,7 @@ export function DocumentHeading({
   fields,
   onOpenPage,
   strings,
+  children,
 }: DocumentHeadingProps) {
   const name = nameOf?.(documentKey) ?? documentName(documentKey, fields);
   return (
@@ -45,6 +49,7 @@ export function DocumentHeading({
           {strings.openItsPage}
         </button>
       )}
+      {children}
     </>
   );
 }

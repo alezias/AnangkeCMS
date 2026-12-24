@@ -10,6 +10,7 @@ import { createServer } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { documentRecordSchema, schemaJsonSchema } from 'preview-contract';
+import { visibilityOf } from '../cms-contract/src/visibility.ts';
 import { readOptionalFile } from '../cms-server/src/bundle/read.ts';
 import { checkDataDir } from '../cms-server/src/config/data-dir.ts';
 import {
@@ -491,6 +492,51 @@ export async function checkSiteBody(
 }
 
 /**
+ * The collections whose documents get the editor's "Show on the site" switch by the `draft` convention alone, and have no
+ * page of their own (no permalink): nothing shows that the site leaves such a document out, so a warning asks to check.
+ */
+export async function checkSiteVisibility(
+  configPath: string,
+  config: Pick<CmsConfig, 'site' | 'collections'>,
+  cmsDir: string = join(dirname(configPath), '.cms'),
+): Promise<CheckResult> {
+  const manifest = lastBundleManifest(cmsDir, config.site);
+  if (manifest === undefined) {
+    return skip('no bundle yet: it is made on the first build');
+  }
+  let schema: Awaited<ReturnType<typeof readSchema>>;
+  try {
+    schema = await readSchema(manifest);
+  } catch (error) {
+    return fail(
+      `The last bundle's schema.json could not be read: ${(error as Error).message}. Rebuild the preview.`,
+    );
+  }
+  if (schema === null) return skip('the last bundle has no schema.json');
+  const names = Object.entries(schema)
+    .filter(
+      ([name, entry]) =>
+        entry.visibility === undefined &&
+        entry.fixed !== true &&
+        visibilityOf(entry) !== undefined &&
+        !(
+          Object.hasOwn(config.collections, name) &&
+          config.collections[name]?.permalink !== undefined
+        ),
+    )
+    .map(([name]) => name);
+  if (names.length === 0) return OK;
+  return warn(
+    `The editor offers "Show on the site" for ${names.join(', ')}, by the draft field, and no permalink gives these documents a page of their own. Check that the site's pages leave out a document with draft: true; if they do not, set visibility to 'none' or 'always' for the collection in the site config.`,
+  );
+}
+
+/** The last bundle's schema.json, or null when it has none. */
+function readSchema(manifest: string) {
+  return readOptionalFile(manifest, 'schema.json', schemaJsonSchema);
+}
+
+/**
  * 10. The site's Astro and this workspace resolve each shared package (vite, shiki, zod, unstorage) to the same version.
  * One warning per difference, never a failure; no result when they match, or when the clone resolves no Astro.
  */
@@ -748,12 +794,17 @@ export async function main(
       'fixed collections',
       await checkSiteFixedCollections(configPath, config, cmsDir),
     ]);
+    results.push([
+      'hidden switch',
+      await checkSiteVisibility(configPath, config, cmsDir),
+    ]);
   } else {
     const reason =
       config === undefined ? 'no config to read' : 'DATA_DIR is not usable';
     results.push(['site packages', skip(reason)]);
     results.push(['body hints', skip(reason)]);
     results.push(['fixed collections', skip(reason)]);
+    results.push(['hidden switch', skip(reason)]);
   }
 
   const { lines, exitCode } = summarize(results);

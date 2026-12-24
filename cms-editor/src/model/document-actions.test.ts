@@ -370,3 +370,47 @@ describe('rootTypesOf', () => {
     ).toStrictEqual([]);
   });
 });
+
+describe('newValueOf: the field that hides a document', () => {
+  const schemaOf = (draft: Record<string, unknown>, required = ['draft']) => ({
+    type: 'object',
+    required,
+    properties: { draft },
+  });
+
+  it('writes the value that shows when the field is required with no default', () => {
+    expect(newValueOf('json', 'Hi', schemaOf({ type: 'boolean' }))).toEqual({
+      draft: false,
+    });
+  });
+
+  it('writes the opposite value for a configured field of the other sense', () => {
+    const schema = {
+      type: 'object',
+      required: ['live'],
+      properties: { live: { type: 'boolean' } },
+    };
+    expect(
+      newValueOf('md', 'Hi', schema, undefined, {
+        visibility: { field: 'live', hiddenWhen: false },
+      }),
+    ).toEqual({ data: { live: true }, body: '' });
+  });
+
+  it('writes nothing for an optional field or one with a default', () => {
+    expect(
+      newValueOf('json', 'Hi', schemaOf({ type: 'boolean' }, [])),
+    ).toStrictEqual({});
+    expect(
+      newValueOf('json', 'Hi', schemaOf({ type: 'boolean', default: true })),
+    ).toStrictEqual({});
+  });
+
+  it('writes nothing when the convention is off', () => {
+    expect(
+      newValueOf('json', 'Hi', schemaOf({ type: 'boolean' }), undefined, {
+        visibility: 'none',
+      }),
+    ).toStrictEqual({});
+  });
+});

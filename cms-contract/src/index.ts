@@ -10,3 +10,4 @@ export * from './field-tree.ts';
 export * from './refused-keys.ts';
 export * from './requests.ts';
 export * from './shapes.ts';
+export * from './visibility.ts';

@@ -23,6 +23,9 @@ export default {
   },
   // The homepage's page never shows the Markdown body of its document.
   body: { homepage: 'hidden' },
+
+  // Pages the site builds from one file each: none can be added, removed or hidden.
+  fixedCollections: ['faq', 'contact', 'pricing'],
   // Pages whose scripts build their DOM: the preview reloads them after an edit.
   reload: ['/landing/home-v2'],
 };

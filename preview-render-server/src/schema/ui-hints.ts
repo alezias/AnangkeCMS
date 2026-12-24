@@ -2,6 +2,7 @@
 // names. The keys come from the site config, so every lookup uses a Map or Object.hasOwn, and the result is built with
 // Object.fromEntries. A Zod cycle is exported as `$ref`. A hint can name a `$ref` field itself, but a path that goes on
 // past one is not followed: it matches nothing, and the build warns with the key.
+import { type Visibility, visibilityOf, visibilitySchema } from 'cms-contract';
 import type { BodyHint, UiHint } from '../types.ts';
 import type { CollectionSchema } from './json-schema.ts';
 
@@ -161,6 +162,45 @@ export function applyBodyHints(
       continue;
     }
     result.set(name, { ...entry, body: hint });
+  }
+  return Object.fromEntries(result);
+}
+
+/**
+ * Copies each collection's `visibility` entry onto its schema entry. A name that is no collection, a value of the wrong
+ * shape, or a field that is not a top-level boolean is passed to `warn` and not applied, so the build goes on. The
+ * collections are not changed; the result is new.
+ */
+export function applyVisibility(
+  collections: Readonly<Record<string, CollectionSchema>>,
+  config: Readonly<Record<string, Visibility>>,
+  warn: (message: string) => void = console.warn,
+): Record<string, CollectionSchema> {
+  const result = new Map<string, CollectionSchema>(Object.entries(collections));
+  for (const [name, value] of Object.entries(config)) {
+    const skip = (why: string): void =>
+      warn(`visibility "${name}" ${why}, so it is not applied`);
+    const entry = result.get(name);
+    if (entry === undefined) {
+      skip('matches no collection');
+      continue;
+    }
+    const parsed = visibilitySchema.safeParse(value);
+    if (!parsed.success) {
+      skip("is not 'always', 'none' or { field, hiddenWhen }");
+      continue;
+    }
+    const visibility = parsed.data;
+    if (
+      typeof visibility === 'object' &&
+      visibilityOf({ schema: entry.schema, visibility }) === undefined
+    ) {
+      skip(
+        `names "${visibility.field}", which is not a top-level boolean field`,
+      );
+      continue;
+    }
+    result.set(name, { ...entry, visibility });
   }
   return Object.fromEntries(result);
 }

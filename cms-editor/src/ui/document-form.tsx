@@ -8,6 +8,7 @@ import {
   type FieldNode,
   type FieldSegment,
   type FieldTree,
+  isHidden,
   isRefusedKey,
 } from 'cms-contract';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -87,6 +88,7 @@ import {
   openedBlockOf,
   targetOf,
 } from './reveal-target.ts';
+import { VisibilitySwitch } from './visibility-switch.tsx';
 
 export interface DocumentFormProps {
   readonly session: DocumentSession;
@@ -343,6 +345,18 @@ export function DocumentForm({
         ),
       );
 
+  // The switch of the heading. Its field leaves the body of the form, unless the value is no boolean: then the field stays
+  // there as json, and only a document that is always shown keeps its switch.
+  const rule = open.visibility;
+  const switchNode = tree.fields.find((node) => node.key === rule?.field);
+  const lifted = switchNode?.kind === 'boolean' ? switchNode : undefined;
+  const visibility =
+    rule !== undefined && (rule.always || lifted !== undefined)
+      ? rule
+      : undefined;
+  const bodyFields = tree.fields.filter(
+    (node) => !node.hidden && (visibility === undefined || node !== lifted),
+  );
   // The 422 message above the form: the document's own, and any that no top-level field takes.
   const topMessage = whole
     ? undefined
@@ -364,7 +378,30 @@ export function DocumentForm({
         fields={openedData.current?.data}
         onOpenPage={onOpenPage}
         strings={strings}
-      />
+      >
+        {visibility !== undefined && (
+          <VisibilitySwitch
+            key={open.key}
+            id={idOf(visibility.field)}
+            path={fieldPathOf(markdown, visibility.field)}
+            source={fieldMap}
+            shown={!isHidden(visibility, dataOf(markdown, value))}
+            always={visibility.always}
+            disabled={disabled}
+            description={lifted?.description}
+            error={
+              messageOf(errorTree.within.get(visibility.field), []) ??
+              (!visibility.always &&
+              lifted?.required === true &&
+              isMissingRequired(lifted, valueAt(visibility.field))
+                ? strings.requiredField
+                : undefined)
+            }
+            strings={strings}
+            onChange={(shown) => session.setShown(shown, open.generation)}
+          />
+        )}
+      </DocumentHeading>
       {session.offPage.value && (
         <div class="off-page">
           <h3>{strings.notOnThisPage}</h3>
@@ -396,41 +433,39 @@ export function DocumentForm({
         }
       >
         <FieldDescription id={ROOT_DESCRIPTION_ID} text={tree.description} />
-        {hasRequiredField(tree) && (
+        {hasRequiredField({ ...tree, fields: bodyFields }) && (
           <p class="required-legend">{strings.requiredLegend}</p>
         )}
-        {tree.fields
-          .filter((node) => !node.hidden)
-          .map((node) => (
-            <FieldView
-              key={node.path}
-              id={idOf(node.path)}
-              path={fieldPathOf(markdown, node.key)}
-              fieldMap={fieldMap}
-              expand={expand}
-              node={node}
-              imageMarks={marks}
-              value={valueAt(node.key)}
-              messages={
-                node.key === undefined
-                  ? errorTree
-                  : errorTree.within.get(node.key)
-              }
-              disabled={disabled}
-              previewOrigin={previewOrigin}
-              services={services}
-              strings={strings}
-              onChange={(next) =>
-                session.write(
-                  fieldPathOf(markdown, node.key),
-                  next,
-                  open.generation,
-                )
-              }
-              onJsonCommit={rebuildTree}
-              readStored={storedAt(fieldPathOf(markdown, node.key))}
-            />
-          ))}
+        {bodyFields.map((node) => (
+          <FieldView
+            key={node.path}
+            id={idOf(node.path)}
+            path={fieldPathOf(markdown, node.key)}
+            fieldMap={fieldMap}
+            expand={expand}
+            node={node}
+            imageMarks={marks}
+            value={valueAt(node.key)}
+            messages={
+              node.key === undefined
+                ? errorTree
+                : errorTree.within.get(node.key)
+            }
+            disabled={disabled}
+            previewOrigin={previewOrigin}
+            services={services}
+            strings={strings}
+            onChange={(next) =>
+              session.write(
+                fieldPathOf(markdown, node.key),
+                next,
+                open.generation,
+              )
+            }
+            onJsonCommit={rebuildTree}
+            readStored={storedAt(fieldPathOf(markdown, node.key))}
+          />
+        ))}
         {tree.body !== undefined && (
           <BodyGate
             view={bodyViewOf(tree.bodyHint, getPath(value, ['body']))}

@@ -1,4 +1,5 @@
 import { z } from 'astro/zod';
+import type { Visibility } from 'cms-contract';
 import { errorMessage } from '../error-message.ts';
 import type { BodyHint } from '../types.ts';
 import type { CollectionInfo, LoaderInfo } from './stubs-flavor1.ts';
@@ -15,6 +16,8 @@ export interface CollectionSchema {
   fixed?: boolean;
   /** Whether the page shows the collection's Markdown body (the site config's `body`): the editor's form reads it. Absent: no hint. */
   body?: BodyHint;
+  /** The site config's `visibility` entry, which the editor's switch reads. Absent: the `draft` convention. */
+  visibility?: Visibility;
 }
 
 /** The collections in `fixedCollections` whose glob loader sets its own ids, minus those already read-only. The CMS

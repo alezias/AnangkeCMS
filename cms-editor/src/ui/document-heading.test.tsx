@@ -26,6 +26,17 @@ function shown(
 }
 
 describe('DocumentHeading', () => {
+  it('ends with what it is given', () => {
+    const root = document.createElement('div');
+    render(
+      <DocumentHeading documentKey="blog/a" nameOf={undefined} strings={en}>
+        <span id="extra" />
+      </DocumentHeading>,
+      root,
+    );
+    expect(root.lastElementChild?.id).toBe('extra');
+  });
+
   it('shows the readable name with the key under it', () => {
     expect(shown(() => 'First post')).toStrictEqual({
       heading: 'Editing First post',

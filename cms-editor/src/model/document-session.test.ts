@@ -1659,3 +1659,119 @@ describe('createDocumentSession.create: a collection whose root is a union', () 
     expect(store.entries().size).toBe(0);
   });
 });
+
+describe('createDocumentSession: showing a document on the site', () => {
+  const schema = {
+    collections: [
+      {
+        name: 'blog',
+        loader: { kind: 'glob', pattern: '**/*.md' },
+        schema: {
+          type: 'object',
+          required: ['draft'],
+          properties: {
+            title: { type: 'string' },
+            draft: { type: 'boolean' },
+          },
+        },
+      },
+      {
+        name: 'pages',
+        fixed: true,
+        schema: {
+          type: 'object',
+          properties: { draft: { type: 'boolean' } },
+        },
+      },
+    ],
+  };
+  const saved = (key: string, data: Record<string, unknown>) => ({
+    key,
+    format: 'md',
+    editable: true,
+    revision: 'r',
+    buildTime: false,
+    value: { data, body: '' },
+  });
+
+  function shownSession(documents: Record<string, unknown>) {
+    return sessionWith(
+      vi.fn<FetchLike>(async (url) =>
+        Response.json(
+          url === '/api/schema'
+            ? schema
+            : documents[decodeURIComponent(url.split('key=')[1] ?? '')],
+        ),
+      ),
+    );
+  }
+
+  it('reads a missing value as shown, and opening writes nothing', async () => {
+    const { session, changed } = shownSession({
+      'blog/a': saved('blog/a', { title: 'A' }),
+    });
+    await session.open('blog/a');
+    expect(session.current.value?.visibility?.field).toBe('draft');
+    expect(session.hidden.value).toBe(false);
+    expect(session.dirty.value).toBe(false);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('writes the field when the document is hidden and shown again', async () => {
+    const { session, store } = shownSession({
+      'blog/a': saved('blog/a', { draft: false }),
+    });
+    await session.open('blog/a');
+    session.setShown(false);
+    expect(session.hidden.value).toBe(true);
+    expect(store.entry('blog/a')?.peek().value).toEqual({
+      data: { draft: true },
+      body: '',
+    });
+    expect(session.dirty.value).toBe(true);
+    session.setShown(true);
+    expect(session.hidden.value).toBe(false);
+    expect(session.dirty.value).toBe(false);
+  });
+
+  it('ignores a switch from an earlier opening', async () => {
+    const { session } = shownSession({
+      'blog/a': saved('blog/a', { draft: false }),
+    });
+    await session.open('blog/a');
+    session.setShown(false, (session.current.value?.generation ?? 0) - 1);
+    expect(session.hidden.value).toBe(false);
+  });
+
+  it('never writes a document that is always shown', async () => {
+    const { session } = shownSession({
+      'pages/home': saved('pages/home', { draft: true }),
+    });
+    await session.open('pages/home');
+    expect(session.current.value?.visibility?.always).toBe(true);
+    session.setShown(false);
+    expect(session.hidden.value).toBe(false);
+    expect(session.dirty.value).toBe(false);
+  });
+
+  it('gives a read-only document no switch', async () => {
+    const { session } = shownSession({
+      'blog/a': { ...saved('blog/a', { draft: true }), editable: false },
+    });
+    await session.open('blog/a');
+    expect(session.current.value?.visibility).toBeUndefined();
+    session.setShown(true);
+    expect(session.hidden.value).toBe(false);
+  });
+
+  it('creates a shown document with the field its schema requires', async () => {
+    const { session, store } = shownSession({});
+    await session.create('blog/new', 'New');
+    expect(store.entry('blog/new')?.peek().value).toEqual({
+      data: { title: 'New', draft: false },
+      body: '',
+    });
+    expect(session.current.value?.visibility?.field).toBe('draft');
+    expect(session.hidden.value).toBe(false);
+  });
+});

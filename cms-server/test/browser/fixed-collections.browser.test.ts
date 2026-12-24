@@ -92,7 +92,7 @@ describe('a fixed collection at /editor/ on the CMS origin', () => {
         expect(options).toContain('blog');
         expect(options).not.toContain('homepage');
         await browserExpect(form.locator('.content-create-fixed')).toHaveText(
-          'Not offered, because their documents are a fixed set: homepage.',
+          'Not offered, because their documents are a fixed set: homepage, contact, pricing, faq.',
         );
       } finally {
         await context.close();

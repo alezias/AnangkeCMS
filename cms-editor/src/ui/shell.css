@@ -2159,6 +2159,113 @@ dialog.picker p {
   overflow-wrap: anywhere;
 }
 
+/* The heading's switch that shows the document on the site, with the words that say what its state means. The knob moves as
+   the colour changes, so the state does not rest on colour alone; one that cannot be turned off is greyed. */
+.visibility,
+.visibility-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.visibility-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.visibility > p {
+  margin: 0;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.visibility-state {
+  color: var(--ink-muted);
+}
+
+.visibility .switch {
+  justify-content: flex-start;
+  /* Room for the focus ring, with the track still lined up with the text under it. */
+  margin-inline-start: -0.25rem;
+  padding: 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+}
+
+/* One that cannot be turned off keeps the greyed words of a disabled button, but not its edge. */
+.visibility .switch[aria-disabled="true"] {
+  border: 0;
+}
+
+@media (pointer: coarse) {
+  .visibility .switch {
+    min-height: 2.75rem;
+  }
+}
+
+.switch-track {
+  flex: none;
+  box-sizing: border-box;
+  width: 2.25rem;
+  height: 1.25rem;
+  border: 1.5px solid var(--edge);
+  border-radius: 999px;
+}
+
+.switch-track::before {
+  content: "";
+  display: block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin: 0.15625rem;
+  border-radius: 50%;
+  background: var(--edge);
+}
+
+.switch[aria-checked="true"] .switch-track {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.switch[aria-checked="true"] .switch-track::before {
+  background: var(--on-accent);
+  transform: translateX(1rem);
+}
+
+.switch[aria-disabled="true"] .switch-track {
+  background: var(--edge);
+  border-color: var(--edge);
+}
+
+.switch[aria-disabled="true"] .switch-track::before {
+  background: var(--surface);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .switch-track::before {
+    transition: transform 0.15s;
+  }
+}
+
+@media (forced-colors: active) {
+  .switch-track::before,
+  .switch[aria-disabled="true"] .switch-track::before {
+    background: CanvasText;
+  }
+
+  .switch[aria-checked="true"] .switch-track {
+    background: Highlight;
+  }
+
+  .switch[aria-checked="true"] .switch-track::before {
+    background: HighlightText;
+  }
+}
+
 .form > h2 + .doc-id {
   margin-top: -0.5rem;
 }

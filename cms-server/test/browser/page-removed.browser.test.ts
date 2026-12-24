@@ -1,7 +1,8 @@
-// Browser. A change that removes the page being viewed (here a post set to draft, which the site leaves out) makes the
-// page answer 404. That is the page's own state, not a failed render: the editor covers the preview with its own layer, the
-// form stays open, Save is accepted, and undoing the change brings the page back without a reload of the frame. The texts
-// are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
+// Browser. A change that removes the page being viewed (here a post switched off the site) makes the page answer 404. That
+// is the page's own state, not a failed render: the editor covers the preview with its own layer, the form stays open, Save
+// is accepted, and undoing the change brings the page back without a reload of the frame. The cover says why when the page
+// is the open document's own, and offers Discard changes only when discarding can bring the page back. The texts are the
+// English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import {
   type Browser,
   type BrowserContext,
@@ -14,9 +15,12 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { withRig } from './rig.ts';
 
 const POST = { document: 'blog/blog-1', path: '/blog/blog-1' };
-// A page of the sample site that the post's page does not read (the post reads every blog, its author and the config).
-const OTHER_DOCUMENT = 'pages/privacy-policy';
+// Another entry of the collection, which the post's page reads too.
+const OTHER_POST = 'blog/blog-2';
+// The second page of the blog list, which exists while there are more posts than one page holds, and has no document.
+const LIST_PAGE = '/blog/page/2';
 const COVER_TEXT = 'This page does not exist with your changes.';
+const HIDDEN_TEXT = 'This page is now hidden on the site.';
 const UNDO_TEXT =
   'To bring this page back, open the document that removed it and undo that change.';
 
@@ -80,18 +84,27 @@ function statusLine(page: Page, text: string | RegExp) {
   return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
-/** Shows the post's page in the preview and opens the post in the form, from its entry in the side panel. */
-async function openPost(page: Page, previewOrigin: string): Promise<void> {
+/** Shows a page of the site in the preview, once the home page has rendered. */
+async function openOnPage(
+  page: Page,
+  previewOrigin: string,
+  path: string,
+): Promise<void> {
   await statusLine(page, /^Page \/ rendered in /).waitFor({
     state: 'attached',
   });
   await frameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
-  }, POST.path);
-  await frameOf(page, previewOrigin).waitForURL(`**${POST.path}`);
-  await statusLine(page, new RegExp(`^Page ${POST.path} rendered in `)).waitFor(
-    { state: 'attached' },
-  );
+  }, path);
+  await frameOf(page, previewOrigin).waitForURL(`**${path}`);
+  await statusLine(page, new RegExp(`^Page ${path} rendered in `)).waitFor({
+    state: 'attached',
+  });
+}
+
+/** Shows the post's page in the preview and opens the post in the form, from its entry in the side panel. */
+async function openPost(page: Page, previewOrigin: string): Promise<void> {
+  await openOnPage(page, previewOrigin, POST.path);
   await page
     .locator('aside li', { hasText: POST.document })
     .getByRole('button', { name: POST.document })
@@ -131,9 +144,15 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         const cover = page.locator('.preview-cover');
         await browserExpect(cover).toHaveCount(0);
 
-        await page.locator('#field-draft').check();
-        await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
+        await page.locator('#field-draft').click();
+        await browserExpect(cover.getByRole('status')).toHaveText(HIDDEN_TEXT);
         await browserExpect(cover.getByRole('status')).toHaveCount(1);
+        await browserExpect(
+          cover.getByRole('button', { name: 'Show it again' }),
+        ).toBeVisible();
+        await browserExpect(
+          cover.getByRole('button', { name: 'Discard changes' }),
+        ).toHaveCount(0);
         // In Edit the accent edge is hidden while the cover shows, and the cover is a layer above the frame that takes the clicks.
         const layers = await cover.evaluate((element) => {
           const box = element.parentElement;
@@ -169,7 +188,7 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         expect((await saved).status()).toBe(200);
         await browserExpect(page.getByRole('alert')).toHaveCount(0);
-        await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
+        await browserExpect(cover.getByRole('status')).toHaveText(HIDDEN_TEXT);
 
         // The cover stays up while the frame loads, so wait for the answer of the new load before looking at it.
         const { ready } = await loadsOf(page);
@@ -183,7 +202,7 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
             { timeout: 30_000 },
           )
           .toBe(true);
-        await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
+        await browserExpect(cover.getByRole('status')).toHaveText(HIDDEN_TEXT);
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();
@@ -191,7 +210,7 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
     });
   }, 240_000);
 
-  it('takes the cover away when the change is undone, without a reload of the preview', async () => {
+  it('takes the cover away when Show it again is pressed, without a reload of the preview', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext();
       try {
@@ -204,9 +223,10 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
 
         const draft = page.locator('#field-draft');
         const cover = page.locator('.preview-cover');
-        await draft.check();
-        await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
-        await draft.uncheck();
+        await draft.click();
+        await browserExpect(cover.getByRole('status')).toHaveText(HIDDEN_TEXT);
+        await cover.getByRole('button', { name: 'Show it again' }).click();
+        await browserExpect(draft).toBeChecked();
         await browserExpect(cover).toHaveCount(0);
         await statusLine(
           page,
@@ -223,7 +243,7 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
     });
   }, 240_000);
 
-  it('offers Discard changes on the cover: pressing it with the panel hidden brings the page back, shows the panel with the undo notice, and the focus goes to Reload preview', async () => {
+  it('offers Discard changes on the cover of a page with no document of its own: pressing it with the panel hidden brings the page back, shows the panel with the undo notice, and the focus goes to Reload preview', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext();
       try {
@@ -231,10 +251,11 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await openPost(page, previewOrigin);
+        await openOnPage(page, previewOrigin, LIST_PAGE);
+        await openFromTree(page, 'blog', POST.document);
 
-        // The post's draft flag is the change that removes the page, as in the test above.
-        await page.locator('#field-draft').check();
+        // With the post switched off the posts fit on one page, so the second one is gone.
+        await page.locator('#field-draft').click();
         const cover = page.locator('.preview-cover');
         await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
         const discard = cover.getByRole('button', { name: 'Discard changes' });
@@ -254,7 +275,7 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         await browserExpect(page.locator('#editor-pane')).toBeHidden();
         await discard.click();
         await browserExpect(cover).toHaveCount(0, { timeout: 30_000 });
-        await browserExpect(page.locator('#field-draft')).not.toBeChecked();
+        await browserExpect(page.locator('#field-draft')).toBeChecked();
         await browserExpect(page.locator('p.action-line')).toHaveText(
           'Changes discarded. Undo',
         );
@@ -271,7 +292,7 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
     });
   }, 240_000);
 
-  it('offers no Discard changes on the cover when the open document is changed but the removed page does not read it', async () => {
+  it('offers no Discard changes on the cover when the open document is another entry of the collection the page reads', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext();
       try {
@@ -281,26 +302,18 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         await page.goto(`${cmsOrigin}/editor/`);
         await openPost(page, previewOrigin);
 
-        // The post's draft flag removes the page while the post is open, so the cover offers Discard changes.
-        await page.locator('#field-draft').check();
+        await page.locator('#field-draft').click();
         const cover = page.locator('.preview-cover');
-        await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
-        await browserExpect(
-          cover.getByRole('button', { name: 'Discard changes' }),
-        ).toBeVisible();
+        await browserExpect(cover.getByRole('status')).toHaveText(HIDDEN_TEXT);
 
-        // Another document is opened and changed too. The page does not read it, so discarding it cannot bring the page back,
-        // and the cover does not offer Discard changes.
-        await openFromTree(page, 'pages', OTHER_DOCUMENT);
-        await page.locator('#field-draft').check();
+        // Discarding the other post's change would lose it and leave the page hidden.
+        await openFromTree(page, 'blog', OTHER_POST);
+        await page.locator('#field-title').fill('Another title');
         await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
         await browserExpect(cover.getByText(UNDO_TEXT)).toBeVisible();
-        await browserExpect(
-          cover.getByRole('button', { name: 'Discard changes' }),
-        ).toHaveCount(0);
-        await browserExpect(
-          cover.getByRole('button', { name: 'Go to the home page' }),
-        ).toBeVisible();
+        await browserExpect(cover.getByRole('button')).toHaveText([
+          'Go to the home page',
+        ]);
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();

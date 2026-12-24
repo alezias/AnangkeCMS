@@ -76,7 +76,9 @@ const contactCollection = defineCollection({
   schema: z.object({
     title: z.string(),
     description: z.string(),
-    draft: z.boolean(),
+    draft: z
+      .boolean()
+      .meta({ description: "This site builds the page whatever this says." }),
     info: z.object({
       title: z.string(),
       description: z.string(),
@@ -91,7 +93,9 @@ const pricingCollection = defineCollection({
   schema: z.object({
     title: z.string(),
     description: z.string().optional(),
-    draft: z.boolean(),
+    draft: z
+      .boolean()
+      .meta({ description: "This site builds the page whatever this says." }),
     plans: z
       .array(
         z.object({
@@ -133,7 +137,9 @@ const faqCollection = defineCollection({
   schema: z.object({
     title: z.string(),
     description: z.string(),
-    draft: z.boolean(),
+    draft: z
+      .boolean()
+      .meta({ description: "This site builds the page whatever this says." }),
     faqs: z.array(
       z.object({
         title: z.string(),

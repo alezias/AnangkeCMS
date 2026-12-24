@@ -530,12 +530,21 @@ export function App({
     openKey === undefined || drafts?.entry(openKey)?.value.baseRevision === null
       ? undefined
       : pagePathOfKey(permalinks?.value ?? NO_PERMALINKS, openKey);
-  // The cover of a removed page offers Discard changes only when the page reads the open document: discarding a document the
-  // page does not read cannot bring the page back.
+  // The cover of a removed page offers Discard changes only when discarding can bring the page back: the page reads the open
+  // document, and that document is the page's own or a data file. Another entry the page only lists would lose its edit for
+  // nothing. A page with no document of its own offers it for any document it reads.
   const coverOffersDiscard =
     openKey !== undefined &&
     session.dirty.value &&
-    view.pageReads.includes(openKey);
+    view.pageReads.includes(openKey) &&
+    (pageKey === undefined ||
+      openKey === pageKey ||
+      openKey.startsWith('data:'));
+  // The open document's own page is missing because the document is switched off: the cover offers to show it again.
+  const showAgain =
+    openKey !== undefined && openKey === pageKey && session.hidden.value
+      ? () => session.setShown(true)
+      : undefined;
   // The one notice under the buttons, for the next action. The others are kept in the page, hidden, for the buttons' descriptions.
   const notice = saveNoticeOf({
     error:
@@ -959,6 +968,7 @@ export function App({
         note={note}
         openDocument={{
           offersDiscard: coverOffersDiscard,
+          showAgain,
           busy: workflow?.busy.value === true,
           discard: () => {
             if (openKey === undefined) return;

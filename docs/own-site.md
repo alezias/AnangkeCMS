@@ -140,7 +140,7 @@ npm run doctor
 npm start
 ```
 
-`npm run doctor` checks this machine and the config: Node, git, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages, and the collection names in the site config (`body`, `fixedCollections`) against the last build. When a [deployment variable](configuration.md#deployment-variables-hosted-mode) is set, it also prints which ones are set and what is wrong with them. In hosted mode it checks `PORT` and 4401 in place of the config's names and ports, reads the state under `DATA_DIR`, warns that there is no sign-in yet, and warns when `DATA_DIR` holds the clone of another site name. A `WARN package versions` line names each of `vite`, `shiki`, `zod` and `unstorage` that the site's Astro and the workspace resolve at different versions. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
+`npm run doctor` checks this machine and the config: Node, git, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages, and the collection names in the site config (`body`, `fixedCollections`) against the last build, and the collections that get the Show on the site switch with no page of their own. When a [deployment variable](configuration.md#deployment-variables-hosted-mode) is set, it also prints which ones are set and what is wrong with them. In hosted mode it checks `PORT` and 4401 in place of the config's names and ports, reads the state under `DATA_DIR`, warns that there is no sign-in yet, and warns when `DATA_DIR` holds the clone of another site name. A `WARN package versions` line names each of `vite`, `shiki`, `zod` and `unstorage` that the site's Astro and the workspace resolve at different versions. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
 
 ```text
 ok   node
@@ -154,6 +154,7 @@ ok   remote
 skip site packages: no clone yet: it is made on the first start
 skip body hints: no bundle yet: it is made on the first build
 skip fixed collections: no bundle yet: it is made on the first build
+skip hidden switch: no bundle yet: it is made on the first build
 8 ok, 0 warn, 0 fail, 3 skip
 ```
 
@@ -200,6 +201,23 @@ The form of a Markdown or MDX document offers a body field. If a collection's pa
 - With `'hidden'`, an empty body has no field, and a body with text stays editable, collapsed under "This page does not show this text".
 
 The editor never drops the text: a save writes the body back byte for byte. A name that is no collection is dropped with a warning: `body hint "<name>" matches no collection, so it is not applied`. `npm run doctor` also fails on such a name once a bundle exists.
+
+### Say how a document is hidden
+
+A document of a collection with a top-level boolean `draft` field gets a **Show on the site** switch in the editor's heading: on writes `draft: false`, off writes `draft: true`. The CMS does not hide anything itself. **Make the collection's pages leave out a document with `draft: true`** (in `getStaticPaths` and in every list), or turn the convention off for that collection. `visibility` in the preview site config says which, keyed by collection name:
+
+```ts
+visibility: {
+  team: 'none', // the pages ignore `draft`: no switch, and the field stays in the form
+  legal: 'always', // always shown: the switch is on and cannot be turned off
+  events: { field: 'live', hiddenWhen: false }, // another field, and the value of it that hides
+},
+```
+
+- A collection in `fixedCollections` that has the `draft` field is always shown, unless it has a `visibility` entry.
+- Only a top-level field of a collection's documents counts: never a field of a block or a list item, or a shared data file.
+- A name that is no collection, or a field that is not a top-level boolean, is a warning in the build log, and the entry is not applied.
+- `npm run doctor` warns about a collection that gets the switch by the convention, is not fixed, and has no `permalink`, so nothing shows that its pages honor the field.
 
 ## Labels and help text for your fields
 

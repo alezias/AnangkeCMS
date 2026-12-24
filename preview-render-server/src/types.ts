@@ -1,6 +1,7 @@
 // Site configuration: what the preview render server needs to know about one
 // site (see sites/*.config.ts).
 
+import type { Visibility } from 'cms-contract';
 import type { RenderIsolationConfig } from 'preview-contract';
 
 export type {
@@ -42,6 +43,11 @@ export interface SiteConfig {
    *  shows a `hidden` body collapsed under a note (and not at all when it is empty), and offers an empty body of any other
    *  collection as an 'Add body text' button. A name that is no collection is logged as a warning, and the build goes on. */
   body?: Record<string, BodyHint>;
+  /** The switch that takes a document off the site, keyed by collection name. Without an entry, a top-level boolean `draft`
+   *  hides a document when true. `'always'`: the documents are always shown. `'none'`: the collection has no switch. An
+   *  object names another field and the value of it that hides. A name that is no collection, or a field that is not a
+   *  top-level boolean, is logged as a warning, and the build goes on. */
+  visibility?: Record<string, Visibility>;
   /** Fields that build code reads: document key to field
    *  paths, `['*']` for the whole file. Adds to what the import scan finds and
    *  covers files read with `fs` or dynamic imports, which it can't see. */

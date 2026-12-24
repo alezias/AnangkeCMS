@@ -2617,3 +2617,113 @@ describe('DocumentForm: delete', () => {
     expect(buttonNamed(root, en.deleteDocument)).toBeUndefined();
   });
 });
+
+describe('DocumentForm: the switch that shows a document on the site', () => {
+  const properties = {
+    title: { type: 'string' },
+    draft: { type: 'boolean', description: 'Help' },
+    seo: { type: 'object', properties: { draft: { type: 'boolean' } } },
+  };
+
+  async function drawn(
+    value: Record<string, unknown>,
+    extra: Record<string, unknown> = {},
+    errors: readonly FieldError[] = [],
+    required: string[] = [],
+  ) {
+    const changed = vi.fn();
+    const session = createDocumentSession({
+      fetchImpl: async (url) =>
+        Response.json(
+          url === '/api/schema'
+            ? {
+                collections: [
+                  {
+                    name: 'blog',
+                    schema: { type: 'object', properties, required },
+                    ...extra,
+                  },
+                ],
+              }
+            : {
+                key: 'blog/a',
+                format: 'json',
+                editable: true,
+                revision: 'r',
+                buildTime: false,
+                value,
+              },
+        ),
+      store: createDraftStore(),
+      changed,
+    });
+    await session.open('blog/a');
+    const root = document.createElement('div');
+    render(
+      <DocumentForm
+        session={session}
+        errors={errors}
+        previewOrigin={undefined}
+        services={servicesStub()}
+        strings={en}
+      />,
+      root,
+    );
+    const button = root.querySelector<HTMLButtonElement>(
+      'button[role="switch"]',
+    );
+    return { root, button, session, changed };
+  }
+
+  it('draws the field as the switch of the heading, and leaves a nested draft in the form', async () => {
+    const { root, button, changed } = await drawn({ seo: {} });
+    expect(button?.id).toBe('field-draft');
+    expect(button?.getAttribute('aria-checked')).toBe('true');
+    expect(root.querySelector('#field-draft-help')?.textContent).toBe('Help');
+    expect(root.querySelector('.field #field-draft')).toBeNull();
+    expect(root.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('writes the field when pressed', async () => {
+    const { button, session } = await drawn({ draft: false });
+    button?.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(session.value.value).toEqual({ draft: true });
+    expect(button?.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('is on and locked for a document of a fixed collection', async () => {
+    const { button } = await drawn({ draft: true }, { fixed: true });
+    expect(button?.getAttribute('aria-checked')).toBe('true');
+    expect(button?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('draws no switch when the convention is off, and keeps the field', async () => {
+    const { root, button } = await drawn({}, { visibility: 'none' });
+    expect(button).toBeNull();
+    expect(root.querySelector('.field #field-draft')).not.toBeNull();
+  });
+
+  it('keeps a value that is no boolean in the form, with no switch', async () => {
+    const { root, button } = await drawn({ draft: 'yes' });
+    expect(button).toBeNull();
+    expect(root.querySelector('textarea.json')).not.toBeNull();
+  });
+
+  it('shows the error of the field under the switch', async () => {
+    const { root } = await drawn({ draft: false }, {}, [
+      { key: 'blog/a', path: ['draft'], message: 'Refused' },
+    ]);
+    expect(root.querySelector('.visibility [role="alert"]')?.textContent).toBe(
+      'Refused',
+    );
+  });
+
+  it('says a required field with no value is required', async () => {
+    const { root } = await drawn({}, {}, [], ['draft']);
+    expect(root.querySelector('.visibility [role="alert"]')?.textContent).toBe(
+      en.requiredField,
+    );
+  });
+});
