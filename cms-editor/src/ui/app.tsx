@@ -6,6 +6,7 @@ import { documentName, underBase, withBase, withoutBase } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
+import { pageAddressOf } from '../model/address.ts';
 import {
   type AlsoDocument,
   type AlsoEntry,
@@ -805,6 +806,18 @@ export function App({
                       ? undefined
                       : () => shell.openPage(withBase(base?.value, itsPage))
                   }
+                  goToPage={(text) => {
+                    const address = pageAddressOf(text, {
+                      origin: originOf(view.frameSrc),
+                      liveOrigin: liveOrigin?.value,
+                      base: base?.value,
+                      shown: sitePath,
+                    });
+                    // No button while the preview cannot be asked for a page, as the page picker.
+                    return address === undefined || view.frameText !== undefined
+                      ? undefined
+                      : () => shell.openPage(address);
+                  }}
                   images={shell.imageState.value}
                   shown={shell.shown.value}
                   onScrollTo={(document, path) =>

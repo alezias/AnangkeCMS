@@ -10,7 +10,7 @@ import { createDraftStore } from '../model/draft-store.ts';
 import { type PreviewPath, shownFieldsOf } from '../model/field-map.ts';
 import type { ScrollOutcome } from '../preview/controller.ts';
 import { en } from '../strings/en.ts';
-import { DocumentForm } from './document-form.tsx';
+import { DocumentForm, type DocumentFormProps } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 
 const SERVICES: FieldServices = {
@@ -58,6 +58,13 @@ const VALUES: Record<string, unknown> = {
     body: 'Rendered body',
   },
   'data:src/config/site.json': { title: 'Config', settings: {} },
+  'pages/links': {
+    title: 'Title',
+    description: '/blog',
+    meta: '',
+    flag: false,
+    image: '/blog',
+  },
 };
 
 function pagesFetch(): FetchLike {
@@ -102,6 +109,7 @@ async function formOf(
       document: string,
       path: PreviewPath,
     ) => Promise<ScrollOutcome>;
+    readonly goToPage?: DocumentFormProps['goToPage'];
   } = {},
 ) {
   const session = createDocumentSession({
@@ -124,6 +132,7 @@ async function formOf(
       strings={en}
       shown={options.shown}
       onScrollTo={onScrollTo}
+      goToPage={options.goToPage}
     />,
     root,
   );
@@ -502,5 +511,31 @@ describe('the preview map in the field rows', () => {
       en.notShownOnPage,
     );
     expect(hiddenBody.querySelector('button')).toBeNull();
+  });
+});
+
+describe('the Go to this page button in the field rows', () => {
+  it('is offered on a text field whose value names a page, and never on an image field', async () => {
+    const onGo = vi.fn();
+    const goToPage = vi.fn((text: string) =>
+      text === '/blog' ? onGo : undefined,
+    );
+    const { root } = await formOf('pages/links', { goToPage });
+    const goButton = (label: string) =>
+      fieldRow(root, label).querySelector<HTMLButtonElement>(
+        'button[data-preview-action=go]',
+      );
+    expect(goButton('Description')?.textContent).toBe(en.goToPage);
+    expect(goButton('Title')).toBeNull();
+    expect(goButton('Image')).toBeNull();
+    await act(() => {
+      goButton('Description')?.click();
+    });
+    expect(onGo).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not offered without a goToPage', async () => {
+    const { root } = await formOf('pages/links');
+    expect(fieldRow(root, 'Description').querySelector('button')).toBeNull();
   });
 });

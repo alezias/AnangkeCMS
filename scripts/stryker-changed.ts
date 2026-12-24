@@ -25,6 +25,7 @@ import {
   splitPlan,
 } from './lib/stryker-parts.ts';
 import {
+  dropTypeOnly,
   GROUP_NAMES,
   type Plan,
   planChanges,
@@ -159,7 +160,9 @@ function computePlan(options: Options): Planned {
       'HEAD',
     ]);
   }
-  const full = planFiles(changed, mutateList());
+  const full = dropTypeOnly(planFiles(changed, mutateList()), (file) =>
+    readFileSync(join(REPO_ROOT, file), 'utf8'),
+  );
   const selected: Plan =
     options.group === undefined
       ? full

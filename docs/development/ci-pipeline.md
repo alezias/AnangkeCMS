@@ -314,7 +314,8 @@ One job used to run the groups one after another. On the pull requests of 2026-1
 
 1. **`mutation-plan`** runs `node scripts/stryker-changed.ts --split`: the plan of section 3, divided by file into 1 to 6
    parts of about 7 minutes (`scripts/lib/stryker-parts.ts`). A large group is spread over several parts, and small groups
-   share one. The estimate is the file's size times a rate per group; it decides only the balance, never a score.
+   share one. The estimate is the file's size times a rate per group; it decides only the balance, never a score. A `.ts` file that holds only types is not
+   planned: it has no mutant, and a part with nothing else would fail for running no test.
 2. **`mutation-part`** (one job per part) runs `node scripts/stryker-changed.ts --part <n> --run`.
 3. **`mutation-diff`**, still shown as `mutation on changed files`, collects the reports and judges the whole changed set
    with `node scripts/stryker-summary.ts`. It is red when a part failed or has no report.

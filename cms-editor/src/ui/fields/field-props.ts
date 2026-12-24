@@ -46,6 +46,8 @@ export interface FieldProps {
   readonly previewPathKey?: string;
   /** The preview map's facts about this row; undefined for a row the form renders without it. */
   readonly preview?: FieldPreview;
+  /** Opens the page the value names, when the value is an address of another page of the site; undefined for none. */
+  readonly onGoToPage?: (() => void) | undefined;
   readonly label: string;
   /** The site's help text for the field (its schema's `description`), shown in full under the label; undefined when it has none. */
   readonly description?: string | undefined;

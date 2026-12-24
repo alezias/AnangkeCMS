@@ -2,19 +2,30 @@
 // "Show in preview" button and the field marks; click-to-field uses it to know whether a field can be scrolled to.
 // Pure: the shown message is copied into Maps, so a document key stays a key and never reaches a prototype.
 import type { FieldNode, FieldSegment } from 'cms-contract';
-import type { ShownMessage } from 'preview-protocol';
+import type { Landmark, ShownMessage } from 'preview-protocol';
 
 /** A draft-value path into a document, from the root. */
 export type PreviewPath = readonly FieldSegment[];
 
+/** The landmark elements in the order a row lists its places. */
+const PLACE_ORDER: readonly Landmark[] = [
+  'header',
+  'nav',
+  'main',
+  'aside',
+  'footer',
+];
+
 /** The field paths of one document the probe located in the page body and in its head (metadata), the paths it
- *  allocated a token for, the ones that a nearby located field stands for, and the ones it knows nothing about. */
+ *  allocated a token for, the ones that a nearby located field stands for, and the ones it knows nothing about. `places`
+ *  holds the landmarks that hold one of its located body fields, each once and in PLACE_ORDER. */
 interface ShownDocument {
   readonly body: readonly PreviewPath[];
   readonly head: readonly PreviewPath[];
   readonly allocated: readonly PreviewPath[];
   readonly relative: readonly PreviewPath[];
   readonly skipped: readonly PreviewPath[];
+  readonly places: readonly Landmark[];
 }
 
 /** One preview:shown answer, with document keys held in a Map. */
@@ -49,9 +60,21 @@ export function shownFieldsOf(
       allocated: (found.allocated ?? []).map((item) => [...item]),
       relative: (found.relative ?? []).map((item) => [...item]),
       skipped: (found.skipped ?? []).map((item) => [...item]),
+      places: PLACE_ORDER.filter(
+        (place) => (found.landmarks?.[place]?.length ?? 0) > 0,
+      ),
     });
   }
   return { path, documents: entries, complete };
+}
+
+/** The places a document's row shows: the landmarks that hold one of its located fields, each once and in PLACE_ORDER.
+ *  Empty when the probe named none, and when it has not answered for the page yet. */
+export function placesOf(
+  shown: ShownFields | undefined,
+  document: string,
+): readonly Landmark[] {
+  return shown?.documents.get(document)?.places ?? [];
 }
 
 /** The shown map without its negative claims: each document keeps its body locators and the fields
@@ -67,6 +90,7 @@ export function withoutNegativeClaims(shown: ShownFields): ShownFields {
       allocated: found.body,
       relative: found.relative,
       skipped: found.skipped,
+      places: found.places,
     });
   return { path: shown.path, documents, complete: false };
 }
@@ -135,9 +159,24 @@ export function isMappableNode(node: FieldNode): boolean {
   }
 }
 
+/** Whether the probe named this field of this document as skipped: a field the probe leaves alone, for example one a
+ *  client script reads. */
+function skippedOf(
+  shown: ShownFields,
+  document: string,
+  path: PreviewPath,
+): boolean {
+  return (
+    shown.documents
+      .get(document)
+      ?.skipped.some((item) => sameFieldPath(item, path)) ?? false
+  );
+}
+
 /** The mark of a field row, or undefined for none: a body locator shows it (no mark), a head-only locator says it is
  *  used in page metadata, a nearby located field stands for it (no mark), and a mapped field the page did not show says it is not shown, only when the probe was
- *  complete and allocated a token for that path. Without an allocated token its mark is unknown. */
+ *  complete, allocated a token for that path and did not name it as skipped. A skipped field has no mark, even when it is allocated.
+ *  Without an allocated token its mark is unknown. */
 export function fieldMarkOf(
   shown: ShownFields | undefined,
   document: string,
@@ -149,6 +188,7 @@ export function fieldMarkOf(
   if (locators.body) return undefined;
   if (locators.head) return 'metadata';
   if (!shown.complete || hasRelative(shown, document, path)) return undefined;
+  if (skippedOf(shown, document, path)) return undefined;
   if (!isMappableNode(node) && node.kind !== 'markdown') return undefined;
   return allocatedOf(shown, document, path) ? 'not-shown' : undefined;
 }

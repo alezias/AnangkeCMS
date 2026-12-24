@@ -259,6 +259,13 @@ describe('es', () => {
     expect(es.homeName).toBe('Inicio');
     expect(es.thisPage).toBe('Esta página');
     expect(es.sharedGroup).toBe('Compartido en todo el sitio');
+    expect(es.placeNames).toStrictEqual({
+      header: 'encabezado',
+      nav: 'navegación',
+      main: 'contenido',
+      aside: 'lateral',
+      footer: 'pie',
+    });
     expect(es.unsavedGroup(2)).toBe('Cambios sin guardar (2)');
     expect(es.unsavedGroup(12345)).toBe('Cambios sin guardar (12.345)');
     expect(es.sharedDocumentNote).toBe(
