@@ -390,7 +390,7 @@ describe('SidePanel: the documents the page does not show', () => {
     expect(
       groups.map((group) => group.querySelector('summary')?.textContent),
     ).toStrictEqual([
-      'Used in page metadata: 1',
+      "In the page's information: 1",
       'Also read by this page (not shown): 3',
     ]);
     expect(groups.map((group) => group.hasAttribute('open'))).toStrictEqual([

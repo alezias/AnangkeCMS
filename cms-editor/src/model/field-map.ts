@@ -159,9 +159,24 @@ export function isMappableNode(node: FieldNode): boolean {
   }
 }
 
+/** Whether the probe named this field of this document as skipped: a field the probe leaves alone, for example one a
+ *  client script reads. */
+function skippedOf(
+  shown: ShownFields,
+  document: string,
+  path: PreviewPath,
+): boolean {
+  return (
+    shown.documents
+      .get(document)
+      ?.skipped.some((item) => sameFieldPath(item, path)) ?? false
+  );
+}
+
 /** The mark of a field row, or undefined for none: a body locator shows it (no mark), a head-only locator says it is
  *  used in page metadata, a nearby located field stands for it (no mark), and a mapped field the page did not show says it is not shown, only when the probe was
- *  complete and allocated a token for that path. Without an allocated token its mark is unknown. */
+ *  complete, allocated a token for that path and did not name it as skipped. A skipped field has no mark, even when it is allocated.
+ *  Without an allocated token its mark is unknown. */
 export function fieldMarkOf(
   shown: ShownFields | undefined,
   document: string,
@@ -173,6 +188,7 @@ export function fieldMarkOf(
   if (locators.body) return undefined;
   if (locators.head) return 'metadata';
   if (!shown.complete || hasRelative(shown, document, path)) return undefined;
+  if (skippedOf(shown, document, path)) return undefined;
   if (!isMappableNode(node) && node.kind !== 'markdown') return undefined;
   return allocatedOf(shown, document, path) ? 'not-shown' : undefined;
 }

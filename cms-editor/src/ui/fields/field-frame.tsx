@@ -51,6 +51,7 @@ export function FieldFrame({
   pathKey,
   previewPathKey,
   preview,
+  onGoToPage,
   note,
   hint,
   error,
@@ -102,6 +103,13 @@ export function FieldFrame({
               {strings.notFoundOnPage}
             </p>
           )}
+        </div>
+      )}
+      {onGoToPage !== undefined && (
+        <div class="field-preview">
+          <button type="button" data-preview-action="go" onClick={onGoToPage}>
+            {strings.goToPage}
+          </button>
         </div>
       )}
       {note !== undefined && <p class="note">{note}</p>}

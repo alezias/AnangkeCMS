@@ -336,8 +336,8 @@ describe('fixture B: only /archive keeps state', () => {
 });
 
 describe('sample-site, the stateless control, under auto', () => {
-  // Its own node on the sample build: the shared server renders drafts of other tests, and a draft that hides a document
-  // lowers the count a path reads, which the run-time check takes for state.
+  // Its own node on the sample build: the shared server renders drafts of other tests, and each path's first render there
+  // sets the count the run-time check compares with.
   const sampleBuild = () => path.join(inject('buildDir'), 'sample-site');
 
   it('stays on shared', async () => {
@@ -353,6 +353,39 @@ describe('sample-site, the stateless control, under auto', () => {
       expect(answer.status).toBe(200);
       expect(answer.mode).toBe('shared');
     }
+  }, 60_000);
+
+  it('stays on shared when a draft hides a listed post, and the page reads fewer documents', async () => {
+    const node = await start('isolation-a', 'auto', sampleBuild());
+    const base = node.baseUrl;
+    await fetch(`${base}/__preview/warm`, { method: 'POST' });
+    expect(await decidedMode(base)).toBe('shared');
+    const listed = await render(base, '/blog');
+    expect(listed.mode).toBe('shared');
+    // The only post of its author on the first page of the list: hidden, the author is read no more.
+    const hidden = {
+      'blog/blog-2': {
+        data: {
+          title: 'How to make toys from old Olarpaper',
+          date: '2025-05-04T05:00:00Z',
+          author: 'marco-rossi',
+          draft: true,
+        },
+        body: 'Hidden.\n',
+      },
+    };
+    const edited = await render(base, '/blog', hidden);
+    expect(edited.status).toBe(200);
+    expect(listed.json.documents).toContain('authors/marco-rossi');
+    expect(edited.json.documents).not.toContain('authors/marco-rossi');
+    expect(edited.json.documents.length).toBeLessThan(
+      listed.json.documents.length,
+    );
+    expect(await decidedMode(base)).toBe('shared');
+    const next = await render(base, '/blog', hidden);
+    expect(next.mode).toBe('shared');
+    expect(next.json.documents).toEqual(edited.json.documents);
+    expect(node.output()).not.toContain('renders run in fresh workers');
   }, 60_000);
 
   it('carries the mode on the validate answer too', async () => {
