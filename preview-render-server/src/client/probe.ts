@@ -7,12 +7,14 @@
 import {
   type FieldPath,
   isEditClicksMessage,
+  isFieldPath,
+  isObject,
+  isPathLists,
   isProbeOptionsMessage,
   isScrollToMessage,
   type MediaInfo,
   type PageMessage,
   PROBE_KINDS,
-  type ProbeKind,
   type ProbeOptions,
   type ProbeToken,
   type RenderResponse,
@@ -20,21 +22,27 @@ import {
 
 import { revealElement } from './landing.ts';
 import {
+  blockOf,
+  blockText,
   buildLocators,
   elementHash,
   elementKey,
+  firstBlock,
+  fold,
   hashPositions,
+  indexesOf,
   isHidden,
   type LocatedField,
   type Locator,
   matchText,
+  nearness,
   resolveLocator,
   samePath,
   showsProbeText,
   showsValue,
   visibleAncestor,
 } from './locate.ts';
-import { blockSignature, structuralChange } from './structure.ts';
+import { blockSignature, structuralChange, valuePairs } from './structure.ts';
 
 /** How long the bridge waits on idle before a probe. Short: in the editor's frame the browser reports no idle time after
  *  a page change, so the wait is this limit, and clicks have no positions until the probe answers. */
@@ -73,16 +81,6 @@ export interface ProbeBridge {
   ): void;
   /** A navigation replaced the page: drop the locators and the click listener. */
   reset(): void;
-}
-
-/** Whether two locators point at the same tag, attribute and index chain. */
-export function sameLocator(a: Locator, b: Locator): boolean {
-  return (
-    a.tagName === b.tagName &&
-    a.attribute === b.attribute &&
-    a.indexes.length === b.indexes.length &&
-    a.indexes.every((value, index) => value === b.indexes[index])
-  );
 }
 
 export function startProbe(deps: {
@@ -127,7 +125,7 @@ export function startProbe(deps: {
   let probeSeq = 0;
   let structuralPending = false;
   let structuralTimer: number | undefined;
-  let invalidatedDocuments = new Set<string>();
+  const invalidatedDocuments = new Set<string>();
   let retryTimer: number | undefined;
   let retryUsed = false;
 
@@ -137,66 +135,39 @@ export function startProbe(deps: {
   let probeHtml = '';
   let renderHashes: Map<string, number> | undefined;
 
-  const buildIndex = (
-    nextLocated: Map<string, LocatedField> | undefined,
-    nextInvalidated: ReadonlySet<string>,
-    nextTokens: Record<string, ProbeToken> | undefined,
-  ): Map<string, Array<{ token: string; locator: Locator }>> => {
-    const index = new Map<string, Array<{ token: string; locator: Locator }>>();
-    if (nextLocated === undefined) return index;
-    for (const [token, field] of nextLocated) {
-      if (nextInvalidated.has(nextTokens?.[token]?.document ?? '')) continue;
+  const rebuildIndex = (): void => {
+    byLocator = new Map();
+    for (const [token, field] of located ?? []) {
+      if (invalidatedDocuments.has(tokens?.[token]?.document ?? '')) continue;
       for (const locator of field.locators) {
         const key = elementKey(locator.tagName, locator.indexes);
-        const list = index.get(key) ?? [];
+        const list = byLocator.get(key) ?? [];
         list.push({ token, locator });
-        index.set(key, list);
+        byLocator.set(key, list);
       }
     }
-    return index;
-  };
-
-  const rebuildIndex = (): void => {
-    byLocator = buildIndex(located, invalidatedDocuments, tokens);
   };
 
   const dropLocator = (token: string, locator: Locator): void => {
     const field = located?.get(token);
     if (field === undefined) return;
-    const index = field.locators.findIndex((item) =>
-      sameLocator(item, locator),
-    );
-    if (index < 0) return;
-    field.locators.splice(index, 1);
+    field.locators = field.locators.filter((item) => item !== locator);
     rebuildIndex();
   };
 
   /** A structural, unmappable, image or block-signature change can move any
    *  element on the page, so it invalidates the locators of every document. */
   const invalidateAllDocuments = (): void => {
-    const documents: string[] = [];
     for (const entry of Object.values(tokens ?? {}))
-      documents.push(entry.document);
-    const nextInvalidated = new Set(invalidatedDocuments);
-    for (const document of documents) nextInvalidated.add(document);
-    const nextIndex = buildIndex(located, nextInvalidated, tokens);
-    invalidatedDocuments = nextInvalidated;
-    byLocator = nextIndex;
+      invalidatedDocuments.add(entry.document);
+    rebuildIndex();
   };
 
-  const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null && !Array.isArray(value);
-
-  const isProbeKind = (value: unknown): value is ProbeKind =>
-    PROBE_KINDS.some((kind) => kind === value);
-  const isProbePath = (value: unknown): value is FieldPath =>
-    Array.isArray(value) &&
-    value.every((part) => typeof part === 'string' || typeof part === 'number');
   const isProbeToken = (value: unknown): value is ProbeToken =>
-    isRecord(value) &&
+    isObject(value) &&
     typeof value.document === 'string' &&
-    isProbePath(value.path) &&
-    isProbeKind(value.kind);
+    isFieldPath(value.path) &&
+    PROBE_KINDS.some((kind) => kind === value.kind);
   const isProbeResult = (
     value: unknown,
   ): value is {
@@ -204,20 +175,16 @@ export function startProbe(deps: {
     readonly capped: boolean;
     readonly skipped?: Record<string, FieldPath[]>;
   } =>
-    isRecord(value) &&
+    isObject(value) &&
     typeof value.capped === 'boolean' &&
-    isRecord(value.tokens) &&
+    isObject(value.tokens) &&
     Object.values(value.tokens).every(isProbeToken) &&
-    (value.skipped === undefined ||
-      (isRecord(value.skipped) &&
-        Object.values(value.skipped).every(
-          (paths) => Array.isArray(paths) && paths.every(isProbePath),
-        )));
+    (value.skipped === undefined || isPathLists(value.skipped));
 
   const isMarkdownDocument = (
     value: unknown,
   ): value is { data: Record<string, unknown>; body: string } =>
-    isRecord(value) && isRecord(value.data) && typeof value.body === 'string';
+    isObject(value) && isObject(value.data) && typeof value.body === 'string';
 
   /** Whether the element shows the token's value in the draft. A document that is not in the draft has no value here,
    *  so a string or a link is compared with what the probe had at the position: the tokens themselves can change the order
@@ -277,35 +244,31 @@ export function startProbe(deps: {
     );
   };
 
-  interface ValueChange {
-    path: FieldPath;
-    before: unknown;
-    after: unknown;
-  }
+  /** The element at a position, when it can be trusted. */
+  const trustedElement = (
+    locator: Locator,
+    token: ProbeToken,
+  ): Element | undefined => {
+    const element = resolveLocator(doc, locator);
+    return element && trusted(element, locator, token) ? element : undefined;
+  };
 
-  const collectChanges = (
+  /** Whether any value that differs between the two passes the test. */
+  const someChange = (
     before: unknown,
     after: unknown,
     path: FieldPath,
-    changes: ValueChange[],
-  ): void => {
-    if (Array.isArray(before) && Array.isArray(after)) {
-      for (let index = 0; index < before.length; index++)
-        collectChanges(before[index], after[index], [...path, index], changes);
-      return;
-    }
-    if (isRecord(before) && isRecord(after)) {
-      const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
-      for (const key of keys)
-        collectChanges(
-          Object.hasOwn(before, key) ? before[key] : undefined,
-          Object.hasOwn(after, key) ? after[key] : undefined,
-          [...path, key],
-          changes,
-        );
-      return;
-    }
-    if (!Object.is(before, after)) changes.push({ path, before, after });
+    test: (path: FieldPath, before: unknown, after: unknown) => boolean,
+  ): boolean => {
+    if (Array.isArray(before) && Array.isArray(after))
+      return before.some((item, index) =>
+        someChange(item, after[index], [...path, index], test),
+      );
+    if (isObject(before) && isObject(after))
+      return valuePairs(before, after).some(([key, left, right]) =>
+        someChange(left, right, [...path, key], test),
+      );
+    return !Object.is(before, after) && test(path, before, after);
   };
 
   /** Whether a draft change invalidates the document's locators: a structural
@@ -318,62 +281,22 @@ export function startProbe(deps: {
   ): boolean => {
     if (structuralChange(before, after)) return true;
     const markdown = isMarkdownDocument(before) || isMarkdownDocument(after);
-    const changes: ValueChange[] = [];
-    collectChanges(before, after, [], changes);
-    if (changes.length === 0) return false;
-    const kinds = new Map<string, ProbeToken['kind']>();
-    for (const entry of Object.values(tokens ?? {}))
-      if (entry.document === document)
-        kinds.set(JSON.stringify(entry.path), entry.kind);
-    if (tokens === undefined) {
-      return changes.some(
-        (change) =>
-          typeof change.before !== 'string' || typeof change.after !== 'string',
+    return someChange(before, after, [], (path, old, now) => {
+      const texts = typeof old === 'string' && typeof now === 'string';
+      if (tokens === undefined) return !texts;
+      const kind = Object.values(tokens).find(
+        (entry) => entry.document === document && samePath(entry.path, path),
+      )?.kind;
+      if (kind === 'string' || kind === 'link') return false;
+      const comparable =
+        kind === 'markdown'
+          ? texts
+          : kind === undefined && markdown && samePath(path, ['body']);
+      return (
+        !comparable ||
+        blockSignature(String(old ?? '')) !== blockSignature(String(now ?? ''))
       );
-    }
-    for (const change of changes) {
-      const path = change.path;
-      const kind = kinds.get(JSON.stringify(path));
-      if (kind === undefined) {
-        if (markdown && path.length === 1 && path[0] === 'body') {
-          if (
-            blockSignature(String(change.before ?? '')) !==
-            blockSignature(String(change.after ?? ''))
-          )
-            return true;
-          continue;
-        }
-        return true;
-      }
-      if (kind === 'string' || kind === 'link') continue;
-      if (kind === 'image') return true;
-      if (kind === 'markdown') {
-        if (
-          typeof change.before !== 'string' ||
-          typeof change.after !== 'string' ||
-          blockSignature(change.before) !== blockSignature(change.after)
-        )
-          return true;
-        continue;
-      }
-      return true;
-    }
-    return false;
-  };
-
-  /** The chain of child-element indexes from body to an element. */
-  const indexesOf = (element: Element): number[] => {
-    const chain: number[] = [];
-    let node: Element = element;
-    while (node !== doc.body) {
-      const parent = node.parentElement;
-      if (parent === null) return [];
-      const index = Array.prototype.indexOf.call(parent.children, node);
-      if (index < 0) return [];
-      chain.push(index);
-      node = parent;
-    }
-    return chain.reverse();
+    });
   };
 
   const sendShown = (
@@ -392,68 +315,98 @@ export function startProbe(deps: {
     });
   };
 
-  /** Groups each token's field path per document: the allocated paths, and where the page located them (body or
-   *  head). An allocated token the page did not locate is still listed, so the editor can tell it from no token. A field
-   *  the probe names as skipped is listed as that when it was not located, and then never as allocated. */
+  /** Groups each token's field path per document: the allocated paths, where the page located them (body or head), and
+   *  the landmarks of the ones in the body. An allocated token the page did not locate is still listed, so the editor can
+   *  tell it from no token. A field without a position is listed as relative when a relative of it is in the body. When a
+   *  relative is only in the head, the field is not listed as allocated, so nothing says that the page does not show it.
+   *  Any other field the probe names as skipped is listed as that, and then never as allocated. */
   const groupShown = (
     nextTokens: Record<string, ProbeToken>,
     nextLocated: Map<string, LocatedField>,
     skipped: Record<string, FieldPath[]> = {},
   ): Shown => {
+    const add = <Key extends string>(
+      lists: { [key in Key]?: FieldPath[] },
+      key: Key,
+      path: FieldPath,
+    ): void => {
+      lists[key] = [...(lists[key] ?? []), path];
+    };
+    // One entry per field: a field can have several tokens.
+    const fields = new Map<
+      string,
+      {
+        document: string;
+        path: FieldPath;
+        locators: Locator[];
+        head: boolean;
+        skipped: boolean;
+      }
+    >();
+    const fieldOf = (document: string, path: FieldPath) => {
+      const key = JSON.stringify([document, path]);
+      const field = fields.get(key) ?? {
+        document,
+        path,
+        locators: [],
+        head: false,
+        skipped: false,
+      };
+      fields.set(key, field);
+      return field;
+    };
+    for (const [token, { document, path }] of Object.entries(nextTokens)) {
+      const field = fieldOf(document, path);
+      const found = nextLocated.get(token);
+      field.locators.push(...(found?.locators ?? []));
+      field.head ||= found?.head === true;
+    }
+    for (const [document, paths] of Object.entries(skipped))
+      for (const path of paths) fieldOf(document, path).skipped = true;
+
     const grouped = new Map<
       string,
       Shown[string] & { allocated: FieldPath[] }
     >();
-    const entryOf = (document: string) => {
+    for (const { document, path, locators, head } of fields.values()) {
       const entry = grouped.get(document) ?? {
         body: [],
         head: [],
         allocated: [],
       };
       grouped.set(document, entry);
-      return entry;
-    };
-    const keyOf = (document: string, path: FieldPath): string =>
-      JSON.stringify([document, path]);
-    const unknown = new Map<string, [string, FieldPath]>();
-    for (const [document, paths] of Object.entries(skipped))
-      for (const path of paths)
-        unknown.set(keyOf(document, path), [document, path]);
-    for (const [token, { document, path }] of Object.entries(nextTokens)) {
-      const entry = entryOf(document);
-      const field = nextLocated.get(token);
-      const where = field?.head
-        ? 'head'
-        : field?.locators.length
-          ? 'body'
-          : undefined;
-      const key = keyOf(document, path);
-      if (where !== undefined) {
-        entry[where].push(path);
-        unknown.delete(key);
-      }
-      if (!unknown.has(key)) entry.allocated.push(path);
+      if (locators.length > 0) entry.body.push(path);
+      else if (head) entry.head.push(path);
+      for (const landmark of new Set(locators.map((item) => item.landmark)))
+        if (landmark) {
+          entry.landmarks ??= {};
+          add(entry.landmarks, landmark, path);
+        }
     }
-    for (const [document, path] of unknown.values()) {
-      const entry = entryOf(document);
-      entry.skipped = [...(entry.skipped ?? []), path];
+    for (const { document, path, locators, head, skipped } of fields.values()) {
+      const entry = grouped.get(document);
+      if (entry === undefined) continue;
+      const near = (paths: FieldPath[]): boolean =>
+        paths.some((other) => nearness(path, other) > 0);
+      const placed = head || locators.length > 0;
+      const relative = !placed && near(entry.body);
+      if (relative) add(entry, 'relative', path);
+      else if (!placed && skipped) add(entry, 'skipped', path);
+      if (placed || (!skipped && (relative || !near(entry.head))))
+        entry.allocated.push(path);
     }
     return Object.fromEntries(grouped);
   };
 
   const cancelStructural = (): void => {
-    if (structuralTimer !== undefined) {
-      win.clearTimeout(structuralTimer);
-      structuralTimer = undefined;
-    }
+    win.clearTimeout(structuralTimer);
+    structuralTimer = undefined;
     structuralPending = false;
   };
 
   const cancelRetry = (): void => {
-    if (retryTimer !== undefined) {
-      win.clearTimeout(retryTimer);
-      retryTimer = undefined;
-    }
+    win.clearTimeout(retryTimer);
+    retryTimer = undefined;
   };
 
   /** Starts a probe on idle, with a timeout so a busy tab still probes. A browser
@@ -479,6 +432,12 @@ export function startProbe(deps: {
     }
   };
 
+  /** Starts a probe, or the next one when one is running. */
+  const probeNext = (): void => {
+    if (probing) needsProbe = true;
+    else schedule();
+  };
+
   const scheduleRetry = (): void => {
     if (
       invalidatedDocuments.size === 0 ||
@@ -490,12 +449,7 @@ export function startProbe(deps: {
       return;
     retryTimer = win.setTimeout(() => {
       retryTimer = undefined;
-      if (invalidatedDocuments.size === 0) return;
-      if (probing) {
-        needsProbe = true;
-        return;
-      }
-      schedule();
+      if (invalidatedDocuments.size > 0) probeNext();
     }, PROBE_RETRY_DELAY_MS);
     retryUsed = true;
   };
@@ -503,24 +457,17 @@ export function startProbe(deps: {
   /** Coalesces a structural draft change into one idle re-probe, at least one
    *  second after the last draft. A later draft resets the wait. */
   const scheduleStructuralReProbe = (): void => {
-    if (structuralTimer !== undefined) {
-      win.clearTimeout(structuralTimer);
-      structuralTimer = undefined;
-    }
+    win.clearTimeout(structuralTimer);
     structuralTimer = win.setTimeout(() => {
       structuralTimer = undefined;
       if (!structuralPending) return;
       structuralPending = false;
-      if (probing) {
-        needsProbe = true;
-        return;
-      }
-      schedule();
+      probeNext();
     }, RE_PROBE_DELAY_MS);
   };
 
   const dropHeld = (): void => {
-    if (held !== undefined) win.clearTimeout(held.timer);
+    win.clearTimeout(held?.timer);
     held = undefined;
   };
 
@@ -620,8 +567,6 @@ export function startProbe(deps: {
       // answer must leave the previous tokens, locators and index paired as they were.
       const nextTokens = probe.tokens;
       const nextLocated = buildLocators(win, answer.html, nextTokens);
-      // The new answer covers every document, so build its index without the previous invalidation.
-      const nextIndex = buildIndex(nextLocated, new Set<string>(), nextTokens);
       const shown = groupShown(nextTokens, nextLocated, probe.skipped);
       // The page's next probe starts from the options that gave an answer.
       probeOptions = options;
@@ -630,47 +575,86 @@ export function startProbe(deps: {
       located = nextLocated;
       probeHtml = answer.html;
       renderHashes = undefined;
-      byLocator = nextIndex;
-      sendShown(path, shown, !probe.capped, draftId);
-      // Only a complete successful answer ends the invalidation and its retry.
+      // Only a complete successful answer ends the invalidation and its retry. It covers every document.
       invalidatedDocuments.clear();
+      rebuildIndex();
+      sendShown(path, shown, !probe.capped, draftId);
       retryUsed = false;
       cancelRetry();
       settle(true);
     } catch {
-      if (timeoutId !== undefined) win.clearTimeout(timeoutId);
+      win.clearTimeout(timeoutId);
       fail();
     }
   };
 
-  /** The document and field path a click's element maps to, if any. A locator
-   *  whose element no longer shows the field's current value is dropped, and
-   *  the click falls back to its text. */
+  const isBody = ({ kind, path }: ProbeToken): boolean =>
+    kind === 'markdown' && samePath(path, ['body']);
+
+  /** The first block of each body on the page, and the body. */
+  const bodyStarts = (): Map<Element, ProbeToken> => {
+    const starts = new Map<Element, ProbeToken>();
+    for (const [token, entry] of Object.entries(tokens ?? {})) {
+      if (!isBody(entry) || invalidatedDocuments.has(entry.document)) continue;
+      for (const locator of located?.get(token)?.locators ?? []) {
+        const element = trustedElement(locator, entry);
+        if (element && locator.attribute === undefined)
+          starts.set(firstBlock(element), entry);
+      }
+    }
+    return starts;
+  };
+
+  /** The body that `node` is a block of: the nearest one that starts at it or before it in the same container. What
+   *  comes before the first block is the site's own (a title, a date), and so is an element that Markdown never renders
+   *  as a block. */
+  const bodyOfBlock = (
+    node: Element,
+    starts: Map<Element, ProbeToken>,
+  ): ProbeToken | undefined => {
+    let block: Element | null = node.matches(
+      'a, button, form, header, nav, main, footer',
+    )
+      ? null
+      : node;
+    while (block && !starts.has(block)) block = block.previousElementSibling;
+    return block ? starts.get(block) : undefined;
+  };
+
+  /** The field a click's element maps to, if any, and for a click on a body
+   *  the block that was clicked. A locator whose element no longer shows the
+   *  field's current value is dropped, and the click falls back to its text. */
   const fieldForElement = (
     element: Element,
-  ): { document: string; path: FieldPath } | undefined => {
+  ): { entry: ProbeToken; block?: Element } | undefined => {
     if (tokens === undefined) return undefined;
+    const starts = bodyStarts();
     let node: Element | null = element;
     while (node && node !== doc.body) {
       const candidates = byLocator.get(
-        elementKey(node.tagName, indexesOf(node)),
+        elementKey(node.tagName, indexesOf(doc.body, node)),
       );
       if (candidates !== undefined) {
-        let matched = false;
         // A link has a text and an address on one element: the text is what the user sees and clicks.
         for (const { token, locator } of [...candidates].sort(
           (a, b) =>
             Number(!!a.locator.attribute) - Number(!!b.locator.attribute),
         )) {
           const entry = tokens[token];
-          if (entry === undefined) continue;
-          matched = true;
-          if (trusted(node, locator, entry))
-            return { document: entry.document, path: entry.path };
+          if (entry && trusted(node, locator, entry))
+            return isBody(entry) && locator.attribute === undefined
+              ? { entry, block: blockOf(element, node) }
+              : { entry };
           dropLocator(token, locator);
         }
-        if (matched) return undefined;
+        return undefined;
       }
+      const entry = bodyOfBlock(node, starts);
+      if (entry !== undefined) return { entry, block: blockOf(element, node) };
+      // The space between two blocks belongs to their container.
+      if (node === element)
+        for (const [start, entry] of starts)
+          if (start.parentElement === node) return { entry };
       node = node.parentElement;
     }
     return undefined;
@@ -683,10 +667,7 @@ export function startProbe(deps: {
     const element = target as Element;
     event.preventDefault();
     event.stopPropagation();
-    const text = (element.textContent ?? '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 200);
+    const text = fold(element.textContent).slice(0, 200);
     const click = {
       type: 'preview:click' as const,
       text,
@@ -699,20 +680,28 @@ export function startProbe(deps: {
           ? 'text'
           : 'other',
     } satisfies PageMessage;
+    // Read now: the page can scroll before a held click is answered.
+    const caret = doc.caretPositionFromPoint?.(click.x, click.y);
+    const answer = (resolved = fieldForElement(element)): void => {
+      const { entry, block } = resolved ?? {};
+      send({
+        ...click,
+        ...(entry && { document: entry.document, path: entry.path }),
+        ...(block && blockText(block, caret)),
+      });
+    };
     // Of the clicks made while a probe runs, only the last counts.
     dropHeld();
     const resolved = fieldForElement(element);
-    if (resolved === undefined) {
-      if (scheduled || probing) {
-        held = {
-          path: currentPath(),
-          timer: win.setTimeout(answerHeld, PROBE_TIMEOUT_MS),
-          send: () => send({ ...click, ...fieldForElement(element) }),
-        };
-        return;
-      }
+    if (resolved === undefined && (scheduled || probing)) {
+      held = {
+        path: currentPath(),
+        timer: win.setTimeout(answerHeld, PROBE_TIMEOUT_MS),
+        send: answer,
+      };
+      return;
     }
-    send({ ...click, ...resolved });
+    answer(resolved);
   };
 
   // The crosshair is a constructed sheet among the page's adopted sheets, so it reaches the light DOM and leaves
@@ -720,20 +709,14 @@ export function startProbe(deps: {
   let pickerSheet: CSSStyleSheet | undefined;
   const setPickerPointer = (on: boolean): void => {
     if (!('adoptedStyleSheets' in doc)) return;
-    if (on) {
-      if (pickerSheet === undefined) {
-        pickerSheet = new win.CSSStyleSheet();
-        pickerSheet.replaceSync(PICKER_POINTER_RULE);
-      }
-      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, pickerSheet];
-      return;
+    if (pickerSheet === undefined) {
+      pickerSheet = new win.CSSStyleSheet();
+      pickerSheet.replaceSync(PICKER_POINTER_RULE);
     }
-    const sheet = pickerSheet;
-    if (sheet !== undefined && doc.adoptedStyleSheets.includes(sheet)) {
-      doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(
-        (adopted) => adopted !== sheet,
-      );
-    }
+    const others = doc.adoptedStyleSheets.filter(
+      (adopted) => adopted !== pickerSheet,
+    );
+    doc.adoptedStyleSheets = on ? [...others, pickerSheet] : others;
   };
 
   const setEditClicks = (on: boolean): void => {
@@ -753,63 +736,67 @@ export function startProbe(deps: {
     }
   };
 
+  /** The element on the page that shows a token's field, if one can be trusted. */
+  const elementOf = (token: string, entry: ProbeToken): Element | undefined => {
+    const field = located?.get(token);
+    if (field === undefined) return undefined;
+    if (!invalidatedDocuments.has(entry.document)) {
+      for (const locator of field.locators) {
+        const element = trustedElement(locator, entry);
+        if (element) return element;
+        dropLocator(token, locator);
+      }
+    }
+    if (
+      (entry.kind === 'string' || entry.kind === 'link') &&
+      field.text !== undefined
+    ) {
+      const matches = matchText(doc, field.text);
+      if (matches.length === 1) return matches[0];
+    }
+    return undefined;
+  };
+
+  /** Brings a field into view and answers how it was found: the field itself, or, with `relative`, the nearest field of
+   *  the same list item or group that the page shows. A field that is only in the head moves nothing. After a structural
+   *  change the paths of a document can name other items, so no relative is used until the next probe. */
   const scrollTo = (
     requestId: number,
     document: string,
     path: FieldPath,
+    relative: boolean,
   ): void => {
+    // More than any relative can have.
+    const own = path.length + 1;
+    const near = (entry: ProbeToken): number => {
+      if (entry.document !== document) return 0;
+      if (samePath(entry.path, path)) return own;
+      return relative && !invalidatedDocuments.has(document)
+        ? nearness(path, entry.path)
+        : 0;
+    };
     let element: Element | undefined;
-    if (tokens !== undefined && located !== undefined) {
-      for (const [token, entry] of Object.entries(tokens)) {
-        if (entry.document !== document || !samePath(entry.path, path))
-          continue;
-        const field = located.get(token);
-        if (field === undefined) continue;
-        if (invalidatedDocuments.has(entry.document)) {
-          if (
-            (entry.kind === 'string' || entry.kind === 'link') &&
-            field.text !== undefined
-          ) {
-            const matches = matchText(doc, field.text);
-            if (matches.length === 1) {
-              element = matches[0];
-              break;
-            }
-          }
-          continue;
-        }
-        for (const locator of [...field.locators]) {
-          const resolved = resolveLocator(doc, locator);
-          if (resolved !== undefined && trusted(resolved, locator, entry)) {
-            element = resolved;
-            break;
-          }
-          dropLocator(token, locator);
-        }
-        if (element !== undefined) break;
-        if (
-          (entry.kind === 'string' || entry.kind === 'link') &&
-          field.text !== undefined
-        ) {
-          const matches = matchText(doc, field.text);
-          if (matches.length === 1) {
-            element = matches[0];
-            break;
-          }
-        }
+    let via: 'self' | 'head' | 'relative' | undefined;
+    for (const [token, entry] of Object.entries(tokens ?? {}).sort(
+      ([, a], [, b]) => near(b) - near(a),
+    )) {
+      const self = near(entry) === own;
+      if (near(entry) === 0 || (!self && via)) break;
+      element = elementOf(token, entry);
+      if (element) {
+        via = self ? 'self' : 'relative';
+        break;
       }
+      if (self && located?.get(token)?.head) via = 'head';
     }
-    if (element === undefined) {
-      send({ type: 'preview:scroll-result', requestId, found: 'no' });
-      return;
-    }
-    const hidden = isHidden(element);
-    revealElement(hidden ? visibleAncestor(element) : element, win);
+    const hidden = element ? isHidden(element) : via === 'head';
+    if (element)
+      revealElement(hidden ? visibleAncestor(element) : element, win);
     send({
       type: 'preview:scroll-result',
       requestId,
-      found: hidden ? 'hidden' : 'yes',
-      via: 'self',
+      found: hidden ? 'hidden' : element ? 'yes' : 'no',
+      ...(via && { via }),
     });
   };
 
@@ -820,7 +807,7 @@ export function startProbe(deps: {
         return;
       }
       if (isScrollToMessage(data)) {
-        scrollTo(data.requestId, data.document, data.path);
+        scrollTo(data.requestId, data.document, data.path, data.relative);
         return;
       }
       if (isProbeOptionsMessage(data)) {
@@ -836,20 +823,10 @@ export function startProbe(deps: {
       const previousKey = currentKey;
       const previous = overlay.documents;
       const changed: string[] = [];
-      const keys = new Set([
-        ...Object.keys(previous),
-        ...Object.keys(draft.documents),
-      ]);
-      for (const key of keys) {
-        const before = Object.hasOwn(previous, key) ? previous[key] : undefined;
-        const after = Object.hasOwn(draft.documents, key)
-          ? draft.documents[key]
-          : undefined;
+      for (const [key, before, after] of valuePairs(previous, draft.documents))
         if (invalidatesDocument(key, before, after)) changed.push(key);
-      }
       const nextKey = `${readBundleId() ?? ''}|${path}|${[...readDocuments].sort().join(',')}`;
       if (debug) console.info(`[preview-probe] key ${nextKey}`);
-      const nextOverlay = { documents: draft.documents, media: draft.media };
       if (changed.length > 0) {
         invalidateAllDocuments();
         structuralPending = true;
@@ -858,7 +835,7 @@ export function startProbe(deps: {
         cancelRetry();
         retryUsed = false;
       }
-      overlay = nextOverlay;
+      overlay = { documents: draft.documents, media: draft.media };
       currentKey = nextKey;
       currentDraftId = draft.draftId;
       if (previousKey !== nextKey) {
@@ -867,39 +844,26 @@ export function startProbe(deps: {
         cancelStructural();
         cancelRetry();
         retryUsed = false;
-        if (probing) {
-          needsProbe = true;
-          return;
-        }
-        if (nextKey !== lastProbedKey) schedule();
+        if (probing || nextKey !== lastProbedKey) probeNext();
         return;
       }
-      if (nextKey !== lastProbedKey) {
-        if (probing) {
-          // A probe is in flight: it will answer for the older overlay, so
-          // the newest page or structure still owes a probe once it lands.
-          if (structuralPending) scheduleStructuralReProbe();
-          else if (probingKey !== nextKey) needsProbe = true;
-          return;
-        }
-        schedule();
+      if (nextKey !== lastProbedKey && !(probing && structuralPending)) {
+        // A probe that is in flight for this page already answers for it.
+        if (!probing || probingKey !== nextKey) probeNext();
         return;
       }
       if (structuralPending) scheduleStructuralReProbe();
     },
     reset() {
-      doc.removeEventListener('click', onClick, true);
-      editClicks = false;
-      dropHeld();
-      setPickerPointer(false);
+      setEditClicks(false);
       probeOptions = undefined;
       located = undefined;
       tokens = undefined;
       renderHtml = undefined;
       probeHtml = '';
       renderHashes = undefined;
-      byLocator = new Map();
-      invalidatedDocuments = new Set();
+      invalidatedDocuments.clear();
+      rebuildIndex();
       retryUsed = false;
       lastProbedKey = undefined;
       currentKey = undefined;

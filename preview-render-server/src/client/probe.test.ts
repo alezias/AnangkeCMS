@@ -7,7 +7,7 @@ import {
 } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProbeBridge } from './probe.ts';
-import { sameLocator, startProbe } from './probe.ts';
+import { startProbe } from './probe.ts';
 
 interface IdleCall {
   cb: () => void;
@@ -4780,19 +4780,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       text: 'Hello',
       tag: 'P',
     });
-
-    const base = { tagName: 'DIV', attribute: 'title', indexes: [0, 1] };
-    expect(sameLocator(base, base)).toBe(true);
-    expect(sameLocator(base, { ...base, tagName: 'SPAN' })).toBe(false);
-    expect(sameLocator(base, { ...base, attribute: 'alt' })).toBe(false);
-    expect(sameLocator(base, { ...base, indexes: [0, 2] })).toBe(false);
-    expect(sameLocator(base, { ...base, indexes: [1, 1] })).toBe(false);
-    expect(
-      sameLocator(
-        { tagName: 'DIV', indexes: [0] },
-        { tagName: 'DIV', indexes: [0, 1] },
-      ),
-    ).toBe(false);
   });
 
   it('retries when the invalidating re-probe answers without a probe field', async () => {

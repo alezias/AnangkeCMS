@@ -215,7 +215,7 @@ editor and the render route's answers all use it.
 | page → editor | `{ type: 'preview:rendered', path, documents, limits, renderMs }` |
 | page → editor | `{ type: 'preview:error', path, status, message, errors? }` |
 | editor → page | `{ type: 'preview:edit-clicks', on }` turns click to field on and off (off at each page load) |
-| page → editor | `{ type: 'preview:click', document?, path?, text, tag, x, y, target, offset? }` a click on an element, with the field it maps to when known. `x` and `y` are the point in the frame's viewport, `target` is `text`, `image` or `other`, and `offset` is the character position in `text` |
+| page → editor | `{ type: 'preview:click', document?, path?, text, tag, x, y, target, offset? }` a click on an element, with the field it maps to when known. `x` and `y` are the point in the frame's viewport, `target` is `text`, `image` or `other`, and `offset` is the character position in `text`. `text` is the clicked element's text, cut at 200 characters, or for a click on a block of a body the whole text of that block |
 | editor → page | `{ type: 'preview:scroll-to', requestId, document, path, relative }` scrolls a field into view (Show in preview). `relative` says whether the page may show a relative of a field with no position of its own |
 | page → editor | `{ type: 'preview:scroll-result', requestId, found, via? }` where `found` is `yes`, `hidden` or `no`, and `via` is `self`, `relative` or `head` |
 | page → editor | `{ type: 'preview:shown', path, documents, complete, options?, draftId? }` the fields a probe render located on the page. Each document lists `body`, `head` and `allocated`, and may list `relative`, `skipped` and `landmarks` |
@@ -225,7 +225,7 @@ editor and the render route's answers all use it.
 
 A `preview:scroll-to` lands its element in the band from 15 % to 75 % of the page's visible height, the band the editor's form uses. Nothing moves when the element is in the band already. An element shorter than the band is centered in it, and a taller one has its top at 15 %. When its section heading (the nearest earlier h1 to h6 in the same section, article, main, header, footer or li) is less than a band above it, and the element still fits in the band below the heading, the heading's top goes to 15 % instead. Each scroll container around the element is moved the same way, innermost first, and then the page. An element in a fixed box, or in view in a sticky one (a site header, for example), does not move the page, and a box with hidden overflow does not move for an element in view in it. A visitor who prefers reduced motion gets an instant scroll. The rule is a copy in `src/client/landing.ts`: the bridge does not import the editor. A click in the preview never scrolls the page.
 
-The editor sends an optional `draftId` with its unsaved changes and the bridge echoes it in its answers, so a late answer is matched to the batch it belongs to. Protocol 4 adds `preview:highlight`, `preview:probe-options`, `preview:key` and the newer fields of the messages above. The bridge does not act on `preview:highlight` or `relative` yet, and sends no `preview:key`, `offset`, `relative` or `landmarks` yet.
+The editor sends an optional `draftId` with its unsaved changes and the bridge echoes it in its answers, so a late answer is matched to the batch it belongs to. Protocol 4 adds `preview:highlight`, `preview:probe-options`, `preview:key` and the newer fields of the messages above. The bridge does not act on `preview:highlight` yet, and sends no `preview:key` yet.
 
 The options of `preview:probe-options` are `{ json?: false, exclude? }`: `json: false` asks for no tokens in the values of JSON documents, and `exclude` lists, per document, fields that get none. The editor keeps what `preview:shown` reported, in memory, per bundle and page, and sends it back after `ready` and before the draft. The bridge passes it to the render route as `probe` (`true` or the options). The route applies `json: false`; it does not apply `exclude` yet. Options with an unknown key, or with more than 5,000 excluded fields, are refused.
 
@@ -239,8 +239,18 @@ Site code may compute with a value and fail on its token. When the route answers
 
 A probe starts when the browser is idle, or 100 ms after the render. The limit is short because the browser reports no idle time in the editor's frame after a page change. A click on the page while the probe is due or running is held and answered with the probe: by position when it has one, by the text otherwise. Only the last click is held, for at most the probe's time limit (5 s), and a page change drops it. On an element with several fields (a button has a label and a link) the visible text wins. A position is used only when the probe's page and the last render have the same elements on the way to it; otherwise the click is answered by its text.
 
+A field with no position of its own uses a **relative**: the nearest located field of the same list item, then of the group around it. The icon of a social link, for example, uses the link's address. Another item of the list is never a relative, and neither is a field that shares only the document. `preview:shown` lists such a field in `relative`, and a scroll to it answers `via: 'relative'`. A field located only in the page's `<head>` answers `hidden` with `via: 'head'`, and the page does not move. When the only relative of a field is in the head, the field is not listed in `allocated`, so the editor does not say that the page does not show it.
+
+`landmarks` lists the body's located fields by the `header`, `nav`, `main`, `aside` or `footer` element around them. The outermost one counts, so a menu inside the site's header is in `header`.
+
+A click on any block of a Markdown body (a paragraph, a list, a quote) resolves to that body, although only its first block has a token: the block belongs to the nearest body that starts at it or before it in the same container. The message carries the block's whole text and the position of the click in it. A click in the space between the blocks opens the body without a position.
+
 Known limits of the positions:
 
+- A body has its positions from its first plain block on. When it starts with a code block or HTML, a click on those is answered by its text.
+- When a body starts with a quote, only the blocks of that quote resolve to the body.
+- The site's own elements after a body, in the same container, resolve to the body too, except links, buttons, forms, headers, footers, menus and `<main>`.
+- After a structural change (a list item added or moved), or the first unsaved change of a document, no relative is used until the next probe.
 - A JSON data file whose root is a list gets none.
 - A token can change what a template does without an error: with `config.layout === 'grid'`, or a text of a data file used as the id in `getEntry`, the probe takes another branch than the visible page. A block that only the visible page has is then missing from the probe, and its fields read "not shown".
 - After a probe that was asked again without JSON tokens, the fields of data files have none on that page until the next build of the bundle, also when the value that failed is corrected before.

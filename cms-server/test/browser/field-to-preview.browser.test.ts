@@ -19,6 +19,7 @@ const CMS_DIR = path.resolve(import.meta.dirname, '../..');
 
 const BUNDLE = inject('bundleDir');
 const POST = 'blog/blog-1';
+const SOCIAL = 'data:src/config/social.json';
 const AUTHOR = 'authors/ana-torres';
 const TITLE = 'What you need to know about Photography';
 
@@ -86,12 +87,12 @@ async function openDocument(page: Page, key: string): Promise<void> {
   await page.locator(`section.form[data-document="${key}"]`).waitFor();
 }
 
-/** The form row of the field whose label starts with `label`. */
-function fieldRowOf(page: Page, label: RegExp) {
+/** The form row of a field whose label starts with `label`: the first one, or the one at `index`. */
+function fieldRowOf(page: Page, label: RegExp, index = 0) {
   return page
     .locator('section.form .field')
     .filter({ has: page.locator('.label', { hasText: label }) })
-    .first();
+    .nth(index);
 }
 
 /** Waits for the probe's answer to reach the form row of a field the body shows. */
@@ -178,6 +179,57 @@ describe('click-to-field and show in preview in the editor', () => {
         await waitInViewport(frame, 'aside.author-card img');
         const avatarScroll = await frame.evaluate(() => window.scrollY);
         expect(avatarScroll).not.toBe(bodyScroll);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('goes to the item of the footer when a field of a social link is focused or edited', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const frame = await openPage(page, cmsOrigin, previewOrigin, '/faq');
+        await openDocument(page, SOCIAL);
+        const link = (item: number) =>
+          `footer .social-icons li:nth-child(${item + 1}) a`;
+        const open = (item: number) =>
+          page.locator('section.form .row-toggle').nth(item).click();
+        const toTop = () => frame.evaluate(() => window.scrollTo(0, 0));
+
+        // The page shows an icon as an image, so the icon's text has no position: the item's other fields have one.
+        await open(1);
+        const secondIcon = fieldRowOf(page, /^Icon/, 1);
+        await secondIcon
+          .getByRole('button', { name: 'Show in preview' })
+          .waitFor();
+        expect(await secondIcon.locator('.field-mark').count()).toBe(0);
+        await secondIcon.locator('input').focus();
+        await waitInViewport(frame, link(1));
+
+        await toTop();
+        await open(0);
+        const address = page.locator('#field-main-0-link');
+        await address.focus();
+        await waitInViewport(frame, link(0));
+        await address.fill('https://social.example/me');
+        await frame
+          .locator(`${link(0)}[href="https://social.example/me"]`)
+          .waitFor();
+        await toTop();
+        const firstIcon = page.locator('#field-main-0-icon');
+        // The first change of a document starts a new probe, and until it answers the icon has no field to stand for it.
+        await vi.waitFor(
+          async () => {
+            if ((await frame.evaluate(() => window.scrollY)) > 0) return;
+            await firstIcon.blur();
+            await firstIcon.focus();
+            throw new Error('the page did not move');
+          },
+          { timeout: 30_000, interval: 500 },
+        );
+        await waitInViewport(frame, link(0));
       } finally {
         await context.close();
       }
@@ -469,19 +521,27 @@ describe('click-to-field and show in preview in the editor', () => {
           page,
           cmsOrigin,
           previewOrigin,
-          '/fixtures/cross-doc',
+          '/fixtures/json-lookup',
         );
-        await openDocument(page, 'blog/blog-2');
-        await waitForShowInPreview(page, /^Body/);
+        await openDocument(page, POST);
+        await waitForShowInPreview(page, /^Title/);
         await waitForChoice(page, 'Edit');
-        // The second paragraph has no token (the probe marked the first paragraph), and its text repeats in both posts.
-        await clickInFrame(page, frame.locator('#body-slot p').nth(1));
+        // The texts of data files have no position on this page, and two items of the menu have this one.
+        await clickInFrame(
+          page,
+          frame.locator('footer a[href="/pricing"]').first(),
+        );
         const matches = page.locator('section.click-matches');
         await matches.waitFor();
         const labels = await matches.locator('button').allTextContents();
+        const menu = 'data:src/config/menu.json';
         expect(labels).toStrictEqual([
-          'blog/blog-1: body',
-          'blog/blog-2: body',
+          `${menu}: main › Item 3 › name`,
+          `${menu}: main › Item 3 › url`,
+          `${menu}: footer › Item 1 › menu › Item 1 › text`,
+          `${menu}: footer › Item 1 › menu › Item 1 › url`,
+          `${menu}: footer › Item 2 › menu › Item 3 › text`,
+          `${menu}: footer › Item 2 › menu › Item 3 › url`,
         ]);
       } finally {
         await context.close();

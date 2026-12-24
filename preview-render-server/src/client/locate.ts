@@ -3,7 +3,12 @@
 // element that owns the text or the attribute, plus its tag name), and resolves
 // those locators in the live DOM. Loaded as a separate chunk on the first
 // probe, so the bridge entry stays within its size budget.
-import type { FieldPath, ProbeKind, ProbeToken } from 'preview-protocol';
+import type {
+  FieldPath,
+  Landmark,
+  ProbeKind,
+  ProbeToken,
+} from 'preview-protocol';
 import { PROBE_NUMBER_BASE, probeToken } from 'preview-protocol';
 
 /** A token the bridge must locate, by the chain of child-element indexes from
@@ -18,6 +23,8 @@ export interface Locator {
   words?: number;
   /** True when `words` counts the digits too: the probe showed no number token there. */
   digits?: boolean;
+  /** The landmark element that holds the position. Missing when none does. */
+  landmark?: Landmark;
 }
 
 /** What the probe HTML says about one token. */
@@ -40,6 +47,8 @@ const ATTRIBUTES = [
   'value',
   'content',
 ];
+
+const LANDMARKS = 'header, nav, main, aside, footer';
 
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
@@ -72,19 +81,25 @@ function tokenKeysIn(
   return keys;
 }
 
-/** The text with every token (string or number) removed and whitespace folded. */
-function stripTokens(text: string, tokens: Record<string, ProbeToken>): string {
-  return text
-    .replace(/xcms[0-9a-z]+x/gi, '')
-    .replace(/\d{9,}/g, (digits) =>
-      numberKeyOf(digits, tokens) === undefined ? digits : '',
-    )
-    .replace(/\s+/g, ' ')
-    .trim();
+/** The text with whitespace folded. */
+export function fold(text: string | null): string {
+  return (text ?? '').replace(/\s+/g, ' ').trim();
 }
 
-/** A 32-bit hash (FNV-1a) of a text. */
-function textHash(text: string): number {
+/** The text with every token (string or number) removed and whitespace folded. */
+function stripTokens(text: string, tokens: Record<string, ProbeToken>): string {
+  return fold(
+    text
+      .replace(/xcms[0-9a-z]+x/gi, '')
+      .replace(/\d{9,}/g, (digits) =>
+        numberKeyOf(digits, tokens) === undefined ? digits : '',
+      ),
+  );
+}
+
+/** A 32-bit hash (FNV-1a) of a text with whitespace folded. */
+function textHash(source: string): number {
+  const text = fold(source);
   let hash = 0x811c9dc5;
   for (let index = 0; index < text.length; index++) {
     hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
@@ -104,15 +119,10 @@ function contentOf(element: Element, attribute?: string): string {
   return text;
 }
 
-/** The `textHash` of a text with whitespace folded. */
-function foldedHash(text: string): number {
-  return textHash(text.replace(/\s+/g, ' ').trim());
-}
-
 /** The hash of an element's text with whitespace folded. A short hash stands in for the text itself, so a position's
  *  check needs one number and not a copy of the page. */
 export function elementHash(element: Element): number {
-  return foldedHash(contentOf(element));
+  return textHash(contentOf(element));
 }
 
 /** Text reduced to its letters and digits, case ignored. */
@@ -128,7 +138,7 @@ export function wordsHash(text: string, digits = false): number {
 
 /** The hash of a link's address as the site wrote it, without the token the probe put after it. */
 export function linkHash(text: string): number {
-  return foldedHash(text.replace(/(?:#|%23)?xcms[0-9a-z]+x/gi, ''));
+  return textHash(text.replace(/(?:#|%23)?xcms[0-9a-z]+x/gi, ''));
 }
 
 /** Whether the element shows what the probe had at the same position. Every letter must agree: `Alpha` is not
@@ -190,29 +200,25 @@ export function elementKey(tagName: string, indexes: number[]): string {
 
 /** The chain of child-element indexes from `body` to `element`. Empty when the
  *  element is not under the body. */
-function indexesOf(body: Element, element: Element): number[] {
+export function indexesOf(body: Element, element: Element): number[] {
   const chain: number[] = [];
   let node: Element = element;
   while (node !== body) {
     const parent = node.parentElement;
     if (!parent) return [];
-    const index = Array.prototype.indexOf.call(parent.children, node);
-    if (index < 0) return [];
-    chain.push(index);
+    chain.push(Array.prototype.indexOf.call(parent.children, node));
     node = parent;
   }
   return chain.reverse();
 }
 
-/** Records `text` (the element's visible text without tokens) on a field, once. */
-function recordText(
-  field: LocatedField,
-  element: Element,
-  tokens: Record<string, ProbeToken>,
-): void {
-  if (field.text !== undefined) return;
-  const stripped = stripTokens(element.textContent ?? '', tokens);
-  if (stripped !== '') field.text = stripped;
+/** The outermost landmark around an element: a menu's `<nav>` inside the site's `<header>` is in the header, and an
+ *  article's own `<header>` inside `<main>` is in the main part. */
+function landmarkOf(element: Element): Landmark | undefined {
+  let found: Element | undefined;
+  for (let node: Element | null = element; node; node = node.parentElement)
+    if (node.matches(LANDMARKS)) found = node;
+  return found?.localName as Landmark | undefined;
 }
 
 /** Parses the probe HTML and locates every token of `tokens` that appears in
@@ -234,22 +240,18 @@ export function buildLocators(
       String(PROBE_NUMBER_BASE + Number.parseInt(key.slice(4, -1), 36)),
     );
 
-  const record = (
-    token: string,
-    owner: Element | null,
-    attribute?: string,
-  ): void => {
-    if (owner === null) return;
-    let field = located.get(token);
-    if (field === undefined) {
-      field = { locators: [], head: false };
-      located.set(token, field);
-    }
+  const record = (token: string, owner: Element, attribute?: string): void => {
+    const field: LocatedField = located.get(token) ?? {
+      locators: [],
+      head: false,
+    };
+    located.set(token, field);
     const content = contentOf(owner, attribute);
     const text = stripTokens(content, tokens);
     // A site can format a number token (`1,000,000,007`), so it is looked for in the letters and digits alone.
     const shown = letters(content.replace(/xcms[0-9a-z]+x/gi, ' '));
     const digits = !numbers.some((number) => shown.includes(number));
+    const landmark = landmarkOf(owner);
     field.locators.push({
       indexes: indexesOf(doc.body, owner),
       tagName: owner.tagName,
@@ -259,36 +261,28 @@ export function buildLocators(
         : tokens[token]?.kind === 'link'
           ? { words: linkHash(content) }
           : { words: wordsHash(text, digits), ...(digits ? { digits } : {}) }),
+      ...(landmark === undefined ? {} : { landmark }),
     });
-    recordText(field, owner, tokens);
+    const visible = stripTokens(owner.textContent ?? '', tokens);
+    if (visible) field.text ??= visible;
   };
 
   const visit = (node: Node, inHead: boolean): void => {
-    if (node.nodeType === TEXT_NODE) {
-      const text = node.nodeValue ?? '';
+    const place = (text: string, owner: Element, attribute?: string): void => {
       for (const token of tokenKeysIn(text, tokens)) {
         if (inHead) headTokens.add(token);
-        else record(token, node.parentElement);
+        else record(token, owner, attribute);
       }
-      return;
-    }
+    };
+    if (node.nodeType === TEXT_NODE && node.parentElement)
+      place(node.nodeValue ?? '', node.parentElement);
     if (node.nodeType !== ELEMENT_NODE) return;
     const element = node as Element;
-    for (const name of ATTRIBUTES) {
-      const value = element.getAttribute(name);
-      if (value === null) continue;
-      for (const token of tokenKeysIn(value, tokens)) {
-        if (inHead) headTokens.add(token);
-        else record(token, element, name);
-      }
-    }
-    for (const attribute of Array.from(element.attributes)) {
-      if (!attribute.name.startsWith('data-')) continue;
-      for (const token of tokenKeysIn(attribute.value, tokens)) {
-        if (inHead) headTokens.add(token);
-        else record(token, element, attribute.name);
-      }
-    }
+    const names = element
+      .getAttributeNames()
+      .filter((name) => name.startsWith('data-'));
+    for (const name of [...ATTRIBUTES, ...names])
+      place(element.getAttribute(name) ?? '', element, name);
     for (const child of Array.from(element.childNodes)) visit(child, inHead);
   };
 
@@ -364,13 +358,11 @@ export function hashPositions(
 /** The deepest elements whose visible text exactly equals `text`, for the
  *  string fallback. One match focuses, several are listed, none says so. */
 export function matchText(doc: Document, text: string): Element[] {
-  const folded = (value: string | null) =>
-    (value ?? '').replace(/\s+/g, ' ').trim();
   return Array.from(doc.body.getElementsByTagName('*')).filter(
     (element) =>
-      folded(element.textContent) === text &&
+      fold(element.textContent) === text &&
       !Array.from(element.children).some(
-        (child) => folded(child.textContent) === text,
+        (child) => fold(child.textContent) === text,
       ),
   );
 }
@@ -416,4 +408,52 @@ export function visibleAncestor(element: Element): Element {
 /** Whether two field paths name the same field. */
 export function samePath(a: FieldPath, b: FieldPath): boolean {
   return a.length === b.length && a.every((part, index) => part === b[index]);
+}
+
+/** How near a relative `other` is to the field at `path`: the length of the path to the list item or group that holds
+ *  both, or 0 when it is not a relative. Another item of a list is none, and neither is a field that shares only the
+ *  document (for a Markdown document, its frontmatter). */
+export function nearness(path: FieldPath, other: FieldPath): number {
+  let depth = 0;
+  while (depth < path.length && path[depth] === other[depth]) depth++;
+  const root = path[0] === 'data' ? 1 : 0;
+  return typeof path[depth] === 'string' && depth > root ? depth : 0;
+}
+
+/** The elements that hold the text of one Markdown block. */
+const TEXT_BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, th, td, pre';
+
+/** The top element of a rendered body's first block, from the element that shows its text: the list of an item, the table
+ *  of a cell, or the block itself. The element's parent is the body's container. */
+export function firstBlock(element: Element): Element {
+  const block = element.closest(TEXT_BLOCKS) ?? element;
+  return (
+    (block.matches('li, th, td') && block.closest('ul, ol, table')) || block
+  );
+}
+
+/** The Markdown block around a clicked element, no larger than `within`. */
+export function blockOf(element: Element, within: Element): Element {
+  const block = element.closest(TEXT_BLOCKS);
+  return block !== null && within.contains(block) ? block : within;
+}
+
+/** A block's text with whitespace folded, and the position of `caret` in it when the block holds it. */
+export function blockText(
+  block: Element,
+  caret: Pick<CaretPosition, 'offsetNode' | 'offset'> | null | undefined,
+): { text: string; offset?: number } {
+  const text = fold(block.textContent);
+  const node = caret?.offsetNode;
+  if (node?.nodeType !== TEXT_NODE || !block.contains(node)) return { text };
+  const before = block.ownerDocument.createRange();
+  before.setStart(block, 0);
+  // A render between the click and its answer can have made the text shorter.
+  before.setEnd(
+    node,
+    Math.min(caret?.offset ?? 0, node.nodeValue?.length ?? 0),
+  );
+  // The mark keeps a space at the end from being cut off.
+  const offset = fold(`${before}|`).length - 1;
+  return { text, offset: Math.min(offset, text.length) };
 }

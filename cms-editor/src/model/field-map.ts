@@ -8,11 +8,12 @@ import type { ShownMessage } from 'preview-protocol';
 export type PreviewPath = readonly FieldSegment[];
 
 /** The field paths of one document the probe located in the page body and in its head (metadata), the paths it
- *  allocated a token for, and the ones it knows nothing about. */
+ *  allocated a token for, the ones that a nearby located field stands for, and the ones it knows nothing about. */
 interface ShownDocument {
   readonly body: readonly PreviewPath[];
   readonly head: readonly PreviewPath[];
   readonly allocated: readonly PreviewPath[];
+  readonly relative: readonly PreviewPath[];
   readonly skipped: readonly PreviewPath[];
 }
 
@@ -46,13 +47,15 @@ export function shownFieldsOf(
       body: found.body.map((item) => [...item]),
       head: found.head.map((item) => [...item]),
       allocated: (found.allocated ?? []).map((item) => [...item]),
+      relative: (found.relative ?? []).map((item) => [...item]),
       skipped: (found.skipped ?? []).map((item) => [...item]),
     });
   }
   return { path, documents: entries, complete };
 }
 
-/** The shown map without its negative claims: each document keeps its body locators, and nothing is said about its head or
+/** The shown map without its negative claims: each document keeps its body locators and the fields
+ *  a nearby one stands for, and nothing is said about its head or
  *  its unlocated tokens, so no field is marked not shown or used in metadata. The body locators still drive "Show in
  *  preview", whose answer comes from the bridge. */
 export function withoutNegativeClaims(shown: ShownFields): ShownFields {
@@ -62,6 +65,7 @@ export function withoutNegativeClaims(shown: ShownFields): ShownFields {
       body: found.body,
       head: [],
       allocated: found.body,
+      relative: found.relative,
       skipped: found.skipped,
     });
   return { path: shown.path, documents, complete: false };
@@ -79,13 +83,29 @@ export function locatorsOf(
   return { body: has(found?.body), head: has(found?.head) };
 }
 
-/** Whether the page body has a locator for this field: the form offers "Show in preview" and scrolls to it on a focus. */
+/** Whether the page can scroll to this field: the body has a locator for it, or for a field near it in the same list item
+ *  or group. The form offers "Show in preview" and scrolls to it on a focus. */
 export function hasBodyLocator(
   shown: ShownFields | undefined,
   document: string,
   path: PreviewPath,
 ): boolean {
-  return locatorsOf(shown, document, path).body;
+  return (
+    locatorsOf(shown, document, path).body || hasRelative(shown, document, path)
+  );
+}
+
+/** Whether a nearby located field stands for this field of this document. */
+function hasRelative(
+  shown: ShownFields | undefined,
+  document: string,
+  path: PreviewPath,
+): boolean {
+  return (
+    shown?.documents
+      .get(document)
+      ?.relative.some((item) => sameFieldPath(item, path)) ?? false
+  );
 }
 
 /** Whether the probe allocated a token for this field of this document, whether or not the page located it. */
@@ -116,7 +136,7 @@ export function isMappableNode(node: FieldNode): boolean {
 }
 
 /** The mark of a field row, or undefined for none: a body locator shows it (no mark), a head-only locator says it is
- *  used in page metadata, and a mapped field the page did not show says it is not shown, only when the probe was
+ *  used in page metadata, a nearby located field stands for it (no mark), and a mapped field the page did not show says it is not shown, only when the probe was
  *  complete and allocated a token for that path. Without an allocated token its mark is unknown. */
 export function fieldMarkOf(
   shown: ShownFields | undefined,
@@ -128,7 +148,7 @@ export function fieldMarkOf(
   const locators = locatorsOf(shown, document, path);
   if (locators.body) return undefined;
   if (locators.head) return 'metadata';
-  if (!shown.complete) return undefined;
+  if (!shown.complete || hasRelative(shown, document, path)) return undefined;
   if (!isMappableNode(node) && node.kind !== 'markdown') return undefined;
   return allocatedOf(shown, document, path) ? 'not-shown' : undefined;
 }

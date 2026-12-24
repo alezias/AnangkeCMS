@@ -2,9 +2,7 @@
 // only a field's text. Locators stay valid across it only when the element tree
 // cannot have moved; a value edit is checked on use instead.
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+import { isObject } from 'preview-protocol';
 
 /** Whether a value holds nothing: a missing value, null, the empty text, or an empty list or object. */
 function isEmpty(value: unknown): boolean {
@@ -23,6 +21,18 @@ function canonical(value: unknown): string {
       .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
       .join(',')}}`;
   return JSON.stringify(value) ?? 'null';
+}
+
+/** Each key that one of the two objects has, with its value in both. */
+export function valuePairs(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): [key: string, before: unknown, after: unknown][] {
+  const valueIn = (object: Record<string, unknown>, key: string): unknown =>
+    Object.hasOwn(object, key) ? object[key] : undefined;
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].map(
+    (key) => [key, valueIn(before, key), valueIn(after, key)],
+  );
 }
 
 /** Whether two equal-length lists hold the same items in a different order. */
@@ -44,21 +54,16 @@ export function structuralChange(before: unknown, after: unknown): boolean {
   }
   if (isObject(before) && isObject(after)) {
     if (isEmpty(before) !== isEmpty(after)) return true;
-    const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
-    for (const key of keys) {
-      const left = Object.hasOwn(before, key) ? before[key] : undefined;
-      const right = Object.hasOwn(after, key) ? after[key] : undefined;
-      if (structuralChange(left, right)) return true;
-    }
-    return false;
+    return valuePairs(before, after).some(([, left, right]) =>
+      structuralChange(left, right),
+    );
   }
   return isEmpty(before) !== isEmpty(after);
 }
 
 const FENCE_OPENER = /^\s*(`{3,}|~{3,})/;
 const HEADING = /^(#{1,6})[ \t]+/;
-const TASK_MARKER = /^[-*+][ \t]+\[[ xX]\][ \t]+/;
-const LIST_MARKER = /^(?:[-*+]|\d+[.)])[ \t]+/;
+const LIST_MARKER = /^[-*+][ \t]+/;
 const ORDERED_LIST_MARKER = /^\d+[.)][ \t]+/;
 const IMPORT_EXPORT = /^(?:import|export)\b/;
 
@@ -70,9 +75,11 @@ export function blockSignature(source: string): string {
   const blocks: string[] = [];
   let fence: { char: string; length: number } | undefined;
   let paragraph = false;
-  const flush = (): void => {
+  // Ends the paragraph before a block of another kind, or before a line that is no block.
+  const flush = (kind?: string): void => {
     if (paragraph) blocks.push('paragraph');
     paragraph = false;
+    if (kind !== undefined) blocks.push(kind);
   };
   for (const line of lines) {
     if (fence !== undefined) {
@@ -92,16 +99,14 @@ export function blockSignature(source: string): string {
     }
     const opener = FENCE_OPENER.exec(line);
     if (opener !== null) {
-      flush();
+      flush('fence');
       const run = opener[1] as string;
-      blocks.push('fence');
       fence = { char: run[0] as string, length: run.length };
       continue;
     }
     if (IMPORT_EXPORT.test(trimmed)) continue;
     if (trimmed.startsWith('<')) {
-      flush();
-      blocks.push('html');
+      flush('html');
       continue;
     }
     if (/^(?: {4}|\t)/.test(line)) {
@@ -109,26 +114,24 @@ export function blockSignature(source: string): string {
       continue;
     }
     if (trimmed.startsWith('|')) {
-      flush();
-      blocks.push('table');
+      flush('table');
       continue;
     }
     const heading = HEADING.exec(trimmed);
     if (heading !== null) {
-      flush();
-      blocks.push(`heading:${(heading[1] as string).length}`);
+      flush(`heading:${(heading[1] as string).length}`);
       continue;
     }
     if (trimmed.startsWith('>')) {
-      flush();
-      blocks.push('quote');
+      flush('quote');
       continue;
     }
-    if (TASK_MARKER.test(trimmed) || LIST_MARKER.test(trimmed)) {
-      flush();
-      blocks.push(
-        ORDERED_LIST_MARKER.test(trimmed) ? 'ordered-list' : 'unordered-list',
-      );
+    if (ORDERED_LIST_MARKER.test(trimmed)) {
+      flush('ordered-list');
+      continue;
+    }
+    if (LIST_MARKER.test(trimmed)) {
+      flush('unordered-list');
       continue;
     }
     paragraph = true;
