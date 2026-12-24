@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -433,7 +433,7 @@ setTimeout(() => process.exit(3), 2000);
 describe('a key', SLOW, () => {
   /** A stand-in for ssh: it records its arguments and runs the command for the "host" on this machine. */
   async function fakeSsh(script?: string): Promise<string> {
-    const file = join(root, 'fake ssh.sh');
+    const file = join(root, "fake's ssh.sh");
     const log = join(root, 'ssh.log').replaceAll('\\', '/');
     await writeFile(
       file,
@@ -455,7 +455,9 @@ describe('a key', SLOW, () => {
     expect(done.push).toEqual({ ok: true });
     expect(done.fetched).toMatchObject({ ok: true });
     const used = sshLog();
+    expect(used).toContain('-F\n/dev/null\n');
     expect(used).toContain('StrictHostKeyChecking=yes');
+    expect(used).toContain('UpdateHostKeys=no');
     expect(used).toContain('git-upload-pack');
     expect(used).toContain('git-receive-pack');
     const shown = [...args, used, done.clone, JSON.stringify(done.log)];
@@ -492,5 +494,253 @@ describe('a key', SLOW, () => {
     expect(out).toMatch(/^userknownhostsfile .*known_hosts$/m);
     expect(out).toMatch(/^identitiesonly (yes|true)$/m);
     expect(out).toMatch(/^identityagent none$/m);
+    expect(out).toMatch(/^batchmode (yes|true)$/m);
+    expect(out).toMatch(/^updatehostkeys (no|false)$/m);
+  });
+});
+
+describe('what readGitCredential accepts', () => {
+  const GITHUB = 'git@github.com:a/b.git';
+  const OTHER = 'git@git.example.com:a/b.git';
+  const problemsOf = (env: Record<string, string>, remote?: string) =>
+    readGitCredential(env, remote).problems.map(({ message }) => message);
+
+  it.each([{ GIT_TOKEN: TOKEN }, { GIT_SSH_KEY: KEY }])(
+    'checks only the values when there is no remote',
+    (env) => {
+      expect(readGitCredential(env, undefined)).toEqual({
+        spec: undefined,
+        problems: [],
+      });
+    },
+  );
+
+  it.each([
+    'http://localhost:8080/a.git',
+    'http://git.localhost/a.git',
+    'http://[::1]:8080/a.git',
+    'http://127.0.0.1/a.git',
+    'http://127.10.20.30/a.git',
+  ])('sends a token over plain http on the loopback %s', (remote) => {
+    expect(readGitCredential({ GIT_TOKEN: TOKEN }, remote).spec).toBeDefined();
+  });
+
+  it.each([
+    'http://localhost.example.com/a.git',
+    'http://evil-localhost/a.git',
+    'http://127.0.0.1.example.com/a.git',
+    'http://128.0.0.1/a.git',
+    'http://[::2]/a.git',
+    'ftp://localhost/a.git',
+    'not a url',
+  ])('never sends a token to %s', (remote) => {
+    expect(problemsOf({ GIT_TOKEN: TOKEN }, remote)).toEqual([
+      'GIT_TOKEN needs a remote that starts with https://',
+    ]);
+  });
+
+  it.each(['github.com:a/b.git', 'ssh://git@GitHub.com/a/b.git'])(
+    'takes %s as an SSH remote of GitHub',
+    (remote) => {
+      expect(
+        readGitCredential({ GIT_SSH_KEY: KEY }, remote).spec,
+      ).toBeDefined();
+    },
+  );
+
+  it.each([
+    '/srv/github.com:a/b.git',
+    'https://github.com/a/b.git?from=ssh://github.com',
+    'ssh://[broken',
+  ])('does not take %s as an SSH remote', (remote) => {
+    expect(problemsOf({ GIT_SSH_KEY: KEY }, remote)).toEqual([
+      'GIT_SSH_KEY needs an SSH remote, such as git@github.com:owner/repo.git',
+    ]);
+  });
+
+  // One problem each: an unreadable file is not also reported as a bad value.
+  it.each([
+    ['GIT_TOKEN', {}, 'https://git.example.com/a.git'],
+    ['GIT_SSH_KEY', {}, GITHUB],
+    ['GIT_KNOWN_HOSTS', { GIT_SSH_KEY: KEY }, OTHER],
+  ])('names %s when its file cannot be read', (variable, env, remote) => {
+    const missing = join(tmpdir(), 'no-such-folder', 'value');
+    expect(problemsOf({ ...env, [variable]: missing }, remote)).toEqual([
+      `${variable} names a file that cannot be read (ENOENT)`,
+    ]);
+  });
+
+  it('takes a key that has blank lines before it', () => {
+    const env = { GIT_SSH_KEY: `\n  ${KEY}\n\n` };
+    expect(readGitCredential(env, GITHUB).spec).toMatchObject({ key: KEY });
+  });
+
+  it('trusts the six published GitHub lines, one for each key and port', () => {
+    const { spec } = readGitCredential({ GIT_SSH_KEY: KEY }, GITHUB);
+    const hosts = spec?.kind === 'ssh' ? spec.knownHosts : '';
+    const lines = hosts.split('\n');
+    expect(lines).toHaveLength(7);
+    expect(lines.at(-1)).toBe('');
+    for (const line of lines.slice(0, -1))
+      expect(line).toMatch(
+        /^(github\.com|\[ssh\.github\.com\]:443) (ssh|ecdsa)-\S+ A\S+$/,
+      );
+  });
+
+  const hostsOf = (value: string) =>
+    readGitCredential({ GIT_SSH_KEY: KEY, GIT_KNOWN_HOSTS: value }, OTHER);
+
+  it.each([
+    ['one entry', `${HOSTS}\n\n`, `${HOSTS}\n`],
+    ['CRLF lines', `# mine\r\n${HOSTS}\r\n`, `# mine\n${HOSTS}\n`],
+    ['an indented entry', `  ${HOSTS}`, `  ${HOSTS}\n`],
+    ['wide spaces', 'host  ssh-ed25519  AAAA', 'host  ssh-ed25519  AAAA\n'],
+  ])('takes known_hosts lines with %s', (_, value, kept) => {
+    expect(hostsOf(value).spec).toMatchObject({ knownHosts: kept });
+  });
+
+  it.each([
+    'git.example.com ssh-ed25519',
+    '# git.example.com ssh-ed25519 AAAA',
+    '  # a comment of several words',
+  ])('refuses %j as known_hosts', (value) => {
+    expect(hostsOf(value).problems).toHaveLength(1);
+  });
+});
+
+describe('the secrets of a credential', () => {
+  const REMOTE = 'https://git.example.com/a.git';
+  const base64 = (text: string) => Buffer.from(text).toString('base64');
+
+  it.each([
+    ['', 'x-access-token'],
+    ['oauth2@', 'oauth2'],
+    ['a%40b@', 'a@b'],
+    ['%zz@', '%zz'],
+  ])('hold the sign-in header of the user %j', (user, name) => {
+    const credential = open(
+      { GIT_TOKEN: TOKEN },
+      REMOTE.replace('://', `://${user}`),
+    );
+    expect(credential.secrets).toContain(base64(`${name}:${TOKEN}`));
+  });
+
+  it('hold the token as a URL would write it', () => {
+    const token = 'made+up/token=0123';
+    const { secrets } = open({ GIT_TOKEN: token }, REMOTE);
+    expect(secrets).toContain(token);
+    expect(secrets).toContain('made%2Bup%2Ftoken%3D0123');
+  });
+
+  it('are the long lines of a key, without its markers', () => {
+    const long = 'abcdefghijklmnop';
+    const key = KEY.replace(KEY_BODY, `${long}\nshort-line-15ch`);
+    const credential = open({ GIT_SSH_KEY: key }, 'git@github.com:a/b.git');
+    expect(credential.secrets).toEqual([long]);
+  });
+
+  /** The error of a call whose git rejects with `thrown`. */
+  async function rejected(thrown: unknown): Promise<unknown> {
+    const credential = open({ GIT_TOKEN: TOKEN }, REMOTE);
+    const exec = withCredential(() => Promise.reject(thrown), credential);
+    return exec('git', [], {
+      cwd: root,
+      env: {},
+      timeout: 1000,
+      maxBuffer: 1000,
+    }).catch((error: unknown) => error);
+  }
+
+  it('are removed from every text of a failed call', async () => {
+    const error = Object.assign(new Error(`message ${TOKEN}`), {
+      stderr: `stderr ${TOKEN} ${TOKEN}`,
+      stdout: `stdout ${TOKEN}`,
+      cmd: `cmd ${TOKEN}`,
+      code: 128,
+    });
+    error.stack = `stack ${TOKEN}`;
+    expect(await rejected(error)).toBe(error);
+    expect(error).toMatchObject({
+      message: 'message ***',
+      stack: 'stack ***',
+      stderr: 'stderr *** ***',
+      stdout: 'stdout ***',
+      cmd: 'cmd ***',
+      code: 128,
+    });
+  });
+
+  it('leave an error with no such texts, and anything else, as it is', async () => {
+    const bare = new Error('plain');
+    delete bare.stack;
+    expect(await rejected(bare)).toBe(bare);
+    expect(bare.stack).toBeUndefined();
+    expect(bare).not.toHaveProperty('stderr');
+    expect(await rejected('a string')).toBe('a string');
+  });
+});
+
+describe('the key files', () => {
+  const EVENTS = ['exit', 'SIGINT', 'SIGTERM'] as const;
+  const listeners = () =>
+    EVENTS.map((event) => process.rawListeners(event).length);
+  const openKey = () => open({ GIT_SSH_KEY: KEY }, 'git@github.com:a/b.git');
+
+  function folderOf(credential: GitCredential): string {
+    const command = credential.invocation([]).env.GIT_SSH_COMMAND ?? '';
+    return dirname(/-i '([^']+)'/.exec(command)?.[1] ?? '');
+  }
+
+  it('are private, and run by a plain ssh', () => {
+    const credential = openKey();
+    const { env } = credential.invocation([]);
+    expect(env.GIT_SSH_COMMAND?.startsWith("'ssh' ")).toBe(true);
+    expect(env.GIT_SSH_VARIANT).toBe('ssh');
+    // Windows has no such modes.
+    if (process.platform === 'win32') return;
+    for (const name of ['key', 'known_hosts']) {
+      const mode = statSync(join(folderOf(credential), name)).mode;
+      expect(mode & 0o777).toBe(0o600);
+    }
+  });
+
+  it('listen for the end of the process until they are closed', () => {
+    const before = listeners();
+    const credential = openKey();
+    expect(listeners()).toEqual(before.map((count) => count + 1));
+    const folder = folderOf(credential);
+    credential.close();
+    expect(listeners()).toEqual(before);
+    expect(existsSync(folder)).toBe(false);
+  });
+
+  /** Gives SIGTERM to the listener of a new credential, with `others` as the only other listeners. */
+  function signal(others: (() => void)[]) {
+    const kept = process.rawListeners('SIGTERM') as NodeJS.SignalsListener[];
+    process.removeAllListeners('SIGTERM');
+    const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
+    try {
+      const folder = folderOf(openKey());
+      const [own] = process.rawListeners('SIGTERM') as NodeJS.SignalsListener[];
+      for (const other of others) process.on('SIGTERM', other);
+      own?.('SIGTERM');
+      return { folder, kills: [...kill.mock.calls] };
+    } finally {
+      kill.mockRestore();
+      process.removeAllListeners('SIGTERM');
+      for (const listener of kept) process.on('SIGTERM', listener);
+    }
+  }
+
+  it('go on a signal that nothing else listens for, which is sent again', () => {
+    const { folder, kills } = signal([]);
+    expect(existsSync(folder)).toBe(false);
+    expect(kills).toEqual([[process.pid, 'SIGTERM']]);
+  });
+
+  it('stay on a signal that another listener handles', () => {
+    const { folder, kills } = signal([() => undefined]);
+    expect(existsSync(folder)).toBe(true);
+    expect(kills).toEqual([]);
   });
 });
