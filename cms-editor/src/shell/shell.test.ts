@@ -10,6 +10,7 @@ import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { fieldMarkOf, hasBodyLocator } from '../model/field-map.ts';
 import { DRAFT_PAUSE_MS } from '../preview/controller.ts';
 import { RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
+import { GIVE_UP_MS, RETRY_PAUSE_MS } from '../preview/render-retry.ts';
 import { en } from '../strings/en.ts';
 import { es } from '../strings/es.ts';
 import type { Strings } from '../strings/strings.ts';
@@ -4338,7 +4339,8 @@ describe('the shell and a page the changes remove', () => {
     async (status) => {
       const { h, send } = await started();
       send(rendered());
-      send(failed(status));
+      // The body of the node's own answer: any other 503 is one the node did not give.
+      send({ ...failed(status), message: '{"message":"down"}' });
       expect(h.shell.view.value.pageMissing).toBe(false);
       expect(h.shell.renderFailed.value).toEqual(['blog/a']);
     },
@@ -4441,5 +4443,132 @@ describe('the shell and a page the changes remove', () => {
     expect(h.shell.view.value.pageMissing).toBe(true);
     expect(h.shell.view.value.documents).toStrictEqual(['blog/a']);
     expect(h.shell.view.value.pageReads).toStrictEqual([]);
+  });
+});
+
+describe('the shell and a render the preview node did not answer', () => {
+  /** The two forms of "no answer": the browser reached no node, or the CMS in front of it did not. */
+  const UNANSWERED = [
+    [0, 'TypeError: Failed to fetch'],
+    [503, 'The preview is not available yet. Try again.'],
+  ] as const;
+  const rendered = {
+    type: 'preview:rendered',
+    path: '/',
+    documents: ['blog/a'],
+    limits: [],
+    renderMs: 4,
+  };
+
+  async function started() {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const send = (data: unknown) =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    send(readyOf('/'));
+    await settle();
+    h.fireTimers();
+    send(rendered);
+    const drafts = () =>
+      h.frame.postMessage.mock.calls.filter(
+        ([message]) => (message as { type: string }).type === 'preview:draft',
+      ).length;
+    /** Runs the pending timers of this delay. */
+    const elapse = (ms: number) => {
+      for (const timer of h.timers.filter((t) => t.ms === ms))
+        if (!timer.cancelled && !timer.done) {
+          timer.done = true;
+          timer.run();
+        }
+    };
+    const fail = (status: number, message: string) =>
+      send({ type: 'preview:error', path: '/', status, message });
+    return { h, send, drafts, elapse, fail };
+  }
+
+  it.each(UNANSWERED)(
+    'sends the draft again after a %i, and ends as rendered with no error',
+    async (status, text) => {
+      const { h, send, drafts, elapse, fail } = await started();
+      const before = h.shell.view.value.message;
+      const sent = drafts();
+      fail(status, text);
+      expect(h.shell.view.value.message).toBe(before);
+      expect(h.shell.renderFailed.value).toStrictEqual([]);
+      elapse(RETRY_PAUSE_MS);
+      expect(drafts()).toBe(sent + 1);
+      send(rendered);
+      elapse(GIVE_UP_MS);
+      expect(h.shell.view.value.message?.level).toBe('ok');
+      expect(h.shell.renderFailed.value).toStrictEqual([]);
+    },
+  );
+
+  it.each(UNANSWERED)(
+    'shows the error of a %i when the preview stays down',
+    async (status, text) => {
+      const { h, drafts, elapse, fail } = await started();
+      fail(status, text);
+      elapse(RETRY_PAUSE_MS);
+      fail(status, text);
+      elapse(GIVE_UP_MS);
+      expect(h.shell.view.value.message?.level).toBe('error');
+      expect(h.shell.renderFailed.value).toStrictEqual(['blog/a']);
+      // No more drafts are sent, and a later failure shows at once.
+      const sent = drafts();
+      elapse(RETRY_PAUSE_MS);
+      expect(drafts()).toBe(sent);
+      h.shell.report('ok', () => 'other');
+      fail(status, text);
+      expect(h.shell.view.value.message?.level).toBe('error');
+    },
+  );
+
+  it('shows the node own error at once', async () => {
+    const { h, fail } = await started();
+    fail(503, '{"code":"render-worker-failed","message":"boom"}');
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: "The site's code did not load: boom",
+    });
+  });
+
+  it('does not show a waiting failure over a later error of the node', async () => {
+    const { h, drafts, elapse, fail } = await started();
+    fail(0, 'TypeError: Failed to fetch');
+    fail(500, 'x');
+    const shown = h.shell.view.value.message;
+    const sent = drafts();
+    elapse(RETRY_PAUSE_MS);
+    elapse(GIVE_UP_MS);
+    expect(drafts()).toBe(sent);
+    expect(h.shell.view.value.message).toBe(shown);
+  });
+
+  it('ends the wait when the shell stops', async () => {
+    const h = harness({ status: statusBody('ready') });
+    const stop = h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:error', path: '/', status: 0, message: 'x' },
+    });
+    stop();
+    expect(
+      h.timers
+        .filter((t) => t.ms === RETRY_PAUSE_MS || t.ms === GIVE_UP_MS)
+        .map((t) => t.cancelled),
+    ).toStrictEqual([true, true]);
+  });
+
+  it('drops the wait when a new page announces itself', async () => {
+    const { h, send, elapse, fail } = await started();
+    fail(0, 'TypeError: Failed to fetch');
+    send(readyOf('/other'));
+    elapse(GIVE_UP_MS);
+    expect(h.shell.view.value.message?.level).toBe('ok');
+    expect(h.shell.renderFailed.value).toStrictEqual([]);
   });
 });

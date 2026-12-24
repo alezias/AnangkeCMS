@@ -106,6 +106,8 @@ export interface PreviewController {
   setEnvelope(envelope: Envelope): void;
   /** Turns edit clicks on or off and tells the ready page now. */
   setEditClicks(on: boolean): void;
+  /** Sends the envelope again now, for a draft the page could not render. A send already waiting does it instead. */
+  resend(): void;
   /** Asks the page to scroll to a field and returns the request id, or undefined when the page cannot be sent to. */
   scrollTo(
     document: string,
@@ -246,6 +248,9 @@ export function createPreviewController(
   }
 
   return {
+    resend() {
+      if (cancelSend === undefined) send();
+    },
     setEnvelope(next) {
       envelope = { documents: { ...next.documents }, media: { ...next.media } };
       sendLater();
