@@ -177,6 +177,12 @@ describe('en', () => {
       'The preview did not answer. This browser probably blocks the preview cookie: use a Chromium-based browser (Chrome, Edge, Brave). If you already do, press Reload preview.',
     );
     expect(en.reloadPreview).toBe('Reload preview');
+    expect(en.previewNotAnswering).toBe(
+      'The preview is not answering. Try Reload preview.',
+    );
+    expect(en.publishRetryDrafts(en.retryDrafts)).toBe(
+      'To continue, press "Retry loading your unsaved changes" above.',
+    );
     expect(en.previewClicks).toBe('Clicks on the page');
     expect(en.previewEdit).toBe('Edit');
     expect(en.previewBrowse).toBe('Browse');

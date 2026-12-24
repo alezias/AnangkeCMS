@@ -195,7 +195,7 @@ describe('protocol version', () => {
       expect(error).toMatchObject({
         type: 'preview:error',
         path: '/blog/blog-1',
-        status: 0,
+        status: 500,
       });
       expect((error as { message: string }).message).toContain(
         'protocol mismatch',
@@ -781,7 +781,7 @@ describe('on a draft', () => {
     await vi.waitFor(() =>
       expect(bridge.sent().at(-1)).toMatchObject({
         type: 'preview:error',
-        status: 0,
+        status: 500,
       }),
     );
     expect(region().innerHTML).toBe('<p>saved</p>');
@@ -1339,7 +1339,7 @@ describe('error answers', () => {
     expect('errors' in message).toBe(false);
   });
 
-  it('a 422 that is not JSON fails the draft with the parse error', async () => {
+  it('a 422 that is not JSON fails the draft with the parse error, as an answer of the bridge', async () => {
     bridge.fetch.mockResolvedValue(
       new Response('Unprocessable', { status: 422 }),
     );
@@ -1348,7 +1348,7 @@ describe('error answers', () => {
       expect(bridge.sent().at(-1)).toMatchObject({
         type: 'preview:error',
         path: '/blog/blog-1',
-        status: 0,
+        status: 500,
       }),
     );
   });

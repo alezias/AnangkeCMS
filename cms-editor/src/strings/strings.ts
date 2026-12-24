@@ -109,6 +109,8 @@ export interface Strings {
   readonly waitingForPreview: string;
   /** The line under a disabled Publish: the one cause that applies. */
   readonly publishNeedsRestore: string;
+  /** The line under Save and Publish after a failed restore: `button` is the text of the retry button. */
+  readonly publishRetryDrafts: (button: string) => string;
   readonly publishNeedsConflicts: string;
   readonly publishNeedsSave: string;
   readonly keepMine: string;
@@ -130,6 +132,8 @@ export interface Strings {
   /** The message: the frame loaded and the node is ready, but no `preview:ready` came. */
   readonly previewUnanswered: string;
   readonly reloadPreview: string;
+  /** The text of a render with no answer from the preview node. */
+  readonly previewNotAnswering: string;
   /** The preview toolbar's Edit or Browse choice: the group's name, and the two options. Edit opens a field on a click in the page; Browse lets the page work as a site. */
   readonly previewClicks: string;
   readonly previewEdit: string;

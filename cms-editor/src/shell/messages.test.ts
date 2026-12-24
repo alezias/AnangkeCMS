@@ -19,6 +19,20 @@ describe('messageOf', () => {
 });
 
 describe('renderFailureText', () => {
+  it.each([
+    [0, 'TypeError: Failed to fetch'],
+    [502, 'Bad Gateway'],
+    [503, 'The preview is not available yet. Try again.'],
+    [503, ''],
+  ])(
+    'says the preview is not answering for a render with no answer (%i, %j)',
+    (status, body) => {
+      expect(renderFailureText(en, '/blog', status, body)).toBe(
+        'The preview is not answering. Try Reload preview.',
+      );
+    },
+  );
+
   it('says a timeout (504) in one sentence', () => {
     expect(renderFailureText(en, '/blog', 504, '{"message":"slow"}')).toBe(
       en.renderTimeout,
@@ -29,9 +43,6 @@ describe('renderFailureText', () => {
     expect(
       renderFailureText(en, '/blog', 503, '{"message":"TypeError: x\\nat y"}'),
     ).toBe("The site's code did not load: TypeError: x");
-    expect(renderFailureText(en, '/blog', 503, 'first\nsecond')).toBe(
-      "The site's code did not load: first",
-    );
   });
 
   it('names the page and the message for any other failure', () => {
