@@ -190,6 +190,11 @@ describe('click-to-field and show in preview in the editor', () => {
       try {
         const page = await context.newPage();
         const frame = await openPage(page, cmsOrigin, previewOrigin, '/blog');
+        // Once the positions are known, a document the page reads and does not show is in a closed group.
+        await page
+          .locator('#list-panel-page > details > summary')
+          .filter({ hasText: 'Also read by this page (not shown)' })
+          .click();
         await openDocument(page, POST);
         const titleRow = fieldRowOf(page, /^Title/);
         await titleRow
