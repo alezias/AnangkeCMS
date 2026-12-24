@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { scrubberOf } from './scrub.ts';
 
 // Windows folders: the site under the user's home folder.
-const WIN_HOME = 'C:\\Users\\aleja';
+const WIN_HOME = 'C:\\Users\\dev';
 const WIN_SITE = `${WIN_HOME}\\DesignWork\\site`;
 
 describe('scrubberOf: secrets', () => {
@@ -69,7 +69,7 @@ describe('scrubberOf: paths', () => {
       siteFolder: WIN_SITE,
       homeFolder: WIN_HOME,
     });
-    expect(scrub('git says C:/Users/aleja/DesignWork/site/.cms/repo')).toBe(
+    expect(scrub('git says C:/Users/dev/DesignWork/site/.cms/repo')).toBe(
       'git says ./.cms/repo',
     );
   });
@@ -92,8 +92,8 @@ describe('scrubberOf: paths', () => {
     expect(scrub(`read ${WIN_SITE}2\\a.txt`)).toBe(
       `read ${WIN_SITE}2\\a.txt`.replace(WIN_HOME, '~'),
     );
-    expect(scrub('read C:\\Users\\alejandro\\x')).toBe(
-      'read C:\\Users\\alejandro\\x',
+    expect(scrub('read C:\\Users\\developer\\x')).toBe(
+      'read C:\\Users\\developer\\x',
     );
     expect(scrub(`'${WIN_HOME}': not found`)).toBe("'~': not found");
     expect(scrub(WIN_HOME)).toBe('~');
