@@ -3,8 +3,10 @@ import { en } from './en.ts';
 
 describe('en', () => {
   it('has the texts of the image and reference widgets, exactly', () => {
-    expect(en.clearImage).toBe('Clear image');
+    expect(en.uploadImage).toBe('Upload image');
+    expect(en.clearImage).toBe('Clear');
     expect(en.uploadingImage).toBe('Uploading the image…');
+    expect(en.newImageNotSaved).toBe('New image, not saved yet');
     expect(en.imageFileMissing).toBe('file not found');
     expect(en.imageUploadFailed('too big')).toBe(
       'The image was not uploaded: too big',
@@ -17,7 +19,6 @@ describe('en', () => {
   it('has the texts of the public image widget, exactly', () => {
     expect(en.chooseImage).toBe('Choose image');
     expect(en.useWebAddress).toBe('Use a web address');
-    expect(en.clearPublicImage).toBe('Clear');
     expect(en.copyPath).toBe('Copy path');
     expect(en.pathCopied).toBe('Path copied');
     expect(en.pathCopyFailed).toBe(
@@ -39,6 +40,9 @@ describe('en', () => {
     );
     expect(en.tryAgain).toBe('Try again');
     expect(en.noPublicImages).toBe('There are no images in the public folder.');
+    expect(en.howToAddImage).toBe(
+      "To add a new picture, put it in the site's public folder.",
+    );
     expect(en.noMatchingImages('cat')).toBe('No images match "cat".');
     expect(en.listTruncated(5000)).toBe(
       'The list stops at 5000 images, so some images are not shown.',

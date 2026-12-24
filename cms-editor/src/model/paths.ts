@@ -25,7 +25,9 @@ export function getPath(root: unknown, path: FieldPath): unknown {
 /** A copy of `root` with `value` at `path`. The containers on the path are copied and every other key is
  *  kept as it is, including keys the schema does not know. A missing container is created: an array for a
  *  number key, an object for a string key. A scalar on the way down is replaced by a container, so callers
- *  must pass only paths the field tree produced. Throws, before anything is copied, when a key is refused. */
+ *  must pass only paths the field tree produced. The value undefined at a key of an object removes the key,
+ *  since JSON, the stored draft and the saved file have no undefined; an item of a list is not removed.
+ *  Throws, before anything is copied, when a key is refused. */
 export function setPath(
   root: unknown,
   path: FieldPath,
@@ -45,8 +47,10 @@ function setAt(node: unknown, path: FieldPath, value: unknown): unknown {
   const child =
     isNode(node) && Object.hasOwn(node, name) ? node[name] : undefined;
   const parent = copyContainer(node, key);
-  // Reflect.set, because `object` has no index signature. Refused keys were rejected in setPath already.
-  Reflect.set(parent, name, setAt(child, rest, value));
+  // Reflect, because `object` has no index signature. Refused keys were rejected in setPath already.
+  if (value === undefined && rest.length === 0 && !Array.isArray(parent))
+    Reflect.deleteProperty(parent, name);
+  else Reflect.set(parent, name, setAt(child, rest, value));
   return parent;
 }
 

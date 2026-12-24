@@ -204,8 +204,8 @@ describe('the missing-file hint of an image field at /editor/ on the CMS origin'
           mimeType: 'image/png',
           buffer: PNG,
         });
-        await browserExpect(avatar.locator('p.value')).toContainText(
-          '/media/staging/',
+        await browserExpect(avatar.locator('p.value')).toHaveText(
+          'New image, not saved yet',
           { timeout: 30_000 },
         );
         await browserExpect(avatar.locator('p.hint')).toHaveText(
@@ -223,6 +223,8 @@ describe('the missing-file hint of an image field at /editor/ on the CMS origin'
         await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         expect((await save).status()).toBe(200);
         await page.getByText('Saved.', { exact: true }).waitFor();
+        // The draft may still hold the staging address: a saved one is neither shown nor called unsaved.
+        await browserExpect(avatar.locator('p.value')).toHaveCount(0);
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();
