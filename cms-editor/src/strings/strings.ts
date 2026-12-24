@@ -266,6 +266,8 @@ export interface Strings {
   readonly showInPreview: string;
   readonly notShownOnPage: string;
   readonly usedInMetadata: string;
+  /** The button of a field whose value is an address of another page of the site: it opens that page in the preview. */
+  readonly goToPage: string;
   readonly hiddenOnPage: string;
   readonly notFoundOnPage: string;
   /** Before the other fields a click could have opened, in the line under the one it opened. */

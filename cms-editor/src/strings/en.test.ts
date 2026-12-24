@@ -80,7 +80,8 @@ describe('en', () => {
     expect(en.bodyNotShown).toBe('This page does not show this text');
     expect(en.showInPreview).toBe('Show in preview');
     expect(en.notShownOnPage).toBe('Not shown on this page');
-    expect(en.usedInMetadata).toBe('used in page metadata');
+    expect(en.usedInMetadata).toBe("In the page's information, not visible");
+    expect(en.goToPage).toBe('Go to this page');
     expect(en.hiddenOnPage).toBe('hidden on this page');
     expect(en.notFoundOnPage).toBe('not found on this page');
     expect(en.alsoLabel).toBe('Also:');
@@ -154,7 +155,7 @@ describe('en', () => {
     expect(en.readNotShownGroup(3)).toBe(
       'Also read by this page (not shown): 3',
     );
-    expect(en.metadataGroup(1)).toBe('Used in page metadata: 1');
+    expect(en.metadataGroup(1)).toBe("In the page's information: 1");
     expect(en.breadcrumbLabel).toBe('Breadcrumb');
     expect(en.breadcrumbPage).toBe('Page');
     expect(en.homeName).toBe('Home');

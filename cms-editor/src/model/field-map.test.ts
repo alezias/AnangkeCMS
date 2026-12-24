@@ -10,6 +10,7 @@ import {
   shownFieldsOf,
   withoutNegativeClaims,
 } from './field-map.ts';
+import type { FieldPath } from './paths.ts';
 
 function nodeOf(kind: FieldNode['kind']): FieldNode {
   switch (kind) {
@@ -435,6 +436,58 @@ describe('the field mark', () => {
     expect(fieldMarkOf(shown(), 'blog/a', ['meta'], nodeOf('image'))).toBe(
       'metadata',
     );
+  });
+});
+
+describe('the mark of each state of a field', () => {
+  it.each<
+    [
+      string,
+      ShownMessage['documents'][string],
+      ReturnType<typeof fieldMarkOf>,
+      FieldPath?,
+    ]
+  >([
+    [
+      'located in the body',
+      { body: [['f']], head: [], allocated: [['f']] },
+      undefined,
+    ],
+    [
+      'a relative of a located field',
+      { body: [['g']], head: [], allocated: [['f'], ['g']], relative: [['f']] },
+      undefined,
+    ],
+    [
+      'located only in the head',
+      { body: [], head: [['f']], allocated: [['f']] },
+      'metadata',
+    ],
+    [
+      'allocated, with nothing of it located',
+      { body: [], head: [], allocated: [['f']] },
+      'not-shown',
+    ],
+    [
+      'allocated, with nothing of its list item located',
+      { body: [['items', 0, 'g']], head: [], allocated: [['items', 1, 'f']] },
+      'not-shown',
+      ['items', 1, 'f'],
+    ],
+    [
+      'skipped by the probe, with no token',
+      { body: [], head: [], allocated: [], skipped: [['f']] },
+      undefined,
+    ],
+    [
+      'skipped by the probe, and allocated',
+      { body: [], head: [], allocated: [['f']], skipped: [['f']] },
+      undefined,
+    ],
+    ['unknown to the probe', { body: [], head: [], allocated: [] }, undefined],
+  ])('%s', (_state, found, mark, path = ['f']) => {
+    const shown = shownFieldsOf('/blog', { 'blog/a': found }, true);
+    expect(fieldMarkOf(shown, 'blog/a', path, nodeOf('string'))).toBe(mark);
   });
 });
 
