@@ -655,10 +655,15 @@ export function startProbe(deps: {
       );
       if (candidates !== undefined) {
         let matched = false;
-        // A link has a text and an address on one element: the text is what the user sees and clicks.
+        // A menu link has a text and an address on one element: the text is what the user sees and clicks. Only the fields
+        // of data files are ordered so.
+        const late = ({ token, locator }: (typeof candidates)[number]) =>
+          Number(
+            !!locator.attribute &&
+              tokens?.[token]?.document.startsWith('data:'),
+          );
         for (const { token, locator } of [...candidates].sort(
-          (a, b) =>
-            Number(!!a.locator.attribute) - Number(!!b.locator.attribute),
+          (a, b) => late(a) - late(b),
         )) {
           const entry = tokens[token];
           if (entry === undefined) continue;

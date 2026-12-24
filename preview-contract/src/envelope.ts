@@ -68,9 +68,6 @@ const mediaEntrySchema = z.object(
   { error: 'must be an object' },
 ) satisfies z.ZodType<MediaInfo>;
 
-const isObject = (value: unknown): value is object =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 // Checked in place, not with `z.record`, to keep a `__proto__` document key.
 const probeSchema = z.union(
   [z.literal(true), z.custom<ProbeOptions>(isProbeOptions)],
