@@ -9,6 +9,7 @@
         "tooling/vitest/vitest.mutation*.config.ts",
         "tooling/stryker/stryker.*.config.mjs",
         "scripts/stryker-run.mjs",
+        "scripts/pre-push.ts",
         "cms.config.example.ts",
         "scripts/**/*.test.ts"
       ],

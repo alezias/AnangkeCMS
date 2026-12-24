@@ -4,7 +4,7 @@ How the checks run on GitHub Actions, which ones block a merge, and how to read
 and extend them. The tools themselves are described in
 [quality-tooling.md](quality-tooling.md).
 Hardening is in section 8; how the mutation job is split and when it is not
-repeated is in section 9.
+repeated is in section 9; the tests before a push and the one-run-at-a-time lock are in section 10.
 
 ## 1. Workflows and jobs
 
@@ -67,7 +67,7 @@ The end-to-end and browser suites took about 13 minutes in one job. They now run
 
 The repository ruleset "main protection" requires a pull request
 for `main`, merge commits only, no force push and no deletion, and the two
-required checks above (`fast`, `e2e`). Repository admins can bypass it, so an admin's direct push still lands; the `pre-push` hook in `.githooks/` refuses a push to `main` and sends it through a pull request. A pull request always runs the required checks.
+required checks above (`fast`, `e2e`). Repository admins can bypass it, so an admin's direct push still lands; the `pre-push` hook in `.githooks/` refuses a push to `main` and sends it through a pull request (it also runs the tests of the pushed files, section 10). A pull request always runs the required checks.
 
 ### Mutation check rules
 
@@ -186,7 +186,7 @@ Each push to a pull request branch starts `fast`, `e2e` and `mutation-diff` agai
 per pull request was usual). The rules, in force from 2026-11-11:
 
 1. **Check before you push.** Run the targeted tests of the files you changed
-   (`npx vitest run <file>`), and let the pre-commit hook run. Do not use CI to find out
+   (`npx vitest run <file>`), and let the pre-commit and pre-push hooks run (section 10). Do not use CI to find out
    whether a test passes.
 2. **Commit as often as you like; push when the change is reviewable.** The first push
    opens the pull request. After that, push only to fix a red check, to answer a
@@ -338,3 +338,33 @@ judges the stored reports again, and its summary links to the run they came from
   `fast` and `e2e` still run on the merged code, and the nightly `mutation-full` is the backstop.
 - **To force a new run:** "Re-run all jobs", or `mutation-branch` (section 3).
 - The reports are kept in the Actions cache of the pull request, which another pull request cannot read or write.
+
+## 10. Before the push: affected tests, and one heavy run at a time
+
+**The unit tests of the pushed files run in the `pre-push` hook** (`.githooks/pre-push`, `scripts/pre-push.ts`). A test that
+fails there costs seconds; the same failure on CI costs a run of 4 to 9 minutes and a second push.
+
+- **Which files.** The files that differ from what the remote branch has, of those the branch changed from its merge base with
+  `origin/main`, now or in an earlier push. Merging `main` in adds none of its files. A deleted file counts: a test that still imports it fails. Documentation, images, end-to-end and browser tests are left out; a push
+  with nothing else runs no test.
+- **Which tests.** In every package but `cms-server`: each test that imports a changed file, also through other files
+  (`vitest related`). In `cms-server`: only the changed test files, and the test next to each changed source file, because its
+  tests make real git repositories and the related ones take 5 to 9 minutes.
+- **A failing test refuses the push.** The run stops at the first failure.
+- **Time limits.** The tests get 2 minutes, after a wait of at most 4 minutes for another heavy run. When a limit passes with no failure, the
+  push goes on and says so, and CI checks the rest. An agent gives `git push` a timeout of 10 minutes.
+- **Measured (2026-12-24):** 9 s for a change in `scripts/`, 22 s for `preview-protocol/src/index.ts` (1640 tests), 37 s for
+  `document-form.tsx`. The longest `cms-server` test files, such as `save/undo.test.ts` (about 5 minutes), do not finish within the limit.
+
+**One heavy run at a time on a machine** (`scripts/lib/machine-lock.ts`). Two test runs side by side slow each other several
+times over and can run out of memory. The hook, and each test, build and mutation step of `npm run check`, first take a lock that all worktrees
+share: a file in the temp folder with the process id of its holder. On Linux and macOS the lock is per user.
+
+- `npm run check` waits as long as it takes, and prints what it waits for. It frees the lock between steps, so a
+  push gets its turn.
+- A lock whose process is gone, or that is older than 2 hours, is taken over. Nothing needs to be cleaned up by hand.
+- CI takes no lock.
+
+**What this does not catch:** a push with `--no-verify`, a failure that only an end-to-end or browser test shows, a
+`cms-server` test further away than the one next to the file, and a test tool started directly (`npx vitest`), which takes no
+lock. The required checks still cover the first three. The hook needs `core.hooksPath` (section 2) and the packages of the worktree (`npm ci`).
