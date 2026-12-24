@@ -9,7 +9,13 @@ import {
   type Signal,
   signal,
 } from '@preact/signals';
-import { type FieldPath, getPath, setPath } from './paths.ts';
+import {
+  dropEmptiedCreated,
+  type FieldPath,
+  getPath,
+  setPath,
+} from './paths.ts';
+import { namesUpload } from './staged-upload.ts';
 
 export interface DraftEntry {
   readonly baseRevision: string | null;
@@ -55,7 +61,11 @@ export interface DraftStore {
   field(documentKey: string, path: FieldPath): ReadonlySignal<unknown>;
   /** The value at a field path as the document was last saved (its base), read now; undefined when the document is not open. */
   savedAt(documentKey: string, path: FieldPath): unknown;
-  /** Sets the value at a field path. Throws when the document is not open. */
+  /** The whole value as the document was last saved, as a signal: it follows a save, so a render that reads it is drawn
+   *  again. Undefined, and never changes, when the document is not open. */
+  savedValue(documentKey: string): ReadonlySignal<unknown>;
+  /** Sets the value at a field path. A group or list above the path that the edit created and left empty is taken away
+   *  (see `dropEmptiedCreated`). Throws when the document is not open. */
   set(documentKey: string, path: FieldPath, value: unknown): void;
   /** A signal that is true while the value at a field path differs from the document's base value (the same structural
    *  equality as `dirty`). A container's path is changed when anything inside it is. It notifies only when the answer flips,
@@ -86,6 +96,9 @@ interface OpenDocument {
   readonly base: Signal<ServerDocument>;
   readonly entry: Signal<DraftEntry>;
 }
+
+/** The saved value of a document that is not open: none, and it does not change. */
+const NO_SAVED_VALUE: ReadonlySignal<unknown> = signal(undefined);
 
 export function createDraftStore(): DraftStore {
   const documents = new Map<string, OpenDocument>();
@@ -167,11 +180,16 @@ export function createDraftStore(): DraftStore {
     set(documentKey, path, value) {
       const doc = openedDocument(documentKey);
       const current = doc.entry.peek();
-      const next = setPath(current.value, path, value);
+      const base = doc.base.peek().value;
+      const next = dropEmptiedCreated(
+        setPath(current.value, path, value),
+        base,
+        path,
+      );
       doc.entry.value = {
         baseRevision: current.baseRevision,
         value: next,
-        dirty: !sameValue(next, doc.base.peek().value),
+        dirty: !sameValue(next, base),
       };
     },
 
@@ -180,6 +198,13 @@ export function createDraftStore(): DraftStore {
       return doc === undefined
         ? undefined
         : getPath(doc.base.peek().value, path);
+    },
+
+    savedValue(documentKey) {
+      const doc = documents.get(documentKey);
+      return doc === undefined
+        ? NO_SAVED_VALUE
+        : computed(() => doc.base.value.value);
     },
 
     changed(documentKey, path) {
@@ -264,9 +289,12 @@ function sameKeys(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((key, index) => key === b[index]);
 }
 
-/** Structural equality of two JSON-like values: arrays by position, objects by their own keys in any order. */
+/** Structural equality of two JSON-like values: arrays by position, objects by their own keys in any order. A staging
+ *  address equals the saved path of its file, since both are the same image (see staged-upload.ts). */
 function sameValue(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
+  if (typeof a === 'string' && typeof b === 'string')
+    return namesUpload(a, b) || namesUpload(b, a);
   if (Array.isArray(a) || Array.isArray(b)) {
     return (
       Array.isArray(a) &&

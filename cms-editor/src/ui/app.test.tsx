@@ -241,6 +241,7 @@ function sessionStub(open?: OpenDocument) {
     treeOf: async () => undefined,
     searchable: async () => undefined,
     savedAt: () => undefined,
+    savedValue: () => signal<unknown>(undefined),
   };
   return session;
 }

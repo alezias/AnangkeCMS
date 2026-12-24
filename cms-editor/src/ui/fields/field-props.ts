@@ -1,7 +1,6 @@
 // What a widget gets for one field. A type only: the widgets and the registry both import it, so it
 // stays apart from them (no cycle).
 
-import type { ReadonlySignal } from '@preact/signals';
 import type {
   DocumentListBody,
   MediaBody,
@@ -61,9 +60,9 @@ export interface FieldProps {
   readonly nullable: boolean;
   /** The field is an optional key of an object: clearing an image takes the key away. */
   readonly removable?: boolean;
-  /** True while the field differs from the saved value. Only an image() field is given it; without it the value counts as
-   *  not saved. */
-  readonly changed?: ReadonlySignal<boolean> | undefined;
+  /** Whether the saved document holds an upload's file anywhere, so the upload is saved whatever its place. Only an image()
+   *  field is given it; without it an upload counts as not saved. */
+  readonly savedHolds?: ((address: string) => boolean) | undefined;
   readonly disabled: boolean;
   /** The text beside the field, when there is a reason to show one. */
   readonly note: string | undefined;
