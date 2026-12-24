@@ -701,3 +701,149 @@ describe('yamlCodec: a key the value does not name', () => {
     });
   });
 });
+
+// A `[…]` or `{…}` that did not change keeps its text, whatever its spacing, and every line outside
+// the edit keeps its bytes.
+describe('yamlCodec.write: lists and objects on one line', () => {
+  // How a list and a map are written: brackets, padding and separator.
+  const LISTS = ['[a, b]', '[ a, b ]', '[a,b]', '[a , b ]', '[  a, b,]'];
+  const MAPS = ['{k: 1}', '{ k: 1 }', '{k: 1 , j: [ x]}'];
+  const LONG = [
+    '[a,\n    b]',
+    '[\n    a,\n    b\n  ]',
+    '[a, # why\n    b]',
+    '[a, b # why\n  ]',
+    '{\n    k: 1,\n    # why\n  }',
+    '[&x a, *x]',
+  ];
+
+  function document(list, map, eol) {
+    return [
+      'title: One   # kept apart',
+      `tags: ${list} # trailing`,
+      `meta: ${map}`,
+      'nested:',
+      `  inner: ${list}`,
+      '  other: 1',
+      'rows:',
+      `  - ${map}`,
+      `  - ${list}`,
+      'last: end',
+      '',
+    ]
+      .join('\n')
+      .replaceAll('\n', eol);
+  }
+
+  it.each(['\n', '\r\n'])(
+    'changes one line only when a scalar changes (%j)',
+    (eol) => {
+      for (const list of [...LISTS, ...LONG])
+        for (const map of MAPS) {
+          // The comment before `title`'s value keeps one space, as the library writes it.
+          const text = document(list, map, eol).replace('One   #', 'One #');
+          const value = yamlCodec.parse(text);
+          for (const [key, next] of [
+            ['title', 'Two'],
+            ['last', 'start'],
+          ]) {
+            const written = yamlCodec.write(text, { ...value, [key]: next });
+            expect(written, `${list} ${map} ${key}`).toBe(
+              text.replace(key === 'title' ? 'One' : 'end', next),
+            );
+          }
+        }
+    },
+  );
+
+  it('keeps the others when keys and items are added and removed', () => {
+    for (const list of LISTS)
+      for (const map of MAPS) {
+        const text = document(list, map, '\n').replace('One   #', 'One #');
+        const value = yamlCodec.parse(text);
+        const context = `${list} ${map}`;
+        expect(yamlCodec.write(text, { ...value, added: 1 }), context).toBe(
+          `${text}added: 1\n`,
+        );
+        const { meta, ...rest } = value;
+        expect(yamlCodec.write(text, rest), context).toBe(
+          text.replace(`meta: ${map}\n`, ''),
+        );
+        const rows = [...value.rows, 'z'];
+        expect(yamlCodec.write(text, { ...value, rows }), context).toBe(
+          text.replace('last: end', '  - z\nlast: end'),
+        );
+        expect(
+          yamlCodec.write(text, { ...value, rows: [value.rows[1]] }),
+          context,
+        ).toBe(text.replace(`  - ${map}\n`, ''));
+      }
+  });
+
+  it.each([
+    ['a: [a, b]\n', { a: ['a', 'b', 'c'] }, 'a: [a, b, c]\n'],
+    ['a: [ a, b ]\n', { a: ['a'] }, 'a: [ a ]\n'],
+    ['a: {k: 1}\n', { a: { k: 2 } }, 'a: {k: 2}\n'],
+    ['a: { k: 1 }\n', { a: { k: 1, j: 2 } }, 'a: { k: 1, j: 2 }\n'],
+    ['a: []\n', { a: ['b'] }, 'a: [b]\n'],
+    // A changed list does not touch the spacing of the ones inside it or beside it.
+    [
+      'a: [ [x], { k: 1 } ]\nb: {j: [ y ]}\n',
+      { a: [['x'], { k: 2 }], b: { j: ['y'] } },
+      'a: [ [x], { k: 2 } ]\nb: {j: [ y ]}\n',
+    ],
+    // A comment after the closing bracket stays when the one inside is copied with the list.
+    [
+      'a: [x, # in\n  y] # out\nb: 1\n',
+      { a: ['x', 'y'], b: 2 },
+      'a: [x, # in\n  y] # out\nb: 2\n',
+    ],
+    ['[x,y] # out\n', ['x', 'y', 'z'], '[x, y, z] # out\n'],
+    [
+      'a: &l [x]\nb: *l\nc: 1\n',
+      { a: ['x'], b: ['x'], c: 2 },
+      'a: &l [x]\nb: *l\nc: 2\n',
+    ],
+    // An anchor inside a copied list, named by an alias outside it.
+    [
+      'a: [&x v]\nb: *x\nc: 1\n',
+      { a: ['v'], b: 'v', c: 2 },
+      'a: [&x v]\nb: *x\nc: 2\n',
+    ],
+  ])('writes %j as asked', (original, value, expected) => {
+    expect(yamlCodec.write(original, value)).toBe(expected);
+  });
+
+  it('reads the indent from a line outside a list that is written over several lines', () => {
+    const text = 'a: [x,\n       y]\nb:\n  c: 1\n';
+    expect(yamlCodec.write(text, { a: ['x', 'y'], b: { c: 2 } })).toBe(
+      'a: [x,\n       y]\nb:\n  c: 2\n',
+    );
+  });
+
+  it('writes its own layout where a copied list would break the file', () => {
+    // The first indented line sets 4 spaces, so `c.d` moves right of the second line of its list.
+    const text = 'a:\n    b: 1\nc:\n  d: [x,\n   y]\n';
+    const written = yamlCodec.write(text, {
+      a: { b: 2 },
+      c: { d: ['x', 'y'] },
+    });
+    expect(written).toBe('a:\n    b: 2\nc:\n    d: [ x, y ]\n');
+  });
+
+  it.each([
+    ['removes the anchor an alias names', 'p: &x a\nq: *x\n', { q: 'a' }],
+    [
+      'changes an anchored value but not its alias',
+      'p: &x a\nq: *x\n',
+      { p: 'b', q: 'a' },
+    ],
+  ])('refuses, as a codec error, a change that %s', (_label, text, value) => {
+    const error = codecErrorOf(() => yamlCodec.write(text, value));
+    expect({ message: error.message, format: error.format }).toEqual({
+      message:
+        'Value cannot be written as YAML: it does not read back as given',
+      format: 'yaml',
+    });
+  });
+});
