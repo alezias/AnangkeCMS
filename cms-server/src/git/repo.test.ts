@@ -461,6 +461,30 @@ describe('ensureRepo with a real remote', () => {
     });
   });
 
+  describe('a remote the CMS does not accept', () => {
+    it.each([
+      ['a command transport', 'ext::sh -c "exit 1" u:hunter2@host'],
+      ['a leading dash', '-u@https://u:hunter2@host/x.git'],
+    ])('is refused with a text without its value: %s', async (_, refused) => {
+      const root = await newRoot();
+      const exec = vi.fn<ExecFn>();
+      await expect(
+        ensureRepo({
+          config: configFor(refused),
+          cmsDir: cmsDirOf(root),
+          exec,
+          log: spyLog(),
+        }),
+      ).rejects.toMatchObject({
+        name: 'RepoError',
+        kind: 'failed',
+        message: 'The remote in the config is not one the CMS accepts',
+        stderr: '',
+      });
+      expect(exec).not.toHaveBeenCalled();
+    });
+  });
+
   describe('a site inside a subfolder (siteDir)', () => {
     let siteSeedRoot: string;
     let siteRemote: string;

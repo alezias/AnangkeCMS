@@ -138,3 +138,33 @@ describe('scrubberOf: paths', () => {
     expect(scrub('/home/alice/site/x')).toBe('/home/***/site/x');
   });
 });
+
+describe('scrubberOf: the data folder', () => {
+  const scrub = (dataDir: string | undefined, text: string): string =>
+    scrubberOf({
+      secrets: [],
+      siteFolder: '/app',
+      dataDir,
+      homeFolder: '/home/alice',
+    })(text);
+
+  it('shows the data folder as . wherever it begins a path', () => {
+    expect(
+      scrub('/data', "/data/.cms/demo, '/data' and file:///data/x (/data)"),
+    ).toBe("./.cms/demo, '.' and file://./x (.)");
+  });
+
+  it('keeps a longer path that only holds the name of the data folder', () => {
+    expect(
+      scrub('/data', 'src/data/a.json ./data/b ../data/c /database /data.json'),
+    ).toBe('src/data/a.json ./data/b ../data/c /database /data.json');
+  });
+
+  it('shows a Windows data folder written with either separator', () => {
+    expect(scrub('D:\\volume', 'D:\\volume\\a D:/volume/b')).toBe('.\\a ./b');
+  });
+
+  it('changes nothing without a data folder', () => {
+    expect(scrub(undefined, 'src/data /data')).toBe('src/data /data');
+  });
+});

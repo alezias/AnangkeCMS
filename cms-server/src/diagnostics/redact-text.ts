@@ -5,11 +5,13 @@
 // this (scrub.ts), and the first line is cut last (report.ts).
 
 /** Every URL token in a text: from its scheme to the end of the token. A token ends at a space, a double quote, a backtick, an
- *  angle bracket or an apostrophe that is not followed by a letter or digit, so `'https://h/r?t=a'b': 403` is one token. */
-const URL_TOKEN = /[a-z][a-z0-9+.-]*:\/\/(?:[^\s"`<>']|'(?=[a-z0-9]))*/gi;
+ *  angle bracket or an apostrophe that is not followed by a letter or digit, so `'https://h/r?t=a'b': 403` is one token.
+ *  The length of the scheme is bounded, so a long run of letters with no `://` costs a time in proportion to its length. */
+const URL_TOKEN = /[a-z][a-z0-9+.-]{0,31}:\/\/(?:[^\s"`<>']|'(?=[a-z0-9]))*/gi;
 
-/** Punctuation that ends a sentence or a list item after a URL, and is not part of it. */
-const TRAILING_PUNCTUATION = /[.,;:!)]+$/;
+/** Punctuation that ends a sentence or a list item after a URL, and is not part of it. A match starts only where a run of
+ *  punctuation starts, so a long run that something else follows costs a time in proportion to its length. */
+const TRAILING_PUNCTUATION = /(?<![.,;:!)])[.,;:!)]+$/;
 
 interface Span {
   readonly start: number;
