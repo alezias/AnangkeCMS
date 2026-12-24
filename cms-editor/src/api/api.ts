@@ -30,6 +30,9 @@ import {
   schemaAnswerSchema,
   siteAnswerSchema,
   statusAnswerSchema,
+  type UndoBody,
+  type UndoRequest,
+  undoAnswerSchema,
 } from 'cms-contract';
 
 /** The part of a `Response` the API reads. */
@@ -254,6 +257,18 @@ export function saveChanges(
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(changes),
+  });
+}
+
+/** `POST /api/changes/undo`: takes the named documents back to the published version, or every saved change with `all`. */
+export function undoChanges(
+  fetchImpl: FetchLike,
+  undo: UndoRequest,
+): Promise<ApiResult<UndoBody>> {
+  return request(fetchImpl, '/api/changes/undo', undoAnswerSchema, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(undo),
   });
 }
 

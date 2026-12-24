@@ -81,7 +81,7 @@ async function workingCopy(): Promise<string> {
 }
 
 describe('GET /api/changes', () => {
-  it('answers 200 with each changed document, its base revision and its saved value', async () => {
+  it('answers 200 with each changed document, its base revision, its revision now and its saved value', async () => {
     const res = await get(FIXTURE_BUNDLE, await workingCopy());
     expect(res.status).toBe(200);
     const body: unknown = await res.json();
@@ -92,6 +92,7 @@ describe('GET /api/changes', () => {
           key: 'blog/blog-1',
           status: 'modified',
           baseRevision: revisionOf(OLD),
+          revision: revisionOf(NEW),
           value: { data: { title: 'New' }, body: 'new\n' },
         },
       ],

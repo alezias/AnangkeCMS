@@ -39,6 +39,18 @@ export interface Strings {
   /** The questions before a discard: for one document, by its name, and for all, by their count. */
   readonly askDiscardOne: (name: string) => string;
   readonly askDiscardAll: (count: number) => string;
+  /** The row action that undoes a saved change, with the document's name, and the line's action for all of them. */
+  readonly undoNamed: (name: string) => string;
+  readonly undoAll: string;
+  /** The questions before an undo, each with its red button: by kind for one document, and by count for all of them. */
+  readonly askUndoChanged: (name: string) => string;
+  readonly askUndoNew: (name: string) => string;
+  readonly askUndoDeleted: (name: string) => string;
+  readonly askUndoAll: (count: number) => string;
+  /** The sentence added to an undo question when its documents also have unsaved changes, which go too: one document, or more. */
+  readonly undoUnsavedLostOne: string;
+  readonly undoUnsavedLostMany: string;
+  readonly undoneLine: string;
   /** Publish with the number of saved documents: "Publish (3)". */
   readonly publishWithCount: (count: number) => string;
   /** The note under a shared document's title: its changes show on other pages too. */
@@ -210,6 +222,16 @@ export interface Strings {
   readonly saveNotDone: string;
   readonly saveNoBundle: string;
   readonly saveDuringPublish: string;
+  /** The messages of an undo that did not happen: the list is read again on a stale one; a publish, a document other documents
+   *  use, and a shared file that cannot be read each have their own text. */
+  readonly undoNotDone: string;
+  readonly undoStale: string;
+  readonly undoDuringPublish: string;
+  readonly undoUnreadable: (key: string) => string;
+  readonly referencedByUndo: (
+    document: string,
+    referrers: readonly string[],
+  ) => string;
   /** A failed publish with no code, as for a save. */
   readonly publishNetworkFailed: (text: string) => string;
   readonly publishShapeFailed: string;

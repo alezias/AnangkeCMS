@@ -211,10 +211,40 @@ export function deleteFailureMessages(
   return failureMessages(failure, strings);
 }
 
+/** The messages of an undo that did not happen. A list out of date says so (the page reads it again); a publish that runs, a
+ *  document other documents use, and a shared file that cannot be read each have their own text. Any other failure leaves
+ *  the saved changes as they were, and says so. */
+export function undoFailureMessages(
+  failure: ApiFailure,
+  strings: Strings = en,
+): Message[] {
+  if (failure.code === undefined) return [at('error', strings.undoNotDone)];
+  switch (failure.code) {
+    case 'conflict':
+      return [at('error', strings.undoStale)];
+    case 'publish-in-progress':
+      return [at('error', strings.undoDuringPublish)];
+    case 'referenced-by':
+      return [
+        at(
+          'error',
+          referrersText(failure.body, 'undo', strings),
+          failure.body.document,
+        ),
+      ];
+    case 'unreadable':
+      return [
+        at('error', strings.undoUnreadable(failure.body.key), failure.body.key),
+      ];
+    default:
+      return [at('error', strings.undoNotDone)];
+  }
+}
+
 /** The text of a `referenced-by` refusal: the document is used by others, which change first. `again` is the action to repeat. */
 function referrersText(
   body: ErrorFields<'referenced-by'>,
-  again: 'save' | 'publish' | 'delete',
+  again: 'save' | 'publish' | 'delete' | 'undo',
   strings: Strings,
 ): string {
   if (body.needsDeveloper)
@@ -226,6 +256,8 @@ function referrersText(
       return strings.referencedByPublish(body.document, body.referrers);
     case 'delete':
       return strings.referencedByDelete(body.document, body.referrers);
+    case 'undo':
+      return strings.referencedByUndo(body.document, body.referrers);
   }
 }
 

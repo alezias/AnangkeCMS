@@ -137,6 +137,13 @@ if (root) {
     refresh: () => shell.refreshOverlay(),
     resolved: (key) => session.resolved?.(key),
     discarded: (key) => session.discarded?.(key),
+    reverted: (key) => {
+      session.discarded?.(key);
+      restoration.discard(key);
+      session.resolved?.(key);
+      shell.draftsChanged();
+      shell.draftDiscarded(key);
+    },
     removed: (key) => {
       undo.forget(key);
       session.removed(key);

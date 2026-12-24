@@ -14,7 +14,7 @@ interface DrawerRow {
   readonly openable: boolean;
 }
 
-/** The link each row has, such as "Discard". */
+/** The link each row has, such as "Discard" or "Undo". */
 interface RowAction {
   readonly label: string;
   /** The link's name for a screen reader: it carries the document's name. */
@@ -34,8 +34,11 @@ export interface DrawerQuestion {
   readonly cancel: () => void;
 }
 
+/** The two drawers: the documents with unsaved changes, and the saved changes that wait for a publish. */
+export type DrawerId = 'unsaved' | 'saved';
+
 export interface DrawerProps {
-  readonly id: 'unsaved' | 'saved';
+  readonly id: DrawerId;
   /** The line's text when the drawer has rows. */
   readonly title: string;
   /** The line's text instead, when there is nothing to show or the answer is not known. */
@@ -50,7 +53,7 @@ export interface DrawerProps {
   readonly onOpen: (key: string) => void;
   /** Without it the rows have no link. */
   readonly action?: RowAction | undefined;
-  /** The link at the end of the line, such as "Discard all": only while the drawer is open. */
+  /** The link at the end of the line, such as "Discard all" or "Undo all": only while the drawer is open. */
   readonly all?: { readonly label: string; readonly press: () => void };
   /** True while a save or a publish runs, or the drafts are restored: the links and the red button are off. */
   readonly blocked?: boolean;

@@ -585,6 +585,16 @@ export function App({
     for (const key of keys) all = (await discardDraft(key, false)) && all;
     return all;
   };
+  /** The undo a drawer asked about: it cannot be undone either, so an Undo still offered for an earlier discard ends once this
+   *  one is done. True when the saved changes are undone. */
+  const undoAsked = async (
+    scope: readonly string[] | 'all',
+  ): Promise<boolean> => {
+    const earlier = undo?.offered.peek();
+    const done = (await workflow?.undo(scope)) ?? false;
+    if (done && earlier !== undefined) undo?.forget(earlier.documentKey);
+    return done;
+  };
   /** A row of the page's list, or of a drawer, opens its document. */
   const openRow = (key: string): void => {
     if (!canOpen()) return;
@@ -829,6 +839,7 @@ export function App({
               strings={strings}
               onOpen={openRow}
               onDiscard={discardAsked}
+              onUndo={undoAsked}
             />
             {workflow.messages.value.length > 0 && (
               <div class="bar-messages">

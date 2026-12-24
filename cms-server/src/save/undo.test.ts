@@ -2,7 +2,7 @@
 // make, by a commit on cms/work), and every case compares the files with their published bytes.
 import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { apiError, type UndoRequest } from 'cms-contract';
+import { apiError, changesAnswerSchema, type UndoRequest } from 'cms-contract';
 import { revisionOf } from 'preview-contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp, fakeAppDeps } from '../../test/helpers/app-deps.ts';
@@ -139,6 +139,11 @@ async function rigOf(options: Options = {}) {
     },
     status: () =>
       git(repoDir, ['status', '--porcelain', '--untracked-files=all']),
+    /** The changed documents, as GET /api/changes answers them. */
+    async read() {
+      const res = await app.request('/api/changes');
+      return changesAnswerSchema.parse(await res.json()).documents;
+    },
   };
 }
 
@@ -153,13 +158,10 @@ const named = (
   })),
 });
 
-// The revision of each changed document, as the refusal of an "all" with an empty list gives them.
+// The revision of each changed document, as GET /api/changes gives them.
 async function listed(rig: Rig): Promise<Map<string, string | null>> {
-  const answer = await rig.undo({ documents: [], all: true });
-  if (answer.status !== 409 || !('documents' in answer.body))
-    throw new Error('expected the changed documents');
   return new Map(
-    answer.body.documents.map(({ key, revision }) => [key, revision]),
+    (await rig.read()).map(({ key, revision }) => [key, revision]),
   );
 }
 
@@ -231,6 +233,49 @@ describe('undoChanges', () => {
     );
     expect(rig.onCommit).toHaveBeenCalledTimes(1);
     expect(rig.onRebuild).not.toHaveBeenCalled();
+  });
+
+  it('accepts the revisions of the list unchanged, for a modified, a created, a deleted, a shared and an unreadable document', async () => {
+    const rig = await rigOf();
+    const [, marco] = await rig.json(TESTIMONIALS);
+    await rig.save([
+      await rename(rig, ANA, ANA_KEY, 'Ana T.'),
+      { document: 'authors/lee', baseRevision: null, data: { name: 'Lee' } },
+      {
+        document: 'blog/blog-5',
+        baseRevision: await rig.revision(BLOG_5),
+        deleted: true,
+      },
+    ]);
+    await rig.commit({
+      [TESTIMONIALS]: `${JSON.stringify([{ ...marco, name: 'Tom B.' }], null, 2)}\n`,
+      [KOFI]: '{ broken',
+    });
+    const listedDocuments = await rig.read();
+    expect(listedDocuments.map(({ key }) => key)).toStrictEqual(
+      expect.arrayContaining([
+        ANA_KEY,
+        'authors/lee',
+        'blog/blog-5',
+        'testimonials/t-marco',
+        KOFI_KEY,
+      ]),
+    );
+    expect(
+      listedDocuments.find(({ key }) => key === 'blog/blog-5'),
+    ).toMatchObject({
+      revision: null,
+    });
+
+    const answer = await rig.undo({
+      documents: listedDocuments.map(({ key, revision }) => ({
+        document: key,
+        revision,
+      })),
+    });
+
+    expect(answer).toStrictEqual({ status: 200, body: { rebuild: false } });
+    expect(await rig.saved()).toStrictEqual([]);
   });
 
   it('leaves the saved changes of the documents that are not named', async () => {

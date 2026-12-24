@@ -32,6 +32,21 @@ export const es: Strings = {
     `¿Descartar los cambios sin guardar de ${name}? Esto no se podrá deshacer.`,
   askDiscardAll: (count) =>
     `¿Descartar los cambios sin guardar de ${numberOf(count, LOCALE)} ${new Intl.PluralRules(LOCALE).select(count) === 'one' ? 'documento' : 'documentos'}? Esto no se podrá deshacer.`,
+  undoNamed: (name) => `Deshacer: ${name}`,
+  undoAll: 'Deshacer todo',
+  askUndoChanged: (name) =>
+    `¿Deshacer los cambios guardados de ${name}? Volverá la versión publicada. Esto no se podrá revertir.`,
+  askUndoNew: (name) =>
+    `¿Deshacer el documento nuevo ${name}? Se eliminará. Esto no se podrá revertir.`,
+  askUndoDeleted: (name) =>
+    `¿Deshacer la eliminación de ${name}? Volverá la versión publicada.`,
+  askUndoAll: (count) =>
+    new Intl.PluralRules(LOCALE).select(count) === 'one'
+      ? `¿Deshacer los cambios guardados de ${numberOf(count, LOCALE)} documento? Volverá su versión publicada. Esto no se podrá revertir.`
+      : `¿Deshacer los cambios guardados de ${numberOf(count, LOCALE)} documentos? Volverán sus versiones publicadas. Esto no se podrá revertir.`,
+  undoUnsavedLostOne: 'Sus cambios sin guardar también se perderán.',
+  undoUnsavedLostMany: 'Sus cambios sin guardar también se perderán.',
+  undoneLine: 'Cambios guardados deshechos.',
   publishWithCount: (count) => `Publicar (${numberOf(count, LOCALE)})`,
   sharedDocumentNote: 'Los cambios aquí también se ven en otras páginas.',
   contentHeading: 'Todo el contenido',
@@ -189,6 +204,15 @@ export const es: Strings = {
   saveNoBundle: 'El sitio todavía no está compilado, así que no se guardó.',
   saveDuringPublish:
     'Hay una publicación en curso. Vuelve a guardar cuando termine.',
+  undoNotDone: 'No se deshizo nada. Inténtalo de nuevo.',
+  undoStale:
+    'Los cambios guardados cambiaron desde que se leyó la lista. Se vuelve a leer: revísala y vuelve a deshacer.',
+  undoDuringPublish:
+    'Hay una publicación en curso. Vuelve a deshacer cuando termine.',
+  undoUnreadable: (key) =>
+    `${key} no se puede deshacer por separado: su archivo tiene otros cambios guardados que no se pueden leer. Usa «Deshacer todo» para deshacerlo.`,
+  referencedByUndo: (document, referrers) =>
+    `${document} se usa en ${referrers.join(', ')}. Quita esas referencias y vuelve a deshacer.`,
   publishNetworkFailed: (text) =>
     `No se pudo conectar con el servidor (${text}). Recarga antes de volver a publicar.`,
   publishShapeFailed:

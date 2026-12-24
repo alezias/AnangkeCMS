@@ -29,6 +29,21 @@ export const en: Strings = {
     `Discard the unsaved changes in ${name}? This cannot be undone.`,
   askDiscardAll: (count) =>
     `Discard the unsaved changes in ${numberOf(count, LOCALE)} ${new Intl.PluralRules(LOCALE).select(count) === 'one' ? 'document' : 'documents'}? This cannot be undone.`,
+  undoNamed: (name) => `Undo ${name}`,
+  undoAll: 'Undo all',
+  askUndoChanged: (name) =>
+    `Undo the saved changes in ${name}? The published version will come back. This cannot be undone.`,
+  askUndoNew: (name) =>
+    `Undo the new document ${name}? It will be removed. This cannot be undone.`,
+  askUndoDeleted: (name) =>
+    `Undo the deletion of ${name}? The published version will come back.`,
+  askUndoAll: (count) =>
+    new Intl.PluralRules(LOCALE).select(count) === 'one'
+      ? `Undo the saved changes in ${numberOf(count, LOCALE)} document? Its published version will come back. This cannot be undone.`
+      : `Undo the saved changes in ${numberOf(count, LOCALE)} documents? Their published versions will come back. This cannot be undone.`,
+  undoUnsavedLostOne: 'Its unsaved changes will be lost too.',
+  undoUnsavedLostMany: 'Their unsaved changes will be lost too.',
+  undoneLine: 'Saved changes undone.',
   publishWithCount: (count) => `Publish (${numberOf(count, LOCALE)})`,
   sharedDocumentNote: 'Changes here show on other pages too.',
   contentHeading: 'All site content',
@@ -177,6 +192,14 @@ export const en: Strings = {
   saveNotDone: 'The save did not happen. Try again.',
   saveNoBundle: 'The site is not built yet, so the save did not happen.',
   saveDuringPublish: 'A publish is running. Save again when it ends.',
+  undoNotDone: 'Nothing was undone. Try again.',
+  undoStale:
+    'The saved changes changed since the list was read. The list is read again: check it, then undo again.',
+  undoDuringPublish: 'A publish is running. Undo again when it ends.',
+  undoUnreadable: (key) =>
+    `${key} cannot be undone on its own: its file holds other saved changes that cannot be read. Use "Undo all" to undo it.`,
+  referencedByUndo: (document, referrers) =>
+    `${document} is used by ${referrers.join(', ')}. Remove those references, then undo again.`,
   publishNetworkFailed: (text) =>
     `Could not reach the server (${text}). Reload before you publish again.`,
   publishShapeFailed:
