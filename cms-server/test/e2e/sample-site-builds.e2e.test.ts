@@ -20,6 +20,7 @@ const FIXTURE_ROUTES = [
   '/fixtures/[slug]',
   '/fixtures/cross-doc',
   '/fixtures/empty-string',
+  '/fixtures/json-lookup',
   '/fixtures/post-list',
   '/fixtures/sorted',
 ];
