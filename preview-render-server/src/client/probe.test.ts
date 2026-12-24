@@ -5651,6 +5651,73 @@ describe('startProbe: JSON data files', () => {
     expect(h.sent.at(-1)).toMatchObject({ document: MENU, path: ['name'] });
   });
 
+  it("a click on a collection's button opens its label, not its link", async () => {
+    const h = setup();
+    h.fetch.mockResolvedValue(
+      Response.json({
+        ...probePayload(),
+        html: '<html><head></head><body><a href="/pricing#xcms1x">Check it out xcms2x</a></body></html>',
+        probe: {
+          tokens: {
+            xcms1x: {
+              document: 'blog/a',
+              path: ['button', 'link'],
+              kind: 'link',
+            },
+            xcms2x: {
+              document: 'blog/a',
+              path: ['button', 'label'],
+              kind: 'string',
+            },
+          },
+          capped: false,
+        },
+      }),
+    );
+    land(h);
+    h.page('<a href="/pricing">Check it out</a>');
+    h.idle();
+    await tick();
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    document.querySelector('a')!.click();
+    expect(h.sent.at(-1)).toMatchObject({
+      document: 'blog/a',
+      path: ['button', 'label'],
+    });
+  });
+
+  describe.each([
+    ['image', '<img src="xcms1x">', '<img src="/a.png">', 'img'],
+    ['markdown', '<p>xcms1x</p>', '<p>Body</p>', 'p'],
+  ])('a click on the %s', (kind, marked, live, tag) => {
+    it.each([
+      ['has its position on a page of the same shape', '', true],
+      ['has no position after an element the probe does not draw', live, false],
+    ])('%s', async (_name, before, placed) => {
+      const h = setup();
+      h.fetch.mockResolvedValue(
+        Response.json({
+          ...probePayload(),
+          html: `<html><head></head><body>${marked}</body></html>`,
+          probe: {
+            tokens: { xcms1x: { document: 'blog/a', path: ['field'], kind } },
+            capped: false,
+          },
+        }),
+      );
+      h.probe.handle({ type: 'preview:edit-clicks', on: true });
+      land(h);
+      h.page(`${before}${live}`);
+      h.idle();
+      await tick();
+      document.querySelector<HTMLElement>(tag)!.click();
+      const click = h.sent.at(-1);
+      expect(click).toMatchObject({ type: 'preview:click' });
+      if (placed) expect(click).toMatchObject({ path: ['field'] });
+      else expect(click).not.toHaveProperty('path');
+    });
+  });
+
   it('a skipped field that was not located is unknown, and one that was is shown', async () => {
     const h = setup();
     h.fetch.mockResolvedValue(

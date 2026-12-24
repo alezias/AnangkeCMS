@@ -233,11 +233,17 @@ Protocol 4 is fixed at the first release that ships it (`v0.1.0`): after that ta
 
 A **probe render** is a second render in which the overlay replaces each field it hands to the page by a short token, so the bridge can find the element that shows each field. That is how Show in preview and click to field locate a field without the site's markup knowing about the CMS. The map is capped at 5,000 tokens (`complete: false` when it is reached).
 
-The strings of JSON data files (a menu, the site settings) get a token too, with the paths of the inferred field tree and a limit of 2,000 tokens of their own. The probe leaves alone, and names in `skipped`, the values that are not texts of the page: image paths, numbers and sizes, hex colors, the fields of `buildTimeFields`, and the fields past the limit. It also names every field of a file whose values can reach the page without the probe: a file that a client script imports (`client-data.json`), or that a site module read while it loaded. Whether the page shows a skipped field is unknown unless it was located, so the editor never says that the page does not show it. A data file whose root is a list gets no positions.
+The strings of JSON data files (a menu, the site settings) get a token too, with the paths of the inferred field tree and a limit of 2,000 tokens of their own. The probe leaves alone, and names in `skipped`, the values that are not texts of the page: image paths, numbers and sizes, hex colors, the fields of `buildTimeFields`, and the fields past the limit. It also names every field of a file whose values can reach the page without the probe: a file that a client script imports (`client-data.json`), or that a site module read while it loaded. Whether the page shows a skipped field is unknown unless it was located, so the editor never says that the page does not show it.
 
 Site code may compute with a value and fail on its token. When the route answers a probe with 404 or 500, the bridge asks once more with `json: false`, and the page keeps the positions of its collections; a timeout or another failure is not asked again this way. The visible page is never touched by a probe.
 
-A probe starts when the browser is idle, or 100 ms after the render. The limit is short because the browser reports no idle time in the editor's frame after a page change. A click on the page while the probe is due or running is held and answered with the probe: by position when it has one, by the text otherwise. Only the last click is held, for at most the probe's time limit (5 s), and a page change drops it. In a browser without `requestIdleCallback` there is no probe, and a click is answered at once by its text.
+A probe starts when the browser is idle, or 100 ms after the render. The limit is short because the browser reports no idle time in the editor's frame after a page change. A click on the page while the probe is due or running is held and answered with the probe: by position when it has one, by the text otherwise. Only the last click is held, for at most the probe's time limit (5 s), and a page change drops it. On an element with several fields (a button has a label and a link) the visible text wins. A position is used only when the probe's page and the last render have the same elements on the way to it; otherwise the click is answered by its text.
+
+Known limits of the positions:
+
+- A JSON data file whose root is a list gets none.
+- After a probe that was asked again without JSON tokens, the fields of data files have none on that page until the next build of the bundle, also when the value that failed is corrected before.
+- A browser without `requestIdleCallback` (Safari) starts no probe: no field has a position, and a click is answered at once by its text.
 
 `documents` maps a document key to its raw value (`null` means deleted in the
 unsaved changes). `media` holds the metadata of images that aren't in the bundle (D12).
