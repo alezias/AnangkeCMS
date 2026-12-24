@@ -2517,42 +2517,24 @@ describe('DocumentForm when the page moved away from the document', () => {
     expect(root.textContent).not.toContain(en.closeDocument);
   });
 
-  it('labels a dirty document that is not on the new page, and Close keeps its draft', async () => {
+  it('labels a document that the page does not read, and Close keeps its draft', async () => {
     const { root, session, store } = await formOf('blog/a');
     await act(() => {
       session.write(['data', 'title'], 'Edited');
     });
     await act(() => {
-      session.pageMoved([]);
+      session.pageRead([]);
     });
     expect(root.querySelector('.off-page h3')?.textContent).toBe(
       en.notOnThisPage,
     );
+    expect(root.querySelector('.off-page p')).toBeNull();
     const close = root.querySelector('.off-page button') as HTMLButtonElement;
     expect(close.textContent).toBe(en.closeDocument);
     await act(() => close.click());
     expect(session.current.value).toBeUndefined();
     expect(root.innerHTML).toBe('');
     expect(store.dirtyKeys()).toEqual(['blog/a']);
-  });
-
-  it('says the changes are unsaved only while the draft exists', async () => {
-    const { root, session, store } = await formOf('blog/a');
-    await act(() => {
-      session.write(['data', 'title'], 'Edited');
-      session.pageMoved([]);
-    });
-    expect(root.querySelector('.off-page p')?.textContent).toBe(
-      en.notOnThisPageHint,
-    );
-    await act(() => {
-      session.discarded?.('blog/a');
-      store.discard('blog/a');
-    });
-    expect(root.querySelector('.off-page h3')?.textContent).toBe(
-      en.notOnThisPage,
-    );
-    expect(root.querySelector('.off-page p')).toBeNull();
   });
 });
 

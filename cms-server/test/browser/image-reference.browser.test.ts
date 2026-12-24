@@ -157,7 +157,12 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
           { timeout: 30_000 },
         );
 
-        // Clear: the value and the thumbnail go.
+        // Clear: the value and the thumbnail go. The page change closed the form, so the author opens again from the list.
+        await page
+          .locator('aside li', { hasText: AUTHOR })
+          .getByRole('button')
+          .click();
+        await browserExpect(avatar.locator('img.thumbnail')).toHaveCount(1);
         await avatar
           .getByRole('button', { name: 'Clear', exact: true })
           .click();

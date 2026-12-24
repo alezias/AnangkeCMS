@@ -1,8 +1,7 @@
-// Browser. A document left open does not follow the user to the next page. Chromium opens a post's form, and the
-// frame moves to a page that does not read it: a clean form closes, the list view returns and focus moves to the row that
-// opened it (or the tab when that row is gone); a form with a draft stays, says it is not on this page, and Close keeps the
-// draft; a document opened from the tree is pinned and stays. The texts are the English ones of
-// cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).
+// Browser. A page change brings the panel back to the list of the new page. Chromium opens a document and the frame moves:
+// the form closes, a shared document and one with unsaved changes too, and the draft waits in its drawer. A reload of the
+// same page keeps the form. A document opened from the content tree stays, and says when it is not on the page. The texts
+// are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).
 import {
   type Browser,
   type BrowserContext,
@@ -15,7 +14,10 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
+const MENU = 'data:src/config/menu.json';
+const CONFIG = 'data:src/config/config.json';
 const POST = 'blog/blog-1';
+const CONTACT = 'contact/-index';
 
 let browser: Browser | undefined;
 
@@ -51,7 +53,7 @@ function statusLine(page: Page, text: string | RegExp) {
   return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
-/** Moves the frame to a page of the site, and waits for its render to be reported. */
+/** Moves the frame to a page of the site, and waits for its render to be reported. The editor keeps its focus. */
 async function goTo(
   page: Page,
   previewOrigin: string,
@@ -66,81 +68,135 @@ async function goTo(
   });
 }
 
-describe('a document left open when the frame moves to another page', () => {
-  it('closes a clean form and moves focus to the tab, and keeps a form with a draft or a pinned form until it is closed', async () => {
-    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
-      const context: BrowserContext = await browserOf().newContext();
-      try {
-        const page = await context.newPage();
-        const pageErrors: string[] = [];
-        page.on('pageerror', (error) => pageErrors.push(error.message));
-        await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
-          state: 'attached',
-        });
-        const opened = (key: string) =>
-          page.locator(`section.form[data-document="${key}"]`);
-        const openPost = async () => {
-          await page
-            .locator('aside li', { hasText: POST })
-            .getByRole('button', { name: POST })
-            .click();
-          await opened(POST).waitFor();
-        };
+/** Runs `check` on a new editor page that has rendered the home page, and asserts that the editor threw nothing. */
+async function withEditor(
+  check: (page: Page, previewOrigin: string) => Promise<void>,
+): Promise<void> {
+  await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+    const context: BrowserContext = await browserOf().newContext();
+    try {
+      const page = await context.newPage();
+      const pageErrors: string[] = [];
+      page.on('pageerror', (error) => pageErrors.push(error.message));
+      await page.goto(`${cmsOrigin}/editor/`);
+      await statusLine(page, /^Page \/ rendered in /).waitFor({
+        state: 'attached',
+      });
+      await check(page, previewOrigin);
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+}
 
-        // A clean form, with focus inside it: the next page does not read the post, so the form closes.
-        await goTo(page, previewOrigin, '/blog/blog-1');
-        await openPost();
-        await page.locator('section.form input').first().focus();
-        await goTo(page, previewOrigin, '/faq');
-        await opened(POST).waitFor({ state: 'detached' });
-        await browserExpect(page.locator('#list-view')).toBeVisible();
-        // The row that opened it is gone from the page's list, so the focus goes to the tab.
-        await browserExpect(page.locator('#list-tab-page')).toBeFocused();
+function formOf(page: Page, key: string) {
+  return page.locator(`section.form[data-document="${key}"]`);
+}
 
-        // A form with a draft stays, labelled, and Close keeps the draft.
-        await goTo(page, previewOrigin, '/blog/blog-1');
-        await openPost();
-        await page.locator('section.form input').first().fill('Draft title');
-        await goTo(page, previewOrigin, '/faq');
-        await page.getByRole('heading', { name: 'Not on this page' }).waitFor();
-        await opened(POST).waitFor();
-        await page.getByRole('button', { name: 'Close' }).click();
-        await opened(POST).waitFor({ state: 'detached' });
-        // Reopened from its row, the draft is still marked: the page does not read it.
-        const unsaved = page.locator('.drawer-unsaved');
-        await unsaved.locator('.drawer-toggle').click();
-        await unsaved.locator(`li[data-key="${POST}"] .drawer-open`).click();
-        await page.getByRole('heading', { name: 'Not on this page' }).waitFor();
-        await page.getByRole('button', { name: 'Close' }).click();
-        await opened(POST).waitFor({ state: 'detached' });
-        // The draft keeps its row in the unsaved drawer, and the focus goes to the chosen tab of the list.
-        await browserExpect(
-          page.locator(`.drawer-unsaved li[data-key="${POST}"]`),
-        ).toBeVisible();
-        await browserExpect(
-          page.getByRole('tab', { selected: true }),
-        ).toBeFocused();
+/** Opens a document from its row in the list of the page. */
+async function openFromList(page: Page, key: string): Promise<void> {
+  await page.locator(`#list-view li[data-key="${key}"] > button`).click();
+  await formOf(page, key).waitFor();
+}
 
-        // A document opened from the content tree is pinned: a page that does not read it leaves it open, unmarked.
-        await page.getByRole('tab', { name: 'All content' }).click();
-        await page
-          .locator('[data-tree-id="collection:authors"] > .tree-row')
-          .click();
-        await page
-          .locator('[data-tree-id="document:authors/ana-torres"]')
-          .click();
-        await opened('authors/ana-torres').waitFor();
-        await goTo(page, previewOrigin, '/blog/blog-1');
-        await goTo(page, previewOrigin, '/faq');
-        await opened('authors/ana-torres').waitFor();
-        await browserExpect(
-          page.getByRole('heading', { name: 'Not on this page' }),
-        ).toHaveCount(0);
-        expect(pageErrors).toEqual([]);
-      } finally {
-        await context.close();
-      }
+function offPageLine(page: Page) {
+  return page.getByRole('heading', { name: 'Not on this page' });
+}
+
+describe('the panel when the frame moves to another page', () => {
+  it('closes a shared document that the new page reads too, and shows the list of that page', async () => {
+    await withEditor(async (page, previewOrigin) => {
+      await openFromList(page, MENU);
+      await goTo(page, previewOrigin, '/contact');
+
+      await formOf(page, MENU).waitFor({ state: 'detached' });
+      await browserExpect(page.locator('#list-view')).toBeVisible();
+      await browserExpect(page.locator('#list-tab-page')).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      await browserExpect(page.locator('#list-tab-page')).toHaveText(
+        'Contact Us',
+      );
+      await browserExpect(
+        page.locator(`#list-view li[data-key="${CONTACT}"]`),
+      ).toBeVisible();
+    });
+  }, 180_000);
+
+  it('closes a document with unsaved changes and keeps them in the drawer, and a reload closes nothing', async () => {
+    await withEditor(async (page, previewOrigin) => {
+      await goTo(page, previewOrigin, '/blog/blog-1');
+      await openFromList(page, POST);
+      const title = page.locator('section.form input').first();
+      await title.fill('Draft title');
+
+      // A reload of the page, by the frame itself or by the toolbar, is not a page change.
+      await frameOf(page, previewOrigin).evaluate(() => location.reload());
+      await frameOf(page, previewOrigin).waitForLoadState('load');
+      await page.getByRole('button', { name: 'Reload preview' }).click();
+      await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+        state: 'attached',
+      });
+      await browserExpect(formOf(page, POST)).toBeVisible();
+      await browserExpect(title).toHaveValue('Draft title');
+
+      await title.focus();
+      await goTo(page, previewOrigin, '/faq');
+      await formOf(page, POST).waitFor({ state: 'detached' });
+      await browserExpect(page.locator('#list-view')).toBeVisible();
+      // The row that opened it is not in the new page's list, so the focus goes to the tab.
+      await browserExpect(page.locator('#list-tab-page')).toBeFocused();
+
+      // The draft keeps its row in the unsaved drawer. Opened there, it says that this page does not show it.
+      const unsaved = page.locator('.drawer-unsaved');
+      await unsaved.locator('.drawer-toggle').click();
+      await unsaved.locator(`li[data-key="${POST}"] .drawer-open`).click();
+      await formOf(page, POST).waitFor();
+      await offPageLine(page).waitFor();
+      await browserExpect(title).toHaveValue('Draft title');
+    });
+  }, 180_000);
+
+  it('writes a number that was typed and not yet committed before it closes the form', async () => {
+    await withEditor(async (page, previewOrigin) => {
+      await openFromList(page, CONFIG);
+      const pagination = page.locator('section.form input[type="number"]');
+      await pagination.first().click();
+      await page.keyboard.press('Control+a');
+      // Typed key by key, the box sends no change event until it loses the focus.
+      await page.keyboard.type('7');
+      await goTo(page, previewOrigin, '/faq');
+
+      await formOf(page, CONFIG).waitFor({ state: 'detached' });
+      const unsaved = page.locator('.drawer-unsaved');
+      await browserExpect(unsaved).toContainText('Unsaved changes (1)');
+      await unsaved.locator('.drawer-toggle').click();
+      await unsaved.locator(`li[data-key="${CONFIG}"] .drawer-open`).click();
+      await formOf(page, CONFIG).waitFor();
+      await browserExpect(pagination.first()).toHaveValue('7');
+    });
+  }, 180_000);
+
+  it('keeps a document opened from the content tree, and says when the page does not show it', async () => {
+    await withEditor(async (page, previewOrigin) => {
+      await page.getByRole('tab', { name: 'All content' }).click();
+      await page
+        .locator('[data-tree-id="collection:authors"] > .tree-row')
+        .click();
+      await page
+        .locator('[data-tree-id="document:authors/ana-torres"]')
+        .click();
+      await formOf(page, 'authors/ana-torres').waitFor();
+      await offPageLine(page).waitFor();
+
+      // The post's page shows its author, so the line goes; the next page does not.
+      await goTo(page, previewOrigin, '/blog/blog-1');
+      await browserExpect(formOf(page, 'authors/ana-torres')).toBeVisible();
+      await goTo(page, previewOrigin, '/faq');
+      await browserExpect(formOf(page, 'authors/ana-torres')).toBeVisible();
+      await browserExpect(offPageLine(page)).toBeVisible();
     });
   }, 180_000);
 });

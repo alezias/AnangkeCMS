@@ -119,6 +119,11 @@ describe('the form of the open document at /editor/ on the CMS origin', () => {
           .first()
           .waitFor({ timeout: 30_000 });
 
+        // Each page change closed the form: the post opens again from the list of its page.
+        await page
+          .locator('aside li', { hasText: POST })
+          .getByRole('button')
+          .click();
         const tags = page.getByRole('group', { name: 'Tags' });
         const inputs = tags.locator('input');
         await browserExpect(inputs).toHaveCount(2);

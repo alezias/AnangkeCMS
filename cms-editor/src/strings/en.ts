@@ -216,7 +216,6 @@ export const en: Strings = {
   },
   editingDocument: (key) => `Editing ${key}`,
   notOnThisPage: 'Not on this page',
-  notOnThisPageHint: 'This document has unsaved changes, so it stays open.',
   closeDocument: 'Close',
   documentFailed: (text) => `Could not open the document: ${text}`,
   draftChanged: 'This document changed since you started editing it.',
