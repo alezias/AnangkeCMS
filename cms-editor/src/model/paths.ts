@@ -54,6 +54,33 @@ function setAt(node: unknown, path: FieldPath, value: unknown): unknown {
   return parent;
 }
 
+/** A copy of `root` without the groups that the edit at `path` created and left empty. A group that `base` has at its
+ *  path stays, even when empty. The walk goes up from the edit and takes away a key of an object while its value is an
+ *  empty object that `base` does not have; it stops at the first group that stays. A list is never taken away, and a
+ *  list item is not a key: the walk stops at a list item, whose index is its place. Returns `root` itself when nothing
+ *  is taken away. */
+export function dropEmptiedCreated(
+  root: unknown,
+  base: unknown,
+  path: FieldPath,
+): unknown {
+  let next = root;
+  for (let depth = path.length - 1; depth > 0; depth--) {
+    const ancestor = path.slice(0, depth);
+    if (typeof path[depth - 1] !== 'string') break;
+    if (!isEmptyGroup(getPath(next, ancestor))) break;
+    if (getPath(base, ancestor) !== undefined) break;
+    next = setPath(next, ancestor, undefined);
+  }
+  return next;
+}
+
+function isEmptyGroup(value: unknown): boolean {
+  return (
+    isNode(value) && !Array.isArray(value) && Object.keys(value).length === 0
+  );
+}
+
 /** A shallow copy of a container that keeps its kind: an array stays an array, an object stays an object.
  *  A missing container becomes an array for a number key and an object otherwise. */
 function copyContainer(node: unknown, key: string | number): object {

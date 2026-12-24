@@ -18,7 +18,10 @@ import { en } from '../strings/en.ts';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 
-const STAGED = 'http://cms.localhost:4400/media/staging/abc.png';
+// An upload is staged under its content hash, and saved under the first 16 characters of it.
+const HASH = '0123456789abcdef'.repeat(4);
+const STAGED = `http://cms.localhost:4400/media/staging/${HASH}.png`;
+const SAVED = `../assets/${HASH.slice(0, 16)}.png`;
 
 const image = { type: 'string', cms: 'image' };
 const publicImage = { type: 'string', ui: { widget: 'public-image' } };
@@ -64,7 +67,7 @@ const EMPTIED = {
 };
 
 /** The server: the schema of one collection, and the one document with this value. */
-function fakeFetch(value: unknown): FetchLike {
+function fakeFetch(value: unknown, revision: string): FetchLike {
   return async (url) =>
     url === '/api/schema'
       ? Response.json({ collections: [{ name: 'blog', schema: SCHEMA }] })
@@ -72,7 +75,7 @@ function fakeFetch(value: unknown): FetchLike {
           key: 'blog/a',
           format: 'json',
           editable: true,
-          revision: 'r1',
+          revision,
           buildTime: false,
           value,
         });
@@ -93,11 +96,11 @@ const SERVICES: FieldServices = {
 };
 
 /** The editor of one document: the draft store with its stored drafts, the session and the drawn form. */
-async function editorOf(server: unknown) {
+async function editorOf(server: unknown, revision = 'r1') {
   const store = createDraftStore();
   const persister = createDraftPersister('site', { storage: localStorage });
   const session = createDocumentSession({
-    fetchImpl: fakeFetch(server),
+    fetchImpl: fakeFetch(server, revision),
     store,
     changed: () => undefined,
     persistDraft: (key) => persistDraftOf(store, persister, key),
@@ -263,6 +266,12 @@ describe('DocumentForm: Clear on an image field', () => {
 });
 
 describe('DocumentForm: the address of an upload', () => {
+  /** Every value the form shows as text, in the order of the form: the text before any button in the value. */
+  const allShown = (root: HTMLElement): (string | null | undefined)[] =>
+    [...root.querySelectorAll('p.value')].map(
+      (item) => item.firstChild?.textContent,
+    );
+
   /** What the field with this label shows as its value. */
   const shownOf = (root: HTMLElement, label: string): (string | null)[] => {
     const field = [...root.querySelectorAll<HTMLElement>('.field')].find(
@@ -283,5 +292,44 @@ describe('DocumentForm: the address of an upload', () => {
     await settled();
     expect(session.value.value).toStrictEqual({ ...FULL, cover: STAGED });
     expect(shownOf(root, 'Cover')).toStrictEqual([]);
+  });
+
+  it('reads nothing after a reload for an upload the saved file holds, and is clean once the title is typed back', async () => {
+    localStorage.clear();
+    const first = await editorOf(FULL);
+    await upload(first.root, 'Cover');
+    first.store.saved('blog/a', 'r2', first.session.value.value);
+    first.session.write(['hero', 'title'], 'U');
+    first.persister.flush();
+    const reloaded = await editorOf({ ...FULL, cover: SAVED }, 'r2');
+    expect(shownOf(reloaded.root, 'Cover')).toStrictEqual([]);
+    expect(reloaded.session.dirty.value).toBe(true);
+    reloaded.session.write(['hero', 'title'], 'T');
+    expect(reloaded.session.dirty.value).toBe(false);
+    expect(reloaded.session.value.value).toStrictEqual({
+      ...FULL,
+      cover: STAGED,
+    });
+  });
+
+  it('reads nothing for an upload that the saved file holds in another place, after the list is reordered', async () => {
+    localStorage.clear();
+    const saved = { ...FULL, photos: [SAVED, '../d.png'] };
+    const first = await editorOf(saved, 'r2');
+    first.session.write(['photos'], ['../d.png', STAGED]);
+    first.persister.flush();
+    const reloaded = await editorOf(saved, 'r2');
+    expect(reloaded.session.dirty.value).toBe(true);
+    // Every address the form shows, in order: the staged item of the list shows neither its address nor the text.
+    expect(allShown(reloaded.root)).toStrictEqual([
+      '../a.png',
+      '/images/a.png',
+      '../b.png',
+      '/images/b.png',
+      '../c.png',
+      '/images/c.png',
+      '../d.png',
+      '../e.png',
+    ]);
   });
 });

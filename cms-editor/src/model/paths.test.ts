@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getPath, setPath } from './paths.ts';
+import { dropEmptiedCreated, getPath, setPath } from './paths.ts';
 
 describe('getPath', () => {
   it('reads a value by string and number keys, and returns the root for an empty path', () => {
@@ -128,4 +128,81 @@ describe('setPath', () => {
   it('returns the value itself for an empty path', () => {
     expect(setPath({ a: 1 }, [], 'whole')).toBe('whole');
   });
+});
+
+describe('dropEmptiedCreated', () => {
+  it('takes away a group that the edit left empty and the saved value does not have', () => {
+    const root = { title: 'A', seo: {} };
+    expect(
+      dropEmptiedCreated(root, { title: 'A' }, ['seo', 'cover']),
+    ).toStrictEqual({
+      title: 'A',
+    });
+    expect(root).toStrictEqual({ title: 'A', seo: {} });
+  });
+
+  it('takes away each empty group the edit created, up to the first that stays', () => {
+    expect(
+      dropEmptiedCreated({ a: { b: {} } }, {}, ['a', 'b', 'c']),
+    ).toStrictEqual({});
+    expect(
+      dropEmptiedCreated({ a: { b: { c: {} } } }, {}, ['a', 'b', 'c', 'd']),
+    ).toStrictEqual({});
+    expect(
+      dropEmptiedCreated({ a: { b: {}, n: 1 } }, {}, ['a', 'b', 'c']),
+    ).toStrictEqual({
+      a: { n: 1 },
+    });
+  });
+
+  it('never takes away a list, even an empty one under a key', () => {
+    const root = { tags: [] };
+    expect(dropEmptiedCreated(root, {}, ['tags', 'name'])).toBe(root);
+  });
+
+  it('keeps the root object itself, and a path of one key', () => {
+    const root = {};
+    expect(dropEmptiedCreated(root, {}, ['title'])).toBe(root);
+    expect(dropEmptiedCreated(root, {}, [])).toBe(root);
+  });
+
+  it('keeps a group that the saved value has, empty or not', () => {
+    const root = { seo: {} };
+    expect(dropEmptiedCreated(root, { seo: {} }, ['seo', 'cover'])).toBe(root);
+    const saved = { seo: { cover: '../a.png' } };
+    expect(
+      dropEmptiedCreated({ seo: {} }, saved, ['seo', 'cover']),
+    ).toStrictEqual({
+      seo: {},
+    });
+  });
+
+  it('keeps a group that still holds a value', () => {
+    const root = { seo: { title: 'T' } };
+    expect(dropEmptiedCreated(root, {}, ['seo', 'cover'])).toBe(root);
+  });
+
+  it('never takes away a list item, whose index is its place', () => {
+    const root = { links: [{}] };
+    expect(dropEmptiedCreated(root, {}, ['links', 0, 'cover'])).toBe(root);
+  });
+
+  it('is the same for a key of a Markdown body: the frontmatter is the data of the document', () => {
+    const root = { data: { seo: {} }, body: 'x' };
+    expect(
+      dropEmptiedCreated(root, { data: {}, body: 'x' }, [
+        'data',
+        'seo',
+        'cover',
+      ]),
+    ).toStrictEqual({ data: {}, body: 'x' });
+  });
+
+  it.each(['__proto__', 'constructor', 'toString'])(
+    'does not read the refused key %s as a group',
+    (key) => {
+      const root = {};
+      expect(dropEmptiedCreated(root, {}, [key, 'cover'])).toBe(root);
+    },
+  );
 });

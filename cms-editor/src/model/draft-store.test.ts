@@ -536,3 +536,128 @@ describe('createDraftStore: savedAt', () => {
     expect(createDraftStore().savedAt('a', [])).toBeUndefined();
   });
 });
+
+// An upload is staged under its content hash, and saved under the first 16 characters of that hash.
+const HASH = '0123456789abcdef'.repeat(4);
+const STAGED = `http://cms.localhost:4400/media/staging/${HASH}.png`;
+const SAVED = `../assets/${HASH.slice(0, 16)}.png`;
+
+describe('createDraftStore: a staging address that the saved value names', () => {
+  it('is clean after a reload, and keeps the staging address in the draft', () => {
+    const store = createDraftStore();
+    store.open(
+      'a',
+      { revision: 'r2', value: { title: 'A', cover: SAVED } },
+      { baseRevision: 'r2', value: { title: 'B', cover: STAGED } },
+    );
+    expect(store.entry('a')?.value).toStrictEqual({
+      baseRevision: 'r2',
+      value: { title: 'B', cover: STAGED },
+      dirty: true,
+    });
+    expect(store.changed('a', ['cover']).value).toBe(false);
+    store.set('a', ['title'], 'A');
+    expect(store.entry('a')?.value).toStrictEqual({
+      baseRevision: 'r2',
+      value: { title: 'A', cover: STAGED },
+      dirty: false,
+    });
+    expect(store.dirtyKeys()).toStrictEqual([]);
+  });
+
+  it('is a change when the staging address is replaced by a path that names other bytes', () => {
+    const store = createDraftStore();
+    store.open(
+      'a',
+      { revision: 'r1', value: { cover: SAVED } },
+      { baseRevision: 'r1', value: { cover: STAGED } },
+    );
+    store.set('a', ['cover'], '../assets/fedcba9876543210.png');
+    expect(store.entry('a')?.value.dirty).toBe(true);
+    expect(store.changed('a', ['cover']).value).toBe(true);
+  });
+
+  it.each([
+    ['another id', '../assets/fedcba9876543210.png'],
+    ['another format', `../assets/${HASH.slice(0, 16)}.jpg`],
+    ['a name one character short', `../assets/${HASH.slice(0, 15)}.png`],
+    ['the whole hash as the name', `../assets/${HASH}.png`],
+    ['no folder but another name', `${HASH.slice(0, 16)}.png.bak`],
+  ])('is a change when the saved value is %s', (_name, saved) => {
+    const store = createDraftStore();
+    store.open(
+      'a',
+      { revision: 'r1', value: { cover: saved } },
+      { baseRevision: 'r1', value: { cover: STAGED } },
+    );
+    expect(store.entry('a')?.value.dirty).toBe(true);
+    expect(store.changed('a', ['cover']).value).toBe(true);
+  });
+});
+
+describe('createDraftStore: a group or list the edit created and emptied again', () => {
+  it('takes the group away when its only value is cleared, so the document is clean', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: { title: 'A' } });
+    store.set('a', ['seo', 'cover'], STAGED);
+    store.set('a', ['seo', 'cover'], undefined);
+    expect(store.entry('a')?.value).toStrictEqual({
+      baseRevision: 'r1',
+      value: { title: 'A' },
+      dirty: false,
+    });
+    expect(store.dirtyKeys()).toStrictEqual([]);
+  });
+
+  it('takes away each container the edit created, up to the first that stays', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: {} });
+    store.set('a', ['a', 'b', 'c'], 'x');
+    store.set('a', ['a', 'b', 'c'], undefined);
+    expect(store.entry('a')?.value.value).toStrictEqual({});
+    expect(store.entry('a')?.value.dirty).toBe(false);
+  });
+
+  it('keeps a group that still holds a value', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: {} });
+    store.set('a', ['seo', 'cover'], STAGED);
+    store.set('a', ['seo', 'title'], 'T');
+    store.set('a', ['seo', 'cover'], undefined);
+    expect(store.entry('a')?.value.value).toStrictEqual({
+      seo: { title: 'T' },
+    });
+    expect(store.entry('a')?.value.dirty).toBe(true);
+  });
+
+  it('keeps a group the saved document has, empty or not', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: { seo: {} } });
+    store.set('a', ['seo', 'cover'], STAGED);
+    store.set('a', ['seo', 'cover'], undefined);
+    expect(store.entry('a')?.value).toStrictEqual({
+      baseRevision: 'r1',
+      value: { seo: {} },
+      dirty: false,
+    });
+    store.open('b', { revision: 'r1', value: { seo: { cover: SAVED } } });
+    store.set('b', ['seo', 'cover'], undefined);
+    expect(store.entry('b')?.value).toStrictEqual({
+      baseRevision: 'r1',
+      value: { seo: {} },
+      dirty: true,
+    });
+  });
+
+  it('keeps an item of a list the edit made, empty or not', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: {} });
+    store.set('a', ['links', 0, 'cover'], STAGED);
+    store.set('a', ['links', 0, 'cover'], undefined);
+    expect(store.entry('a')?.value).toStrictEqual({
+      baseRevision: 'r1',
+      value: { links: [{}] },
+      dirty: true,
+    });
+  });
+});

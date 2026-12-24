@@ -87,6 +87,8 @@ export interface DocumentSession {
   changedAt(key: string, path: FieldPath): ReadonlySignal<boolean>;
   /** The value at a path of an open document as it was saved (not the draft); undefined for a document that is not open. */
   savedAt(key: string, path: FieldPath): unknown;
+  /** The whole saved value of an open document, as a signal that follows a save (see `DraftStore.savedValue`). */
+  savedValue(key: string): ReadonlySignal<unknown>;
   /** Opens a document, and reads the schema the first time. */
   open(key: string, options?: OpenOptions): Promise<void>;
   /** How many opens (of a document, or of a new one) have started. It moves at the start of each, before any read, so a
@@ -237,6 +239,7 @@ export function createDocumentSession(
     changedAt: (key, path) =>
       store.entry(key) === undefined ? NEVER_CHANGED : store.changed(key, path),
     savedAt: (key, path) => store.savedAt(key, path),
+    savedValue: (key) => store.savedValue(key),
     openCount() {
       return openStarts;
     },
