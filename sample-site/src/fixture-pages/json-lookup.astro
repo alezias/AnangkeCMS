@@ -1,0 +1,20 @@
+---
+// Test-only (browser and end-to-end suites): looks up a value of a JSON data file and fails on a value it does not know,
+// next to a field of a collection.
+import Base from "@/layouts/Base.astro";
+import social from "@/config/social.json";
+import { getEntry } from "astro:content";
+
+const names = new Map([["FaFacebook", "Facebook"]]);
+const icon = social.main[0]?.icon ?? "";
+const name = names.get(icon);
+if (name === undefined) throw new Error(`unknown icon ${icon}`);
+const post = await getEntry("blog", "blog-1");
+---
+
+<Base title="JSON lookup fixture">
+  <section class="container">
+    <h1 id="lookup-title">{post?.data.title}</h1>
+    <p id="lookup-name">{name}</p>
+  </section>
+</Base>

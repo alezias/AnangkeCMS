@@ -3,6 +3,7 @@
 // draft of that file.
 import fs from 'node:fs';
 import path from 'node:path';
+import type { ProbeResult } from 'preview-protocol';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   type PreviewServer,
@@ -85,6 +86,26 @@ describe('a site whose client script imports a JSON file under src/', () => {
     expect(draft.html).toContain('<h1>Draft label</h1>');
     expect(draft.html).toContain('<p>Draft label</p>');
     expect(draft.html).not.toContain('Built label');
+  });
+
+  it('names the fields of that file as unknown in a probe, since a script can show them too', async () => {
+    const response = await fetch(`${preview.baseUrl}/__preview/render?path=/`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ documents: {}, probe: true }),
+    });
+    expect(response.status).toBe(200);
+    const { html, probe } = (await response.json()) as {
+      html: string;
+      probe: ProbeResult;
+    };
+    const [token] = Object.keys(probe.tokens);
+    expect(probe.tokens[String(token)]).toMatchObject({
+      document: DRAFT_KEY,
+      path: ['nav', 'label'],
+    });
+    expect(html).toContain(`<h1>Built label ${token}</h1>`);
+    expect(probe.skipped).toEqual({ [DRAFT_KEY]: [['nav', 'label']] });
   });
 
   it('renders the built value when the file has no draft (near miss)', async () => {
