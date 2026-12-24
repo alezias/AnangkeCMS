@@ -122,7 +122,7 @@ export const en: Strings = {
     `Open the editor at ${link}. The preview and saving do not work on this address.`,
   notCmsOriginNoLink: 'The preview and saving do not work on this address.',
   previewMismatch:
-    'The preview bundle speaks another protocol version: update the preview, or update the editor.',
+    'The CMS was updated. Reload this page in your browser; your unsaved changes will be kept.',
   pageReady: (path) => `Page ready: ${path}`,
   rendered: (path, ms) => `Page ${path} rendered in ${numberOf(ms, LOCALE)} ms`,
   imagePlaceholder: 'image missing, placeholder shown',

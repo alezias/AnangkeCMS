@@ -130,7 +130,7 @@ export const es: Strings = {
   notCmsOriginNoLink:
     'La vista previa y el guardado no funcionan en esta dirección.',
   previewMismatch:
-    'El paquete de la vista previa usa otra versión del protocolo: actualiza la vista previa o actualiza el editor.',
+    'El CMS se actualizó. Recarga esta página en el navegador; tus cambios sin guardar se conservarán.',
   pageReady: (path) => `Página lista: ${path}`,
   rendered: (path, ms) =>
     `Página ${path} renderizada en ${numberOf(ms, LOCALE)} ms`,

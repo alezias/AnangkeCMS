@@ -196,7 +196,7 @@ describe('en', () => {
       'The preview and saving do not work on this address.',
     );
     expect(en.previewMismatch).toBe(
-      'The preview bundle speaks another protocol version: update the preview, or update the editor.',
+      'The CMS was updated. Reload this page in your browser; your unsaved changes will be kept.',
     );
     expect(en.renderTimeout).toBe(
       'The render ran too long and was stopped. Reload the preview to try again.',
