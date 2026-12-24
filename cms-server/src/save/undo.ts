@@ -2,7 +2,8 @@
 // version, which is the merge base of cms/work and origin. It copies the merge base's files back and never writes a
 // published value through a codec, so formatting and line endings come back, and so does a value that the schema now
 // refuses. A shared `file()` file whose other entries keep their saved changes also starts from the merge base's file,
-// and gets those entries applied to it. The result is one new commit on cms/work: history is not rewritten.
+// and gets those entries applied to it. When the merge base has no such file, the file stays and loses only the undone
+// entries. The result is one new commit on cms/work: history is not rewritten.
 // Keys come from content and from the request, so they only go into Maps and Sets, and a file path never comes from one:
 // every path is one the changeset found.
 import { readFile, rm } from 'node:fs/promises';
@@ -72,9 +73,14 @@ interface Saved extends ChangesetWithTombstones {
   readonly reads: FileReads;
 }
 
-/** A shared file that keeps saved changes: the changes to apply to the merge base's file. */
+/** A shared file that keeps saved changes, and the edits that leave it with them. */
 interface KeptFile {
   readonly path: string;
+  /**
+   * Whether the merge base has the file. The edits are then the saved changes that stay, over the merge base's file.
+   * Otherwise they remove the undone entries from the file as it is.
+   */
+  readonly published: boolean;
   readonly changes: readonly EntryChange[];
 }
 
@@ -107,7 +113,7 @@ export async function undoChanges(
     const plan = await planUndo(saved);
     if ('status' in plan) return plan;
     // Nothing differs from the published version: "all" with nothing saved.
-    if (plan.paths.length > 0) {
+    if (plan.paths.length > 0 || plan.kept.length > 0) {
       const failed = await writeUndo(input, tx, plan);
       if (failed !== undefined) return failed;
       afterCommit(input, plan);
@@ -208,9 +214,14 @@ async function planUndo(saved: Saved): Promise<UndoPlan | SaveStop> {
     if (stop !== undefined) return stop;
   }
 
+  // A file that stays without having a published copy is only edited: a checkout would remove it.
+  const edited = new Set(
+    kept.filter((file) => !file.published).map(({ path }) => path),
+  );
+
   return {
     base: await repo.mergeBase(),
-    paths,
+    paths: paths.filter((path) => !edited.has(path)),
     kept,
     // "all" puts every added image back anyway: it is one of the paths.
     images: all ? [] : await usedImages(saved, changed),
@@ -252,6 +263,7 @@ async function keptFiles(
     }
   }
   const files: KeptFile[] = [];
+  const base = await saved.repo.mergeBase();
   for (const [path, entries] of byPath) {
     const error = entries
       .flatMap(({ key }) => saved.changes.get(key) ?? [])
@@ -268,6 +280,11 @@ async function keptFiles(
       });
     }
     const current = await currentEntries(saved, path);
+    if ((await saved.repo.showAtBytes(base, path)) === null) {
+      const changes = removalsOf(saved, path, current);
+      files.push({ path, published: false, changes });
+      continue;
+    }
     // New entries are appended, so they are added in the order the file has them now.
     const order = [...current.keys()];
     const changes = entries
@@ -278,9 +295,24 @@ async function keptFiles(
         const op = isOnly(saved, key, 'created') ? 'add' : 'replace';
         return { op, key: entryId, value };
       });
-    files.push({ path, changes });
+    files.push({ path, published: true, changes });
   }
   return files;
+}
+
+/** The removal of each undone entry that the shared file at `path` holds. */
+function removalsOf(
+  saved: Saved,
+  path: string,
+  current: ReadonlyMap<string, unknown>,
+): EntryChange[] {
+  return [...saved.undone]
+    .flatMap((key) => saved.sources.get(key) ?? [])
+    .flatMap(({ path: file, entryId }): EntryChange[] =>
+      file === path && entryId !== undefined && current.has(entryId)
+        ? [{ op: 'remove', key: entryId }]
+        : [],
+    );
 }
 
 /** The entries of a shared file in the working copy, by id, in the file's order. */
@@ -411,13 +443,28 @@ async function writeUndo(
   tx: RepoTx,
   plan: UndoPlan,
 ): Promise<SaveStop | undefined> {
-  const touched = [...plan.paths, ...plan.images];
+  const touched = [
+    ...new Set([
+      ...plan.paths,
+      ...plan.kept.map(({ path }) => path),
+      ...plan.images,
+    ]),
+  ];
+  try {
+    // Files are removed and edited without git, so git must be able to write the index before any of that.
+    await tx.assertIndexWritable();
+  } catch (error) {
+    return apiError('save-failed', {
+      message: `Nothing was undone: ${messageOf(error)}`,
+    });
+  }
   try {
     await tx.checkoutFrom(plan.base, plan.paths);
     for (const file of plan.kept) await applyKept(input.siteFolder, file);
     for (const image of plan.images) {
+      // `force`: an image that is already gone from the clone is no failure.
       if (!(await tx.mentions(posix.basename(image))))
-        await rm(join(input.siteFolder, image));
+        await rm(join(input.siteFolder, image), { force: true });
     }
     await tx.commitSave(touched, plan.message, input.author);
     return undefined;
@@ -436,7 +483,7 @@ async function writeUndo(
   }
 }
 
-/** Applies the saved changes that stay to a shared file that is back at the merge base. */
+/** Applies the edits of a shared file that keeps saved changes. */
 async function applyKept(siteFolder: string, file: KeptFile): Promise<void> {
   const format = formatOfPath(file.path);
   const codec = codecFor(format);

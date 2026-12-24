@@ -94,7 +94,7 @@ interface Found {
 }
 
 /** Where a changed document is: its file, and for an entry of a shared file its id there. */
-export interface ChangeSource {
+interface ChangeSource {
   readonly path: string;
   readonly entryId?: string;
 }

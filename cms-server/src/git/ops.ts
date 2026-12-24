@@ -54,6 +54,29 @@ import {
   siteScope,
 } from './sync.ts';
 
+// Windows cuts a command line off at 32,767 characters. A command that cannot read its paths from a file gets them
+// in parts of at most this many characters.
+const PATH_CHARACTERS_PER_CALL = 24_000;
+
+// Where a save or an undo writes its paths and its message for git, relative to the clone.
+const PATHS_FILE = '.git/cms-paths';
+const MESSAGE_FILE = '.git/cms-message';
+
+function inParts(paths: readonly string[]): string[][] {
+  const parts: string[][] = [];
+  let length = PATH_CHARACTERS_PER_CALL;
+  for (const path of paths) {
+    // The quotes and the space around an argument.
+    length += path.length + 3;
+    if (length > PATH_CHARACTERS_PER_CALL) {
+      parts.push([]);
+      length = path.length + 3;
+    }
+    parts.at(-1)?.push(path);
+  }
+  return parts;
+}
+
 // The types live in sync.ts, which this file imports. sync.ts cannot import this file back (a cycle).
 export type { ChangedPath } from './sync.ts';
 
@@ -158,6 +181,8 @@ export interface RepoTx {
    * has no file there. `commitSave` with the same paths commits them.
    */
   checkoutFrom(ref: string, paths: readonly string[]): Promise<void>;
+  /** Throws when git cannot write the index, as while `.git/index.lock` is there. It changes no content. */
+  assertIndexWritable(): Promise<void>;
   /** Whether a file that git tracks in the site folder holds `text`, as the working copy has it now. */
   mentions(text: string): Promise<boolean>;
   /** The full sha that `ref` names (`git rev-parse --verify`). A missing ref throws. The trigger reads `cms/work` this way under the lock. */
@@ -608,15 +633,16 @@ export function openRepo({
     async restore(paths) {
       if (paths.length === 0) return;
       const full = paths.map((path) => repoPath(scope, path));
-      await git(['reset', '-q', '--', ...full]);
+      await withPaths(full, (from) => git(['reset', '-q', ...from]));
       const inHead = await pathsAt('HEAD', full);
       const tracked = full.filter((path) => inHead.has(path));
       const created = full.filter((path) => !inHead.has(path));
-      if (tracked.length > 0) await git(['checkout', 'HEAD', '--', ...tracked]);
+      if (tracked.length > 0)
+        await withPaths(tracked, (from) => git(['checkout', 'HEAD', ...from]));
       // `-x` also removes an ignored file. `git add` refuses an ignored path, so a save that wrote one fails, and
       // without `-x` clean would leave that file behind.
-      if (created.length > 0)
-        await git(['clean', '-f', '-x', '--', ...created]);
+      for (const part of inParts(created))
+        await git(['clean', '-f', '-x', '--', ...part]);
     },
     // The removals come first, so a file never meets the one it takes the place of.
     async checkoutFrom(ref, paths) {
@@ -628,7 +654,11 @@ export function openRepo({
         if (!there.has(path))
           await rm(join(state.repoDir, path), { force: true });
       const present = full.filter((path) => there.has(path));
-      if (present.length > 0) await git(['checkout', ref, '--', ...present]);
+      if (present.length > 0)
+        await withPaths(present, (from) => git(['checkout', ref, ...from]));
+    },
+    async assertIndexWritable() {
+      await git(['update-index', '--force-write-index']);
     },
     // `git grep` exits 1 when no file holds the text.
     async mentions(text) {
@@ -650,20 +680,17 @@ export function openRepo({
           `HEAD is on ${head}, not ${WORK}. A save needs ${WORK} checked out.`,
         );
       const full = paths.map((path) => repoPath(scope, path));
-      await git(['add', '-A', '--', ...full]);
-      const staged = await git([
-        'diff',
-        '--cached',
-        '--name-only',
-        '-z',
-        '--',
-        ...full,
-      ]);
-      if (staged === '') return null;
-      await git(
-        ['commit', '--message', message, '--', ...full],
-        authorEnv(author),
-      );
+      await withPaths(full, (from) => git(['add', '-A', ...from]));
+      if (!(await isStaged(full))) return null;
+      const messageFile = join(state.repoDir, MESSAGE_FILE);
+      await writeFile(messageFile, message);
+      try {
+        await withPaths(full, (from) =>
+          git(['commit', `--file=${MESSAGE_FILE}`, ...from], authorEnv(author)),
+        );
+      } finally {
+        await rm(messageFile, { force: true });
+      }
       return (await git(['rev-parse', 'HEAD'])).trim();
     },
     // Checks the folder, makes the parent folder, then adds the worktree detached at `ref`.
@@ -707,15 +734,53 @@ export function openRepo({
     ref: string,
     full: readonly string[],
   ): Promise<ReadonlySet<string>> {
-    const listed = await git([
-      'ls-tree',
-      '-z',
-      '--name-only',
-      ref,
-      '--',
-      ...full,
-    ]);
-    return new Set(listed.split('\0').filter((path) => path !== ''));
+    const listed = new Set<string>();
+    for (const part of inParts(full)) {
+      const output = await git([
+        'ls-tree',
+        '-z',
+        '--name-only',
+        ref,
+        '--',
+        ...part,
+      ]);
+      for (const path of output.split('\0')) if (path !== '') listed.add(path);
+    }
+    return listed;
+  }
+
+  // Whether the index differs from HEAD at one of the paths.
+  async function isStaged(full: readonly string[]): Promise<boolean> {
+    for (const part of inParts(full)) {
+      const staged = await git([
+        'diff',
+        '--cached',
+        '--name-only',
+        '-z',
+        '--',
+        ...part,
+      ]);
+      if (staged !== '') return true;
+    }
+    return false;
+  }
+
+  // Runs `work` with the options that give git `paths` in a file, so that no list is too long for a command line. The
+  // callers hold the repo lock, so one file serves them all.
+  async function withPaths<T>(
+    paths: readonly string[],
+    work: (from: string[]) => Promise<T>,
+  ): Promise<T> {
+    const file = join(state.repoDir, PATHS_FILE);
+    await writeFile(file, paths.map((path) => `${path}\0`).join(''));
+    try {
+      return await work([
+        `--pathspec-from-file=${PATHS_FILE}`,
+        '--pathspec-file-nul',
+      ]);
+    } finally {
+      await rm(file, { force: true });
+    }
   }
 
   return {

@@ -388,6 +388,69 @@ describe('undoChanges', () => {
     });
   });
 
+  describe('a shared file that has no published copy', () => {
+    const PATH = 'src/content/testimonials.json';
+    const entry = (id: string) => ({ id, name: id, role: 'R', quote: 'Q' });
+    // Four spaces of indentation, which a file written anew would not have.
+    const fileOf = (...ids: string[]) =>
+      `${JSON.stringify(ids.map(entry), null, 4)}\n`;
+    const BOTH = fileOf('t-one', 't-two');
+
+    // The published version has no shared file: a save adds it with two entries.
+    async function addedFile() {
+      const rig = await rigOf();
+      await git(rig.repoDir, ['rm', '-q', `site/${PATH}`]);
+      await git(rig.repoDir, ['commit', '-m', 'seed: no testimonials']);
+      await git(rig.repoDir, ['push', '-q', 'origin', 'HEAD:main']);
+      await git(rig.repoDir, ['fetch', '-q', 'origin']);
+      await rig.commit({ [PATH]: BOTH });
+      return { rig, revisions: await listed(rig) };
+    }
+
+    it('keeps the file with the other entry as it was, when one of two entries is undone', async () => {
+      const { rig, revisions } = await addedFile();
+
+      const answer = await rig.undo(
+        named(['testimonials/t-one', revisions.get('testimonials/t-one')]),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(await rig.text(PATH)).toBe(fileOf('t-two'));
+      expect(await rig.saved()).toStrictEqual([`A\tsite/${PATH}`]);
+      expect(await rig.status()).toBe('');
+    });
+
+    it('writes nothing while the index is locked', async () => {
+      const { rig, revisions } = await addedFile();
+      const lock = join(rig.repoDir, '.git', 'index.lock');
+      await writeFile(lock, '');
+
+      const answer = await rig.undo(
+        named(['testimonials/t-one', revisions.get('testimonials/t-one')]),
+      );
+
+      expect(answer).toStrictEqual(
+        apiError('save-failed', {
+          message: expect.stringContaining('Nothing was undone: '),
+        }),
+      );
+      expect(await rig.text(PATH)).toBe(BOTH);
+      await rm(lock);
+      expect(await rig.status()).toBe('');
+    });
+
+    it('removes the file when both entries are undone', async () => {
+      const { rig, revisions } = await addedFile();
+
+      const answer = await rig.undo(named(...revisions));
+
+      expect(answer.status).toBe(200);
+      expect(await exists(rig, PATH)).toBe(false);
+      expect(await rig.saved()).toStrictEqual([]);
+      expect(await rig.status()).toBe('');
+    });
+  });
+
   describe('an added image', () => {
     const usingImage = async (rig: Rig, path: string, image = IMAGE) =>
       `${JSON.stringify({
@@ -427,6 +490,21 @@ describe('undoChanges', () => {
       await rig.undo(named([KOFI_KEY, await rig.revision(KOFI)]));
 
       expect(await rig.saved()).toStrictEqual([]);
+    });
+
+    it('may be gone from the clone already', async () => {
+      const rig = await rigOf();
+      await rig.commit({
+        [IMAGE]: 'image',
+        [ANA]: await usingImage(rig, ANA),
+      });
+      await rm(join(rig.siteFolder, IMAGE));
+
+      const answer = await rig.undo(named([ANA_KEY, await rig.revision(ANA)]));
+
+      expect(answer.status).toBe(200);
+      expect(await rig.saved()).toStrictEqual([]);
+      expect(await rig.status()).toBe('');
     });
 
     it('stays when no undone document uses it', async () => {
@@ -587,6 +665,32 @@ describe('undoChanges', () => {
       await unchanged(rig, head);
     });
 
+    // Undoing a created document removes its file, which must not happen before git can write.
+    it('while the index is locked, with the created document still there', async () => {
+      const rig = await rigOf();
+      const revisions = await rig.save([
+        { document: 'authors/lee', baseRevision: null, data: { name: 'Lee' } },
+      ]);
+      const lee = await rig.bytes(LEE);
+      const head = await rig.head();
+      rig.onCommit.mockClear();
+      const lock = join(rig.repoDir, '.git', 'index.lock');
+      await writeFile(lock, '');
+
+      const answer = await rig.undo(
+        named(['authors/lee', revisions['authors/lee']]),
+      );
+
+      expect(answer).toStrictEqual(
+        apiError('save-failed', {
+          message: expect.stringContaining('Nothing was undone: '),
+        }),
+      );
+      expect(await rig.bytes(LEE)).toStrictEqual(lee);
+      await rm(lock);
+      await unchanged(rig, head);
+    });
+
     // A commit hook fails the last step, after the files, the kept entry and the image are written.
     it('when the commit fails, and leaves the working copy, the index and the branch as they were', async () => {
       const rig = await rigOf();
@@ -631,6 +735,45 @@ describe('undoChanges', () => {
   });
 
   describe('"all"', () => {
+    // The paths are more than the 32,767 characters of a Windows command line.
+    it('puts back 700 files with long names, and after a failed commit leaves all of them', async () => {
+      const paths = Array.from(
+        { length: 700 },
+        (_, index) =>
+          `src/notes/a-note-with-a-name-long-enough-to-add-up-${1000 + index}.txt`,
+      );
+      const half = paths.slice(0, 350);
+      const rig = await rigOf({
+        seed: Object.fromEntries(half.map((path) => [path, 'seed\n'])),
+      });
+      await rig.commit(
+        Object.fromEntries(paths.map((path) => [path, 'saved\n'])),
+      );
+      const hooks = (
+        await git(rig.repoDir, ['config', 'core.hooksPath'])
+      ).trim();
+      const hook = join(hooks, 'pre-commit');
+      await writeFile(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+      const head = await rig.head();
+
+      const failed = await rig.undo({ documents: [], all: true });
+
+      expect(failed).toStrictEqual(
+        apiError('save-failed', {
+          message: expect.stringContaining('Nothing was undone: '),
+        }),
+      );
+      expect(await rig.head()).toBe(head);
+      expect(await rig.status()).toBe('');
+
+      await rm(hook);
+      const answer = await rig.undo({ documents: [], all: true });
+
+      expect(answer.status).toBe(200);
+      expect(await rig.saved()).toStrictEqual([]);
+      expect(await rig.status()).toBe('');
+    });
+
     it('puts back every changed path, with a broken file and a file that is no document', async () => {
       const rig = await rigOf();
       await rig.commit({

@@ -454,6 +454,64 @@ describe('openRepo: checkoutFrom', () => {
   });
 });
 
+// 700 paths of 60 characters are more than the 32,767 characters of a Windows command line.
+describe('openRepo: more paths than a command line holds', () => {
+  const paths = Array.from(
+    { length: 700 },
+    (_, index) =>
+      `notes/a-note-with-a-name-long-enough-to-add-up-${1000 + index}.md`,
+  );
+
+  it('commits them, takes them back and restores them, with a message as long', async () => {
+    const half = paths.slice(0, 350);
+    const fixture = await fixtureIn(
+      await newRoot(),
+      'site',
+      Object.fromEntries(half.map((path) => [`site/${path}`, 'seed\n'])),
+    );
+    const repo = repoOf(fixture);
+    const base = await headOf(fixture);
+    for (const path of paths) await edit(fixture, path, 'saved\n');
+    const message = `CMS save\n\n${paths.join('\n')}`;
+    await save(repo, paths, message);
+    const saved = await headOf(fixture);
+    const { repoDir } = fixture.state;
+    expect(await git(repoDir, ['log', '-1', '--format=%B'])).toBe(
+      `${message}\n\n`,
+    );
+
+    await repo.locked('save', async (tx) => {
+      await tx.checkoutFrom(base, paths);
+      await tx.restore(paths);
+    });
+    expect(await git(repoDir, ['status', '--porcelain'])).toBe('');
+    expect(await headOf(fixture)).toBe(saved);
+
+    await repo.locked('save', async (tx) => {
+      await tx.checkoutFrom(base, paths);
+      await tx.commitSave(paths, 'CMS undo', AUTHOR);
+    });
+    expect(await git(repoDir, ['diff', '--name-only', base, 'HEAD'])).toBe('');
+    expect(await git(repoDir, ['status', '--porcelain'])).toBe('');
+  });
+});
+
+describe('openRepo: assertIndexWritable', () => {
+  it('throws while the index is locked, and changes nothing otherwise', async () => {
+    const fixture = await fixtureIn(await newRoot(), 'site');
+    const repo = repoOf(fixture);
+    const check = () => repo.locked('save', (tx) => tx.assertIndexWritable());
+    const lock = join(fixture.state.repoDir, '.git', 'index.lock');
+    await writeFile(lock, '');
+    await expect(check()).rejects.toThrow(GitError);
+    await rm(lock);
+    await expect(check()).resolves.toBeUndefined();
+    expect(await git(fixture.state.repoDir, ['status', '--porcelain'])).toBe(
+      '',
+    );
+  });
+});
+
 describe('openRepo: mentions', () => {
   it('finds text in a tracked file of the site folder, as the working copy has it, and nowhere else', async () => {
     const fixture = await fixtureIn(await newRoot(), 'site');
