@@ -33,7 +33,7 @@ npm run demo
 
 1. Runs `doctor`, which checks Node, git, the two `*.localhost` names, the two ports and the config. A `FAIL` line says how to fix the problem; run the demo again after that. A `WARN` on the `*.localhost` names is fine: Chrome, Edge and Brave need nothing.
 2. Makes a local bare git repository from `sample-site` in `.dev/remote.git`.
-3. Writes `cms.config.ts` for that repository. An existing `cms.config.ts` is kept.
+3. Writes `cms.demo.config.ts` for that repository, under the site name `demo`. An existing one is kept.
 4. Builds the editor into `cms-editor/dist/`.
 5. Starts the CMS and waits for the editor to answer. Then it prints the editor's address:
 
@@ -45,14 +45,18 @@ Open that address in a Chromium-based browser. Open it exactly as printed. On `1
 
 The CMS writes its log as JSON lines in the same terminal. The first start also clones the sample site and builds its preview, which can take a few minutes; the status bar shows the build while it runs. Press Ctrl+C to stop.
 
-**A second run** reuses the remote, the config and the clone under `.cms/`, so it reaches the editor faster. If the first run is still going, stop it first: its ports are in use.
+**A second run** reuses the remote, the config and the clone in `.cms/demo`, so it keeps what you saved and published, and reaches the editor faster. If the first run is still going, stop it first: its ports are in use.
+
+**The demo never touches your own site.** It does not read or write `cms.config.ts`, the config of a site you connect; when one exists, the demo says so, and `npm start` opens that site. The demo starts only with its own remote in `.dev/`, and ignores the variables of a hosted install, such as `SITE_REPO`.
+
+**To start the demo over**, stop it and run `npm run demo:reset`. It lists the demo's config, remote and state, and asks before it deletes them; `npm run demo:reset -- --yes` does not ask. Your own config and site are left alone.
 
 ## 4. A five-minute tour
 
 1. **Pick a page.** The preview on the right shows the sample site. Follow its links to the page you want, or stay on the homepage. On the left, the tab named after the page (**Home**, on the homepage) lists the documents that the page reads. Choose **Homepage**.
 2. **Edit a field.** The panel now shows the form of the document. Change the banner's title. The preview updates a moment after you stop typing, and a dot marks the field you changed. **Show in preview** under a field scrolls the page to it; the link above the form takes you back to the list.
 3. **Save.** Press **Save**. The **Saved, not published** line above the buttons counts the documents you saved, and pressing it lists them. Your site's repository has not changed yet.
-4. **Publish.** Press **Publish**. Your saved changes become one commit on the `main` branch of the demo's local remote. To see it, run `git -C .dev/remote.git log --oneline`.
+4. **Publish.** Press **Publish**. Your saved changes become one commit on the `main` branch of the demo's local remote. To see it, run `git -C .dev/demo-remote.git log --oneline`.
 5. **Open a document from the tree.** The **All content** tab lists every collection and document of the site. A document with a page of its own, such as a blog post, offers **Open its page**.
 6. **Change the language.** **Language** in the status bar switches the editor between English and Spanish.
 7. **If the preview does not change**, press **Reload preview**. If the frame stays empty and the editor says the preview did not answer, your browser is probably not Chromium-based.

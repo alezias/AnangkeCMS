@@ -26,6 +26,8 @@ const CONFIG = join(REPO, 'cms.config.ts');
 const NOT_COPIED = new Set(['node_modules', 'dist', '.astro']);
 // The one line of the example that names the remote. Its indent is kept.
 const REMOTE_LINE = /^([ \t]*)remote: '[^']*',[ \t]*$/gm;
+// The one line that names the site, in the same way.
+const SITE_LINE = /^([ \t]*)site: '[^']*',[ \t]*$/gm;
 // Settings every git call carries, so the result does not depend on the machine.
 const GIT_SETTINGS = [
   '-c',
@@ -49,19 +51,34 @@ function git(cwd: string, args: readonly string[]): void {
   });
 }
 
-/** The example config with its remote line set to `remote`. Throws unless the example has exactly one such line. */
-export function renderConfig(example: string, remote: string): string {
-  const found = [...example.matchAll(REMOTE_LINE)];
+/** The example with its one line that matches `line` set to `value`. Throws unless the example has exactly one. */
+function setLine(
+  example: string,
+  line: RegExp,
+  key: string,
+  value: string,
+): string {
+  const found = [...example.matchAll(line)];
   if (found.length !== 1) {
     throw new Error(
-      `cms.config.example.ts must have one remote line, found ${found.length}`,
+      `cms.config.example.ts must have one ${key} line, found ${found.length}`,
     );
   }
   return example.replace(
-    REMOTE_LINE,
+    line,
     (_line: string, indent: string) =>
-      `${indent}remote: ${JSON.stringify(remote)},`,
+      `${indent}${key}: ${JSON.stringify(value)},`,
   );
+}
+
+/** The example config with its remote line set to `remote`, and its site line set to `site` when one is given. */
+export function renderConfig(
+  example: string,
+  remote: string,
+  site?: string,
+): string {
+  const config = setLine(example, REMOTE_LINE, 'remote', remote);
+  return site === undefined ? config : setLine(config, SITE_LINE, 'site', site);
 }
 
 /** Makes the bare repo at `remoteDir` with one commit of the files in `siteDir`. Does nothing when `remoteDir` exists. */

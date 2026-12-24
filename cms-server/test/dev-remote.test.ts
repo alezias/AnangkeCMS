@@ -27,6 +27,32 @@ describe('renderConfig', () => {
     );
   });
 
+  it('also replaces the site line when a site is given', () => {
+    expect(renderConfig(EXAMPLE, '/work/x.git', 'demo')).toBe(
+      [
+        'export default {',
+        '  site: "demo",',
+        '  remote: "/work/x.git",',
+        '};',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it.each([
+    ['no site line', "  remote: 'a',\n", 0],
+    ['two site lines', "  site: 'a',\n  site: 'b',\n  remote: 'c',\n", 2],
+  ])(
+    'refuses an example with %s when a site is given',
+    (_case, example, found) => {
+      expect(() => renderConfig(example, '/x.git', 'demo')).toThrow(
+        new Error(
+          `cms.config.example.ts must have one site line, found ${found}`,
+        ),
+      );
+    },
+  );
+
   it.each([
     ['no remote line', 'export default {};\n', 0],
     ['two remote lines', "  remote: 'a',\n  remote: 'b',\n", 2],

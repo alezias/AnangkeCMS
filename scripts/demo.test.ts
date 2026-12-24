@@ -1,20 +1,36 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  askOn,
   type CmsHandle,
   type DemoDeps,
+  type DemoSettings,
+  demoEnv,
   demoPathsOf,
+  main,
+  type ResetDeps,
   realDemoDeps,
+  realResetDeps,
+  resetDemo,
   runDemo,
   waitForEditor,
 } from './demo.ts';
 
 const EXAMPLE = [
+  '// Copy this to cms.config.ts.',
   'export default {',
+  "  site: 'sample-site',",
   "  remote: 'https://github.com/OWNER/REPO.git',",
   '  origins: {',
   "    cms: 'http://cms.localhost:4400',",
@@ -22,6 +38,28 @@ const EXAMPLE = [
   '};',
   '',
 ].join('\n');
+
+/** What a demo config of `repo-root` holds, with `overrides` over it. */
+function settingsOfDemo(overrides: Partial<DemoSettings> = {}): DemoSettings {
+  return {
+    site: 'demo',
+    remote: pathToFileURL(demoPathsOf(resolve('repo-root')).remoteDir).href,
+    cmsOrigin: 'http://cms.localhost:4400',
+    ...overrides,
+  };
+}
+
+/** The reset's deps with every demo file present and a clone of the demo's remote. */
+function resetDepsOf(overrides: Partial<ResetDeps> = {}): ResetDeps {
+  return {
+    exists: () => true,
+    cloneOrigin: () => 'file:///repo-root/.dev/demo-remote.git',
+    ask: async () => 'y',
+    remove: () => {},
+    print: () => {},
+    ...overrides,
+  };
+}
 
 /** The deps of one run, every step succeeding. A test overrides the step it checks. */
 function depsOf(overrides: Partial<DemoDeps> = {}): DemoDeps {
@@ -32,7 +70,7 @@ function depsOf(overrides: Partial<DemoDeps> = {}): DemoDeps {
     readFile: () => EXAMPLE,
     writeFile: () => {},
     buildEditor: () => 0,
-    cmsOriginOf: async () => 'http://cms.localhost:4400',
+    settingsOf: async () => settingsOfDemo(),
     startCms: () => ({ stopped: Promise.resolve(0) }),
     waitForEditor: async () => true,
     print: () => {},
@@ -41,14 +79,38 @@ function depsOf(overrides: Partial<DemoDeps> = {}): DemoDeps {
 }
 
 describe('demoPathsOf', () => {
-  it('names the remote, the sample site and the two config files under the root', () => {
+  it('names the files of the demo under the root, and the config of the own site', () => {
     const root = resolve('repo-root');
     expect(demoPathsOf(root)).toStrictEqual({
-      remoteDir: join(root, '.dev', 'remote.git'),
+      remoteDir: join(root, '.dev', 'demo-remote.git'),
       siteDir: join(root, 'sample-site'),
-      config: join(root, 'cms.config.ts'),
+      config: join(root, 'cms.demo.config.ts'),
       example: join(root, 'cms.config.example.ts'),
+      stateDir: join(root, '.cms', 'demo'),
+      ownConfig: join(root, 'cms.config.ts'),
     });
+  });
+});
+
+describe('demoEnv', () => {
+  it.each([
+    'CMS_PUBLIC_URL',
+    'PREVIEW_PUBLIC_URL',
+    'SITE_REPO',
+    'SITE_BRANCH',
+    'SITE_ID',
+    'DATA_DIR',
+    'PORT',
+    'site_repo',
+  ])('leaves out %s', (name) => {
+    expect(demoEnv({ [name]: 'x', PATH: '/bin' })).toStrictEqual({
+      PATH: '/bin',
+    });
+  });
+
+  it('keeps every other variable', () => {
+    const env = { SITE_REPOS: 'a', PREVIEW_TOKEN_SECRET: 'b' };
+    expect(demoEnv(env)).toStrictEqual(env);
   });
 });
 
@@ -72,7 +134,23 @@ describe('runDemo', () => {
     ]);
   });
 
-  it('seeds the remote from the sample site, then writes the config that names it', async () => {
+  it('runs doctor on the demo config and starts the CMS, both without the deployment variables', async () => {
+    const paths = demoPathsOf(resolve('repo-root'));
+    const doctor = vi.fn(() => 0);
+    const startCms = vi.fn(() => ({ stopped: Promise.resolve(0) }));
+    await runDemo(paths, depsOf({ doctor, startCms }), {
+      SITE_REPO: 'https://github.com/OWNER/REPO.git',
+      HOME: '/home',
+    });
+    expect(doctor.mock.calls).toStrictEqual([
+      [paths.config, { HOME: '/home' }],
+    ]);
+    expect(startCms.mock.calls).toStrictEqual([
+      [paths.config, { HOME: '/home' }],
+    ]);
+  });
+
+  it('seeds the remote from the sample site, then writes its own config for it, under the site demo', async () => {
     const paths = demoPathsOf(resolve('repo-root'));
     const seedRemote = vi.fn();
     const writeFile = vi.fn();
@@ -84,12 +162,23 @@ describe('runDemo', () => {
     expect(writeFile.mock.calls).toStrictEqual([
       [
         paths.config,
-        EXAMPLE.replace("'https://github.com/OWNER/REPO.git'", remote),
+        [
+          '// Written by `npm run demo`, and read only by it. `npm run demo:reset` deletes it.',
+          '// Keep `site` and `remote` as they are: the demo does not start on any other.',
+          'export default {',
+          '  site: "demo",',
+          `  remote: ${remote},`,
+          '  origins: {',
+          "    cms: 'http://cms.localhost:4400',",
+          '  },',
+          '};',
+          '',
+        ].join('\n'),
       ],
     ]);
   });
 
-  it('keeps an existing config, and says so', async () => {
+  it('keeps an existing demo config, and says so', async () => {
     const paths = demoPathsOf(resolve('repo-root'));
     const writeFile = vi.fn();
     const print = vi.fn();
@@ -98,8 +187,47 @@ describe('runDemo', () => {
       depsOf({ exists: (path) => path === paths.config, writeFile, print }),
     );
     expect(writeFile).not.toHaveBeenCalled();
+    expect(print.mock.calls[0]).toStrictEqual([`Kept ${paths.config}.`]);
+  });
+
+  it('says it does not use an existing cms.config.ts, and never writes it', async () => {
+    const paths = demoPathsOf(resolve('repo-root'));
+    const writeFile = vi.fn();
+    const print = vi.fn();
+    await runDemo(
+      paths,
+      depsOf({ exists: (path) => path === paths.ownConfig, writeFile, print }),
+    );
+    expect(writeFile.mock.calls.map(([path]) => path)).toStrictEqual([
+      paths.config,
+    ]);
     expect(print.mock.calls[0]).toStrictEqual([
-      `Kept ${paths.config}; delete it to write a new one for the sample site.`,
+      `The demo does not use ${paths.ownConfig}; npm start opens the site it names.`,
+    ]);
+  });
+
+  it.each([
+    ['another site', { site: 'sample-site' }],
+    ['another remote', { remote: 'https://github.com/OWNER/REPO.git' }],
+  ])('does not start on a config that names %s', async (_case, settings) => {
+    const paths = demoPathsOf(resolve('repo-root'));
+    const buildEditor = vi.fn(() => 0);
+    const startCms = vi.fn(() => ({ stopped: Promise.resolve(0) }));
+    const print = vi.fn();
+    const code = await runDemo(
+      paths,
+      depsOf({
+        settingsOf: async () => settingsOfDemo(settings),
+        buildEditor,
+        startCms,
+        print,
+      }),
+    );
+    expect(code).toBe(1);
+    expect(buildEditor).not.toHaveBeenCalled();
+    expect(startCms).not.toHaveBeenCalled();
+    expect(print.mock.calls.at(-1)).toStrictEqual([
+      `${paths.config} must name the site "demo" and the remote ${pathToFileURL(paths.remoteDir).href}, so the demo does not start. Run npm run demo:reset, then npm run demo.`,
     ]);
   });
 
@@ -118,7 +246,9 @@ describe('runDemo', () => {
     const startCms = vi.fn(() => ({ stopped: Promise.resolve(5) }));
     const print = vi.fn();
     const code = await runDemo(paths, depsOf({ startCms, print }));
-    expect(startCms.mock.calls).toStrictEqual([[paths.config]]);
+    expect(startCms.mock.calls).toStrictEqual([
+      [paths.config, demoEnv(process.env)],
+    ]);
     expect(print.mock.calls.at(-1)).toStrictEqual([
       'Editor: http://cms.localhost:4400/  (press Ctrl+C to stop the CMS)',
     ]);
@@ -141,11 +271,231 @@ describe('runDemo', () => {
     ]);
   });
 
-  it('reads the origin from the config file it is about to start', async () => {
+  it('reads the settings from the config file it is about to start', async () => {
     const paths = demoPathsOf(resolve('repo-root'));
-    const cmsOriginOf = vi.fn(async () => 'http://cms.localhost:4400');
-    await runDemo(paths, depsOf({ cmsOriginOf }));
-    expect(cmsOriginOf.mock.calls).toStrictEqual([[paths.config]]);
+    const settingsOf = vi.fn(async () => settingsOfDemo());
+    await runDemo(paths, depsOf({ settingsOf }));
+    expect(settingsOf.mock.calls).toStrictEqual([[paths.config]]);
+  });
+});
+
+describe('resetDemo', () => {
+  const root = () => resolve('repo-root');
+
+  it('lists the state, the remote and the config, asks, then deletes them in that order', async () => {
+    const paths = demoPathsOf(root());
+    const remove = vi.fn();
+    const print = vi.fn();
+    const ask = vi.fn(async () => ' Yes ');
+    const code = await resetDemo(
+      paths,
+      resetDepsOf({ remove, print, ask }),
+      false,
+    );
+    expect(code).toBe(0);
+    expect(ask.mock.calls).toStrictEqual([['Delete these? (y/N) ']]);
+    expect(remove.mock.calls).toStrictEqual([
+      [paths.stateDir],
+      [paths.remoteDir],
+      [paths.config],
+    ]);
+    expect(print.mock.calls).toStrictEqual([
+      [
+        'This deletes the demo, with everything saved and published in it. Stop the demo first.',
+      ],
+      [`  ${paths.stateDir}`],
+      [`  ${paths.remoteDir}`],
+      [`  ${paths.config}`],
+      ['Deleted. npm run demo makes a new demo.'],
+    ]);
+  });
+
+  it.each(['', 'n', 'no', 'yess', 'ay'])(
+    'deletes nothing on the answer "%s"',
+    async (answer) => {
+      const remove = vi.fn();
+      const print = vi.fn();
+      const code = await resetDemo(
+        demoPathsOf(root()),
+        resetDepsOf({ ask: async () => answer, remove, print }),
+        false,
+      );
+      expect(code).toBe(0);
+      expect(remove).not.toHaveBeenCalled();
+      expect(print.mock.calls.at(-1)).toStrictEqual(['Nothing was deleted.']);
+    },
+  );
+
+  it('does not ask with yes', async () => {
+    const ask = vi.fn(async () => 'n');
+    const remove = vi.fn();
+    await resetDemo(demoPathsOf(root()), resetDepsOf({ ask, remove }), true);
+    expect(ask).not.toHaveBeenCalled();
+    expect(remove).toHaveBeenCalledTimes(3);
+  });
+
+  it('says so when there is nothing of the demo', async () => {
+    const ask = vi.fn(async () => 'y');
+    const print = vi.fn();
+    const code = await resetDemo(
+      demoPathsOf(root()),
+      resetDepsOf({ exists: () => false, ask, print }),
+      false,
+    );
+    expect(code).toBe(0);
+    expect(ask).not.toHaveBeenCalled();
+    expect(print.mock.calls).toStrictEqual([
+      ['There is nothing of the demo to delete.'],
+    ]);
+  });
+
+  it.each([
+    'https://github.com/OWNER/REPO.git',
+    'file:///repo-root/.dev/remote.git',
+    'https://example.com/.dev/demo-remote.git',
+    undefined,
+  ])('keeps a state folder whose clone has the origin %s', async (origin) => {
+    const paths = demoPathsOf(root());
+    const remove = vi.fn();
+    const print = vi.fn();
+    await resetDemo(
+      paths,
+      resetDepsOf({ cloneOrigin: () => origin, remove, print }),
+      true,
+    );
+    expect(remove.mock.calls).toStrictEqual([
+      [paths.remoteDir],
+      [paths.config],
+    ]);
+    expect(print.mock.calls[0]).toStrictEqual([
+      `Kept ${paths.stateDir}: its clone is not a clone of the demo's remote, so it may hold another site's saves.`,
+    ]);
+  });
+
+  it('deletes a state folder with no clone without reading an origin', async () => {
+    const paths = demoPathsOf(root());
+    const clone = join(paths.stateDir, 'repo', '.git');
+    const cloneOrigin = vi.fn(() => undefined);
+    const remove = vi.fn();
+    await resetDemo(
+      paths,
+      resetDepsOf({
+        exists: (path) => path !== clone,
+        cloneOrigin,
+        remove,
+      }),
+      true,
+    );
+    expect(cloneOrigin).not.toHaveBeenCalled();
+    expect(remove.mock.calls[0]).toStrictEqual([paths.stateDir]);
+  });
+
+  it('stops at the first path it cannot delete, and says why', async () => {
+    const paths = demoPathsOf(root());
+    const remove = vi.fn(() => {
+      throw new Error('EBUSY');
+    });
+    const print = vi.fn();
+    const code = await resetDemo(paths, resetDepsOf({ remove, print }), true);
+    expect(code).toBe(1);
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(print.mock.calls.at(-1)).toStrictEqual([
+      `Could not delete ${paths.stateDir}: EBUSY. Stop the demo, then run npm run demo:reset again.`,
+    ]);
+  });
+});
+
+describe('main', () => {
+  const paths = () => demoPathsOf(resolve('repo-root'));
+
+  it('runs the demo with no argument', async () => {
+    const startCms = vi.fn(() => ({ stopped: Promise.resolve(7) }));
+    expect(await main([], paths(), depsOf({ startCms }), resetDepsOf())).toBe(
+      7,
+    );
+  });
+
+  it.each([
+    [['reset'], 1],
+    [['reset', '--yes'], 0],
+  ])('runs the reset for %j', async (args, asked) => {
+    const ask = vi.fn(async () => 'n');
+    await main(args, paths(), depsOf(), resetDepsOf({ ask }));
+    expect(ask).toHaveBeenCalledTimes(asked);
+  });
+
+  it.each([
+    [['--yes']],
+    [['reset', '-y']],
+    [['reset', '--yes', 'more']],
+    [['other']],
+  ])('refuses %j', async (args) => {
+    const remove = vi.fn();
+    const doctor = vi.fn(() => 0);
+    const print = vi.fn();
+    const code = await main(
+      args,
+      paths(),
+      depsOf({ doctor }),
+      resetDepsOf({ remove, print }),
+    );
+    expect(code).toBe(1);
+    expect(remove).not.toHaveBeenCalled();
+    expect(doctor).not.toHaveBeenCalled();
+    expect(print.mock.calls).toStrictEqual([
+      [
+        `Unknown arguments: ${args.join(' ')}. Usage: node scripts/demo.ts [reset [--yes]]`,
+      ],
+    ]);
+  });
+});
+
+describe('askOn', () => {
+  it('resolves with the line that is typed', async () => {
+    const input = new PassThrough();
+    const answer = askOn('Sure? ', input, new PassThrough());
+    input.write('yes\n');
+    expect(await answer).toBe('yes');
+  });
+
+  it('resolves with nothing when the input ends', async () => {
+    const input = new PassThrough();
+    const answer = askOn('Sure? ', input, new PassThrough());
+    input.end();
+    expect(await answer).toBe('');
+  });
+});
+
+describe('realResetDeps', () => {
+  it('reads the origin of a clone, and nothing from a folder without one', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'avc-demo-'));
+    try {
+      expect(realResetDeps.cloneOrigin(dir)).toBeUndefined();
+      mkdirSync(join(dir, '.git'));
+      writeFileSync(
+        join(dir, '.git', 'config'),
+        '[remote "origin"]\n\turl = file:///x/.dev/demo-remote.git\n',
+      );
+      expect(realResetDeps.cloneOrigin(dir)).toBe(
+        'file:///x/.dev/demo-remote.git',
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('removes a folder with everything in it, and takes a missing one', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'avc-demo-'));
+    try {
+      const folder = join(dir, 'state');
+      mkdirSync(join(folder, 'repo'), { recursive: true });
+      writeFileSync(join(folder, 'repo', 'a.txt'), 'a');
+      realResetDeps.remove(folder);
+      expect(existsSync(folder)).toBe(false);
+      expect(() => realResetDeps.remove(folder)).not.toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -164,7 +514,7 @@ describe('realDemoDeps', () => {
     }
   });
 
-  it('reads origins.cms from a real config file with the loader of cms-server', async () => {
+  it('reads the site, the remote and origins.cms from a real config file with the loader of cms-server', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'avc-demo-'));
     try {
       const file = join(dir, 'cms.config.ts');
@@ -180,9 +530,11 @@ describe('realDemoDeps', () => {
           '',
         ].join('\n'),
       );
-      expect(await realDemoDeps.cmsOriginOf(file)).toBe(
-        'http://cms.localhost:4400',
-      );
+      expect(await realDemoDeps.settingsOf(file)).toStrictEqual({
+        site: 'sample-site',
+        remote: 'https://github.com/OWNER/REPO.git',
+        cmsOrigin: 'http://cms.localhost:4400',
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
