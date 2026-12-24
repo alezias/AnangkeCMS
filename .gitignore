@@ -12,9 +12,10 @@ reports/
 .cms/
 .test-tmp/
 
-# the local dev remote (a bare repo seeded from sample-site) and the config that points at it
+# the local remotes (bare repos seeded from sample-site) and the configs that point at them
 .dev/
 cms.config.ts
+cms.demo.config.ts
 # written and deleted by measure:cms-memory and measure:cms-publish
 cms-memory.config.ts
 cms-publish-measure.config.ts

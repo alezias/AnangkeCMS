@@ -56,6 +56,7 @@
     "start": "npm run build -w cms-editor && npm start -w cms-server",
     "doctor": "node scripts/doctor.ts",
     "demo": "node scripts/demo.ts",
+    "demo:reset": "node scripts/demo.ts reset",
     "site:deps": "node scripts/site-deps.ts",
     "fixture:deps": "npm ci --prefix preview-render-server/test/fixtures/own-astro-site --ignore-scripts && npm ci --prefix preview-render-server/test/fixtures/module-state-site --ignore-scripts",
     "worktree": "node scripts/worktree.ts",

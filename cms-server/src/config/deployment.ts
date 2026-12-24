@@ -64,6 +64,12 @@ const HOSTED_ONLY = [
   'PORT',
 ] as const;
 
+/** Every variable that can move a start away from what its config file says. */
+export const DEPLOYMENT_VARIABLES: readonly string[] = [
+  ...URL_VARIABLES,
+  ...HOSTED_ONLY,
+];
+
 // The setting of the config that each variable replaces.
 const CONFIG_KEYS = new Map([
   ['CMS_PUBLIC_URL', 'origins.cms'],

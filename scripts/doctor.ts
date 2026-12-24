@@ -7,7 +7,7 @@ import { lookup } from 'node:dns/promises';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { documentRecordSchema, schemaJsonSchema } from 'preview-contract';
 import { readOptionalFile } from '../cms-server/src/bundle/read.ts';
@@ -247,7 +247,7 @@ export function checkConfigInWorkspace(
     return OK;
   } catch (error) {
     return fail(
-      `${(error as Error).message} Move cms.config.ts into the workspace (the repo root).`,
+      `${(error as Error).message} Move ${basename(configPath)} into the workspace (the repo root).`,
     );
   }
 }
@@ -260,13 +260,14 @@ export function checkRemote(
   remote: string,
   run: RunCommand,
   variable?: string,
+  configName = 'cms.config.ts',
 ): CheckResult {
   const result = run('git', ['ls-remote', remote], REMOTE_TIMEOUT_MS);
   if (result.status === 0) return OK;
   // The remote can carry credentials, and the line must not.
   const shown =
     variable === undefined
-      ? (remoteWithoutSignIn(remote) ?? 'of the remote in cms.config.ts')
+      ? (remoteWithoutSignIn(remote) ?? `of the remote in ${configName}`)
       : `of ${variable}`;
   return fail(
     result.timedOut
@@ -686,7 +687,7 @@ export async function main(
   for (const [name, port] of Object.entries(ports)) {
     if (port === undefined) continue;
     const change = !deployment.hosted
-      ? undefined
+      ? `change the port in the origins of ${basename(configPath)}`
       : name === 'cms'
         ? 'set PORT to a free port'
         : 'free it: the port of the preview node is fixed';
@@ -713,6 +714,7 @@ export async function main(
         config.remote,
         effects.run,
         fromVariable ? 'SITE_REPO' : undefined,
+        basename(configPath),
       ),
     ]);
   } else {
