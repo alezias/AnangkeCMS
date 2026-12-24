@@ -1335,6 +1335,7 @@ describe('the shell and the node', () => {
       allocated: [['title']],
       relative: [],
       skipped: [],
+      places: [],
     });
     h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
     expect(h.shell.shown.value).toBeUndefined();
