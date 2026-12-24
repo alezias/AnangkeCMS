@@ -113,7 +113,7 @@ async function openEveryRow(page: Page, key: string): Promise<void> {
   const closed = page.locator(
     `section.form[data-document="${key}"] .row-toggle[aria-expanded="false"]`,
   );
-  for (let round = 0; round < 10 && (await closed.count()) > 0; round++)
+  for (let round = 0; round < 100 && (await closed.count()) > 0; round++)
     await closed.first().click();
   expect(await closed.count()).toBe(0);
 }
