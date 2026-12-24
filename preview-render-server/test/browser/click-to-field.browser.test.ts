@@ -30,6 +30,8 @@ interface ProbeAnalysis {
   }[];
 }
 
+const MENU = 'data:src/config/menu.json';
+
 let preview: Preview | undefined;
 afterEach(async () => {
   await commands.delayRenders(0);
@@ -93,6 +95,42 @@ describe('click-to-field', () => {
     expect(bodyPaths(shown, 'authors/ana-torres')).toEqual(
       expect.arrayContaining([['name']]),
     );
+  });
+
+  it('gives the fields of a JSON data file their positions, and a click on a menu text its field', async () => {
+    preview = await openPreview('/blog/blog-1');
+    preview.editClicks(true);
+    preview.post({});
+    const shown = await firstShown(preview);
+    expect(bodyPaths(shown, MENU)).toHaveLength(31);
+    expect(
+      await clickMessage(preview, 'footer a[href="/pricing"]'),
+    ).toMatchObject({ document: MENU, path: ['footer', 0, 'menu', 0, 'text'] });
+  });
+
+  it('keeps the positions of the collections on a page that fails on a token of a data file', async () => {
+    preview = await openPreview('/fixtures/json-lookup');
+    preview.editClicks(true);
+    preview.post({});
+    const shown = await firstShown(preview);
+
+    expect(shown.complete).toBe(true);
+    expect(shown.options).toEqual({ json: false });
+    expect(bodyPaths(shown, 'blog/blog-1')).toEqual(
+      expect.arrayContaining([['data', 'title']]),
+    );
+    // Whether the page shows the menu's fields is unknown: nothing says that it does not.
+    expect(shown.documents[MENU]).toMatchObject({ body: [], allocated: [] });
+    expect(shown.documents[MENU]?.skipped).toHaveLength(31);
+    expect(
+      await preview.eval<string>(
+        `document.querySelector('#lookup-name').textContent`,
+      ),
+    ).toBe('Facebook');
+    expect(await clickMessage(preview, '#lookup-title')).toMatchObject({
+      document: 'blog/blog-1',
+      path: ['data', 'title'],
+    });
   });
 
   it('reports a post the listing page does not render with no locator, complete', async () => {
@@ -259,7 +297,8 @@ describe('click-to-field', () => {
             'Content-Type': 'application/json',
             'X-Preview-Frame': frame,
           },
-          body: JSON.stringify({ documents: {}, media: {}, probe: true }),
+          // The page's menu and footer come from data files: this is about the collection's field.
+          body: JSON.stringify({ documents: {}, media: {}, probe: { json: false } }),
           cache: 'no-store',
           credentials: 'same-origin',
         });

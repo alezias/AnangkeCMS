@@ -15,7 +15,7 @@ import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
 const POST = '/blog/blog-1';
-/** A landing page whose services block holds a long text above a short button link, in each of its closed rows. */
+/** A landing page whose services block holds a long text above a short button label, in each of its closed rows. */
 const LONG_PAGE = '/landing/long';
 const TOLERANCE = 3;
 
@@ -260,7 +260,7 @@ describe('a click on the page', () => {
     });
   }, 180_000);
 
-  it('lands a button link in a closed row below a long text, the row opening on the click', async () => {
+  it('lands a button label in a closed row below a long text, the row opening on the click', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -274,7 +274,7 @@ describe('a click on the page', () => {
         await watchScrollTo(frame);
         await clickInFrame(page, frame.getByText('Check it out').first());
         expectInBand(
-          await focusedLanding(page, /^field-blocks-2-items-0-button-link$/),
+          await focusedLanding(page, /^field-blocks-2-items-0-button-label$/),
         );
         expect(await scrollRequestCount(frame)).toBe(0);
       } finally {

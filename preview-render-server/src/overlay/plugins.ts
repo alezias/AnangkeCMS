@@ -107,26 +107,25 @@ export function contentImportRewrite({
 /** Turns each JSON file in `files` (absolute paths) that the site's code
  *  imports into a module of Proxies (data-proxy.ts). Only imports from inside
  *  `srcDir` are affected. Primitive top-level values stay as built: a Proxy
- *  can't wrap them (documented limit). */
+ *  can't wrap them (documented limit). `onClientImport` gets the document key of each such file that a client script imports. */
 export function dataModules({
   root,
   srcDir,
   files,
   proxyFile,
+  onClientImport,
 }: {
   root: string;
   srcDir: string;
   files: string[];
   proxyFile: string;
+  onClientImport?: (key: string) => void;
 }): Plugin {
   const wanted = new Set(files.map((file) => normalize(file)));
   return {
     name: 'preview-render-server:data-modules',
     enforce: 'pre',
     async resolveId(source, importer, options) {
-      // A client bundle gets the built JSON from Vite's own plugin.
-      if (!isServerCompile(this.environment?.config.consumer, options?.ssr))
-        return;
       if (!importer || !source.endsWith('.json') || importer.startsWith('\0'))
         return;
       const from = path.normalize(importer.replace(/\?.*/s, ''));
@@ -136,8 +135,14 @@ export function dataModules({
         skipSelf: true,
       });
       if (!resolved || !wanted.has(normalize(resolved.id))) return;
+      const file = path.normalize(resolved.id.replace(/\?.*/s, ''));
+      // A client bundle gets the built JSON from Vite's own plugin.
+      if (!isServerCompile(this.environment?.config.consumer, options?.ssr)) {
+        onClientImport?.(dataKey(toPosix(path.relative(root, file))));
+        return;
+      }
       // A suffix that is not .json, so Vite's own JSON plugin leaves it alone.
-      return `${DATA_ID_PREFIX}${path.normalize(resolved.id.replace(/\?.*/s, ''))}.js`;
+      return `${DATA_ID_PREFIX}${file}.js`;
     },
     load(id) {
       if (!id.startsWith(DATA_ID_PREFIX)) return;
@@ -191,7 +196,7 @@ export function dataModuleSource(
       if (!/^[A-Za-z_$][\w$]*$/.test(name) || RESERVED.has(name)) continue;
       lines.push(
         typeof value === 'object' && value !== null
-          ? `export const ${name} = proxyData(${JSON.stringify(key)}, built[${JSON.stringify(name)}], ${JSON.stringify(name)});`
+          ? `export const ${name} = proxyData(${JSON.stringify(key)}, built, ${JSON.stringify(name)});`
           : `export const ${name} = built[${JSON.stringify(name)}];`,
       );
     }

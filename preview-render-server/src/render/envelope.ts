@@ -1,7 +1,7 @@
 // The request body of the render and validate routes:
 // `{ documents, media }`. Checked before anything else; a
 // failure names the part that is wrong and becomes a 400.
-import type { ProbeOptions } from 'preview-protocol';
+import { isProbeOptions, type ProbeOptions } from 'preview-protocol';
 import { z } from 'zod';
 import type { MediaEntry, MediaMap } from '../overlay/context.ts';
 
@@ -62,24 +62,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const objectOf = (error: string) =>
   z.custom<Record<string, unknown>>(isObject, { error });
 
-const isPathList = (value: unknown): boolean =>
-  Array.isArray(value) &&
-  value.every(
-    (path) =>
-      Array.isArray(path) &&
-      path.every(
-        (part) => typeof part === 'string' || typeof part === 'number',
-      ),
-  );
-
 // Checked in place, not with `z.record`, to keep a `__proto__` document key.
-const isProbeOptions = (value: unknown): boolean =>
-  isObject(value) &&
-  (!('json' in value) || value.json === false) &&
-  (!('exclude' in value) ||
-    (isObject(value.exclude) &&
-      Object.values(value.exclude).every(isPathList)));
-
 const probeSchema = z.union(
   [z.literal(true), z.custom<ProbeOptions>(isProbeOptions)],
   { error: '"probe" must be true or probe options' },

@@ -158,10 +158,10 @@ describe('dataModuleSource', () => {
       'export default (typeof built === \'object\' && built !== null) ? proxyData("data:src/c.json", built) : built;',
     );
     expect(source).toContain(
-      'export const nav_button = proxyData("data:src/c.json", built["nav_button"], "nav_button");',
+      'export const nav_button = proxyData("data:src/c.json", built, "nav_button");',
     );
     expect(source).toContain(
-      'export const list = proxyData("data:src/c.json", built["list"], "list");',
+      'export const list = proxyData("data:src/c.json", built, "list");',
     );
     expect(source).toContain('export const title = built["title"];'); // the limit: primitives
     expect(source).not.toContain('export const not-valid');
@@ -178,7 +178,10 @@ describe('dataModuleSource', () => {
       { a: { b: 1 } },
       'data:src/c.json',
       proxyFile,
-    ).replace(/^import .*$/m, 'const proxyData = (_k, v) => v;');
+    ).replace(
+      /^import .*$/m,
+      'const proxyData = (_k, v, p) => (p === undefined ? v : v[p]);',
+    );
     const url = `data:text/javascript,${encodeURIComponent(source)}`;
     const mod = await import(/* @vite-ignore */ url);
     expect(mod.default.a.b).toBe(1);
@@ -452,7 +455,7 @@ describe('dataModuleSource: names and values', () => {
     const built = Object.fromEntries(reserved.map((word) => [word, 1]));
     const source = dataModuleSource(built, 'data:k', proxyFile).replace(
       /^import .*$/m,
-      'const proxyData = (_k, v) => v;',
+      'const proxyData = (_k, v, p) => (p === undefined ? v : v[p]);',
     );
     const mod = await import(
       /* @vite-ignore */ `data:text/javascript,${encodeURIComponent(source)}`
@@ -586,7 +589,7 @@ describe('dataModules plugin: details', () => {
     expect(source).toContain('proxyData("data:src/config/menu.json", built)');
     expect(source).toContain('const built = {"main":[1]};');
     expect(source).toContain(
-      'export const main = proxyData("data:src/config/menu.json", built["main"], "main");',
+      'export const main = proxyData("data:src/config/menu.json", built, "main");',
     );
   });
 });
@@ -643,11 +646,13 @@ describe('the environment guard in dataModules', () => {
   const root = path.resolve('/site');
   const menu = path.join(root, 'src/config/menu.json');
   const importer = path.join(root, 'src/layouts/Header.astro');
+  const clientImports: string[] = [];
   const plugin = dataModules({
     root,
     srcDir: path.join(root, 'src'),
     files: [menu],
     proxyFile: '/tool/data-proxy.ts',
+    onClientImport: (key) => clientImports.push(key),
   });
   const resolveId = plugin.resolveId as unknown as (
     this: object,
@@ -671,10 +676,16 @@ describe('the environment guard in dataModules', () => {
     expect((await resolveIn(serverEnv)).id).toBe(dataId);
   });
 
-  it('leaves a client bundle to Vite: no id, and nothing is resolved', async () => {
-    const { id, resolve } = await resolveIn(clientEnv, true);
-    expect(id).toBeUndefined();
-    expect(resolve).not.toHaveBeenCalled();
+  it('leaves a client bundle to Vite, and tells which data file it imports', async () => {
+    clientImports.length = 0;
+    expect((await resolveIn(clientEnv, true)).id).toBeUndefined();
+    expect(clientImports).toEqual(['data:src/config/menu.json']);
+  });
+
+  it('tells nothing for a server bundle', async () => {
+    clientImports.length = 0;
+    await resolveIn(serverEnv);
+    expect(clientImports).toEqual([]);
   });
 
   it('without an environment, rewrites only a module marked ssr', async () => {

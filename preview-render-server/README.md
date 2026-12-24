@@ -33,7 +33,8 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
     `bundle.json` (the bundle id, `siteCommit` (null outside a git checkout),
     the protocol and schema versions, the Astro version, the build time, and the
     Astro config's `site` when it is set), `documents.json`, `schema.json`,
-    `routes.json`, `images.json`, `build-time.json` and `code-languages.json`.
+    `routes.json`, `images.json`, `build-time.json`, `client-data.json` and
+    `code-languages.json`.
 - `src/manifest/`: the pure parts of the manifests: the static import scan
   (which JSON files build code reads), `documents.json` and `routes.json`
   shaping.

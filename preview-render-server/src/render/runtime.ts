@@ -8,8 +8,14 @@ import { manifest } from 'virtual:astro:manifest';
 import { renderers } from 'virtual:astro:renderers';
 import { manifestDir, pages, urlRules } from 'virtual:preview-site';
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
-import type { DocumentRecord, RouteRecord } from '../manifest/types.ts';
+import { CLIENT_DATA_FILE } from '../client-data.ts';
+import type {
+  BuildTimeFields,
+  DocumentRecord,
+  RouteRecord,
+} from '../manifest/types.ts';
 import { validate } from '../overlay/content-shim.ts';
+import { runModuleLoad } from '../overlay/context.ts';
 import type { HandlerDeps } from './handlers.ts';
 import { islandResolver } from './islands.ts';
 import type { PageModule } from './render-page.ts';
@@ -54,7 +60,9 @@ export const deps: HandlerDeps = {
         routes,
         rules: urlRules,
         loadPage: (route) =>
-          pages[`/${route.component}`]?.() as Promise<PageModule> | undefined,
+          runModuleLoad(() => pages[`/${route.component}`]?.()) as
+            | Promise<PageModule>
+            | undefined,
         renderToString: (component, options) =>
           containerInstance.renderToString(component as never, options),
       },
@@ -63,4 +71,8 @@ export const deps: HandlerDeps = {
   },
   validate,
   builtDocuments: () => readManifest<DocumentRecord[]>('documents.json'),
+  probeSetup: () => ({
+    buildTimeFields: readManifest<BuildTimeFields>('build-time.json') ?? {},
+    clientRead: readManifest<string[]>(CLIENT_DATA_FILE) ?? [],
+  }),
 };

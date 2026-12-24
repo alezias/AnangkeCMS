@@ -135,8 +135,9 @@ export function createPreviewController(
   let currentPath = '';
   /** What the last probe of each page ended with, by bundle and path. */
   const probeOptions = new Map<string, ProbeOptions>();
-  const pageKey = (path: string) =>
-    JSON.stringify([options.bundleId?.(), path]);
+  /** The bundle of the page that announced itself last: the one its answers come from, also once the editor knows a newer. */
+  let pageBundle: string | undefined;
+  const pageKey = (path: string) => JSON.stringify([pageBundle, path]);
 
   function send(): void {
     cancelSend = undefined;
@@ -217,6 +218,7 @@ export function createPreviewController(
           return { kind: 'mismatch', path: data.path };
         }
         announced = true;
+        pageBundle = options.bundleId?.();
         // The bridge starts with edit clicks off at each page load: send the editor's state again after every ready.
         post({ type: 'preview:edit-clicks', on: editClicks });
         const known = probeOptions.get(pageKey(data.path));
@@ -238,8 +240,10 @@ export function createPreviewController(
       // No shortcut is handled yet.
       if (data.type === 'preview:key') return undefined;
       if (data.type === 'preview:shown') {
-        if (data.options === undefined) probeOptions.delete(pageKey(data.path));
-        else probeOptions.set(pageKey(data.path), data.options);
+        // Only a complete probe says that the page needs no options: a failed one leaves the record as it is.
+        if (data.options !== undefined)
+          probeOptions.set(pageKey(data.path), data.options);
+        else if (data.complete) probeOptions.delete(pageKey(data.path));
         return {
           kind: 'shown',
           path: data.path,

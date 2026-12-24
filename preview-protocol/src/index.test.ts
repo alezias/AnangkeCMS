@@ -5,8 +5,10 @@ import {
   isEditorMessage,
   isImagePlaceholderLimit,
   isPageMessage,
+  isProbeOptions,
   isProbeOptionsMessage,
   isScrollToMessage,
+  PROBE_EXCLUDE_CAP,
   PROTOCOL_VERSION,
   protocolMismatch,
 } from './index.ts';
@@ -375,6 +377,23 @@ describe('the editor-side messages', () => {
     expect(isEditorMessage(message)).toBe(false);
   });
 
+  it('isProbeOptions refuses an unknown option and too many excluded fields', () => {
+    const paths = (count: number) =>
+      Array.from({ length: count }, (_, index) => ['tags', index]);
+    expect(isProbeOptions({})).toBe(true);
+    expect(isProbeOptions({ json: false, other: 1 })).toBe(false);
+    expect(
+      isProbeOptions({
+        exclude: { 'a/b': paths(PROBE_EXCLUDE_CAP - 1), 'a/c': paths(1) },
+      }),
+    ).toBe(true);
+    expect(
+      isProbeOptions({
+        exclude: { 'a/b': paths(PROBE_EXCLUDE_CAP), 'a/c': paths(1) },
+      }),
+    ).toBe(false);
+  });
+
   it('isProbeOptionsMessage accepts only its own type', () => {
     expect(
       isProbeOptionsMessage({ type: 'preview:probe-options', options: {} }),
@@ -404,7 +423,7 @@ describe('the click-to-field page messages', () => {
       x: 0,
       y: -1,
       target: 'image',
-      offset: 3,
+      offset: 0,
     },
     {
       type: 'preview:scroll-result',
@@ -498,6 +517,7 @@ describe('the click-to-field page messages', () => {
     [{ ...click, target: 'video' }],
     [{ ...click, offset: 1.5 }],
     [{ ...click, offset: '1' }],
+    [{ ...click, offset: -1 }],
     [{ type: 'preview:scroll-result', requestId: 3, found: 'yes', via: 'x' }],
     [{ ...key, key: 1 }],
     [{ ...key, mod: undefined }],
