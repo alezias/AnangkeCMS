@@ -205,7 +205,7 @@ export function SidePanel({
           >
             {strings.sharedGroup}
           </h3>
-          <p id="list-group-shared-note" class="visually-hidden">
+          <p id="list-group-shared-note" hidden>
             {strings.sharedAlsoUsed}
           </p>
           <ul>{groups.shared.map((key) => item(key, true))}</ul>

@@ -262,9 +262,9 @@ describe('SidePanel', () => {
     expect(root.querySelector('#list-group-shared-note')?.textContent).toBe(
       'Also used on other pages.',
     );
-    expect(root.querySelector('#list-group-shared-note')?.className).toBe(
-      'visually-hidden',
-    );
+    expect(
+      root.querySelector('#list-group-shared-note')?.hasAttribute('hidden'),
+    ).toBe(true);
   });
 
   it('shows no group that has no document: no This page without a page document', () => {
