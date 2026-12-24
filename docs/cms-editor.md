@@ -86,3 +86,5 @@ From then on, any change that adds an editor string adds its text in every langu
 - Free text from the server stays English (see above).
 - Two tabs on one document: unsaved changes live in `localStorage`, which both tabs share. There is no locking: the last tab to write wins. A tab that holds a document dirty shows "This document is being edited in another tab" on its form when another tab writes that document's unsaved changes, and the notice goes when this tab's copy is saved, discarded or deleted. Another tab's removal of the unsaved changes (its save or discard) shows the notice too.
 - The crosshair in **Edit** covers the page's own document. It does not reach into an embedded frame (a map or a video, whose page sets its own pointer), nor into a shadow root, open or closed: a component that sets its own pointer inside one keeps it. A site rule marked `!important` keeps its own pointer when its selector is anything but `*`, and so does an inline `!important` declaration. A site script that assigns `document.adoptedStyleSheets` as a whole drops the crosshair until you switch to Browse and back, or the preview loads another page.
+
+Trial line.
