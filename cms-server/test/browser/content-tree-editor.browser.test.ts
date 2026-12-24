@@ -185,9 +185,7 @@ describe('the content tree in the editor, on the sample site', () => {
         await browserExpect(
           page.locator(`section.form[data-document="${POST}"]`),
         ).toBeVisible();
-        expect(
-          await page.getByRole('heading', { name: 'Not on this page' }).count(),
-        ).toBe(0);
+        await page.getByRole('heading', { name: 'Not on this page' }).waitFor();
         expect(pageErrors).toStrictEqual([]);
       } finally {
         await context.close();

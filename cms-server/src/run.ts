@@ -44,6 +44,7 @@ import {
 } from './preview/bundle-lifecycle.ts';
 import { createPreviewClient } from './preview/client.ts';
 import { checkAstroResolves } from './preview/dependencies.ts';
+import { missingPackages } from './preview/missing-packages.ts';
 import { createModePoll } from './preview/mode-poll.ts';
 import { createWarmUp } from './preview/preview-url.ts';
 import { createRenderModeTracker } from './preview/render-mode.ts';
@@ -349,6 +350,8 @@ export async function run(
       keptBundles: () =>
         new Set([...store.keptBundles(), ...(lifecycle?.pendingSwaps() ?? [])]),
       log: deps.logger,
+      // A hosted install gets packages with a deploy, so a failed build says which ones it lacks.
+      ...(hosted === undefined ? {} : { missingPackages }),
     });
     lifecycle = createBundleLifecycle({
       repo: openedRepo,

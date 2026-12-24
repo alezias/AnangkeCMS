@@ -80,6 +80,11 @@ export interface BuildCommitOptions {
    * after each build. Default: none.
    */
   readonly keptBundles?: () => ReadonlySet<string>;
+  /**
+   * The packages the site folder's package.json names and no node_modules holds. Given where packages arrive with a
+   * deploy (hosted mode): a failed build then names them. Default: the failed build says nothing about packages.
+   */
+  readonly missingPackages?: (siteFolder: string) => Promise<readonly string[]>;
   readonly log?: Logger;
 }
 
@@ -149,6 +154,16 @@ export function createBuilder(options: BuildCommitOptions): Builder {
     if (running !== undefined) await killBuild(running);
   }
 
+  // Says which of the site's packages are absent, while the worktree that names them is still there.
+  async function reportMissingPackages(siteFolder: string): Promise<void> {
+    const packages = (await options.missingPackages?.(siteFolder)) ?? [];
+    if (packages.length === 0) return;
+    log.warn(
+      "The build failed, and packages that the site's package.json names are not installed. Deploy again, so that the image installs them",
+      { packages: [...packages] },
+    );
+  }
+
   // Runs build.ts on the site folder of `worktree`, and reads its first error from the output.
   async function runChild(worktree: string, job: BuildJob): Promise<Outcome> {
     if (stopping) {
@@ -192,6 +207,8 @@ export function createBuilder(options: BuildCommitOptions): Builder {
     }
     if (exit.code === 0)
       return { ok: true, output: exit.output, firstError: null };
+    // A build that stop() killed failed for no fault of the site.
+    if (!stopping) await reportMissingPackages(siteFolder);
     return failure(
       exit.output,
       firstErrorOf(exit.output, siteFolder) ?? {

@@ -32,6 +32,7 @@ import {
 } from '../model/shortcuts.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
+import { blurCommitOf } from './blur-commit.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
 import type { ContentTreeProps } from './content-tree.tsx';
 import { DocumentForm } from './document-form.tsx';
@@ -50,15 +51,6 @@ type ClickResult =
       readonly text: string;
       readonly matches: readonly ClickTarget[];
     };
-
-/** The focused element when it is a box that writes its value on blur: a number or a date (NumberField and DateField) sends
- *  its change event when it loses the focus, not on each key. Undefined for any other element. */
-function blurCommitOf(element: Element | null): HTMLInputElement | undefined {
-  if (!(element instanceof HTMLInputElement)) return undefined;
-  return ['number', 'date', 'datetime-local'].includes(element.type)
-    ? element
-    : undefined;
-}
 
 const NO_PERMALINKS: ReadonlyMap<string, string> = new Map();
 
@@ -146,18 +138,32 @@ export function App({
     return () => observer.disconnect();
   }, [view.originOnly]);
   // The panel shows the list view (two tabs) or the document view (a back line, the breadcrumbs and the form). The tab chosen
-  // is kept while a document is open, so the way back shows the tab the user came from.
-  const [tab, setTab] = useState<ListTab>('page');
+  // is kept while a document is open, so the way back shows the tab the user came from. A page change that closes the
+  // document goes back to the list of the page, so the choice counts only until the next one.
+  const closedByPage = session.closedByPage.value;
+  const [chosen, setChosen] = useState<{ tab: ListTab; at: number }>({
+    tab: 'page',
+    at: closedByPage,
+  });
+  const tab = chosen.at === closedByPage ? chosen.tab : 'page';
+  const setTab = (next: ListTab): void =>
+    setChosen({ tab: next, at: session.closedByPage.peek() });
   const listTab = contentTree === undefined ? 'page' : tab;
   const formOpen = session.current.value !== undefined;
   // The key of the document a list row opened, and whether the focus was in the document view when it closed. When the view
   // closes with the focus in it, the focus goes to the row that opened the document, or else to the tab, instead of being lost.
   const openedFrom = useRef<string | undefined>(undefined);
   const focusInDocument = useRef(false);
+  const closedSeen = useRef(closedByPage);
   // A layout effect, so the focus is on the row in the same frame the document view goes: for a frame it would sit on the body,
   // a key pressed then would be lost and a screen reader could read the document before the row.
   useLayoutEffect(() => {
     if (formOpen) return;
+    // After a page change the list still holds the rows of the page before, until the new render: none takes the focus.
+    if (closedSeen.current !== session.closedByPage.peek()) {
+      closedSeen.current = session.closedByPage.peek();
+      openedFrom.current = undefined;
+    }
     const active = document.activeElement;
     if (
       focusInDocument.current &&

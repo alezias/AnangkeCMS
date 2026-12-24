@@ -14,7 +14,7 @@ import {
 
 /** The route that answers the diagnostics file (cms-server) and the name the browser saves it under. */
 const DIAGNOSTICS_PATH = '/api/diagnostics';
-const DIAGNOSTICS_FILE = 'avc-diagnostics.json';
+const DIAGNOSTICS_FILE = 'anangkecms-diagnostics.json';
 
 export interface StatusBarProps {
   readonly view: ShellView;

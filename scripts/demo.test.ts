@@ -136,7 +136,13 @@ describe('runDemo', () => {
     const paths = demoPathsOf(resolve('repo-root'));
     const code = await runDemo(
       paths,
-      depsOf({ doctor: () => 1, seedRemote, buildEditor, print }),
+      depsOf({
+        exists: (path) => path === paths.remoteDir,
+        doctor: () => 1,
+        seedRemote,
+        buildEditor,
+        print,
+      }),
     );
     expect(code).toBe(1);
     expect(seedRemote).not.toHaveBeenCalled();
@@ -290,6 +296,119 @@ describe('runDemo', () => {
     const settingsOf = vi.fn(async () => settingsOfDemo());
     await runDemo(paths, depsOf({ settingsOf }));
     expect(settingsOf.mock.calls).toStrictEqual([[paths.config]]);
+  });
+
+  it('makes the remote before doctor runs, when it is missing and no clone is there', async () => {
+    const paths = demoPathsOf(resolve('repo-root'));
+    const calls: string[] = [];
+    await runDemo(
+      paths,
+      depsOf({
+        exists: (path) => path === paths.config,
+        seedRemote: (remoteDir) => {
+          calls.push(`seed ${remoteDir}`);
+        },
+        doctor: () => {
+          calls.push('doctor');
+          return 0;
+        },
+      }),
+    );
+    expect(calls).toStrictEqual([`seed ${paths.remoteDir}`, 'doctor']);
+  });
+
+  it('leaves an existing remote alone', async () => {
+    const paths = demoPathsOf(resolve('repo-root'));
+    const seedRemote = vi.fn();
+    await runDemo(
+      paths,
+      depsOf({ exists: (path) => path === paths.remoteDir, seedRemote }),
+    );
+    expect(seedRemote).not.toHaveBeenCalled();
+  });
+
+  it('makes the remote when the state folder has no clone in it', async () => {
+    const paths = demoPathsOf(resolve('repo-root'));
+    const seedRemote = vi.fn();
+    await runDemo(
+      paths,
+      depsOf({
+        exists: (path) => path === join(paths.stateDir, 'repo'),
+        seedRemote,
+      }),
+    );
+    expect(seedRemote.mock.calls).toStrictEqual([
+      [paths.remoteDir, paths.siteDir],
+    ]);
+  });
+
+  it.each([
+    ['with its config', true],
+    ['without its config', false],
+  ])(
+    'stops and says to run the reset when the remote is missing and a clone is there, %s',
+    async (_case, hasConfig) => {
+      const paths = demoPathsOf(resolve('repo-root'));
+      const clone = join(paths.stateDir, 'repo', '.git');
+      const seedRemote = vi.fn();
+      const doctor = vi.fn(() => 0);
+      const writeFile = vi.fn();
+      const buildEditor = vi.fn(() => 0);
+      const startCms = vi.fn(() => ({ stopped: Promise.resolve(0) }));
+      const print = vi.fn();
+      const code = await runDemo(
+        paths,
+        depsOf({
+          exists: (path) =>
+            path === clone ||
+            path === paths.ownConfig ||
+            (hasConfig && path === paths.config),
+          seedRemote,
+          doctor,
+          writeFile,
+          buildEditor,
+          startCms,
+          print,
+        }),
+      );
+      expect(code).toBe(1);
+      expect(seedRemote).not.toHaveBeenCalled();
+      expect(doctor).not.toHaveBeenCalled();
+      expect(writeFile).not.toHaveBeenCalled();
+      expect(buildEditor).not.toHaveBeenCalled();
+      expect(startCms).not.toHaveBeenCalled();
+      expect(print.mock.calls).toStrictEqual([
+        [
+          `${paths.remoteDir} is missing, but the clone in ${join(paths.stateDir, 'repo')} is still there. A new remote shares no history with that clone, so the demo does not make one. Run npm run demo:reset, then npm run demo.`,
+        ],
+      ]);
+    },
+  );
+
+  it('says the remote could not be made, and stops before doctor runs, when making it fails', async () => {
+    const paths = demoPathsOf(resolve('repo-root'));
+    const doctor = vi.fn(() => 0);
+    const writeFile = vi.fn();
+    const print = vi.fn();
+    const code = await runDemo(
+      paths,
+      depsOf({
+        seedRemote: () => {
+          throw new Error('spawn git ENOENT');
+        },
+        doctor,
+        writeFile,
+        print,
+      }),
+    );
+    expect(code).toBe(1);
+    expect(doctor).not.toHaveBeenCalled();
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(print.mock.calls).toStrictEqual([
+      [
+        `The demo's remote could not be made at ${paths.remoteDir}: spawn git ENOENT. Fix the problem, then run npm run demo again.`,
+      ],
+    ]);
   });
 });
 

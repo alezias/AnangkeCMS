@@ -4,7 +4,7 @@ Thanks for looking. The project is a pre-release with one maintainer, so this pa
 
 ## Report a bug
 
-1. In the editor, press **?** at the right end of the status bar, then **Report a problem**. It downloads `avc-diagnostics.json`.
+1. In the editor, press **?** at the right end of the status bar, then **Report a problem**. It downloads `anangkecms-diagnostics.json`. If the editor does not start, skip this step: the form says what to write instead.
 2. [Open an issue](https://github.com/alezias/AnangkeCMS/issues/new/choose) and choose **Problem report**. Say what you did, what you expected and what happened.
 
 Issues are public. Read the diagnostics file before you attach it and remove anything you do not want to share. For a security problem, do not open an issue: see [SECURITY.md](SECURITY.md).

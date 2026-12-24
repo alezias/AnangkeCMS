@@ -26,6 +26,7 @@ repeated is in section 9; the tests before a push and the one-run-at-a-time lock
 | `astro-canary.yml` | weekly, Thursday 04:53 UTC, by hand | `canary` (matrix: `latest`, `7.4.4-beta.0`) | cms-server and preview e2e and the browser suite on each Astro version; each leg installs that version in every workspace that declares `astro` (not a gate) | 40 min per leg |
 | | | `report` (only when a leg fails) | comments on the open `astro-canary` issue, or opens it; never one issue per run | 10 min |
 | `nightly.yml` | nightly 02:37 UTC, by hand | `measure` | memory of one preview process and the listing-route tripwire, printed to artifacts (not a gate, `continue-on-error`) | 45 min |
+| `image.yml` | push to `main` and pull request when what goes into the [container image](../docker.md) changes, nightly 03:07 UTC, by hand | `smoke` | builds the image for amd64 and runs `npm run image:smoke` (not a required check, publishes nothing) | 30 min |
 | `security.yml` | push to `main`, weekly, by hand | `codeql`, `osv-sarif` | CodeQL for JavaScript and TypeScript; osv-scanner results as SARIF in the Security tab (reports). The weekly run also runs `npm run audit` as a gate | 30 min, 10 min |
 
 - **The gates of `ci.yml` run side by side**: the `e2e` shards and

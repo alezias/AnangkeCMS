@@ -637,8 +637,11 @@ describe('the probe options a page reported', () => {
     };
     return {
       controller,
+      post,
+      timer,
       edit,
       reload,
+      posted: () => post.mock.calls.map(([message]) => message),
       rebuild: () => {
         bundle = 'two';
       },
@@ -696,6 +699,48 @@ describe('the probe options a page reported', () => {
 
   const sent = (messages: EditorMessage[]) =>
     messages.find((message) => message.type === 'preview:probe-options');
+
+  it('sends no list while an edit waits between the ready and the first draft', () => {
+    const { controller, post, posted, timer } = reported();
+    post.mockClear();
+    controller.handle(ready('/blog'));
+    expect(types(posted())).toStrictEqual(['preview:edit-clicks']);
+    controller.setEnvelope({
+      documents: { ...content(), 'pages/b': { title: 'Edited' } },
+      media: {},
+    });
+    timer.fire();
+    expect(types(posted())).toStrictEqual([
+      'preview:edit-clicks',
+      'preview:draft',
+    ]);
+  });
+
+  it('sends only the data-file option while an edit waits between the ready and the first draft', () => {
+    const { controller, post, posted, timer } = reported({
+      json: false,
+      ...options,
+    });
+    post.mockClear();
+    controller.handle(ready('/blog'));
+    controller.setEnvelope({
+      documents: { ...content(), 'pages/b': { title: 'Edited' } },
+      media: {},
+    });
+    timer.fire();
+    expect(sent(posted())).toStrictEqual({
+      type: 'preview:probe-options',
+      options: { json: false },
+    });
+  });
+
+  it('sends them once per ready, not again with a later draft', () => {
+    const { edit, post, posted, reload } = reported();
+    reload('/blog');
+    post.mockClear();
+    edit(content());
+    expect(types(posted())).toStrictEqual(['preview:draft']);
+  });
 
   it('sends the list again when a new envelope holds equal documents', () => {
     const { edit, reload } = reported();
@@ -776,5 +821,27 @@ describe('the media of the envelope', () => {
         '/img/a.png': { url: '/img/a.png', width: 2, height: 3, format: 'png' },
       },
     });
+  });
+});
+
+describe('resend', () => {
+  it('sends the draft again at once with a new id, and not while a send already waits', () => {
+    const post = vi.fn();
+    const timers: (() => void)[] = [];
+    const controller = createPreviewController({
+      post,
+      schedule: (run) => {
+        timers.push(run);
+        return () => undefined;
+      },
+    });
+    controller.setEnvelope({ documents: { 'blog/a': {} }, media: {} });
+    controller.resend();
+    expect(post).not.toHaveBeenCalled();
+    timers[0]?.();
+    controller.resend();
+    expect(post.mock.calls.map(([message]) => message.draftId)).toStrictEqual([
+      1, 2,
+    ]);
   });
 });

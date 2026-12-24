@@ -10,6 +10,7 @@ import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { fieldMarkOf, hasBodyLocator } from '../model/field-map.ts';
 import { DRAFT_PAUSE_MS } from '../preview/controller.ts';
 import { RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
+import { GIVE_UP_MS, RETRY_PAUSE_MS } from '../preview/render-retry.ts';
 import { en } from '../strings/en.ts';
 import { es } from '../strings/es.ts';
 import type { Strings } from '../strings/strings.ts';
@@ -110,7 +111,8 @@ function harness(
     replies?: (url: string) => Reply;
     frameMissing?: boolean;
     drafts?: DraftStore;
-    pageRendered?: (documents: readonly string[], changed: boolean) => void;
+    pageRendered?: (documents: readonly string[]) => void;
+    pageChanged?: (asked: boolean) => void;
     clickToField?: boolean;
     saveClickToField?: (on: boolean) => void;
     holdOverlay?: boolean;
@@ -162,6 +164,9 @@ function harness(
     ...(options.pageRendered === undefined
       ? {}
       : { pageRendered: options.pageRendered }),
+    ...(options.pageChanged === undefined
+      ? {}
+      : { pageChanged: options.pageChanged }),
     ...(options.clickToField === undefined
       ? {}
       : { clickToField: options.clickToField }),
@@ -4157,43 +4162,77 @@ describe('the shell and a page change', () => {
     options: { drafts?: DraftStore; replies?: (url: string) => Reply } = {},
   ) {
     const pageRendered = vi.fn();
+    const pageChanged = vi.fn();
     const h = harness({
       status: statusBody('ready'),
       pageRendered,
+      pageChanged,
       ...options,
     });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     const send = (data: unknown) =>
       h.deliver({ source: h.frame, origin: ORIGIN, data });
-    return { h, pageRendered, send };
+    return { h, pageRendered, pageChanged, send };
   }
 
-  it('reports each successful render with its documents, and whether its page is another one', async () => {
-    const { pageRendered, send } = await started();
+  it('reports each successful render with its documents', async () => {
+    const { pageRendered, pageChanged, send } = await started();
     send(rendered('/', ['blog/a']));
-    expect(pageRendered).toHaveBeenLastCalledWith(['blog/a'], false);
-    send(rendered('/', ['blog/a', 'blog/b']));
-    expect(pageRendered).toHaveBeenLastCalledWith(['blog/a', 'blog/b'], false);
-    send(rendered('/about', ['pages/about']));
-    expect(pageRendered).toHaveBeenLastCalledWith(['pages/about'], true);
-    expect(pageRendered).toHaveBeenCalledTimes(3);
+    expect(pageRendered).toHaveBeenLastCalledWith(['blog/a']);
+    send(rendered('/about', []));
+    expect(pageRendered).toHaveBeenLastCalledWith([]);
+    expect(pageRendered).toHaveBeenCalledTimes(2);
+    // Only a page that announces itself is a page change.
+    expect(pageChanged).not.toHaveBeenCalled();
   });
 
-  it('reports a page with no documents read', async () => {
-    const { pageRendered, send } = await started();
-    send(rendered('/', ['blog/a']));
-    send(rendered('/empty', []));
-    expect(pageRendered).toHaveBeenLastCalledWith([], true);
+  const ready = (path: string) => ({
+    type: 'preview:ready',
+    path,
+    protocol: PROTOCOL_VERSION,
   });
 
-  it('reports nothing for a failed render, and keeps the page of the last successful one', async () => {
-    const { pageRendered, send } = await started();
+  it('reports a page change when another page announces itself, not the first one and not a reload', async () => {
+    const { pageChanged, send } = await started();
+    send(ready('/en/'));
+    send(ready('/en/'));
+    expect(pageChanged).not.toHaveBeenCalled();
+    send(ready('/about'));
+    expect(pageChanged.mock.calls).toStrictEqual([[false]]);
+  });
+
+  it('says a page change was asked for by the bar, once', async () => {
+    const { h, pageChanged, send } = await started();
+    send(ready('/'));
+    h.shell.openPage('/blog/a');
+    await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(2));
+    await settle();
+    send(ready('/blog/a'));
+    send(ready('/about'));
+    expect(pageChanged.mock.calls).toStrictEqual([[true], [false]]);
+  });
+
+  it('does not carry an asked page change over to a reload that replaced it', async () => {
+    const { h, pageChanged, send } = await started();
+    send(ready('/'));
+    h.shell.openPage('/blog/a');
+    await settle();
+    h.shell.reload();
+    await settle();
+    send(ready('/'));
+    send(ready('/about'));
+    expect(pageChanged.mock.calls).toStrictEqual([[false]]);
+  });
+
+  it('reports no render for a failed one, but the page change it came with', async () => {
+    const { pageRendered, pageChanged, send } = await started();
+    send({ type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION });
     send(rendered('/', ['blog/a']));
+    send({ type: 'preview:ready', path: '/about', protocol: PROTOCOL_VERSION });
     send({ type: 'preview:error', path: '/about', status: 500, message: 'x' });
     expect(pageRendered).toHaveBeenCalledTimes(1);
-    send(rendered('/', ['blog/a']));
-    expect(pageRendered).toHaveBeenLastCalledWith(['blog/a'], false);
+    expect(pageChanged.mock.calls).toStrictEqual([[false]]);
   });
 
   it('reports nothing for an answer to an older draft', async () => {
@@ -4238,8 +4277,8 @@ describe('the shell and a page change', () => {
       const h = harness({
         status: statusBody('ready'),
         drafts: store,
-        pageRendered: (documents, changed) =>
-          session.pageMoved(documents, changed),
+        pageRendered: (documents) => session.pageRead(documents),
+        pageChanged: (asked) => session.pageMoved(asked),
       });
       h.shell.start();
       await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
@@ -4261,8 +4300,8 @@ describe('the shell and a page change', () => {
       const h = harness({
         status: statusBody('ready'),
         drafts: store,
-        pageRendered: (documents, changed) =>
-          session.pageMoved(documents, changed),
+        pageRendered: (documents) => session.pageRead(documents),
+        pageChanged: (asked) => session.pageMoved(asked),
       });
       h.shell.start();
       await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
@@ -4270,9 +4309,8 @@ describe('the shell and a page change', () => {
         h.deliver({ source: h.frame, origin: ORIGIN, data });
       send(rendered('/', []));
       await session.open('blog/a');
-      send(rendered('/about', []));
       expect(session.offPage.value).toBe(true);
-      send(rendered('/about', ['blog/a']));
+      send(rendered('/', ['blog/a']));
       expect(session.offPage.value).toBe(false);
       expect(session.current.value?.key).toBe('blog/a');
     });
@@ -4338,7 +4376,8 @@ describe('the shell and a page the changes remove', () => {
     async (status) => {
       const { h, send } = await started();
       send(rendered());
-      send(failed(status));
+      // The body of the node's own answer: any other 503 is one the node did not give.
+      send({ ...failed(status), message: '{"message":"down"}' });
       expect(h.shell.view.value.pageMissing).toBe(false);
       expect(h.shell.renderFailed.value).toEqual(['blog/a']);
     },
@@ -4441,5 +4480,132 @@ describe('the shell and a page the changes remove', () => {
     expect(h.shell.view.value.pageMissing).toBe(true);
     expect(h.shell.view.value.documents).toStrictEqual(['blog/a']);
     expect(h.shell.view.value.pageReads).toStrictEqual([]);
+  });
+});
+
+describe('the shell and a render the preview node did not answer', () => {
+  /** The two forms of "no answer": the browser reached no node, or the CMS in front of it did not. */
+  const UNANSWERED = [
+    [0, 'TypeError: Failed to fetch'],
+    [503, 'The preview is not available yet. Try again.'],
+  ] as const;
+  const rendered = {
+    type: 'preview:rendered',
+    path: '/',
+    documents: ['blog/a'],
+    limits: [],
+    renderMs: 4,
+  };
+
+  async function started() {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const send = (data: unknown) =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    send(readyOf('/'));
+    await settle();
+    h.fireTimers();
+    send(rendered);
+    const drafts = () =>
+      h.frame.postMessage.mock.calls.filter(
+        ([message]) => (message as { type: string }).type === 'preview:draft',
+      ).length;
+    /** Runs the pending timers of this delay. */
+    const elapse = (ms: number) => {
+      for (const timer of h.timers.filter((t) => t.ms === ms))
+        if (!timer.cancelled && !timer.done) {
+          timer.done = true;
+          timer.run();
+        }
+    };
+    const fail = (status: number, message: string) =>
+      send({ type: 'preview:error', path: '/', status, message });
+    return { h, send, drafts, elapse, fail };
+  }
+
+  it.each(UNANSWERED)(
+    'sends the draft again after a %i, and ends as rendered with no error',
+    async (status, text) => {
+      const { h, send, drafts, elapse, fail } = await started();
+      const before = h.shell.view.value.message;
+      const sent = drafts();
+      fail(status, text);
+      expect(h.shell.view.value.message).toBe(before);
+      expect(h.shell.renderFailed.value).toStrictEqual([]);
+      elapse(RETRY_PAUSE_MS);
+      expect(drafts()).toBe(sent + 1);
+      send(rendered);
+      elapse(GIVE_UP_MS);
+      expect(h.shell.view.value.message?.level).toBe('ok');
+      expect(h.shell.renderFailed.value).toStrictEqual([]);
+    },
+  );
+
+  it.each(UNANSWERED)(
+    'shows the error of a %i when the preview stays down',
+    async (status, text) => {
+      const { h, drafts, elapse, fail } = await started();
+      fail(status, text);
+      elapse(RETRY_PAUSE_MS);
+      fail(status, text);
+      elapse(GIVE_UP_MS);
+      expect(h.shell.view.value.message?.level).toBe('error');
+      expect(h.shell.renderFailed.value).toStrictEqual(['blog/a']);
+      // No more drafts are sent, and a later failure shows at once.
+      const sent = drafts();
+      elapse(RETRY_PAUSE_MS);
+      expect(drafts()).toBe(sent);
+      h.shell.report('ok', () => 'other');
+      fail(status, text);
+      expect(h.shell.view.value.message?.level).toBe('error');
+    },
+  );
+
+  it('shows the node own error at once', async () => {
+    const { h, fail } = await started();
+    fail(503, '{"code":"render-worker-failed","message":"boom"}');
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: "The site's code did not load: boom",
+    });
+  });
+
+  it('does not show a waiting failure over a later error of the node', async () => {
+    const { h, drafts, elapse, fail } = await started();
+    fail(0, 'TypeError: Failed to fetch');
+    fail(500, 'x');
+    const shown = h.shell.view.value.message;
+    const sent = drafts();
+    elapse(RETRY_PAUSE_MS);
+    elapse(GIVE_UP_MS);
+    expect(drafts()).toBe(sent);
+    expect(h.shell.view.value.message).toBe(shown);
+  });
+
+  it('ends the wait when the shell stops', async () => {
+    const h = harness({ status: statusBody('ready') });
+    const stop = h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:error', path: '/', status: 0, message: 'x' },
+    });
+    stop();
+    expect(
+      h.timers
+        .filter((t) => t.ms === RETRY_PAUSE_MS || t.ms === GIVE_UP_MS)
+        .map((t) => t.cancelled),
+    ).toStrictEqual([true, true]);
+  });
+
+  it('drops the wait when a new page announces itself', async () => {
+    const { h, send, elapse, fail } = await started();
+    fail(0, 'TypeError: Failed to fetch');
+    send(readyOf('/other'));
+    elapse(GIVE_UP_MS);
+    expect(h.shell.view.value.message?.level).toBe('ok');
+    expect(h.shell.renderFailed.value).toStrictEqual([]);
   });
 });

@@ -36,6 +36,7 @@ import {
   type ScrollOutcome,
 } from '../preview/controller.ts';
 import { isMarkedPage, RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
+import { createRenderRetry, unanswered } from '../preview/render-retry.ts';
 import type { Strings } from '../strings/strings.ts';
 import { renderFailureText } from './messages.ts';
 import { nodeTextOf, type StatusView, statusViewOf } from './status-view.ts';
@@ -125,12 +126,13 @@ export interface ShellDeps {
   readonly schedule: (run: () => void, ms: number) => () => void;
   /** The drafts that go to the preview on top of the overlay. Undefined: none. */
   readonly drafts?: Pick<DraftStore, 'entries'>;
-  /** Called after each newest successful render, with the documents it read, and whether its page is not the last one rendered
-   *  A failed render, and an answer to an older draft, do not call it. */
-  readonly pageRendered?: (
-    documents: readonly string[],
-    changed: boolean,
-  ) => void;
+  /** Called after each newest successful render, with the documents it read. A failed render, and an answer to an older
+   *  draft, do not call it. */
+  readonly pageRendered?: (documents: readonly string[]) => void;
+  /** Called when a page other than the one the frame was on announces itself, so also when it then fails to render. The
+   *  first page and a reload of the same page do not call it. `asked` is true when the editor asked for this page
+   *  (`openPage`). */
+  readonly pageChanged?: (asked: boolean) => void;
   /** Whether the preview is in Edit: after each ready the page gets `preview:edit-clicks { on }`. Defaults to true (Edit),
    *  so a click on the page opens its field; false (Browse) lets links in the preview navigate. */
   readonly clickToField?: boolean;
@@ -244,8 +246,10 @@ export function createShell(deps: ShellDeps): Shell {
   let rebuildAsked = false;
   /** Reads the status now, and drops the reads still in flight: set when the status poll starts. */
   let restartStatusReads: (() => void) | undefined;
-  /** The page of the newest successful render; undefined before the first. A failed render does not set it. */
-  let renderedPath: string | undefined;
+  /** Set by the first page that announces itself: only a page after it can be another one. */
+  let pageAnnounced = false;
+  /** True when the URL the frame was last pointed at is one `openPage` asked for, until a page announces itself. */
+  let askedForPage = false;
   /** The image state of the page the frame is on, from its newest answer. */
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
   /** The fields the page's last probe located; undefined before the first answer of the current page. */
@@ -378,6 +382,12 @@ export function createShell(deps: ShellDeps): Shell {
     bundleId: () => frameBundleId,
   });
 
+  /** A render the node did not answer waits here while its draft is sent again. */
+  const retry = createRenderRetry({
+    schedule,
+    resend: () => controller.resend(),
+  });
+
   /** Drops the negative claims of the evidence the shell holds: the split basis, and the marks that say a field is not shown
    *  or used in metadata. The body locators stay, since "Show in preview" uses them and its answer comes from the bridge. */
   function forgetNegativeClaims(): void {
@@ -481,6 +491,7 @@ export function createShell(deps: ShellDeps): Shell {
   function react(event: PreviewEvent): void {
     switch (event.kind) {
       case 'ready': {
+        retry.settled();
         answered = true;
         watch.answered();
         // A page load is a new bridge: nothing it sends can answer a render it has not made yet.
@@ -493,6 +504,9 @@ export function createShell(deps: ShellDeps): Shell {
         // A ready for the page the frame is on keeps its render failure and documents until its new answer arrives;
         // a ready for another page starts it fresh.
         const otherPage = event.path !== path;
+        if (otherPage && pageAnnounced) deps.pageChanged?.(askedForPage);
+        pageAnnounced = true;
+        askedForPage = false;
         if (otherPage) {
           readsOfPage = [];
           openedFromPage.clear();
@@ -554,6 +568,7 @@ export function createShell(deps: ShellDeps): Shell {
           observeRender(false, event.draftId, key);
           return;
         }
+        retry.settled();
         // The new state is computed first, and the shared state changes only after the last step that can throw.
         const placeholders = event.limits.some(isImagePlaceholderLimit);
         const nextImage: ImageState = placeholders
@@ -565,10 +580,7 @@ export function createShell(deps: ShellDeps): Shell {
           : NO_IMAGE_STATE;
         const renderedText = (texts: Strings) =>
           texts.rendered(event.path, event.renderMs);
-        deps.pageRendered?.(
-          event.documents,
-          renderedPath !== undefined && renderedPath !== event.path,
-        );
+        deps.pageRendered?.(event.documents);
         readsOfPage = event.documents;
         if (
           shownKey !== undefined &&
@@ -578,7 +590,6 @@ export function createShell(deps: ShellDeps): Shell {
         observeRender(true, event.draftId, key);
         latestRender = { draftId: event.draftId, key, reads: event.documents };
         renderErrors = [];
-        renderedPath = event.path;
         imageState.value = nextImage;
         limits = {
           placeholder: placeholders,
@@ -602,36 +613,47 @@ export function createShell(deps: ShellDeps): Shell {
       }
       case 'failed':
         if (event.status === 409 || !event.current) return;
-        if (event.status === 404) {
-          // The changes remove the page being viewed: that is the page's own state, not a failed render, so Save is not
-          // refused for it. The editor covers the frame, which keeps the last page it showed.
-          imageState.value = NO_IMAGE_STATE;
-          renderErrors = [];
-          update({
-            pageMissing: true,
-            lastValid: false,
-            draftErrors: errorsShown(),
-            message: messageOf('ok', (texts) => texts.pageMissing),
-          });
+        // No answer from the node, as while it is restarted: the draft is sent again before anything is shown.
+        if (unanswered(event.status, event.message)) {
+          retry.failed(() => showFailure(event));
           return;
         }
-        // A render failure (not a refused draft, 422) refuses the page's documents until its newest answer renders.
-        imageState.value =
-          event.status === 422
-            ? NO_IMAGE_STATE
-            : { kind: 'error', documents: failedDocumentsOfPage(), srcs: [] };
-        if (event.status === 422) renderErrors = event.errors ?? [];
-        update({
-          pageMissing: false,
-          // A refused draft: the frame keeps the last valid version, and the form marks the fields it names.
-          ...(event.status === 422
-            ? { lastValid: true, draftErrors: errorsShown() }
-            : {}),
-          message: messageOf('error', (texts) =>
-            renderFailureText(texts, event.path, event.status, event.message),
-          ),
-        });
+        retry.settled();
+        showFailure(event);
     }
+  }
+
+  /** Puts a failed render on the view. */
+  function showFailure(event: Extract<PreviewEvent, { kind: 'failed' }>): void {
+    if (event.status === 404) {
+      // The changes remove the page being viewed: that is the page's own state, not a failed render, so Save is not
+      // refused for it. The editor covers the frame, which keeps the last page it showed.
+      imageState.value = NO_IMAGE_STATE;
+      renderErrors = [];
+      update({
+        pageMissing: true,
+        lastValid: false,
+        draftErrors: errorsShown(),
+        message: messageOf('ok', (texts) => texts.pageMissing),
+      });
+      return;
+    }
+    // A render failure (not a refused draft, 422) refuses the page's documents until its newest answer renders.
+    imageState.value =
+      event.status === 422
+        ? NO_IMAGE_STATE
+        : { kind: 'error', documents: failedDocumentsOfPage(), srcs: [] };
+    if (event.status === 422) renderErrors = event.errors ?? [];
+    update({
+      pageMissing: false,
+      // A refused draft: the frame keeps the last valid version, and the form marks the fields it names.
+      ...(event.status === 422
+        ? { lastValid: true, draftErrors: errorsShown() }
+        : {}),
+      message: messageOf('error', (texts) =>
+        renderFailureText(texts, event.path, event.status, event.message),
+      ),
+    });
   }
 
   function onMessage(event: {
@@ -727,6 +749,7 @@ export function createShell(deps: ShellDeps): Shell {
    *  A request still waiting when another starts, or when the status leaves its bundle, returns 'stale' and changes nothing. */
   async function openPreview(
     target: string = path,
+    asked = false,
   ): Promise<'applied' | 'failed' | 'stale'> {
     const seq = ++previewSeq;
     const request = { bundleId: nodeBundleId };
@@ -758,6 +781,7 @@ export function createShell(deps: ShellDeps): Shell {
     answered = false;
     awaitingLoad = true;
     watch.answered();
+    askedForPage = asked;
     frameBundleId = request.bundleId;
     update({ unanswered: false, frameSrc: answer.body.url });
     return 'applied';
@@ -914,6 +938,7 @@ export function createShell(deps: ShellDeps): Shell {
       restartStatusReads = poll.restart;
       return () => {
         poll.stop();
+        retry.settled();
         watch.answered();
         win.removeEventListener('message', onMessage);
       };
@@ -934,7 +959,7 @@ export function createShell(deps: ShellDeps): Shell {
     },
     openPage(target) {
       if (!nodeReady || view.value.originOnly) return;
-      void openPreview(target);
+      void openPreview(target, true);
     },
   };
 }

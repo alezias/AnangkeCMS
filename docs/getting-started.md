@@ -22,6 +22,8 @@ Use Chrome, Edge or Brave. The preview is a page inside the editor, and the auto
 
 ## 3. The one command
 
+Check out `main`: these pages describe it, and a release tag such as `v0.1.0-alpha.1` is a copy of `main` from the time of that release.
+
 ```sh
 git clone https://github.com/alezias/AnangkeCMS.git
 cd AnangkeCMS
@@ -31,8 +33,8 @@ npm run demo
 
 `npm run demo` does, in order:
 
-1. Runs `doctor`, which checks Node, git, the two `*.localhost` names, the two ports and the config. A `FAIL` line says how to fix the problem; run the demo again after that. A `WARN` on the `*.localhost` names is fine: Chrome, Edge and Brave need nothing.
-2. Makes a local bare git repository from `sample-site` in `.dev/demo-remote.git`.
+1. Makes a local bare git repository from `sample-site` in `.dev/demo-remote.git`, when it is missing. If it is missing but `.cms/demo` still holds a clone, the demo stops and says to run `npm run demo:reset`.
+2. Runs `doctor`, which checks Node, git, the two `*.localhost` names, the two ports and the config. A `FAIL` line says how to fix the problem; run the demo again after that. A `WARN` on the `*.localhost` names is fine: Chrome, Edge and Brave need nothing.
 3. Writes `cms.demo.config.ts` for that repository, under the site name `demo`. An existing one is kept.
 4. Builds the editor into `cms-editor/dist/`.
 5. Starts the CMS and waits for the editor to answer. Then it prints the editor's address:
@@ -63,6 +65,8 @@ The CMS writes its log as JSON lines in the same terminal. The first start also 
 
 ## 5. Your own site (experimental)
 
+**Connect only a site you trust.** The CMS runs the connected site's code, for its build and its preview, and it pushes to that site's repository. To report a security problem, see [SECURITY.md](../SECURITY.md).
+
 The walk-through for your own site, from `npm ci` to the first page, is in [run the CMS on your own site](own-site.md). It covers the packages, the two config files, git sign-in and the first start. What a site must satisfy is in the [configuration reference](configuration.md).
 
 ## 6. Known issues
@@ -80,9 +84,9 @@ If you hit something not on this list, report it (next section).
 
 ## 7. Report a problem
 
-Press **?** at the right end of the status bar, then **Report a problem**. The browser downloads `avc-diagnostics.json`. It holds the setup of this CMS (versions, operating system, the remote without its sign-in, the state of the build and the sync) and the first line of each error. A remote of an unclear form is hidden. It is meant to hold no content and no secret, but an error's first line can still show some text, so read it before you share it.
+Press **?** at the right end of the status bar, then **Report a problem**. The browser downloads `anangkecms-diagnostics.json`. It holds the setup of this CMS (versions, operating system, the remote without its sign-in, the state of the build and the sync) and the first line of each error. A remote of an unclear form is hidden. It is meant to hold no content and no secret, but an error's first line can still show some text, so read it before you share it.
 
-Then [open an issue](https://github.com/alezias/AnangkeCMS/issues/new/choose) and choose **Problem report**. The form asks for what happened, the operating system and the browser, and the diagnostics file.
+Then [open an issue](https://github.com/alezias/AnangkeCMS/issues/new/choose) and choose **Problem report**. The form asks for what happened, the operating system and the browser, and the diagnostics file. The file is optional: if the editor does not start, the form says what to write instead.
 
 **Issues in this repository are public.** Read the downloaded file before you attach it, and remove anything you do not want to share.
 

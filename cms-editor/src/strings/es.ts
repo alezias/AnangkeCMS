@@ -228,8 +228,6 @@ export const es: Strings = {
   },
   editingDocument: (key) => `Editando ${key}`,
   notOnThisPage: 'No está en esta página',
-  notOnThisPageHint:
-    'Este documento tiene cambios sin guardar, así que sigue abierto.',
   closeDocument: 'Cerrar',
   documentFailed: (text) => `No se pudo abrir el documento: ${text}`,
   draftChanged: 'Este documento cambió desde que empezaste a editarlo.',

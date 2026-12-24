@@ -412,7 +412,7 @@ describe('StatusBar', () => {
     );
     const link = details?.querySelector('a');
     expect(link?.getAttribute('href')).toBe('/api/diagnostics');
-    expect(link?.getAttribute('download')).toBe('avc-diagnostics.json');
+    expect(link?.getAttribute('download')).toBe('anangkecms-diagnostics.json');
     expect(link?.textContent).toBe('Report a problem');
   });
 
