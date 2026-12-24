@@ -65,7 +65,8 @@ export function signInValuesOf(remote: string): string[] {
   const scpUser = SCP_LIKE.exec(remote)?.[1];
   const names = scpUser === undefined ? credentialsOf(remote) : [scpUser];
   return [
-    ...names.filter((name) => name !== 'git'),
+    // The first is the user name. A password is always a secret, whatever it says.
+    ...names.filter((name, index) => index > 0 || name !== 'git'),
     ...queryValuesOf(remote),
   ].flatMap(withDecoded);
 }

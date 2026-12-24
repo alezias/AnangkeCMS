@@ -52,6 +52,7 @@ describe('signInValuesOf', () => {
     ['https://a%40b:p%21@host/r.git', ['a%40b', 'a@b', 'p%21', 'p!']],
     ['https://a%zz@host/r.git', ['a%zz']],
     ['ssh://git:pw@host/r.git', ['pw']],
+    ['https://alice:git@host/r.git', ['alice', 'git']],
     ['deploy@host:org/r.git', ['deploy']],
     ['git@host:org/r.git', []],
     ['/srv/r.git', []],
