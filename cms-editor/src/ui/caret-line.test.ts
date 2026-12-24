@@ -45,7 +45,11 @@ describe('the box that lays out the text before a caret', () => {
     element.setSelectionRange(5, 5);
     Object.defineProperty(element, 'clientWidth', { value: 300 });
     Object.defineProperty(element, 'clientTop', { value: 2 });
-    Object.defineProperty(element, 'scrollTop', { value: 30 });
+    Object.defineProperty(element, 'scrollTop', {
+      value: 30,
+      writable: true,
+      configurable: true,
+    });
     vi.spyOn(element, 'getBoundingClientRect').mockReturnValue({
       top: 1000,
     } as DOMRect);
@@ -84,6 +88,44 @@ describe('the box that lays out the text before a caret', () => {
     expect(box?.style.width).toBe('284px');
     expect(box?.style.getPropertyValue('font-size')).toBe('13px');
     expect(box?.style.getPropertyValue('tab-size')).toBe('4');
+  });
+
+  it('copies every style that sets where lines break', () => {
+    const element = layout('20px');
+    const read = vi.fn((_name: string) => '');
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+      getPropertyValue: read,
+      lineHeight: '20px',
+      paddingLeft: '0',
+      paddingRight: '0',
+    } as unknown as CSSStyleDeclaration);
+    caretBottomOf(element);
+    expect(read.mock.calls.map(([name]) => name)).toEqual([
+      'font-family',
+      'font-size',
+      'font-style',
+      'font-weight',
+      'font-stretch',
+      'font-variant',
+      'letter-spacing',
+      'line-height',
+      'tab-size',
+      'text-indent',
+      'text-transform',
+      'word-spacing',
+      'padding-top',
+      'padding-right',
+      'padding-bottom',
+      'padding-left',
+    ]);
+  });
+
+  it('puts the line in the middle of an area that is down the page and already scrolled', () => {
+    const element = layout('20px');
+    Object.defineProperty(element, 'clientHeight', { value: 100 });
+    placeCaret(element, 5);
+    // The line's bottom is 418 below the top of the text; half the area is taken off.
+    expect(element.scrollTop).toBe(368);
   });
 
   it('is hidden, takes no room and breaks lines as a text area does', () => {
