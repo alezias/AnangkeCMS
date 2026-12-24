@@ -1360,5 +1360,16 @@ describe('a git credential', { timeout: 60_000 }, () => {
     expect(JSON.stringify(run.mock.calls.map((call) => call[1]))).not.toContain(
       TOKEN,
     );
+    // No git process of the credential's checks inherits the raw variables.
+    const reaching = run.mock.calls.filter(([, args]) =>
+      ['ls-remote', 'init', 'commit', 'push'].some((word) =>
+        args.includes(word),
+      ),
+    );
+    expect(reaching).toHaveLength(4);
+    for (const [, , , env] of reaching) {
+      expect(env).toHaveProperty('GIT_TOKEN', undefined);
+      expect(env).toHaveProperty('GIT_SSH_KEY', undefined);
+    }
   });
 });

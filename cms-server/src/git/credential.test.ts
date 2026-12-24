@@ -1,10 +1,12 @@
 // Made-up credentials only. The token tests use a fake git host on a loopback port; the key tests use a fake
 // ssh program that runs git's own server side on a local bare repo.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   bareRepo,
@@ -17,7 +19,7 @@ import {
   readGitCredential,
   withCredential,
 } from './credential.ts';
-import { type ExecFn, realExec } from './exec.ts';
+import { type ExecFn, realExec, runGit } from './exec.ts';
 import { openRepo } from './ops.ts';
 import { ensureRepo, RepoError } from './repo.ts';
 
@@ -353,6 +355,78 @@ describe('a token', SLOW, () => {
     expect(args).toContain('http.https://git.example.com.sslVerify=true');
     expect(env).toHaveProperty('GIT_SSL_NO_VERIFY', undefined);
     expect(env.GIT_TRACE_REDACT).toBe('1');
+  });
+});
+
+describe('the variables of the credential', SLOW, () => {
+  it.each([
+    ['a token', { GIT_TOKEN: TOKEN }, 'https://git.example.com/a.git'],
+    ['a key', { GIT_SSH_KEY: KEY }, 'git@github.com:a/b.git'],
+  ])('do not reach a child of git (%s)', async (_, env, remote) => {
+    vi.stubEnv('GIT_TOKEN', TOKEN);
+    vi.stubEnv('GIT_SSH_KEY', KEY);
+    const exec = withCredential(realExec, open(env, remote));
+    // A shell alias: a child of git, as ssh and the credential helper are.
+    const child = await runGit(['-c', 'alias.vars=!env', 'vars'], {
+      cwd: root,
+      exec,
+    });
+    expect(child).toContain('GIT_TERMINAL_PROMPT=0');
+    expect(child).not.toMatch(/^GIT_TOKEN=/m);
+    expect(child).not.toMatch(/^GIT_SSH_KEY=/m);
+  });
+});
+
+describe('a signal before the server has its own handlers', SLOW, () => {
+  /** A process that opens a key credential, prints the folder of the key and gets `signal`. */
+  async function signalled(signal: NodeJS.Signals, extra = '') {
+    const module = pathToFileURL(join(import.meta.dirname, 'credential.ts'));
+    const script = join(root, 'signalled.mjs');
+    await writeFile(
+      script,
+      `import { existsSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { openGitCredential } from '${module.href}';
+const credential = openGitCredential({ kind: 'ssh', key: 'made up\\n', knownHosts: 'made up\\n' });
+const command = credential.invocation([]).env.GIT_SSH_COMMAND;
+const folder = dirname(/-i '([^']+)'/.exec(command)[1]);
+console.log(folder);
+${extra}
+// Windows has no signals to send: the event is raised as Node raises it.
+if (process.platform === 'win32') process.emit('${signal}', '${signal}');
+else process.kill(process.pid, '${signal}');
+setTimeout(() => process.exit(3), 2000);
+`,
+    );
+    const child = spawn(process.execPath, [script], {
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    let out = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      out += chunk.toString();
+    });
+    const [code, by] = await once(child, 'close');
+    const [folder = '', ...lines] = out.trim().split('\n');
+    return { folder, lines, code, by };
+  }
+
+  it.each(['SIGINT', 'SIGTERM'] as const)(
+    'removes the key and still ends the process on %s',
+    async (signal) => {
+      const { folder, code, by } = await signalled(signal);
+      expect(folder).toContain('cms-git-');
+      expect(existsSync(folder)).toBe(false);
+      expect(code).not.toBe(3);
+      if (process.platform !== 'win32') expect(by).toBe(signal);
+    },
+  );
+
+  it('leaves the key to a stop that listens for the signal', async () => {
+    const stop = `process.on('SIGTERM', () => { console.log(existsSync(folder)); process.exit(0); });`;
+    const { folder, lines, code } = await signalled('SIGTERM', stop);
+    expect(lines).toEqual(['true']);
+    expect(code).toBe(0);
+    expect(existsSync(folder)).toBe(false);
   });
 });
 

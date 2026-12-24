@@ -84,7 +84,9 @@ Set one of `GIT_SSH_KEY` or `GIT_TOKEN`; both is an error. The clone, the fetch 
 - **Host keys:** the server always checks the host key of the remote. It ships the keys GitHub publishes, for `github.com` and `ssh.github.com:443`. For any other host, set `GIT_KNOWN_HOSTS` to its `known_hosts` lines, which then replace the shipped ones; for a port other than 22 the host is written `[host]:port`. Take the keys from the host's own documentation: `ssh-keyscan` prints whatever answers.
 - **`GIT_TOKEN`** (for example a fine-grained token with "contents: write" on one repository): for an `https://` remote with no password in it (`http://` only on a loopback address). A value that is an absolute path is read as a file. It is sent with the user name `x-access-token`, or with the remote's own user name when it has one (`https://oauth2@gitlab.example/owner/repo.git`), and only to the remote's host. Credential helpers of the machine are not used.
 
-Neither value is put on a command line, in the clone's config, in a log or in the problem report. Code of the site that runs during a build runs as the same user as the server.
+Neither value is put on a command line, in the clone's config, in a log or in the problem report, and git and ssh do not inherit the variables.
+
+**The site's build code can read the credential.** It runs as the server's user, so it can read the key file and the server's environment. Give the credential access to this one repository only, and run only a site whose code you trust.
 
 The account must be able to push to the branch. For a GitHub remote, a failed sign-in is reported as: `Git could not sign in to <remote>. Check the machine's git credential helper or SSH key.`
 

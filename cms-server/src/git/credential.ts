@@ -223,8 +223,17 @@ export function openGitCredential(
     : sshCredential(spec, ssh);
 }
 
+/** The variables that hold the raw credential, unset for a child process: git and ssh never read them. */
+export const WITHOUT_CREDENTIAL = {
+  GIT_TOKEN: undefined,
+  GIT_SSH_KEY: undefined,
+};
 // Git never asks anyone: a missing or refused credential fails the call.
-const NO_PROMPT = { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '' };
+const CALL_ENV = {
+  ...WITHOUT_CREDENTIAL,
+  GIT_TERMINAL_PROMPT: '0',
+  GIT_ASKPASS: '',
+};
 
 function tokenCredential({
   token,
@@ -256,7 +265,7 @@ function tokenCredential({
     invocation: (args) => ({
       args: [...options, ...args],
       env: {
-        ...NO_PROMPT,
+        ...CALL_ENV,
         [TOKEN_ENV]: token,
         // A trace of the machine's environment must not print the sign-in header, and no variable of it may
         // turn the certificate check off.
@@ -283,9 +292,21 @@ function sshCredential(
   const folder = mkdtempSync(join(tmpdir(), 'cms-git-'));
   const close = (): void => {
     process.removeListener('exit', close);
+    process.removeListener('SIGINT', onSignal);
+    process.removeListener('SIGTERM', onSignal);
     rmSync(folder, { recursive: true, force: true });
   };
+  // A signal ends the process with no 'exit' event. When this is its only listener (during a start, before the
+  // stop is wired), the folder goes and the signal is sent again, so the process ends as it would have. With
+  // another listener, that one stops the server, and its stop closes the credential.
+  const onSignal = (signal: NodeJS.Signals): void => {
+    if (process.listenerCount(signal) > 0) return;
+    close();
+    process.kill(process.pid, signal);
+  };
   process.once('exit', close);
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
   const keyFile = join(folder, 'key');
   const hostsFile = join(folder, 'known_hosts');
   writeFileSync(keyFile, key, { mode: 0o600 });
@@ -312,7 +333,7 @@ function sshCredential(
     invocation: (args) => ({
       args: [...args],
       env: {
-        ...NO_PROMPT,
+        ...CALL_ENV,
         GIT_SSH_COMMAND: command,
         GIT_SSH_VARIANT: 'ssh',
       },

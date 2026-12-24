@@ -35,6 +35,7 @@ import {
   type GitCredential,
   openGitCredential,
   readGitCredential,
+  WITHOUT_CREDENTIAL,
 } from '../cms-server/src/git/credential.ts';
 import { checkAstroResolves } from '../cms-server/src/preview/dependencies.ts';
 import { decodeState } from '../cms-server/src/preview/state.ts';
@@ -313,7 +314,11 @@ export function checkPush(
 ): CheckResult {
   const scratch = mkdtempSync(join(tmpdir(), 'cms-doctor-'));
   // The scratch repo is the one named, whatever the environment says.
-  const local = { GIT_DIR: undefined, GIT_WORK_TREE: undefined };
+  const local = {
+    ...WITHOUT_CREDENTIAL,
+    GIT_DIR: undefined,
+    GIT_WORK_TREE: undefined,
+  };
   const git = (args: string[]) =>
     run('git', ['-C', scratch, ...args], REMOTE_TIMEOUT_MS, local);
   try {
