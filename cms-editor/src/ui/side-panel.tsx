@@ -99,7 +99,7 @@ function DocumentRow({
   );
 }
 
-export interface UnsavedGroupProps {
+interface UnsavedGroupProps {
   /** The documents with an unsaved draft, one row each. Nothing is drawn for an empty list. */
   readonly documents: readonly string[];
   /** The open document: its row is marked current. */
@@ -117,7 +117,7 @@ export interface UnsavedGroupProps {
  * "Unsaved changes (N)": every draft of every page, each row with its discard button. It takes its documents and
  * callbacks as props and depends on nothing around it, so a view other than the page's list can mount it.
  */
-export function UnsavedGroup({
+function UnsavedGroup({
   documents,
   openDocument,
   nameOf,
