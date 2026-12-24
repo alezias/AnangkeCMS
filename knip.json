@@ -10,6 +10,7 @@
         "tooling/stryker/stryker.*.config.mjs",
         "scripts/stryker-run.mjs",
         "scripts/pre-push.ts",
+        "scripts/image-smoke-probe.ts",
         "cms.config.example.ts",
         "scripts/**/*.test.ts"
       ],
