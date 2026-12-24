@@ -506,6 +506,19 @@ describe('createSupervisor start', () => {
     });
   });
 
+  it('says the port cannot be changed when it is fixed, before a start and when the node exits on it', async () => {
+    const message =
+      'Port 4400 is already in use: the preview node cannot listen on it. Another process uses the port, and in hosted mode the port cannot be changed: stop that process.';
+    const taken = make(rig(), { fixedPort: true, portInUse: async () => true });
+    expect(await taken.start(A)).toEqual({ ok: false, error: message });
+
+    const died = rig({
+      dies: () => ({ code: 1, signal: null, stderr: 'listen EADDRINUSE' }),
+    });
+    const supervisor = make(died, { fixedPort: true });
+    expect(await supervisor.start(A)).toEqual({ ok: false, error: message });
+  });
+
   it('probes the real port when none is injected, and refuses a port another process holds', async () => {
     const holder = net.createServer();
     await new Promise<void>((resolve) => {

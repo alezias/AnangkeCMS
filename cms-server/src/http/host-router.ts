@@ -1,8 +1,10 @@
 // Hosted mode serves the two public hosts on one port: the `Host` header says which of the two a request is
-// for. Any other request is misdirected (421), and no connection is turned into a tunnel.
+// for. A loopback name reaches the health routes and nothing else. Any other request is misdirected (421), and
+// no connection is turned into a tunnel.
 import type { RequestListener, Server, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { apiError } from 'cms-contract';
+import { isLoopbackHealthRequest } from './health-routes.ts';
 
 /** A host name without the dot that may end a full name. */
 function withoutDot(name: string): string {
@@ -39,7 +41,8 @@ function misdirected(res: ServerResponse): void {
 
 /**
  * The request listener of the one public port. `cms` gets the requests for `cmsOrigin`, with the `Host` header
- * written the way the origin writes it, so its own checks read one spelling. `preview` gets the requests for
+ * written the way the origin writes it, so its own checks read one spelling; so
+ * does a health check under a loopback name. `preview` gets the requests for
  * `previewOrigin` as they came.
  */
 export function createHostRouter({
@@ -60,7 +63,10 @@ export function createHostRouter({
         preview(req, res);
         return;
       }
-      if (namesOrigin(host, cmsOrigin)) {
+      if (
+        namesOrigin(host, cmsOrigin) ||
+        isLoopbackHealthRequest(host, req.url ?? '')
+      ) {
         req.headers.host = new URL(cmsOrigin).host;
         cms(req, res);
         return;

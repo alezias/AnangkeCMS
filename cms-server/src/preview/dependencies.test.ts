@@ -35,6 +35,17 @@ describe('checkAstroResolves', () => {
     await removeTestRoot(root);
   });
 
+  it('in hosted mode tells to put DATA_DIR inside the workspace', async () => {
+    const outside = await mkdtemp(path.join(tmpdir(), 'deps-'));
+    try {
+      expect(errorOf(() => checkAstroResolves(outside, true))).toMatchObject({
+        message: `dependencies-missing: astro cannot be resolved from ${outside}. Rule: in hosted mode the clone is under DATA_DIR, and it must find the site's packages in the node_modules folders above it: set DATA_DIR to a folder inside ${WORKSPACE}, such as ${path.join(WORKSPACE, 'data')}.`,
+      });
+    } finally {
+      await removeTestRoot(outside);
+    }
+  });
+
   it('refuses a site folder outside the workspace, and names the folder and the rule', async () => {
     const outside = await mkdtemp(path.join(tmpdir(), 'deps-'));
     try {
