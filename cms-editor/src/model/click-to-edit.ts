@@ -113,7 +113,8 @@ async function textTargetsOf(
 /**
  * The fields a click leads to: one to open, several to choose from (the best first), or none. A field the page named is
  * the only one. A named body gets the caret at the clicked text. The page names a body for whatever follows it in the
- * same container, so a text the body does not hold, clicked at a place in it, is looked for as if nothing was named.
+ * same container, so a text the body does not hold, clicked at a place in it, is looked for as if nothing was named;
+ * found nowhere else, the body opens at its start.
  */
 export async function targetsOfClick(
   click: PageClick,
@@ -130,7 +131,10 @@ export async function targetsOfClick(
   const body = getPath(read.value, ['body']);
   const caret =
     typeof body === 'string' ? caretInBody(body, text, offset) : undefined;
-  if (caret === undefined && offset !== undefined && hasWords(text))
-    return textTargetsOf(click, context, document);
+  if (caret === undefined && offset !== undefined && hasWords(text)) {
+    const elsewhere = await textTargetsOf(click, context, document);
+    // The page can show what the source writes another way, so a text found nowhere is still the body's.
+    if (elsewhere.length > 0) return elsewhere;
+  }
   return [{ document, path, caret: caret ?? 0 }];
 }

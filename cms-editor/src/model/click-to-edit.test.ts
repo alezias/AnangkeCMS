@@ -225,14 +225,34 @@ describe('a click on a field the page names', () => {
         named({ text: 'Read next', offset: 0 }),
         contextOf([post()]),
       ),
-    ).resolves.toEqual([]);
+    ).resolves.toEqual([{ document: 'blog/a', path: ['body'], caret: 0 }]);
   });
 
-  it('does not offer the body again when only its source holds the text', async () => {
+  it('does not look for the text in the source of the body again', async () => {
     await expect(
-      targetsOfClick(named({ text: '/g', offset: 0 }), contextOf([post()])),
-    ).resolves.toEqual([]);
+      targetsOfClick(
+        named({ text: '/g', offset: 0 }),
+        contextOf([post(), json('data:menu', { address: '/g' })]),
+      ),
+    ).resolves.toEqual([{ document: 'data:menu', path: ['address'] }]);
   });
+
+  // The page shows these as text the source does not hold letter for letter.
+  it.each([
+    ['a footnote', 'Note[^a] here', 'Note1 here'],
+    ['a named entity in a word', 'Caf&eacute; here', 'Café here'],
+    ['an emoji shortcode', 'Ship :rocket: here', 'Ship 🚀 here now'],
+  ])(
+    'opens the body at its start when the text of %s is nowhere',
+    async (_, source, text) => {
+      await expect(
+        targetsOfClick(
+          named({ text, offset: 0 }),
+          contextOf([markdown('blog/a', source)]),
+        ),
+      ).resolves.toEqual([{ document: 'blog/a', path: ['body'], caret: 0 }]);
+    },
+  );
 
   it.each([
     ['no place in the text', { text: 'Read next' }],
