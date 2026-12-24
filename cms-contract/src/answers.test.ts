@@ -579,7 +579,14 @@ describe('answer schemas take every value of their enums and literals', () => {
     'takes the changed-document status %s',
     (status) => {
       const body = {
-        documents: [{ key: 'posts/a', status, baseRevision: null }],
+        documents: [
+          {
+            key: 'posts/a',
+            status,
+            baseRevision: null,
+            revision: status === 'deleted' ? null : 'r1',
+          },
+        ],
         createdRecords: [],
         fileErrors: [],
       };
