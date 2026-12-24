@@ -1,6 +1,6 @@
 // Browser. The room the editor's bars and the new document form take, at 1440x900 and 1024x768, in English and Spanish:
 // the status bar at the foot of the window is about 11% lower than it was (47 px against 53 px) with a shorter, narrower language
-// select; the save bar shows its two notices (the saved changes chip and the message of the last action) on one line; and the new
+// select; the save bar shows the message of the last action under the drawers; and the new
 // document form keeps one rhythm between its fields, its id line and its button pair, whose two buttons share a shape. The
 // texts are those of cms-editor/src/strings/en.ts and es.ts; this test does not import cms-editor (a cms-server test never does).
 import {
@@ -121,7 +121,7 @@ describe('the room of the bars and of the new document form, on the sample site'
     { ...EN, width: 1440, height: 900 },
     { ...ES, width: 1024, height: 768 },
   ] as const)(
-    'puts the saved changes chip and the message of the last action on one line, over buttons that stay on one row: $locale at $width x $height',
+    'puts the message of the last action under the saved drawer, over buttons that stay on one row: $locale at $width x $height',
     async ({ locale, width, height }) => {
       await withRig(BUNDLE, async ({ cmsOrigin }) => {
         const context: BrowserContext = await browserOf().newContext({
@@ -131,7 +131,7 @@ describe('the room of the bars and of the new document form, on the sample site'
         try {
           const page = await context.newPage();
           await openEditor(page, cmsOrigin);
-          // The list of changes is kept as the save left it, so the chip stays up beside the message that the publish leaves.
+          // The list of changes is kept as the save left it, so the saved drawer stays counted beside the message that the publish leaves.
           let kept: string | undefined;
           let last = '';
           await page.route('**/api/changes', async (route) => {
@@ -155,8 +155,8 @@ describe('the room of the bars and of the new document form, on the sample site'
             .first()
             .fill('Edited for the notices');
           await page.keyboard.press('ControlOrMeta+s');
-          const chip = page.locator('.save-bar .saved-chip');
-          await chip.waitFor();
+          const saved = page.locator('.save-bar .drawer-saved .drawer-toggle');
+          await saved.waitFor();
           await browserExpect(
             page.locator('.save-bar .bar-messages'),
           ).toHaveCount(0);
@@ -164,51 +164,33 @@ describe('the room of the bars and of the new document form, on the sample site'
           await page.locator('.save-actions > button').last().click();
           const message = page.locator('.save-bar .bar-messages p');
           await message.first().waitFor();
-          await browserExpect(chip).toBeVisible();
+          await browserExpect(saved).toBeVisible();
           const place = await page.evaluate(() => {
-            const bar = document.querySelector('#editor-pane > .save-bar');
-            const chipBox = document
-              .querySelector('.save-bar .saved-chip')
-              ?.getBoundingClientRect();
-            const messageBox = document
-              .querySelector('.save-bar .bar-messages p')
-              ?.getBoundingClientRect();
-            const row = document
-              .querySelector('.save-bar .bar-notices')
-              ?.getBoundingClientRect();
+            const boxOf = (selector: string) => {
+              const box = document
+                .querySelector(selector)
+                ?.getBoundingClientRect();
+              if (box === undefined) throw new Error(`no ${selector}`);
+              return box;
+            };
+            const bar = boxOf('#editor-pane > .save-bar');
+            const pane = boxOf('#editor-pane');
             const buttons = [
               ...document.querySelectorAll('.save-actions > button'),
             ].map((button) => button.getBoundingClientRect());
-            const pane = document
-              .getElementById('editor-pane')
-              ?.getBoundingClientRect();
-            if (
-              bar === null ||
-              chipBox === undefined ||
-              messageBox === undefined ||
-              row === undefined ||
-              pane === undefined
-            )
-              throw new Error('no bar, chip, message or pane');
             return {
-              chip: chipBox,
-              message: messageBox,
-              row,
-              barHeight: bar.getBoundingClientRect().height,
-              barBottom: bar.getBoundingClientRect().bottom,
+              line: boxOf('.save-bar .drawer-saved .drawer-line'),
+              message: boxOf('.save-bar .bar-messages p'),
+              share: bar.height / pane.height,
+              barBottom: bar.bottom,
               paneBottom: pane.bottom,
               buttonTops: [...new Set(buttons.map((item) => item.top))],
+              buttonTop: Math.min(...buttons.map((item) => item.top)),
             };
           });
-          // One line: the message is beside the chip, centred on it, and the row is only as tall as the chip.
-          expect(place.message.left).toBeGreaterThan(place.chip.right);
-          expect(place.message.top + place.message.height / 2).toBeCloseTo(
-            place.chip.top + place.chip.height / 2,
-            0,
-          );
-          expect(place.row.height).toBe(place.chip.height);
-          // The panel is shorter than with the two notices one over the other (148 px), and the bar is still at the foot of the panel.
-          expect(place.barHeight).toBeLessThanOrEqual(125);
+          expect(place.message.top).toBeGreaterThanOrEqual(place.line.bottom);
+          expect(place.message.bottom).toBeLessThanOrEqual(place.buttonTop);
+          expect(place.share).toBeLessThanOrEqual(0.35);
           expect(place.barBottom).toBeCloseTo(place.paneBottom, 0);
           expect(place.buttonTops).toHaveLength(1);
         } finally {

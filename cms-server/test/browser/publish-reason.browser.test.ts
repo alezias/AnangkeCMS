@@ -71,11 +71,17 @@ describe('the reason under a disabled Publish', () => {
           post,
         );
         const publish = page.getByRole('button', {
-          name: 'Publish',
-          exact: true,
+          name: /^Publish( \(\d+\))?$/,
         });
         const reason = page.locator('#publish-reason');
-        expect(await publish.getAttribute('aria-disabled')).toBe('false');
+        // Nothing is saved yet: Publish is off, and the line of the saved drawer says why.
+        await page.locator('#drawer-note-saved').waitFor();
+        await expect
+          .poll(() => publish.getAttribute('aria-disabled'))
+          .toBe('true');
+        expect(await publish.getAttribute('aria-describedby')).toBe(
+          'drawer-note-saved',
+        );
         expect(await reason.count()).toBe(0);
         await title(page).fill('A draft title');
         await reason.waitFor();

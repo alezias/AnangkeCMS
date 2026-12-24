@@ -141,7 +141,7 @@ describe('click on an answer that starts with a link', () => {
           { timeout: 30_000 },
         );
         await page.keyboard.press('ControlOrMeta+s');
-        await page.locator('.save-bar .saved-chip').waitFor();
+        await page.locator('.save-bar .drawer-saved .drawer-toggle').waitFor();
 
         // Another answer takes the focus, so the click on the first one has to bring it back.
         await clickUntil(page, answers.nth(1), second.id);

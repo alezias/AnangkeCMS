@@ -5,6 +5,7 @@ import {
   documentAnswerSchema,
   documentListAnswerSchema,
   mediaAnswerSchema,
+  mediaUsageAnswerSchema,
   overlayAnswerSchema,
   previewUrlAnswerSchema,
   publicMediaAnswerSchema,
@@ -778,5 +779,52 @@ describe('publicMediaAnswerSchema', () => {
     ['a truncated that is a string', { files: [], truncated: 'no' }],
   ])('refuses %s', (_name, value) => {
     expect(publicMediaAnswerSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('mediaUsageAnswerSchema', () => {
+  const use = { document: 'blog/a', path: ['gallery', 0] };
+  const image = { file: 'src/assets/a.png', usedBy: [use] };
+  const unread = { document: 'blog/b', reason: 'parse-error' };
+  const body = { images: [image], unread: [unread], complete: true };
+
+  it('keeps every field of the answer', () => {
+    expect(mediaUsageAnswerSchema.parse(body)).toStrictEqual(body);
+    const empty = { images: [], unread: [], complete: false };
+    expect(mediaUsageAnswerSchema.parse(empty)).toStrictEqual(empty);
+  });
+
+  it.each(['parse-error', 'unreadable', 'no-schema', 'unresolved-image'])(
+    'takes the unread reason %j',
+    (reason) => {
+      const value = { ...body, unread: [{ document: 'blog/b', reason }] };
+      expect(mediaUsageAnswerSchema.parse(value)).toStrictEqual(value);
+    },
+  );
+
+  const withImage = (value: unknown) => ({ ...body, images: [value] });
+  const withUse = (value: unknown) => withImage({ ...image, usedBy: [value] });
+  const withUnread = (value: unknown) => ({ ...body, unread: [value] });
+
+  it.each([
+    ['no images', { unread: [], complete: true }],
+    ['no unread list', { images: [], complete: true }],
+    ['no complete flag', { images: [], unread: [] }],
+    ['a complete that is a string', { ...body, complete: 'yes' }],
+    ['an image with no file', withImage({ usedBy: [] })],
+    ['an image with no usedBy', withImage({ file: 'a.png' })],
+    ['an image that is empty', withImage({})],
+    ['a use with no document', withUse({ path: [] })],
+    ['a use with no path', withUse({ document: 'blog/a' })],
+    ['a use that is empty', withUse({})],
+    ['a path that is a string', withUse({ ...use, path: 'cover' })],
+    ['a path segment that is a boolean', withUse({ ...use, path: [true] })],
+    ['an unread entry with no document', withUnread({ reason: 'unreadable' })],
+    ['an unread entry with no reason', withUnread({ document: 'blog/b' })],
+    ['an unread entry that is empty', withUnread({})],
+    ['an unknown reason', withUnread({ ...unread, reason: 'other' })],
+    ['an empty reason', withUnread({ ...unread, reason: '' })],
+  ])('refuses %s', (_name, value) => {
+    expect(mediaUsageAnswerSchema.safeParse(value).success).toBe(false);
   });
 });

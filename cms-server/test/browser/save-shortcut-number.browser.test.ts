@@ -89,8 +89,8 @@ describe('Ctrl+S from a number box', () => {
         await order.press('Control+a');
         await page.keyboard.type('42');
         await page.keyboard.press('ControlOrMeta+s');
-        // The chip shows once the save is accepted; the focus and the saved number are read after it.
-        await page.locator('.save-bar .saved-chip').waitFor();
+        // The saved drawer counts the document once the save is accepted; the focus and the saved number are read after it.
+        await page.locator('.save-bar .drawer-saved .drawer-toggle').waitFor();
         await browserExpect(order).toBeFocused();
         await browserExpect(order).toHaveValue('42');
         expect(await savedOrder(page, KEY)).toBe(42);

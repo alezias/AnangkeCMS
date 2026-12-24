@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// What the shell says about drafts: Save and the header count the changed documents, Discard changes acts on the open document
-// and says why it cannot, the live line offers an Undo for five seconds, and the open row of the page list is marked.
-import { computed, type Signal, signal } from '@preact/signals';
+// What the shell says about drafts: Save and the drawer's line count the changed documents, a discard from a drawer is asked
+// about first, the one of a removed page's cover offers an Undo for five seconds, and the open row of the page list is marked.
+import { computed, signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
@@ -216,8 +216,44 @@ async function mount(
 
 const saveOf = (root: HTMLElement) =>
   root.querySelector<HTMLButtonElement>('.save-actions > button:first-child');
+/** The Discard changes button on the cover of a removed page. */
 const discardOf = (root: HTMLElement) =>
-  root.querySelector<HTMLButtonElement>('.save-actions > button:nth-child(2)');
+  [...root.querySelectorAll<HTMLButtonElement>('.preview-pane button')].find(
+    (button) =>
+      button.textContent === en.discardChanges ||
+      button.textContent === es.discardChanges,
+  );
+const unsavedLine = (root: HTMLElement) =>
+  root.querySelector('.drawer-unsaved .drawer-heading')?.textContent;
+/** A view whose page was removed and reads these documents, so its cover offers to discard the open one. */
+const removed = (...pageReads: string[]): ShellView => ({
+  ...VIEW,
+  pageMissing: true,
+  pageReads,
+});
+/** Presses a row's Discard in the drawer of unsaved changes, and confirms. */
+async function discardFromDrawer(
+  root: HTMLElement,
+  key: string,
+): Promise<void> {
+  const drawer = () => must(root.querySelector('.drawer-unsaved'));
+  if (drawer().querySelector('.drawer-row') === null)
+    await act(() => {
+      must(drawer().querySelector<HTMLButtonElement>('.drawer-toggle')).click();
+    });
+  await act(() => {
+    must(
+      drawer().querySelector<HTMLButtonElement>(
+        `li[data-key="${key}"] .drawer-link`,
+      ),
+    ).click();
+  });
+  await act(async () => {
+    must(
+      drawer().querySelector<HTMLButtonElement>('.btn-danger-filled'),
+    ).click();
+  });
+}
 const lineOf = (root: HTMLElement) =>
   root.querySelector<HTMLElement>('[aria-live]');
 const errorsOf = (root: HTMLElement) =>
@@ -275,21 +311,17 @@ afterEach(async () => {
 });
 
 describe('the count of changed documents', () => {
-  it('reads Save with the number of changed documents, and the header says the same', async () => {
+  it('reads Save with the number of changed documents, and the line of the drawer says the same', async () => {
     const store = storeOf();
     const { root } = await mount(store);
     expect(saveOf(root)?.textContent).toBe('Save');
-    expect(root.querySelector('.draft-count')).toBeNull();
+    expect(unsavedLine(root)).toBe('No unsaved changes');
     await edit(store, 'blog/a', 'A!');
     expect(saveOf(root)?.textContent).toBe('Save (1)');
-    expect(root.querySelector('.draft-count')?.textContent).toBe(
-      '1 changed document',
-    );
+    expect(unsavedLine(root)).toBe('Unsaved changes (1)');
     await edit(store, 'blog/b', 'B!');
     expect(saveOf(root)?.textContent).toBe('Save (2)');
-    expect(root.querySelector('.draft-count')?.textContent).toBe(
-      '2 changed documents',
-    );
+    expect(unsavedLine(root)).toBe('Unsaved changes (2)');
   });
 
   it('counts documents, not fields, and drops one that is typed back', async () => {
@@ -306,20 +338,14 @@ describe('the count of changed documents', () => {
       store.set('blog/a', ['n'], 1);
     });
     expect(saveOf(root)?.textContent).toBe('Save');
-    expect(root.querySelector('.draft-count')).toBeNull();
+    expect(unsavedLine(root)).toBe('No unsaved changes');
   });
 
-  it('keeps the heading as the site name alone, with the count beside it', async () => {
+  it('keeps the header as the site name alone', async () => {
     const store = storeOf();
     const { root } = await mount(store);
     await edit(store, 'blog/a', 'A!');
-    expect(root.querySelector('h1')?.textContent).toBe('Acme');
-    expect(root.querySelector('header > h1')).not.toBeNull();
-    expect(
-      root
-        .querySelector('.draft-count > .draft-dot')
-        ?.getAttribute('aria-hidden'),
-    ).toBe('true');
+    expect(root.querySelector('header')?.textContent).toBe('Acme');
   });
 
   it('is said in the language of the strings', async () => {
@@ -327,9 +353,7 @@ describe('the count of changed documents', () => {
     const { root } = await mount(store, { props: { strings: es } });
     await edit(store, 'blog/a', 'A!');
     expect(saveOf(root)?.textContent).toBe('Guardar (1)');
-    expect(root.querySelector('.draft-count')?.textContent).toBe(
-      '1 documento con cambios',
-    );
+    expect(unsavedLine(root)).toBe('Cambios sin guardar (1)');
   });
 });
 
@@ -361,8 +385,7 @@ describe('the rows of the page list', () => {
     const dots = [...root.querySelectorAll('aside li')].map((row) =>
       row.querySelectorAll('button:first-child .draft-dot'),
     );
-    // The changed document is listed under its page and again under Unsaved changes (the third row); both carry the dot.
-    expect(dots.map((list) => list.length)).toEqual([1, 0, 1]);
+    expect(dots.map((list) => list.length)).toEqual([1, 0]);
     expect(dots[0]?.[0]?.getAttribute('role')).toBe('img');
     expect(dots[0]?.[0]?.getAttribute('aria-label')).toBe('unsaved changes');
     await edit(store, 'blog/a', 'A');
@@ -370,75 +393,13 @@ describe('the rows of the page list', () => {
   });
 });
 
-describe('Discard changes', () => {
-  it('is off, with the reason under the buttons, while no document is open', async () => {
-    const { root } = await mount(storeOf());
-    const button = must(discardOf(root));
-    expect(button.textContent).toBe('Discard changes');
-    expect(button.getAttribute('aria-disabled')).toBe('true');
-    expect(button.getAttribute('aria-describedby')).toBe('discard-reason');
-    expect(root.querySelector('#discard-reason')?.textContent).toBe(
-      'Open a document to discard its changes.',
-    );
-  });
-
-  it('is off, with its reason, while the open document has no change', async () => {
-    const { root } = await mount(storeOf(), { open: 'blog/a' });
-    const button = must(discardOf(root));
-    expect(button.getAttribute('aria-disabled')).toBe('true');
-    expect(button.getAttribute('aria-describedby')).toBe('discard-reason');
-    expect(root.querySelector('#discard-reason')?.textContent).toBe(
-      'Nothing has changed in this document.',
-    );
-  });
-
-  it('stays off while only another document has a change', async () => {
-    const store = storeOf();
-    const { root } = await mount(store, { open: 'blog/a' });
-    await edit(store, 'blog/b', 'B!');
-    expect(must(discardOf(root)).getAttribute('aria-disabled')).toBe('true');
-  });
-
-  it('is on, with no reason line, while the open document has a change, and off again when it is typed back', async () => {
-    const store = storeOf();
-    const { root } = await mount(store, { open: 'blog/a' });
-    await edit(store, 'blog/a', 'A!');
-    const button = must(discardOf(root));
-    expect(button.getAttribute('aria-disabled')).toBe('false');
-    expect(button.hasAttribute('aria-describedby')).toBe(false);
-    expect(root.querySelector('#discard-reason')).toBeNull();
-    await edit(store, 'blog/a', 'A');
-    expect(button.getAttribute('aria-disabled')).toBe('true');
-    expect(root.querySelector('#discard-reason')?.textContent).toBe(
-      'Nothing has changed in this document.',
-    );
-  });
-
-  it('does nothing when it is pressed while off', async () => {
-    const store = storeOf();
-    const { root, session, shell, undo } = await mount(store);
-    await act(() => {
-      must(discardOf(root)).click();
-    });
-    expect(session.discarded).not.toHaveBeenCalled();
-    expect(shell.draftDiscarded).not.toHaveBeenCalled();
-    expect(undo.offered.value).toBeUndefined();
-  });
-
-  it('is off while a save is busy', async () => {
-    const store = storeOf();
-    const { root, workflow } = await mount(store, { open: 'blog/a' });
-    await edit(store, 'blog/a', 'A!');
-    await act(() => {
-      (workflow.busy as Signal<boolean>).value = true;
-    });
-    expect(must(discardOf(root)).getAttribute('aria-disabled')).toBe('true');
-    expect(root.querySelector('#discard-reason')).toBeNull();
-  });
-
+describe('the discard of a removed page’s cover', () => {
   it('returns the open document to its saved value, and tells the preview and the form', async () => {
     const store = storeOf();
-    const { root, session, shell } = await mount(store, { open: 'blog/a' });
+    const { root, session, shell } = await mount(store, {
+      open: 'blog/a',
+      view: removed('blog/a'),
+    });
     await edit(store, 'blog/a', 'A!');
     await act(() => {
       must(discardOf(root)).click();
@@ -453,12 +414,15 @@ describe('Discard changes', () => {
     expect(shell.draftsChanged).toHaveBeenCalledTimes(1);
     expect(shell.draftDiscarded).toHaveBeenCalledExactlyOnceWith('blog/a');
     expect(saveOf(root)?.textContent).toBe('Save');
-    expect(root.querySelector('.draft-count')).toBeNull();
+    expect(unsavedLine(root)).toBe('No unsaved changes');
   });
 
   it('offers an Undo in the live line, shown while the offer lasts', async () => {
     const store = storeOf();
-    const { root } = await mount(store, { open: 'blog/a' });
+    const { root } = await mount(store, {
+      open: 'blog/a',
+      view: removed('blog/a'),
+    });
     expect(lineOf(root)?.classList.contains('visually-hidden')).toBe(true);
     await edit(store, 'blog/a', 'A!');
     await act(() => {
@@ -478,6 +442,7 @@ describe('Discard changes', () => {
     const time = clock();
     const { root, undo, workflow } = await mount(store, {
       open: 'blog/a',
+      view: removed('blog/a'),
       time,
     });
     await edit(store, 'blog/a', 'A!');
@@ -515,7 +480,7 @@ describe('Discard changes', () => {
     const store = storeOf();
     const { root } = await mount(store, {
       open: 'blog/a',
-      view: { ...VIEW, updating: true },
+      view: { ...removed('blog/a'), updating: true },
     });
     await edit(store, 'blog/a', 'A!');
     expect(lineOf(root)?.textContent).toBe('Saved. The preview is updating.');
@@ -527,9 +492,12 @@ describe('Discard changes', () => {
     );
   });
 
-  it('puts back the exact draft on Undo, and focus returns to Discard changes', async () => {
+  it('puts back the exact draft on Undo, and focus goes to Save', async () => {
     const store = storeOf();
-    const { root, reinstated } = await mount(store, { open: 'blog/a' });
+    const { root, reinstated } = await mount(store, {
+      open: 'blog/a',
+      view: removed('blog/a'),
+    });
     await edit(store, 'blog/a', 'A!');
     const before = JSON.stringify(store.entry('blog/a')?.peek());
     await act(() => {
@@ -543,7 +511,7 @@ describe('Discard changes', () => {
     expect(lineOf(root)?.querySelector('button')).toBeNull();
     expect(lineOf(root)?.classList.contains('visually-hidden')).toBe(true);
     expect(saveOf(root)?.textContent).toBe('Save (1)');
-    expect(document.activeElement).toBe(discardOf(root));
+    expect(document.activeElement).toBe(saveOf(root));
   });
 
   it('takes the Undo away after five seconds, and nothing comes back', async () => {
@@ -551,6 +519,7 @@ describe('Discard changes', () => {
     const time = clock();
     const { root, reinstated, undo } = await mount(store, {
       open: 'blog/a',
+      view: removed('blog/a'),
       time,
     });
     await edit(store, 'blog/a', 'A!');
@@ -571,28 +540,61 @@ describe('Discard changes', () => {
     expect(store.dirtyKeys()).toEqual([]);
   });
 
-  it('offers the Undo for a discard made from a row too', async () => {
+  it('is said in the line of a drawer’s discard too, which offers no Undo and ends an offer still open', async () => {
     const store = storeOf();
-    const { root } = await mount(store);
+    const { root, undo } = await mount(store, {
+      open: 'blog/a',
+      view: removed('blog/a'),
+    });
+    await edit(store, 'blog/a', 'A!');
+    await edit(store, 'blog/b', 'B!');
+    await act(() => {
+      must(discardOf(root)).click();
+    });
+    expect(undo.offered.value?.documentKey).toBe('blog/a');
+    await discardFromDrawer(root, 'blog/b');
+    expect(undo.offered.value).toBeUndefined();
+    expect(store.dirtyKeys()).toEqual([]);
+    expect(lineOf(root)?.textContent).toBe('');
+    expect(root.querySelector('.drawers [role="status"]')?.textContent).toBe(
+      'Changes discarded.',
+    );
+  });
+
+  it('discards every unsaved document from a drawer, telling the preview and the form of each', async () => {
+    const store = storeOf();
+    const { root, session, shell } = await mount(store);
+    await edit(store, 'blog/a', 'A!');
     await edit(store, 'blog/b', 'B!');
     await act(() => {
       must(
-        root.querySelector<HTMLButtonElement>(
-          'aside li[data-key="blog/b"] button + button',
-        ),
+        root.querySelector<HTMLButtonElement>('.drawer-unsaved .drawer-toggle'),
       ).click();
     });
-    expect(lineOf(root)?.textContent).toBe('Changes discarded. Undo');
     await act(() => {
-      must(lineOf(root)?.querySelector('button')).click();
+      must(root.querySelector<HTMLButtonElement>('.drawer-all')).click();
     });
-    expect(store.dirtyKeys()).toEqual(['blog/b']);
+    await act(() => {
+      must(
+        root.querySelector<HTMLButtonElement>('.drawer-ask .btn-danger-filled'),
+      ).click();
+    });
+    expect(store.dirtyKeys()).toEqual([]);
+    expect(vi.mocked(session.discarded as () => void).mock.calls).toEqual([
+      ['blog/a'],
+      ['blog/b'],
+    ]);
+    expect(vi.mocked(shell.draftDiscarded).mock.calls).toEqual([
+      ['blog/a'],
+      ['blog/b'],
+    ]);
   });
 
   it('takes the error of a failed save off the document it discards, so the Undo shows and brings the edits back', async () => {
     const store = storeOf();
     const { root, undo, workflow, reinstated } = await mount(store, {
       open: 'blog/a',
+      view: removed('blog/a'),
       fetchImpl: refusingServer('blog/a'),
     });
     await edit(store, 'blog/a', 'A!');
@@ -621,17 +623,15 @@ describe('Discard changes', () => {
   it('keeps the error of another document, and offers the Undo of the one discarded', async () => {
     const store = storeOf();
     const { root, undo, workflow } = await mount(store, {
+      open: 'blog/b',
+      view: removed('blog/b'),
       fetchImpl: refusingServer('blog/a'),
     });
     await edit(store, 'blog/a', 'A!');
     await refusedSave(workflow);
     await edit(store, 'blog/b', 'B!');
     await act(() => {
-      must(
-        root.querySelector<HTMLButtonElement>(
-          'aside li[data-key="blog/b"] button + button',
-        ),
-      ).click();
+      must(discardOf(root)).click();
     });
     expect(errorsOf(root)).toEqual(['blog/a: title: Too long']);
     expect(lineOf(root)?.classList.contains('visually-hidden')).toBe(false);
@@ -649,6 +649,7 @@ describe('Discard changes', () => {
     const store = storeOf();
     const { root } = await mount(store, {
       open: 'blog/a',
+      view: removed('blog/a'),
       withoutUndo: true,
     });
     await edit(store, 'blog/a', 'A!');
@@ -663,13 +664,11 @@ describe('Discard changes', () => {
     const store = storeOf();
     const { root } = await mount(store, {
       open: 'blog/a',
+      view: removed('blog/a'),
       props: { strings: es },
     });
-    expect(must(discardOf(root)).textContent).toBe('Descartar cambios');
-    expect(root.querySelector('#discard-reason')?.textContent).toBe(
-      'Este documento no tiene cambios.',
-    );
     await edit(store, 'blog/a', 'A!');
+    expect(must(discardOf(root)).textContent).toBe('Descartar cambios');
     await act(() => {
       must(discardOf(root)).click();
     });

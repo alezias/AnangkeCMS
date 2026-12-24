@@ -163,10 +163,11 @@ describe('creating and deleting a document in the content tree, on the sample si
         await fillNewDocument(page, 'blog', 'Spring Notes');
         await createNewDocument(page);
         await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
+        await page.locator('.save-bar .drawer-saved .drawer-toggle').click();
         await browserExpect(
           page
-            .locator('section[aria-label="Save and publish"] li')
-            .filter({ hasText: /: Created$/ }),
+            .locator('.save-bar .drawer-saved li .drawer-tag')
+            .filter({ hasText: /^Created$/ }),
         ).toHaveCount(1);
 
         // The server's answer for a create over the path it now holds: it refuses it with a conflict on that document, as the
@@ -250,7 +251,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         ).toContainText('blog/blog-1');
         // The refused delete changed no document: the saved changes list stays empty.
         await browserExpect(
-          page.locator('section[aria-label="Save and publish"] li'),
+          page.locator('.save-bar .drawer-saved .drawer-toggle'),
         ).toHaveCount(0);
         await browserExpect(
           page.locator('section.form[data-document="authors/ana-torres"]'),
@@ -308,10 +309,11 @@ describe('creating and deleting a document in the content tree, on the sample si
         await newForm(page).locator('input[type="text"]').fill('Spring Notes');
         await createNewDocument(page);
         await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
+        await page.locator('.save-bar .drawer-saved .drawer-toggle').click();
         await browserExpect(
           page
-            .locator('section[aria-label="Save and publish"] li')
-            .filter({ hasText: /: Created$/ }),
+            .locator('.save-bar .drawer-saved li .drawer-tag')
+            .filter({ hasText: /^Created$/ }),
         ).toHaveCount(1, { timeout: 15_000 });
         // Back shows the tree again, in the tab the document was made from.
         await page.locator('.panel-back').click();

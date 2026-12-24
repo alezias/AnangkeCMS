@@ -14,6 +14,7 @@ import { type EditorRouteDeps, editorRoutes } from './editor-routes.ts';
 import { errorJson } from './errors.ts';
 import { rejectForeignOrigin, rejectUnlessHostAllowed } from './guard.ts';
 import { type MediaRouteDeps, mediaRoutes } from './media.ts';
+import { registerMediaUsageRoutes } from './media-usage-routes.ts';
 import {
   type OverlayRouteDeps,
   registerOverlayRoutes,
@@ -99,6 +100,9 @@ export function createApp(deps: AppDeps): Hono {
       deps.status,
       deps.collections,
     );
+  // GET /api/media/usage: which documents name each image. Without a repo it reads the bundle's documents alone.
+  if (deps.bundle !== undefined && deps.workingCopy !== undefined)
+    registerMediaUsageRoutes(app, deps.bundle, deps.workingCopy, deps.repo);
   if (
     deps.bundle !== undefined &&
     deps.workingCopy !== undefined &&

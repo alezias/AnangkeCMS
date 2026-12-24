@@ -7,7 +7,6 @@ import {
   saveChanges,
 } from './api.ts';
 import {
-  changeMessage,
   deletedMessage,
   deleteFailureMessages,
   existsText,
@@ -19,38 +18,6 @@ import {
   saveFailureMessages,
   saveMessages,
 } from './messages.ts';
-
-describe('changeMessage', () => {
-  it('uses the supplied labels instead of English status words', () => {
-    expect(
-      changeMessage(
-        { key: 'blog/a', status: 'modified', baseRevision: null },
-        { created: 'uno', modified: 'dos', deleted: 'tres' },
-      ),
-    ).toBe('blog/a: dos');
-  });
-  it('shows the readable name instead of the key when it is given', () => {
-    expect(
-      changeMessage(
-        { key: 'blog/a', status: 'created', baseRevision: null },
-        { created: 'New', modified: 'Edited', deleted: 'Gone' },
-        'My first post',
-      ),
-    ).toBe('My first post: New');
-  });
-  it.each([
-    ['created', 'Created'],
-    ['modified', 'Modified'],
-    ['deleted', 'Deleted'],
-  ] as const)('describes a %s document', (status, label) => {
-    expect(
-      changeMessage(
-        { key: 'blog/a', status, baseRevision: null },
-        { created: 'Created', modified: 'Modified', deleted: 'Deleted' },
-      ),
-    ).toBe(`blog/a: ${label}`);
-  });
-});
 
 const CHANGES = {
   changes: [{ document: 'blog/a', baseRevision: 'r1', data: {} }],
