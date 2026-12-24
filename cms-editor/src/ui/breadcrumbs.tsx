@@ -17,7 +17,9 @@ import {
   focusedPathOf,
   hiddenDepthOf,
 } from '../model/breadcrumbs.ts';
-import type { DocumentSession } from '../model/document-session.ts';
+import { type DocumentSession, switchOf } from '../model/document-session.ts';
+import { pathKeyOf } from '../model/expand-state.ts';
+import { fieldPathOf, isMarkdown } from '../model/field-values.ts';
 import type { Strings } from '../strings/strings.ts';
 
 export interface BreadcrumbsProps {
@@ -75,6 +77,12 @@ export function Breadcrumbs({
     seen !== undefined && seen.generation === open.generation
       ? seen.path
       : NO_PATH;
+  // The field drawn as the switch is named by the switch's label, not by its key.
+  const onSite = switchOf(open);
+  const switchId =
+    onSite === undefined
+      ? undefined
+      : pathKeyOf(fieldPathOf(isMarkdown(open.format), onSite.rule.field));
   const steps: Step[] = [
     {
       id: 'document',
@@ -91,8 +99,9 @@ export function Breadcrumbs({
       hiddenDepthOf(open.format, focused),
     ).map(
       (crumb): Step => ({
-        id: JSON.stringify(crumb.path),
-        label: crumb.label,
+        id: pathKeyOf(crumb.path),
+        label:
+          pathKeyOf(crumb.path) === switchId ? strings.showOnSite : crumb.label,
         act: () => session.expand.reveal(crumb.path, 'form'),
       }),
     ),

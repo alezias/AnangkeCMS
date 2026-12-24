@@ -103,6 +103,9 @@ describe('The switch that shows a document on the site', () => {
         await control.press('Space');
         await browserExpect(control).not.toBeChecked();
         await browserExpect(
+          page.locator('nav [aria-current="location"]'),
+        ).toHaveText('Show on the site');
+        await browserExpect(
           page.getByText('This document is hidden on the site.'),
         ).toBeVisible();
         expect(await save(page)).toBe(200);

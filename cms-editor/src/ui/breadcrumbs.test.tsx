@@ -1253,3 +1253,86 @@ describe('Breadcrumbs and the focus of the page', () => {
     });
   });
 });
+
+describe('Breadcrumbs of the switch that shows a document on the site', () => {
+  const properties = {
+    draft: { type: 'boolean' },
+    seo: { type: 'object', properties: { draft: { type: 'boolean' } } },
+  };
+
+  async function crumbsOf(
+    selector: string,
+    format: 'md' | 'json',
+    data: Record<string, unknown>,
+  ) {
+    const session = createDocumentSession({
+      fetchImpl: async (url) =>
+        Response.json(
+          url === '/api/schema'
+            ? {
+                collections: [
+                  { name: 'post', schema: { type: 'object', properties } },
+                ],
+              }
+            : {
+                key: 'post/a',
+                format,
+                editable: true,
+                buildTime: false,
+                revision: 'r',
+                value: format === 'md' ? { data, body: '' } : data,
+              },
+        ),
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    render(
+      <>
+        <Breadcrumbs
+          session={session}
+          pageName="Home"
+          onPageList={vi.fn()}
+          strings={en}
+        />
+        <DocumentForm
+          session={session}
+          errors={[]}
+          previewOrigin={undefined}
+          services={SERVICES}
+          strings={en}
+        />
+      </>,
+      root,
+    );
+    await session.open('post/a');
+    await settled();
+    await act(() => focusOn(root, selector));
+    return stepsOf(root);
+  }
+
+  it.each(['md', 'json'] as const)(
+    'names the field of a %s document by the label of the switch',
+    async (format) => {
+      const steps = await crumbsOf('button[role="switch"]', format, {
+        draft: false,
+      });
+      expect(steps.at(-1)).toBe('Show on the site');
+      expect(steps).not.toContain('draft');
+    },
+  );
+
+  it('keeps the key of a field named like it inside a group', async () => {
+    const steps = await crumbsOf('#field-seo-draft', 'json', {
+      seo: { draft: false },
+    });
+    expect(steps.slice(-2)).toEqual(['seo', 'draft']);
+  });
+
+  it('keeps the key when the value is no boolean and the field stays in the form', async () => {
+    const steps = await crumbsOf('#field-draft', 'json', { draft: 'yes' });
+    expect(steps.at(-1)).toBe('draft');
+  });
+});

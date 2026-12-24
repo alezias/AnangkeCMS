@@ -14,7 +14,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import { bodyViewOf } from '../model/body-view.ts';
-import type { DocumentSession } from '../model/document-session.ts';
+import { type DocumentSession, switchOf } from '../model/document-session.ts';
 import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
 import {
   type ErrorTree,
@@ -345,17 +345,12 @@ export function DocumentForm({
         ),
       );
 
-  // The switch of the heading. Its field leaves the body of the form, unless the value is no boolean: then the field stays
-  // there as json, and only a document that is always shown keeps its switch.
-  const rule = open.visibility;
-  const switchNode = tree.fields.find((node) => node.key === rule?.field);
-  const lifted = switchNode?.kind === 'boolean' ? switchNode : undefined;
-  const visibility =
-    rule !== undefined && (rule.always || lifted !== undefined)
-      ? rule
-      : undefined;
+  // The switch of the heading, and the body of the form without the field it takes.
+  const onSite = switchOf(open);
+  const visibility = onSite?.rule;
+  const lifted = onSite?.lifted;
   const bodyFields = tree.fields.filter(
-    (node) => !node.hidden && (visibility === undefined || node !== lifted),
+    (node) => !node.hidden && node !== lifted,
   );
   // The 422 message above the form: the document's own, and any that no top-level field takes.
   const topMessage = whole

@@ -1,7 +1,11 @@
 import { signal } from '@preact/signals';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
-import { createDocumentSession } from './document-session.ts';
+import {
+  createDocumentSession,
+  type OpenDocument,
+  switchOf,
+} from './document-session.ts';
 import { createDraftStore } from './draft-store.ts';
 import { createSaveWorkflow } from './save-workflow.ts';
 
@@ -1773,5 +1777,45 @@ describe('createDocumentSession: showing a document on the site', () => {
     });
     expect(session.current.value?.visibility?.field).toBe('draft');
     expect(session.hidden.value).toBe(false);
+  });
+});
+
+describe('switchOf', () => {
+  const rule = {
+    field: 'draft',
+    hiddenWhen: true,
+    always: false,
+    hiddenIfMissing: false,
+    writeOnCreate: false,
+  };
+  const openWith = (
+    kind: 'boolean' | 'json',
+    visibility: OpenDocument['visibility'],
+  ): OpenDocument => ({
+    key: 'blog/a',
+    generation: 1,
+    format: 'json',
+    tree: {
+      fields: [{ kind, path: 'draft', key: 'draft', label: 'Draft' } as never],
+    },
+    ...(visibility === undefined ? {} : { visibility }),
+  });
+
+  it('takes the boolean field out of the body', () => {
+    const open = openWith('boolean', rule);
+    expect(switchOf(open)).toEqual({ rule, lifted: open.tree.fields[0] });
+  });
+
+  it('is not drawn for a value that is no boolean, or without a rule', () => {
+    expect(switchOf(openWith('json', rule))).toBeUndefined();
+    expect(switchOf(openWith('boolean', undefined))).toBeUndefined();
+  });
+
+  it('is drawn for a document that is always shown, and leaves the json in the body', () => {
+    const always = { ...rule, always: true };
+    expect(switchOf(openWith('json', always))).toEqual({
+      rule: always,
+      lifted: undefined,
+    });
   });
 });

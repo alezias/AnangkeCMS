@@ -6,6 +6,7 @@
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import {
   type DocumentBody,
+  type FieldNode,
   type FieldTree,
   fieldTree,
   isHidden,
@@ -571,6 +572,22 @@ function treeFrom(
     saveValue: doc.value,
     shown: dataOf(isMarkdown(doc.format), shown),
   });
+}
+
+/**
+ * The switch the form draws for an open document: its rule, and the field it takes out of the form's body. A value that is no
+ * boolean stays in the body as json, with no switch, unless the document is always shown.
+ */
+export function switchOf(
+  open: OpenDocument,
+):
+  | { readonly rule: VisibilityRule; readonly lifted: FieldNode | undefined }
+  | undefined {
+  const rule = open.visibility;
+  if (rule === undefined) return undefined;
+  const node = open.tree.fields.find((field) => field.key === rule.field);
+  const lifted = node?.kind === 'boolean' ? node : undefined;
+  return rule.always || lifted !== undefined ? { rule, lifted } : undefined;
 }
 
 /** The `visibility` of an open document, as a part of it: none for one the form cannot edit. */
