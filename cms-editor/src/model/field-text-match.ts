@@ -7,7 +7,6 @@ import {
   type FieldSegment,
   type FieldTree,
 } from 'cms-contract';
-import { caretInBody } from './body-caret.ts';
 import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import { getPath } from './paths.ts';
 
@@ -26,12 +25,35 @@ export interface TextFieldMatch {
   readonly body: boolean;
   /** The value is an address (of a page, a file or a mail), which a page shows less than it shows a text. */
   readonly address: boolean;
-  /** For a body whose text was found: the place in it for the caret. */
-  readonly caret?: number;
 }
 
 /** A whole value that is an address: a web, mail or phone link, or a path. */
 const ADDRESS = /^(?:(?:https?|mailto|tel):|\.{0,2}\/|#)\S*$/i;
+
+/** The address of a Markdown link, which a page does not show. */
+const LINK_ADDRESS = /\]\([^()\n]*\)/g;
+const NOT_WORD = /[^\p{L}\p{N}]+/gu;
+
+function lettersOf(value: string): string {
+  return value.replace(NOT_WORD, '').toLowerCase();
+}
+
+/** Whether a text has a letter or a digit, without which it cannot be looked for in a body. */
+export function hasWords(text: string): boolean {
+  return lettersOf(text) !== '';
+}
+
+/**
+ * Whether a body holds a text as the page shows it: by its letters and digits alone, with the addresses of links taken
+ * out, so that bold text, quotes, list markers and links do not hide it.
+ */
+export function bodyHolds(body: string, text: string): boolean {
+  return (
+    fold(body).includes(fold(text)) ||
+    (hasWords(text) &&
+      lettersOf(body.replace(LINK_ADDRESS, ']')).includes(lettersOf(text)))
+  );
+}
 
 /** Folds the whitespace and case of a text for comparison. */
 function fold(value: string): string {
@@ -128,14 +150,12 @@ export function textMatchesOf(
     if (document.tree.body !== undefined) {
       const body = getPath(document.value, ['body']);
       if (typeof body !== 'string') continue;
-      const caret = caretInBody(body, text);
-      if (caret !== undefined || fold(body).includes(needle))
+      if (bodyHolds(body, text))
         matches.push({
           document: document.key,
           path: ['body'],
           body: true,
           address: false,
-          ...(caret === undefined ? {} : { caret }),
         });
     }
   }

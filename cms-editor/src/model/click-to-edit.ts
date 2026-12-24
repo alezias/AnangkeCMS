@@ -3,8 +3,9 @@
 // failure on write leaves the choice in memory for this page. Then, what a click on the page leads to: the field the page
 // named, or else the fields that hold the clicked text, the best one first.
 import type { FieldSegment } from 'cms-contract';
-import { caretInBody, hasWords } from './body-caret.ts';
 import {
+  bodyHolds,
+  hasWords,
   type SearchableDocument,
   type TextFieldMatch,
   textMatchesOf,
@@ -46,15 +47,14 @@ export interface PageClick {
   readonly path?: readonly FieldSegment[];
   readonly text: string;
   readonly target: 'text' | 'image' | 'other';
-  /** The click's place in `text`, for a click in the text of a body's block. */
+  /** The click's place in `text`: there for a click in the text of a body's block. */
   readonly offset?: number;
 }
 
-/** A field a click leads to; `caret` is the place in a body for the caret. */
+/** A field a click leads to. */
 export interface ClickTarget {
   readonly document: string;
   readonly path: readonly FieldSegment[];
-  readonly caret?: number;
 }
 
 export interface ClickContext {
@@ -103,18 +103,13 @@ async function textTargetsOf(
       (a, b) =>
         rankOf(a, click.target, context) - rankOf(b, click.target, context),
     )
-    .map(({ document, path, caret }) => ({
-      document,
-      path,
-      ...(caret === undefined ? {} : { caret }),
-    }));
+    .map(({ document, path }) => ({ document, path }));
 }
 
 /**
  * The fields a click leads to: one to open, several to choose from (the best first), or none. A field the page named is
- * the only one. A named body gets the caret at the clicked text. The page names a body for whatever follows it in the
- * same container, so a text the body does not hold, clicked at a place in it, is looked for as if nothing was named;
- * found nowhere else, the body opens at its start.
+ * the only one. The page names a body for whatever follows it in the same container, so a text the body does not hold,
+ * clicked at a place in it, is looked for as if nothing was named; found nowhere else, it is the body's.
  */
 export async function targetsOfClick(
   click: PageClick,
@@ -125,16 +120,13 @@ export async function targetsOfClick(
     return textTargetsOf(click, context, undefined);
   const named = [{ document, path }];
   if (path.length !== 1 || path[0] !== 'body') return named;
+  if (offset === undefined || !hasWords(text)) return named;
   const read = await context.read(document);
   // A field named `body` of a data file is a field like any other.
   if (read?.tree.body === undefined) return named;
   const body = getPath(read.value, ['body']);
-  const caret =
-    typeof body === 'string' ? caretInBody(body, text, offset) : undefined;
-  if (caret === undefined && offset !== undefined && hasWords(text)) {
-    const elsewhere = await textTargetsOf(click, context, document);
-    // The page can show what the source writes another way, so a text found nowhere is still the body's.
-    if (elsewhere.length > 0) return elsewhere;
-  }
-  return [{ document, path, caret: caret ?? 0 }];
+  if (typeof body !== 'string' || bodyHolds(body, text)) return named;
+  const elsewhere = await textTargetsOf(click, context, document);
+  // The page can show what the source writes another way, so a text found nowhere is still the body's.
+  return elsewhere.length > 0 ? elsewhere : named;
 }

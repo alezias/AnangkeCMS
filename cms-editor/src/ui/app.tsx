@@ -230,7 +230,7 @@ export function App({
     restoration === undefined || restoration.ready.peek();
   /** Opens a document from a click in the preview and reveals its field; only the newest click may reveal. */
   async function openAndReveal(
-    { document: documentKey, path, caret }: ClickTarget,
+    { document: documentKey, path }: ClickTarget,
     seq: number,
     origin: Origin,
   ): Promise<void> {
@@ -243,7 +243,7 @@ export function App({
     const open = session.current.peek();
     if (open?.key !== documentKey) return;
     const body = open.tree.body !== undefined && sameFieldPath(path, ['body']);
-    if (body) session.expand.revealBody(origin, caret);
+    if (body) session.expand.revealBody(origin);
     else session.expand.reveal([...path], origin);
   }
   // A click in the preview: one field opens its document and reveals the path, several are listed and none says so. A

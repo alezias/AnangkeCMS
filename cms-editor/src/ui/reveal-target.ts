@@ -6,7 +6,6 @@ import type { FieldSegment } from 'cms-contract';
 import { pathKeyOf, type RevealRequest } from '../model/expand-state.ts';
 import { idOfBody } from '../model/field-ids.ts';
 import { type Extent, fitsBand, landingShift } from '../model/landing.ts';
-import { placeCaret } from './caret-line.ts';
 
 const CONTROLS = 'input, select, textarea, button, summary';
 
@@ -93,11 +92,7 @@ export function targetOf(
 ): RevealTarget | undefined {
   if (request.kind === 'body') {
     const body = byId(root, idOfBody());
-    if (body === undefined) return undefined;
-    // Set before the form focuses the control, which keeps the selection a text area has.
-    if (request.caret !== undefined && body instanceof HTMLTextAreaElement)
-      placeCaret(body, request.caret);
-    return answerOf(root, body);
+    return body === undefined ? undefined : answerOf(root, body);
   }
   const path: readonly FieldSegment[] = request.path;
   const key = pathKeyOf(path);

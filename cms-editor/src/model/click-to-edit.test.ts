@@ -205,12 +205,13 @@ describe('a click on a field the page names', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
-  it('opens a body with the caret at the clicked text', async () => {
+  it('opens a body that holds the clicked text through its formatting', async () => {
     await expect(
-      targetsOfClick(named({ offset: 8 }), contextOf([post()])),
-    ).resolves.toEqual([
-      { document: 'blog/a', path: ['body'], caret: BODY.indexOf('guide') },
-    ]);
+      targetsOfClick(
+        named({ offset: 8 }),
+        contextOf([post(), json('data:menu', { name: 'See the guide here.' })]),
+      ),
+    ).resolves.toEqual([{ document: 'blog/a', path: ['body'] }]);
   });
 
   it('answers a line the site puts after the body by its text', async () => {
@@ -225,16 +226,7 @@ describe('a click on a field the page names', () => {
         named({ text: 'Read next', offset: 0 }),
         contextOf([post()]),
       ),
-    ).resolves.toEqual([{ document: 'blog/a', path: ['body'], caret: 0 }]);
-  });
-
-  it('does not look for the text in the source of the body again', async () => {
-    await expect(
-      targetsOfClick(
-        named({ text: '/g', offset: 0 }),
-        contextOf([post(), json('data:menu', { address: '/g' })]),
-      ),
-    ).resolves.toEqual([{ document: 'data:menu', path: ['address'] }]);
+    ).resolves.toEqual([{ document: 'blog/a', path: ['body'] }]);
   });
 
   // The page shows these as text the source does not hold letter for letter.
@@ -243,14 +235,14 @@ describe('a click on a field the page names', () => {
     ['a named entity in a word', 'Caf&eacute; here', 'Café here'],
     ['an emoji shortcode', 'Ship :rocket: here', 'Ship 🚀 here now'],
   ])(
-    'opens the body at its start when the text of %s is nowhere',
+    'opens the named body when the text of %s is nowhere',
     async (_, source, text) => {
       await expect(
         targetsOfClick(
           named({ text, offset: 0 }),
           contextOf([markdown('blog/a', source)]),
         ),
-      ).resolves.toEqual([{ document: 'blog/a', path: ['body'], caret: 0 }]);
+      ).resolves.toEqual([{ document: 'blog/a', path: ['body'] }]);
     },
   );
 
@@ -258,10 +250,10 @@ describe('a click on a field the page names', () => {
     ['no place in the text', { text: 'Read next' }],
     ['no letter to look for', { text: '→', offset: 0 }],
     ['no text', { text: '' }],
-  ])('opens the body at its start with %s', async (_, extra) => {
+  ])('opens the named body with %s', async (_, extra) => {
     await expect(
       targetsOfClick(named(extra), contextOf([post()])),
-    ).resolves.toEqual([{ document: 'blog/a', path: ['body'], caret: 0 }]);
+    ).resolves.toEqual([{ document: 'blog/a', path: ['body'] }]);
   });
 
   it('leaves a field named body of a data file, and a document that cannot be read, as named', async () => {

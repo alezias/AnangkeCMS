@@ -176,7 +176,6 @@ describe('the text search of click-to-field', () => {
         path: ['body'],
         body: true,
         address: false,
-        caret: 15,
       },
     ]);
     expect(textMatchesOf([doc], 'another')).toStrictEqual([
@@ -185,7 +184,6 @@ describe('the text search of click-to-field', () => {
         path: ['body'],
         body: true,
         address: false,
-        caret: 31,
       },
     ]);
   });
@@ -282,7 +280,6 @@ describe('the text search of click-to-field', () => {
         path: ['body'],
         body: true,
         address: false,
-        caret: 0,
       },
     ]);
   });
@@ -518,7 +515,6 @@ describe('the text search of a body and of addresses', () => {
         path: ['body'],
         body: true,
         address: false,
-        caret: 4,
       },
     ]);
     expect(textMatchesOf([doc], '/target')).toStrictEqual([
