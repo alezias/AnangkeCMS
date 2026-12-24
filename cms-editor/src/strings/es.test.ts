@@ -38,6 +38,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   renderFailed: { args: ['/failed-probe', 'render-text-probe'] },
   renderWorkerFailed: { args: ['worker-line-probe'] },
   requestFailed: { args: ['request-text-probe'] },
+  publishRetryDrafts: { args: ['retry-button-probe'] },
   warningFallback: { args: ['warning-code-probe'] },
   documentExists: { args: ['blog/exists-probe'] },
   saveFixedCollection: { args: ['pages/fixed-probe'] },
@@ -236,6 +237,12 @@ describe('es', () => {
       'Cambios sin guardar de documentos que ya no existen',
     );
     expect(es.retryDrafts).toBe('Volver a cargar los cambios sin guardar');
+    expect(es.publishRetryDrafts(es.retryDrafts)).toBe(
+      'Para continuar, pulsa "Volver a cargar los cambios sin guardar", más arriba.',
+    );
+    expect(es.previewNotAnswering).toBe(
+      'La vista previa no responde. Prueba con Recargar vista previa.',
+    );
     expect(es.draftChanged).toBe(
       'Este documento cambió desde que empezaste a editarlo.',
     );
@@ -270,13 +277,13 @@ describe('es', () => {
     expect(es.discardAll).toBe('Descartar todo');
     expect(es.discardNamed('Menú')).toBe('Descartar: Menú');
     expect(es.askDiscardOne('Menú')).toBe(
-      '¿Descartar los cambios sin guardar de Menú? Esto no se puede deshacer.',
+      '¿Descartar los cambios sin guardar de Menú? Esto no se podrá deshacer.',
     );
     expect(es.askDiscardAll(1)).toBe(
-      '¿Descartar los cambios sin guardar de 1 documento? Esto no se puede deshacer.',
+      '¿Descartar los cambios sin guardar de 1 documento? Esto no se podrá deshacer.',
     );
     expect(es.askDiscardAll(12345)).toBe(
-      '¿Descartar los cambios sin guardar de 12.345 documentos? Esto no se puede deshacer.',
+      '¿Descartar los cambios sin guardar de 12.345 documentos? Esto no se podrá deshacer.',
     );
     expect(es.sharedAlsoUsed).toBe('También se usan en otras páginas.');
   });

@@ -1,6 +1,6 @@
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import { type FetchLike, getDocument } from '../api/api.ts';
-import { failureMessages, type Message } from '../api/messages.ts';
+import type { Message } from '../api/messages.ts';
 import { en } from '../strings/en.ts';
 import type { Strings } from '../strings/strings.ts';
 import type { DraftStore } from './draft-store.ts';
@@ -70,15 +70,13 @@ export function createDraftRestoration(deps: {
               answer.failure.code === 'document-missing'
             )
               absent.push(draft);
+            // A read is not a save: the failure says that the unsaved changes were not restored, whatever its status.
             else
-              failures.push(
-                ...failureMessages(answer.failure, strings()).map(
-                  (message) => ({
-                    ...message,
-                    field: draft.documentKey,
-                  }),
-                ),
-              );
+              failures.push({
+                level: 'error',
+                text: strings().unsavedNotRestored,
+                field: draft.documentKey,
+              });
             continue;
           }
           const doc = answer.body;

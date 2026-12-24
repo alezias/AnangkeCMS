@@ -531,6 +531,7 @@ export function createShell(deps: ShellDeps): Shell {
       case 'mismatch':
         answered = true;
         watch.answered();
+        retry.settled();
         shown.value = undefined;
         evidence.value = undefined;
         shownKey = undefined;

@@ -375,15 +375,21 @@ export function App({
     conflict: strings.publishNeedsConflicts,
     unsaved: strings.publishNeedsSave,
   };
-  // Shown only while the button is disabled, and only when a cause is known.
+  // Shown only while the button is disabled, and only when a cause is known. A restore that failed and is not running says
+  // how to continue; while it runs, the line says to wait.
   const publishBlock = workflow?.publishBlock.value;
+  const restoreFailed =
+    (restoration?.errors.value.length ?? 0) > 0 &&
+    restoration?.pending.value !== true;
   const publishReason =
     workflow !== undefined &&
     !workflow.canPublish.value &&
     publishBlock !== undefined &&
     publishBlock !== 'busy' &&
     publishBlock !== 'nothing'
-      ? publishReasons[publishBlock]
+      ? publishBlock === 'restoring' && restoreFailed
+        ? strings.publishRetryDrafts(strings.retryDrafts)
+        : publishReasons[publishBlock]
       : undefined;
   // The line that tells what the preview is doing, or that a discard can be undone, is a candidate for the one notice under the
   // buttons. The others only read out: the button shows the same words.

@@ -86,6 +86,7 @@ export const en: Strings = {
   publishingLine: 'Publishing…',
   waitingForPreview: 'Waiting for the preview to finish updating…',
   publishNeedsRestore: 'Wait while your unsaved changes are restored.',
+  publishRetryDrafts: (button) => `To continue, press "${button}" above.`,
   publishNeedsConflicts: 'Resolve the conflicting changes to publish.',
   publishNeedsSave: 'Save your changes to publish them.',
   keepMine: 'Keep mine',
@@ -107,6 +108,7 @@ export const en: Strings = {
   nodeFailed: (line) => `The preview node failed: ${line}`,
   previewUnanswered:
     'The preview did not answer. This browser probably blocks the preview cookie: use a Chromium-based browser (Chrome, Edge, Brave). If you already do, press Reload preview.',
+  previewNotAnswering: 'The preview is not answering. Try Reload preview.',
   reloadPreview: 'Reload preview',
   previewClicks: 'Clicks on the page',
   previewEdit: 'Edit',
