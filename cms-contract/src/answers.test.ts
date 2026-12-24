@@ -14,6 +14,7 @@ import {
   siteAnswerSchema,
   statusAnswerSchema,
   statusBodySchema,
+  undoAnswerSchema,
 } from './answers.ts';
 
 const VERSIONS = {
@@ -142,6 +143,7 @@ describe('answer schemas accept the bodies the routes send', () => {
         rebuild: true,
       },
     ],
+    ['POST /api/changes/undo, 200', undoAnswerSchema, { rebuild: false }],
     [
       'GET /api/overlay',
       overlayAnswerSchema,
@@ -330,6 +332,7 @@ describe('answer schemas refuse what the routes never send', () => {
     ['GET /api/status', statusAnswerSchema],
     ['GET /api/changes', changesAnswerSchema],
     ['PUT /api/changes, 200', saveAnswerSchema],
+    ['POST /api/changes/undo, 200', undoAnswerSchema],
     ['GET /api/overlay', overlayAnswerSchema],
     ['GET /api/preview-url', previewUrlAnswerSchema],
     ['POST /api/publish, 200', publishAnswerSchema],

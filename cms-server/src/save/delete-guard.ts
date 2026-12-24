@@ -175,6 +175,59 @@ export const checkDeleteGuard: SaveStage = async (ctx) => {
   return undefined;
 };
 
+/** What an undo takes away and brings back, over what the guard reads from the working copy. */
+export interface UndoReferences extends GuardInput {
+  /** The documents the undo names. */
+  readonly undone: ReadonlySet<string>;
+  /** The documents the undo removes: the published version does not have them. */
+  readonly removed: ReadonlySet<string>;
+  /** The documents a saved change deleted that stay deleted. */
+  readonly deleted: ReadonlySet<string>;
+  /** The published value of each document the undo puts back. */
+  readonly restored: ReadonlyMap<string, unknown>;
+}
+
+/**
+ * The delete guard of an undo, both ways: a document that stays must not point at one the undo removes, and a
+ * published value that comes back must not point at one that is removed or stays deleted. Answers 409
+ * `referenced-by` for the first such document in sort order. The index is built only when something is removed.
+ */
+export async function checkUndoReferences(
+  undo: UndoReferences,
+  guard: DeleteGuard,
+): Promise<SaveStop | undefined> {
+  const blockers = new Map<string, Set<string>>();
+  if (undo.removed.size > 0) {
+    let index: ReferenceIndex;
+    try {
+      index = await guard.indexOf(undo);
+    } catch (error) {
+      return referenceIndexFailed(error);
+    }
+    for (const key of undo.removed) {
+      for (const referrer of index.referrersOf(key)) {
+        // An undone referrer is judged by its published value below.
+        if (!undo.undone.has(referrer)) addTo(blockers, key, referrer);
+      }
+    }
+  }
+  const schemaOf = schemaOfBundle(undo.bundle);
+  for (const [referrer, published] of undo.restored) {
+    const value = indexedValueOf(published, isMarkdownDocument(referrer, undo));
+    for (const target of targetsOf(referrer, value, schemaOf)) {
+      if (undo.removed.has(target) || undo.deleted.has(target))
+        addTo(blockers, target, referrer);
+    }
+  }
+  const [first] = [...blockers.keys()].sort();
+  if (first === undefined) return undefined;
+  return referencedBy(
+    first,
+    [...(blockers.get(first) ?? [])].sort(),
+    undo.documents,
+  );
+}
+
 /**
  * The 409 answer for a deleted document that still has referrers (sorted). `needsDeveloper` is set when one referrer is
  * read-only. The save stage and the recheck after a sync both answer with it.

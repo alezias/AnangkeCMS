@@ -54,6 +54,29 @@ import {
   siteScope,
 } from './sync.ts';
 
+// Windows cuts a command line off at 32,767 characters. A command that cannot read its paths from a file gets them
+// in parts of at most this many characters.
+const PATH_CHARACTERS_PER_CALL = 24_000;
+
+// Where a save or an undo writes its paths and its message for git, relative to the clone.
+const PATHS_FILE = '.git/cms-paths';
+const MESSAGE_FILE = '.git/cms-message';
+
+function inParts(paths: readonly string[]): string[][] {
+  const parts: string[][] = [];
+  let length = PATH_CHARACTERS_PER_CALL;
+  for (const path of paths) {
+    // The quotes and the space around an argument.
+    length += path.length + 3;
+    if (length > PATH_CHARACTERS_PER_CALL) {
+      parts.push([]);
+      length = path.length + 3;
+    }
+    parts.at(-1)?.push(path);
+  }
+  return parts;
+}
+
 // The types live in sync.ts, which this file imports. sync.ts cannot import this file back (a cycle).
 export type { ChangedPath } from './sync.ts';
 
@@ -153,6 +176,15 @@ export interface RepoTx {
    * does not have (files a failed save wrote). Site-relative, as `commitSave`. A path that matches nothing is ignored.
    */
   restore(paths: readonly string[]): Promise<void>;
+  /**
+   * Makes each site-relative path as it is at `ref`: checked out with the bytes it has there, or removed when `ref`
+   * has no file there. `commitSave` with the same paths commits them.
+   */
+  checkoutFrom(ref: string, paths: readonly string[]): Promise<void>;
+  /** Throws when git cannot write the index, as while `.git/index.lock` is there. It changes no content. */
+  assertIndexWritable(): Promise<void>;
+  /** Whether a file that git tracks in the site folder holds `text`, as the working copy has it now. */
+  mentions(text: string): Promise<boolean>;
   /** The full sha that `ref` names (`git rev-parse --verify`). A missing ref throws. The trigger reads `cms/work` this way under the lock. */
   revParse(ref: string): Promise<string>;
   /**
@@ -216,6 +248,12 @@ export interface Repo {
 
 /** The trailer that a re-apply save writes for each document it overwrote. */
 const OVERWROTE_TRAILER = 'CMS-Overwrote';
+const NO_SHA = '-';
+
+/** The trailer line that cancels the mark of `key`: it goes in the last paragraph of a commit message. */
+export function cancelOverwroteTrailer(key: string): string {
+  return `${OVERWROTE_TRAILER}: ${key} ${NO_SHA}`;
+}
 
 /** What a re-apply writes into the index: the planned file operations, the trailers of the commit, and the renames. */
 interface Saves {
@@ -595,23 +633,42 @@ export function openRepo({
     async restore(paths) {
       if (paths.length === 0) return;
       const full = paths.map((path) => repoPath(scope, path));
-      await git(['reset', '-q', '--', ...full]);
-      const listed = await git([
-        'ls-tree',
-        '-z',
-        '--name-only',
-        'HEAD',
-        '--',
-        ...full,
-      ]);
-      const inHead = new Set(listed.split('\0').filter((path) => path !== ''));
+      await withPaths(full, (from) => git(['reset', '-q', ...from]));
+      const inHead = await pathsAt('HEAD', full);
       const tracked = full.filter((path) => inHead.has(path));
       const created = full.filter((path) => !inHead.has(path));
-      if (tracked.length > 0) await git(['checkout', 'HEAD', '--', ...tracked]);
+      if (tracked.length > 0)
+        await withPaths(tracked, (from) => git(['checkout', 'HEAD', ...from]));
       // `-x` also removes an ignored file. `git add` refuses an ignored path, so a save that wrote one fails, and
       // without `-x` clean would leave that file behind.
-      if (created.length > 0)
-        await git(['clean', '-f', '-x', '--', ...created]);
+      for (const part of inParts(created))
+        await git(['clean', '-f', '-x', '--', ...part]);
+    },
+    // The removals come first, so a file never meets the one it takes the place of.
+    async checkoutFrom(ref, paths) {
+      if (paths.length === 0) return;
+      assertRef(ref);
+      const full = paths.map((path) => repoPath(scope, path));
+      const there = await pathsAt(ref, full);
+      for (const path of full)
+        if (!there.has(path))
+          await rm(join(state.repoDir, path), { force: true });
+      const present = full.filter((path) => there.has(path));
+      if (present.length > 0)
+        await withPaths(present, (from) => git(['checkout', ref, ...from]));
+    },
+    async assertIndexWritable() {
+      await git(['update-index', '--force-write-index']);
+    },
+    // `git grep` exits 1 when no file holds the text.
+    async mentions(text) {
+      try {
+        await git(['grep', '-q', '-F', '-e', text, '--', scope]);
+        return true;
+      } catch (error: unknown) {
+        if (error instanceof GitError && error.exitCode === 1) return false;
+        throw error;
+      }
     },
     // Refuses a save off `cms/work`: committing there would put the save on another branch.
     async commitSave(paths, message, author) {
@@ -623,20 +680,17 @@ export function openRepo({
           `HEAD is on ${head}, not ${WORK}. A save needs ${WORK} checked out.`,
         );
       const full = paths.map((path) => repoPath(scope, path));
-      await git(['add', '-A', '--', ...full]);
-      const staged = await git([
-        'diff',
-        '--cached',
-        '--name-only',
-        '-z',
-        '--',
-        ...full,
-      ]);
-      if (staged === '') return null;
-      await git(
-        ['commit', '--message', message, '--', ...full],
-        authorEnv(author),
-      );
+      await withPaths(full, (from) => git(['add', '-A', ...from]));
+      if (!(await isStaged(full))) return null;
+      const messageFile = join(state.repoDir, MESSAGE_FILE);
+      await writeFile(messageFile, message);
+      try {
+        await withPaths(full, (from) =>
+          git(['commit', `--file=${MESSAGE_FILE}`, ...from], authorEnv(author)),
+        );
+      } finally {
+        await rm(messageFile, { force: true });
+      }
       return (await git(['rev-parse', 'HEAD'])).trim();
     },
     // Checks the folder, makes the parent folder, then adds the worktree detached at `ref`.
@@ -673,6 +727,60 @@ export function openRepo({
     const entry = await git(['ls-tree', '-z', ref, '--', full]);
     if (entry.split(' ')[1] !== 'blob') return null;
     return gitBytes(['cat-file', 'blob', `${ref}:${full}`]);
+  }
+
+  // The ones of the repo paths `full` that `ref` has a file at.
+  async function pathsAt(
+    ref: string,
+    full: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    const listed = new Set<string>();
+    for (const part of inParts(full)) {
+      const output = await git([
+        'ls-tree',
+        '-z',
+        '--name-only',
+        ref,
+        '--',
+        ...part,
+      ]);
+      for (const path of output.split('\0')) if (path !== '') listed.add(path);
+    }
+    return listed;
+  }
+
+  // Whether the index differs from HEAD at one of the paths.
+  async function isStaged(full: readonly string[]): Promise<boolean> {
+    for (const part of inParts(full)) {
+      const staged = await git([
+        'diff',
+        '--cached',
+        '--name-only',
+        '-z',
+        '--',
+        ...part,
+      ]);
+      if (staged !== '') return true;
+    }
+    return false;
+  }
+
+  // Runs `work` with the options that give git `paths` in a file, so that no list is too long for a command line. The
+  // callers hold the repo lock, so one file serves them all.
+  async function withPaths<T>(
+    paths: readonly string[],
+    work: (from: string[]) => Promise<T>,
+  ): Promise<T> {
+    const file = join(state.repoDir, PATHS_FILE);
+    await writeFile(file, paths.map((path) => `${path}\0`).join(''));
+    try {
+      return await work([
+        `--pathspec-from-file=${PATHS_FILE}`,
+        '--pathspec-file-nul',
+      ]);
+    } finally {
+      await rm(file, { force: true });
+    }
   }
 
   return {
@@ -723,14 +831,18 @@ function syncErrorOf(error: unknown, remote: string): SyncError {
 /**
  * Reads the `CMS-Overwrote` values of a `git log` in the order it prints them: oldest first, one value per line, each
  * `<document key> <upstream sha>`. The sha is what follows the last space, so a key may hold spaces (a `file()` id can).
- * A line without a key or a sha is skipped. A later line for a key replaces an earlier one.
+ * A line without a key or a sha is skipped. A later line for a key replaces an earlier one, and a later line with
+ * `-` for the sha cancels it (an undo of the document writes one).
  */
 export function parseOverwrote(output: string): Map<string, string> {
   const found = new Map<string, string>();
   for (const line of output.split('\n')) {
     const space = line.lastIndexOf(' ');
     if (space <= 0 || space === line.length - 1) continue;
-    found.set(line.slice(0, space), line.slice(space + 1));
+    const key = line.slice(0, space);
+    const sha = line.slice(space + 1);
+    if (sha === NO_SHA) found.delete(key);
+    else found.set(key, sha);
   }
   return found;
 }

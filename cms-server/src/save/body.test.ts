@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSaveBody } from './body.ts';
+import { parseSaveBody, parseUndoBody } from './body.ts';
 
 // A body as the client sends it, with the given changes.
 const bodyOf = (changes: unknown[]): string => JSON.stringify({ changes });
@@ -135,6 +135,30 @@ describe('parseSaveBody', () => {
     ).toStrictEqual({
       ok: false,
       message: 'changes.0.data: is needed unless "deleted" is true',
+    });
+  });
+});
+
+describe('parseUndoBody', () => {
+  it('reads the listed documents and "all"', () => {
+    const request = {
+      documents: [{ document: 'authors/ana', revision: null }],
+      all: true,
+    };
+    expect(parseUndoBody(JSON.stringify(request))).toStrictEqual({
+      ok: true,
+      request,
+    });
+  });
+
+  it('refuses a body that is not JSON, and one that does not hold the list', () => {
+    expect(parseUndoBody('{')).toStrictEqual({
+      ok: false,
+      message: 'The body is not valid JSON',
+    });
+    expect(parseUndoBody('{}')).toStrictEqual({
+      ok: false,
+      message: 'documents: must be a list',
     });
   });
 });

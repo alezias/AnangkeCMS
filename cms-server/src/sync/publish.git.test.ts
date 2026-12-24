@@ -31,6 +31,7 @@ import type {
 import { createStatus } from '../preview/status.ts';
 import type { PreviewClient } from '../save/context.ts';
 import { createDeleteGuard } from '../save/delete-guard.ts';
+import { undoChanges } from '../save/undo.ts';
 import { createPublish } from './publish.ts';
 import { createPublishGate } from './publish-gate.ts';
 import { createSync } from './sync.ts';
@@ -383,6 +384,55 @@ describe('publish against a bare remote', () => {
       error: null,
     });
     expect((await git(rig.repoDir, ['status', '--porcelain'])).trim()).toBe('');
+  });
+
+  it('publishes one commit of what is left after an undo and a new save', async () => {
+    const rig = await rigOf();
+    const published = await readFile(join(rig.siteFolder, ANA), 'utf8');
+    await saveAna(rig, 'Ana T.');
+    const lee = await rig.put({
+      changes: [
+        { document: 'authors/lee', baseRevision: null, data: { name: 'Lee' } },
+      ],
+    });
+    expect(lee.status).toBe(200);
+    const revision = async (path: string) =>
+      revisionOf(await readFile(join(rig.siteFolder, path), 'utf8'));
+    const undone = await undoChanges(
+      {
+        author: AUTHOR,
+        bundles: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
+        siteFolder: rig.siteFolder,
+        config: { collections: {}, media: { folder: 'src/assets/uploads' } },
+        log: silentLog(),
+        guard: rig.guard,
+        gate: { saveStop: () => undefined, clearFailed: () => undefined },
+        request: {
+          documents: [
+            { document: 'authors/ana-torres', revision: await revision(ANA) },
+            { document: 'authors/lee', revision: await revision(LEE) },
+          ],
+        },
+      },
+      rig.repo,
+    );
+    expect(undone.status).toBe(200);
+    expect(await readFile(join(rig.siteFolder, ANA), 'utf8')).toBe(published);
+    await saveAna(rig, 'Ana again');
+    const answer = await rig.publish();
+    const head = await rig.remoteHead();
+    expect(answer).toStrictEqual({
+      status: 200,
+      body: { commit: head, overwritten: [], renamed: [] },
+    });
+    expect(
+      await git(rig.remote, ['diff', '--name-status', rig.seed, 'main']),
+    ).toBe(`M\tsite/${ANA}\n`);
+    expect(await rig.remoteLog()).toStrictEqual([
+      'cms: publish 1 documents',
+      'seed: site',
+    ]);
+    expect(nameOf(await rig.remoteText(ANA))).toBe('Ana again');
   });
 
   it('the commit is by the configured author', async () => {

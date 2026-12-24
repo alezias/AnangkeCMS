@@ -132,6 +132,14 @@ A bundle is not self-running: it starts through `start.ts --out <bundle>`.
   `rebuild` is `true` when a build-time field changed or a document that has build-time fields was deleted; the save then asks for a build (reason `save-rebuild`). A create never sets it. A validation error of kind `refinement-threw` does not block the save.
 - **The commit** has the subject `CMS save: N document(s)` and a line per document. Its author is the request's actor, which is `git.author`.
 - **Deleting a referenced document** is blocked unless the same save changes or deletes every referrer. The reference index is built by walking each document along the `reference` markers of `schema.json`, with no site code; it is rebuilt at start and after a sync, and updated on each save. A read-only referrer says `needsDeveloper`. Publish checks again after its sync.
+- **An undo of saved changes** is `POST /api/changes/undo` with `{ documents: [{ document, revision }], all? }`: the named documents go back to the published version, which is the merge base of `cms/work` and `origin/<branch>`. `revision` is the current revision the client has, `null` for a deleted document; `GET /api/documents` answers it for the documents it lists, and a `409 conflict` gives the current one of each document whose revision was wrong. It answers `200 { rebuild }`. The editor has no button for it yet.
+  - The merge base's bytes are copied back, never a value written through a codec, so formatting and line endings come back, and so does a value the schema now refuses. A created document is removed and a deleted one comes back. In a `file()` file whose other entries keep their saved changes, the file starts from the merge base's bytes and those entries are applied to it with the codec; otherwise the whole file's bytes come back. A `file()` file that the merge base does not have stays while one of its entries does, and only the undone entries are removed from it. No other document changes.
+  - `all: true` puts back every path of the site folder that differs from the merge base, broken files and files that are no document included. A hand edit in the clone that is not committed stays only when its path has no saved change; on a path that has one, the published bytes go over it. The list must still name every changed document with its current revision; it may be empty only when there is none, and nothing is committed when nothing differs.
+  - An image added since the merge base goes when an undone document uses it and no file that stays names it. With `all`, every added file goes.
+  - Under the repo lock, it is one new commit with the request's actor as author (`CMS undo: N document(s)` or `CMS undo: all saved changes`, with an `undone <key>` line per document); history is not rewritten. A failure restores every path and answers `500 save-failed`.
+  - Refused, with nothing written: while a publish runs (`409 publish-in-progress`); when a revision is not current, a named document has no saved change, or `all` leaves a changed one out (`409 conflict`); when a document that stays points at one the undo removes, or a published value that comes back points at one that is removed or stays deleted (`409 referenced-by`, not checked with `all`); and when a shared file that must keep other saved changes cannot be read (`422 unreadable`).
+  - `rebuild` follows the rule of a save, and is also `true` when a deleted document comes back that the bundle does not hold.
+  - The `CMS-Overwrote` mark of an undone document is cancelled by the commit, so it does not show again when the document is saved later.
 - **New documents** use the collection's `newEntryFormat`, else the first extension of the loader's pattern; the path comes from the loader's `base` and the id.
 
 ### Codecs (D13)
@@ -167,6 +175,7 @@ Remote is the truth; on a conflict in the same document, the CMS change wins and
 
 - **Working copy:** `.cms/<site>/repo/`, a clone of `remote`; the local branch is `cms/work`. Git runs as the CLI through `execFile` with fixed arguments and no shell, with prompts off, credentials from the machine (SSH agent or credential helper), and no hooks.
 - **Save:** one local commit on `cms/work`. Atomic, survives a crash, never pushed by itself.
+- **Undo:** one more local commit on `cms/work` that copies files back from the merge base (see above).
 - **The changeset** is the set of documents that differ between the merge base and `cms/work`: each with its saved value (or deleted) and the base revision it was saved over. `GET /api/changes` answers it.
 - **Sync** is a `git fetch` (no repo lock held; one fetch at a time) every `syncIntervalSeconds` (60 by default, at most 299) while an editor session is open, and always at the start of a publish. A session is five minutes long and every `/api` call extends it. If `origin/<branch>` moved, the server takes the lock and rebuilds `cms/work` as upstream plus the saved changeset **re-applied per document**, not with `git rebase`: each saved value is written into the upstream version of its file with its codec (for a `file()` entry only that entry changes), a deleted document is removed, and where upstream changed a document since its base revision the CMS value still wins and the document is recorded as **overwritten**. The result is one commit, `cms: saved changes (re-applied on <sha>)`. Code that changed upstream asks for a build (reason `sync-code`).
 - **Publish** squashes `cms/work` into one commit on top of the commit it sits on and pushes it without force. The message is `cms: publish N documents`, with the overwritten documents and the commit each replaced. Its author is the request's actor. Afterwards `cms/work` is reset to the pushed commit and the overlay drops back to empty.
@@ -204,6 +213,7 @@ Columns: **idle**; **A** = `syncing`, `validating`, `squashing` (locked, before 
 | Event | idle | A | W | B | P |
 | --- | --- | --- | --- | --- | --- |
 | **Save** (`PUT /api/changes`) | Normal save. | `409 publish-in-progress`. Nothing written. | same | same | same |
+| **Undo** (`POST /api/changes/undo`) | Normal undo. | `409 publish-in-progress`. Nothing written. | same | same | same |
 | **Poll tick** | Sync. | Skipped. | Skipped | Skipped | Skipped |
 | **Publish click** | Start: `status.publish` = `publishing`, phase `syncing`. | `409 publish-in-progress` | same | same | same |
 | **Media upload** | Accepted (staging is outside `cms/work`). | Accepted | Accepted | Accepted | Accepted |
@@ -246,7 +256,7 @@ The preview build is a full `astro build` plus the renderer's extras, run on a g
 | `invalid-bundle` | The bundle named in `state.json` is missing or invalid |
 | `protocol-mismatch` | The bundle's protocol version differs from the server's (once per bundle id) |
 | `sync-code` | A sync saw `origin` move outside content paths (code: markup, CSS, schemas, a new or renamed file, an image, the lockfile). Content-only means every changed path is a modification of the file of a current, non-build-time document |
-| `save-rebuild` | A save changed a build-time field, or deleted a document that has one |
+| `save-rebuild` | A save or an undo changed a build-time field or removed a document that has one, or an undo brought back a document the bundle does not hold |
 | `publish` | After a publish that did not build a candidate (it keeps the overlay small) |
 
 **`publish.buildCheck`** decides whether a publish builds the candidate commit before it pushes:
@@ -261,7 +271,7 @@ When a candidate passes, its bundle becomes the preview bundle, so a checked pub
 
 ## The API
 
-Every request must carry a `Host` that names this CMS (`localhost`, `127.0.0.1`, `[::1]`, or the host of `origins.cms`, with the CMS port); anything else answers `421 misdirected`. A page that a DNS-rebinding attack serves under its own name is same-origin in the browser's eyes, so this check covers the read routes too. A write (any method but GET and HEAD) whose `Origin` header is present and is not exactly `origins.cms` answers `403 cross-origin`; a request with no `Origin` (curl) passes. `PUT /api/changes` and `POST /api/publish` need `Content-Type: application/json`, `POST /api/media` needs `image/*`; another type answers a plain `404`, and a request the browser marks `Sec-Fetch-Site: cross-site` a plain `403`. There is no login: the `127.0.0.1` bind and these checks are the only protection.
+Every request must carry a `Host` that names this CMS (`localhost`, `127.0.0.1`, `[::1]`, or the host of `origins.cms`, with the CMS port); anything else answers `421 misdirected`. A page that a DNS-rebinding attack serves under its own name is same-origin in the browser's eyes, so this check covers the read routes too. A write (any method but GET and HEAD) whose `Origin` header is present and is not exactly `origins.cms` answers `403 cross-origin`; a request with no `Origin` (curl) passes. `PUT /api/changes`, `POST /api/changes/undo` and `POST /api/publish` need `Content-Type: application/json`, `POST /api/media` needs `image/*`; another type answers a plain `404`, and a request the browser marks `Sec-Fetch-Site: cross-site` a plain `403`. There is no login: the `127.0.0.1` bind and these checks are the only protection.
 
 In hosted mode the one port serves both public hosts. `http/host-router.ts` gives a request for the CMS origin to the app and one for the preview origin to `http/preview-proxy.ts`, and answers any other `Host`, none or two of them with `421`; loopback names included. It refuses upgrade requests and `CONNECT`. The proxy streams both bodies to the preview node, drops every `Authorization` header, and under `/__preview/` passes only `render` and `config`.
 
@@ -275,6 +285,7 @@ In hosted mode the one port serves both public hosts. `http/host-router.ts` give
 | `GET /api/documents?key=` | One document with its value (`{ data, body }` for Markdown and MDX) | 200 (a file that does not parse carries `error` and no value), 404 `unknown-document` or `document-missing`, 500 `changes-unavailable` |
 | `GET /api/changes` | The saved changeset: the documents that differ, the documents `cms/work` created, and the broken shared files | 200, 500 `changes-unavailable`, plus the bundle errors |
 | `PUT /api/changes` | A save (see the pipeline above) | 200, 400, 409, 413, 422, 500, 503 |
+| `POST /api/changes/undo` | Takes saved changes back to the published version (see above) | 200, 400, 409, 413, 422, 500, 503 |
 | `GET /api/overlay` | The working copy against the bundle in the render request's shape (`{ documents, media }`) | 200, 500 `changes-unavailable`, plus the bundle errors |
 | `POST /api/media` | An upload to staging | 201, plain-text 413 (over 10 MB or empty) and 415 (type, or not a readable image) |
 | `GET /api/media/public` | The image files under the site's `public/` folder, for the public image chooser: `{ files: [{ path, size }], truncated }`. `path` is the percent-encoded URL the site serves the file at, `size` is in bytes, the list is in path order and holds at most 5,000 files (`truncated` is set when the cap cut it). A live walk of the working copy, never a bundle field. Symlinks and junctions are never followed: inside the tree they are skipped, and a file name with a backslash is not listed. A file that vanishes or changes type during the walk is skipped, files are looked at 16 at a time, and the walk stops at the first additional eligible image after the cap, which makes `truncated` exact; each folder it visits is still read and sorted in full. The optional `folder` query narrows the walk to a sub-folder of `public/`. It is refused as written, with `400 invalid-path`, when it has a backslash, a `..` segment anywhere, a leading `/` or a drive letter. It is also refused with `400 invalid-path` when `public/` itself, or any part of the folder, is a symlink or junction (so a link that the default walk skips cannot be listed under its alias), or when the real path leaves the site's `public/`. A folder that does not exist is an empty listing. Registered with the working copy; no bundle needed | 200, 400 |
@@ -305,18 +316,18 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 | `unknown-document` | 404 | `message` | The bundle (and the created records) have no such key |
 | `document-missing` | 404 | `message` | The document is in the bundle but its file or entry is gone from the working copy |
 | `invalid-path` | 400 | `message` | `GET /api/preview-url` with a path that is not a single-slash site path |
-| `body-too-large` | 413 | `message` | A save body over 4 MiB |
-| `invalid-body` | 400 | `message` | A save body that fails the request schema (the message names the field) |
+| `body-too-large` | 413 | `message` | A save or undo body over 4 MiB |
+| `invalid-body` | 400 | `message` | A save or undo body that fails the request schema (the message names the field) |
 | `no-bundle` | 503 | | The site has no bundle yet |
 | `bundle-invalid` | 500 | `message` | A bundle file does not parse (the message names the file and field) |
 | `changes-unavailable` | 500 | `message` | Git failed while the changes were read |
 | `busy` | 503 | `message` | The repo lock stayed busy for 30 s; nothing started |
 | `preview-unavailable` | 503 | `message` | The preview node did not answer a validate; nothing was written |
 | `reference-index-failed` | 500 | `message` | The delete guard could not build its index |
-| `save-failed` | 500 | `message` | The write or the commit of a save failed; the working copy is restored, and the message says if that failed too |
+| `save-failed` | 500 | `message` | The write or the commit of a save or an undo failed; the working copy is restored, and the message says if that failed too |
 | `save-committed` | 500 | `message` | A save committed, but its revisions could not be read back |
-| `conflict` | 409 | `documents` | A base revision no longer matches; each document comes with its current revision and value |
-| `referenced-by` | 409 | `document`, `referrers`, `needsDeveloper?` | A delete that leaves referrers |
+| `conflict` | 409 | `documents` | A base revision, or an undo's list of revisions, no longer matches; each document comes with its current revision and value |
+| `referenced-by` | 409 | `document`, `referrers`, `needsDeveloper?` | A delete or an undo that leaves referrers |
 | `invalid` | 422 | `errors` | The node's validation failed (field paths) |
 | `duplicate-key`, `outside-site`, `pattern-mismatch` | 400 | `message`, `key`, `file`, `line`, `column` | A write plan the request made wrong |
 | `exists`, `file-missing` | 409 | same | The state of the tree does not fit the plan |

@@ -89,6 +89,14 @@ interface Found {
   readonly createdRecords: DocumentEntry[];
   readonly tombstones?: DocumentEntry[];
   readonly fileErrors?: readonly FileError[];
+  /** For a shared file: the entry id of each of its documents, by key. */
+  readonly entryIds?: ReadonlyMap<string, string>;
+}
+
+/** Where a changed document is: its file, and for an entry of a shared file its id there. */
+interface ChangeSource {
+  readonly path: string;
+  readonly entryId?: string;
 }
 
 /** The changed file, sorted by what names its documents. */
@@ -147,9 +155,11 @@ export interface ChangesetWithTombstones {
    * key as an update (save/plan.ts), and the delete guard would count it.
    */
   readonly tombstones: readonly DocumentEntry[];
+  /** The changed files of each document, by key. A key has two when a file of another name took its file's place. */
+  readonly sources: ReadonlyMap<string, readonly ChangeSource[]>;
 }
 
-/** `changesetOf`, with the tombstones of the save. Only the re-apply reads them. */
+/** `changesetOf`, with the tombstones of the save and the sources of its documents. The re-apply and the undo read them. */
 export async function changesetWithTombstones({
   bundle,
   repo,
@@ -167,6 +177,7 @@ export async function changesetWithTombstones({
   const createdRecords: DocumentEntry[] = [];
   const tombstones: DocumentEntry[] = [];
   const fileErrors: FileError[] = [];
+  const sources = new Map<string, ChangeSource[]>();
   for (const { path } of await repo.changedPaths()) {
     const unit = unitOf(path, byFile, bundle.collections);
     if (unit === undefined) continue;
@@ -175,6 +186,12 @@ export async function changesetWithTombstones({
     createdRecords.push(...found.createdRecords);
     tombstones.push(...(found.tombstones ?? []));
     fileErrors.push(...(found.fileErrors ?? []));
+    for (const { key } of found.documents) {
+      const entryId = found.entryIds?.get(key);
+      const list = sources.get(key) ?? [];
+      list.push(entryId === undefined ? { path } : { path, entryId });
+      sources.set(key, list);
+    }
   }
   const overwritten = await repo.overwrittenSince();
   return {
@@ -187,6 +204,7 @@ export async function changesetWithTombstones({
       fileErrors,
     },
     tombstones,
+    sources,
   };
 }
 
@@ -335,6 +353,11 @@ async function sharedFile(
   const failure = errorOfSides(before, after);
   if (failure !== undefined)
     return {
+      entryIds: new Map(
+        records.flatMap((record): [string, string][] =>
+          record.entryKey === undefined ? [] : [[record.key, record.entryKey]],
+        ),
+      ),
       documents: records.map(
         (record): ChangedDocument => ({
           key: record.key,
@@ -352,6 +375,7 @@ async function sharedFile(
   const documents: ChangedDocument[] = [];
   const createdRecords: DocumentEntry[] = [];
   const tombstones: DocumentEntry[] = [];
+  const entryIds = new Map<string, string>();
   const ids = [...new Set([...wasEntries.keys(), ...nowEntries.keys()])].sort();
   for (const id of ids) {
     const was = wasEntries.get(id);
@@ -363,6 +387,7 @@ async function sharedFile(
       record?.key ??
       (unit.collection === undefined ? undefined : `${unit.collection}/${id}`);
     if (key === undefined) continue;
+    entryIds.set(key, id);
     const baseRevision = was?.revision ?? null;
     if (now === undefined) {
       documents.push({ key, status: 'deleted', baseRevision });
@@ -393,7 +418,7 @@ async function sharedFile(
       }),
     );
   }
-  return { documents, createdRecords, tombstones };
+  return { documents, createdRecords, tombstones, entryIds };
 }
 
 /** The bytes of `path` at the merge base, read as the format says. Null when the file was not there. */

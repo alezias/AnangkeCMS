@@ -255,6 +255,11 @@ export const saveAnswerSchema = z.object({
 export type SaveBody = z.infer<typeof saveAnswerSchema>;
 export type SaveWarning = z.infer<typeof saveWarningSchema>;
 
+// POST /api/changes/undo, 200: whether a rebuild was asked.
+export const undoAnswerSchema = z.object({ rebuild: z.boolean() });
+
+export type UndoBody = z.infer<typeof undoAnswerSchema>;
+
 // GET /api/overlay: the working copy against the bundle, in the render request's shape (preview-contract's RenderRequest).
 export const overlayAnswerSchema = z.object({
   documents: z.record(z.string(), z.unknown()),

@@ -7,7 +7,7 @@ import { type Bundle, BundleError } from '../bundle/read.ts';
 import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
 import { writeFileAtomic } from '../fs/atomic.ts';
-import type { Repo } from '../git/ops.ts';
+import type { Repo, RepoTx } from '../git/ops.ts';
 import type { Identity } from '../git/repo.ts';
 import type { Logger } from '../log.ts';
 import type { PublishGate } from '../sync/publish-gate.ts';
@@ -21,6 +21,7 @@ import type {
   SaveAnswer,
   SaveContext,
   SaveStage,
+  SaveStop,
 } from './context.ts';
 import { checkDeleteGuard, updateIndexAfterCommit } from './delete-guard.ts';
 import { rewriteStagedImages } from './images.ts';
@@ -98,22 +99,8 @@ export async function saveChanges(
     copyFile = copyFileAtomic,
   }: SaveDeps = {},
 ): Promise<SaveAnswer> {
-  // Refused before the lock, so a save during a publish does not wait for it. The check is repeated under the lock.
-  const refused = input.gate.saveStop();
-  if (refused !== undefined) return refused;
-  return repo.locked('save', async (tx): Promise<SaveAnswer> => {
-    const stop = input.gate.saveStop();
-    if (stop !== undefined) return stop;
-    input.gate.clearFailed();
-    let bundle: Bundle | null;
-    try {
-      bundle = await input.bundles.current();
-    } catch (error) {
-      if (!(error instanceof BundleError)) throw error;
-      return apiError('bundle-invalid', { message: error.message });
-    }
-    if (bundle === null) return apiError('no-bundle', {});
-    return runStages(
+  return underSaveLock(repo, input, async (tx, bundle) =>
+    runStages(
       {
         changes: input.changes,
         bundle,
@@ -141,6 +128,34 @@ export async function saveChanges(
         copies: [],
       },
       stages,
-    );
+    ),
+  );
+}
+
+/**
+ * Runs `work` as one save: under the repo lock, with the bundle. Refused while a publish runs, and without a bundle.
+ * The undo of saved changes runs under it too.
+ */
+export async function underSaveLock<T>(
+  repo: Repo,
+  { gate, bundles }: Pick<SaveInput, 'gate' | 'bundles'>,
+  work: (tx: RepoTx, bundle: Bundle) => Promise<T>,
+): Promise<T | SaveStop> {
+  // Refused before the lock, so a save during a publish does not wait for it. The check is repeated under the lock.
+  const refused = gate.saveStop();
+  if (refused !== undefined) return refused;
+  return repo.locked('save', async (tx): Promise<T | SaveStop> => {
+    const stop = gate.saveStop();
+    if (stop !== undefined) return stop;
+    gate.clearFailed();
+    let bundle: Bundle | null;
+    try {
+      bundle = await bundles.current();
+    } catch (error) {
+      if (!(error instanceof BundleError)) throw error;
+      return apiError('bundle-invalid', { message: error.message });
+    }
+    if (bundle === null) return apiError('no-bundle', {});
+    return work(tx, bundle);
   });
 }
