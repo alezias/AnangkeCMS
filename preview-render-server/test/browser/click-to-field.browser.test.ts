@@ -2,7 +2,12 @@
 // page shows, and reports them with preview:shown. A field the page reads but
 // does not render (or renders past the token) has no body or head locator, but
 // its allocated token path is still listed.
-import type { ClickMessage, FieldPath, ShownMessage } from 'preview-protocol';
+import type {
+  ClickMessage,
+  FieldPath,
+  ProbeOptions,
+  ShownMessage,
+} from 'preview-protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from 'vitest/browser';
 import {
@@ -76,6 +81,50 @@ const bodyPaths = (
 ): FieldPath[] | undefined => shown.documents[document]?.body;
 
 describe('click-to-field', () => {
+  /** Opens the contact page and keeps what each probe of it asks for. With `options`, the page is told them first,
+   *  as the editor does after a page load. */
+  const probeContact = async (options?: ProbeOptions) => {
+    preview = await openPreview('/contact');
+    await preview.eval(`(() => {
+      const real = window.fetch;
+      window.probes = [];
+      window.fetch = (url, init) => {
+        const { probe } = JSON.parse(init?.body ?? '{}');
+        if (probe !== undefined) window.probes.push(probe);
+        return real(url, init);
+      };
+    })()`);
+    if (options !== undefined)
+      document
+        .querySelector<HTMLIFrameElement>('iframe[name="preview"]')
+        ?.contentWindow?.postMessage(
+          { type: 'preview:probe-options', options },
+          preview.origin,
+        );
+    const started = performance.now();
+    preview.post({});
+    const shown = await firstShown(preview);
+    console.log(
+      `shown after ${Math.round(performance.now() - started)} ms (${options === undefined ? 'no list' : 'with the list'})`,
+    );
+    return { shown, probes: await preview.eval<unknown[]>('window.probes') };
+  };
+
+  it('probes a page again without the icon names, which change it, and once when told them', async () => {
+    const first = await probeContact();
+    expect(first.probes).toEqual([true, first.shown.options]);
+    expect(shownOf(preview!)).toHaveLength(1);
+    expect(first.shown.options?.exclude?.[SOCIAL]).toEqual(
+      [0, 1, 2, 3].map((index) => ['main', index, 'icon']),
+    );
+    expect(bodyPaths(first.shown, SOCIAL)).toHaveLength(8);
+    preview?.close();
+
+    const again = await probeContact(first.shown.options);
+    expect(again.probes).toEqual([first.shown.options]);
+    expect(bodyPaths(again.shown, SOCIAL)).toHaveLength(8);
+  });
+
   it('locates a title, a body paragraph, an image and a link on a post page', async () => {
     preview = await openPreview('/blog/blog-1');
     preview.post({});
@@ -206,19 +255,20 @@ describe('click-to-field', () => {
     });
   });
 
-  it('reports a post the listing page does not render with no locator, complete', async () => {
+  it('says nothing of a post the listing page does not render, on a page its icon names change', async () => {
     preview = await openPreview('/blog');
     preview.post({});
     const shown = await firstShown(preview);
 
     expect(shown.complete).toBe(true);
     // blog-1 is the oldest of five posts; the listing page paginates to four,
-    // so it is read but never rendered: it has no body or head locator, though
-    // its allocated tokens include the body path, so the field is not shown.
+    // so it is read but never rendered. Its fields are found nowhere, so the
+    // second probe leaves them alone with the icon names.
     expect(shown.documents['blog/blog-1']).toEqual({
       body: [],
       head: [],
-      allocated: expect.arrayContaining([['body']]),
+      allocated: [],
+      skipped: expect.arrayContaining([['body']]),
     });
     // The newest post is the featured one: its title is located.
     expect(bodyPaths(shown, 'blog/blog-5')).toEqual(
