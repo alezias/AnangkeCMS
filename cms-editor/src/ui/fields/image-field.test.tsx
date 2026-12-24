@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 
-import { signal } from '@preact/signals';
 import type { MediaBody } from 'cms-contract';
 import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
@@ -296,16 +295,16 @@ describe('ImageField: the image widget', () => {
     expect(onChange.mock.calls).toStrictEqual([[undefined]]);
   });
   it.each([
-    ['a changed field', signal(true)],
-    ['a field given no signal', undefined],
+    ['a saved document that does not hold it', () => false],
+    ['a field given no check', undefined],
   ])(
     'says in place of a staging address that the image is not saved: %s',
-    (_name, changed) => {
+    (_name, savedHolds) => {
       const root = mount(
         propsOf({
           value: MEDIA.url,
           thumbnail: MEDIA.url,
-          changed,
+          savedHolds,
           services: servicesWith(() => Promise.reject(new Error('unused'))),
         }),
       );
@@ -319,31 +318,33 @@ describe('ImageField: the image widget', () => {
     },
   );
 
-  it('shows no address and no text for a staging address that is saved, and the text again after a change', async () => {
-    const changed = signal(false);
+  it('shows no address and no text for a staging address that the saved document holds, whatever its place', () => {
+    const savedHolds = vi.fn(() => true);
     const root = mount(
       propsOf({
         value: MEDIA.url,
-        changed,
+        thumbnail: MEDIA.url,
+        savedHolds,
         services: servicesWith(() => Promise.reject(new Error('unused'))),
       }),
     );
+    expect(savedHolds.mock.calls).toStrictEqual([[MEDIA.url]]);
     expect(root.querySelector('p.value')).toBeNull();
-    changed.value = true;
-    await settled();
-    expect(root.querySelector('p.value')?.textContent).toBe(
-      'New image, not saved yet',
+    expect(root.querySelector('img.thumbnail')?.getAttribute('alt')).toBe(
+      'Thumbnail of Avatar',
     );
   });
 
-  it('shows the path of a changed field that holds no staging address', () => {
+  it('shows the path of a field that holds no staging address, whatever the saved document holds', () => {
+    const savedHolds = vi.fn(() => false);
     const root = mount(
       propsOf({
         value: '/images/a.png',
-        changed: signal(true),
+        savedHolds,
         services: servicesWith(() => Promise.reject(new Error('unused'))),
       }),
     );
+    expect(savedHolds.mock.calls).toStrictEqual([]);
     expect(
       [...root.querySelectorAll('p.value')].map((item) => item.textContent),
     ).toStrictEqual(['/images/a.png']);

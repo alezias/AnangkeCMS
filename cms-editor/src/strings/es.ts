@@ -29,9 +29,9 @@ export const es: Strings = {
   discardAll: 'Descartar todo',
   discardNamed: (name) => `Descartar: ${name}`,
   askDiscardOne: (name) =>
-    `¿Descartar los cambios sin guardar de ${name}? Esto no se puede deshacer.`,
+    `¿Descartar los cambios sin guardar de ${name}? Esto no se podrá deshacer.`,
   askDiscardAll: (count) =>
-    `¿Descartar los cambios sin guardar de ${numberOf(count, LOCALE)} ${new Intl.PluralRules(LOCALE).select(count) === 'one' ? 'documento' : 'documentos'}? Esto no se puede deshacer.`,
+    `¿Descartar los cambios sin guardar de ${numberOf(count, LOCALE)} ${new Intl.PluralRules(LOCALE).select(count) === 'one' ? 'documento' : 'documentos'}? Esto no se podrá deshacer.`,
   publishWithCount: (count) => `Publicar (${numberOf(count, LOCALE)})`,
   sharedDocumentNote: 'Los cambios aquí también se ven en otras páginas.',
   contentHeading: 'Todo el contenido',
@@ -91,6 +91,8 @@ export const es: Strings = {
   publishingLine: 'Publicando…',
   waitingForPreview: 'Esperando a que la vista previa termine de actualizarse…',
   publishNeedsRestore: 'Espera mientras se restauran tus cambios sin guardar.',
+  publishRetryDrafts: (button) =>
+    `Para continuar, pulsa "${button}", más arriba.`,
   publishNeedsConflicts: 'Resuelve los cambios en conflicto para publicar.',
   publishNeedsSave: 'Guarda tus cambios para publicarlos.',
   keepMine: 'Conservar los míos',
@@ -114,6 +116,8 @@ export const es: Strings = {
   nodeFailed: (line) => `El nodo de vista previa falló: ${line}`,
   previewUnanswered:
     'La vista previa no respondió. Es probable que este navegador bloquee la cookie de la vista previa: usa un navegador basado en Chromium (Chrome, Edge, Brave). Si ya usas uno, pulsa Recargar vista previa.',
+  previewNotAnswering:
+    'La vista previa no responde. Prueba con Recargar vista previa.',
   reloadPreview: 'Recargar vista previa',
   previewClicks: 'Clics en la página',
   previewEdit: 'Editar',
@@ -249,10 +253,9 @@ export const es: Strings = {
   usedInMetadata: 'se usa en los metadatos de la página',
   hiddenOnPage: 'oculto en esta página',
   notFoundOnPage: 'no se encontró en esta página',
-  clickNoMatch: (text) => `Ningún campo coincide con «${text}».`,
-  clickMatches: (text) => `Varios campos coinciden con «${text}»:`,
-  clickMatchesLabel: 'Campos que coinciden',
-  clickMatch: (document, field) => `${document}: ${field}`,
+  alsoLabel: 'También:',
+  addressName: 'Dirección',
+  nothingToEdit: 'No editable',
   fieldPathLabel: (labels) => labels.join(' › '),
   valueMismatch:
     'Este valor no se ajusta al campo que describe su esquema, así que se edita como JSON.',

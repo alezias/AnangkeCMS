@@ -90,6 +90,7 @@ function sessionStub(): DocumentSession {
     treeOf: async () => undefined,
     searchable: async () => undefined,
     savedAt: () => undefined,
+    savedValue: () => signal<unknown>(undefined),
   };
 }
 

@@ -4590,7 +4590,10 @@ describe('the shell and a render the preview node did not answer', () => {
       elapse(RETRY_PAUSE_MS);
       fail(status, text);
       elapse(GIVE_UP_MS);
-      expect(h.shell.view.value.message?.level).toBe('error');
+      expect(h.shell.view.value.message).toStrictEqual({
+        level: 'error',
+        text: 'The preview is not answering. Try Reload preview.',
+      });
       expect(h.shell.renderFailed.value).toStrictEqual(['blog/a']);
       // No more drafts are sent, and a later failure shows at once.
       const sent = drafts();
@@ -4608,6 +4611,27 @@ describe('the shell and a render the preview node did not answer', () => {
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'error',
       text: "The site's code did not load: boom",
+    });
+  });
+
+  it('shows a failure of the bridge at once, not after the wait', async () => {
+    const { h, fail } = await started();
+    fail(500, 'SyntaxError: Unexpected token <');
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: 'Could not render /: SyntaxError: Unexpected token <',
+    });
+    expect(h.shell.renderFailed.value).toStrictEqual(['blog/a']);
+  });
+
+  it('ends the wait when the page announces another protocol', async () => {
+    const { h, send, elapse, fail } = await started();
+    fail(0, 'TypeError: Failed to fetch');
+    send({ type: 'preview:ready', path: '/', protocol: 1 });
+    elapse(GIVE_UP_MS);
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: en.previewMismatch,
     });
   });
 

@@ -21,11 +21,11 @@ export function ImageField(props: FieldProps) {
   const cleared = clearedImageValueOf(props);
   const picker = useRef<HTMLInputElement>(null);
   const thumbnailHint = useThumbnailHint(props.thumbnail);
-  // A staging address means nothing to the user, so it is never shown. A save leaves it in the draft, so only a changed
-  // field says that its image is not saved.
+  // A staging address means nothing to the user, so it is never shown. The text says that the image is not saved only
+  // when the saved document holds no file of it: a save leaves the staging address in the draft, and a list can move it.
   const staged = isStagedUpload(text);
   const address = staged ? '' : text;
-  const unsaved = staged && props.changed?.value !== false;
+  const unsaved = staged && props.savedHolds?.(text) !== true;
   const upload = async (file: Blob) => {
     setUploading(true);
     setFailure(undefined);

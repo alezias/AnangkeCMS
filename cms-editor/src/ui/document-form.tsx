@@ -10,13 +10,7 @@ import {
   type FieldTree,
   isRefusedKey,
 } from 'cms-contract';
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import { bodyViewOf } from '../model/body-view.ts';
 import type { DocumentSession } from '../model/document-session.ts';
@@ -65,6 +59,7 @@ import { keyOf, newBlockOf } from '../model/new-block.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { type FieldPath, getPath, setPath } from '../model/paths.ts';
 import { hasRowBody, rowTitleOf } from '../model/row-title.ts';
+import { holdsUpload } from '../model/staged-upload.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import type { ScrollOutcome } from '../preview/controller.ts';
 import type { Strings } from '../strings/strings.ts';
@@ -124,6 +119,8 @@ export interface DocumentFormProps {
 interface FieldMapProps extends RowSource {
   /** The value at a path of the open document as it was saved, for the choices made when a field first appears. */
   readonly savedAt: (path: FieldPath) => unknown;
+  /** Whether the saved document holds an upload's file anywhere (see `holdsUpload`). */
+  readonly savedHolds: (address: string) => boolean;
   readonly shown: ShownFields | undefined;
   readonly resultOf: (previewPathKey: string) => ScrollOutcome | undefined;
   readonly onScroll: (path: PreviewPath, previewPathKey: string) => void;
@@ -302,6 +299,8 @@ export function DocumentForm({
   };
   const fieldMap: FieldMapProps = {
     savedAt: (path) => session.savedAt(open.key, path),
+    savedHolds: (address) =>
+      holdsUpload(session.savedValue(open.key).value, address),
     shown,
     documentKey: open.key,
     generation: open.generation,
@@ -574,11 +573,6 @@ function FieldView({
   >(undefined);
   // The dot for a changed field, or for a container with a change inside. It comes from the draft's own signal, not from this render.
   const mark = useChangedMark(fieldMap, path, pathKeyOf(path), strings);
-  // An image() field also reads it, to say that an upload is not saved yet.
-  const changed = useMemo(
-    () => (node.kind === 'image' ? fieldMap.changedAt(path) : undefined),
-    [fieldMap.documentKey, fieldMap.generation, pathKeyOf(path), node.kind],
-  );
   // How a one-line text is drawn is chosen from the saved value when the field first appears in an open of the document, and
   // kept: the control never changes under the cursor, however the text is edited.
   const shape = useRef<
@@ -1028,7 +1022,7 @@ function FieldView({
     nullable: node.nullable === true,
     // An item of a list ends its path with its index: it is emptied, never taken away.
     removable: node.required !== true && typeof path.at(-1) === 'string',
-    changed,
+    savedHolds: node.kind === 'image' ? fieldMap.savedHolds : undefined,
     disabled: disabled || refused,
     note,
     error,

@@ -10,6 +10,7 @@ import {
   type Frame,
   type Page,
 } from 'playwright';
+import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { chooseClicks, waitForChoice } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
@@ -512,7 +513,7 @@ describe('click-to-field and show in preview in the editor', () => {
     });
   }, 180_000);
 
-  it('lists the fields that match when the clicked text is repeated', async () => {
+  it('opens the first field that holds a repeated text and offers the others under it', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -531,19 +532,21 @@ describe('click-to-field and show in preview in the editor', () => {
           page,
           frame.locator('footer a[href="/pricing"]').first(),
         );
-        const matches = page.locator('section.click-matches');
-        await matches.waitFor();
-        const labels = await matches.locator('button').allTextContents();
-        const menu = 'data:src/config/menu.json';
-        // The texts come before the addresses that hold the same word.
-        expect(labels).toStrictEqual([
-          `${menu}: main › Item 3 › name`,
-          `${menu}: footer › Item 1 › menu › Item 1 › text`,
-          `${menu}: footer › Item 2 › menu › Item 3 › text`,
-          `${menu}: main › Item 3 › url`,
-          `${menu}: footer › Item 1 › menu › Item 1 › url`,
-          `${menu}: footer › Item 2 › menu › Item 3 › url`,
+        await page.waitForFunction(
+          () => document.activeElement?.id === 'field-main-2-name',
+        );
+        // The texts come before the addresses that hold the same word; the one beside the field reads by its label.
+        await browserExpect(page.locator('.also button')).toHaveText([
+          'Footer › Company › Menu › Pricing › Text',
+          'Footer › Product › Menu › Pricing › Text',
+          'Address',
+          'Footer › Company › Menu › Pricing › Address',
+          'Footer › Product › Menu › Pricing › Address',
         ]);
+        await page.locator('.also button').first().click();
+        await page.waitForFunction(
+          () => document.activeElement?.id === 'field-footer-0-menu-0-text',
+        );
       } finally {
         await context.close();
       }

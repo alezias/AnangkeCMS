@@ -75,7 +75,7 @@ main {
   border-right: 1px solid var(--rule);
 }
 
-/* The views, the click matches and the conflicts scroll here, above the bar. */
+/* The views and the conflicts scroll here, above the bar. */
 .pane-scroll {
   display: grid;
   gap: 0.75rem;
@@ -1296,24 +1296,39 @@ footer .language {
   }
 }
 
-/* The arrival pulse: the card of the field the user was brought to shows an accent ring for 400 ms, and the ring fades. It is
-   an outline, so it takes no room and moves nothing. Under reduced motion it stays the whole time and does not fade. */
+/* The arrival pulse: the card of the field the user was brought to is washed with the accent, holds for half a second and is
+   gone by 1.4 s. The wash reaches a little past the card (a shadow, so it takes no room and moves nothing). Under reduced
+   motion it is a steady outline instead. The focus ring of the control stays in both. */
 [data-arrival] {
-  outline: 2px solid var(--accent);
-  outline-offset: 0.25rem;
+  --wash: color-mix(in srgb, var(--accent) 35%, transparent);
+  --ink-muted: var(--ink);
   border-radius: 6px;
-  animation: arrival-fade 400ms ease-out forwards;
+  animation: arrival-wash 1400ms ease-out forwards;
 }
 
-@keyframes arrival-fade {
-  to {
-    outline-color: transparent;
+/* The quieter and colored texts do not keep their contrast on the wash: they are in the text color while it shows. */
+[data-arrival] :is(.error, .also .also-link) {
+  color: var(--ink);
+}
+
+@keyframes arrival-wash {
+  0%,
+  35% {
+    background-color: var(--wash);
+    box-shadow: 0 0 0 0.375rem var(--wash);
+  }
+
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 0.375rem transparent;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   [data-arrival] {
     animation: none;
+    outline: 2px solid var(--accent);
+    outline-offset: 0.25rem;
   }
 }
 
@@ -1473,20 +1488,65 @@ footer select:hover {
   font-size: 0.8125rem;
 }
 
-.click-matches {
-  display: grid;
-  gap: 0.25rem;
+.also {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.375rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
 }
 
-.click-matches p {
-  margin: 0;
+/* An entry reads as a text link; its padding keeps a target tall enough for a pointer. */
+.also button.also-link {
+  min-height: 0;
+  padding: 0.25rem 0.125rem;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--accent);
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
-.click-matches ul {
-  display: grid;
-  gap: 0.25rem;
+/* The note of a click on the page that leads to no field, over the frame. It is dark with a white edge in both themes, so it
+   reads on any site. It never takes the pointer: the next click goes to the page. */
+.click-note {
+  position: absolute;
+  z-index: 3;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
   margin: 0;
-  padding-left: 1.25rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid #fff;
+  border-radius: 6px;
+  background: #1f2a2c;
+  color: #fff;
+  font-size: 0.8125rem;
+  box-shadow: 0 4px 14px #0005;
+  pointer-events: none;
+}
+
+.click-note::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--arrow, 14px) - 5px);
+  top: -5px;
+  width: 8px;
+  height: 8px;
+  border: solid #fff;
+  border-width: 1px 0 0 1px;
+  background: #1f2a2c;
+  transform: rotate(45deg);
+}
+
+.click-note[data-side="above"]::before {
+  top: auto;
+  bottom: -5px;
+  border-width: 0 1px 1px 0;
 }
 
 .field .hint {

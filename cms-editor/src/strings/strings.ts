@@ -109,6 +109,8 @@ export interface Strings {
   readonly waitingForPreview: string;
   /** The line under a disabled Publish: the one cause that applies. */
   readonly publishNeedsRestore: string;
+  /** The line under Save and Publish after a failed restore: `button` is the text of the retry button. */
+  readonly publishRetryDrafts: (button: string) => string;
   readonly publishNeedsConflicts: string;
   readonly publishNeedsSave: string;
   readonly keepMine: string;
@@ -130,6 +132,8 @@ export interface Strings {
   /** The message: the frame loaded and the node is ready, but no `preview:ready` came. */
   readonly previewUnanswered: string;
   readonly reloadPreview: string;
+  /** The text of a render with no answer from the preview node. */
+  readonly previewNotAnswering: string;
   /** The preview toolbar's Edit or Browse choice: the group's name, and the two options. Edit opens a field on a click in the page; Browse lets the page work as a site. */
   readonly previewClicks: string;
   readonly previewEdit: string;
@@ -259,11 +263,12 @@ export interface Strings {
   readonly usedInMetadata: string;
   readonly hiddenOnPage: string;
   readonly notFoundOnPage: string;
-  /** Click-to-field's text fallback: no field matches, several fields match, and one match in the list. */
-  readonly clickNoMatch: (text: string) => string;
-  readonly clickMatches: (text: string) => string;
-  readonly clickMatchesLabel: string;
-  readonly clickMatch: (document: string, field: string) => string;
+  /** Before the other fields a click could have opened, in the line under the one it opened. */
+  readonly alsoLabel: string;
+  /** The name, in that line, of an address field whose only label is its key. */
+  readonly addressName: string;
+  /** The note next to a click in the page that leads to no field. */
+  readonly nothingToEdit: string;
   readonly fieldPathLabel: (labels: readonly string[]) => string;
   /** The note of a field whose value does not fit its kind. */
   readonly valueMismatch: string;

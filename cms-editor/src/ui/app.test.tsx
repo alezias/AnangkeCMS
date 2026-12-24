@@ -146,7 +146,10 @@ function actionsOf(
   return {
     save: buttons[0],
     publish: buttons[1],
-    live: [...root.querySelectorAll<HTMLElement>('[aria-live]')],
+    // The frame's own region, which announces a click's note, is not one of the bar's lines.
+    live: [
+      ...root.querySelectorAll<HTMLElement>('[aria-live]:not(.click-notes)'),
+    ],
   };
 }
 
@@ -241,6 +244,7 @@ function sessionStub(open?: OpenDocument) {
     treeOf: async () => undefined,
     searchable: async () => undefined,
     savedAt: () => undefined,
+    savedValue: () => signal<unknown>(undefined),
   };
   return session;
 }
@@ -2548,9 +2552,31 @@ describe('App: the reason under a disabled Publish', () => {
   function reasonApp(
     override: { canPublish: boolean; publishBlock: PublishBlock | undefined },
     seed: (store: ReturnType<typeof createDraftStore>) => void = () => {},
+    restore?: { pending: boolean; failed: boolean },
   ) {
     const store = createDraftStore();
     seed(store);
+    const restoration =
+      restore === undefined
+        ? undefined
+        : {
+            ready: signal(false),
+            pending: signal(restore.pending),
+            errors: signal(
+              restore.failed
+                ? [
+                    {
+                      level: 'error' as const,
+                      text: en.unsavedNotRestored,
+                      field: 'blog/a',
+                    },
+                  ]
+                : [],
+            ),
+            missing: signal([]),
+            restore: vi.fn(async () => undefined),
+            discard: vi.fn(),
+          };
     const base = createSaveWorkflow({
       fetchImpl: async () => Response.json({}),
       store,
@@ -2572,6 +2598,7 @@ describe('App: the reason under a disabled Publish', () => {
         workflow={workflow}
         drafts={store}
         siteName={signal('site')}
+        {...(restoration === undefined ? {} : { restoration })}
         strings={en}
       />,
       root,
@@ -2601,6 +2628,28 @@ describe('App: the reason under a disabled Publish', () => {
       expect(blocked(publish)).toBe(true);
     },
   );
+
+  it('says how to continue when the restore failed and is not running, and keeps the restoring line while it runs', () => {
+    const failed = reasonApp(
+      { canPublish: false, publishBlock: 'restoring' },
+      undefined,
+      { pending: false, failed: true },
+    );
+    expect(failed.root.querySelector('#publish-reason')?.textContent).toBe(
+      'To continue, press "Retry loading your unsaved changes" above.',
+    );
+    expect(failed.root.querySelector('#publish-reason')?.className).toBe(
+      'publish-reason',
+    );
+    const running = reasonApp(
+      { canPublish: false, publishBlock: 'restoring' },
+      undefined,
+      { pending: true, failed: true },
+    );
+    expect(running.root.querySelector('#publish-reason')?.textContent).toBe(
+      en.publishNeedsRestore,
+    );
+  });
 
   it('draws the unsaved line as the one notice under the buttons, and describes Save by the line of the drawer only with nothing unsaved', () => {
     const { root } = reasonApp({
