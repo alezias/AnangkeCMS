@@ -2305,7 +2305,6 @@ describe('save workflow: undo of saved changes', () => {
       {
         level: 'error',
         text: 'blog/a is used by blog/c. Remove those references, then undo again.',
-        field: 'blog/a',
       },
     ]);
   });

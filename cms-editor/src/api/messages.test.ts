@@ -841,7 +841,6 @@ describe('undoFailureMessages', () => {
       {
         level: 'error',
         text: 'authors/ana is used by blog/a, blog/b. Remove those references, then undo again.',
-        field: 'authors/ana',
       },
     ]);
   });
@@ -861,7 +860,6 @@ describe('undoFailureMessages', () => {
       {
         level: 'error',
         text: en.referencedByDeletedUndo('blog/a', 'authors/ana'),
-        field: 'authors/ana',
       },
     ]);
   });
@@ -881,12 +879,11 @@ describe('undoFailureMessages', () => {
       {
         level: 'error',
         text: en.referencedByUndo('authors/ana', ['blog/a']),
-        field: 'authors/ana',
       },
     ]);
   });
 
-  it('shows the names of the documents, and keeps the keys for the field', async () => {
+  it('shows the names of the documents in the text, with no field', async () => {
     const failure = await undoFailure(async () =>
       Response.json(
         {
@@ -908,14 +905,12 @@ describe('undoFailureMessages', () => {
       {
         level: 'error',
         text: en.referencedByDeletedUndo('First post', 'Ana'),
-        field: 'authors/ana',
       },
     ]);
     expect(undoFailureMessages(failure, en, [], nameOf)).toStrictEqual([
       {
         level: 'error',
         text: en.referencedByUndo('Ana', ['First post']),
-        field: 'authors/ana',
       },
     ]);
   });
@@ -936,7 +931,6 @@ describe('undoFailureMessages', () => {
       {
         level: 'error',
         text: 'authors/ana is used by blog/a. A developer has to change those first.',
-        field: 'authors/ana',
       },
     ]);
   });
@@ -957,7 +951,6 @@ describe('undoFailureMessages', () => {
       {
         level: 'error',
         text: 'blog/a cannot be undone on its own. Use "Undo all".',
-        field: 'blog/a',
       },
     ]);
   });

@@ -242,16 +242,10 @@ export function undoFailureMessages(
         deleted.includes(body.document)
           ? strings.referencedByDeletedUndo(nameOf(referrer), named.document)
           : referrersText(named, 'undo', strings);
-      return [at('error', text, body.document)];
+      return [at('error', text)];
     }
     case 'unreadable':
-      return [
-        at(
-          'error',
-          strings.undoUnreadable(nameOf(failure.body.key)),
-          failure.body.key,
-        ),
-      ];
+      return [at('error', strings.undoUnreadable(nameOf(failure.body.key)))];
     default:
       return [at('error', strings.undoNotDone)];
   }
