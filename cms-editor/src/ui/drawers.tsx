@@ -155,8 +155,9 @@ export function Drawers({
   };
 
   // Escape cancels from anywhere in the editor. It moves the focus only from the drawers, or from nowhere: someone who
-  // went on to a field of the form keeps it. A dialog, and whatever took the key before, keep their Escape.
-  useEffect(() => {
+  // went on to a field of the form keeps it. A dialog, and whatever took the key before, keep their Escape. The listener is
+  // set as the question is drawn: a deferred effect would miss a key pressed right after.
+  useLayoutEffect(() => {
     if (asked === undefined) return;
     const cancelOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;

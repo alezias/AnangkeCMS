@@ -310,6 +310,23 @@ describe('Drawers: asking before a discard', () => {
     expect(onDiscard).not.toHaveBeenCalled();
   });
 
+  it('takes an Escape as soon as the question shows, before anything deferred has run', async () => {
+    const { root } = await mount();
+    await openUnsaved(root);
+    // No act: it would run the deferred effects, which a fast key press does not wait for.
+    find(root, linkOf('blog/a')).click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(find(root, CANCEL));
+    const esc = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    find(root, CANCEL).dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
+  });
+
   it('leaves Escape and the other keys alone without a question', async () => {
     const { root } = await mount();
     const esc = new KeyboardEvent('keydown', {
