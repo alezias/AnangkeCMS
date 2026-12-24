@@ -16,11 +16,14 @@ export interface PagePickerProps {
   readonly pages: readonly string[];
   /** The preview's origin: an address of another origin is refused. */
   readonly origin: string | undefined;
+  /** The origin of the live site, whose pasted addresses name the same pages. */
+  readonly liveOrigin?: string | undefined;
   /** True while the preview cannot be asked for a page. */
   readonly disabled?: boolean;
   readonly strings: Strings;
-  /** Shows the page at a path of the site. */
-  readonly onChoose: (path: string) => void;
+  /** Shows the page at a path of the site. `typed` is true for an address a person wrote, which may carry the site's
+   *  base; a listed page is written without it. */
+  readonly onChoose: (path: string, typed: boolean) => void;
 }
 
 export function PagePicker({
@@ -28,6 +31,7 @@ export function PagePicker({
   path,
   pages,
   origin,
+  liveOrigin,
   disabled = false,
   strings,
   onChoose,
@@ -63,9 +67,9 @@ export function PagePicker({
     setOpen(false);
     button.current?.focus();
   };
-  const choose = (page: string): void => {
+  const choose = (page: string, typed: boolean): void => {
     close();
-    onChoose(page);
+    onChoose(page, typed);
   };
   const onListKeyDown = (event: KeyboardEvent): void => {
     const next =
@@ -85,9 +89,9 @@ export function PagePicker({
   const submit = (event: Event): void => {
     event.preventDefault();
     if (text.trim() === '') return;
-    const page = sitePathOf(text, origin);
+    const page = sitePathOf(text, origin, liveOrigin);
     if (page === undefined) setRefused(true);
-    else choose(page);
+    else choose(page, true);
   };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it hears Escape and the focus leaving from the controls inside it
@@ -134,7 +138,7 @@ export function PagePicker({
                   data-page={page}
                   aria-current={at === current ? 'page' : undefined}
                   tabIndex={at === active ? 0 : -1}
-                  onClick={() => choose(page)}
+                  onClick={() => choose(page, false)}
                 >
                   {page === '/' ? (
                     <>
@@ -165,7 +169,7 @@ export function PagePicker({
                   setRefused(false);
                 }}
               />
-              <button type="submit">{strings.goToAddress}</button>
+              <button type="submit">{strings.showAddress}</button>
             </div>
             {refused && (
               <p id="page-address-error" role="alert">

@@ -49,6 +49,8 @@ export const schemaAnswerSchema = z.object({
   // The site's fixed pages, as their route patterns without base (for example `/contact`), with `/` first and the error pages left
   // out. Optional, so an answer of an older server still parses.
   fixedPages: z.array(z.string()).readonly().optional(),
+  /** The address the live site is served at, only when the site names one. */
+  siteUrl: z.string().optional(),
   /** The site's `base`, only for a site that is not at the root. The preview's addresses carry it. */
   base: z.string().optional(),
 });

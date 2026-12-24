@@ -2,7 +2,7 @@
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
 import { effect, type ReadonlySignal } from '@preact/signals';
-import { documentName, withoutBase } from 'cms-contract';
+import { documentName, underBase, withBase, withoutBase } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
@@ -97,8 +97,8 @@ export interface AppProps {
   readonly restoration?: DraftRestoration;
   readonly persistence?: DraftPersister['status'];
   /** The drafts of the documents: the side panel lists the dirty ones even when the render failed. */
-  readonly drafts?: Pick<DraftStore, 'dirtyKeysChanged' | 'discard'>;
-  /** The reads of the content tree ("All content"). Without them the side panel lists the page's documents only. */
+  readonly drafts?: Pick<DraftStore, 'dirtyKeysChanged' | 'discard' | 'entry'>;
+  /** The reads of the content tree ("All site content"). Without them the side panel lists the page's documents only. */
   readonly contentTree?: Pick<
     ContentTreeProps,
     'readSchema' | 'listCollection' | 'reloadCollection'
@@ -109,6 +109,8 @@ export interface AppProps {
   readonly fixedPages?: ReadonlySignal<readonly string[]>;
   /** The site's `base`, undefined for a site at the root. */
   readonly base?: ReadonlySignal<string | undefined>;
+  /** The origin of the live site, whose pasted addresses the page picker takes. */
+  readonly liveOrigin?: ReadonlySignal<string | undefined>;
   /** The documents another tab writes while this tab holds them dirty: the form of each shows a notice. */
   readonly otherTab?: OtherTabEdits;
   /** The readable names of the documents. Without it every document is shown by its key. */
@@ -138,6 +140,7 @@ export function App({
   permalinks,
   fixedPages,
   base,
+  liveOrigin,
   otherTab,
   names,
   undo,
@@ -521,9 +524,10 @@ export function App({
   const feedback =
     actions.line === 'savedUpdating' || actions.line === 'waiting';
   const openKey = session.current.value?.key;
-  /** The page the open document's permalink names, when its collection has one. */
+  /** The page the open document's permalink names, when its collection has one. A new document has no page until it is
+   *  saved. */
   const itsPage =
-    openKey === undefined
+    openKey === undefined || drafts?.entry(openKey)?.value.baseRevision === null
       ? undefined
       : pagePathOfKey(permalinks?.value ?? NO_PERMALINKS, openKey);
   // The cover of a removed page offers Discard changes only when the page reads the open document: discarding a document the
@@ -694,17 +698,22 @@ export function App({
                 path={sitePath}
                 pages={fixedPages?.value ?? []}
                 origin={originOf(view.frameSrc)}
+                liveOrigin={liveOrigin?.value}
                 disabled={view.frameText !== undefined}
                 strings={strings}
-                onChoose={(path) => {
+                onChoose={(path, typed) => {
                   // A chosen page shows that page's list.
                   setTab('page');
-                  shell.openPage(path);
+                  shell.openPage(
+                    typed
+                      ? underBase(base?.value, path)
+                      : withBase(base?.value, path),
+                  );
                 }}
               />
             }
             noPage={view.noPage === true}
-            onHomePage={() => shell.openPage('/')}
+            onHomePage={() => shell.openPage(withBase(base?.value, '/'))}
             wholeCollections={view.collections}
             strings={strings}
             nameOf={nameOf}
@@ -727,7 +736,8 @@ export function App({
                       }
                     },
                     openCount: () => session.openCount(),
-                    onOpenPage: (path) => shell.openPage(path),
+                    onOpenPage: (path) =>
+                      shell.openPage(withBase(base?.value, path)),
                     // A new document waits for the draft restoration, as an open does: its key may hold a stored draft not yet restored.
                     onCreate: (key, title, type) => {
                       if (
@@ -783,7 +793,7 @@ export function App({
                   onOpenPage={
                     itsPage === undefined
                       ? undefined
-                      : () => shell.openPage(itsPage)
+                      : () => shell.openPage(withBase(base?.value, itsPage))
                   }
                   images={shell.imageState.value}
                   shown={shell.shown.value}

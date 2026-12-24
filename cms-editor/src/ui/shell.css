@@ -2177,6 +2177,7 @@ dialog.picker p {
   min-width: 0;
   min-height: 2.25rem;
   margin-bottom: -1px;
+  padding-inline: 0.5rem;
   font-size: 0.875rem;
   font-weight: 500;
   letter-spacing: normal;

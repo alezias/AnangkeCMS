@@ -57,12 +57,12 @@ describe('SidePanel with the content tree', () => {
     );
     const tabs = [...root.querySelectorAll('[role="tab"]')];
     expect(tabs.map((tab) => tab.textContent)).toStrictEqual([
-      'All content',
-      'Page',
+      'By page',
+      'All site content',
     ]);
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toStrictEqual([
-      'false',
       'true',
+      'false',
     ]);
     const panels = [...root.querySelectorAll('[role="tabpanel"]')];
     expect(panels.map((panel) => panel.hasAttribute('hidden'))).toStrictEqual([
@@ -101,8 +101,8 @@ describe('SidePanel with the content tree', () => {
         tab.getAttribute('tabindex'),
       ]),
     ).toStrictEqual([
-      ['true', '0'],
       ['false', '-1'],
+      ['true', '0'],
     ]);
     expect(
       [...root.querySelectorAll('[role="tabpanel"]')].map((panel) =>
@@ -116,8 +116,8 @@ describe('SidePanel with the content tree', () => {
     ['ArrowRight', 'all', 'page'],
     ['ArrowLeft', 'all', 'page'],
     ['ArrowLeft', 'page', 'all'],
-    ['End', 'all', 'page'],
-    ['Home', 'page', 'all'],
+    ['End', 'page', 'all'],
+    ['Home', 'all', 'page'],
   ] as const)(
     'moves from the %s tab key on %s to %s, and focuses it',
     (key, from, to) => {
@@ -187,6 +187,23 @@ describe('SidePanel with the content tree', () => {
     );
     expect(root.querySelector('aside')?.hasAttribute('hidden')).toBe(true);
     expect(root.querySelectorAll('li')).toHaveLength(1);
+  });
+
+  it('draws the page picker inside the first tab, above its list', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['blog/a']}
+        picker={<p class="picker">Home</p>}
+        strings={en}
+        onOpen={vi.fn()}
+        content={content}
+      />,
+      root,
+    );
+    const first = root.querySelector('#list-panel-page')?.firstElementChild;
+    expect(first?.className).toBe('picker');
+    expect(root.querySelectorAll('.picker')).toHaveLength(1);
   });
 
   it('shows no content tree when the panel is given none', () => {

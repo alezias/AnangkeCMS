@@ -116,7 +116,7 @@ describe('PagePicker', () => {
     const { root, onChoose } = await opened();
     must(root.querySelector<HTMLElement>('[data-page="/faq"]')).click();
     await settle();
-    expect(onChoose).toHaveBeenCalledExactlyOnceWith('/faq');
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith('/faq', false);
     expect(root.querySelector('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(buttonOf(root));
   });
@@ -143,7 +143,15 @@ describe('PagePicker', () => {
   it('goes to a typed address of this site', async () => {
     const { root, onChoose } = await opened();
     await typed(root, 'blog/my-post');
-    expect(onChoose).toHaveBeenCalledExactlyOnceWith('/blog/my-post');
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith('/blog/my-post', true);
+  });
+
+  it('takes a pasted address of the live site, by its path', async () => {
+    const { root, onChoose } = await opened({
+      liveOrigin: 'https://example.com',
+    });
+    await typed(root, 'https://example.com/faq?a=1');
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith('/faq?a=1', true);
   });
 
   it('refuses another origin until the address is changed', async () => {

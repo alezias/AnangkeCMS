@@ -174,8 +174,8 @@ describe('the side panel groups the documents of the page, and the breadcrumb na
         });
         await expect.poll(() => schemaReads).toBe(2);
 
-        // The schema the second read kept is shared: opening All content reads nothing.
-        await page.getByRole('tab', { name: 'All content' }).click();
+        // The schema the second read kept is shared: opening All site content reads nothing.
+        await page.getByRole('tab', { name: 'All site content' }).click();
         await browserExpect(page.locator('#list-tab-all')).toHaveAttribute(
           'aria-selected',
           'true',

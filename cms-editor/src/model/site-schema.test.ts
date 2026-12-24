@@ -70,15 +70,25 @@ describe('createSiteSchema', () => {
   it('keeps the fixed pages of a successful read, and none for an answer without them', async () => {
     const listed = createSiteSchema(async () => ({
       ok: true,
-      body: { ...BODY, fixedPages: ['/', '/faq'], base: '/docs' },
+      body: {
+        ...BODY,
+        fixedPages: ['/', '/faq'],
+        base: '/docs',
+        siteUrl: 'https://example.com/docs',
+      },
     }));
     await listed.load();
     expect(listed.fixedPages.value).toStrictEqual(['/', '/faq']);
     expect(listed.base.value).toBe('/docs');
-    expect(permalinksOf({ ...BODY, base: '/blog' }).get('posts')).toBe('/{id}');
+    expect(listed.liveOrigin.value).toBe('https://example.com');
+    // A permalink is written without the base, so one that starts with its text is kept whole.
+    expect(permalinksOf({ ...BODY, base: '/blog' }).get('posts')).toBe(
+      '/blog/{id}',
+    );
     const unlisted = createSiteSchema(async () => GOOD);
     await unlisted.load();
     expect(unlisted.fixedPages.value).toStrictEqual([]);
+    expect(unlisted.liveOrigin.value).toBeUndefined();
   });
 
   it('does not keep a failure, so the next call reads again', async () => {

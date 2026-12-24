@@ -26,6 +26,14 @@ describe('sitePathOf', () => {
     expect(sitePathOf(text, ORIGIN)).toBeUndefined();
   });
 
+  it('reads an address of the live site too, and no other', () => {
+    const live = 'https://example.com';
+    expect(sitePathOf(`${live}/docs/faq`, ORIGIN, live)).toBe('/docs/faq');
+    expect(sitePathOf('/faq', ORIGIN, live)).toBe('/faq');
+    expect(sitePathOf('http://example.com/faq', ORIGIN, live)).toBeUndefined();
+    expect(sitePathOf('https://other.com/faq', ORIGIN, live)).toBeUndefined();
+  });
+
   it('reads a path, and refuses a host, while the origin is not known', () => {
     expect(sitePathOf('/faq', undefined)).toBe('/faq');
     expect(sitePathOf('https://example.com/', undefined)).toBeUndefined();

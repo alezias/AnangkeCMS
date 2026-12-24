@@ -43,7 +43,7 @@ async function choose(page: Page, path: string): Promise<void> {
 async function go(page: Page, address: string): Promise<void> {
   await page.locator('.page-button').click();
   await page.getByRole('textbox', { name: 'Address' }).fill(address);
-  await page.getByRole('button', { name: 'Go', exact: true }).click();
+  await page.getByRole('button', { name: 'Show', exact: true }).click();
 }
 
 describe('the page picker, on the sample site', () => {
@@ -86,7 +86,7 @@ describe('the page picker, on the sample site', () => {
         await rendered(page, '/contact');
         await browserExpect(button).toHaveText('Contact Us');
 
-        await page.getByRole('tab', { name: 'All content' }).click();
+        await page.getByRole('tab', { name: 'All site content' }).click();
         await page
           .locator('[data-tree-id="collection:blog"] > .tree-row')
           .click();

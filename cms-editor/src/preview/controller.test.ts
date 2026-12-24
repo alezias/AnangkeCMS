@@ -146,11 +146,22 @@ describe('createPreviewController', () => {
     controller.setEnvelope({ documents: {}, media: {} });
     expect(
       controller.handle({ type: 'preview:ready', path: '/blog', protocol: 1 }),
-    ).toStrictEqual({ kind: 'mismatch', path: '/blog' });
+    ).toStrictEqual({ kind: 'mismatch', path: '/blog', newer: false });
     timer.fire();
     controller.setEnvelope({ documents: { a: 1 }, media: {} });
     timer.fire();
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it('says that a page of a later protocol is newer', () => {
+    const { controller } = setup();
+    expect(
+      controller.handle({
+        type: 'preview:ready',
+        path: '/blog',
+        protocol: PROTOCOL_VERSION + 1,
+      }),
+    ).toStrictEqual({ kind: 'mismatch', path: '/blog', newer: true });
   });
 
   it('numbers each draft from a counter, and an answer to an older draft is not current', () => {

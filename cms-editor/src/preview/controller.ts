@@ -59,7 +59,12 @@ export type PreviewEvent =
       /** Whether the answer is to the newest draft. */
       readonly current: boolean;
     }
-  | { readonly kind: 'mismatch'; readonly path: string }
+  /** `newer` is true when the page speaks a later protocol than the editor. */
+  | {
+      readonly kind: 'mismatch';
+      readonly path: string;
+      readonly newer: boolean;
+    }
   /** The address the frame is on shows no page. */
   | { readonly kind: 'missing'; readonly path: string }
   | {
@@ -291,7 +296,10 @@ export function createPreviewController(
         latest = undefined;
         if (mismatch !== null) {
           announced = false;
-          return { kind: 'mismatch', path: data.path };
+          const newer =
+            typeof data.protocol === 'number' &&
+            data.protocol > PROTOCOL_VERSION;
+          return { kind: 'mismatch', path: data.path, newer };
         }
         announced = true;
         optionsDue = true;

@@ -3508,6 +3508,28 @@ describe('the shell and the frame', () => {
     expect(h.shell.view.value).toBe(before);
   });
 
+  it.each([
+    ['a newer protocol', PROTOCOL_VERSION + 1, en.previewMismatch],
+    ['an older protocol', 1, en.previewOutdated],
+    ['no protocol', undefined, en.previewOutdated],
+  ])(
+    'words a mismatch of %s by which side is behind',
+    async (_, protocol, text) => {
+      const h = harness({ status: statusBody('ready') });
+      h.shell.start();
+      await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: { type: 'preview:ready', path: '/', protocol },
+      });
+      expect(h.shell.view.value.message).toStrictEqual({
+        level: 'error',
+        text,
+      });
+    },
+  );
+
   it('shows a mismatch of protocol as an error', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
@@ -3519,7 +3541,7 @@ describe('the shell and the frame', () => {
     });
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'error',
-      text: en.previewMismatch,
+      text: en.previewOutdated,
     });
   });
 
@@ -4528,6 +4550,13 @@ describe('the shell and a page the changes remove', () => {
       expect(h.shell.view.value.noPage).toBe(false);
     });
 
+    it('ends at a page of another protocol too', async () => {
+      const { h, send } = await started();
+      send(missing('/blgo'));
+      send({ type: 'preview:ready', path: '/', protocol: 1 });
+      expect(h.shell.view.value.noPage).toBe(false);
+    });
+
     it('keeps a page the changes removed as it is when that page loads again', async () => {
       const { h, send } = await started();
       send(ready('/blog/a'));
@@ -4649,7 +4678,7 @@ describe('the shell and a render the preview node did not answer', () => {
     elapse(GIVE_UP_MS);
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'error',
-      text: en.previewMismatch,
+      text: en.previewOutdated,
     });
   });
 

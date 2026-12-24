@@ -103,7 +103,7 @@ async function openTree(page: Page): Promise<void> {
   if ((await back.count()) > 0) await back.click();
   const create = page.getByRole('button', { name: 'New document' });
   if (!(await create.isVisible())) {
-    await page.getByRole('tab', { name: 'All content' }).click();
+    await page.getByRole('tab', { name: 'All site content' }).click();
   }
   await create.waitFor();
 }

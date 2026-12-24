@@ -1,4 +1,4 @@
-// A browser page for the content tree alone (the side panel's "All content" tab): the component with a fixed fixture of 1,000
+// A browser page for the content tree alone (the side panel's "All site content" tab): the component with a fixed fixture of 1,000
 // documents in ten folders, bundled with rolldown into one classic script that mounts into `#host`, and the editor's own
 // shell.css. The reads answer at once and are counted on `window.reads`, so the browser suite can time what the tree does
 // with its rows, and check that it reads a collection only when it opens. The real editor mounts the same component

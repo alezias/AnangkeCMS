@@ -551,7 +551,10 @@ export function createShell(deps: ShellDeps): Shell {
         settleScrolls('no');
         update({
           pageMissing: false,
-          message: messageOf('error', (texts) => texts.previewMismatch),
+          noPage: false,
+          message: messageOf('error', (texts) =>
+            event.newer ? texts.previewMismatch : texts.previewOutdated,
+          ),
         });
         return;
       case 'shown':

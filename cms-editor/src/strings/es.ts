@@ -69,6 +69,7 @@ export const es: Strings = {
   badgeBuildTime: 'Al compilar',
   breadcrumbLabel: 'Ruta de navegación',
   breadcrumbPage: 'Página',
+  byPageTab: 'Por página',
   breadcrumbItem: (position) => `Elemento ${position}`,
   breadcrumbEmptyName: '(nombre vacío)',
   breadcrumbMore: 'Mostrar los pasos intermedios',
@@ -133,6 +134,8 @@ export const es: Strings = {
     `Abre el editor en ${link}. La vista previa y el guardado no funcionan en esta dirección.`,
   notCmsOriginNoLink:
     'La vista previa y el guardado no funcionan en esta dirección.',
+  previewOutdated:
+    'La vista previa está desactualizada. Tus cambios no se verán aquí hasta que se actualice.',
   previewMismatch:
     'El CMS se actualizó. Recarga esta página en el navegador; tus cambios sin guardar se conservarán.',
   pageReady: (path) => `Página lista: ${path}`,
@@ -350,7 +353,7 @@ export const es: Strings = {
   choosePage: 'Elegir una página',
   typeAddress: 'O escribe una dirección',
   addressLabel: 'Dirección',
-  goToAddress: 'Ir',
+  showAddress: 'Mostrar',
   otherSite: 'Escribe una dirección de este sitio.',
   noPageAt: 'No hay ninguna página en esta dirección.',
 };

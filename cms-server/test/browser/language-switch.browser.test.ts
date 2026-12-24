@@ -226,7 +226,7 @@ describe('the language of the editor at /editor/', () => {
           const seen = { english: false };
           (window as unknown as { seen: typeof seen }).seen = seen;
           new MutationObserver(() => {
-            if (document.body?.textContent?.includes('All content'))
+            if (document.body?.textContent?.includes('All site content'))
               seen.english = true;
           }).observe(document, { childList: true, subtree: true });
         });

@@ -9,8 +9,10 @@ function run(pathname: string, search: string, top = false) {
   const postMessage = vi.fn();
   const window = { location: { pathname, search }, parent: { postMessage } };
   if (top) window.parent = window;
+  const document = { body: { append: vi.fn() } };
+  postMessage.shown = document.body.append;
   const script = missingPageHtml(ORIGINS).match(/<script>([\s\S]*)<\/script>/);
-  new Function('window', script[1])(window);
+  new Function('window', 'document', script[1])(window, document);
   return postMessage;
 }
 
@@ -25,6 +27,13 @@ describe('missingPageHtml', () => {
 
   it('sends a path without a query as it is', () => {
     expect(run('/nope', '').mock.calls[0][0].path).toBe('/nope');
+  });
+
+  it('shows its text outside a frame, and none inside one', () => {
+    expect(run('/nope', '', true).shown).toHaveBeenCalledWith('Not Found');
+    expect(run('/nope', '').shown).not.toHaveBeenCalled();
+    const [, body] = missingPageHtml(ORIGINS).split('<body>');
+    expect(body.startsWith('<script>')).toBe(true);
   });
 
   it('sends nothing outside a frame', () => {

@@ -2,9 +2,9 @@
 // first; "Shared across the site" holds the data documents it shows; two collapsed groups hold the documents it reads and
 // does not show, and only the probe's evidence decides it. A document is opened in the form by its button. With the content
 // tree the panel's list view is two tabs:
-// "Page" and "All content" (the ARIA tabs pattern, with the arrow keys). The chosen tab belongs to the caller, so it
-// outlives the document view. Above the tabs sits the caller's page picker. While the address shows no page, the page's list
-// gives way to a line that says so and a button to the home page.
+// "By page" and "All site content" (the ARIA tabs pattern, with the arrow keys). The chosen tab belongs to the caller, so it
+// outlives the document view. The first tab starts with the caller's page picker. While the address shows no page, the
+// page's list gives way to a line that says so and a button to the home page.
 
 import type { ComponentChildren } from 'preact';
 import { documentPathOf, namesakesOf } from '../model/document-path.ts';
@@ -15,10 +15,10 @@ import { ContentTree, type ContentTreeProps } from './content-tree.tsx';
 import { DocumentLabel } from './document-label.tsx';
 import { DraftDot } from './draft-mark.tsx';
 
-/** The two tabs of the list view, in the order they are drawn: the default tab is the second. */
+/** The two tabs of the list view, in the order they are drawn: the default tab is the first. */
 export type ListTab = 'page' | 'all';
 
-const TABS: readonly ListTab[] = ['all', 'page'];
+const TABS: readonly ListTab[] = ['page', 'all'];
 
 export interface SidePanelProps {
   /** The collection entries and data documents the page read. */
@@ -31,7 +31,7 @@ export interface SidePanelProps {
   readonly openDocument?: string | undefined;
   /** The page's own document: always listed, and first under "This page". */
   readonly own?: string | undefined;
-  /** The page picker, drawn above the tabs. */
+  /** The page picker, drawn above the page's list. */
   readonly picker?: ComponentChildren;
   /** True while the address shows no page. */
   readonly noPage?: boolean;
@@ -44,7 +44,7 @@ export interface SidePanelProps {
   readonly onOpen: (key: string) => void;
   /** The readable name of a document, or undefined while it is not known: a row shows it with the key under it. */
   readonly nameOf?: ((key: string) => string | undefined) | undefined;
-  /** The content tree under the page's documents ("All content"). Without it the panel has the page's list only. */
+  /** The content tree under the page's documents ("All site content"). Without it the panel has the page's list only. */
   readonly content?:
     | Omit<ContentTreeProps, 'strings' | 'dirty' | 'active'>
     | undefined;
@@ -211,7 +211,7 @@ export function SidePanel({
       </aside>
     );
   const labels: Record<ListTab, string> = {
-    page: strings.breadcrumbPage,
+    page: strings.byPageTab,
     all: strings.contentHeading,
   };
   /** The arrow keys move between the tabs and wrap; Home and End go to the ends. The tab reached is chosen and focused. */
@@ -239,7 +239,6 @@ export function SidePanel({
       aria-label={strings.documentsHeading}
       hidden={hidden}
     >
-      {picker}
       <div
         class="list-tabs"
         role="tablist"
@@ -267,6 +266,7 @@ export function SidePanel({
         aria-labelledby="list-tab-page"
         hidden={tab !== 'page'}
       >
+        {picker}
         {pageList}
       </div>
       <div

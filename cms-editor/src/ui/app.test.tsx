@@ -326,7 +326,7 @@ function mountedWithTree(
   return { root, session, shell };
 }
 
-/** Shows the All content tab and opens the collection `blog` in it. */
+/** Shows the All site content tab and opens the collection `blog` in it. */
 async function openBlogInTree(root: HTMLElement): Promise<void> {
   must(root.querySelector<HTMLButtonElement>('#list-tab-all')).click();
   await settle();
@@ -360,7 +360,7 @@ describe('App with the content tree', () => {
     expect(shell.noteOpened).not.toHaveBeenCalled();
   });
 
-  it('closes the open document and shows the page tab when the first breadcrumb is chosen, with All content chosen', async () => {
+  it('closes the open document and shows the page tab when the first breadcrumb is chosen, with All site content chosen', async () => {
     const session = createDocumentSession({
       fetchImpl: formFetch,
       store: createDraftStore(),
@@ -727,6 +727,7 @@ describe('App: the workflow, the actions and the discard', () => {
   it('ignores a discard while a save is busy', async () => {
     const drafts = {
       dirtyKeysChanged: () => signal(['blog/a']),
+      entry: () => undefined,
       discard: vi.fn(),
     };
     const { root } = attachedApp({
@@ -741,6 +742,7 @@ describe('App: the workflow, the actions and the discard', () => {
   it('discards a draft without a conflict at once, and a conflicted draft once its conflict is resolved', async () => {
     const drafts = {
       dirtyKeysChanged: () => signal(['blog/a']),
+      entry: () => undefined,
       discard: vi.fn(),
     };
     const { root, shell } = attachedApp({
@@ -756,6 +758,7 @@ describe('App: the workflow, the actions and the discard', () => {
   it('reports a conflicted draft discarded only when the conflict is gone', async () => {
     const drafts = {
       dirtyKeysChanged: () => signal(['blog/a']),
+      entry: () => undefined,
       discard: vi.fn(),
     };
     const resolved = workflowWith({ conflicts: ['blog/a'] });
@@ -774,6 +777,7 @@ describe('App: the workflow, the actions and the discard', () => {
   it('does not report a conflicted draft discarded while its conflict stays', async () => {
     const drafts = {
       dirtyKeysChanged: () => signal(['blog/a']),
+      entry: () => undefined,
       discard: vi.fn(),
     };
     const kept = workflowWith({
@@ -794,6 +798,7 @@ describe('App: the workflow, the actions and the discard', () => {
   it('treats a draft as conflicted when any conflict names it, and resolves it', async () => {
     const drafts = {
       dirtyKeysChanged: () => signal(['blog/a']),
+      entry: () => undefined,
       discard: vi.fn(),
     };
     const both = workflowWith({ conflicts: ['blog/b', 'blog/a'] });
@@ -813,6 +818,7 @@ describe('App: the workflow, the actions and the discard', () => {
   it('does not treat a draft as conflicted when a conflict names another document', async () => {
     const drafts = {
       dirtyKeysChanged: () => signal(['blog/a']),
+      entry: () => undefined,
       discard: vi.fn(),
     };
     const other = workflowWith({ conflicts: ['blog/b'] });
@@ -924,6 +930,7 @@ describe('App: the cover of a page the changes remove', () => {
   it('discards the open document when its Discard changes on the cover is pressed', () => {
     const drafts = {
       dirtyKeysChanged: () => signal(['blog/a']),
+      entry: () => undefined,
       discard: vi.fn(),
     };
     const { root } = attachedApp({
@@ -938,6 +945,7 @@ describe('App: the cover of a page the changes remove', () => {
   it('shows a hidden panel when Discard changes on the cover is pressed, because the Undo is in the panel', async () => {
     const drafts = {
       dirtyKeysChanged: () => signal(['blog/a']),
+      entry: () => undefined,
       discard: vi.fn(),
     };
     const onPanelHidden = vi.fn();
@@ -959,6 +967,7 @@ describe('App: the cover of a page the changes remove', () => {
   it('refuses Discard changes on the cover while a save is busy', () => {
     const drafts = {
       dirtyKeysChanged: () => signal(['blog/a']),
+      entry: () => undefined,
       discard: vi.fn(),
     };
     const { root } = attachedApp({
@@ -2923,4 +2932,105 @@ describe('App: Save and Publish over the two drawers', () => {
       ]);
     },
   );
+});
+
+describe('the pages of a site with a base', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  /** The App on a site under `/docs` whose pages include one at `/docs`, so that its address is `/docs/docs`. */
+  async function based() {
+    const { shell } = shellWith({
+      ...EMPTY,
+      frameSrc: 'http://preview.localhost:4321/docs',
+      path: '/docs',
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        services={servicesStub()}
+        strings={en}
+        siteName={signal('Acme')}
+        fixedPages={signal(['/', '/docs'])}
+        base={signal<string | undefined>('/docs')}
+      />,
+      root,
+    );
+    await settle();
+    const open = async () => {
+      await settle();
+      root.querySelector<HTMLButtonElement>('.page-button')?.click();
+      await settle();
+    };
+    return { root, shell, open };
+  }
+
+  it('adds the base to every page of the list, one whose path starts with it too', async () => {
+    const { root, shell, open } = await based();
+    await open();
+    root.querySelector<HTMLButtonElement>('[data-page="/docs"]')?.click();
+    expect(shell.openPage).toHaveBeenLastCalledWith('/docs/docs');
+    await open();
+    root.querySelector<HTMLButtonElement>('[data-page="/"]')?.click();
+    expect(shell.openPage).toHaveBeenLastCalledWith('/docs');
+  });
+
+  it.each(['/faq', '/docs/faq'])(
+    'takes the typed address %s as /docs/faq',
+    async (address) => {
+      const { root, shell, open } = await based();
+      await open();
+      const input = root.querySelector('input');
+      if (input === null) throw new Error('no address box');
+      input.value = address;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+      root
+        .querySelector('.page-menu form')
+        ?.dispatchEvent(
+          new Event('submit', { bubbles: true, cancelable: true }),
+        );
+      expect(shell.openPage).toHaveBeenLastCalledWith('/docs/faq');
+    },
+  );
+});
+
+describe("a document's Open its page", () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it('is offered for a new document only once it is saved, and adds the base', async () => {
+    const drafts = createDraftStore();
+    drafts.open('blog/new', { revision: null, value: {} });
+    const { shell } = shellWith(EMPTY);
+    const root = document.createElement('div');
+    document.body.append(root);
+    render(
+      <App
+        shell={shell}
+        session={sessionStub({
+          key: 'blog/new',
+          generation: 1,
+          format: 'json',
+          tree: { fields: [] },
+        })}
+        services={servicesStub()}
+        strings={en}
+        siteName={signal('Acme')}
+        drafts={drafts}
+        permalinks={signal(new Map([['blog', '/blog/{id}']]))}
+        base={signal<string | undefined>('/docs')}
+      />,
+      root,
+    );
+    await settle();
+    expect(root.querySelector('.doc-open-page')).toBeNull();
+    await act(async () => {
+      drafts.saved('blog/new', 'r1', {});
+      await settle();
+    });
+    root.querySelector<HTMLButtonElement>('.doc-open-page')?.click();
+    expect(shell.openPage).toHaveBeenCalledExactlyOnceWith('/docs/blog/new');
+  });
 });
