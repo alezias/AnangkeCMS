@@ -2355,12 +2355,6 @@ dialog.picker p {
   border-top: 1px solid var(--rule);
 }
 
-.list-group-note {
-  margin: 0;
-  font-size: 0.75rem;
-  color: var(--ink-muted);
-}
-
 .list-group-shared > ul > li > button:first-child {
   display: flex;
   align-items: baseline;
@@ -2396,9 +2390,30 @@ dialog.picker p {
   margin-inline-start: 0.35em;
 }
 
+/* A row's place is in the row at rest and hidden by opacity, not by display or visibility: the name keeps its position and the
+   row its height, and the button's accessible name keeps the place. It shows while the pointer is on the row or its button has
+   keyboard focus, and always on a screen with no hover. */
 .list-group-shared .row-place {
   flex: 1 1 0;
   color: var(--ink-muted);
+  opacity: 0;
+}
+
+/* The heading's tooltip is placed where its box starts, above the heading so it covers no row, and not after its text: a flex box
+   puts the start of the tooltip at the heading's edge. */
+.list-group-shared > h3 {
+  display: flex;
+  --tip-y: calc(-100% - 0.25rem);
+}
+
+.list-group-shared > ul > li > button:is(:hover, :focus-visible) .row-place {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .list-group-shared .row-place {
+    opacity: 1;
+  }
 }
 
 /* The unsaved dot is a fixed 0.5 rem and sits on the name's baseline, so at a larger text size it would sink below the
