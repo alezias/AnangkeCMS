@@ -1,10 +1,12 @@
 // GET /api/preview-url?path=: the URL of a site path on the preview origin, with a
 // fresh token in its query. The first call of a session warms the node first (preview/preview-url.ts). It needs no
-// bundle. A path that is not a site path answers 400 invalid-path. Hono only here; the logic is in preview/preview-url.ts.
+// bundle: the current build's `base`, when it has one, is put before a path that lacks it. A path that is not a site path
+// answers 400 invalid-path. Hono only here; the logic is in preview/preview-url.ts.
 import {
   apiError,
   type PreviewUrlBody,
   previewUrlQuerySchema,
+  underBase,
 } from 'cms-contract';
 import type { Hono } from 'hono';
 import {
@@ -27,6 +29,8 @@ export interface PreviewUrlRouteDeps {
   readonly tokenSecret: string;
   /** The node's warm-up (createWarmUp): the caller keeps it, so the node's status can expire its stamp. */
   readonly warmUp: WarmUp;
+  /** The site's `base` in the current build, undefined at the root or without a build. */
+  readonly base?: (() => Promise<string | undefined>) | undefined;
   /** The clock in milliseconds. Default: Date.now. */
   readonly now?: (() => number) | undefined;
 }
@@ -60,7 +64,8 @@ export function registerPreviewUrlRoutes(
     await warmUp();
     const url = previewUrlOf({
       origin: deps.origin,
-      path: query.data.path,
+      // The editor may name a page without the site's base, as a route pattern or a permalink does.
+      path: underBase(await deps.base?.(), query.data.path),
       site: deps.site,
       secret: deps.tokenSecret,
       now: Math.floor(now() / 1000),

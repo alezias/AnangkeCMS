@@ -70,10 +70,12 @@ describe('createSiteSchema', () => {
   it('keeps the fixed pages of a successful read, and none for an answer without them', async () => {
     const listed = createSiteSchema(async () => ({
       ok: true,
-      body: { ...BODY, fixedPages: ['/', '/faq'] },
+      body: { ...BODY, fixedPages: ['/', '/faq'], base: '/docs' },
     }));
     await listed.load();
     expect(listed.fixedPages.value).toStrictEqual(['/', '/faq']);
+    expect(listed.base.value).toBe('/docs');
+    expect(permalinksOf({ ...BODY, base: '/blog' }).get('posts')).toBe('/{id}');
     const unlisted = createSiteSchema(async () => GOOD);
     await unlisted.load();
     expect(unlisted.fixedPages.value).toStrictEqual([]);

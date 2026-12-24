@@ -48,6 +48,7 @@ async function start(
     gate?: Gate;
     pool?: RenderPool;
     reload?: ReloadMarks;
+    base?: string;
   } = {},
 ): Promise<string> {
   const started = createFrontServer({
@@ -57,6 +58,7 @@ async function start(
     gate: overrides.gate ?? OPEN,
     ...(overrides.pool ? { pool: overrides.pool } : {}),
     ...(overrides.reload ? { reload: overrides.reload } : {}),
+    base: overrides.base,
   });
   server = started;
   await new Promise<void>((resolve) => started.listen(0, '127.0.0.1', resolve));
@@ -158,6 +160,16 @@ describe('createFrontServer', () => {
     const response = await fetch(`${base}/index.html`);
     expect(await response.text()).toBe('<h1>home</h1>');
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('serves the built files of a site with a base under it, and only whole segments of it', async () => {
+    const base = await start({ base: '/docs/' });
+    for (const target of ['/docs', '/docs/', '/docs/index.html?a=1', '/']) {
+      const response = await fetch(base + target);
+      expect(await response.text()).toBe('<h1>home</h1>');
+    }
+    const outside = await fetch(`${base}/docsindex.html`);
+    expect(outside.status).toBe(404);
   });
 
   it('passes other requests to the adapter handler', async () => {

@@ -360,6 +360,20 @@ describe('GET /api/schema', () => {
     ]);
   });
 
+  it("answers the site's base when the build has one", async () => {
+    const identity = await readFile(
+      join(FIXTURE_BUNDLE, 'bundle.json'),
+      'utf8',
+    );
+    const dir = await bundleFolder({
+      'bundle.json': JSON.stringify({ ...JSON.parse(identity), base: '/docs' }),
+    });
+    const response = await appOver(dir).request('/api/schema');
+    const body = await response.json();
+    expect(schemaAnswerSchema.safeParse(body).success).toBe(true);
+    expect(body).toMatchObject({ base: '/docs' });
+  });
+
   it('answers an empty fixedPages list when the site has no fixed page', async () => {
     const dir = await bundleWithRoutes([]);
     const response = await appOver(dir).request('/api/schema');

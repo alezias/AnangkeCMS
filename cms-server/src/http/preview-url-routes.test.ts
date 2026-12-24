@@ -24,7 +24,11 @@ const fakeLog = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() });
 const IDLE_MS = 31 * 60 * 1000;
 
 /** An app with GET /api/preview-url, the node's warm-up as given, and a clock that stands still at NOW_MS. */
-function appWith(warm: () => Promise<void>, log = fakeLog()): Hono {
+function appWith(
+  warm: () => Promise<void>,
+  log = fakeLog(),
+  base?: string,
+): Hono {
   const app = new Hono();
   registerPreviewUrlRoutes(app, {
     cmsOrigin: CMS_ORIGIN,
@@ -33,6 +37,7 @@ function appWith(warm: () => Promise<void>, log = fakeLog()): Hono {
     tokenSecret: SECRET,
     warmUp: createWarmUp({ warm, now: () => NOW_MS, idleMs: IDLE_MS, log }),
     now: () => NOW_MS,
+    base: async () => base,
   });
   return app;
 }
@@ -48,6 +53,19 @@ describe('GET /api/preview-url', () => {
       url: `${ORIGIN}/a/b?x=1&preview_token=${TOKEN}#y`,
       origin: ORIGIN,
     });
+  });
+
+  it("puts the site's base before a path that lacks it", async () => {
+    const app = appWith(async () => {}, fakeLog(), '/docs');
+    for (const path of ['/a', '/docs/a']) {
+      const response = await app.request(
+        `/api/preview-url?path=${encodeURIComponent(path)}`,
+        { headers: { host: CMS_HOST } },
+      );
+      expect(await response.json()).toMatchObject({
+        url: `${ORIGIN}/docs/a?preview_token=${TOKEN}`,
+      });
+    }
   });
 
   it('answers 400 invalid-path, and does not warm the node, when the path is missing', async () => {

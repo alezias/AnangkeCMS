@@ -13,6 +13,7 @@ import { choosePort, parseCliOptions } from './cli-options.ts';
 import { createRenderPool } from './pool/pool.ts';
 import { FOOTPRINT, readMemoryCap, sizeSpares } from './pool/sizing.ts';
 import { childFactory } from './pool/worker-host.ts';
+import { builtBase } from './preview-config.ts';
 import { createBuiltPages, readBuiltRoutes } from './reload/built.ts';
 import { createReloadMarks } from './reload/marks.ts';
 import {
@@ -115,6 +116,7 @@ const server = createFrontServer({
   handler: entry.handler as AdapterHandler,
   csp: settings.csp,
   editorOrigins: parseEditorOrigins(process.env.PREVIEW_EDITOR_ORIGINS),
+  base: builtBase(site.manifestDir),
   gate,
   pool,
   reload,

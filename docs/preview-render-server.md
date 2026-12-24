@@ -437,7 +437,9 @@ What a preview build writes, and what `cms-server` and the node read:
 ├─ server/entry.mjs         the adapter (middleware mode) and its chunks
 └─ manifest/
    ├─ bundle.json           { bundleId, siteCommit, protocolVersion, schemaVersion,
-   │                          astroVersion, builtAt, site? }
+   │                          astroVersion, builtAt, site?, base? }
+   │                          A site with a `base` is asked for its files under it, and the node serves
+   │                          them from client/, which holds them without it.
    ├─ documents.json        every document: key, file, format, editable, buildTime,
    │                          and its revision at build time
    ├─ schema.json           the collections: loader, JSON Schema, read-only and fixed flags, body hint

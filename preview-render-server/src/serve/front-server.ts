@@ -26,6 +26,8 @@ interface FrontServerOptions {
   readonly gate: Gate;
   /** The origins that may frame the preview: the 404 page tells them that the address has no page. */
   readonly editorOrigins?: readonly string[];
+  /** The site's `base`, when it is not at the root. */
+  readonly base?: string | undefined;
   /** The render pool: when set, `/__preview/render` and `/__preview/warm` go to it, not to the handler. */
   readonly pool?: RenderPool;
   /** The pages that reload instead of patch: their renders are marked, and their GETs answered (reload/marks.ts). */
@@ -67,7 +69,7 @@ async function respond(
       return;
     }
     if (options.reload?.serve(req, res)) return;
-    if (serveStatic(options.clientDir, req, res)) return;
+    if (serveStatic(options.clientDir, req, res, options.base)) return;
     if (
       options.pool &&
       (await handlePoolRoute(options.pool, req, res, options.reload))

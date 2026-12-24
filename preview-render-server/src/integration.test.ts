@@ -652,6 +652,20 @@ describe('previewRenderServer hooks', () => {
     expect(manifest('bundle.json')).not.toHaveProperty('site');
   });
 
+  it('records the base of the Astro config in bundle.json, only for a site not at the root', () => {
+    const integration = previewRenderServer(hookSite, siteAstro, 'base-bundle')
+      .hooks as unknown as Record<string, Hook>;
+    integration['astro:config:done']!({
+      config: {
+        cacheDir: new URL(`file:///${posix(path.join(tmp, 'no-cache'))}/`),
+        base: '/docs',
+        trailingSlash: 'ignore',
+      },
+    });
+    integration['astro:build:done']!({ logger: { warn: vi.fn() } });
+    expect(manifest('bundle.json')).toMatchObject({ base: '/docs' });
+  });
+
   it('lists the images under src/ in path order, relative to the site root', () => {
     const integration = hooksOf(hookSite);
     integration['astro:build:done']!({ logger: { warn: vi.fn() } });

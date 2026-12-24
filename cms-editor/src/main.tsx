@@ -200,6 +200,7 @@ if (root) {
         contentTree={contentTree}
         permalinks={schema.permalinks}
         fixedPages={schema.fixedPages}
+        base={schema.base}
         names={names}
         undo={undo}
         strings={texts}

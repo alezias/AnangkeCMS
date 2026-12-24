@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   type BundleIdentity,
+  builtBase,
   bundleIdentity,
   previewConfigResponse,
 } from './preview-config.ts';
@@ -207,5 +208,23 @@ describe('bundleIdentity read errors', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
     expect((caught as NodeJS.ErrnoException).code).toBe('EISDIR');
+  });
+});
+
+describe('builtBase', () => {
+  const read = (bundle: object) => () => JSON.stringify(bundle);
+
+  it('answers the base the build recorded, and none without one', () => {
+    expect(builtBase('m', read({ ...BUNDLE_JSON, base: '/docs' }))).toBe(
+      '/docs',
+    );
+    expect(builtBase('m', read(BUNDLE_JSON))).toBeUndefined();
+  });
+
+  it('answers none for a build with no bundle.json', () => {
+    const missing = () => {
+      throw Object.assign(new Error('none'), { code: 'ENOENT' });
+    };
+    expect(builtBase('m', missing)).toBeUndefined();
   });
 });

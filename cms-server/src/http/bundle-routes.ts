@@ -51,6 +51,9 @@ export function registerBundleRoutes(
         })),
         dataCollections: dataCollectionsOf(bundle),
         fixedPages: fixedPagesOf(bundle.routes),
+        ...(bundle.identity.base === undefined
+          ? {}
+          : { base: bundle.identity.base }),
       } satisfies SchemaBody),
     ),
   );

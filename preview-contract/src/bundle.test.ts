@@ -42,6 +42,11 @@ describe('bundleJsonSchema: the optional site', () => {
     expect(bundleJsonSchema.parse(bundleOf())).not.toHaveProperty('site');
   });
 
+  it('accepts a record with the base of a site not at the root', () => {
+    const withBase = { ...bundleOf(), base: '/docs' };
+    expect(bundleJsonSchema.parse(withBase)).toEqual(withBase);
+  });
+
   it.each([
     ['site is a number', 42],
     ['site is null', null],

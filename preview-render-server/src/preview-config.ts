@@ -6,7 +6,11 @@
 // The route file (preview-config-route.ts) only passes the environment in.
 import fs from 'node:fs';
 import path from 'node:path';
-import { bundleJsonSchema, parseReloadPaths } from 'preview-contract';
+import {
+  type BundleJson,
+  bundleJsonSchema,
+  parseReloadPaths,
+} from 'preview-contract';
 import { parseEditorOrigins } from './serve/settings.ts';
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -22,23 +26,41 @@ const NO_STORE = { 'Cache-Control': 'no-store' };
 /** Reads `<manifestDir>/bundle.json`. A missing file gives nulls (an older build). Any other problem throws, so the answer is a 500 and not a guess. */
 export function bundleIdentity(
   manifestDir: string,
-  readText: (file: string) => string = (file) => fs.readFileSync(file, 'utf8'),
+  readText: (file: string) => string = readUtf8,
 ): BundleIdentity {
+  const bundle = readBundle(manifestDir, readText);
+  return {
+    bundleId: bundle?.bundleId ?? null,
+    protocolVersion: bundle?.protocolVersion ?? null,
+  };
+}
+
+/** The `base` of the build, or undefined for a site at the root or a build with no bundle.json. */
+export function builtBase(
+  manifestDir: string,
+  readText: (file: string) => string = readUtf8,
+): string | undefined {
+  return readBundle(manifestDir, readText)?.base;
+}
+
+const readUtf8 = (file: string): string => fs.readFileSync(file, 'utf8');
+
+function readBundle(
+  manifestDir: string,
+  readText: (file: string) => string,
+): BundleJson | undefined {
   let text: string;
   try {
     text = readText(path.join(manifestDir, 'bundle.json'));
   } catch (error) {
-    if (isNotFound(error)) return { bundleId: null, protocolVersion: null };
+    if (isNotFound(error)) return undefined;
     throw error;
   }
   const parsed = bundleJsonSchema.safeParse(parseJson(text));
   if (!parsed.success) {
     throw new Error('bundle.json is not a valid bundle file');
   }
-  return {
-    bundleId: parsed.data.bundleId,
-    protocolVersion: parsed.data.protocolVersion,
-  };
+  return parsed.data;
 }
 
 function parseJson(text: string): unknown {

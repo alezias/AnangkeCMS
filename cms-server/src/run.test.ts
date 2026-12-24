@@ -582,6 +582,8 @@ describe('run', () => {
             tokenSecret: SECRETS.previewTokenSecret,
             // The node's warm-up, which the status can expire.
             warmUp: expect.any(Function) as () => Promise<void>,
+            // The base of the site, read from the bundle being served.
+            base: expect.any(Function) as () => Promise<string | undefined>,
           },
         },
         4400,

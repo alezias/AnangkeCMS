@@ -2,7 +2,7 @@
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
 import type { ReadonlySignal } from '@preact/signals';
-import type { FieldSegment } from 'cms-contract';
+import { type FieldSegment, withoutBase } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
@@ -89,6 +89,8 @@ export interface AppProps {
   readonly permalinks?: ReadonlySignal<ReadonlyMap<string, string>>;
   /** The paths of the site's fixed pages, listed by the page picker. */
   readonly fixedPages?: ReadonlySignal<readonly string[]>;
+  /** The site's `base`, undefined for a site at the root. */
+  readonly base?: ReadonlySignal<string | undefined>;
   /** The documents another tab writes while this tab holds them dirty: the form of each shows a notice. */
   readonly otherTab?: OtherTabEdits;
   /** The readable names of the documents. Without it every document is shown by its key. */
@@ -117,6 +119,7 @@ export function App({
   contentTree,
   permalinks,
   fixedPages,
+  base,
   otherTab,
   names,
   undo,
@@ -303,20 +306,23 @@ export function App({
     names?.refresh();
   }, [names, changes]);
   const nameOf = names?.nameOf;
+  /** The page the frame is on, without the site's base: as the fixed pages and the permalinks name pages. */
+  const sitePath =
+    view.path === undefined ? undefined : withoutBase(base?.value, view.path);
   // The page's own document and the page's name: the page tab, the breadcrumbs' first step and the groups of the list use them.
   const pageKey =
-    view.path === undefined
+    sitePath === undefined
       ? undefined
       : ownDocumentOf(
-          view.path,
+          sitePath,
           view.documents,
           permalinks?.value ?? NO_PERMALINKS,
         );
   const pageName =
-    view.path === undefined
+    sitePath === undefined
       ? strings.breadcrumbPage
       : pageTitleOf(
-          view.path,
+          sitePath,
           pageKey,
           (key) => nameOf?.(key),
           strings.homeName,
@@ -602,7 +608,7 @@ export function App({
             picker={
               <PagePicker
                 name={pageName}
-                path={view.path}
+                path={sitePath}
                 pages={fixedPages?.value ?? []}
                 origin={originOf(view.frameSrc)}
                 disabled={view.frameText !== undefined}

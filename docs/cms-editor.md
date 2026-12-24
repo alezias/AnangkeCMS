@@ -10,7 +10,7 @@ The page has a **panel** on the left, a **preview** on the right and a **status 
 
 ## Choosing a page
 
-The button with the page's name opens the page picker: the site's fixed pages (the routes with no parameter, from `GET /api/schema`), **Home** first and the current page marked, and under them **Or type an address**, with **Go**. The home page is listed even when the site builds it from a route with a parameter. The arrow keys, Home and End move in the list, Escape closes the picker. A path with no leading slash is read from the site's root; an address of another origin is refused. A chosen page shows that page's list, and does not change **Edit | Browse**.
+The button with the page's name opens the page picker: the site's fixed pages (the routes with no parameter, from `GET /api/schema`), **Home** first and the current page marked, and under them **Or type an address**, with **Go**. The home page is listed even when the site builds it from a route with a parameter. The arrow keys, Home and End move in the list, Escape closes the picker. A path with no leading slash is read from the site's root, and an address may be typed with or without the site's `base`; an address of another origin is refused. A chosen page shows that page's list, and does not change **Edit | Browse**.
 
 An address the site has no page for is answered by the preview node's 404 page, which tells the editor so (`preview:missing`), so it is never mistaken for a slow load. The button then shows the address, the **Page** tab says "There is no page at this address." with **Go to the home page**, and **Unsaved changes** stays. A site that renders its own 404 page on demand shows that page instead.
 

@@ -1,8 +1,8 @@
 // The site's schema, read when the editor starts and shared by the All content tree and the page's name. A successful
 // answer is kept; a failure is not, so the next call reads again (the tree's "Try again" reads it again this way). The
-// permalinks of its collections and the site's fixed pages are in signals, empty until a read succeeds.
+// permalinks of its collections, the site's fixed pages and its base are in signals, empty until a read succeeds.
 import { effect, type ReadonlySignal, signal } from '@preact/signals';
-import type { SchemaBody } from 'cms-contract';
+import { type SchemaBody, withoutBase } from 'cms-contract';
 import type { ApiResult } from '../api/api.ts';
 
 export interface SiteSchema {
@@ -12,15 +12,18 @@ export interface SiteSchema {
   readonly permalinks: ReadonlySignal<ReadonlyMap<string, string>>;
   /** The paths of the site's pages with no parameter. */
   readonly fixedPages: ReadonlySignal<readonly string[]>;
+  /** The site's `base`, undefined for a site at the root. */
+  readonly base: ReadonlySignal<string | undefined>;
 }
 
-/** The permalink template of each collection of a schema answer that has one, by collection name. */
+/** The permalink template of each collection of a schema answer that has one, by collection name, without the site's base:
+ *  as the pages are compared. */
 export function permalinksOf(body: SchemaBody): ReadonlyMap<string, string> {
   return new Map(
     body.collections.flatMap((entry) =>
       entry.permalink === undefined
         ? []
-        : [[entry.name, entry.permalink] as const],
+        : [[entry.name, withoutBase(body.base, entry.permalink)] as const],
     ),
   );
 }
@@ -43,12 +46,14 @@ export function createSiteSchema(
 ): SiteSchema {
   const permalinks = signal<ReadonlyMap<string, string>>(new Map());
   const fixedPages = signal<readonly string[]>([]);
+  const base = signal<string | undefined>(undefined);
   let kept: Promise<ApiResult<SchemaBody>> | undefined;
 
   function onAnswer(answer: ApiResult<SchemaBody>): ApiResult<SchemaBody> {
     if (answer.ok) {
       permalinks.value = permalinksOf(answer.body);
       fixedPages.value = answer.body.fixedPages ?? [];
+      base.value = answer.body.base;
     } else kept = undefined;
     return answer;
   }
@@ -64,5 +69,6 @@ export function createSiteSchema(
     },
     permalinks,
     fixedPages,
+    base,
   };
 }
