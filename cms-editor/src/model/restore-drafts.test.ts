@@ -167,12 +167,44 @@ describe('stored drafts on load', () => {
     });
     await restore.restore();
     expect(restore.ready.value).toBe(false);
-    expect(restore.errors.value[0]?.field).toBe('a');
+    expect(restore.errors.value).toStrictEqual([
+      {
+        level: 'error',
+        text: 'Your unsaved changes could not be restored.',
+        field: 'a',
+      },
+    ]);
     fails = false;
     await restore.restore();
     expect(restore.ready.value).toBe(true);
     expect(store.entry('a')?.value.value).toBe(2);
   });
+
+  it.each<[string, () => Promise<Response>]>([
+    ['a 500', async () => new Response('boom', { status: 500 })],
+    ['a 503', async () => new Response('offline', { status: 503 })],
+    ['no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])(
+    'says the unsaved changes could not be restored for %s, never that a save did not happen',
+    async (_, answer) => {
+      const restore = createDraftRestoration({
+        store: createDraftStore(),
+        drafts: [{ documentKey: 'a', baseRevision: 'r', value: 2 }],
+        remove: vi.fn(),
+        changed: vi.fn(),
+        conflict: vi.fn(),
+        fetchImpl: answer,
+      });
+      await restore.restore();
+      expect(restore.errors.value).toStrictEqual([
+        {
+          level: 'error',
+          text: 'Your unsaved changes could not be restored.',
+          field: 'a',
+        },
+      ]);
+    },
+  );
   it('does not replace a restored edit or reopen a discarded missing draft on retry', async () => {
     const store = createDraftStore();
     let bFails = true;

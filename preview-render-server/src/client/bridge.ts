@@ -108,10 +108,11 @@ export async function startBridge(
     const mismatch = protocolMismatch(message);
     if (mismatch) {
       requestCount++; // an answer in flight is stale now
+      // The bridge answered, and refused the draft: a failure of the bridge, not a request that reached nothing.
       send({
         type: 'preview:error',
         path,
-        status: 0,
+        status: 500,
         message: mismatch,
         ...draftIdOf(message),
       });
@@ -119,6 +120,9 @@ export async function startBridge(
     }
     // Newest draft wins, per page: a slow answer to an older one is dropped.
     const id = ++requestCount;
+    // Set once the answer's body is read. Before that, no answer came; after it, a failure (a parse, a patch) is the
+    // bridge's own, and the editor shows it at once rather than waiting for a node that did answer.
+    let answered = false;
     try {
       const response = await fetchImpl(
         `/__preview/render?path=${encodeURIComponent(path)}`,
@@ -137,6 +141,7 @@ export async function startBridge(
         },
       );
       const text = await response.text();
+      answered = true;
       if (id !== requestCount) return;
       if (!response.ok) {
         // Failures keep the last good page and go to the editor.
@@ -198,7 +203,7 @@ export async function startBridge(
       send({
         type: 'preview:error',
         path,
-        status: 0,
+        status: answered ? 500 : 0,
         message: String(error),
         ...draftIdOf(message),
       });
