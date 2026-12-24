@@ -473,3 +473,186 @@ describe('jsonCodec: a key the value does not name', () => {
     });
   });
 });
+
+// Removing array items in many layouts. An array diff goes by index, so every shrink removes the tail.
+describe('jsonCodec.write: removing array items', () => {
+  // What goes after an opening bracket, between two items and before a closing bracket.
+  const LAYOUTS = [
+    ['compact', '', ',', ''],
+    ['one line', '', ', ', ''],
+    ['one line, padded', ' ', ', ', ' '],
+    ['one line, spaces before commas', ' ', ' , ', '  '],
+    ['one item per line', '\n', ',\n', '\n'],
+    ['indented', '\n  ', ',\n  ', '\n'],
+    ['all items on a line of their own', '\n  ', ', ', '\n'],
+    ['leading commas', '\n  ', '\n  , ', '\n'],
+    ['brackets beside items', '', ',\n ', ''],
+    ['blank lines', '\n\n  ', ',\n\n  ', '\n\n'],
+    ['tabs', '\n\t\t', ',\n\t\t', '\n\t'],
+    ['CRLF', '\r\n  ', ',\r\n  ', '\r\n'],
+    ['CRLF, one line inside', '\r\n\t', ', ', '\r\n'],
+  ];
+
+  function render(value, layout) {
+    const [, open, separator, close] = layout;
+    const wrap = (start, parts, end) =>
+      parts.length === 0
+        ? start + end
+        : start + open + parts.join(separator) + close + end;
+    if (Array.isArray(value))
+      return wrap(
+        '[',
+        value.map((item) => render(item, layout)),
+        ']',
+      );
+    if (typeof value === 'object' && value !== null)
+      return wrap(
+        '{',
+        Object.entries(value).map(
+          ([key, item]) => `${JSON.stringify(key)}: ${render(item, layout)}`,
+        ),
+        '}',
+      );
+    return JSON.stringify(value);
+  }
+
+  // Every order-keeping subset of `items`, itself included.
+  const subsets = (items) =>
+    items.reduce(
+      (all, item) => all.concat(all.map((kept) => [...kept, item])),
+      [[]],
+    );
+
+  // Every value that differs from `value` by items removed from one array, at any depth.
+  function removals(value) {
+    if (Array.isArray(value))
+      return [
+        ...subsets(value).filter((kept) => kept.length < value.length),
+        ...value.flatMap((item, index) =>
+          removals(item).map((next) => value.with(index, next)),
+        ),
+      ];
+    if (typeof value === 'object' && value !== null)
+      return Object.entries(value).flatMap(([key, item]) =>
+        removals(item).map((next) => ({ ...value, [key]: next })),
+      );
+    return [];
+  }
+
+  // True when `after` only cuts the tails of arrays: the written text is then the layout of the new
+  // value. A removed object key is left to `modify`, which may reformat its line.
+  function cutsTails(before, after) {
+    if (Array.isArray(before))
+      return after.every((item, index) => cutsTails(before[index], item));
+    if (typeof before === 'object' && before !== null)
+      return (
+        Object.keys(after).length === Object.keys(before).length &&
+        Object.entries(after).every(([key, item]) =>
+          cutsTails(before[key], item),
+        )
+      );
+    return before === after;
+  }
+
+  const DOCUMENTS = () => [
+    ['a list', ['a', 'b],"}', '\\"q\\', 4]],
+    ['a list under a key', { tags: ['a', 'b', 'c'], z: ']' }],
+    ['a list of objects', { main: [{ name: 'A' }, { name: '},' }, {}] }],
+    ['nested lists', [[1, 2], [3, 4, 5], []]],
+    ['lists in entries', [{ id: 'a', t: [true, null] }, { id: 'b' }]],
+  ];
+
+  it.each(LAYOUTS)('writes every removal (%s)', (...layout) => {
+    for (const [name, value] of DOCUMENTS()) {
+      for (const eol of ['', '\n']) {
+        const original = render(value, layout) + eol;
+        for (const next of removals(value)) {
+          const written = jsonCodec.write(original, next);
+          const context = `${name}: ${JSON.stringify(next)}`;
+          expect(jsonCodec.parse(written), context).toStrictEqual(next);
+          if (cutsTails(value, next))
+            expect(written, context).toBe(render(next, layout) + eol);
+        }
+      }
+    }
+  });
+
+  it.each([
+    [
+      '{\n  "tags": ["a", "b", "c"]\n}\n',
+      { tags: ['a', 'b'] },
+      '{\n  "tags": ["a", "b"]\n}\n',
+    ],
+    [
+      '{\n  "tags": ["a", "b", "c"]\n}\n',
+      { tags: ['b', 'c'] },
+      '{\n  "tags": ["b", "c"]\n}\n',
+    ],
+    [
+      '{\n  "main": [{ "name": "A" }, { "name": "B" }]\n}\n',
+      { main: [{ name: 'A' }] },
+      '{\n  "main": [{ "name": "A" }]\n}\n',
+    ],
+    ['[{"id":"a"},{"id":"b"}]', [{ id: 'b' }], '[{"id":"b"}]'],
+    ['[1, 2]', [1], '[1]'],
+    ['{"a": 1.50, "t": [ 1 ]}', { a: 1.5, t: [] }, '{"a": 1.50, "t": []}'],
+  ])('keeps the lines of %j', (original, value, expected) => {
+    expect(jsonCodec.write(original, value)).toBe(expected);
+  });
+
+  it('refuses a byte-order mark, as JSON.parse does', () => {
+    const run = () => jsonCodec.write('\uFEFF[1, 2]', [1]);
+    expect(codecErrorOf(run).message).toBe(
+      'Invalid JSON at line 1, column 1: InvalidSymbol',
+    );
+  });
+});
+
+describe('jsonCodec.write: the read-back check', () => {
+  it.each([
+    [
+      'an edit that goes to the first of two keys',
+      '{"a": 1, "a": 2}',
+      { a: 3 },
+    ],
+    [
+      'an edit that jsonc-parser refuses',
+      '{"a": 1, "a": {"b": 1}}',
+      { a: { b: 2 } },
+    ],
+    [
+      'a removal where the first key is no array',
+      '{"a": 1, "a": [1, 2]}',
+      { a: [1] },
+    ],
+    [
+      'a removal where the first key is missing the array',
+      '{"a": {}, "a": {"t": [1, 2]}}',
+      { a: { t: [1] } },
+    ],
+    [
+      'a removal where the first key is an empty array',
+      '{"a": [], "a": [1]}',
+      { a: [] },
+    ],
+  ])('refuses %s', (_label, original, value) => {
+    const error = codecErrorOf(() => jsonCodec.write(original, value));
+    expect({ message: error.message, format: error.format }).toEqual({
+      message:
+        'Value cannot be written as JSON: the edited file does not read back as given',
+      format: 'json',
+    });
+  });
+
+  it('accepts what JSON writes differently: -0, NaN and __proto__', () => {
+    expect(jsonCodec.write('[-0, 1]', [-0, 2])).toBe('[-0, 2]');
+    expect(jsonCodec.write('[0, 1]', [-0, 2])).toBe('[0, 2]');
+    expect(jsonCodec.write('[1]', [Number.NaN])).toBe('[null]');
+    expect(
+      jsonCodec.write(
+        '{"__proto__": [1, 2]}',
+        Object.fromEntries([['__proto__', [1]]]),
+      ),
+    ).toBe('{"__proto__": [1]}');
+  });
+});
