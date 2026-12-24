@@ -15,10 +15,10 @@ Developed on Windows 11. The main checks run on Linux in CI; a macOS smoke run i
 
 ## 2. Browsers
 
-Use Chrome, Edge or Brave. The preview is a page inside the editor, and it works only in Chromium-based browsers for now.
+Use Chrome, Edge or Brave. The preview is a page inside the editor, and the automated tests run it in Chromium only.
 
 - **Safari:** the preview does not show. The editor says so and offers a reload.
-- **Firefox:** untested.
+- **Firefox:** it works in a manual check on Windows (version 162), but the automated tests do not cover it.
 
 ## 3. The one command
 
@@ -64,7 +64,7 @@ The walk-through for your own site, from `npm ci` to the first page, is in [run 
 ## 6. Known issues
 
 - **Safari:** the preview does not show. Use Chrome, Edge or Brave.
-- **Firefox:** untested.
+- **Firefox:** it works in a manual check on Windows (version 162), but the automated tests do not cover it.
 - **First load:** if the editor answers 401 on the first load after a start, reload the page.
 - **Widgets that keep state** may reset when the preview updates after an edit. **Reload preview** loads the page again.
 - **Spanish** is a first pass, and text that comes from the server (save refusals, build errors, schema messages) stays in English.

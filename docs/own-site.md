@@ -233,7 +233,7 @@ The **On this page** tab lists the documents that the previewed page reads. A do
 - **A template's `engines.node` must accept Node 26.**
 - **Component scripts do not run again on a swapped preview.** A component that hydrates keeps what it did on load. **Reload preview** forces a full reload.
 - **MDX bodies show the saved body in the preview** until publish; code fences in a language the site does not use render as plain text.
-- **Chrome, Edge and Brave show the preview.** Safari does not; Firefox is untested.
+- **Chrome, Edge and Brave show the preview.** Safari does not. Firefox works in a manual check on Windows (version 162), but the automated tests do not cover it.
 - **One user, no login.** The server listens on `127.0.0.1`; run it on a machine you trust.
 
 ## Worked example: AstroWind
