@@ -2,6 +2,7 @@
 // name or a time is a function, and dates and numbers go through Intl (format.ts) with the language's own tag. Each language
 // is one object of this type (en.ts, es.ts; locales.ts lists them), and TypeScript refuses one that misses a key. Technical
 // text from below the editor (a build's error line) stays as the server wrote it.
+import type { Landmark } from 'preview-protocol';
 
 /** The render modes the status bar can show (`renderMode` of GET /api/status). */
 type IsolationLabel = 'fresh' | 'shared' | 'auto (checking)';
@@ -22,6 +23,8 @@ export interface Strings {
   readonly sharedGroup: string;
   /** The note under the shared group's heading. */
   readonly sharedAlsoUsed: string;
+  /** The name of each landmark element, as a row's place says it ("Menu · header, footer"). */
+  readonly placeNames: Readonly<Record<Landmark, string>>;
   /** The line of the drawer of every document with a draft, on any page, with their count. */
   readonly unsavedGroup: (count: number) => string;
   /** The line of the drawer of every saved change that waits for a publish, with their count. */

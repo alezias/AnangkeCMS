@@ -15,6 +15,13 @@ export const en: Strings = {
   thisPage: 'This page',
   sharedGroup: 'Shared across the site',
   sharedAlsoUsed: 'Also used on other pages.',
+  placeNames: {
+    header: 'header',
+    nav: 'navigation',
+    main: 'main',
+    aside: 'sidebar',
+    footer: 'footer',
+  },
   unsavedGroup: (count) => `Unsaved changes (${numberOf(count, LOCALE)})`,
   savedGroup: (count) => `Saved, not published (${numberOf(count, LOCALE)})`,
   noUnsaved: 'No unsaved changes',

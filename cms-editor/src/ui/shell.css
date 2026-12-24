@@ -2469,7 +2469,53 @@ dialog.picker p {
 }
 
 .list-group-shared > ul > li > button:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
   min-height: 1.875rem;
+}
+
+.list-group-shared > ul {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.list-group-shared > ul > li {
+  min-width: 0;
+}
+
+/* A shared row stays one line. The name keeps its width and is cut only when it alone is wider than the row; the place
+   takes what is left after it and is cut first, and the path of a namesake shrinks after the place is gone. The one
+   column and the list are no wider than the panel, so the full width of a row's text does not widen the panel. */
+.list-group-shared :is(.row-name, .row-path, .row-place) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-group-shared .row-name {
+  flex: none;
+  max-width: 100%;
+}
+
+.list-group-shared :is(.row-path, .row-place) {
+  margin-inline-start: 0.35em;
+}
+
+.list-group-shared .row-place {
+  flex: 1 1 0;
+  color: var(--ink-muted);
+}
+
+/* The unsaved dot is a fixed 0.5 rem and sits on the name's baseline, so at a larger text size it would sink below the
+   middle of the capitals. It is centred on the row, and its dot is raised to the middle of the capitals. */
+.list-group-shared .draft-dot {
+  align-self: center;
+}
+
+.list-group-shared .draft-dot::before {
+  vertical-align: calc(0.36em - 0.25rem);
 }
 
 .row-path {

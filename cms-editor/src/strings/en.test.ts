@@ -161,6 +161,13 @@ describe('en', () => {
     expect(en.homeName).toBe('Home');
     expect(en.thisPage).toBe('This page');
     expect(en.sharedGroup).toBe('Shared across the site');
+    expect(en.placeNames).toStrictEqual({
+      header: 'header',
+      nav: 'navigation',
+      main: 'main',
+      aside: 'sidebar',
+      footer: 'footer',
+    });
     expect(en.unsavedGroup(2)).toBe('Unsaved changes (2)');
     expect(en.unsavedGroup(12345)).toBe('Unsaved changes (12,345)');
     expect(en.sharedDocumentNote).toBe('Changes here show on other pages too.');

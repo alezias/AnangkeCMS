@@ -2,19 +2,30 @@
 // "Show in preview" button and the field marks; click-to-field uses it to know whether a field can be scrolled to.
 // Pure: the shown message is copied into Maps, so a document key stays a key and never reaches a prototype.
 import type { FieldNode, FieldSegment } from 'cms-contract';
-import type { ShownMessage } from 'preview-protocol';
+import type { Landmark, ShownMessage } from 'preview-protocol';
 
 /** A draft-value path into a document, from the root. */
 export type PreviewPath = readonly FieldSegment[];
 
+/** The landmark elements in the order a row lists its places. */
+const PLACE_ORDER: readonly Landmark[] = [
+  'header',
+  'nav',
+  'main',
+  'aside',
+  'footer',
+];
+
 /** The field paths of one document the probe located in the page body and in its head (metadata), the paths it
- *  allocated a token for, the ones that a nearby located field stands for, and the ones it knows nothing about. */
+ *  allocated a token for, the ones that a nearby located field stands for, and the ones it knows nothing about. `places`
+ *  holds the landmarks that hold one of its located body fields, each once and in PLACE_ORDER. */
 interface ShownDocument {
   readonly body: readonly PreviewPath[];
   readonly head: readonly PreviewPath[];
   readonly allocated: readonly PreviewPath[];
   readonly relative: readonly PreviewPath[];
   readonly skipped: readonly PreviewPath[];
+  readonly places: readonly Landmark[];
 }
 
 /** One preview:shown answer, with document keys held in a Map. */
@@ -49,9 +60,21 @@ export function shownFieldsOf(
       allocated: (found.allocated ?? []).map((item) => [...item]),
       relative: (found.relative ?? []).map((item) => [...item]),
       skipped: (found.skipped ?? []).map((item) => [...item]),
+      places: PLACE_ORDER.filter(
+        (place) => (found.landmarks?.[place]?.length ?? 0) > 0,
+      ),
     });
   }
   return { path, documents: entries, complete };
+}
+
+/** The places a document's row shows: the landmarks that hold one of its located fields, each once and in PLACE_ORDER.
+ *  Empty when the probe named none, and when it has not answered for the page yet. */
+export function placesOf(
+  shown: ShownFields | undefined,
+  document: string,
+): readonly Landmark[] {
+  return shown?.documents.get(document)?.places ?? [];
 }
 
 /** The shown map without its negative claims: each document keeps its body locators and the fields
@@ -67,6 +90,7 @@ export function withoutNegativeClaims(shown: ShownFields): ShownFields {
       allocated: found.body,
       relative: found.relative,
       skipped: found.skipped,
+      places: found.places,
     });
   return { path: shown.path, documents, complete: false };
 }
