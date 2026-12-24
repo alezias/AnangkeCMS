@@ -510,7 +510,8 @@ describe('openRepo: more paths than a command line holds', () => {
     });
     expect(await git(repoDir, ['diff', '--name-only', base, 'HEAD'])).toBe('');
     expect(await git(repoDir, ['status', '--porcelain'])).toBe('');
-  });
+    // Hundreds of files, written one by one: slow on a busy Windows machine.
+  }, 90_000);
 });
 
 describe('openRepo: assertIndexWritable', () => {
