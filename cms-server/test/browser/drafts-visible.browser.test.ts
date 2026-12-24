@@ -1,5 +1,5 @@
 // Browser. Visible drafts in the real editor, on the sample site: the amber dot on a changed field, its container and its rows,
-// the counts on Save and in the header, a change typed back that leaves no draft in storage, Discard changes with its Undo,
+// the counts on Save and on the unsaved drawer, a change typed back that leaves no draft in storage, a discard from that drawer,
 // and a partly typed number that survives a change of another field. The texts are the English ones of
 // cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).
 import {
@@ -61,6 +61,16 @@ function rowOf(page: Page, key: string) {
   return page.locator(`[data-tree-id="document:${key}"]`);
 }
 
+const unsavedToggle = (page: Page) =>
+  page.locator('.drawer-unsaved .drawer-toggle');
+
+/** Discards the one unsaved document from its drawer, answering the question. */
+async function discardFromDrawer(page: Page): Promise<void> {
+  await unsavedToggle(page).click();
+  await page.locator('.drawer-unsaved li .drawer-link').click();
+  await page.locator('.drawer-ask .btn-danger-filled').click();
+}
+
 /** The row of a field of the open form, by the start of its label. */
 function fieldRow(page: Page, label: RegExp) {
   return page
@@ -105,7 +115,7 @@ describe('visible drafts, on the sample site', () => {
         await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
           state: 'attached',
         });
-        // The page's own row is in This page; the changed document is listed again under Unsaved changes, where its dot is the same.
+        // The page's own row is in This page; the changed document is counted on the unsaved drawer.
         const row = page.locator(
           `aside section[aria-labelledby="list-group-this-page"] li[data-key="${POST}"]`,
         );
@@ -141,14 +151,9 @@ describe('visible drafts, on the sample site', () => {
           'unsaved changes',
         );
         await browserExpect(row.locator('.draft-dot')).toHaveCount(1);
-        await browserExpect(
-          page.locator(
-            `aside section[aria-labelledby="list-group-unsaved"] li[data-key="${POST}"] .draft-dot`,
-          ),
-        ).toHaveCount(1);
         await browserExpect(save).toHaveText('Save (1)');
-        await browserExpect(page.locator('.draft-count')).toHaveText(
-          '1 changed document',
+        await browserExpect(unsavedToggle(page)).toHaveText(
+          'Unsaved changes (1)',
         );
         // The label keeps its text, so the field keeps its name.
         await browserExpect(
@@ -166,7 +171,7 @@ describe('visible drafts, on the sample site', () => {
         // The marks and the focus moving over the form and the buttons never change the height of the breadcrumb trail.
         await page.keyboard.press('Tab');
         await page.keyboard.press('Shift+Tab');
-        await page.getByRole('button', { name: 'Discard changes' }).focus();
+        await save.focus();
         await title.focus();
         expect(await trail()).toEqual(before);
 
@@ -174,7 +179,7 @@ describe('visible drafts, on the sample site', () => {
         await title.fill(original);
         await browserExpect(page.locator('.draft-dot')).toHaveCount(0);
         await browserExpect(save).toHaveText('Save');
-        await browserExpect(page.locator('.draft-count')).toHaveCount(0);
+        await browserExpect(unsavedToggle(page)).toHaveCount(0);
         await page.waitForTimeout(900);
         expect(await draftKeys(page)).toEqual([]);
       } finally {
@@ -215,23 +220,15 @@ describe('visible drafts, on the sample site', () => {
     });
   }, 180_000);
 
-  it('discards the open document, and gives the exact draft back on Undo, but not after five seconds', async () => {
+  it('discards the open document from the drawer: the saved text, no mark, no stored draft and no Undo', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
         const page = await context.newPage();
         await openFromTree(page, cmsOrigin, 'blog', POST);
-        const discard = page.getByRole('button', { name: 'Discard changes' });
-        // Nothing has changed: the button says no, and why.
-        await browserExpect(discard).toHaveAttribute('aria-disabled', 'true');
-        await browserExpect(page.locator('#discard-reason')).toHaveText(
-          'Nothing has changed in this document.',
-        );
         const title = fieldRow(page, /^Title/).locator('input');
         const original = await title.inputValue();
         await title.fill(`${original} edited`);
-        await browserExpect(discard).toHaveAttribute('aria-disabled', 'false');
-        await browserExpect(page.locator('#discard-reason')).toHaveCount(0);
         await page.waitForFunction(
           () =>
             Object.keys(localStorage).some((key) =>
@@ -240,67 +237,20 @@ describe('visible drafts, on the sample site', () => {
           undefined,
           { timeout: 10_000 },
         );
-        const stored = await page.evaluate(
-          () =>
-            Object.entries(localStorage).find(([key]) =>
-              key.endsWith(':blog/blog-1'),
-            )?.[1] ?? null,
-        );
-
-        await discard.click();
+        await discardFromDrawer(page);
         await browserExpect(title).toHaveValue(original);
         await browserExpect(page.locator('.draft-dot')).toHaveCount(0);
         expect(await draftKeys(page)).toEqual([]);
-        const line = page.locator('p.action-line');
-        await browserExpect(line).toHaveText('Changes discarded. Undo');
-        await browserExpect(discard).toHaveAttribute('aria-disabled', 'true');
-
-        // Undo: the draft is back in the form, in storage and in the counts, and the text of the stored draft is the same.
-        await line.getByRole('button', { name: 'Undo' }).click();
-        await browserExpect(title).toHaveValue(`${original} edited`);
         await browserExpect(
-          page.locator('.save-actions > button').first(),
-        ).toHaveText('Save (1)');
-        await page.waitForFunction(
-          () =>
-            Object.keys(localStorage).some((key) =>
-              key.endsWith(':blog/blog-1'),
-            ),
-          undefined,
-          { timeout: 10_000 },
-        );
-        expect(
-          await page.evaluate(
-            () =>
-              Object.entries(localStorage).find(([key]) =>
-                key.endsWith(':blog/blog-1'),
-              )?.[1] ?? null,
-          ),
-        ).toBe(stored);
-        // Focus is on Discard changes again, with a visible ring.
-        expect(
-          await page.evaluate(() => document.activeElement?.textContent),
-        ).toBe('Discard changes');
-
-        // After five seconds the offer is gone, and nothing comes back.
-        await discard.click();
-        await browserExpect(title).toHaveValue(original);
-        await browserExpect(
-          line.getByRole('button', { name: 'Undo' }),
-        ).toBeVisible();
-        await page.waitForTimeout(5200);
-        await browserExpect(
-          line.getByRole('button', { name: 'Undo' }),
+          page.getByRole('button', { name: 'Undo' }),
         ).toHaveCount(0);
-        await browserExpect(title).toHaveValue(original);
-        expect(await draftKeys(page)).toEqual([]);
       } finally {
         await context.close();
       }
     });
   }, 180_000);
 
-  it('takes the error of a refused save off the document it discards, and Undo brings the edits back', async () => {
+  it('takes the error of a refused save off the document it discards', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -330,12 +280,9 @@ describe('visible drafts, on the sample site', () => {
         const refusal = page.locator('.bar-messages [role="alert"]');
         await browserExpect(refusal).toHaveText('blog/blog-1: title: Too long');
 
-        await page.getByRole('button', { name: 'Discard changes' }).click();
+        await discardFromDrawer(page);
         await browserExpect(page.locator('.bar-messages')).toHaveCount(0);
-        const line = page.locator('p.action-line');
-        await browserExpect(line).toHaveText('Changes discarded. Undo');
-        await line.getByRole('button', { name: 'Undo' }).click();
-        await browserExpect(title).toHaveValue(`${original} edited`);
+        await browserExpect(title).toHaveValue(original);
       } finally {
         await context.close();
       }

@@ -35,7 +35,17 @@ import type { DraftEntry, DraftStore } from './draft-store.ts';
 export const CONFIRM_MS = 2500;
 
 /** Why Publish is off, or the reasons it can be: the first that applies, in the order the user can act on them. */
-export type PublishBlock = 'restoring' | 'busy' | 'conflict' | 'unsaved';
+export type PublishBlock =
+  | 'restoring'
+  | 'busy'
+  | 'conflict'
+  | 'unsaved'
+  | 'nothing';
+
+/** Whether the list of saved changes is the server's: not yet answered, answered, or the newest read failed or found only
+ *  files that cannot be listed. Only a known list may be counted: an empty one that is not known says nothing about what
+ *  is saved. */
+export type ChangesState = 'unknown' | 'known' | 'failed';
 
 export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
@@ -49,6 +59,7 @@ export interface SaveWorkflow {
   readonly publishState: ReadonlySignal<ActionPhase>;
   readonly messages: ReadonlySignal<readonly Message[]>;
   readonly changes: ReadonlySignal<readonly ChangedDocument[]>;
+  readonly changesState: ReadonlySignal<ChangesState>;
   readonly conflicts: ReadonlySignal<readonly ConflictingDocument[]>;
   /** The key whose delete is waiting for its answer, or undefined. */
   readonly removing: ReadonlySignal<string | undefined>;
@@ -56,6 +67,9 @@ export interface SaveWorkflow {
   /** Drops the error messages next to a document: a discard supersedes the save error it had. Other messages stay. */
   clearErrors(key: string): void;
   refreshChanges(): Promise<void>;
+  /** The count of changed files of a status answer. A new one reads the saved changes again, since another tab or a sync
+   *  can change them. */
+  changesetCounted(size: number | null): void;
   addConflict(conflict: ConflictingDocument): void;
   resolve(key: string, choice: 'keep' | 'discard'): Promise<void>;
   save(): Promise<void>;
@@ -126,6 +140,13 @@ export function createSaveWorkflow(deps: {
   const publishState = signal<ActionPhase>('idle');
   const messages = signal<readonly Message[]>([]);
   const changes = signal<readonly ChangedDocument[]>([]);
+  const changesState = signal<ChangesState>('unknown');
+  /** The newest read of the saved changes: the answer of an older one is dropped. */
+  let newestRead = 0;
+  /** The last count of changed files the status gave. */
+  let counted: number | undefined;
+  /** The count changed while a request ran: the list is read when it ends. */
+  let readOwed = false;
   const conflicts = signal<readonly ConflictingDocument[]>([]);
   /** The key whose delete is in flight, or undefined: its open form takes no edit until the answer. */
   const removingKey = signal<string | undefined>(undefined);
@@ -135,10 +156,48 @@ export function createSaveWorkflow(deps: {
       conflict,
     ];
   };
-  async function refreshChanges() {
+  /** A read the user did not ask for leaves the message of their last action when it fails. */
+  async function readChanges(background: boolean) {
+    const read = ++newestRead;
+    // A read after a failed one is looking again, and says so.
+    if (changesState.peek() === 'failed') changesState.value = 'unknown';
     const answer = await getChanges(deps.fetchImpl);
-    if (answer.ok) changes.value = answer.body.documents;
-    else messages.value = failureMessages(answer.failure, strings());
+    if (read !== newestRead) return;
+    if (answer.ok) {
+      const { documents, fileErrors } = answer.body;
+      changes.value = documents;
+      // Files that differ and cannot be listed are not "nothing to publish".
+      changesState.value =
+        documents.length === 0 && fileErrors.length > 0 ? 'failed' : 'known';
+    } else {
+      changesState.value = 'failed';
+      if (!background)
+        messages.value = failureMessages(answer.failure, strings());
+    }
+  }
+  const refreshChanges = () => readChanges(false);
+  /** A save or a delete was accepted: a read that runs is out of date, and so is an empty list. */
+  function changesOutdated() {
+    newestRead += 1;
+    if (changes.peek().length === 0) changesState.value = 'unknown';
+  }
+  /** The count is of files, not documents, so it is only compared with the count before it: an image can make the two
+   *  differ for good. The first one tells something only when it has files and the list has none. */
+  function changesetCounted(size: number | null) {
+    if (size === null || size === counted) return;
+    const news =
+      counted !== undefined || (size > 0 && changes.peek().length === 0);
+    counted = size;
+    if (!news) return;
+    if (busy.peek()) readOwed = true;
+    else void readChanges(true);
+  }
+  /** A request of this tab ended: the read the status asked for meanwhile starts. */
+  function settled() {
+    busy.value = false;
+    if (!readOwed) return;
+    readOwed = false;
+    void readChanges(true);
   }
   /** A finished request keeps its past-tense label for CONFIRM_MS, then its button is idle. A new request or an edit ends it sooner. */
   function confirmation(state: Signal<ActionPhase>) {
@@ -186,6 +245,8 @@ export function createSaveWorkflow(deps: {
     if (busy.value) return 'busy';
     if (conflicts.value.length > 0) return 'conflict';
     if (deps.store.dirtyKeys().length > 0) return 'unsaved';
+    if (changesState.value === 'known' && changes.value.length === 0)
+      return 'nothing';
     return undefined;
   });
   const canPublish = computed(() => publishBlock.value === undefined);
@@ -198,6 +259,7 @@ export function createSaveWorkflow(deps: {
     publishState,
     messages,
     changes,
+    changesState,
     conflicts,
     removing: removingKey,
     changed,
@@ -210,6 +272,7 @@ export function createSaveWorkflow(deps: {
     },
     addConflict,
     refreshChanges,
+    changesetCounted,
     dispose() {
       disposed = true;
       saveConfirmation.end();
@@ -243,7 +306,7 @@ export function createSaveWorkflow(deps: {
         changed();
         await deps.refresh();
       } finally {
-        busy.value = false;
+        settled();
       }
     },
     async save() {
@@ -343,13 +406,14 @@ export function createSaveWorkflow(deps: {
           deps.persist(change.document);
         }
         deps.onAccepted?.(changes.map((change) => change.document));
+        changesOutdated();
         changed();
         if (!disposed) saveConfirmation.show();
         if (answer.body.rebuild) deps.onRebuildAsked?.();
         await deps.refresh();
         await refreshChanges();
       } finally {
-        busy.value = false;
+        settled();
         // A Save that did not finish (refused, failed, or with nothing to send) is an error: its button is idle again.
         if (saveState.peek() === 'running')
           saveState.value = disposed ? 'idle' : 'error';
@@ -387,6 +451,7 @@ export function createSaveWorkflow(deps: {
         deps.persist(key);
         deps.removed?.(key);
         messages.value = [deletedMessage(key, strings())];
+        changesOutdated();
         changed();
         // A delete can start a build, as a save does. The page is told before the status is read again, so a read that
         // started earlier does not end the update notice.
@@ -395,7 +460,7 @@ export function createSaveWorkflow(deps: {
         await refreshChanges();
       } finally {
         removingKey.value = undefined;
-        busy.value = false;
+        settled();
       }
     },
     async publish() {
@@ -416,7 +481,7 @@ export function createSaveWorkflow(deps: {
           await refreshChanges();
         }
       } finally {
-        busy.value = false;
+        settled();
         if (publishState.peek() === 'running')
           publishState.value = disposed ? 'idle' : 'error';
       }

@@ -20,8 +20,27 @@ export interface Strings {
   readonly thisPage: string;
   /** The side panel's group of the data documents the page shows, which other pages use too. */
   readonly sharedGroup: string;
-  /** The side panel's last group: every document with a draft, on any page, with their count. */
+  /** The note under the shared group's heading. */
+  readonly sharedAlsoUsed: string;
+  /** The line of the drawer of every document with a draft, on any page, with their count. */
   readonly unsavedGroup: (count: number) => string;
+  /** The line of the drawer of every saved change that waits for a publish, with their count. */
+  readonly savedGroup: (count: number) => string;
+  /** What a drawer's line says when it has nothing to show, or does not know yet. */
+  readonly noUnsaved: string;
+  readonly nothingToPublish: string;
+  readonly lookingForSaved: string;
+  readonly savedNotRead: string;
+  readonly restoringUnsaved: string;
+  readonly unsavedNotRestored: string;
+  readonly discardAll: string;
+  /** The name of a row's Discard link, which carries the document's name. */
+  readonly discardNamed: (name: string) => string;
+  /** The questions before a discard: for one document, by its name, and for all, by their count. */
+  readonly askDiscardOne: (name: string) => string;
+  readonly askDiscardAll: (count: number) => string;
+  /** Publish with the number of saved documents: "Publish (3)". */
+  readonly publishWithCount: (count: number) => string;
   /** The note under a shared document's title: its changes show on other pages too. */
   readonly sharedDocumentNote: string;
   /** The list view's second tab, and the name of its tree: every collection, folder and document, collapsed at first. */
@@ -70,14 +89,10 @@ export interface Strings {
   readonly save: string;
   /** Save with the number of changed documents: "Save (3)". */
   readonly saveWithCount: (count: number) => string;
-  /** The header's count of changed documents. */
-  readonly changedCount: (count: number) => string;
   /** The text read out for the amber dot on a changed field, container or document. */
   readonly changedMark: string;
-  /** Discards the open document's changes; the lines under the buttons say why it is off, and the live line offers the undo. */
+  /** The button on the cover of a removed page: it discards the open document's changes, and the live line offers the undo. */
   readonly discardChanges: string;
-  readonly discardNothingChanged: string;
-  readonly discardNoDocument: string;
   readonly discardedLine: string;
   readonly undoDiscard: string;
   readonly publish: string;
@@ -96,8 +111,6 @@ export interface Strings {
   readonly publishNeedsRestore: string;
   readonly publishNeedsConflicts: string;
   readonly publishNeedsSave: string;
-  /** The chip that opens the saved changes: how many documents are saved and not yet published. It is not the draft count of the header. */
-  readonly savedNotPublished: (count: number) => string;
   readonly keepMine: string;
   readonly discardMine: string;
   readonly changeStates: Readonly<

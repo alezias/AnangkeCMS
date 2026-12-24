@@ -83,6 +83,7 @@ if (root) {
     pageRendered: (documents, changed) => session.pageMoved(documents, changed),
     clickToField: readClickToEdit(storage),
     saveClickToField: (on) => writeClickToEdit(storage, on),
+    changesetCounted: (size) => workflow.changesetCounted(size),
   });
   const persistDraft = (key: string) => persistDraftOf(drafts, persister, key);
   const restoration = createDraftRestoration({

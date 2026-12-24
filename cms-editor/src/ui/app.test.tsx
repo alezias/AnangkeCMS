@@ -145,10 +145,40 @@ function actionsOf(
   );
   return {
     save: buttons[0],
-    discard: buttons[1],
-    publish: buttons[2],
+    publish: buttons[1],
     live: [...root.querySelectorAll<HTMLElement>('[aria-live]')],
   };
+}
+
+/** Opens a drawer of the bar by its line, when it is not open yet. */
+async function openDrawer(
+  root: HTMLElement,
+  id: 'unsaved' | 'saved',
+): Promise<HTMLElement> {
+  const drawer = must(root.querySelector<HTMLElement>(`.drawer-${id}`));
+  if (drawer.querySelector('.drawer-row') === null)
+    await act(() => {
+      must(drawer.querySelector<HTMLButtonElement>('.drawer-toggle')).click();
+    });
+  return drawer;
+}
+
+/** Presses a row's Discard in the drawer of unsaved changes, and confirms when it is asked. */
+async function discardFromDrawer(
+  root: HTMLElement,
+  key: string,
+): Promise<void> {
+  const drawer = await openDrawer(root, 'unsaved');
+  await act(() => {
+    must(
+      drawer.querySelector<HTMLButtonElement>(
+        `li[data-key="${key}"] .drawer-link`,
+      ),
+    ).click();
+  });
+  await act(async () => {
+    drawer.querySelector<HTMLButtonElement>('.btn-danger-filled')?.click();
+  });
 }
 
 /** The requests of the form's widgets, each answered with a network failure: no test here makes one. */
@@ -434,6 +464,17 @@ const formFetch: FetchLike = async (url) => {
   });
 };
 
+/** A workflow of the real kind over these drafts. */
+function workflowOver(store: ReturnType<typeof createDraftStore>) {
+  return createSaveWorkflow({
+    fetchImpl: async () => Response.json({}),
+    store,
+    ready: signal(true),
+    persist: vi.fn(),
+    refresh: vi.fn(async () => undefined),
+  });
+}
+
 /** A workflow of the real kind, with the phases, busy and conflicts given. Its methods are the real ones unless replaced. */
 function workflowWith(
   options: {
@@ -677,7 +718,7 @@ describe('App: the workflow, the actions and the discard', () => {
     expect(shell.noteOpened).toHaveBeenCalledWith('blog/a');
   });
 
-  it('ignores a discard while a save is busy', () => {
+  it('ignores a discard while a save is busy', async () => {
     const drafts = {
       dirtyKeysChanged: () => signal(['blog/a']),
       discard: vi.fn(),
@@ -687,9 +728,7 @@ describe('App: the workflow, the actions and the discard', () => {
       workflow: workflowWith({ busy: true }),
       drafts,
     });
-    must(
-      root.querySelector<HTMLButtonElement>('aside li button + button'),
-    ).click();
+    await discardFromDrawer(root, 'blog/a');
     expect(drafts.discard).not.toHaveBeenCalled();
   });
 
@@ -700,11 +739,10 @@ describe('App: the workflow, the actions and the discard', () => {
     };
     const { root, shell } = attachedApp({
       view: { ...EMPTY, documents: ['blog/a'] },
+      workflow: workflowWith(),
       drafts,
     });
-    must(
-      root.querySelector<HTMLButtonElement>('aside li button + button'),
-    ).click();
+    await discardFromDrawer(root, 'blog/a');
     expect(drafts.discard).toHaveBeenCalledWith('blog/a');
     expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
   });
@@ -720,9 +758,7 @@ describe('App: the workflow, the actions and the discard', () => {
       workflow: resolved,
       drafts,
     });
-    must(
-      root.querySelector<HTMLButtonElement>('aside li button + button'),
-    ).click();
+    await discardFromDrawer(root, 'blog/a');
     await settle();
     expect(resolved.resolve).toHaveBeenCalledWith('blog/a', 'discard');
     expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
@@ -743,9 +779,7 @@ describe('App: the workflow, the actions and the discard', () => {
       workflow: kept,
       drafts,
     });
-    must(
-      root.querySelector<HTMLButtonElement>('aside li button + button'),
-    ).click();
+    await discardFromDrawer(root, 'blog/a');
     await settle();
     expect(kept.resolve).toHaveBeenCalledWith('blog/a', 'discard');
     expect(shell.draftDiscarded).not.toHaveBeenCalled();
@@ -762,9 +796,7 @@ describe('App: the workflow, the actions and the discard', () => {
       workflow: both,
       drafts,
     });
-    must(
-      root.querySelector<HTMLButtonElement>('aside li button + button'),
-    ).click();
+    await discardFromDrawer(root, 'blog/a');
     await settle();
     // The conflict of blog/b stays, but the draft's own conflict is gone: the draft is reported discarded.
     expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
@@ -772,7 +804,7 @@ describe('App: the workflow, the actions and the discard', () => {
     expect(both.resolve).toHaveBeenCalledWith('blog/a', 'discard');
   });
 
-  it('does not treat a draft as conflicted when a conflict names another document', () => {
+  it('does not treat a draft as conflicted when a conflict names another document', async () => {
     const drafts = {
       dirtyKeysChanged: () => signal(['blog/a']),
       discard: vi.fn(),
@@ -783,9 +815,7 @@ describe('App: the workflow, the actions and the discard', () => {
       workflow: other,
       drafts,
     });
-    must(
-      root.querySelector<HTMLButtonElement>('aside li button + button'),
-    ).click();
+    await discardFromDrawer(root, 'blog/a');
     expect(other.resolve).not.toHaveBeenCalled();
     expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
   });
@@ -1239,7 +1269,7 @@ describe('App', () => {
       else Object.defineProperty(navigator, 'clipboard', descriptor);
     }
   });
-  it('shows storage failure, names each document error, and uses translated change states', () => {
+  it('shows storage failure, names each document error, and uses translated change states', async () => {
     const persister = createDraftPersister('site', { storage: null });
     persister.schedule('a', { baseRevision: 'r', value: 1 });
     persister.flush();
@@ -1259,8 +1289,9 @@ describe('App', () => {
         { level: 'ok' as const, text: 'Saved.' },
       ]),
       changes: signal([
-        { key: 'blog/a', status: 'modified' as const, baseRevision: 'r' },
+        { key: 'blog/a', status: 'created' as const, baseRevision: null },
       ]),
+      changesState: signal('known' as const),
     };
     const root = document.createElement('div');
     render(
@@ -1285,11 +1316,11 @@ describe('App', () => {
       'blog/a: title: Required',
       'blog/b: title: Required',
     ]);
-    expect(root.querySelector('[role="status"]')?.textContent).toBe('Saved.');
     expect(
-      root.querySelector('section[aria-label="Save and publish"] li')
-        ?.textContent,
-    ).toBe('blog/a: dos');
+      root.querySelector('.bar-messages [role="status"]')?.textContent,
+    ).toBe('Saved.');
+    const drawer = await openDrawer(root, 'saved');
+    expect(drawer.querySelector('li')?.textContent).toBe('blog/auno');
     persister.dispose();
   });
 
@@ -1334,8 +1365,8 @@ describe('App', () => {
         '.pane-scroll > .conflict button',
       ),
     ];
-    // Save, Discard changes (nothing is open), Publish and the two conflict choices.
-    expect(buttons.map(blocked)).toEqual([false, true, false, false, false]);
+    // Save, Publish and the two conflict choices.
+    expect(buttons.map(blocked)).toEqual([false, false, false, false]);
     for (const button of buttons) button.click();
     expect(save).toHaveBeenCalledOnce();
     expect(publish).toHaveBeenCalledOnce();
@@ -1381,7 +1412,7 @@ describe('App', () => {
           '.pane-scroll > .conflict button',
         ),
       ].map(blocked),
-    ).toEqual([true, true, true, true, true]);
+    ).toEqual([true, true, true, true]);
   });
   it.each<[ActionPhase, string]>([
     ['idle', en.save],
@@ -1493,6 +1524,7 @@ describe('App', () => {
       changes: signal<readonly ChangedDocument[]>([
         { key: 'blog/a', status: 'modified', baseRevision: 'r' },
       ]),
+      changesState: signal('known' as const),
       conflicts: signal([{ key: 'blog/a', revision: 'r', value: {} }]),
     };
     const root = document.createElement('div');
@@ -1514,30 +1546,21 @@ describe('App', () => {
     expect(bar?.className).toBe('save-bar');
     expect(
       [...(bar?.children ?? [])].map((child) => child.className),
-    ).toStrictEqual(['bar-notices', 'bar-body']);
-    expect(
-      [...(bar?.querySelector('.bar-notices')?.children ?? [])].map(
-        (child) => child.className,
-      ),
-    ).toStrictEqual(['saved-changes', 'bar-messages']);
+    ).toStrictEqual(['drawers', 'bar-messages', 'bar-body']);
     expect(
       [...(bar?.querySelector('.bar-body')?.children ?? [])].map(
         (child) => child.className,
       ),
-    ).toStrictEqual([
-      'save-actions',
-      'bar-reasons',
-      'action-line visually-hidden',
-    ]);
+    ).toStrictEqual(['save-actions', 'bar-reasons']);
     expect(
       [...(bar?.querySelector('.bar-reasons')?.children ?? [])].map(
         (child) => child.className,
       ),
-    ).toStrictEqual(['discard-reason visually-hidden']);
+    ).toStrictEqual(['action-line visually-hidden']);
     expect(bar?.querySelector('.bar-messages')?.textContent).toBe('Not saved');
-    expect(bar?.querySelector('.saved-chip')?.textContent).toBe(
-      '1 saved, not published',
-    );
+    expect(
+      bar?.querySelector('.drawer-saved .drawer-heading')?.textContent,
+    ).toBe('Saved, not published (1)');
     const scroll = root.querySelector('.pane-scroll');
     expect(scroll?.parentElement).toBe(pane);
     expect(scroll?.children[0]?.tagName).toBe('HEADER');
@@ -1546,7 +1569,7 @@ describe('App', () => {
     expect(scroll?.lastElementChild?.className).toBe('panel-version');
   });
 
-  it('shows no chip and no messages in the bar while nothing is saved and nothing is said', () => {
+  it('shows two quiet lines and no messages in the bar while nothing is known to be saved and nothing is said', () => {
     const { shell } = shellWith(EMPTY);
     const workflow = createSaveWorkflow({
       fetchImpl: async () => Response.json({}),
@@ -1568,7 +1591,12 @@ describe('App', () => {
       root,
     );
     const bar = root.querySelector('section[aria-label="Save and publish"]');
-    expect(bar?.querySelector('.saved-changes')).toBeNull();
+    expect(
+      [...(bar?.querySelectorAll('.drawer-heading') ?? [])].map(
+        (line) => line.textContent,
+      ),
+    ).toStrictEqual([en.noUnsaved, en.lookingForSaved]);
+    expect(bar?.querySelectorAll('.drawers button')).toHaveLength(0);
     expect(bar?.querySelector('.bar-messages')).toBeNull();
   });
 
@@ -1596,8 +1624,6 @@ describe('App', () => {
           save: 'save-label',
           publish: 'publish-label',
           publishNeedsConflicts: 'reason-label',
-          discardChanges: 'discard-changes-label',
-          discardNoDocument: 'no-document-label',
           keepMine: 'keep-label',
           discardMine: 'discard-label',
           draftChanged: 'warning-label',
@@ -1605,10 +1631,10 @@ describe('App', () => {
       />,
       root,
     );
-    const controls = root.querySelector('section[aria-label="controls"]');
-    expect(controls?.textContent).toBe(
-      'save-labeldiscard-changes-labelpublish-labelno-document-labelreason-label',
+    const controls = root.querySelector(
+      'section[aria-label="controls"] > .bar-body',
     );
+    expect(controls?.textContent).toBe('save-labelpublish-labelreason-label');
     // The conflict is not in the bar: it sits at the top of the scroll area.
     expect(root.querySelector('.pane-scroll > .conflict')?.textContent).toBe(
       'blog/a: warning-labelkeep-labeldiscard-label',
@@ -1653,7 +1679,7 @@ describe('App', () => {
     expect(session.open).toHaveBeenCalledExactlyOnceWith('blog/a');
   });
 
-  it('lists a dirty document the render did not read, and discards its draft from the side panel', () => {
+  it('lists a dirty document the render did not read in the drawer, and discards its draft from there', async () => {
     const drafts = createDraftStore();
     drafts.open('landing/product', { revision: 'r', value: { title: 'A' } });
     drafts.set('landing/product', ['title'], 'B');
@@ -1672,6 +1698,7 @@ describe('App', () => {
         shell={shell}
         drafts={drafts}
         restoration={restoration}
+        workflow={workflowOver(drafts)}
         session={sessionStub()}
         services={servicesStub()}
         siteName={signal('site')}
@@ -1679,9 +1706,11 @@ describe('App', () => {
       />,
       root,
     );
-    const item = root.querySelector('aside li[data-key="landing/product"]');
-    expect(item?.textContent).toBe(`landing/product${en.discardDraft}`);
-    [...(item?.querySelectorAll('button') ?? [])][1]?.click();
+    const drawer = await openDrawer(root, 'unsaved');
+    expect(drawer.querySelector('li')?.textContent).toBe(
+      `landing/product${en.discardDraft}`,
+    );
+    await discardFromDrawer(root, 'landing/product');
     expect(drafts.dirtyKeys()).toEqual([]);
     expect(restoration.discard).toHaveBeenCalledExactlyOnceWith(
       'landing/product',
@@ -1699,6 +1728,7 @@ describe('App', () => {
       <App
         shell={shell}
         drafts={drafts}
+        workflow={workflowOver(drafts)}
         session={sessionStub()}
         services={servicesStub()}
         siteName={signal('site')}
@@ -1709,11 +1739,13 @@ describe('App', () => {
     drafts.open('blog/a', { revision: 'r', value: { title: 'A' } });
     drafts.set('blog/a', ['title'], 'B');
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const item = root.querySelector('aside li[data-key="blog/a"]');
-    expect(item?.textContent).toBe(`blog/a${en.discardDraft}`);
+    const drawer = await openDrawer(root, 'unsaved');
+    expect(drawer.querySelector('li[data-key="blog/a"]')?.textContent).toBe(
+      `blog/a${en.discardDraft}`,
+    );
   });
 
-  it('discards a conflicted draft through the save workflow', () => {
+  it('discards a conflicted draft through the save workflow', async () => {
     const drafts = createDraftStore();
     drafts.open('landing/product', { revision: 'r', value: { title: 'A' } });
     drafts.set('landing/product', ['title'], 'B');
@@ -1753,8 +1785,7 @@ describe('App', () => {
       />,
       root,
     );
-    const item = root.querySelector('aside li[data-key="landing/product"]');
-    [...(item?.querySelectorAll('button') ?? [])][1]?.click();
+    await discardFromDrawer(root, 'landing/product');
     expect(resolve.mock.calls).toEqual([['landing/product', 'discard']]);
     expect(restoration.discard).not.toHaveBeenCalled();
     expect(shell.draftDiscarded).not.toHaveBeenCalled();
@@ -1795,14 +1826,13 @@ describe('App', () => {
       />,
       root,
     );
-    const item = root.querySelector('aside li[data-key="landing/product"]');
-    [...(item?.querySelectorAll('button') ?? [])][1]?.click();
+    await discardFromDrawer(root, 'landing/product');
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(workflow.resolve).toHaveBeenCalledWith('landing/product', 'discard');
     expect(shell.draftDiscarded).toHaveBeenCalledWith('landing/product');
   });
 
-  it('tells the session of a discard, so an upload started before it cannot write back', () => {
+  it('tells the session of a discard, so an upload started before it cannot write back', async () => {
     const drafts = createDraftStore();
     drafts.open('landing/product', { revision: 'r', value: { title: 'A' } });
     drafts.set('landing/product', ['title'], 'B');
@@ -1814,6 +1844,7 @@ describe('App', () => {
       <App
         shell={shell}
         drafts={drafts}
+        workflow={workflowOver(drafts)}
         session={session}
         services={servicesStub()}
         siteName={signal('site')}
@@ -1821,8 +1852,7 @@ describe('App', () => {
       />,
       root,
     );
-    const item = root.querySelector('aside li[data-key="landing/product"]');
-    [...(item?.querySelectorAll('button') ?? [])][1]?.click();
+    await discardFromDrawer(root, 'landing/product');
     expect(discarded).toHaveBeenCalledWith('landing/product');
   });
 
@@ -2220,6 +2250,34 @@ async function deleteFromForm(root: HTMLElement): Promise<void> {
 }
 
 describe('the new-document paths through the real session and workflow', () => {
+  it('says the unsaved changes could not be restored when their read failed', async () => {
+    const storage = memoryStorage();
+    const server = serverOf(serverDocs(), () => savedAnswer());
+    const before = mountedApp(server, { storage });
+    await openBlogInTree(before.root);
+    must(
+      before.root.querySelector<HTMLElement>(
+        '[data-tree-id="document:blog/a"]',
+      ),
+    ).click();
+    await settle();
+    before.session.write(['data', 'title'], 'Edited');
+    before.flush();
+
+    const after = mountedApp(
+      async (url, init) =>
+        url.startsWith('/api/documents?key=')
+          ? new Response('offline', { status: 503 })
+          : server(url, init),
+      { storage },
+    );
+    const note = () =>
+      after.root.querySelector('#drawer-note-unsaved')?.textContent;
+    await after.restoration?.restore();
+    await settle();
+    expect(note()).toBe(en.unsavedNotRestored);
+  });
+
   it('opens a new draft from the side panel after another document was opened', async () => {
     const app = mountedApp(serverOf(serverDocs(), () => savedAnswer()));
     await openBlogInTree(app.root);
@@ -2230,8 +2288,9 @@ describe('the new-document paths through the real session and workflow', () => {
     ).click();
     await settle();
     expect(editingOf(app.root)).toBe('Editing Hello');
+    const drawer = await openDrawer(app.root, 'unsaved');
     must(
-      app.root.querySelector<HTMLButtonElement>(
+      drawer.querySelector<HTMLButtonElement>(
         '[data-key="blog/new-post"] button',
       ),
     ).click();
@@ -2306,8 +2365,9 @@ describe('the new-document paths through the real session and workflow', () => {
     await after.restoration?.restore();
     await settle();
     expect(after.root.textContent).not.toContain(en.missingDrafts);
+    const drawer = await openDrawer(after.root, 'unsaved');
     must(
-      after.root.querySelector<HTMLButtonElement>(
+      drawer.querySelector<HTMLButtonElement>(
         '[data-key="blog/new-post"] button',
       ),
     ).click();
@@ -2506,6 +2566,7 @@ describe('App: the reason under a disabled Publish', () => {
         session={sessionStub()}
         services={servicesStub()}
         workflow={workflow}
+        drafts={store}
         siteName={signal('site')}
         strings={en}
       />,
@@ -2537,36 +2598,40 @@ describe('App: the reason under a disabled Publish', () => {
     },
   );
 
-  it('draws one notice under the buttons: the unsaved line, and the reason Discard is off only in its title and description', () => {
-    const { root, publish } = reasonApp({
+  it('draws the unsaved line as the one notice under the buttons, and describes Save by the line of the drawer only with nothing unsaved', () => {
+    const { root } = reasonApp({
       canPublish: false,
       publishBlock: 'unsaved',
     });
-    const discard = must(
-      [...root.querySelectorAll('button')].find(
-        (button) => button.textContent === en.discardChanges,
-      ),
-    );
     expect(root.querySelector('#publish-reason')?.className).toBe(
       'publish-reason',
     );
-    expect(root.querySelector('#discard-reason')?.className).toBe(
-      'discard-reason visually-hidden',
+    const save = must(root.querySelector('.save-actions > button:first-child'));
+    expect(save.getAttribute('aria-describedby')).toBe('drawer-note-unsaved');
+    expect(root.querySelector('#drawer-note-unsaved')?.textContent).toBe(
+      en.noUnsaved,
     );
-    expect(root.querySelector('#discard-reason')?.textContent).toBe(
-      en.discardNoDocument,
+    const dirty = reasonApp(
+      { canPublish: false, publishBlock: 'unsaved' },
+      (store) => {
+        store.open('a', { revision: 'r', value: 1 });
+        store.set('a', [], 2);
+      },
     );
-    expect(discard.getAttribute('aria-describedby')).toBe('discard-reason');
-    expect(discard.getAttribute('title')).toBe(en.discardNoDocument);
-    expect(publish.getAttribute('aria-describedby')).toBe('publish-reason');
+    expect(
+      dirty.root
+        .querySelector('.save-actions > button:first-child')
+        ?.hasAttribute('aria-describedby'),
+    ).toBe(false);
   });
 
-  it('shows the reason Discard is off as the one notice when nothing else applies', () => {
-    const { root } = reasonApp({ canPublish: true, publishBlock: undefined });
-    expect(root.querySelector('#discard-reason')?.className).toBe(
-      'discard-reason',
-    );
+  it('has no line for a publish with nothing to publish: the line of the saved changes describes the button', () => {
+    const { root, publish } = reasonApp({
+      canPublish: false,
+      publishBlock: 'nothing',
+    });
     expect(root.querySelector('#publish-reason')).toBeNull();
+    expect(publish.getAttribute('aria-describedby')).toBe('drawer-note-saved');
   });
 
   it('shows no line and no description for the busy cause, which the button shows itself', () => {
@@ -2676,7 +2741,7 @@ describe('App with readable names', () => {
         shell={shellWith(view).shell}
         session={sessionStub()}
         services={servicesStub()}
-        workflow={{ ...base, changes }}
+        workflow={{ ...base, changes, changesState: signal('known' as const) }}
         siteName={signal('site')}
         strings={en}
         names={names}
@@ -2701,7 +2766,7 @@ describe('App with readable names', () => {
     expect(rows[1]?.querySelector('.doc-id')).toBeNull();
   });
 
-  it('names the documents of the saved changes, and uses the key for one it does not know', () => {
+  it('names the documents of the saved changes, and uses the key for one it does not know', async () => {
     const { root } = namedApp(
       namesOf({ 'blog/a': 'First post' }),
       EMPTY,
@@ -2710,15 +2775,10 @@ describe('App with readable names', () => {
         { key: 'blog/b', status: 'created', baseRevision: null },
       ]),
     );
-    const items = [
-      ...root.querySelectorAll(
-        'section[aria-label] > .bar-notices > .saved-changes > .saved-list > li',
-      ),
-    ].map((item) => item.textContent);
-    expect(items).toStrictEqual([
-      `First post: ${en.changeStates.modified}`,
-      `blog/b: ${en.changeStates.created}`,
-    ]);
+    const drawer = await openDrawer(root, 'saved');
+    expect(
+      [...drawer.querySelectorAll('li')].map((item) => item.textContent),
+    ).toStrictEqual(['First post blog/a', `blog/b${en.changeStates.created}`]);
   });
 
   it('asks for the names of the page, the saved changes, and nothing twice', async () => {
@@ -2750,4 +2810,64 @@ describe('App with readable names', () => {
     expect(names.refresh).toHaveBeenCalledTimes(1);
     expect(names.ensure).toHaveBeenLastCalledWith(['blog/a']);
   });
+});
+
+describe('App: Save and Publish over the two drawers', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  function barApp(
+    saved: number,
+    unsaved: number,
+    state: 'known' | 'unknown' = 'known',
+  ) {
+    const store = createDraftStore();
+    for (let index = 0; index < unsaved; index += 1) {
+      store.open(`blog/u${index}`, { revision: 'r', value: 1 });
+      store.set(`blog/u${index}`, [], 2);
+    }
+    const workflow = {
+      ...workflowOver(store),
+      changes: signal<readonly ChangedDocument[]>(
+        Array.from({ length: saved }, (_, index) => ({
+          key: `blog/s${index}`,
+          status: 'modified' as const,
+          baseRevision: 'r',
+        })),
+      ),
+      changesState: signal(state),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shellWith(EMPTY).shell}
+        drafts={store}
+        session={sessionStub()}
+        services={servicesStub()}
+        workflow={workflow}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    return [
+      ...root.querySelectorAll<HTMLButtonElement>('.save-actions > button'),
+    ].map((button) => [button.textContent, button.className]);
+  }
+
+  it.each([
+    ['nothing saved', 0, 0, 'known', 'Publish', 'btn-filled', 'btn-outlined'],
+    ['only saved', 2, 0, 'known', 'Publish (2)', 'btn-outlined', 'btn-filled'],
+    ['both', 2, 1, 'known', 'Publish (2)', 'btn-filled', 'btn-outlined'],
+    ['not known', 2, 0, 'unknown', 'Publish', 'btn-filled', 'btn-outlined'],
+  ] as const)(
+    'with %s, counts Publish and fills the next action',
+    (_name, saved, unsaved, state, label, save, publish) => {
+      expect(barApp(saved, unsaved, state)).toStrictEqual([
+        [unsaved === 0 ? 'Save' : `Save (${unsaved})`, `btn-cta ${save}`],
+        [label, `btn-cta ${publish}`],
+      ]);
+    },
+  );
 });

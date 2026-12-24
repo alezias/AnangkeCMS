@@ -66,7 +66,7 @@ async function goTo(
 }
 
 describe('the side panel groups the documents of the page, and the breadcrumb names it', () => {
-  it('lists a changed document of another page under Unsaved changes only, and the root of the breadcrumb returns to the list', async () => {
+  it('lists a changed document of another page in the unsaved drawer only, and the root of the breadcrumb returns to the list', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -80,9 +80,7 @@ describe('the side panel groups the documents of the page, and the breadcrumb na
         const thisPage = page.locator(
           'section[aria-labelledby="list-group-this-page"]',
         );
-        const unsaved = page.locator(
-          'section[aria-labelledby="list-group-unsaved"]',
-        );
+        const unsaved = page.locator('.drawer-unsaved');
 
         // The home page's document is a document of this page: changed, and then left by a Back, with its draft kept.
         await thisPage.locator(`li[data-key="${HOME}"] > button`).click();
@@ -94,16 +92,17 @@ describe('the side panel groups the documents of the page, and the breadcrumb na
         await page.locator('.panel-back').click();
         await browserExpect(thisPage).toBeVisible();
 
-        // On the contact page the home page's document is not this page's: it is listed under Unsaved changes, with Discard.
+        // On the contact page the home page's document is not this page's: it is listed in the unsaved drawer, with Discard.
         await goTo(page, previewOrigin, '/contact');
         await browserExpect(unsaved).toContainText('Unsaved changes (1)');
+        await unsaved.locator('.drawer-toggle').click();
         await browserExpect(
           unsaved.locator(`li[data-key="${HOME}"]`),
         ).toHaveCount(1);
         await browserExpect(
           unsaved
             .locator(`li[data-key="${HOME}"]`)
-            .getByRole('button', { name: 'Discard' }),
+            .getByRole('button', { name: /^Discard / }),
         ).toBeVisible();
         await browserExpect(
           thisPage.locator(`li[data-key="${HOME}"]`),

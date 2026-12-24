@@ -108,24 +108,19 @@ describe('a document left open when the frame moves to another page', () => {
         await page.getByRole('button', { name: 'Close' }).click();
         await opened(POST).waitFor({ state: 'detached' });
         // Reopened from its row, the draft is still marked: the page does not read it.
-        await page
-          .locator('aside li', { hasText: POST })
-          .getByRole('button', { name: POST })
-          .click();
+        const unsaved = page.locator('.drawer-unsaved');
+        await unsaved.locator('.drawer-toggle').click();
+        await unsaved.locator(`li[data-key="${POST}"] .drawer-open`).click();
         await page.getByRole('heading', { name: 'Not on this page' }).waitFor();
         await page.getByRole('button', { name: 'Close' }).click();
         await opened(POST).waitFor({ state: 'detached' });
-        // The draft keeps its row in the list, and the focus returns to it.
+        // The draft keeps its row in the unsaved drawer, and the focus goes to the chosen tab of the list.
         await browserExpect(
-          page
-            .locator('aside li', { hasText: POST })
-            .getByRole('button', { name: POST }),
-        ).toBeFocused();
-        await browserExpect(
-          page
-            .locator('aside li', { hasText: POST })
-            .getByRole('button', { name: 'Discard' }),
+          page.locator(`.drawer-unsaved li[data-key="${POST}"]`),
         ).toBeVisible();
+        await browserExpect(
+          page.getByRole('tab', { selected: true }),
+        ).toBeFocused();
 
         // A document opened from the content tree is pinned: a page that does not read it leaves it open, unmarked.
         await page.getByRole('tab', { name: 'All content' }).click();

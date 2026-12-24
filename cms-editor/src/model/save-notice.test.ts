@@ -9,7 +9,6 @@ const NONE: SaveNoticeInput = {
   busy: false,
   unsaved: false,
   restoring: false,
-  discard: false,
 };
 
 describe('saveNoticeOf', () => {
@@ -20,7 +19,6 @@ describe('saveNoticeOf', () => {
   it.each([
     ['unsaved', 'unsaved'],
     ['restoring', 'restoring'],
-    ['discard', 'discard'],
   ] as const)(
     'draws the %s notice alone when it is the only one',
     (flag, notice) => {
@@ -37,7 +35,6 @@ describe('saveNoticeOf', () => {
       busy: false,
       unsaved: true,
       restoring: true,
-      discard: true,
     };
     expect(saveNoticeOf(everything)).toBeUndefined();
     expect(
@@ -54,7 +51,6 @@ describe('saveNoticeOf', () => {
         undo: true,
         feedback: true,
         unsaved: true,
-        discard: true,
       }),
     ).toBe('feedback');
   });
@@ -68,33 +64,31 @@ describe('saveNoticeOf', () => {
         ...NONE,
         restoring: true,
         unsaved: true,
-        discard: true,
         undo: true,
       }),
     ).toBe('feedback');
   });
 
-  it('draws a conflict before the feedback, the unsaved change and the discard reason', () => {
+  it('draws a conflict before the feedback, the unsaved change', () => {
     expect(
       saveNoticeOf({
         ...NONE,
         conflict: true,
         feedback: true,
         unsaved: true,
-        discard: true,
       }),
     ).toBe('conflict');
   });
 
-  it('draws the feedback before the unsaved change and the discard reason', () => {
-    expect(
-      saveNoticeOf({ ...NONE, feedback: true, unsaved: true, discard: true }),
-    ).toBe('feedback');
+  it('draws the feedback before the unsaved change', () => {
+    expect(saveNoticeOf({ ...NONE, feedback: true, unsaved: true })).toBe(
+      'feedback',
+    );
   });
 
   it('draws nothing while a request is busy, unless there is feedback to show', () => {
     expect(
-      saveNoticeOf({ ...NONE, busy: true, unsaved: true, discard: true }),
+      saveNoticeOf({ ...NONE, busy: true, unsaved: true }),
     ).toBeUndefined();
     expect(saveNoticeOf({ ...NONE, busy: true, feedback: true })).toBe(
       'feedback',
@@ -102,13 +96,7 @@ describe('saveNoticeOf', () => {
   });
 
   it('draws the restoring hint before the unsaved change, which waits for it', () => {
-    expect(
-      saveNoticeOf({ ...NONE, unsaved: true, restoring: true, discard: true }),
-    ).toBe('restoring');
-  });
-
-  it('draws the restoring hint before the discard reason', () => {
-    expect(saveNoticeOf({ ...NONE, restoring: true, discard: true })).toBe(
+    expect(saveNoticeOf({ ...NONE, unsaved: true, restoring: true })).toBe(
       'restoring',
     );
   });

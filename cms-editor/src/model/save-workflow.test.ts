@@ -14,6 +14,15 @@ import type { ActionPhase } from './action-states.ts';
 import { createDraftStore } from './draft-store.ts';
 import { CONFIRM_MS, createSaveWorkflow } from './save-workflow.ts';
 
+/** A saved change that waits for a publish, so a publish is not refused for having nothing to send. */
+function listedChanges(): Response {
+  return Response.json({
+    documents: [{ key: 'blog/a', status: 'modified', baseRevision: 'r1' }],
+    createdRecords: [],
+    fileErrors: [],
+  });
+}
+
 describe('save workflow', () => {
   it('keeps Save disabled for a clean store even when the preview is ready', () => {
     const workflow = createSaveWorkflow({
@@ -73,7 +82,7 @@ describe('save workflow', () => {
     let texts: Strings = en;
     const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
       init === undefined
-        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        ? listedChanges()
         : Response.json({ commit: null, overwritten: [], renamed: [] }),
     );
     const workflow = createSaveWorkflow({
@@ -1146,14 +1155,12 @@ describe('save and publish states', () => {
     };
     return { pending, schedule };
   }
-  const emptyChanges = () =>
-    Response.json({ documents: [], createdRecords: [], fileErrors: [] });
   /** The answer of a PUT or POST waits for the test; a GET is answered at once. */
   function answering() {
     const waiting: ((response: Response) => void)[] = [];
     const fetchImpl = vi.fn<FetchLike>((_url, init) =>
       init === undefined
-        ? Promise.resolve(emptyChanges())
+        ? Promise.resolve(listedChanges())
         : new Promise<Response>((resolve) => waiting.push(resolve)),
     );
     return {
@@ -1820,3 +1827,265 @@ function heldAnswer(): {
   });
   return { answer, resolve: (response) => resolve(response) };
 }
+
+describe('the list of saved changes', () => {
+  const change = { key: 'blog/a', status: 'modified', baseRevision: 'r1' };
+  const listed = (documents: unknown[], fileErrors: unknown[] = []) =>
+    Response.json({ documents, createdRecords: [], fileErrors });
+  const workflowOf = (fetchImpl: FetchLike, store = createDraftStore()) =>
+    createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+
+  it('is not known before the first answer, and publish is not refused for being empty', () => {
+    const workflow = workflowOf(async () => listed([]));
+    expect(workflow.changesState.value).toBe('unknown');
+    expect(workflow.publishBlock.value).toBeUndefined();
+  });
+
+  it('refuses a publish when the known list is empty, and not when it holds a change', async () => {
+    let documents: unknown[] = [];
+    const fetchImpl = vi.fn<FetchLike>(async () => listed(documents));
+    const workflow = workflowOf(fetchImpl);
+    await workflow.refreshChanges();
+    expect(workflow.changesState.value).toBe('known');
+    expect(workflow.publishBlock.value).toBe('nothing');
+    expect(workflow.canPublish.value).toBe(false);
+    await workflow.publish();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    documents = [change];
+    await workflow.refreshChanges();
+    expect(workflow.publishBlock.value).toBeUndefined();
+  });
+
+  const unreadable = [
+    { path: 'src/a.json', error: { code: 'parse', message: 'bad' } },
+  ];
+
+  it.each([
+    ['cannot be listed as not read', [], 'failed'],
+    ['stand beside listed documents as known', [change], 'known'],
+  ] as const)(
+    'holds saved files that %s, and publishes them',
+    async (_name, documents, state) => {
+      const workflow = workflowOf(async () =>
+        listed([...documents], unreadable),
+      );
+      await workflow.refreshChanges();
+      expect(workflow.changesState.value).toBe(state);
+      expect(workflow.publishBlock.value).toBeUndefined();
+    },
+  );
+
+  it('says a read failed, and that it is looking again while the next one runs', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const workflow = workflowOf(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const first = workflow.refreshChanges();
+    answer(new Response('offline', { status: 503 }));
+    await first;
+    expect(workflow.changesState.value).toBe('failed');
+    expect(workflow.publishBlock.value).toBeUndefined();
+    const second = workflow.refreshChanges();
+    expect(workflow.changesState.value).toBe('unknown');
+    answer(listed([change]));
+    await second;
+    expect(workflow.changesState.value).toBe('known');
+  });
+
+  it.each([
+    ['an empty', [], 'unknown'],
+    ['a filled', [change], 'known'],
+  ] as const)(
+    'holds %s list as %s between an accepted save and the next answer',
+    async (_name, before, state) => {
+      const store = createDraftStore();
+      store.open('blog/a', { revision: 'r1', value: 1 });
+      store.set('blog/a', [], 2);
+      let seen: string | undefined;
+      const workflow = createSaveWorkflow({
+        store,
+        ready: signal(true),
+        fetchImpl: async (_url, init) =>
+          init === undefined
+            ? listed([...before])
+            : Response.json({
+                revisions: { 'blog/a': 'r2' },
+                warnings: [],
+                rebuild: false,
+              }),
+        persist: vi.fn(),
+        refresh: vi.fn(async () => {
+          seen = workflow.changesState.value;
+        }),
+      });
+      await workflow.refreshChanges();
+      await workflow.save();
+      expect(seen).toBe(state);
+    },
+  );
+
+  /** A server whose reads of the saved changes wait to be answered, in any order; a write is accepted at once, or when
+   *  its own answer is given. */
+  const heldServer = () => {
+    const reads: ((response: Response) => void)[] = [];
+    const writes: ((response: Response) => void)[] = [];
+    const fetchImpl: FetchLike = (_url, init) =>
+      new Promise<Response>((resolve) => {
+        (init === undefined ? reads : writes).push(resolve);
+      });
+    return { reads, writes, fetchImpl };
+  };
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const other = { key: 'blog/b', status: 'created', baseRevision: null };
+  const dirtyStore = () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: 1 });
+    store.set('blog/a', [], 2);
+    return store;
+  };
+
+  it('reads again when the status counts another number of files, and only then', async () => {
+    const { reads, fetchImpl } = heldServer();
+    const workflow = workflowOf(fetchImpl);
+    const first = workflow.refreshChanges();
+    reads[0]?.(listed([change]));
+    await first;
+    for (const size of [null, 2, null, 2]) workflow.changesetCounted(size);
+    expect(reads).toHaveLength(1);
+    workflow.changesetCounted(3);
+    expect(reads).toHaveLength(2);
+    workflow.changesetCounted(3);
+    expect(reads).toHaveLength(2);
+    // The count is of files: it can stay above the number of documents, and going back is a change too.
+    workflow.changesetCounted(2);
+    expect(reads).toHaveLength(3);
+  });
+
+  it.each([
+    [
+      'reads once when the first count is above zero and the list is empty',
+      [],
+      [1, 1],
+      2,
+    ],
+    ['does not read when the first count is zero', [], [0, 0], 1],
+    [
+      'does not read when the first count is above zero and the list holds one',
+      [change],
+      [4],
+      1,
+    ],
+  ] as const)('%s', async (_name, documents, sizes, count) => {
+    const { reads, fetchImpl } = heldServer();
+    const workflow = workflowOf(fetchImpl);
+    const first = workflow.refreshChanges();
+    reads[0]?.(listed([...documents]));
+    await first;
+    for (const size of sizes) workflow.changesetCounted(size);
+    expect(reads).toHaveLength(count);
+  });
+
+  it.each([
+    ['a save', 'save'],
+    ['a delete', 'remove'],
+    ['a publish', 'publish'],
+  ] as const)(
+    'keeps a count that arrives while %s runs, and reads once it ends',
+    async (_name, action) => {
+      const { reads, writes, fetchImpl } = heldServer();
+      // Publish is refused with an unsaved change.
+      const store = action === 'publish' ? createDraftStore() : dirtyStore();
+      const workflow = workflowOf(fetchImpl, store);
+      workflow.changesetCounted(0);
+      const running =
+        action === 'remove' ? workflow.remove('blog/a') : workflow[action]();
+      await settle();
+      workflow.changesetCounted(1);
+      expect(reads).toHaveLength(0);
+      // Refused, so the request itself reads nothing.
+      writes[0]?.(new Response('no', { status: 503 }));
+      await running;
+      expect(reads).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ['list', listed([])],
+    ['failure', new Response('offline', { status: 503 })],
+  ] as const)(
+    'drops an older %s that lands after a newer read',
+    async (_name, late) => {
+      const { reads, fetchImpl } = heldServer();
+      const workflow = workflowOf(fetchImpl);
+      const first = workflow.refreshChanges();
+      const second = workflow.refreshChanges();
+      reads[1]?.(listed([other]));
+      await second;
+      reads[0]?.(late);
+      await first;
+      expect(workflow.changes.value).toStrictEqual([other]);
+      expect(workflow.changesState.value).toBe('known');
+      expect(workflow.messages.value).toStrictEqual([]);
+    },
+  );
+
+  it('drops a read that started before an accepted save', async () => {
+    const { reads, writes, fetchImpl } = heldServer();
+    let release: () => void = () => undefined;
+    const workflow = createSaveWorkflow({
+      store: dirtyStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    });
+    const before = workflow.refreshChanges();
+    const saving = workflow.save();
+    await settle();
+    writes[0]?.(
+      Response.json({
+        revisions: { 'blog/a': 'r2' },
+        warnings: [],
+        rebuild: false,
+      }),
+    );
+    await settle();
+    // The list of before the save would say there is nothing to publish.
+    reads[0]?.(listed([]));
+    await before;
+    expect(workflow.changesState.value).toBe('unknown');
+    release();
+    await settle();
+    reads[1]?.(listed([change]));
+    await saving;
+    expect(workflow.changesState.value).toBe('known');
+  });
+
+  it('says a read the status asked for failed, and keeps the message of the last action', async () => {
+    const { reads, writes, fetchImpl } = heldServer();
+    const workflow = workflowOf(fetchImpl);
+    const publishing = workflow.publish();
+    await settle();
+    writes[0]?.(new Response('no', { status: 503 }));
+    await publishing;
+    const last = workflow.messages.value;
+    expect(last).not.toStrictEqual([]);
+    workflow.changesetCounted(1);
+    reads[0]?.(new Response('offline', { status: 502 }));
+    await settle();
+    expect(workflow.changesState.value).toBe('failed');
+    expect(workflow.messages.value).toBe(last);
+  });
+});

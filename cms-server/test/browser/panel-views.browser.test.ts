@@ -186,18 +186,18 @@ describe('the panel views, on the sample site', () => {
         const input = formOf(page, HOME).locator('input[type="text"]').first();
         const original = await input.inputValue();
         await input.fill(`${original} edited`);
-        await browserExpect(page.locator('.draft-count')).toHaveText(
-          '1 changed document',
-        );
+        await browserExpect(
+          page.locator('.drawer-unsaved .drawer-toggle'),
+        ).toHaveText('Unsaved changes (1)');
         await back.click();
         await formOf(page, HOME).waitFor({ state: 'detached' });
         await browserExpect(page.locator('#list-view')).toBeVisible();
         await browserExpect(page.locator('section.form')).toHaveCount(0);
         await browserExpect(rowOf(page, HOME)).toBeFocused();
         // The draft is kept: the count stays, and the document opens again with the edited text.
-        await browserExpect(page.locator('.draft-count')).toHaveText(
-          '1 changed document',
-        );
+        await browserExpect(
+          page.locator('.drawer-unsaved .drawer-toggle'),
+        ).toHaveText('Unsaved changes (1)');
         await rowOf(page, HOME).click();
         await browserExpect(
           formOf(page, HOME).locator('input[type="text"]').first(),

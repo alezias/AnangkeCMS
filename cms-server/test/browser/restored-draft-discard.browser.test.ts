@@ -79,7 +79,7 @@ async function restoreBrokenDraft(
 }
 
 describe('a restored draft that breaks the render on /editor/ on the CMS origin', () => {
-  it('lists the page in the side panel, discards its draft there, and leaves no draft after a reload', async () => {
+  it('lists the page in the unsaved drawer, discards its draft there, and leaves no draft after a reload', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -94,11 +94,12 @@ describe('a restored draft that breaks the render on /editor/ on the CMS origin'
           `${DRAFTS_PREFIX}${site}:${DRAFT_KEY}`,
         ]);
 
-        const item = page.locator(`aside li[data-key="${DRAFT_KEY}"]`);
+        const unsaved = page.locator('.drawer-unsaved');
+        await unsaved.locator('.drawer-toggle').click();
+        const item = unsaved.locator(`li[data-key="${DRAFT_KEY}"]`);
         await browserExpect(item).toBeVisible();
-        await item
-          .getByRole('button', { name: 'Discard', exact: true })
-          .click();
+        await item.locator('.drawer-link').click();
+        await unsaved.locator('.drawer-ask .btn-danger-filled').click();
         await browserExpect(item).toHaveCount(0);
         expect(await storedDrafts(page)).toEqual([]);
 

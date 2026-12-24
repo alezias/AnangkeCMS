@@ -2,14 +2,9 @@
 // state of the bar goes in, the key of the notice comes out, and the view maps each key to its text. The others stay in the
 // page for the screen reader (and for the button's description), but are not drawn.
 
-/** The notice under the buttons: a draft conflict, the line of the preview's update (or of an undo), an unsaved change, a
- *  publish that waits for its drafts to restore, or the reason Discard is off. */
-export type SaveNotice =
-  | 'conflict'
-  | 'feedback'
-  | 'unsaved'
-  | 'restoring'
-  | 'discard';
+/** The notice under the buttons: a draft conflict, the line of the preview's update (or of an undo), an unsaved change, or a
+ *  publish that waits for its drafts to restore. */
+export type SaveNotice = 'conflict' | 'feedback' | 'unsaved' | 'restoring';
 
 export interface SaveNoticeInput {
   /** The last action left an error message in the bar. */
@@ -26,8 +21,6 @@ export interface SaveNoticeInput {
   readonly unsaved: boolean;
   /** Publish waits for the drafts to be restored. */
   readonly restoring: boolean;
-  /** Discard is off, and its reason (no document open, or nothing changed in it) is set. */
-  readonly discard: boolean;
 }
 
 /** The notice to draw, or undefined when none applies. An error message already says what went wrong, so it takes the
@@ -40,6 +33,5 @@ export function saveNoticeOf(input: SaveNoticeInput): SaveNotice | undefined {
   if (input.restoring) return 'restoring';
   if (input.busy) return undefined;
   if (input.unsaved) return 'unsaved';
-  if (input.discard) return 'discard';
   return undefined;
 }
