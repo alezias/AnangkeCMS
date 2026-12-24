@@ -15,10 +15,10 @@ Developed on Windows 11. The main checks run on Linux in CI; a macOS smoke run i
 
 ## 2. Browsers
 
-Use Chrome, Edge or Brave. The preview is a page inside the editor, and it works only in Chromium-based browsers for now.
+Use Chrome, Edge or Brave. The preview is a page inside the editor, and the automated tests run it in Chromium only.
 
 - **Safari:** the preview does not show. The editor says so and offers a reload.
-- **Firefox:** untested.
+- **Firefox:** it works in a manual check on Windows (version 162), but the automated tests do not cover it.
 
 ## 3. The one command
 
@@ -64,7 +64,7 @@ The walk-through for your own site, from `npm ci` to the first page, is in [run 
 ## 6. Known issues
 
 - **Safari:** the preview does not show. Use Chrome, Edge or Brave.
-- **Firefox:** untested.
+- **Firefox:** it works in a manual check on Windows (version 162), but the automated tests do not cover it.
 - **First load:** if the editor answers 401 on the first load after a start, reload the page.
 - **Widgets that keep state** may reset when the preview updates after an edit. **Reload preview** loads the page again.
 - **Spanish** is a first pass, and text that comes from the server (save refusals, build errors, schema messages) stays in English.
@@ -76,7 +76,7 @@ If you hit something not on this list, report it (next section).
 
 ## 7. Report a problem
 
-Press **?** at the right end of the status bar, then **Report a problem**. The browser downloads `avc-diagnostics.json`. It holds the setup of this CMS (versions, operating system, the remote without its password, the state of the build and the sync) and the first line of each error. It is meant to hold no content and no secret, but an error's first line can still show some text, so read it before you share it.
+Press **?** at the right end of the status bar, then **Report a problem**. The browser downloads `avc-diagnostics.json`. It holds the setup of this CMS (versions, operating system, the remote without its sign-in (a remote of an unclear form is hidden), the state of the build and the sync) and the first line of each error. It is meant to hold no content and no secret, but an error's first line can still show some text, so read it before you share it.
 
 Then [open an issue](https://github.com/alezias/AnangkeCMS/issues/new/choose) and choose **Problem report**. The form asks for what happened, the operating system and the browser, and the diagnostics file.
 
