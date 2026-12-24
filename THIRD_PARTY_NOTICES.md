@@ -1,9 +1,20 @@
 # Third-party notices
 
-This file gives the origin and license of the pictures in the sample site. The
-sample's code is a copy of an MIT-licensed theme; see
-[`sample-site/LICENSE`](sample-site/LICENSE). The rest of the repository is
-under the [Apache License 2.0](LICENSE).
+This file lists the material in the repository that comes from elsewhere, and
+the origin and license of the pictures in the sample site.
+
+## Theme code and text
+
+| Files | Origin | License |
+| --- | --- | --- |
+| `sample-site/` (code and text) | [themefisher/bigspring-light-astro](https://github.com/themefisher/bigspring-light-astro), with changes | MIT, see [`sample-site/LICENSE`](sample-site/LICENSE) |
+| Text copied from that theme into `cms-server/test/fixtures/` (`bundle`, `bundle-src`, `data-config`, `json`, `markdown`) | The same theme | MIT, see [`sample-site/LICENSE`](sample-site/LICENSE) |
+
+## Fonts
+
+| Files | Origin | License |
+| --- | --- | --- |
+| `cms-server/test/fixtures/fonts/*.woff2` | DejaVu Sans | DejaVu license, see [`LICENSE-DejaVu.txt`](cms-server/test/fixtures/fonts/LICENSE-DejaVu.txt) |
 
 ## Sample site pictures made for this project
 
