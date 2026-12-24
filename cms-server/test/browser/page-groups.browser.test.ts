@@ -136,4 +136,56 @@ describe('the side panel groups the documents of the page, and the breadcrumb na
       }
     });
   }, 180_000);
+
+  it('reads the schema again once the site is built, after a first read that answered while it was building', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const pageErrors: string[] = [];
+        page.on('pageerror', (error) => pageErrors.push(error.message));
+        let schemaReads = 0;
+        let answered: () => void = () => undefined;
+        const firstAnswered = new Promise<void>((resolve) => {
+          answered = resolve;
+        });
+        await page.route('**/api/schema', async (route) => {
+          schemaReads += 1;
+          if (schemaReads > 1) return route.continue();
+          await route.fulfill({
+            status: 503,
+            contentType: 'text/plain',
+            body: 'The site is still being built',
+          });
+          answered();
+          return undefined;
+        });
+        // The first status answer waits until the 503 is delivered, so the site is built after the first read.
+        let statusHeld = false;
+        await page.route('**/api/status', async (route) => {
+          if (!statusHeld) {
+            statusHeld = true;
+            await firstAnswered;
+          }
+          await route.continue();
+        });
+        await page.goto(`${cmsOrigin}/editor/`);
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
+        await expect.poll(() => schemaReads).toBe(2);
+
+        // The schema the second read kept is shared: opening All content reads nothing.
+        await page.getByRole('tab', { name: 'All content' }).click();
+        await browserExpect(page.locator('#list-tab-all')).toHaveAttribute(
+          'aria-selected',
+          'true',
+        );
+        expect(schemaReads).toBe(2);
+        expect(pageErrors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
 });

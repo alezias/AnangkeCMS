@@ -33,7 +33,7 @@ import {
 } from './model/preview-width.ts';
 import { createDraftRestoration } from './model/restore-drafts.ts';
 import { createSaveWorkflow } from './model/save-workflow.ts';
-import { createSiteSchema } from './model/site-schema.ts';
+import { createSiteSchema, loadWhenReady } from './model/site-schema.ts';
 import { createShell, scheduleTimeout } from './shell/shell.ts';
 import type { Locale } from './strings/locales.ts';
 import { App } from './ui/app.tsx';
@@ -100,6 +100,11 @@ if (root) {
       workflow.addConflict({ key, revision, value });
     },
   });
+  // The page is built and shown: the frame has its text and the shell has no origin-only message.
+  const bundleReady = computed(
+    () =>
+      shell.view.value.frameText === undefined && !shell.view.value.originOnly,
+  );
   const workflow = createSaveWorkflow({
     fetchImpl: window.fetch.bind(window),
     store: drafts,
@@ -119,11 +124,7 @@ if (root) {
     onInvalid: (errors) => shell.saveRefused(errors),
     onAccepted: (documents) => shell.saveAccepted(documents),
     onRebuildAsked: () => shell.buildAsked(),
-    ready: computed(
-      () =>
-        shell.view.value.frameText === undefined &&
-        !shell.view.value.originOnly,
-    ),
+    ready: bundleReady,
     persist: persistDraft,
     refresh: () => shell.refreshOverlay(),
     resolved: (key) => session.resolved?.(key),
@@ -157,8 +158,8 @@ if (root) {
     listCollection: (collection: string) =>
       getCollection(window.fetch.bind(window), collection),
   };
-  // The schema is read once when the editor starts: the All content tree and the page's name share its permalinks, and a failed
-  // read is read again when the tree asks.
+  // The schema is read when the editor starts: the All content tree and the page's name share its permalinks. A failed read is
+  // read again when the tree asks, and when the page is built, since the first read can answer while the site is building.
   const schema = createSiteSchema(() => getSchema(window.fetch.bind(window)));
   // The tree and the names of the documents read each collection through one place, so a list is asked once and its names are kept.
   const names = createDocumentNames(services.listCollection);
@@ -210,4 +211,5 @@ if (root) {
   void restoration.restore();
   void workflow.refreshChanges();
   void schema.load();
+  loadWhenReady(schema, bundleReady);
 }

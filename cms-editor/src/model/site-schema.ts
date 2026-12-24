@@ -1,7 +1,7 @@
-// The site's schema, read once when the editor starts and shared by the All content tree and the page's name. A successful
+// The site's schema, read when the editor starts and shared by the All content tree and the page's name. A successful
 // answer is kept; a failure is not, so the next call reads again (the tree's "Try again" reads it again this way). The
 // permalinks of its collections are in a signal, empty until a read succeeds.
-import { type ReadonlySignal, signal } from '@preact/signals';
+import { effect, type ReadonlySignal, signal } from '@preact/signals';
 import type { SchemaBody } from 'cms-contract';
 import type { ApiResult } from '../api/api.ts';
 
@@ -21,6 +21,19 @@ export function permalinksOf(body: SchemaBody): ReadonlyMap<string, string> {
         : [[entry.name, entry.permalink] as const],
     ),
   );
+}
+
+/**
+ * Calls `schema.load()` each time `ready` turns true. The first read at start may answer while the site is still being built,
+ * and nothing else would read again; a kept successful answer makes the later calls read nothing.
+ */
+export function loadWhenReady(
+  schema: SiteSchema,
+  ready: ReadonlySignal<boolean>,
+): void {
+  effect(() => {
+    if (ready.value) void schema.load();
+  });
 }
 
 export function createSiteSchema(

@@ -1,7 +1,12 @@
+import { signal } from '@preact/signals';
 import { schemaAnswerSchema } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import type { ApiResult } from '../api/api.ts';
-import { createSiteSchema, permalinksOf } from './site-schema.ts';
+import {
+  createSiteSchema,
+  loadWhenReady,
+  permalinksOf,
+} from './site-schema.ts';
 
 const BODY = schemaAnswerSchema.parse({
   collections: [
@@ -74,5 +79,41 @@ describe('createSiteSchema', () => {
     expect(await schema.load()).toBe(GOOD);
     expect(reads).toBe(2);
     expect(schema.permalinks.value.get('posts')).toBe('/blog/{id}');
+  });
+});
+
+describe('loadWhenReady', () => {
+  it('reads again when the site becomes ready after a failed read, and fills the permalinks', async () => {
+    const answers = [BAD, GOOD];
+    let reads = 0;
+    const schema = createSiteSchema(async () => {
+      reads += 1;
+      return answers[reads - 1] ?? GOOD;
+    });
+    const ready = signal(false);
+    loadWhenReady(schema, ready);
+    expect(reads).toBe(0);
+    expect(await schema.load()).toBe(BAD);
+    expect(schema.permalinks.value.size).toBe(0);
+    ready.value = true;
+    expect(await schema.load()).toBe(GOOD);
+    expect(reads).toBe(2);
+    expect(schema.permalinks.value.get('posts')).toBe('/blog/{id}');
+  });
+
+  it('reads nothing more once a read has succeeded, however often the site becomes ready', async () => {
+    let reads = 0;
+    const schema = createSiteSchema(async () => {
+      reads += 1;
+      return GOOD;
+    });
+    const ready = signal(false);
+    loadWhenReady(schema, ready);
+    ready.value = true;
+    await schema.load();
+    ready.value = false;
+    ready.value = true;
+    await schema.load();
+    expect(reads).toBe(1);
   });
 });
