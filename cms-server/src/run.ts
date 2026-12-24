@@ -1,5 +1,5 @@
 // The start code of cms-server. It reads the config and the secrets, makes the repo ready,
-// listens on the CMS port, then starts the preview node on the bundle. main.ts calls run(); every outside
+// listens on the CMS port (in hosted mode: the one public port, for both hosts), then starts the preview node on the bundle. main.ts calls run(); every outside
 // call is a field of RunDeps, and the real one is the default, so a test can replace any of them.
 import type { Server } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
@@ -15,6 +15,7 @@ import {
   type CheckDataDir,
   type ConfigOverrides,
   type HostedDeployment,
+  PREVIEW_NODE_PORT,
   readDeployment,
   unreportedError,
 } from './config/deployment.ts';
@@ -64,7 +65,7 @@ import {
 } from './preview/sweep.ts';
 import type { MediaFiles } from './save/context.ts';
 import { createDeleteGuard } from './save/delete-guard.ts';
-import { startServer } from './server.ts';
+import { type PreviewSide, startServer } from './server.ts';
 import { readReloadPages } from './site/reload-pages.ts';
 import { readRenderIsolation } from './site/render-isolation.ts';
 import { readVersions } from './site/versions.ts';
@@ -102,7 +103,13 @@ export interface RunDeps {
   sweepLeftovers: (options: SweepOptions) => Promise<SweepResult>;
   checkAstroResolves: (siteFolder: string) => string;
   createBuilder: (options: BuildCommitOptions) => Builder;
-  startServer: (deps: AppDeps, port: number) => Promise<Server>;
+  startServer: (
+    deps: AppDeps,
+    port: number,
+    preview?: PreviewSide,
+  ) => Promise<Server>;
+  /** The loopback port of the preview node in hosted mode, where the origins do not name it. */
+  previewNodePort: number;
   createSupervisor: (options: SupervisorOptions) => Supervisor;
   /** The render isolation settings of the site config file. */
   readRenderIsolation: (file: string) => Promise<RenderIsolationSettings>;
@@ -122,6 +129,7 @@ export const realDeps: RunDeps = {
   checkAstroResolves,
   createBuilder,
   startServer,
+  previewNodePort: PREVIEW_NODE_PORT,
   createSupervisor,
   readRenderIsolation,
   readReloadPages,
@@ -130,8 +138,8 @@ export const realDeps: RunDeps = {
 
 const USAGE = 'Usage: node src/main.ts [config-file] [--bundle <folder>]';
 const DEFAULT_CONFIG = 'cms.config.ts';
-const HOSTED_NOT_READY =
-  'Hosted mode is not ready yet: this version does not start with CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL set. Unset both to run the CMS locally.';
+const NO_SIGN_IN =
+  'There is no sign-in yet: anyone who can reach this server can edit and publish';
 
 /** Reads the start arguments. The config file defaults to cms.config.ts in the working folder. */
 export function parseArgs(argv: readonly string[]): StartArgs {
@@ -171,20 +179,39 @@ export function portOf(setting: string, origin: string): number {
   return port;
 }
 
-/** Rejects with every problem of the variables and of the merged config, then says that hosted mode cannot start. */
-async function refuseHostedStart(
+/** What a hosted start takes from the variables, beside the config. */
+interface Hosted {
+  readonly config: CmsConfig;
+  /** The one public port. */
+  readonly port: number;
+  /** The folder that holds `.cms/`. */
+  readonly dataDir: string;
+}
+
+/** The config with the variables over it. Rejects with every problem of the variables and of the merged config. */
+async function loadHosted(
   deployment: HostedDeployment,
   configPath: string,
   deps: RunDeps,
-): Promise<never> {
+): Promise<Hosted> {
   const lines = deployment.problems.map((problem) => problem.message);
+  let config: CmsConfig | undefined;
   try {
-    await deps.loadConfig(configPath, deployment.overrides);
+    config = await deps.loadConfig(configPath, deployment.overrides);
   } catch (error) {
     const rest = unreportedError(error, deployment.problems);
     if (rest !== undefined) lines.push(describeError(rest));
   }
-  throw new Error([...lines, HOSTED_NOT_READY].join('\n'));
+  const { port, dataDir } = deployment;
+  if (
+    lines.length > 0 ||
+    config === undefined ||
+    port === undefined ||
+    dataDir === undefined
+  )
+    throw new Error(lines.join('\n'));
+  // Resolved, so it has one spelling: a trailing separator would keep the problem report from finding it.
+  return { config, port, dataDir: resolve(dataDir) };
 }
 
 /**
@@ -200,27 +227,34 @@ export async function run(
   const args = parseArgs(argv);
   // First, so a start without `npm run build -w cms-editor` stops before the clone and the config work.
   const editorDist = await deps.openEditorDist();
-  // Before anything is read or written for the site: a hosted start is checked here, and stops.
+  // Before anything is read or written for the site: a hosted start is checked here.
   const deployment = readDeployment(env, deps.checkDataDir);
-  if (deployment.hosted)
-    await refuseHostedStart(deployment, args.configPath, deps);
-  else if (deployment.ignored.length > 0)
+  let hosted: Hosted | undefined;
+  if (deployment.hosted) {
+    hosted = await loadHosted(deployment, args.configPath, deps);
+    deps.logger.warn(NO_SIGN_IN);
+  } else if (deployment.ignored.length > 0)
     deps.logger.warn(
       'These variables are ignored: they count only when CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL is set',
       { variables: deployment.ignored },
     );
-  const config = await deps.loadConfig(args.configPath);
-  const cmsPort = portOf('origins.cms', config.origins.cms);
-  const previewPort = portOf('origins.preview', config.origins.preview);
+  const config = hosted?.config ?? (await deps.loadConfig(args.configPath));
+  // In hosted mode the origins are public addresses, so they do not name the ports.
+  const cmsPort = hosted?.port ?? portOf('origins.cms', config.origins.cms);
+  const previewPort =
+    hosted === undefined
+      ? portOf('origins.preview', config.origins.preview)
+      : deps.previewNodePort;
   // Cookies ignore the port, so origins on one host share their cookies. The start goes on.
   if (originsShareHost(config.origins))
     deps.logger.warn(
       'origins.cms and origins.preview share a host, so cookies cannot tell the CMS from the preview: use two host names, such as cms.localhost and preview.localhost',
       { cms: config.origins.cms, preview: config.origins.preview },
     );
-  // The config's folder holds `.cms/`, and the paths in the config are relative to it.
+  // The paths in the config are relative to its folder. That folder also holds `.cms/`, except in hosted mode,
+  // where DATA_DIR does.
   const configDir = dirname(args.configPath);
-  const cmsDir = join(configDir, '.cms');
+  const cmsDir = join(hosted?.dataDir ?? configDir, '.cms');
   const siteDir = join(cmsDir, config.site);
   const secrets = await deps.loadSecrets(siteDir, env);
   const repo = await deps.ensureRepo({ config, cmsDir, log: deps.logger });
@@ -461,13 +495,14 @@ export async function run(
       versions,
       reloadPaths,
     },
-    // GET /api/diagnostics: the scrubbed report. The preview secrets are never shown; the folder of cms.config.ts is `.`.
+    // GET /api/diagnostics: the scrubbed report. The preview secrets are never shown; the folder of cms.config.ts and DATA_DIR are `.`.
     diagnostics: {
       site: config.site,
       versions,
       renderIsolation,
       remote: config.remote,
       siteFolder: configDir,
+      dataDir: hosted?.dataDir,
       secrets: [secrets.previewTokenSecret, secrets.previewInternalSecret],
       bundle: source,
       status,
@@ -501,7 +536,11 @@ export async function run(
       warmUp,
     },
   };
-  const server = await deps.startServer(appDeps, cmsPort);
+  const server = await deps.startServer(
+    appDeps,
+    cmsPort,
+    hosted && { origin: config.origins.preview, nodePort: previewPort },
+  );
   const stop = stopOnce(server, poll, supervisor, lifecycle);
   // A server that closes on its own also stops the node. The stop started by stop() is the same one, so it runs once.
   server.once('close', () => {

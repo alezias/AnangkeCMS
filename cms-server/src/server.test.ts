@@ -7,6 +7,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { fakeAppDeps } from '../test/helpers/app-deps.ts';
 import { makeTestRoot, removeTestRoot } from '../test/helpers/git.ts';
 import { fetchLocal } from '../test/helpers/local-fetch.ts';
+import {
+  closeHard,
+  listenOn,
+  rawRequest,
+  serve,
+  statusOf,
+} from '../test/helpers/raw-http.ts';
 import { createApp } from './http/app.ts';
 import { startServer } from './server.ts';
 
@@ -358,6 +365,72 @@ describe('startServer: uploads stream through the bridge', () => {
     } finally {
       await close(server);
       await removeTestRoot(root);
+    }
+  });
+});
+
+describe('startServer with a preview side', () => {
+  const PREVIEW = 'http://preview.localhost:4520';
+
+  async function hosted(): Promise<{ server: Server; node: Server }> {
+    const node = serve((req, res) => res.end(`node ${req.url}`));
+    const nodePort = await listenOn(node);
+    const server = await startServer(fakeAppDeps(), 0, {
+      origin: PREVIEW,
+      nodePort,
+    });
+    return { server, node };
+  }
+
+  const ask = (server: Server, line: string, host: string): Promise<string> =>
+    rawRequest((server.address() as AddressInfo).port, [
+      line,
+      `Host: ${host}`,
+      'Connection: close',
+    ]);
+
+  it('serves the app on the CMS host, the node on the preview host, and 421 on any other', async () => {
+    const { server, node } = await hosted();
+    try {
+      const { hostname } = new URL(fakeAppDeps().cmsOrigin);
+      const cms = await ask(server, 'GET /api/nothing HTTP/1.1', hostname);
+      expect(statusOf(cms)).toBe(404);
+      expect(cms).toContain('not_found');
+      expect(
+        await ask(server, 'GET /page HTTP/1.1', 'preview.localhost:4520'),
+      ).toContain('node /page');
+      expect(
+        statusOf(await ask(server, 'GET / HTTP/1.1', 'other.localhost')),
+      ).toBe(421);
+    } finally {
+      await close(server);
+      await closeHard(node);
+    }
+  });
+
+  it('refuses an upgrade on the one port', async () => {
+    const { server, node } = await hosted();
+    try {
+      const answer = await rawRequest((server.address() as AddressInfo).port, [
+        'GET / HTTP/1.1',
+        'Host: preview.localhost',
+        'Connection: Upgrade',
+        'Upgrade: websocket',
+      ]);
+      expect(statusOf(answer)).toBe(403);
+    } finally {
+      await close(server);
+      await closeHard(node);
+    }
+  });
+
+  it('listens on 127.0.0.1 only', async () => {
+    const { server, node } = await hosted();
+    try {
+      expect((server.address() as AddressInfo).address).toBe('127.0.0.1');
+    } finally {
+      await close(server);
+      await closeHard(node);
     }
   });
 });
