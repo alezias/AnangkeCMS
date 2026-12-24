@@ -344,8 +344,8 @@ judges the stored reports again, and its summary links to the run they came from
 **The unit tests of the pushed files run in the `pre-push` hook** (`.githooks/pre-push`, `scripts/pre-push.ts`). A test that
 fails there costs seconds; the same failure on CI costs a run of 4 to 9 minutes and a second push.
 
-- **Which files.** The files the branch changed from its merge base with `origin/main`, less the ones the remote branch
-  already has. Merging `main` in adds none of its files. A deleted file counts: a test that still imports it fails. Documentation, images, end-to-end and browser tests are left out; a push
+- **Which files.** The files that differ from what the remote branch has, of those the branch changed from its merge base with
+  `origin/main`, now or in an earlier push. Merging `main` in adds none of its files. A deleted file counts: a test that still imports it fails. Documentation, images, end-to-end and browser tests are left out; a push
   with nothing else runs no test.
 - **Which tests.** In every package but `cms-server`: each test that imports a changed file, also through other files
   (`vitest related`). In `cms-server`: only the changed test files, and the test next to each changed source file, because its
@@ -358,7 +358,7 @@ fails there costs seconds; the same failure on CI costs a run of 4 to 9 minutes 
 
 **One heavy run at a time on a machine** (`scripts/lib/machine-lock.ts`). Two test runs side by side slow each other several
 times over and can run out of memory. The hook, and each test, build and mutation step of `npm run check`, first take a lock that all worktrees
-share: a file in the temp folder with the process id of its holder.
+share: a file in the temp folder with the process id of its holder. On Linux and macOS the lock is per user.
 
 - `npm run check` waits as long as it takes, and prints what it waits for. It frees the lock between steps, so a
   push gets its turn.

@@ -1,5 +1,16 @@
-import { describe, expect, it } from 'vitest';
-import { isNoCommit, parsePushedRefs, testsOfPush } from './push-tests.ts';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  changedFiles,
+  isNoCommit,
+  parsePushedRefs,
+  testsOfPush,
+} from './push-tests.ts';
+
+const NONE = '0'.repeat(40);
 
 const all = () => true;
 
@@ -73,5 +84,104 @@ describe('testsOfPush', () => {
       testsOfPush(['cms-server/src/main.ts'], (file) => !file.includes('test'))
         .server,
     ).toEqual([]);
+  });
+});
+
+describe('changedFiles', () => {
+  let root: string;
+
+  const git = (args: readonly string[]): string | undefined => {
+    try {
+      return execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=t',
+          '-c',
+          'user.email=t@example.com',
+          '-c',
+          'commit.gpgsign=false',
+          '-c',
+          'core.hooksPath=',
+          ...args,
+        ],
+        { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      ).trim();
+    } catch {
+      return undefined;
+    }
+  };
+
+  /** Writes the files (null deletes one), commits, and returns the commit. */
+  const commit = (files: Record<string, string | null>): string => {
+    for (const [name, text] of Object.entries(files))
+      if (text === null) rmSync(join(root, name));
+      else writeFileSync(join(root, name), text);
+    git(['add', '-A']);
+    git(['commit', '-qm', 'x']);
+    return git(['rev-parse', 'HEAD']) ?? '';
+  };
+
+  const mainIsHere = () =>
+    git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+
+  /** `main` moves on by one file, and the branch merges it. */
+  const mergeMain = (files: Record<string, string>): void => {
+    git(['checkout', '-q', '--detach', 'origin/main']);
+    commit(files);
+    mainIsHere();
+    git(['checkout', '-q', 'task']);
+    git(['merge', '-q', '--no-edit', 'origin/main']);
+  };
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'push-tests-'));
+    git(['init', '-q', '-b', 'task']);
+    commit({ 'main.ts': '1', 'other.ts': '1' });
+    mainIsHere();
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('gives every file of a branch the remote does not have, or has at an unknown commit', () => {
+    commit({ 'a.ts': '1', 'main.ts': '2' });
+    expect(changedFiles(git, [NONE])).toEqual(['a.ts', 'main.ts']);
+    expect(changedFiles(git, ['1'.repeat(40)])).toEqual(['a.ts', 'main.ts']);
+  });
+
+  it('gives only what is new since the last push', () => {
+    const pushed = commit({ 'a.ts': '1' });
+    commit({ 'b.ts': '1' });
+    expect(changedFiles(git, [pushed])).toEqual(['b.ts']);
+    expect(changedFiles(git, [pushed, NONE])).toEqual(['a.ts', 'b.ts']);
+  });
+
+  it('leaves out what a merge of main brings', () => {
+    const pushed = commit({ 'a.ts': '1' });
+    mergeMain({ 'other.ts': '2' });
+    expect(changedFiles(git, [pushed])).toEqual([]);
+    commit({ 'a.ts': '2' });
+    expect(changedFiles(git, [pushed])).toEqual(['a.ts']);
+  });
+
+  it('gives a file the branch added and pushed, when it is deleted or renamed', () => {
+    const pushed = commit({ 'a.ts': 'the same text', 'b.ts': '1' });
+    commit({ 'a.ts': null, 'c.ts': 'the same text' });
+    expect(changedFiles(git, [pushed])).toEqual(['a.ts', 'c.ts']);
+    mergeMain({ 'other.ts': '2' });
+    expect(changedFiles(git, [pushed])).toEqual(['a.ts', 'c.ts']);
+  });
+
+  it('gives a file of main that the branch changed, pushed and puts back', () => {
+    const pushed = commit({ 'main.ts': '2' });
+    commit({ 'main.ts': '1' });
+    expect(changedFiles(git, [pushed])).toEqual(['main.ts']);
+  });
+
+  it('knows nothing without a merge base', () => {
+    git(['update-ref', '-d', 'refs/remotes/origin/main']);
+    expect(changedFiles(git, [NONE])).toBeUndefined();
   });
 });

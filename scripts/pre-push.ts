@@ -6,10 +6,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { takeMachineLock } from './lib/machine-lock.ts';
-import { isNoCommit, parsePushedRefs, testsOfPush } from './lib/push-tests.ts';
+import {
+  changedFiles,
+  isNoCommit,
+  parsePushedRefs,
+  testsOfPush,
+} from './lib/push-tests.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const RUN_MS = 2 * 60 * 1000;
+/** Windows takes at most 32,767 characters on a command line. Past this, every test of those packages runs. */
+const MAX_ARGUMENTS = 30_000;
 const WAIT_MS = 4 * 60 * 1000;
 
 function git(args: readonly string[]): string | undefined {
@@ -19,35 +26,6 @@ function git(args: readonly string[]): string | undefined {
     windowsHide: true,
   });
   return result.status === 0 ? result.stdout.trim() : undefined;
-}
-
-const filesBetween = (from: string): string[] =>
-  (
-    git([
-      '-c',
-      'core.quotePath=false',
-      'diff',
-      '--name-only',
-      '--no-renames',
-      from,
-      'HEAD',
-    ]) ?? ''
-  )
-    .split('\n')
-    .filter((line) => line !== '');
-
-/** The files this push brings: the branch's own, less those the remote branch already has. */
-function changedFiles(remoteSha: string): string[] | undefined {
-  const base = git(['merge-base', 'origin/main', 'HEAD']);
-  if (base === undefined) return undefined;
-  const own = filesBetween(base);
-  if (
-    isNoCommit(remoteSha) ||
-    git(['cat-file', '-e', `${remoteSha}^{commit}`]) === undefined
-  )
-    return own;
-  const pushed = new Set(filesBetween(remoteSha));
-  return own.filter((file) => pushed.has(file));
 }
 
 type Outcome = 'passed' | 'failed' | 'out-of-time';
@@ -122,18 +100,22 @@ async function main(): Promise<number> {
 
   const head = git(['rev-parse', 'HEAD']);
   const pushed = parsePushedRefs(readFileSync(0, 'utf8')).filter(
-    ({ localSha }) => !isNoCommit(localSha),
+    ({ localSha, remoteRef }) =>
+      !isNoCommit(localSha) && remoteRef.startsWith('refs/heads/'),
   );
-  const ref = pushed.find(({ localSha }) => localSha === head);
-  if (ref === undefined) {
-    // Nothing to say about a deleted branch.
+  const refs = pushed.filter(({ localSha }) => localSha === head);
+  if (refs.length === 0) {
+    // Nothing to say about a deleted branch or a tag.
     if (pushed.length > 0)
       console.log(
         'pre-push: the pushed commit is not checked out here; no test runs',
       );
     return 0;
   }
-  const changed = changedFiles(ref.remoteSha);
+  const changed = changedFiles(
+    git,
+    refs.map(({ remoteSha }) => remoteSha),
+  );
   if (changed === undefined) {
     console.log('pre-push: no origin/main to compare with; no test runs');
     return 0;
@@ -165,7 +147,9 @@ async function main(): Promise<number> {
     const deadline = Date.now() + RUN_MS;
     const common = ['--bail=1', '--passWithNoTests', '--reporter=dot'];
     const runs = [
-      ['related', '--run', ...common, '--project=!cms-server', ...related],
+      related.join(' ').length > MAX_ARGUMENTS
+        ? ['run', ...common, '--project=!cms-server']
+        : ['related', '--run', ...common, '--project=!cms-server', ...related],
       ...(server.length > 0
         ? [['run', ...common, '--project=cms-server', ...server]]
         : []),
