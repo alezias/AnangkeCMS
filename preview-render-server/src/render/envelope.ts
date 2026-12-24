@@ -1,6 +1,7 @@
 // The request body of the render and validate routes:
 // `{ documents, media }`. Checked before anything else; a
 // failure names the part that is wrong and becomes a 400.
+import type { ProbeOptions } from 'preview-protocol';
 import { z } from 'zod';
 import type { MediaEntry, MediaMap } from '../overlay/context.ts';
 
@@ -19,8 +20,9 @@ const IMAGE_FORMATS = new Set([
 export interface Envelope {
   documents: Record<string, unknown>;
   media: MediaMap;
-  /** Set on a probe render: the overlay replaces mappable values with tokens. */
-  probe?: true;
+  /** Set on a probe render: the overlay replaces mappable values with tokens.
+   *  The options say what to leave alone. */
+  probe?: true | ProbeOptions;
   /** Reserved (optional) for the base-URL pass-through; not read yet. */
   base?: string;
 }
@@ -60,11 +62,34 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const objectOf = (error: string) =>
   z.custom<Record<string, unknown>>(isObject, { error });
 
+const isPathList = (value: unknown): boolean =>
+  Array.isArray(value) &&
+  value.every(
+    (path) =>
+      Array.isArray(path) &&
+      path.every(
+        (part) => typeof part === 'string' || typeof part === 'number',
+      ),
+  );
+
+// Checked in place, not with `z.record`, to keep a `__proto__` document key.
+const isProbeOptions = (value: unknown): boolean =>
+  isObject(value) &&
+  (!('json' in value) || value.json === false) &&
+  (!('exclude' in value) ||
+    (isObject(value.exclude) &&
+      Object.values(value.exclude).every(isPathList)));
+
+const probeSchema = z.union(
+  [z.literal(true), z.custom<ProbeOptions>(isProbeOptions)],
+  { error: '"probe" must be true or probe options' },
+);
+
 const envelopeSchema = z.object(
   {
     documents: objectOf('"documents" must be an object'),
     media: objectOf('"media" must be an object').optional(),
-    probe: z.literal(true).optional(),
+    probe: probeSchema.optional(),
     base: z.string().optional(),
   },
   { error: 'Body must be a JSON object with "documents"' },
@@ -100,7 +125,7 @@ export function parseEnvelope(body: unknown): EnvelopeResult {
     ok: true,
     documents: parsed.data.documents,
     media: Object.fromEntries(media),
-    ...(parsed.data.probe === true ? { probe: true as const } : {}),
+    ...(parsed.data.probe === undefined ? {} : { probe: parsed.data.probe }),
     ...(parsed.data.base === undefined ? {} : { base: parsed.data.base }),
   };
 }

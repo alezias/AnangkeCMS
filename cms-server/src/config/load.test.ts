@@ -52,6 +52,40 @@ describe('loadConfig', () => {
     }
   });
 
+  it('puts the overrides over the file before the check, so the file may leave those keys out', async () => {
+    const dir = await tempFolder();
+    try {
+      const path = join(dir, 'cms.config.ts');
+      await writeFile(
+        path,
+        `export default ${JSON.stringify({
+          site: 'file-site',
+          branch: 'file-branch',
+          previewSiteConfig: 'site.config.ts',
+        })};\n`,
+      );
+      const config = await loadConfig(path, {
+        site: 'env-site',
+        remote: 'git@github.com:owner/site.git',
+        origins: {
+          cms: 'https://cms.example.com',
+          preview: 'https://cms-preview.example.com',
+        },
+      });
+      expect(config).toMatchObject({
+        site: 'env-site',
+        branch: 'file-branch',
+        remote: 'git@github.com:owner/site.git',
+        origins: {
+          cms: 'https://cms.example.com',
+          preview: 'https://cms-preview.example.com',
+        },
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('rejects a file whose default export is not a valid config', async () => {
     const dir = await tempFolder();
     try {

@@ -45,6 +45,47 @@ describe('parseEnvelope', () => {
     });
   });
 
+  it.each([
+    ['true', true],
+    ['an empty object', {}],
+    ['no JSON tokens', { json: false }],
+    ['exclusions', { exclude: { 'a/b': [['title'], ['tags', 0]] } }],
+    [
+      'a document key named __proto__',
+      { exclude: JSON.parse('{"__proto__":[["x"]]}') },
+    ],
+  ])('carries probe options through: %s', (_name, probe) => {
+    const result = parseEnvelope({ documents: {}, probe });
+    expect(result).toEqual({ ok: true, documents: {}, media: {}, probe });
+  });
+
+  it('keeps an excluded __proto__ document as an own key', () => {
+    const result = parseEnvelope(
+      JSON.parse('{"documents":{},"probe":{"exclude":{"__proto__":[["x"]]}}}'),
+    );
+    const probe = result.ok ? result.probe : undefined;
+    expect(
+      typeof probe === 'object' ? Object.keys(probe.exclude ?? {}) : [],
+    ).toEqual(['__proto__']);
+  });
+
+  it.each([
+    ['false', false],
+    ['a string', 'yes'],
+    ['null', null],
+    ['a list', []],
+    ['json true', { json: true }],
+    ['exclude as a list', { exclude: [] }],
+    ['exclude null', { exclude: null }],
+    ['a document that is not a list', { exclude: { 'a/b': 'title' } }],
+    ['a path that is not a list', { exclude: { 'a/b': ['title'] } }],
+    ['a path part that is not a key', { exclude: { 'a/b': [[null]] } }],
+  ])('refuses a probe that is %s', (_name, probe) => {
+    expect(message({ documents: {}, probe })).toBe(
+      '"probe" must be true or probe options',
+    );
+  });
+
   it('names the part that failed', () => {
     expect(message('text')).toMatch(/JSON object/);
     expect(message([])).toMatch(/JSON object/);

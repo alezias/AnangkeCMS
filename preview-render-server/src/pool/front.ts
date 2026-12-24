@@ -15,12 +15,12 @@ const FRAME_HEADER = 'x-preview-frame';
 /** The warm spares the pool keeps, after the memory cap: it goes with the mode, once the mode is known. */
 export const SPARES_HEADER = 'x-avc-render-spares';
 
-/** Whether the render request body is a probe render: its validated envelope carries `probe: true`. A body that is not
+/** Whether the render request body is a probe render: its validated envelope carries `probe`. A body that is not
  *  JSON, or whose envelope does not parse, is not a probe (the render route answers it 400/422, which the marks ignore). */
 function isProbeBody(body: string): boolean {
   try {
     const parsed = parseEnvelope(JSON.parse(body));
-    return parsed.ok && parsed.probe === true;
+    return parsed.ok && parsed.probe !== undefined;
   } catch {
     return false;
   }

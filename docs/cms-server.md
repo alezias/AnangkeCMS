@@ -84,7 +84,7 @@ The node is a child process (`start.ts --out <bundle>`) with a scrubbed environm
 - **Crashes:** the supervisor restarts the node after 1 s, 2 s, 4 s, 8 s, 16 s, then 30 s at most; after 5 failures in a row `GET /api/status` shows the node as `failed` with the error. A failure counter resets once a node has stayed up.
 - **Output:** each stderr line of the node reaches the CMS log at `warn` level, cut at 1000 characters, with both preview secrets replaced by `***`.
 - **Swap:** the preview origin never changes. A build writes to a new folder while the old node serves. When it passes, the old node stops and the new one starts on the same port (a cold start of about a quarter of a second, plus about a second for the first render). If the swap fails, the failed bundle stays out of `state.json`, the supervisor returns to the bundle it served before when it can, and `status.errors.swap` carries the error.
-- **Protocol check:** after each build and at start, `bundle.json`'s `protocolVersion` is compared with the server's. A mismatch asks for one build per bundle id, reason `protocol-mismatch`; if the new bundle still mismatches, `status.errors.protocolMismatch` shows it.
+- **Protocol check:** after each build and at start, `bundle.json`'s `protocolVersion` is compared with the server's. A mismatch asks for one build per bundle id and pair of server versions (protocol and schema), so an upgrade rebuilds once again; the reason is `protocol-mismatch`, and if the new bundle still mismatches, `status.errors.protocolMismatch` shows it.
 - **Old bundles:** each build collects the folders it no longer needs. It keeps the two newest complete bundles, the served one and `lastGood`, and removes older ones, builds that did not finish, and their `-regions` folders. The start-up sweep removes what a crash leaves: build worktrees (`worktrees/build-<id>`), bundle folders with no `bundle.json`, and temporary index files.
 
 ### The bundle
@@ -343,7 +343,7 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 
 ## Configuration and secrets
 
-The fields of `cms.config.ts` (`site`, `remote`, `branch`, `siteDir`, `previewSiteConfig`, `origins`, `publish.buildCheck`, `media.folder`, `syncIntervalSeconds`, `collections`, `git.author`) are in [configuration](configuration.md), checked against `config/schema.ts`. The preview token secret and the internal secret come from the environment (64 hex digits each) or are created once in `.cms/<site>/secrets.json`. Git credentials stay with the machine; the server stores none.
+The fields of `cms.config.ts` (`site`, `remote`, `branch`, `siteDir`, `previewSiteConfig`, `origins`, `publish.buildCheck`, `media.folder`, `syncIntervalSeconds`, `collections`, `git.author`) are in [configuration](configuration.md), checked against `config/schema.ts`. The preview token secret and the internal secret come from the environment (64 hex digits each) or are created once in `.cms/<site>/secrets.json`. Git credentials stay with the machine; the server stores none. The [deployment variables](configuration.md#deployment-variables-hosted-mode) are read and checked in `config/deployment.ts`; a start with a public URL set stops there, because hosted mode is not ready yet.
 
 ## What is not here
 

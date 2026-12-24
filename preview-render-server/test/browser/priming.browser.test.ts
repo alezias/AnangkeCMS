@@ -1,6 +1,7 @@
 // Priming: the bridge announces the page with `preview:ready`, the editor's
 // first draft (even an empty one) renders the page, and the render patches the
 // prerendered page without a reload.
+import { PROTOCOL_VERSION } from 'preview-protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from 'vitest/browser';
 import { openPreview, type Preview, sampleContent } from './harness.ts';
@@ -46,7 +47,7 @@ describe('priming', () => {
     expect(preview.messages[0]).toEqual({
       type: 'preview:ready',
       path: '/landing/home-v2',
-      protocol: 3,
+      protocol: PROTOCOL_VERSION,
     });
 
     const answer = await preview.draft({});

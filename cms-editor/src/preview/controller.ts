@@ -13,6 +13,7 @@ import {
   type Limit,
   type MediaInfo,
   PROTOCOL_VERSION,
+  type ProbeOptions,
   protocolMismatch,
   type ScrollResultMessage,
   type ShownMessage,
@@ -65,6 +66,10 @@ export type PreviewEvent =
       readonly path?: FieldPath;
       readonly text: string;
       readonly tag: string;
+      readonly x: number;
+      readonly y: number;
+      readonly target: ClickMessage['target'];
+      readonly offset?: number;
     }
   | {
       readonly kind: 'scroll-result';
@@ -81,7 +86,7 @@ export type PreviewEvent =
     };
 
 export interface PreviewControllerOptions {
-  /** Posts a draft, edit-clicks or scroll-to message to the frame. The shell checks the origin before it posts. */
+  /** Posts a draft, edit-clicks, scroll-to or probe-options message to the frame. The shell checks the origin before it posts. */
   readonly post: (message: EditorMessage) => void;
   /** Runs `run` after `ms` and returns a function that cancels it. */
   readonly schedule: (run: () => void, ms: number) => () => void;
@@ -92,6 +97,8 @@ export interface PreviewControllerOptions {
    *  `{ on }` from this state. The bridge turns edit clicks off at each page load, so the editor sends its state again.
    *  Defaults to false; the shell passes the editor's state. */
   readonly editClicks?: boolean;
+  /** The bundle the frame runs: the probe options a page reported are kept for it and the page's path. */
+  readonly bundleId?: () => string | undefined;
 }
 
 export interface PreviewController {
@@ -126,6 +133,10 @@ export function createPreviewController(
   let scrollCounter = 0;
   /** The path the page last announced, for a pause that depends on it. Empty before the first ready. */
   let currentPath = '';
+  /** What the last probe of each page ended with, by bundle and path. */
+  const probeOptions = new Map<string, ProbeOptions>();
+  const pageKey = (path: string) =>
+    JSON.stringify([options.bundleId?.(), path]);
 
   function send(): void {
     cancelSend = undefined;
@@ -164,6 +175,10 @@ export function createPreviewController(
       ...(data.path === undefined ? {} : { path: [...data.path] }),
       text: data.text,
       tag: data.tag,
+      x: data.x,
+      y: data.y,
+      target: data.target,
+      ...(data.offset === undefined ? {} : { offset: data.offset }),
     };
   }
 
@@ -179,7 +194,13 @@ export function createPreviewController(
     scrollTo(document, path) {
       if (mismatched) return undefined;
       const requestId = ++scrollCounter;
-      post({ type: 'preview:scroll-to', requestId, document, path: [...path] });
+      post({
+        type: 'preview:scroll-to',
+        requestId,
+        document,
+        path: [...path],
+        relative: true,
+      });
       return requestId;
     },
     handle(data) {
@@ -198,6 +219,9 @@ export function createPreviewController(
         announced = true;
         // The bridge starts with edit clicks off at each page load: send the editor's state again after every ready.
         post({ type: 'preview:edit-clicks', on: editClicks });
+        const known = probeOptions.get(pageKey(data.path));
+        if (known !== undefined)
+          post({ type: 'preview:probe-options', options: known });
         sendLater();
         return { kind: 'ready', path: data.path };
       }
@@ -211,7 +235,11 @@ export function createPreviewController(
           found: data.found,
         };
       }
+      // No shortcut is handled yet.
+      if (data.type === 'preview:key') return undefined;
       if (data.type === 'preview:shown') {
+        if (data.options === undefined) probeOptions.delete(pageKey(data.path));
+        else probeOptions.set(pageKey(data.path), data.options);
         return {
           kind: 'shown',
           path: data.path,

@@ -1231,11 +1231,21 @@ describe('the shell and the node', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:click', text: 'Intro', tag: 'P' },
+      data: {
+        type: 'preview:click',
+        x: 0,
+        y: 0,
+        target: 'text',
+        text: 'Intro',
+        tag: 'P',
+      },
     });
     const editClick = h.shell.click.value;
     expect(editClick).toStrictEqual({
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       text: 'Intro',
       tag: 'P',
     });
@@ -1243,7 +1253,14 @@ describe('the shell and the node', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:click', text: 'Read More', tag: 'A' },
+      data: {
+        type: 'preview:click',
+        x: 0,
+        y: 0,
+        target: 'text',
+        text: 'Read More',
+        tag: 'A',
+      },
     });
     expect(h.shell.click.value).toBe(editClick);
   });
@@ -2839,6 +2856,9 @@ describe('the shell and the node', () => {
       origin: ORIGIN,
       data: {
         type: 'preview:click',
+        x: 0,
+        y: 0,
+        target: 'text',
         document: 'blog/a',
         path: ['title'],
         text: 'T',
@@ -2847,6 +2867,9 @@ describe('the shell and the node', () => {
     });
     expect(h.shell.click.value).toStrictEqual({
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       document: 'blog/a',
       path: ['title'],
       text: 'T',
@@ -2855,10 +2878,20 @@ describe('the shell and the node', () => {
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
-      data: { type: 'preview:click', text: 'Read More', tag: 'A' },
+      data: {
+        type: 'preview:click',
+        x: 0,
+        y: 0,
+        target: 'text',
+        text: 'Read More',
+        tag: 'A',
+      },
     });
     expect(h.shell.click.value).toStrictEqual({
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       text: 'Read More',
       tag: 'A',
     });
@@ -2870,6 +2903,7 @@ describe('the shell and the node', () => {
         requestId: 1,
         document: 'blog/a',
         path: ['title'],
+        relative: true,
       },
       ORIGIN,
     );
