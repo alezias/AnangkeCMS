@@ -6,6 +6,7 @@ import {
   hasBodyLocator,
   isMappableNode,
   locatorsOf,
+  placesOf,
   sameFieldPath,
   shownFieldsOf,
   withoutNegativeClaims,
@@ -126,6 +127,7 @@ describe('the shown field map', () => {
       allocated: [],
       relative: [],
       skipped: [],
+      places: [],
     });
     expect(shown.documents.get('constructor')).toStrictEqual({
       body: [['name']],
@@ -133,6 +135,7 @@ describe('the shown field map', () => {
       allocated: [],
       relative: [],
       skipped: [],
+      places: [],
     });
     expect(shown.documents.get('toString')).toBeUndefined();
     Object.entries(message.documents)
@@ -527,5 +530,111 @@ describe('the field map of a root union', () => {
     );
     expect(hasBodyLocator(shown, 'pages/other', ['title'])).toBe(true);
     expect(fieldMarkOf(shown, 'pages/other', ['title'], title)).toBeUndefined();
+  });
+});
+
+describe('the places of a document', () => {
+  type ShownEntry = ShownMessage['documents'][string];
+
+  it('lists the landmarks that hold a located field, each once, in the order header, nav, main, aside, footer', () => {
+    const shown = shownFieldsOf(
+      '/',
+      {
+        'data:src/layout.json': {
+          body: [['a'], ['b'], ['c']],
+          head: [],
+          landmarks: {
+            footer: [['a'], ['b']],
+            aside: [['c']],
+            main: [['c']],
+            nav: [['a']],
+            header: [['b']],
+          },
+        },
+      },
+      true,
+    );
+    expect(placesOf(shown, 'data:src/layout.json')).toStrictEqual([
+      'header',
+      'nav',
+      'main',
+      'aside',
+      'footer',
+    ]);
+  });
+
+  it('skips a landmark with no located field, and keeps the others in order', () => {
+    const shown = shownFieldsOf(
+      '/',
+      {
+        'data:src/menu.json': {
+          body: [['a']],
+          head: [],
+          landmarks: { footer: [['a']], nav: [], header: [['a']] },
+        },
+      },
+      true,
+    );
+    expect(placesOf(shown, 'data:src/menu.json')).toStrictEqual([
+      'header',
+      'footer',
+    ]);
+  });
+
+  it.each<[string, ShownEntry]>([
+    ['no landmarks', { body: [['a']], head: [] }],
+    ['no lists', { body: [['a']], head: [], landmarks: {} }],
+    [
+      'empty lists',
+      { body: [['a']], head: [], landmarks: { footer: [], header: [] } },
+    ],
+  ])('gives no place to a document with %s', (_, entry) => {
+    const shown = shownFieldsOf('/', { 'data:src/x.json': entry }, true);
+    expect(placesOf(shown, 'data:src/x.json')).toStrictEqual([]);
+  });
+
+  it('gives the places of the document asked for, and none for a key the map does not hold', () => {
+    const shown = shownFieldsOf(
+      '/',
+      {
+        'data:src/social.json': {
+          body: [['a']],
+          head: [],
+          landmarks: { footer: [['a']] },
+        },
+        'data:src/site.json': {
+          body: [['b']],
+          head: [],
+          landmarks: { main: [['b']] },
+        },
+      },
+      true,
+    );
+    expect(placesOf(shown, 'data:src/social.json')).toStrictEqual(['footer']);
+    expect(placesOf(shown, 'data:src/site.json')).toStrictEqual(['main']);
+    expect(placesOf(shown, '__proto__')).toStrictEqual([]);
+    expect(placesOf(shown, 'constructor')).toStrictEqual([]);
+    expect(placesOf(shown, 'data:src/none.json')).toStrictEqual([]);
+  });
+
+  it('gives no place before any probe answer', () => {
+    expect(placesOf(undefined, 'data:src/social.json')).toStrictEqual([]);
+  });
+
+  it('keeps the places when the negative claims are dropped, since the body still holds them', () => {
+    const shown = shownFieldsOf(
+      '/',
+      {
+        'data:src/social.json': {
+          body: [['a']],
+          head: [['b']],
+          landmarks: { footer: [['a']] },
+        },
+      },
+      true,
+    );
+    expect(
+      placesOf(withoutNegativeClaims(shown), 'data:src/social.json'),
+    ).toStrictEqual(['footer']);
   });
 });

@@ -8,7 +8,7 @@
 
 import type { ComponentChildren } from 'preact';
 import { documentPathOf, namesakesOf } from '../model/document-path.ts';
-import type { ShownFields } from '../model/field-map.ts';
+import { placesOf, type ShownFields } from '../model/field-map.ts';
 import { pageGroupsOf } from '../model/page-groups.ts';
 import type { Strings } from '../strings/strings.ts';
 import { ContentTree, type ContentTreeProps } from './content-tree.tsx';
@@ -64,9 +64,11 @@ interface DocumentRowProps {
   readonly name: string | undefined;
   readonly strings: Strings;
   readonly onOpen: (key: string) => void;
-  /** A one-line row: the name alone, with the path beside it only when asked. */
+  /** A one-line row: the name alone, with the path beside it only when asked, and the places after them. */
   readonly oneLine?: boolean;
   readonly showPath?: boolean;
+  /** The names of the places a one-line row shows, in order. Empty for none. */
+  readonly places?: readonly string[];
 }
 
 /** One document of a list: its button opens it. */
@@ -79,6 +81,7 @@ function DocumentRow({
   onOpen,
   oneLine = false,
   showPath = false,
+  places = [],
 }: DocumentRowProps) {
   const mark = dirty ? <DraftDot strings={strings} /> : undefined;
   return (
@@ -91,11 +94,22 @@ function DocumentRow({
         {oneLine ? (
           <>
             {mark}
-            {name ?? documentKey}
+            <span class="row-name">{name ?? documentKey}</span>
             {showPath && (
               <>
                 {' '}
                 <span class="row-path">{documentPathOf(documentKey)}</span>
+              </>
+            )}
+            {places.length > 0 && (
+              <>
+                {' '}
+                <span class="row-place">
+                  <span class="row-sep" aria-hidden="true">
+                    ·
+                  </span>{' '}
+                  {places.join(', ')}
+                </span>
               </>
             )}
           </>
@@ -140,6 +154,11 @@ export function SidePanel({
       key={key}
       oneLine={shared}
       showPath={shared && namesakes.has(key)}
+      places={
+        shared
+          ? placesOf(evidence, key).map((place) => strings.placeNames[place])
+          : []
+      }
       documentKey={key}
       current={key === openDocument}
       dirty={dirty.has(key)}
