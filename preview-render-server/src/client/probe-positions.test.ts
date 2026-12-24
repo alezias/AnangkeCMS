@@ -15,7 +15,12 @@ vi.mock('./landing.ts', () => ({
 const SOCIAL = 'data:src/config/social.json';
 const POST = 'blog/a';
 
-type Token = [document: string, path: FieldPath, kind?: ProbeToken['kind']];
+type Token = [
+  document: string,
+  path: FieldPath,
+  kind?: ProbeToken['kind'],
+  list?: true,
+];
 
 interface PageSpec {
   /** The token of each key (`xcms1x` is the first). */
@@ -65,10 +70,12 @@ async function open(spec: PageSpec): Promise<ProbeBridge> {
         html: `<html><head>${spec.head ?? ''}</head><body>${spec.probe}</body></html>`,
         probe: {
           tokens: Object.fromEntries(
-            spec.tokens.map(([document, path, kind = 'string'], index) => [
-              `xcms${index + 1}x`,
-              { document, path, kind },
-            ]),
+            spec.tokens.map(
+              ([document, path, kind = 'string', list], index) => [
+                `xcms${index + 1}x`,
+                { document, path, kind, ...(list && { list }) },
+              ],
+            ),
           ),
           capped: false,
           ...(spec.skipped && { skipped: spec.skipped }),
@@ -553,6 +560,49 @@ describe('a click inside a body', () => {
     expect(click(at('one'))).toMatchObject({ ...inBody, text: 'One' });
     expect(click(at('two'))).toMatchObject({ ...inBody, text: 'Two' });
     expect(click(at('site'))).not.toHaveProperty('document');
+  });
+
+  it.each([
+    ['on its own', '', ''],
+    ["inside the site's own list item", '<ul><li><h3>Site</h3>', '</li></ul>'],
+  ])(
+    'takes every item of a list with paragraphs, %s',
+    async (_, open_, close) => {
+      await open({
+        tokens: [[POST, ['body'], 'markdown', true]],
+        probe: `${open_}<div><ul><li><p>One xcms1x</p></li><li><p>Two</p></li></ul><p>End</p></div>${close}`,
+        page: `${open_}<div><ul><li><p id="one">One</p></li><li><p id="two">Two</p></li></ul><p id="end">End</p></div>${close}`,
+        documents: { [POST]: { data: {}, body: '- One\n\n- Two\n\nEnd' } },
+      });
+      for (const [id, text] of [
+        ['one', 'One'],
+        ['two', 'Two'],
+        ['end', 'End'],
+      ] as const)
+        expect(click(at(id))).toMatchObject({ ...inBody, text });
+    },
+  );
+
+  it.each([
+    ['bold text', 'strong'],
+    ['a link', 'a'],
+  ])('carries the whole first block when it starts with %s', async (_, tag) => {
+    await open({
+      ...post,
+      probe: `<div><p><${tag}>Note xcms1x</${tag}> rest</p></div>`,
+      page: `<div><p><${tag} id="note">Note</${tag}> rest</p></div>`,
+    });
+    Object.assign(document, {
+      caretPositionFromPoint: () => ({
+        offsetNode: at('note').firstChild,
+        offset: 2,
+      }),
+    });
+    expect(click(at('note'))).toMatchObject({
+      ...inBody,
+      text: 'Note rest',
+      offset: 2,
+    });
   });
 
   it('is not made by another Markdown field, or by a body in an attribute', async () => {

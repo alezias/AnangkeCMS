@@ -424,9 +424,10 @@ export function nearness(path: FieldPath, other: FieldPath): number {
 const TEXT_BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, th, td, pre';
 
 /** The top element of a rendered body's first block, from the element that shows its text: the list of an item, the table
- *  of a cell, or the block itself. The element's parent is the body's container. */
-export function firstBlock(element: Element): Element {
-  const block = element.closest(TEXT_BLOCKS) ?? element;
+ *  of a cell, or the block itself. With `list`, the body starts with a list, whose items can hold paragraphs. The
+ *  element's parent is the body's container. */
+export function firstBlock(element: Element, list?: boolean): Element {
+  const block = element.closest(list ? 'li' : TEXT_BLOCKS) ?? element;
   return (
     (block.matches('li, th, td') && block.closest('ul, ol, table')) || block
   );

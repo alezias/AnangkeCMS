@@ -599,7 +599,7 @@ export function startProbe(deps: {
       for (const locator of located?.get(token)?.locators ?? []) {
         const element = trustedElement(locator, entry);
         if (element && locator.attribute === undefined)
-          starts.set(firstBlock(element), entry);
+          starts.set(firstBlock(element, entry.list), entry);
       }
     }
     return starts;
@@ -643,7 +643,7 @@ export function startProbe(deps: {
           const entry = tokens[token];
           if (entry && trusted(node, locator, entry))
             return isBody(entry) && locator.attribute === undefined
-              ? { entry, block: blockOf(element, node) }
+              ? { entry, block: blockOf(element, firstBlock(node, entry.list)) }
               : { entry };
           dropLocator(token, locator);
         }

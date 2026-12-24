@@ -76,6 +76,8 @@ export interface ProbeToken {
   document: string;
   path: FieldPath;
   kind: ProbeKind;
+  /** A body that starts with a list: its first block is the list around its token, not the item or the paragraph. */
+  list?: true;
 }
 
 /** The probe render's answer: every token the overlay allocated, and whether the

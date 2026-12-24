@@ -758,6 +758,16 @@ describe('the blocks of a body', () => {
     expect(firstBlock(from)).toBe(at('want'));
   });
 
+  it.each([
+    ['<ul id="want"><li><p id="from">x</p></li></ul>'],
+    ['<li><ol id="want"><li><p><b id="from">x</b></p></li></ol></li>'],
+    ['<p id="want">x</p>'],
+  ])('starts at the list for a body that starts with one: %s', (html) => {
+    document.body.innerHTML = html;
+    const from = document.getElementById('from') ?? at('want');
+    expect(firstBlock(from, true)).toBe(at('want'));
+  });
+
   it('finds the block around a click, no larger than the given element', () => {
     document.body.innerHTML =
       '<ul id="list"><li id="item"><b id="bold">x</b></li></ul><li id="site"><div id="body"><i id="plain">y</i></div></li>';

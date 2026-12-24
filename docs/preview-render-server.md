@@ -249,7 +249,7 @@ Known limits of the positions:
 
 - A body has its positions from its first plain block on. When it starts with a code block or HTML, a click on those is answered by its text.
 - When a body starts with a quote, only the blocks of that quote resolve to the body.
-- The site's own elements after a body, in the same container, resolve to the body too, except links, buttons, forms, headers, footers, menus and `<main>`.
+- The site's own elements after a body, in the same container, resolve to the body too. Links, buttons, forms, headers, footers, menus and `<main>` do not when they are in the container themselves; inside a wrapper element there they do.
 - After a structural change (a list item added or moved), or the first unsaved change of a document, no relative is used until the next probe.
 - A JSON data file whose root is a list gets none.
 - A token can change what a template does without an error: with `config.layout === 'grid'`, or a text of a data file used as the id in `getEntry`, the probe takes another branch than the visible page. A block that only the visible page has is then missing from the probe, and its fields read "not shown".
