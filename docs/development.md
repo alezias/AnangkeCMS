@@ -29,7 +29,7 @@ Find the folder of your change, then read the page that explains it. The checks 
 | The bridge that runs in the previewed page | `preview-render-server/src/client/` | [preview render server](preview-render-server.md) |
 | A wire contract (both ends use it) | `cms-contract/src/`, `preview-contract/src/`, `preview-protocol/src/` | [CMS server](cms-server.md), [preview render server](preview-render-server.md) |
 | The preview's site config | `preview-render-server/sites/` | [configuration](configuration.md) |
-| Tests | `cms-server/test/`, `preview-render-server/test/` | [testing](development/testing.md) |
+| Tests | `*.test.ts` beside its source (unit); `cms-server/test/`, `preview-render-server/test/` (end to end and browser) | [testing](development/testing.md) |
 | The checks, the scripts, the git hooks | `scripts/`, `tooling/`, `.githooks/` | [quality tooling](development/quality-tooling.md) |
 | The CI workflows | `.github/workflows/` | [CI pipeline](development/ci-pipeline.md) |
 
