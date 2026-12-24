@@ -14,7 +14,7 @@ export const es: Strings = {
     `Esta página lee todos los documentos de la colección: ${collection}.`,
   readNotShownGroup: (count) =>
     `También los lee esta página (no se muestran): ${count}`,
-  metadataGroup: (count) => `Usados en los metadatos de la página: ${count}`,
+  metadataGroup: (count) => `En la información de la página: ${count}`,
   thisPage: 'Esta página',
   sharedGroup: 'Compartido en todo el sitio',
   sharedAlsoUsed: 'También se usan en otras páginas.',
@@ -253,7 +253,8 @@ export const es: Strings = {
   bodyNotShown: 'Esta página no muestra este texto',
   showInPreview: 'Mostrar en la vista previa',
   notShownOnPage: 'No se muestra en esta página',
-  usedInMetadata: 'se usa en los metadatos de la página',
+  usedInMetadata: 'En la información de la página, no visible',
+  goToPage: 'Ir a esta página',
   hiddenOnPage: 'oculto en esta página',
   notFoundOnPage: 'no se encontró en esta página',
   alsoLabel: 'También:',

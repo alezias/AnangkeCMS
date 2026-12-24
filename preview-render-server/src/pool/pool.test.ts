@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   deferred,
+  type FakeWorker,
   Harness,
   jobFor,
   replyWith,
@@ -1331,6 +1332,14 @@ describe('createRenderPool: auto', () => {
     };
   }
 
+  /** A site that keeps state: a worker lists `full` documents at its first render of a page, and none after. */
+  const stateful = (full: number) => (w: FakeWorker, job: { page: string }) =>
+    Promise.resolve(
+      replyWith(
+        w.rendered.filter((j) => j.page === job.page).length === 1 ? full : 0,
+      ),
+    );
+
   it('checks the home page twice in the shared worker, and stays shared when the documents stay', async () => {
     const harness = new Harness({ render: perPage({ '/': [5, 5] }) });
     const pool = poolOf(harness, 'auto');
@@ -1355,8 +1364,8 @@ describe('createRenderPool: auto', () => {
     expect(harness.workers[0]?.rendered[0]).toEqual(CHECK_JOB);
   });
 
-  it('switches to fresh when the second render of the home page reads fewer documents', async () => {
-    const harness = new Harness({ render: perPage({ '/': [7, 0] }) });
+  it('switches to fresh when the second render of the home page reads fewer documents than a fresh worker', async () => {
+    const harness = new Harness({ render: stateful(7) });
     const logged: string[] = [];
     const pool = poolOf(harness, 'auto', { log: (m) => logged.push(m) });
     const answer = await pool.render(jobFor('/blog'));
@@ -1366,8 +1375,9 @@ describe('createRenderPool: auto', () => {
       effective: 'fresh',
       spares: 2,
     });
-    // The shared worker rendered the check, ended, and the request ran in another worker.
+    // The shared worker rendered the check, the home page ran again in a worker of its own, and the request in another.
     expect(harness.workers[0]?.rendered.map((j) => j.page)).toEqual(['/', '/']);
+    expect(harness.workers[1]?.rendered).toEqual([CHECK_JOB]);
     expect(harness.workers[0]?.terminations).toEqual([true]);
     const other = harness.workers.find((w) =>
       w.rendered.some((j) => j.page === '/blog'),
@@ -1479,18 +1489,27 @@ describe('createRenderPool: auto', () => {
     );
   });
 
-  it('switches at run time when a later render of a path reads fewer documents, and renders that request again in a fresh worker', async () => {
+  it('switches at run time when a fresh worker reads more than the shared one, and answers with the fresh render', async () => {
     const harness = new Harness({
-      render: perPage({ '/': [5, 5], '/blog/a': [4, 4, 0] }),
+      render: (w, job) => {
+        const nth = w.rendered.filter((j) => j.page === '/blog/a').length;
+        if (job.page !== '/blog/a') return Promise.resolve(replyWith(5));
+        // The shared worker forgets the posts at its third render; a new worker reads them.
+        return Promise.resolve(replyWith(w.id === 1 && nth === 3 ? 0 : 4));
+      },
     });
-    const pool = poolOf(harness, 'auto');
+    const logged: string[] = [];
+    const pool = poolOf(harness, 'auto', { log: (m) => logged.push(m) });
     expect((await pool.render(jobFor('/blog/a'))).mode).toBe('shared');
     expect((await pool.render(jobFor('/blog/a'))).mode).toBe('shared');
     expect(pool.mode().effective).toBe('shared');
     const third = await pool.render(jobFor('/blog/a'));
     expect(third.mode).toBe('fresh');
     expect(pool.mode().effective).toBe('fresh');
-    expect(documentCount(third)).toBe(0);
+    expect(documentCount(third)).toBe(4);
+    expect(logged).toEqual([
+      '[preview] /blog/a read 0 documents after 4: the site keeps state between renders, so renders run in fresh workers',
+    ]);
     const shared = harness.workers[0];
     expect(shared?.rendered.filter((j) => j.page === '/blog/a')).toHaveLength(
       3,
@@ -1503,6 +1522,216 @@ describe('createRenderPool: auto', () => {
     // Later renders go to fresh workers at once.
     expect((await pool.render(jobFor('/blog/b'))).mode).toBe('fresh');
     expect(shared?.rendered).toHaveLength(5);
+  });
+
+  it.each([
+    ['the same number', 3, 3],
+    ['fewer', 3, 2],
+  ])(
+    'stays shared when the fresh worker reads %s: the edit is the cause',
+    async (_name, sharedCount, freshCount) => {
+      const harness = new Harness({
+        render: (w, job, nth) => {
+          if (job.page === '/') return Promise.resolve(replyWith(1));
+          if (w.id !== 1) return Promise.resolve(replyWith(freshCount));
+          // w1: two renders of the check, then the page at 5 documents, then the edited page.
+          return Promise.resolve(replyWith(nth === 3 ? 5 : sharedCount));
+        },
+      });
+      const logged: string[] = [];
+      const pool = poolOf(harness, 'auto', { log: (m) => logged.push(m) });
+      await pool.render(jobFor('/blog'));
+      const edited = await pool.render(jobFor('/blog', '"hidden"'));
+      // The answer is the fresh worker's, of the same job.
+      expect(edited.mode).toBe('fresh');
+      expect(documentCount(edited)).toBe(freshCount);
+      expect(harness.workers[1]?.rendered).toEqual([
+        jobFor('/blog', '"hidden"'),
+      ]);
+      expect(harness.workers[1]?.terminations).toEqual([false]);
+      expect(pool.mode().effective).toBe('shared');
+      expect(harness.workers[0]?.terminations).toEqual([]);
+      // The lower number is the page's count now: the next render is not checked again.
+      const next = await pool.render(jobFor('/blog', '"hidden again"'));
+      await settle();
+      expect(next.mode).toBe('shared');
+      // No third worker: no second check, and no spare.
+      expect(harness.workers).toHaveLength(2);
+      expect(logged).toEqual([]);
+    },
+  );
+
+  it('finds state after a count that an edit lowered', async () => {
+    // What the shared worker lists for /blog, in order. A fresh worker always reads what the drafts of the job leave.
+    const counts = [5, 3, 3, 0];
+    const harness = new Harness({
+      render: (w, job) => {
+        if (job.page === '/') return Promise.resolve(replyWith(1));
+        if (w.id !== 1) return Promise.resolve(replyWith(3));
+        return Promise.resolve(replyWith(counts.shift() ?? 0));
+      },
+    });
+    const pool = poolOf(harness, 'auto');
+    await pool.render(jobFor('/blog'));
+    await pool.render(jobFor('/blog'));
+    expect((await pool.render(jobFor('/blog'))).mode).toBe('shared');
+    expect(pool.mode().effective).toBe('shared');
+    const lost = await pool.render(jobFor('/blog'));
+    expect(lost.mode).toBe('fresh');
+    expect(documentCount(lost)).toBe(3);
+    expect(pool.mode().effective).toBe('fresh');
+  });
+
+  it('finds state in a drop after an edit was undone and the count recovered', async () => {
+    // What the shared worker lists for /blog, in order: all, hidden by an edit, undone, lost to state.
+    const counts = [5, 0, 5, 0];
+    // What a fresh worker lists for the same jobs: the edit, then the undone draft.
+    const fresh = [0, 5];
+    const harness = new Harness({
+      render: (w, job) => {
+        if (job.page === '/') return Promise.resolve(replyWith(1));
+        const list = w.id === 1 ? counts : fresh;
+        return Promise.resolve(replyWith(list.shift() ?? 0));
+      },
+    });
+    const pool = poolOf(harness, 'auto');
+    for (let i = 0; i < 3; i++) {
+      await pool.render(jobFor('/blog'));
+    }
+    expect(pool.mode().effective).toBe('shared');
+    const lost = await pool.render(jobFor('/blog'));
+    expect(lost.mode).toBe('fresh');
+    expect(documentCount(lost)).toBe(5);
+    expect(pool.mode().effective).toBe('fresh');
+  });
+
+  /** The shared worker lists 5 documents for /blog and then 2; every other worker does `fresh`. */
+  function suspicion(fresh: () => Promise<WorkerReply>) {
+    return new Harness({
+      render: (w, job) => {
+        if (job.page === '/') return Promise.resolve(replyWith(1));
+        if (w.id !== 1) return fresh();
+        const nth = w.rendered.filter((j) => j.page === '/blog').length;
+        return Promise.resolve(replyWith(nth === 1 ? 5 : 2));
+      },
+    });
+  }
+
+  it('switches to fresh when the fresh render fails, and answers with its error', async () => {
+    const harness = suspicion(() => Promise.reject(new Error('it threw')));
+    const logged: string[] = [];
+    const pool = poolOf(harness, 'auto', { log: (m) => logged.push(m) });
+    await pool.render(jobFor('/blog'));
+    await expect(pool.render(jobFor('/blog'))).rejects.toMatchObject({
+      code: 'render-worker-failed',
+      message: 'it threw',
+    });
+    expect(pool.mode().effective).toBe('fresh');
+    expect(harness.workers[0]?.terminations).toEqual([true]);
+    expect(logged).toContain(
+      '[preview] /blog read 2 documents after 5 and a fresh render did not confirm it, so renders run in fresh workers',
+    );
+  });
+
+  it('switches to fresh when the fresh render has no document list, and answers with it', async () => {
+    const harness = suspicion(() => Promise.resolve(replyWith(2, 500)));
+    const pool = poolOf(harness, 'auto');
+    await pool.render(jobFor('/blog'));
+    const answer = await pool.render(jobFor('/blog'));
+    expect(answer.status).toBe(500);
+    expect(answer.mode).toBe('fresh');
+    expect(pool.mode().effective).toBe('fresh');
+  });
+
+  it.each([
+    ['fails', () => Promise.reject(new Error('it threw'))],
+    ['has no document list', () => Promise.resolve(replyWith(2, 500))],
+  ])(
+    'checks again in the next session when the fresh render %s',
+    async (_name, fresh) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const harness = suspicion(fresh);
+        const pool = poolOf(harness, 'auto', { idleMs: 1000 });
+        await pool.render(jobFor('/blog'));
+        await outcome(pool.render(jobFor('/blog')));
+        expect(pool.mode().effective).toBe('fresh');
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(pool.mode().effective).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('keeps a newer request waiting while the fresh worker renders, and drops the one it replaces', async () => {
+    const gate = deferred<WorkerReply>();
+    const harness = suspicion(() => gate.promise);
+    const pool = poolOf(harness, 'auto');
+    await pool.render(jobFor('/blog'));
+    const checked = pool.render(jobFor('/blog', '"1"'));
+    await settle();
+    const replaced = outcome(pool.render(jobFor('/blog', '"2"')));
+    const newest = pool.render(jobFor('/blog', '"3"'));
+    expect(await replaced).toBe('superseded');
+    gate.resolve(replyWith(2));
+    expect((await checked).mode).toBe('fresh');
+    expect((await newest).mode).toBe('shared');
+  });
+
+  it.each([0, 1] as const)(
+    'ends the shared worker before the fresh render when the memory cap leaves %i spares, and starts a new one after',
+    async (spares) => {
+      const harness = suspicion(() => Promise.resolve(replyWith(2)));
+      const pool = poolOf(harness, 'auto', { spares });
+      await pool.render(jobFor('/blog'));
+      harness.events.length = 0;
+      await pool.render(jobFor('/blog'));
+      await settle();
+      expect(harness.events.indexOf('w1 exit end')).toBeLessThan(
+        harness.events.indexOf('w2 load start'),
+      );
+      expect(pool.mode().effective).toBe('shared');
+      expect(harness.workers).toHaveLength(2);
+      const next = await pool.render(jobFor('/blog'));
+      expect(next.mode).toBe('shared');
+      expect(harness.workers).toHaveLength(3);
+      expect(harness.workers[2]?.rendered).toEqual([jobFor('/blog')]);
+    },
+  );
+
+  it('does not start a shared worker by a warm call while a fresh render runs alone', async () => {
+    const gate = deferred<WorkerReply>();
+    const harness = suspicion(() => gate.promise);
+    const pool = poolOf(harness, 'auto', { spares: 0 });
+    await pool.render(jobFor('/blog'));
+    const checked = pool.render(jobFor('/blog'));
+    await settle();
+    await pool.warm();
+    expect(harness.workers).toHaveLength(2);
+    gate.resolve(replyWith(2));
+    await checked;
+    await pool.warm();
+    expect(harness.workers).toHaveLength(3);
+  });
+
+  it('fails the check, for this session only, when the fresh render of the home page fails', async () => {
+    const harness = new Harness({
+      render: (w, job, nth) => {
+        if (w.id === 1) return Promise.resolve(replyWith(nth === 1 ? 7 : 0));
+        return job.page === '/'
+          ? Promise.reject(new Error('it threw'))
+          : undefined;
+      },
+    });
+    const logged: string[] = [];
+    const pool = poolOf(harness, 'auto', { log: (m) => logged.push(m) });
+    expect((await pool.render(jobFor('/about'))).mode).toBe('fresh');
+    expect(pool.mode().effective).toBe('fresh');
+    expect(logged).toContain(
+      '[preview] the render isolation check did not finish, so this session renders in fresh workers: it threw',
+    );
   });
 
   it('does not switch when a later render reads the same number or more', async () => {
@@ -1545,7 +1774,7 @@ describe('createRenderPool: auto', () => {
   });
 
   it('a warm call after the switch starts the spares and answers at once', async () => {
-    const harness = new Harness({ render: perPage({ '/': [7, 0] }) });
+    const harness = new Harness({ render: stateful(7) });
     const pool = poolOf(harness, 'auto');
     await pool.warm();
     await settle(20);
