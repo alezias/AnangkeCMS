@@ -40,7 +40,7 @@ export function scrubberOf({
   };
 }
 
-// A folder matches only where its name ends: not before a name character, so `site` is not found in `site2`, nor `~` in `alejandro`.
+// A folder matches only where its name ends: not before a name character, so `site` is not found in `site2`, nor a home named `dev` in `developer`.
 function folderPattern(folder: string, before: string): RegExp {
   const escaped = folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`${before}${escaped}(?![\\w.-])`, 'g');
