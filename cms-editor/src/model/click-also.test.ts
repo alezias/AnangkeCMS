@@ -222,3 +222,266 @@ describe('alsoOthersOf', () => {
     expect(alsoOthersOf([at(0), other], at(0).target)).toStrictEqual([other]);
   });
 });
+
+/** A node of a hand-written tree, for the shapes an inferred one does not give. */
+const leaf = (
+  key: string,
+  kind: 'string' | 'text' | 'markdown' | 'image' | 'date' = 'string',
+  more: Partial<FieldNode> = {},
+): FieldNode =>
+  ({ kind, key, path: key, label: `${key} label`, ...more }) as FieldNode;
+
+function handDocument(
+  fields: readonly FieldNode[],
+  value: unknown,
+  format = 'json',
+  body?: FieldNode,
+): AlsoDocument {
+  return {
+    key: 'pages/one',
+    format,
+    value,
+    tree: { fields, ...(body === undefined ? {} : { body }) } as FieldTree,
+  };
+}
+
+const BLOCKS = {
+  kind: 'list',
+  key: 'blocks',
+  path: 'blocks',
+  label: 'Blocks',
+  item: {
+    kind: 'union',
+    path: 'blocks',
+    label: 'Block',
+    discriminator: 'type',
+    branches: [
+      { type: 'banner', fields: [leaf('title'), leaf('link')] },
+      { type: 'quote', fields: [leaf('words')] },
+    ],
+  },
+} as unknown as FieldNode;
+
+describe('the trail of a field', () => {
+  const trailOf = (
+    document: AlsoDocument,
+    path: readonly (string | number)[],
+  ) => entryOf(document, path, LABELS).trail;
+  const body = leaf('body', 'markdown');
+  const markdown = handDocument(
+    [leaf('title'), leaf('body')],
+    { data: { title: 'T', body: 'front' }, body: 'text' },
+    'md',
+    body,
+  );
+
+  it('names the body by its own label, apart from a frontmatter field of that key', () => {
+    expect(trailOf(markdown, ['body'])).toStrictEqual(['body label']);
+    expect(trailOf(markdown, ['data', 'body'])).toStrictEqual(['body label']);
+    expect(trailOf(markdown, ['data', 'title'])).toStrictEqual(['title label']);
+    expect(trailOf(markdown, ['other'])).toStrictEqual(['other']);
+    expect(trailOf(markdown, ['body', 'x'])).toStrictEqual(['body label', 'x']);
+  });
+
+  it('tells the body from a frontmatter field when their labels differ', () => {
+    const document = handDocument(
+      [leaf('body')],
+      { data: { body: 'front' }, body: 'text' },
+      'md',
+      { ...body, label: 'Content' },
+    );
+    expect(trailOf(document, ['body'])).toStrictEqual(['Content']);
+    expect(trailOf(document, ['data', 'body'])).toStrictEqual(['body label']);
+  });
+
+  it('keeps a key named data in a file that is not Markdown', () => {
+    const group = leaf('data', 'string', {
+      kind: 'group',
+      fields: [leaf('title')],
+    } as Partial<FieldNode>);
+    expect(
+      trailOf(handDocument([group], { data: { title: 'T' } }), [
+        'data',
+        'title',
+      ]),
+    ).toStrictEqual(['data label', 'title label']);
+  });
+
+  it('reads the fields and the title of the block the item is', () => {
+    const document = handDocument([BLOCKS], {
+      blocks: [
+        { type: 'banner', title: 'Hello', link: '/a' },
+        { type: 'none' },
+      ],
+    });
+    expect(trailOf(document, ['blocks', 0, 'link'])).toStrictEqual([
+      'Blocks',
+      'Hello',
+      'link label',
+    ]);
+    expect(trailOf(document, ['blocks', 1, 'link'])).toStrictEqual([
+      'Blocks',
+      'Item 2',
+      'link',
+    ]);
+  });
+
+  it('goes on by the keys where the tree has no such field', () => {
+    const document = handDocument([leaf('title')], { title: 'x' });
+    expect(trailOf(document, ['nowhere', 0, 'x'])).toStrictEqual([
+      'nowhere',
+      'Item 1',
+      'x',
+    ]);
+    expect(trailOf(document, ['title', 'x'])).toStrictEqual([
+      'title label',
+      'x',
+    ]);
+  });
+
+  it.each(['Url', 'URL', 'Href'])(
+    'calls a field labelled only %s an address, at the end of the trail alone',
+    (label) => {
+      const group = {
+        kind: 'group',
+        key: 'g',
+        path: 'g',
+        label,
+        fields: [leaf('k', 'string', { label })],
+      } as unknown as FieldNode;
+      expect(
+        trailOf(handDocument([group], { g: { k: '/a' } }), ['g', 'k']),
+      ).toStrictEqual([label, 'Address']);
+    },
+  );
+
+  it('leaves another label, and a key the tree does not name, as they are', () => {
+    const document = handDocument(
+      [leaf('url', 'string', { label: 'Link' })],
+      {},
+    );
+    expect(trailOf(document, ['url'])).toStrictEqual(['Link']);
+    expect(trailOf(document, ['Url'])).toStrictEqual(['Url']);
+  });
+});
+
+describe('which fields stand beside a named one', () => {
+  const fields = [
+    leaf('name'),
+    leaf('summary', 'text'),
+    leaf('about', 'markdown'),
+    leaf('site'),
+    leaf('photo', 'image'),
+    leaf('icon', 'string', { publicImage: true } as Partial<FieldNode>),
+    leaf('day', 'date'),
+    leaf('count'),
+    leaf('empty'),
+    leaf('secret', 'string', { hidden: true }),
+  ];
+  const value = {
+    name: 'Name',
+    summary: 'Summary',
+    about: 'About',
+    site: 'https://example.com',
+    photo: 'photo',
+    icon: 'icon',
+    day: 'Monday',
+    count: 3,
+    empty: '',
+    secret: 'Secret',
+  };
+  const document = handDocument(fields, value);
+
+  it('are the addresses beside a text, a picture left out', () => {
+    expect(pathsOf(document, ['name'])).toStrictEqual([['site'], ['icon']]);
+  });
+
+  it.each(['site', 'photo', 'icon'])(
+    'are the texts beside %s, which holds an address',
+    (key) => {
+      expect(pathsOf(document, [key])).toStrictEqual([
+        ['name'],
+        ['summary'],
+        ['about'],
+      ]);
+    },
+  );
+
+  it.each(['day', 'count', 'empty', 'secret'])(
+    'are the addresses beside %s, which holds neither',
+    (key) => {
+      expect(pathsOf(document, [key])).toStrictEqual([['site'], ['icon']]);
+    },
+  );
+
+  it('are none for a field the group does not have, or for the whole file', () => {
+    expect(pathsOf(document, ['missing'])).toStrictEqual([]);
+    expect(pathsOf(document, [])).toStrictEqual([]);
+  });
+
+  it('are read from the block the item is', () => {
+    const blocks = handDocument([BLOCKS], {
+      blocks: [{ type: 'banner', title: 'Hello', link: '/a' }],
+    });
+    expect(pathsOf(blocks, ['blocks', 0, 'title'])).toStrictEqual([
+      ['blocks', 0, 'link'],
+    ]);
+  });
+
+  it('keep the frontmatter step in a group of a Markdown document', () => {
+    const group = {
+      kind: 'group',
+      key: 'seo',
+      path: 'seo',
+      label: 'Seo',
+      fields: [leaf('title'), leaf('link')],
+    } as unknown as FieldNode;
+    const markdown = handDocument(
+      [group],
+      { data: { seo: { title: 'T', link: '/t' } }, body: '' },
+      'mdx',
+    );
+    expect(pathsOf(markdown, ['data', 'seo', 'title'])).toStrictEqual([
+      ['data', 'seo', 'link'],
+    ]);
+  });
+});
+
+describe('a name in the line', () => {
+  const join = (labels: readonly string[]) => labels.join('/');
+  const nameOf = (
+    path: readonly (string | number)[],
+    opened: readonly (string | number)[],
+  ) =>
+    alsoNamesOf(
+      [{ target: { document: 'a', path }, trail: ['One', 'Two'] }],
+      { document: 'a', path: opened },
+      () => 'Doc',
+      join,
+    )[0];
+
+  it.each<[string, (string | number)[], (string | number)[], string]>([
+    ['beside the opened field', ['l', 0, 'x'], ['l', 0, 'y'], 'Two'],
+    ['in another item', ['l', 1, 'x'], ['l', 0, 'y'], 'One/Two'],
+    ['less deep', ['l', 'x'], ['l', 0, 'y'], 'One/Two'],
+    ['deeper', ['l', 0, 'g', 'x'], ['l', 0, 'y'], 'One/Two'],
+    ['in another list', ['m', 0, 'x'], ['l', 0, 'y'], 'One/Two'],
+  ])('of a field %s', (_, path, opened, name) => {
+    expect(nameOf(path, opened)).toBe(name);
+  });
+
+  it('counts each further name that reads the same', () => {
+    const same = {
+      target: { document: 'b', path: ['x'] },
+      trail: ['Two'],
+    };
+    expect(
+      alsoNamesOf(
+        [same, same, same],
+        { document: 'a', path: ['x'] },
+        (key) => `Doc ${key}`,
+        join,
+      ),
+    ).toStrictEqual(['Doc b/Two', 'Doc b/Two (2)', 'Doc b/Two (3)']);
+  });
+});

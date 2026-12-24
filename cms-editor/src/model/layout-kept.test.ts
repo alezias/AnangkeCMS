@@ -17,6 +17,14 @@ describe('layoutKept', () => {
     ['a text of a plain list is typed in', ['a', 'b'], ['a', 'bc']],
     ['a field gets its first value', { a: 'x' }, { a: 'x', b: 'y' }],
     ['an absent group gets its first value', {}, { group: { a: 'x' } }],
+    ['a plain value becomes a group', { a: 'x' }, { a: { b: 'y' } }],
+    ['equal items are read again', [{ a: '1' }, ['b']], [{ a: '1' }, ['b']]],
+    [
+      'an item gains a field and then holds all another does',
+      [{ a: '1' }, { a: '2' }],
+      [{ a: '2', b: 'x' }, { a: '2' }],
+    ],
+    ['an empty item gets a value', [null, null], [{ a: 'x' }, null]],
   ])('keeps the layout when %s', (_, before, after) => {
     expect(layoutKept(before, after, types)).toBe(true);
   });
@@ -28,6 +36,11 @@ describe('layoutKept', () => {
     ['an item is removed', [one, two], [two]],
     ['a list is taken away', { list: [one] }, {}],
     ['a group is taken away', { group: { a: 'x' } }, {}],
+    ['a group becomes null', { group: {} }, { group: null }],
+    ['a group becomes a list', { group: {} }, { group: [] }],
+    ['a list becomes a group', { list: [] }, { list: {} }],
+    ['a list inside an item loses one', [{ list: ['a'] }], [{ list: [] }]],
+    ['lists in a list change places', [['a'], ['b']], [['b'], ['a']]],
     ['a block changes type', [one, two], [{ ...one, type: 'quote' }, two]],
     [
       'an item moves in a list inside a group',
@@ -41,6 +54,10 @@ describe('layoutKept', () => {
     ],
   ])('does not when %s', (_, before, after) => {
     expect(layoutKept(before, after, types)).toBe(false);
+  });
+
+  it('reads a key that names no block type as a text', () => {
+    expect(layoutKept({ type: 'a' }, { type: 'ab' }, new Set())).toBe(true);
   });
 });
 
@@ -69,5 +86,26 @@ describe('discriminatorsOf', () => {
       ],
     } as unknown as FieldTree;
     expect([...discriminatorsOf(tree)]).toEqual(['kind']);
+  });
+
+  it('finds a union inside a group and inside a block', () => {
+    const union = (discriminator: string, fields: unknown[]) => ({
+      kind: 'union',
+      label: 'U',
+      discriminator,
+      branches: [{ type: 'a', fields }],
+    });
+    const tree = {
+      fields: [
+        { kind: 'string', key: 'title', label: 'Title' },
+        {
+          kind: 'group',
+          key: 'g',
+          label: 'G',
+          fields: [union('outer', [union('inner', [])])],
+        },
+      ],
+    } as unknown as FieldTree;
+    expect([...discriminatorsOf(tree)]).toEqual(['outer', 'inner']);
   });
 });

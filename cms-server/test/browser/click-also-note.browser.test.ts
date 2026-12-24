@@ -143,7 +143,7 @@ describe('what a click on the page leaves', () => {
         const picture = frame.locator('#decoration');
         await clickInFrame(page, picture);
         const note = page.locator('.click-note');
-        await browserExpect(note).toHaveText('Nothing to edit here');
+        await browserExpect(note).toHaveText('Not editable');
         const noteBox = await note.boundingBox();
         if (noteBox === null) throw new Error('no box');
         // The note's arrow is on the middle of the picture, where the click was: just under it, or just over it where the

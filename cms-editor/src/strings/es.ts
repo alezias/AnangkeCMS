@@ -255,7 +255,7 @@ export const es: Strings = {
   notFoundOnPage: 'no se encontró en esta página',
   alsoLabel: 'También:',
   addressName: 'Dirección',
-  nothingToEdit: 'Aquí no hay nada que editar',
+  nothingToEdit: 'No editable',
   fieldPathLabel: (labels) => labels.join(' › '),
   valueMismatch:
     'Este valor no se ajusta al campo que describe su esquema, así que se edita como JSON.',

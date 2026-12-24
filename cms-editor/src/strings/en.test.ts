@@ -85,7 +85,7 @@ describe('en', () => {
     expect(en.notFoundOnPage).toBe('not found on this page');
     expect(en.alsoLabel).toBe('Also:');
     expect(en.addressName).toBe('Address');
-    expect(en.nothingToEdit).toBe('Nothing to edit here');
+    expect(en.nothingToEdit).toBe('Not editable');
     expect(en.fieldPathLabel(['a', 'Item 1'])).toBe('a › Item 1');
     expect(en.valueMismatch).toBe(
       'This value does not fit the field its schema describes, so it is edited as JSON.',

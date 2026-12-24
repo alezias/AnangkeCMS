@@ -63,7 +63,7 @@ A click opens the field the preview names; a body opens at its start. The previe
 
 The field a click opened has a quiet **Also:** line under it, each entry a link that opens that field (`src/model/click-also.ts`, `src/ui/also-line.tsx`). Where the page named the field, the line holds the address fields beside it in the same group or list item (the text fields, when the named field is an address or a picture); empty and hidden fields are left out. After a search by text it holds the other matches. A name is built from labels and item titles: the label alone for a field beside the open one, the path through the form for another in the same document (`Url`, `URL` and `Href` read "Address"), with the document's name before it for another document. The line offers at most five other fields, the best ranked first. A change of page, the next click, or a list item moved, added or removed (or a block of another type) in the open document drops it (`src/model/layout-kept.ts`); text typed in a field does not.
 
-A click that matches no field shows the note **Nothing to edit here** next to it, drawn by the editor over the frame (under the click, or above it where there is no room). It is announced to screen readers and leaves on the next click or after 4 seconds.
+A click that matches no field shows the note **Not editable** next to it, drawn by the editor over the frame (under the click, or above it where there is no room). It is announced to screen readers and leaves on the next click or after 4 seconds.
 
 Every reveal (a click, an **Also** link, a breadcrumb) shows the field once with a wash of the accent color behind it, gone after 1.4 s; with reduced motion it is a steady outline for the same time. Focusing or typing in the form shows none.
 
