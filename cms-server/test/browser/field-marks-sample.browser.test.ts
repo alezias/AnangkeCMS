@@ -115,6 +115,7 @@ async function openEveryRow(page: Page, key: string): Promise<void> {
   );
   for (let round = 0; round < 10 && (await closed.count()) > 0; round++)
     await closed.first().click();
+  expect(await closed.count()).toBe(0);
 }
 
 /** The labels of the fields of the open document that have neither a mark nor an action. */

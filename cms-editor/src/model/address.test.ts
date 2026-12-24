@@ -75,6 +75,8 @@ describe('pageAddressOf', () => {
 
   it.each([
     ['/images/hero.jpg'],
+    ['./blog'],
+    ['../blog'],
     ['/files/report.PDF'],
     ['/docs/guide.pdf?download=1'],
     ['#top'],

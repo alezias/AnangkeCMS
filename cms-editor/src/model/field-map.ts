@@ -135,7 +135,8 @@ export function isMappableNode(node: FieldNode): boolean {
   }
 }
 
-/** Whether the probe named this field of this document as skipped: the page leaves it alone (a client script reads it). */
+/** Whether the probe named this field of this document as skipped: a field the probe leaves alone, for example one a
+ *  client script reads. */
 function skippedOf(
   shown: ShownFields,
   document: string,

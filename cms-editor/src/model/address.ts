@@ -42,14 +42,15 @@ export interface PageLinkFrame {
 /**
  * The address to open for a field's value that names another page of the site, with the site's base added as the page
  * picker adds it to a typed address; undefined for a value that names no such page. That is a value which is no address,
- * a fragment alone, a path ending in a file extension (an image, a file), an address of another site (mailto: and tel:
+ * a fragment alone, a relative path (./ or ../), a path ending in a file extension (an image, a file), an address of another site (mailto: and tel:
  * included), and the page the frame already shows.
  */
 export function pageAddressOf(
   text: string,
   frame: PageLinkFrame,
 ): string | undefined {
-  if (!isAddress(text) || text.trim().startsWith('#')) return undefined;
+  // A fragment, or a path relative to the page that links it: neither names a page from here.
+  if (!isAddress(text) || /^[#.]/.test(text.trim())) return undefined;
   const path = sitePathOf(text, frame.origin, frame.liveOrigin);
   if (path === undefined) return undefined;
   const pathname = path.replace(/[?#].*$/s, '');
@@ -57,7 +58,8 @@ export function pageAddressOf(
   const page = withoutBase(frame.base, pathname);
   if (
     frame.shown !== undefined &&
-    normalizePagePath(page) === normalizePagePath(frame.shown)
+    normalizePagePath(page) ===
+      normalizePagePath(frame.shown.replace(/[?#].*$/s, ''))
   )
     return undefined;
   return underBase(frame.base, path);

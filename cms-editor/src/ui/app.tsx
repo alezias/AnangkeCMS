@@ -803,7 +803,8 @@ export function App({
                       base: base?.value,
                       shown: sitePath,
                     });
-                    return address === undefined
+                    // No button while the preview cannot be asked for a page, as the page picker.
+                    return address === undefined || view.frameText !== undefined
                       ? undefined
                       : () => shell.openPage(address);
                   }}
