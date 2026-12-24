@@ -180,6 +180,30 @@ describe('writeChanges', () => {
     expect(await writeChanges(ctx)).toStrictEqual(SAVE_COMMITTED);
   });
 
+  it('writes, copies and restores nothing when git cannot write its index', async () => {
+    const tx = fakeTx({
+      assertIndexWritable: vi.fn(() => Promise.reject(new Error('locked'))),
+    });
+    const writeFile = vi.fn(async () => {});
+    const copyFile = vi.fn(async () => {});
+    const ctx = saveContext({
+      tx,
+      writeFile,
+      copyFile,
+      changes: [UPDATE],
+      plan: [{ op: 'write', path: ANA, text: ANA_NEW }],
+      copies: [{ from: '/staging/ana.png', to: 'public/images/ana.png' }],
+    });
+    expect(await writeChanges(ctx)).toStrictEqual({
+      status: 500,
+      body: { error: 'save-failed', message: 'Nothing was saved: locked' },
+    });
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(copyFile).not.toHaveBeenCalled();
+    expect(tx.restore).not.toHaveBeenCalled();
+    expect(tx.commitSave).not.toHaveBeenCalled();
+  });
+
   it('restores the planned paths and answers 500 when a write fails', async () => {
     const siteFolder = await tempWorkingCopy({ [ANA]: ANA_TEXT });
     const tx = fakeTx();

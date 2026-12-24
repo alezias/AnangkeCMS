@@ -17,7 +17,7 @@ Content for a static Astro site lives in Markdown, MDX, JSON or YAML files in gi
 
 ## Quick start
 
-You need **Node 26**, **git**, a Chromium-based browser (Chrome, Edge or Brave) and ports 4400 and 4401 free.
+You need **Node 26**, **git 2.29** or newer, a Chromium-based browser (Chrome, Edge or Brave) and ports 4400 and 4401 free.
 
 ```sh
 git clone https://github.com/alezias/AnangkeCMS.git

@@ -70,9 +70,7 @@ export function fakeTx(overrides: Partial<RepoTx> = {}): RepoTx {
     checkoutFrom: vi.fn(async () => {
       throw new Error('checkoutFrom is not used by a save');
     }),
-    assertIndexWritable: vi.fn(async () => {
-      throw new Error('assertIndexWritable is not used by a save');
-    }),
+    assertIndexWritable: vi.fn(async () => {}),
     mentions: vi.fn(async () => {
       throw new Error('mentions is not used by a save');
     }),

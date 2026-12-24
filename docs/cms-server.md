@@ -130,6 +130,7 @@ A bundle is not self-running: it starts through `start.ts --out <bundle>`.
 ```
 
   `rebuild` is `true` when a build-time field changed or a document that has build-time fields was deleted; the save then asks for a build (reason `save-rebuild`). A create never sets it. A validation error of kind `refinement-threw` does not block the save.
+- **A locked git index**, such as an `index.lock` that a crashed git left, is checked for before the first file is written: the save answers `500 save-failed` with `Nothing was saved: …`, and no file changes.
 - **The commit** has the subject `CMS save: N document(s)` and a line per document. Its author is the request's actor, which is `git.author`.
 - **Deleting a referenced document** is blocked unless the same save changes or deletes every referrer. The reference index is built by walking each document along the `reference` markers of `schema.json`, with no site code; it is rebuilt at start and after a sync, and updated on each save. A read-only referrer says `needsDeveloper`. Publish checks again after its sync.
 - **An undo of saved changes** is `POST /api/changes/undo` with `{ documents: [{ document, revision }], all? }`: the named documents go back to the published version, which is the merge base of `cms/work` and `origin/<branch>`. `revision` is the current revision the client has, `null` for a deleted document; `GET /api/documents` answers it for the documents it lists, and a `409 conflict` gives the current one of each document whose revision was wrong. It answers `200 { rebuild }`. The editor has no button for it yet.
@@ -324,7 +325,7 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 | `busy` | 503 | `message` | The repo lock stayed busy for 30 s; nothing started |
 | `preview-unavailable` | 503 | `message` | The preview node did not answer a validate; nothing was written |
 | `reference-index-failed` | 500 | `message` | The delete guard could not build its index |
-| `save-failed` | 500 | `message` | The write or the commit of a save or an undo failed; the working copy is restored, and the message says if that failed too |
+| `save-failed` | 500 | `message` | The write or the commit of a save or an undo failed; the working copy is restored, and the message says if that failed too. When git cannot write its index, nothing is written at all |
 | `save-committed` | 500 | `message` | A save committed, but its revisions could not be read back |
 | `conflict` | 409 | `documents` | A base revision, or an undo's list of revisions, no longer matches; each document comes with its current revision and value |
 | `referenced-by` | 409 | `document`, `referrers`, `needsDeveloper?` | A delete or an undo that leaves referrers |

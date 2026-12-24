@@ -637,8 +637,7 @@ export function openRepo({
       const inHead = await pathsAt('HEAD', full);
       const tracked = full.filter((path) => inHead.has(path));
       const created = full.filter((path) => !inHead.has(path));
-      if (tracked.length > 0)
-        await withPaths(tracked, (from) => git(['checkout', 'HEAD', ...from]));
+      await withPaths(tracked, (from) => git(['checkout', 'HEAD', ...from]));
       // `-x` also removes an ignored file. `git add` refuses an ignored path, so a save that wrote one fails, and
       // without `-x` clean would leave that file behind.
       for (const part of inParts(created))
@@ -654,8 +653,7 @@ export function openRepo({
         if (!there.has(path))
           await rm(join(state.repoDir, path), { force: true });
       const present = full.filter((path) => there.has(path));
-      if (present.length > 0)
-        await withPaths(present, (from) => git(['checkout', ref, ...from]));
+      await withPaths(present, (from) => git(['checkout', ref, ...from]));
     },
     async assertIndexWritable() {
       await git(['update-index', '--force-write-index']);
@@ -766,18 +764,17 @@ export function openRepo({
   }
 
   // Runs `work` with the options that give git `paths` in a file, so that no list is too long for a command line. The
-  // callers hold the repo lock, so one file serves them all.
-  async function withPaths<T>(
+  // callers hold the repo lock, so one file serves them all. With no paths `work` does not run: git takes an empty list
+  // as no list, so `reset` would take everything and `checkout <ref>` would leave the branch.
+  async function withPaths(
     paths: readonly string[],
-    work: (from: string[]) => Promise<T>,
-  ): Promise<T> {
+    work: (from: string[]) => Promise<unknown>,
+  ): Promise<void> {
+    if (paths.length === 0) return;
     const file = join(state.repoDir, PATHS_FILE);
     await writeFile(file, paths.map((path) => `${path}\0`).join(''));
     try {
-      return await work([
-        `--pathspec-from-file=${PATHS_FILE}`,
-        '--pathspec-file-nul',
-      ]);
+      await work([`--pathspec-from-file=${PATHS_FILE}`, '--pathspec-file-nul']);
     } finally {
       await rm(file, { force: true });
     }

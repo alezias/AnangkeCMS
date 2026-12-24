@@ -23,7 +23,7 @@ npm run fixture:deps  # once: the two e2e fixtures with their own Astro have the
 npm run doctor    # checks Node, git, the *.localhost names, the ports and the config
 ```
 
-Node 26 (`.node-version`) and git. To run the CMS on the sample site: `npm run demo`.
+Node 26 (`.node-version`) and git 2.29 or newer. To run the CMS on the sample site: `npm run demo`.
 
 ## Run things
 

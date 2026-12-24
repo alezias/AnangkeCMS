@@ -6,7 +6,7 @@ The CMS runs beside your site. It keeps its own clone under `.cms/<site>/` and p
 
 The own-site setup is experimental: not every site works. The limits are at the end.
 
-You need Node 26, git, Chrome, Edge or Brave, and ports 4400 and 4401 free. This repository is the CMS. Your site is a separate folder. You also need a local checkout of your site, because `site:deps` reads its `package.json`.
+You need Node 26, git 2.29 or newer, Chrome, Edge or Brave, and ports 4400 and 4401 free. This repository is the CMS. Your site is a separate folder. You also need a local checkout of your site, because `site:deps` reads its `package.json`.
 
 ## 1. Stop any running CMS
 

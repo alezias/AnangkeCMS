@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { changesAnswerSchema } from 'cms-contract';
 import { Hono } from 'hono';
@@ -163,7 +164,12 @@ async function saveApp(
     clearFailed: () => undefined,
   },
   onCommit?: () => void,
-): Promise<{ app: Hono; siteFolder: string; repoDir: string }> {
+): Promise<{
+  app: Hono;
+  root: string;
+  siteFolder: string;
+  repoDir: string;
+}> {
   const root = await makeTestRoot();
   folders.push(root);
   const { repo: saves, state, config } = await saveRepoIn(root);
@@ -179,7 +185,7 @@ async function saveApp(
     repo: saves,
     save: { config, preview, guard, onRebuild, gate, onCommit },
   });
-  return { app, siteFolder: state.siteFolder, repoDir: state.repoDir };
+  return { app, root, siteFolder: state.siteFolder, repoDir: state.repoDir };
 }
 
 // A PUT of `body` (a string, sent as it is) with the JSON content type unless `headers` says otherwise.
@@ -362,6 +368,73 @@ describe('PUT /api/changes', () => {
     const before = await readFile(join(siteFolder, ANA), 'utf8');
     expect((await put(app, anaUpdate(before, 'Ana T.'))).status).toBe(200);
     expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  // A save under the lock that a crashed git left, then the same save without it. `bodyOf` makes the body from the
+  // author's file, and may stage an image under `root` first.
+  async function saveUnderLock(
+    bodyOf: (before: string, root: string) => Promise<string>,
+  ): Promise<{ siteFolder: string; repoDir: string }> {
+    const { app, root, siteFolder, repoDir } = await saveApp(previewSays());
+    const body = await bodyOf(
+      await readFile(join(siteFolder, ANA), 'utf8'),
+      root,
+    );
+    const head = await git(repoDir, ['rev-parse', 'HEAD']);
+    const changed = () =>
+      git(repoDir, ['status', '--porcelain', '--untracked-files=all']);
+    const lock = join(repoDir, '.git', 'index.lock');
+    await writeFile(lock, '');
+
+    const refused = await put(app, body);
+    expect(refused.status).toBe(500);
+    expect(await refused.json()).toStrictEqual({
+      error: 'save-failed',
+      message: expect.stringContaining('Nothing was saved: '),
+    });
+    expect(await changed()).toBe('');
+    expect(await git(repoDir, ['rev-parse', 'HEAD'])).toBe(head);
+
+    await rm(lock);
+    expect((await put(app, body)).status).toBe(200);
+    expect(await changed()).toBe('');
+    expect(await git(repoDir, ['rev-parse', 'HEAD'])).not.toBe(head);
+    return { siteFolder, repoDir };
+  }
+
+  it('writes nothing while the git index is locked, and saves once the lock is gone', async () => {
+    const { siteFolder } = await saveUnderLock(async (before) =>
+      anaUpdate(before, 'Ana T.'),
+    );
+    expect(await readFile(join(siteFolder, ANA), 'utf8')).toContain('Ana T.');
+  });
+
+  it('copies no staged image while the git index is locked', async () => {
+    const bytes = 'staged image';
+    const id = createHash('sha256').update(bytes).digest('hex');
+    const { repoDir } = await saveUnderLock(async (before, root) => {
+      await mkdir(join(root, 'staging'), { recursive: true });
+      await writeFile(join(root, 'staging', `${id}.png`), bytes);
+      await writeFile(
+        join(root, 'media.json'),
+        JSON.stringify({ [id]: { width: 2, height: 3, format: 'png' } }),
+      );
+      return JSON.stringify({
+        changes: [
+          {
+            document: 'authors/ana-torres',
+            baseRevision: revisionOf(before),
+            data: {
+              ...JSON.parse(before),
+              avatar: `http://cms.localhost:4400/media/staging/${id}.png`,
+            },
+          },
+        ],
+      });
+    });
+    expect(
+      await git(repoDir, ['show', '--name-only', '--format=', 'HEAD']),
+    ).toContain(`${id.slice(0, 16)}.png`);
   });
 
   it('saves two documents in one commit', async () => {
