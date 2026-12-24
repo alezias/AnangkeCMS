@@ -3,10 +3,15 @@
 # included. (The private internal repo, cloned to internal/, is a separate repo with its own main.)
 # Git passes one line per ref on stdin: <local ref> <local sha> <remote ref> <remote sha>. Only repos
 # whose core.hooksPath is .githooks run this hook.
+# Then the unit tests of the pushed files run (scripts/pre-push.ts); a failing test refuses the push.
 status=0
+refs=$(cat)
 while read -r _local_ref _local_sha remote_ref _remote_sha; do
   [ "$remote_ref" = "refs/heads/main" ] || continue
   echo "pre-push: refused, main changes only through a pull request. Push a task branch and open one." >&2
   status=1
-done
-exit $status
+done <<EOF
+$refs
+EOF
+[ "$status" = 0 ] || exit "$status"
+printf '%s\n' "$refs" | node scripts/pre-push.ts
