@@ -83,11 +83,17 @@ describe('Drawer', () => {
       false,
     );
     expect(rowsOf(root)).toStrictEqual(['blog/a', 'Menu config/menu.json']);
+    const rows = [...root.querySelectorAll('li')];
+    // The open document is named on the button that takes the focus, and its row is tinted.
     expect(
-      [...root.querySelectorAll('li')].map((row) =>
-        row.getAttribute('aria-current'),
+      rows.map((row) =>
+        row.querySelector('.drawer-open')?.getAttribute('aria-current'),
       ),
     ).toStrictEqual(['true', null]);
+    expect(
+      rows.map((row) => row.classList.contains('is-current')),
+    ).toStrictEqual([true, false]);
+    expect(root.querySelector('li[aria-current]')).toBeNull();
     root.querySelectorAll<HTMLButtonElement>('button.drawer-open')[1]?.click();
     expect(onOpen).toHaveBeenCalledExactlyOnceWith('data:src/config/menu.json');
   });

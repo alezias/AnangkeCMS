@@ -75,13 +75,24 @@ export function Drawer({
 }: DrawerProps) {
   const body = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const section = useRef<HTMLElement>(null);
+  // Asked before this draw, which can take away the control that has the focus.
+  const held = section.current?.contains(document.activeElement) === true;
   const shown = open && note === undefined;
   const asking = shown && question !== undefined;
+  // A control that goes with the focus on it (a row, a question, "Try again") leaves the focus on the drawer's line.
+  useLayoutEffect(() => {
+    if (held && document.activeElement === document.body)
+      section.current
+        ?.querySelector<HTMLElement>('.drawer-toggle, .drawer-note')
+        ?.focus();
+  });
   // The open document's row is in view when the drawer opens.
   useLayoutEffect(() => {
     if (!shown) return;
     body.current
       ?.querySelector('[aria-current="true"]')
+      ?.closest('li')
       ?.scrollIntoView?.({ block: 'nearest' });
   }, [shown]);
   // The question takes the focus on its safe answer.
@@ -89,7 +100,7 @@ export function Drawer({
     if (asking) cancel.current?.focus();
   }, [asking]);
   return (
-    <section class={`drawer drawer-${id}`}>
+    <section class={`drawer drawer-${id}`} ref={section}>
       <div class="drawer-line">
         <h2 class="drawer-heading">
           {note === undefined ? (
@@ -179,13 +190,17 @@ export function Drawer({
                 <li
                   key={key}
                   data-key={key}
-                  class="drawer-row"
-                  aria-current={key === openDocument ? 'true' : undefined}
+                  class={
+                    key === openDocument
+                      ? 'drawer-row is-current'
+                      : 'drawer-row'
+                  }
                 >
                   {openable ? (
                     <button
                       type="button"
                       class="drawer-open"
+                      aria-current={key === openDocument ? 'true' : undefined}
                       onClick={() => onOpen(key)}
                     >
                       {label}

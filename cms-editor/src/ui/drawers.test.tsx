@@ -21,6 +21,7 @@ async function mount(override: Partial<DrawersProps> = {}) {
     unsaved: ['blog/a', 'blog/b', 'blog/c'],
     restoring: false,
     restorePending: false,
+    restoreFailed: false,
     saved: SAVED,
     savedState: 'known',
     onRetry: vi.fn(),
@@ -112,6 +113,29 @@ describe('Drawers: the two lines', () => {
       'restored in part, after a read that failed',
       { restoring: true, savedState: 'failed' as const },
       ['Unsaved changes (3)', 'The saved changes could not be read.'],
+    ],
+    [
+      'that the unsaved changes could not be restored, when nothing was',
+      { unsaved: [], restoring: true, restoreFailed: true },
+      [
+        'Your unsaved changes could not be restored.',
+        'Saved, not published (3)',
+      ],
+    ],
+    [
+      'restoring again, while a read that failed is tried again',
+      {
+        unsaved: [],
+        restoring: true,
+        restorePending: true,
+        restoreFailed: true,
+      },
+      ['Restoring your unsaved changes…', 'Saved, not published (3)'],
+    ],
+    [
+      'what is unsaved, after a restore that failed in part',
+      { restoring: true, restoreFailed: true },
+      ['Unsaved changes (3)', 'Saved, not published (3)'],
     ],
   ])('says %s', async (_name, props, lines) => {
     const { root } = await mount(props);
@@ -362,5 +386,112 @@ describe('Drawers: asking before a discard', () => {
     await press(root, RED);
     expect(find(root, '[role="status"]').textContent).toBe('');
     expect(document.activeElement).toBe(find(root, linkOf('blog/b')));
+  });
+});
+
+describe('Drawers: the focus and Escape', () => {
+  const escapeOn = async (target: Element) => {
+    const event = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(() => {
+      target.dispatchEvent(event);
+    });
+    return event;
+  };
+  const focusOn = (element: HTMLElement) => {
+    element.focus();
+    expect(document.activeElement).toBe(element);
+  };
+  const outside = (tag: string): HTMLElement => {
+    const holder = document.createElement(tag);
+    const input = document.createElement('input');
+    holder.append(input);
+    mounted.push(holder);
+    document.body.append(holder);
+    return input;
+  };
+
+  it('keeps the focus on the line when Try again goes, and on the button when the list is read', async () => {
+    let draw: (props: Partial<DrawersProps>) => void = () => undefined;
+    const app = await mount({
+      savedState: 'failed',
+      onRetry: () => draw({ savedState: 'unknown' }),
+    });
+    draw = app.draw;
+    const retry = find(app.root, '.drawer-saved .drawer-line > button');
+    focusOn(retry);
+    await press(app.root, '.drawer-saved .drawer-line > button');
+    expect(document.activeElement).toBe(find(app.root, '#drawer-note-saved'));
+    await app.update({ savedState: 'known' });
+    expect(document.activeElement).toBe(
+      find(app.root, '.drawer-saved .drawer-toggle'),
+    );
+  });
+
+  it('gives the focus to the line when a save takes the question away', async () => {
+    const { root, busy } = await mount();
+    await openUnsaved(root);
+    await press(root, linkOf('blog/a'));
+    await act(() => {
+      busy.value = true;
+    });
+    expect(document.activeElement).toBe(
+      find(root, '.drawer-unsaved .drawer-toggle'),
+    );
+  });
+
+  it.each([
+    ['its row', ['blog/a'], '.drawer-unsaved .drawer-toggle'],
+    ['the last row', [], '#drawer-note-unsaved'],
+  ])('gives the focus to the line when %s goes', async (_name, left, line) => {
+    const { root, update } = await mount();
+    await openUnsaved(root);
+    focusOn(find(root, linkOf('blog/b')));
+    await update({ unsaved: left });
+    expect(document.activeElement).toBe(find(root, line));
+  });
+
+  it('leaves the focus outside the drawers when their rows go', async () => {
+    const { update } = await mount();
+    const input = outside('div');
+    focusOn(input);
+    await update({ unsaved: [] });
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('cancels on Escape from anywhere, and leaves the focus where the user is', async () => {
+    const { root } = await mount();
+    await openUnsaved(root);
+    await press(root, linkOf('blog/b'));
+    const input = outside('div');
+    focusOn(input);
+    expect((await escapeOn(input)).defaultPrevented).toBe(true);
+    expect(questionOf(root)).toBeUndefined();
+    expect(document.activeElement).toBe(input);
+    expect((await escapeOn(input)).defaultPrevented).toBe(false);
+  });
+
+  it('puts the focus on the link pressed after Escape with the focus nowhere', async () => {
+    const { root } = await mount();
+    await openUnsaved(root);
+    await press(root, linkOf('blog/b'));
+    (document.activeElement as HTMLElement).blur();
+    await escapeOn(document.body);
+    expect(document.activeElement).toBe(find(root, linkOf('blog/b')));
+  });
+
+  it('leaves an Escape that something else takes: a dialog, or a handler before it', async () => {
+    const { root } = await mount();
+    await openUnsaved(root);
+    await press(root, linkOf('blog/a'));
+    const inDialog = outside('dialog');
+    expect((await escapeOn(inDialog)).defaultPrevented).toBe(false);
+    const taken = outside('div');
+    taken.addEventListener('keydown', (event) => event.preventDefault());
+    await escapeOn(taken);
+    expect(questionOf(root)).toBeDefined();
   });
 });

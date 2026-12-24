@@ -261,7 +261,7 @@ describe('the two drawers, on the sample site', () => {
       await page.locator(`section.form[data-document="${HOME}"]`).waitFor();
       await both();
       await browserExpect(
-        unsaved(page).locator(`li[data-key="${HOME}"]`),
+        unsaved(page).locator(`li[data-key="${HOME}"] .drawer-open`),
       ).toHaveAttribute('aria-current', 'true');
       // Cancel keeps everything.
       await linkOf(page, HOME).click();
@@ -464,4 +464,25 @@ describe('the two drawers, on the sample site', () => {
       await browserExpect(unsaved(page)).toContainText('No unsaved changes');
     });
   }, 180_000);
+
+  it('shows in one tab what was saved in another, without a reload', async () => {
+    await withEditor({}, async (page) => {
+      const other = await page.context().newPage();
+      await other.goto(page.url());
+      await other.locator(`#list-panel-page li[data-key="${HOME}"]`).waitFor();
+      await browserExpect(saved(other)).toContainText(
+        'Nothing waiting to publish',
+      );
+      await change(page, HOME, 'Saved in the other tab');
+      await saveButton(page).click();
+      await browserExpect(toggleOf(other, 'saved')).toContainText(
+        'Saved, not published (1)',
+        { timeout: 20_000 },
+      );
+      await browserExpect(publishButton(other)).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    });
+  });
 });

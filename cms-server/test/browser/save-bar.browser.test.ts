@@ -558,7 +558,7 @@ describe('the save bar, on the sample site', () => {
         });
         expect(place.width).toBe(320);
         // The bar keeps to its share of the panel and inside the window.
-        expect(place.ratio).toBeLessThanOrEqual(0.7 + 0.005);
+        expect(place.ratio).toBeLessThanOrEqual(0.55);
         expect(place.barBottom).toBeLessThanOrEqual(place.innerHeight);
         expect(place.barBottom).toBeCloseTo(place.paneBottom, 0);
         expect(place.sideways).toBe(false);

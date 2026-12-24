@@ -315,7 +315,7 @@ section.save-bar {
   border-radius: 6px;
 }
 
-.drawer-row[aria-current="true"] {
+.drawer-row.is-current {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   box-shadow: inset 3px 0 0 var(--accent);
 }
@@ -2358,7 +2358,7 @@ main[data-panel="hidden"] > .editor-pane {
 }
 
 /* The open document's row in the page list: the tree's selected style, a tint and an accent bar at the start. */
-:where(aside li) > button[aria-current="true"] {
+:where(aside li) > button:not(:where(.drawer-open))[aria-current="true"] {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   box-shadow: inset 3px 0 0 var(--accent);
   font-weight: 600;

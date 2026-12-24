@@ -269,6 +269,9 @@ describe('en', () => {
     expect(en.lookingForSaved).toBe('Looking for saved changes…');
     expect(en.savedNotRead).toBe('The saved changes could not be read.');
     expect(en.restoringUnsaved).toBe('Restoring your unsaved changes…');
+    expect(en.unsavedNotRestored).toBe(
+      'Your unsaved changes could not be restored.',
+    );
     expect(en.discardAll).toBe('Discard all');
     expect(en.discardNamed('Menu')).toBe('Discard Menu');
     expect(en.askDiscardOne('Menu')).toBe(

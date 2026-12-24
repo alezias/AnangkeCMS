@@ -2250,6 +2250,34 @@ async function deleteFromForm(root: HTMLElement): Promise<void> {
 }
 
 describe('the new-document paths through the real session and workflow', () => {
+  it('says the unsaved changes could not be restored when their read failed', async () => {
+    const storage = memoryStorage();
+    const server = serverOf(serverDocs(), () => savedAnswer());
+    const before = mountedApp(server, { storage });
+    await openBlogInTree(before.root);
+    must(
+      before.root.querySelector<HTMLElement>(
+        '[data-tree-id="document:blog/a"]',
+      ),
+    ).click();
+    await settle();
+    before.session.write(['data', 'title'], 'Edited');
+    before.flush();
+
+    const after = mountedApp(
+      async (url, init) =>
+        url.startsWith('/api/documents?key=')
+          ? new Response('offline', { status: 503 })
+          : server(url, init),
+      { storage },
+    );
+    const note = () =>
+      after.root.querySelector('#drawer-note-unsaved')?.textContent;
+    await after.restoration?.restore();
+    await settle();
+    expect(note()).toBe(en.unsavedNotRestored);
+  });
+
   it('opens a new draft from the side panel after another document was opened', async () => {
     const app = mountedApp(serverOf(serverDocs(), () => savedAnswer()));
     await openBlogInTree(app.root);

@@ -16,6 +16,8 @@ export interface DrawersProps {
   readonly restoring: boolean;
   /** True while they are being read, not after a read that failed. */
   readonly restorePending: boolean;
+  /** True when the newest read of them failed for some document. */
+  readonly restoreFailed: boolean;
   readonly saved: readonly ChangedDocument[];
   readonly savedState: ChangesState;
   /** Reads the saved changes again, after a failed read. */
@@ -42,6 +44,7 @@ export function Drawers({
   unsaved,
   restoring,
   restorePending,
+  restoreFailed,
   saved,
   savedState,
   onRetry,
@@ -72,7 +75,9 @@ export function Drawers({
 
   const unsavedNote =
     restoring && (restorePending || unsaved.length === 0)
-      ? strings.restoringUnsaved
+      ? restoreFailed && !restorePending
+        ? strings.unsavedNotRestored
+        : strings.restoringUnsaved
       : unsaved.length === 0
         ? strings.noUnsaved
         : undefined;
@@ -149,13 +154,28 @@ export function Drawers({
     ]);
   };
 
+  // Escape cancels from anywhere in the editor. It moves the focus only from the drawers, or from nowhere: someone who
+  // went on to a field of the form keeps it. A dialog, and whatever took the key before, keep their Escape.
+  useEffect(() => {
+    if (asked === undefined) return;
+    const cancelOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if ((event.target as Element).closest('dialog') !== null) return;
+      event.preventDefault();
+      const active = document.activeElement;
+      if (active === document.body || wrap.current?.contains(active)) cancel();
+      else setAsking(undefined);
+    };
+    document.addEventListener('keydown', cancelOnEscape);
+    return () => document.removeEventListener('keydown', cancelOnEscape);
+  }, [asked]);
+
   const toggle = (id: 'unsaved' | 'saved'): void => {
     if (id === 'unsaved' && open.unsaved) setAsking(undefined);
     setOpen((current) => ({ ...current, [id]: !current[id] }));
   };
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: it only watches the events of the buttons inside it.
     <div
       class="drawers"
       ref={wrap}
@@ -165,11 +185,6 @@ export function Drawers({
           event.preventDefault();
           event.stopPropagation();
         }
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || asked === undefined) return;
-        event.preventDefault();
-        cancel();
       }}
     >
       <Drawer

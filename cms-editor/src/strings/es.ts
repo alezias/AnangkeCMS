@@ -25,6 +25,7 @@ export const es: Strings = {
   lookingForSaved: 'Buscando cambios guardados…',
   savedNotRead: 'No se pudieron leer los cambios guardados.',
   restoringUnsaved: 'Recuperando tus cambios sin guardar…',
+  unsavedNotRestored: 'No se pudieron recuperar tus cambios sin guardar.',
   discardAll: 'Descartar todo',
   discardNamed: (name) => `Descartar: ${name}`,
   askDiscardOne: (name) =>

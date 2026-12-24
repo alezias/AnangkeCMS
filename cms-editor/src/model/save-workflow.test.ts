@@ -1862,16 +1862,24 @@ describe('the list of saved changes', () => {
     expect(workflow.publishBlock.value).toBeUndefined();
   });
 
-  it('publishes saved files that no document lists', async () => {
-    const workflow = workflowOf(async () =>
-      listed(
-        [],
-        [{ path: 'src/a.json', error: { code: 'parse', message: 'bad' } }],
-      ),
-    );
-    await workflow.refreshChanges();
-    expect(workflow.publishBlock.value).toBeUndefined();
-  });
+  const unreadable = [
+    { path: 'src/a.json', error: { code: 'parse', message: 'bad' } },
+  ];
+
+  it.each([
+    ['cannot be listed as not read', [], 'failed'],
+    ['stand beside listed documents as known', [change], 'known'],
+  ] as const)(
+    'holds saved files that %s, and publishes them',
+    async (_name, documents, state) => {
+      const workflow = workflowOf(async () =>
+        listed([...documents], unreadable),
+      );
+      await workflow.refreshChanges();
+      expect(workflow.changesState.value).toBe(state);
+      expect(workflow.publishBlock.value).toBeUndefined();
+    },
+  );
 
   it('says a read failed, and that it is looking again while the next one runs', async () => {
     let answer: (response: Response) => void = () => undefined;
@@ -1924,4 +1932,160 @@ describe('the list of saved changes', () => {
       expect(seen).toBe(state);
     },
   );
+
+  /** A server whose reads of the saved changes wait to be answered, in any order; a write is accepted at once, or when
+   *  its own answer is given. */
+  const heldServer = () => {
+    const reads: ((response: Response) => void)[] = [];
+    const writes: ((response: Response) => void)[] = [];
+    const fetchImpl: FetchLike = (_url, init) =>
+      new Promise<Response>((resolve) => {
+        (init === undefined ? reads : writes).push(resolve);
+      });
+    return { reads, writes, fetchImpl };
+  };
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const other = { key: 'blog/b', status: 'created', baseRevision: null };
+  const dirtyStore = () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: 1 });
+    store.set('blog/a', [], 2);
+    return store;
+  };
+
+  it('reads again when the status counts another number of files, and only then', async () => {
+    const { reads, fetchImpl } = heldServer();
+    const workflow = workflowOf(fetchImpl);
+    const first = workflow.refreshChanges();
+    reads[0]?.(listed([change]));
+    await first;
+    for (const size of [null, 2, null, 2]) workflow.changesetCounted(size);
+    expect(reads).toHaveLength(1);
+    workflow.changesetCounted(3);
+    expect(reads).toHaveLength(2);
+    workflow.changesetCounted(3);
+    expect(reads).toHaveLength(2);
+    // The count is of files: it can stay above the number of documents, and going back is a change too.
+    workflow.changesetCounted(2);
+    expect(reads).toHaveLength(3);
+  });
+
+  it.each([
+    [
+      'reads once when the first count is above zero and the list is empty',
+      [],
+      [1, 1],
+      2,
+    ],
+    ['does not read when the first count is zero', [], [0, 0], 1],
+    [
+      'does not read when the first count is above zero and the list holds one',
+      [change],
+      [4],
+      1,
+    ],
+  ] as const)('%s', async (_name, documents, sizes, count) => {
+    const { reads, fetchImpl } = heldServer();
+    const workflow = workflowOf(fetchImpl);
+    const first = workflow.refreshChanges();
+    reads[0]?.(listed([...documents]));
+    await first;
+    for (const size of sizes) workflow.changesetCounted(size);
+    expect(reads).toHaveLength(count);
+  });
+
+  it.each([
+    ['a save', 'save'],
+    ['a delete', 'remove'],
+    ['a publish', 'publish'],
+  ] as const)(
+    'keeps a count that arrives while %s runs, and reads once it ends',
+    async (_name, action) => {
+      const { reads, writes, fetchImpl } = heldServer();
+      // Publish is refused with an unsaved change.
+      const store = action === 'publish' ? createDraftStore() : dirtyStore();
+      const workflow = workflowOf(fetchImpl, store);
+      workflow.changesetCounted(0);
+      const running =
+        action === 'remove' ? workflow.remove('blog/a') : workflow[action]();
+      await settle();
+      workflow.changesetCounted(1);
+      expect(reads).toHaveLength(0);
+      // Refused, so the request itself reads nothing.
+      writes[0]?.(new Response('no', { status: 503 }));
+      await running;
+      expect(reads).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ['list', listed([])],
+    ['failure', new Response('offline', { status: 503 })],
+  ] as const)(
+    'drops an older %s that lands after a newer read',
+    async (_name, late) => {
+      const { reads, fetchImpl } = heldServer();
+      const workflow = workflowOf(fetchImpl);
+      const first = workflow.refreshChanges();
+      const second = workflow.refreshChanges();
+      reads[1]?.(listed([other]));
+      await second;
+      reads[0]?.(late);
+      await first;
+      expect(workflow.changes.value).toStrictEqual([other]);
+      expect(workflow.changesState.value).toBe('known');
+      expect(workflow.messages.value).toStrictEqual([]);
+    },
+  );
+
+  it('drops a read that started before an accepted save', async () => {
+    const { reads, writes, fetchImpl } = heldServer();
+    let release: () => void = () => undefined;
+    const workflow = createSaveWorkflow({
+      store: dirtyStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    });
+    const before = workflow.refreshChanges();
+    const saving = workflow.save();
+    await settle();
+    writes[0]?.(
+      Response.json({
+        revisions: { 'blog/a': 'r2' },
+        warnings: [],
+        rebuild: false,
+      }),
+    );
+    await settle();
+    // The list of before the save would say there is nothing to publish.
+    reads[0]?.(listed([]));
+    await before;
+    expect(workflow.changesState.value).toBe('unknown');
+    release();
+    await settle();
+    reads[1]?.(listed([change]));
+    await saving;
+    expect(workflow.changesState.value).toBe('known');
+  });
+
+  it('says a read the status asked for failed, and keeps the message of the last action', async () => {
+    const { reads, writes, fetchImpl } = heldServer();
+    const workflow = workflowOf(fetchImpl);
+    const publishing = workflow.publish();
+    await settle();
+    writes[0]?.(new Response('no', { status: 503 }));
+    await publishing;
+    const last = workflow.messages.value;
+    expect(last).not.toStrictEqual([]);
+    workflow.changesetCounted(1);
+    reads[0]?.(new Response('offline', { status: 502 }));
+    await settle();
+    expect(workflow.changesState.value).toBe('failed');
+    expect(workflow.messages.value).toBe(last);
+  });
 });

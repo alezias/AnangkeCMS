@@ -32,6 +32,7 @@ export interface Strings {
   readonly lookingForSaved: string;
   readonly savedNotRead: string;
   readonly restoringUnsaved: string;
+  readonly unsavedNotRestored: string;
   readonly discardAll: string;
   /** The name of a row's Discard link, which carries the document's name. */
   readonly discardNamed: (name: string) => string;

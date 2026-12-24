@@ -22,6 +22,7 @@ export const en: Strings = {
   lookingForSaved: 'Looking for saved changes…',
   savedNotRead: 'The saved changes could not be read.',
   restoringUnsaved: 'Restoring your unsaved changes…',
+  unsavedNotRestored: 'Your unsaved changes could not be restored.',
   discardAll: 'Discard all',
   discardNamed: (name) => `Discard ${name}`,
   askDiscardOne: (name) =>

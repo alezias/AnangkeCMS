@@ -115,6 +115,7 @@ function harness(
     saveClickToField?: (on: boolean) => void;
     holdOverlay?: boolean;
     strings?: () => Strings;
+    changesetCounted?: (size: number | null) => void;
   } = {},
 ): Harness {
   let status: unknown = options.status ?? statusBody('starting');
@@ -167,6 +168,9 @@ function harness(
     ...(options.saveClickToField === undefined
       ? {}
       : { saveClickToField: options.saveClickToField }),
+    ...(options.changesetCounted === undefined
+      ? {}
+      : { changesetCounted: options.changesetCounted }),
   };
   const shell = createShell(deps);
   return {
@@ -496,6 +500,21 @@ describe('the shell and the node', () => {
       expect(h.shell.view.value.status?.isolation).toBe('Preview mode: shared'),
     );
     expect(h.shell.view.value.frameText).toBe(en.frameWaiting);
+  });
+
+  it('passes on the count of changed files of each status answer', async () => {
+    const changesetCounted = vi.fn();
+    const h = harness({
+      status: statusBody('starting', { changesetSize: 2 }),
+      changesetCounted,
+    });
+    h.shell.start();
+    await settle();
+    expect(changesetCounted.mock.calls).toStrictEqual([[2]]);
+    h.setStatus(statusBody('starting', { changesetSize: null }));
+    h.fireTimers();
+    await settle();
+    expect(changesetCounted.mock.calls).toStrictEqual([[2], [null]]);
   });
 
   it('shows the status bar texts of each answer', async () => {

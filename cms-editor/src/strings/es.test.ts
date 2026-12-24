@@ -264,6 +264,9 @@ describe('es', () => {
     expect(es.lookingForSaved).toBe('Buscando cambios guardados…');
     expect(es.savedNotRead).toBe('No se pudieron leer los cambios guardados.');
     expect(es.restoringUnsaved).toBe('Recuperando tus cambios sin guardar…');
+    expect(es.unsavedNotRestored).toBe(
+      'No se pudieron recuperar tus cambios sin guardar.',
+    );
     expect(es.discardAll).toBe('Descartar todo');
     expect(es.discardNamed('Menú')).toBe('Descartar: Menú');
     expect(es.askDiscardOne('Menú')).toBe(

@@ -715,6 +715,7 @@ export function App({
               unsaved={changedKeys}
               restoring={restoration !== undefined && !restoration.ready.value}
               restorePending={restoration?.pending.value === true}
+              restoreFailed={(restoration?.errors.value.length ?? 0) > 0}
               saved={workflow.changes.value}
               savedState={workflow.changesState.value}
               onRetry={() => void workflow.refreshChanges()}
