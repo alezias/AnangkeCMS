@@ -107,6 +107,6 @@ Consequences:
 
 ## 6. Browsers and systems
 
-- **Browser:** the editor and its preview are tested in Chromium (the preview cookie, a partitioned `SameSite=None` cookie, was checked in Chromium 156). Firefox is untested. WebKit (a Playwright smoke on Windows) dropped the cookie in every variant, so Safari is expected not to show the preview. Serving both origins from one registrable site might fix that; it has not been tried.
+- **Browser:** the editor and its preview are tested in Chromium (the preview cookie, a partitioned `SameSite=None` cookie, was checked in Chromium 156). Firefox works in a manual check on Windows (version 162), but the automated tests do not cover it. WebKit (a Playwright smoke on Windows) dropped the cookie in every variant, so Safari is expected not to show the preview. Serving both origins from one registrable site might fix that; it has not been tried.
 - **Systems:** developed and run on Windows 11 (Node 26). CI runs the main jobs on Linux, a weekly Windows job, and a weekly macOS smoke job that starts `cms-server`.
 - **Network:** the server binds to `127.0.0.1` and has no login. Run it on a machine you trust, not on an open address.
