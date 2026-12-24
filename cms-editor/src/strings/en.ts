@@ -261,11 +261,11 @@ export const en: Strings = {
   lastValidVersion:
     'Showing the last valid version: your changes do not fit the schema. The fields that do not fit are marked.',
   thumbnailOf: (path) => `Thumbnail of ${path}`,
-  clearImage: 'Clear image',
+  uploadImage: 'Upload image',
+  clearImage: 'Clear',
   uploadingImage: 'Uploading the image…',
   chooseImage: 'Choose image',
   useWebAddress: 'Use a web address',
-  clearPublicImage: 'Clear',
   copyPath: 'Copy path',
   pathCopied: 'Path copied',
   pathCopyFailed:

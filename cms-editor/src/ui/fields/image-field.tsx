@@ -1,6 +1,7 @@
-// The image widget: a thumbnail of the value, an upload through `POST /api/media`, and clear.
+// The image widget: a thumbnail of the value, an upload through `POST /api/media`, and clear. The browser's file box is
+// hidden: the Upload button opens it.
 // The upload's URL is written to the field; the save moves the staged file into the site (cms-server save/images.ts).
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import {
   canClearImage,
   clearedImageValueOf,
@@ -17,6 +18,7 @@ export function ImageField(props: FieldProps) {
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const text = typeof props.value === 'string' ? props.value : '';
   const cleared = clearedImageValueOf(props);
+  const picker = useRef<HTMLInputElement>(null);
   const thumbnailHint = useThumbnailHint(props.thumbnail);
   const upload = async (file: Blob) => {
     setUploading(true);
@@ -43,27 +45,42 @@ export function ImageField(props: FieldProps) {
         />
       )}
       {text !== '' && <p class="value">{text}</p>}
+      {/* The group names the field, so the buttons need not repeat it. The label's `for` points at the upload button; its own
+          name stays the plain action, which is what the user sees. */}
+      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would take the form's border and padding */}
+      <div class="actions" role="group" aria-label={props.label}>
+        <button
+          id={props.id}
+          type="button"
+          aria-label={props.strings.uploadImage}
+          aria-describedby={describedByOf(props)}
+          disabled={props.disabled || uploading}
+          onClick={() => picker.current?.click()}
+        >
+          {props.strings.uploadImage}
+        </button>
+        <button
+          type="button"
+          disabled={
+            props.disabled || uploading || !canClearImage(props.value, cleared)
+          }
+          onClick={() => props.onChange(cleared)}
+        >
+          {props.strings.clearImage}
+        </button>
+      </div>
+      {/* After the buttons: a reveal focuses the first control of the field. */}
       <input
-        id={props.id}
+        ref={picker}
         type="file"
+        hidden
         accept={ACCEPT}
-        aria-describedby={describedByOf(props)}
-        disabled={props.disabled || uploading}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file !== undefined) void upload(file);
         }}
       />
-      <button
-        type="button"
-        disabled={
-          props.disabled || uploading || !canClearImage(props.value, cleared)
-        }
-        onClick={() => props.onChange(cleared)}
-      >
-        {props.strings.clearImage}
-      </button>
       {uploading && <p role="status">{props.strings.uploadingImage}</p>}
     </FieldFrame>
   );

@@ -128,8 +128,8 @@ function clearOf(root: HTMLElement, label: string): HTMLButtonElement {
   const field = [...root.querySelectorAll<HTMLElement>('.field')].find(
     (item) => item.querySelector('.label')?.firstChild?.textContent === label,
   );
-  const found = [...(field?.querySelectorAll('button') ?? [])].find((button) =>
-    ['Clear', 'Clear image'].includes(button.textContent ?? ''),
+  const found = [...(field?.querySelectorAll('button') ?? [])].find(
+    (button) => button.textContent === 'Clear',
   );
   if (found === undefined) throw new Error(`no Clear for ${label}`);
   return found;

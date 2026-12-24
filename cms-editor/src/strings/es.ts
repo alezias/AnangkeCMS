@@ -277,11 +277,11 @@ export const es: Strings = {
   lastValidVersion:
     'Se muestra la última versión válida: tus cambios no se ajustan al esquema. Los campos que no se ajustan están marcados.',
   thumbnailOf: (path) => `Miniatura de ${path}`,
-  clearImage: 'Quitar imagen',
+  uploadImage: 'Subir imagen',
+  clearImage: 'Quitar',
   uploadingImage: 'Subiendo la imagen…',
   chooseImage: 'Elegir imagen',
   useWebAddress: 'Usar una dirección web',
-  clearPublicImage: 'Quitar',
   copyPath: 'Copiar ruta',
   pathCopied: 'Ruta copiada',
   pathCopyFailed: 'No se pudo copiar la ruta. Selecciónala y cópiala tú.',

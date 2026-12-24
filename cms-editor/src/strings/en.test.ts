@@ -3,7 +3,8 @@ import { en } from './en.ts';
 
 describe('en', () => {
   it('has the texts of the image and reference widgets, exactly', () => {
-    expect(en.clearImage).toBe('Clear image');
+    expect(en.uploadImage).toBe('Upload image');
+    expect(en.clearImage).toBe('Clear');
     expect(en.uploadingImage).toBe('Uploading the image…');
     expect(en.imageFileMissing).toBe('file not found');
     expect(en.imageUploadFailed('too big')).toBe(
@@ -17,7 +18,6 @@ describe('en', () => {
   it('has the texts of the public image widget, exactly', () => {
     expect(en.chooseImage).toBe('Choose image');
     expect(en.useWebAddress).toBe('Use a web address');
-    expect(en.clearPublicImage).toBe('Clear');
     expect(en.copyPath).toBe('Copy path');
     expect(en.pathCopied).toBe('Path copied');
     expect(en.pathCopyFailed).toBe(

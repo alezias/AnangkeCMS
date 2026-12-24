@@ -288,12 +288,12 @@ export interface Strings {
   readonly lastValidVersion: string;
   readonly thumbnailOf: (path: string) => string;
   /** The image widget: the button that clears the field, and the note while an upload runs. */
+  readonly uploadImage: string;
   readonly clearImage: string;
   readonly uploadingImage: string;
   /** The public image widget: its buttons, the path's copy button, and the notes around them. */
   readonly chooseImage: string;
   readonly useWebAddress: string;
-  readonly clearPublicImage: string;
   readonly copyPath: string;
   readonly pathCopied: string;
   readonly pathCopyFailed: string;

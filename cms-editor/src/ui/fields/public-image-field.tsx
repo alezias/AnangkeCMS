@@ -130,7 +130,7 @@ export function PublicImageField(props: FieldProps) {
             props.onChange(cleared);
           }}
         >
-          {strings.clearPublicImage}
+          {strings.clearImage}
         </button>
       </div>
       {typing && (

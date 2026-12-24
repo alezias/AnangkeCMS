@@ -172,7 +172,7 @@ describe('click-to-field and show in preview in the editor', () => {
         await openDocument(page, AUTHOR);
         await waitForShowInPreview(page, /^Avatar/);
         const avatar = fieldRowOf(page, /^Avatar/)
-          .locator('input[type="file"]')
+          .getByRole('button', { name: 'Upload image' })
           .first();
         await avatar.focus();
         await waitInViewport(frame, 'aside.author-card img');

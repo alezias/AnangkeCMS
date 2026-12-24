@@ -161,7 +161,9 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
         );
 
         // Clear: the value and the thumbnail go.
-        await avatar.getByRole('button', { name: 'Clear image' }).click();
+        await avatar
+          .getByRole('button', { name: 'Clear', exact: true })
+          .click();
         await browserExpect(avatar.locator('img.thumbnail')).toHaveCount(0);
         await browserExpect(avatar.locator('p.value')).toHaveCount(0);
         expect(pageErrors).toEqual([]);

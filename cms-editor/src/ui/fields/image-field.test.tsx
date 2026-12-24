@@ -69,7 +69,75 @@ function choose(root: HTMLElement, file: File): void {
   input.dispatchEvent(new Event('change'));
 }
 
+/** The button with this text. */
+function button(root: HTMLElement, name: string): HTMLButtonElement {
+  const found = [...root.querySelectorAll('button')].find(
+    (item) => item.textContent === name,
+  );
+  if (found === undefined) throw new Error(`no button ${name}`);
+  return found;
+}
+
 describe('ImageField: the image widget', () => {
+  it('has one row of buttons, Upload image and Clear, and no visible file box', () => {
+    const root = mount(
+      propsOf({
+        value: '/images/a.png',
+        description: 'Help',
+        services: servicesWith(() => Promise.reject(new Error('unused'))),
+      }),
+    );
+    const row = root.querySelector('.actions');
+    expect(row?.getAttribute('role')).toBe('group');
+    expect(row?.getAttribute('aria-label')).toBe('Avatar');
+    expect(
+      [...(row?.querySelectorAll('button') ?? [])].map((item) => [
+        item.textContent,
+        item.type,
+      ]),
+    ).toStrictEqual([
+      ['Upload image', 'button'],
+      ['Clear', 'button'],
+    ]);
+    const upload = button(root, 'Upload image');
+    expect(upload.id).toBe('field-avatar');
+    expect(upload.getAttribute('aria-label')).toBe('Upload image');
+    expect(upload.getAttribute('aria-describedby')).toBe('field-avatar%help');
+    expect(root.querySelector('label')?.htmlFor).toBe('field-avatar');
+    const input = root.querySelector<HTMLInputElement>('input[type="file"]');
+    expect(input?.hidden).toBe(true);
+    expect(input?.accept).toBe(
+      'image/png,image/jpeg,image/webp,image/avif,image/gif',
+    );
+    // The first control of the field is the button, which a reveal focuses.
+    expect(root.querySelector('input, button')).toBe(upload);
+  });
+
+  it('opens the file box from the Upload image button', () => {
+    const root = mount(
+      propsOf({
+        services: servicesWith(() => Promise.reject(new Error('unused'))),
+      }),
+    );
+    const input = root.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error('no file input');
+    const opened = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+    button(root, 'Upload image').click();
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns both buttons off in a disabled field', () => {
+    const root = mount(
+      propsOf({
+        value: '/images/a.png',
+        disabled: true,
+        services: servicesWith(() => Promise.reject(new Error('unused'))),
+      }),
+    );
+    expect(button(root, 'Upload image').disabled).toBe(true);
+    expect(button(root, 'Clear').disabled).toBe(true);
+  });
+
   it('shows the thumbnail of the value and the value as text', () => {
     const root = mount(
       propsOf({
@@ -134,26 +202,26 @@ describe('ImageField: the image widget', () => {
     expect(onChange).toHaveBeenCalledWith(MEDIA.url);
   });
 
-  it('says that the upload is running, and disables the file input meanwhile', async () => {
+  it('says that the upload is running, and turns the buttons off meanwhile', async () => {
     let finish: (answer: ApiResult<MediaBody>) => void = () => undefined;
     const pending = new Promise<ApiResult<MediaBody>>((resolve) => {
       finish = resolve;
     });
-    const root = mount(propsOf({ services: servicesWith(() => pending) }));
+    const root = mount(
+      propsOf({ value: '/a.png', services: servicesWith(() => pending) }),
+    );
     choose(root, new File(['png'], 'a.png', { type: 'image/png' }));
     await settled();
     expect(root.querySelector('[role="status"]')?.textContent).toBe(
       'Uploading the image…',
     );
-    expect(
-      root.querySelector<HTMLInputElement>('input[type="file"]')?.disabled,
-    ).toBe(true);
+    expect(button(root, 'Upload image').disabled).toBe(true);
+    expect(button(root, 'Clear').disabled).toBe(true);
     finish({ ok: true, body: MEDIA });
     await settled();
     expect(root.querySelector('[role="status"]')).toBeNull();
-    expect(
-      root.querySelector<HTMLInputElement>('input[type="file"]')?.disabled,
-    ).toBe(false);
+    expect(button(root, 'Upload image').disabled).toBe(false);
+    expect(button(root, 'Clear').disabled).toBe(false);
   });
 
   it('shows the reason an upload failed, and writes nothing', async () => {
@@ -191,9 +259,7 @@ describe('ImageField: the image widget', () => {
         services: servicesWith(() => Promise.reject(new Error('x'))),
       }),
     );
-    nullable
-      .querySelector<HTMLButtonElement>('button')
-      ?.dispatchEvent(new Event('click'));
+    button(nullable, 'Clear').click();
     expect(onChange).toHaveBeenLastCalledWith(null);
 
     const plain = mount(
@@ -203,7 +269,7 @@ describe('ImageField: the image widget', () => {
         services: servicesWith(() => Promise.reject(new Error('x'))),
       }),
     );
-    plain.querySelector<HTMLButtonElement>('button')?.click();
+    button(plain, 'Clear').click();
     expect(onChange).toHaveBeenLastCalledWith('');
   });
 
@@ -211,8 +277,21 @@ describe('ImageField: the image widget', () => {
     const root = mount(
       propsOf({ services: servicesWith(() => Promise.reject(new Error('x'))) }),
     );
-    expect(root.querySelector<HTMLButtonElement>('button')?.disabled).toBe(
-      true,
+    expect(button(root, 'Clear').disabled).toBe(true);
+    expect(button(root, 'Upload image').disabled).toBe(false);
+  });
+
+  it('takes an optional key away: undefined, for a removable field, also for an empty text', () => {
+    const onChange = vi.fn();
+    const root = mount(
+      propsOf({
+        value: '',
+        removable: true,
+        onChange,
+        services: servicesWith(() => Promise.reject(new Error('x'))),
+      }),
     );
+    button(root, 'Clear').click();
+    expect(onChange.mock.calls).toStrictEqual([[undefined]]);
   });
 });

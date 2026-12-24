@@ -121,7 +121,7 @@ describe('Clear on the cover of a post, at /editor/ on the CMS origin', () => {
           'false',
         );
 
-        await cover.getByRole('button', { name: 'Clear image' }).click();
+        await cover.getByRole('button', { name: 'Clear', exact: true }).click();
 
         await shows(page, previewOrigin, 'blog-3.jpg');
         await browserExpect(saveButton(page)).toHaveAttribute(
@@ -143,7 +143,7 @@ describe('Clear on the cover of a post, at /editor/ on the CMS origin', () => {
         const page = await context.newPage();
         await openPost(page, cmsOrigin, previewOrigin, 'blog-1');
         await fieldOf(page, /^Cover/)
-          .getByRole('button', { name: 'Clear image' })
+          .getByRole('button', { name: 'Clear', exact: true })
           .click();
         await shows(page, previewOrigin, 'blog-1.jpg');
 
