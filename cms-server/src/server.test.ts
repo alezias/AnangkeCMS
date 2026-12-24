@@ -373,7 +373,11 @@ describe('startServer with a preview side', () => {
   const PREVIEW = 'http://preview.localhost:4520';
 
   async function hosted(): Promise<{ server: Server; node: Server }> {
-    const node = serve((req, res) => res.end(`node ${req.url}`));
+    const node = serve((req, res) => {
+      // It repeats the request's path, so it must not be read as a page.
+      res.setHeader('content-type', 'text/plain');
+      res.end(`node ${req.url}`);
+    });
     const nodePort = await listenOn(node);
     const server = await startServer(fakeAppDeps(), 0, {
       origin: PREVIEW,
