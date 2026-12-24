@@ -19,6 +19,8 @@ Content for a static Astro site lives in Markdown, MDX, JSON or YAML files in gi
 
 You need **Node 26**, **git 2.29** or newer, a Chromium-based browser (Chrome, Edge or Brave) and ports 4400 and 4401 free.
 
+Check out `main`: this README describes it, and a release tag such as `v0.1.0-alpha.1` is a copy of `main` from the time of that release.
+
 ```sh
 git clone https://github.com/alezias/AnangkeCMS.git
 cd AnangkeCMS
@@ -36,7 +38,22 @@ Then make a first edit:
 
 The full tour, browser notes and known issues are in [getting started](docs/getting-started.md).
 
+## Compatibility
+
+What the automated tests and CI cover, and what they do not.
+
+| Area | Tested | Not tested or not supported |
+| --- | --- | --- |
+| Astro | 7.3.1, the oldest supported version, and 7.4.14, the version the workspace uses. Supported range: `>=7.3.1 <8.0.0`. | Other 7.x versions: not tested. Astro 8 and later, and pre-releases: not supported. |
+| Node | 26 (`.node-version`) | Other versions: not tested. Below 26: not supported. |
+| Browsers | Chromium in the CI browser suite (Playwright's build, on Ubuntu 24.04). Chrome, Edge and Brave are Chromium-based. | Firefox: not in the automated tests; a manual check on Windows (version 162) worked. Safari: no preview. |
+| Operating systems | **Linux:** CI runs the checks and unit tests on `ubuntu-latest`, and the end-to-end and browser suites on Ubuntu 24.04, on every push to `main` and every pull request. **macOS:** a weekly CI run of the unit tests and one start test (not a required check). **Windows 11:** the developer's machine, and a weekly CI run of the unit tests and the memory budget (not a required check). | Other systems: not tested. The end-to-end and browser suites do not run on macOS or Windows. |
+| Content formats | JSON; YAML (`.yaml`, `.yml`); Markdown (`.md`) and MDX (`.mdx`), with YAML frontmatter. Each is edited in the form and saved in its own format. | TOML and other formats: read-only, shown as built. Markdoc, and TOML or JSON frontmatter: not supported. YAML or TOML files that components import: not supported. |
+| Other | — | Several users or a login. A site's packages must come from the workspace, except Astro: `npm run site:deps` installs them for your site. |
+
 ## Use it on your own site (experimental)
+
+**Connect only a site you trust.** The CMS runs the connected site's code, for its build and its preview, and it pushes to that site's repository. To report a security problem, see [SECURITY.md](SECURITY.md).
 
 You can run the CMS on a site you already build with Astro. Not every site works yet. Follow [run the CMS on your own site](docs/own-site.md) step by step; the [configuration reference](docs/configuration.md) lists every config field and what a site must satisfy.
 
@@ -46,7 +63,7 @@ You can run the CMS on a site you already build with Astro. Not every site works
 - One user, on one machine: there is no login.
 - The preview updates a moment after you stop typing, and widgets that keep state may reset. **Reload preview** loads the page again.
 - The editor is in English and Spanish; text that comes from the server (build errors, schema messages) stays in English.
-- Developed on Windows 11. Linux is covered by CI; macOS has a weekly smoke run.
+- Developed on Windows 11. The [compatibility table](#compatibility) says what CI covers on each system.
 
 The full list is in the [notes for v0.1.0](docs/releases/v0.1.0.md#known-limitations).
 
@@ -63,26 +80,7 @@ Git is the storage: there is no database. The CMS works on its own clone of your
 5. **Publish.** Everything you saved goes to your repository as one commit, on top of what developers pushed.
 6. **Go live.** Your host rebuilds the site, as it does for any other commit.
 
-**Memory footprint.** From about 150 MB to about 1.7 GB for one site, depending on what it is doing:
-
-| State | Memory, about |
-| --- | --- |
-| Dormant: no one editing | 150 MB |
-| Editing | 0.4 to 0.6 GB |
-| Peak: editing a site that keeps state between renders, during a preview build | 1.7 GB |
-
-These are estimates from Windows, December 2026, and a large site can need more. The peak adds up parts that were measured separately. Linux figures will follow. Details: [footprint](docs/how-it-works.md#footprint).
-
-An npm workspace of small packages. The editor is Preact; the servers are Node and Hono; the site preview is rendered by Astro's container API.
-
-| Package | What it is |
-| --- | --- |
-| [`cms-editor`](cms-editor) | The browser editor: the panel with its form and save bar, the preview |
-| [`cms-server`](cms-server) | Saves, git sync, publish, build check, the HTTP API |
-| [`cms-contract`](cms-contract) | The API's request and answer shapes, shared by the editor and the server |
-| [`preview-render-server`](preview-render-server) | Renders a page in memory with unsaved edits laid over it |
-| [`preview-contract`](preview-contract), [`preview-protocol`](preview-protocol) | The wire formats between editor, server and renderer |
-| [`sample-site`](sample-site) | The Astro site the demo edits |
+The packages of the workspace, and the memory the CMS uses, are on [packages and memory](docs/packages-and-memory.md).
 
 How it works and why: [how it works](docs/how-it-works.md) and [decisions](docs/decisions.md). Reference: [editor](docs/cms-editor.md), [CMS server](docs/cms-server.md), [preview render server](docs/preview-render-server.md). Working on the code: [development](docs/development.md). All pages: [docs](docs/README.md).
 

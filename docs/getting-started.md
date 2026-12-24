@@ -22,6 +22,8 @@ Use Chrome, Edge or Brave. The preview is a page inside the editor, and the auto
 
 ## 3. The one command
 
+Check out `main`: this README describes it, and a release tag such as `v0.1.0-alpha.1` is a copy of `main` from the time of that release.
+
 ```sh
 git clone https://github.com/alezias/AnangkeCMS.git
 cd AnangkeCMS
@@ -62,6 +64,8 @@ The CMS writes its log as JSON lines in the same terminal. The first start also 
 7. **If the preview does not change**, press **Reload preview**. If the frame stays empty and the editor says the preview did not answer, your browser is probably not Chromium-based.
 
 ## 5. Your own site (experimental)
+
+**Connect only a site you trust.** The CMS runs the connected site's code, for its build and its preview, and it pushes to that site's repository. To report a security problem, see [SECURITY.md](../SECURITY.md).
 
 The walk-through for your own site, from `npm ci` to the first page, is in [run the CMS on your own site](own-site.md). It covers the packages, the two config files, git sign-in and the first start. What a site must satisfy is in the [configuration reference](configuration.md).
 
