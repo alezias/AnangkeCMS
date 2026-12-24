@@ -42,10 +42,30 @@ const GIT_SETTINGS = [
   'init.defaultBranch=main',
 ];
 
+/** The variables that point git at a repository other than the folder it runs in. */
+export const GIT_REPOSITORY_VARIABLES: readonly string[] = [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+];
+
+/** The environment without the variables named in `names`. Windows ignores the case of a name, so the match does too. */
+export function envWithout(
+  env: Readonly<Record<string, string | undefined>>,
+  names: readonly string[],
+): Record<string, string | undefined> {
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => !names.includes(name.toUpperCase())),
+  );
+}
+
 /** Runs git in `cwd`, with the settings above. Throws git's error output when it fails. */
 function git(cwd: string, args: readonly string[]): void {
   execFileSync('git', [...GIT_SETTINGS, ...args], {
     cwd,
+    env: envWithout(process.env, GIT_REPOSITORY_VARIABLES),
     stdio: 'pipe',
     windowsHide: true,
   });

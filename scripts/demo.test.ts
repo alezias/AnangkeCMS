@@ -102,6 +102,12 @@ describe('demoEnv', () => {
     'DATA_DIR',
     'PORT',
     'site_repo',
+    'GIT_DIR',
+    'GIT_WORK_TREE',
+    'GIT_INDEX_FILE',
+    'GIT_COMMON_DIR',
+    'GIT_OBJECT_DIRECTORY',
+    'git_dir',
   ])('leaves out %s', (name) => {
     expect(demoEnv({ [name]: 'x', PATH: '/bin' })).toStrictEqual({
       PATH: '/bin',

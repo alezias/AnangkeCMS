@@ -15,7 +15,12 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
-import { renderConfig, seedRemote } from '../cms-server/scripts/dev-remote.ts';
+import {
+  envWithout,
+  GIT_REPOSITORY_VARIABLES,
+  renderConfig,
+  seedRemote,
+} from '../cms-server/scripts/dev-remote.ts';
 import { DEPLOYMENT_VARIABLES } from '../cms-server/src/config/deployment.ts';
 import { loadConfig } from '../cms-server/src/config/load.ts';
 import type { Env } from '../cms-server/src/config/secrets.ts';
@@ -104,15 +109,14 @@ export function demoPathsOf(root: string): DemoPaths {
 }
 
 /**
- * The environment without the deployment variables. They replace the remote and the site of a config, so a shell that is
- * set up for a real site would otherwise send the demo there. Windows ignores the case of a name, so the match does too.
+ * The environment without the deployment variables, which replace the remote and the site of a config, and without the
+ * variables that point git at another repository. A shell set up for a real site would otherwise send the demo there.
  */
 export function demoEnv(env: Env): Env {
-  return Object.fromEntries(
-    Object.entries(env).filter(
-      ([name]) => !DEPLOYMENT_VARIABLES.includes(name.toUpperCase()),
-    ),
-  );
+  return envWithout(env, [
+    ...DEPLOYMENT_VARIABLES,
+    ...GIT_REPOSITORY_VARIABLES,
+  ]);
 }
 
 /**

@@ -2,7 +2,7 @@
 // main() runs only when the file is run directly, so importing it here has no side effects.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderConfig, seedRemote } from '../scripts/dev-remote.ts';
 import { git, makeTestRoot, removeTestRoot } from './helpers/git.ts';
 
@@ -88,6 +88,30 @@ describe('seedRemote', () => {
       expect((await git(remote, ['rev-list', '--count', 'main'])).trim()).toBe(
         '1',
       );
+    } finally {
+      await removeTestRoot(root);
+    }
+  });
+
+  it('seeds its own repository when the shell points git at another one', async () => {
+    const root = await makeTestRoot();
+    try {
+      const site = join(root, 'site');
+      await mkdir(site, { recursive: true });
+      await writeFile(join(site, 'page.txt'), 'hello\n');
+      const other = join(root, 'other');
+      await mkdir(other, { recursive: true });
+      await git(other, ['init']);
+      const remote = join(root, 'remote.git');
+      vi.stubEnv('GIT_DIR', join(other, '.git'));
+      vi.stubEnv('GIT_WORK_TREE', other);
+      try {
+        seedRemote(remote, site);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      expect(await git(remote, ['show', 'main:page.txt'])).toBe('hello\n');
+      expect(await git(other, ['rev-list', '--all'])).toBe('');
     } finally {
       await removeTestRoot(root);
     }
