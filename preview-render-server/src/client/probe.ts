@@ -320,16 +320,9 @@ export function startProbe(deps: {
     });
   };
 
-  /** Takes one document out of the fields the next probe leaves alone. */
-  const forgetExcluded = (document: string): void => {
-    const { exclude, ...rest } = probeOptions ?? {};
-    if (exclude === undefined || !Object.hasOwn(exclude, document)) return;
-    const left = Object.entries(exclude).filter(([key]) => key !== document);
-    const next: ProbeOptions = {
-      ...rest,
-      ...(left.length > 0 && { exclude: Object.fromEntries(left) }),
-    };
-    probeOptions = Object.keys(next).length > 0 ? next : undefined;
+  /** Drops the list of fields the next probe leaves alone, and keeps that data files are left alone. */
+  const forgetExcluded = (): void => {
+    probeOptions = probeOptions?.json === false ? { json: false } : undefined;
   };
 
   const sendShown = (
@@ -950,19 +943,16 @@ export function startProbe(deps: {
       const previousKey = currentKey;
       const previous = overlay.documents;
       const changed: string[] = [];
-      for (const [key, before, after] of valuePairs(
-        previous,
-        draft.documents,
-      )) {
-        if (invalidatesDocument(key, before, after)) changed.push(key);
-        // The indexes of a changed list name other items now, so the next probe looks again. The first render of a
-        // page has nothing to compare with: what the editor remembered for it stays.
-        if (
-          (tokens !== undefined || before !== undefined) &&
-          structuralChange(before, after)
-        )
-          forgetExcluded(key);
-      }
+      // The first render of a page has nothing to compare with: what the editor remembered for it stays.
+      let listOutdated = false;
+      for (const [key, before, after] of valuePairs(previous, draft.documents))
+        if (invalidatesDocument(key, before, after)) {
+          changed.push(key);
+          listOutdated ||= tokens !== undefined || before !== undefined;
+        }
+      // Such a change can turn on what a listed field shows, in its own document or in another, and a listed field has
+      // no token to be found by. The next probe looks again.
+      if (listOutdated) forgetExcluded();
       const nextKey = `${readBundleId() ?? ''}|${path}|${[...readDocuments].sort().join(',')}`;
       if (debug) console.info(`[preview-probe] key ${nextKey}`);
       if (changed.length > 0) {

@@ -606,7 +606,13 @@ describe('the probe options a page reported', () => {
     ...extra,
   });
 
-  function reported() {
+  const content = () => ({
+    'blog/a': { tags: ['one', 'two'] },
+    'pages/b': { title: 'B' },
+  });
+
+  /** A controller whose page `/blog` reported `found` for the first draft. */
+  function reported(found: object = options) {
     const timer = fakeTimer();
     const post = vi.fn<(message: EditorMessage) => void>();
     let bundle = 'one';
@@ -615,18 +621,23 @@ describe('the probe options a page reported', () => {
       schedule: timer.schedule,
       bundleId: () => bundle,
     });
+    const edit = (documents: Record<string, unknown>) => {
+      controller.setEnvelope({ documents, media: {} });
+      timer.fire();
+    };
     controller.handle(ready('/blog'));
-    controller.handle(shown('/blog', { options }));
+    edit(content());
+    controller.handle(shown('/blog', { options: found, draftId: 1 }));
     /** What one ready and the draft after it post. */
     const reload = (path: string) => {
       post.mockClear();
       controller.handle(ready(path));
-      controller.setEnvelope({ documents: {}, media: {} });
       timer.fire();
       return post.mock.calls.map(([message]) => message);
     };
     return {
       controller,
+      edit,
       reload,
       rebuild: () => {
         bundle = 'two';
@@ -679,6 +690,64 @@ describe('the probe options a page reported', () => {
     const { controller, reload, rebuild } = reported();
     rebuild();
     // The editor knows the new bundle, and the page of the old one still answers.
+    controller.handle(shown('/blog', { options, draftId: 1 }));
+    expect(types(reload('/blog'))).toStrictEqual(without);
+  });
+
+  const sent = (messages: EditorMessage[]) =>
+    messages.find((message) => message.type === 'preview:probe-options');
+
+  it('sends the list again when a new envelope holds equal documents', () => {
+    const { edit, reload } = reported();
+    reload('/blog');
+    edit(content());
+    expect(sent(reload('/blog'))).toStrictEqual({
+      type: 'preview:probe-options',
+      options,
+    });
+  });
+
+  it('sends no list after a list changed while the frame was on another page', () => {
+    const { edit, reload } = reported();
+    reload('/faq');
+    edit({ ...content(), 'blog/a': { tags: ['two', 'one'] } });
+    expect(types(reload('/blog'))).toStrictEqual(without);
+  });
+
+  it('sends no list after a change in another document than the listed fields', () => {
+    const { edit, reload } = reported();
+    edit({ ...content(), 'pages/b': { title: 'Other' } });
+    expect(types(reload('/blog'))).toStrictEqual(without);
+  });
+
+  it('sends no list when a change still waits to be sent', () => {
+    const { controller, reload } = reported();
+    controller.setEnvelope({ documents: {}, media: {} });
+    controller.handle(shown('/blog', { options, draftId: 1 }));
+    expect(types(reload('/blog'))).toStrictEqual(without);
+  });
+
+  it('keeps data files left alone when the list no longer holds', () => {
+    const { edit, reload } = reported({ json: false, ...options });
+    edit({});
+    expect(sent(reload('/blog'))).toStrictEqual({
+      type: 'preview:probe-options',
+      options: { json: false },
+    });
+  });
+
+  it('keeps no list from an answer to an older draft', () => {
+    const { controller, edit, reload } = reported();
+    edit(content());
+    controller.handle(shown('/blog', { options, draftId: 1 }));
+    expect(types(reload('/blog'))).toStrictEqual(without);
+  });
+
+  it('keeps no list from an answer that names no draft, also before the first one', () => {
+    const { controller, reload } = reported();
+    controller.handle(shown('/blog', { options }));
+    expect(types(reload('/blog'))).toStrictEqual(without);
+    controller.handle(ready('/blog'));
     controller.handle(shown('/blog', { options }));
     expect(types(reload('/blog'))).toStrictEqual(without);
   });

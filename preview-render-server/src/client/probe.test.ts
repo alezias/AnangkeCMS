@@ -6421,14 +6421,25 @@ describe('startProbe: a page that changes shape', () => {
     answers: Array<() => Response | Promise<Response>>,
     h: Harness = setup(),
     page: string = RENDER,
+    start = draft(),
   ) => {
     for (const answer of answers)
       h.fetch.mockImplementationOnce(async () => answer());
-    h.probe.rendered('/blog/a', ['blog/a'], draft());
+    h.probe.rendered('/blog/a', ['blog/a'], start);
     h.page(page);
     h.idle();
     await tick();
     return h;
+  };
+  /** What the probe after a change of the draft asks for, once the pause is over. */
+  const askedAfter = async (h: Harness, next: ReturnType<typeof draft>) => {
+    const before = h.fetch.mock.calls.length;
+    h.fetch.mockImplementation(async () => second());
+    h.probe.rendered('/blog/a', ['blog/a'], next);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await tick();
+    return probesAsked(h)[before];
   };
 
   it('probes once more without the fields it found nowhere, and says what it shows once', async () => {
@@ -6519,14 +6530,39 @@ describe('startProbe: a page that changes shape', () => {
     expect(shownOf(h)[0]).toMatchObject({ options: { json: false } });
   });
 
-  it('drops the excluded fields of a document whose structure changes', async () => {
+  it('drops the list when the structure of a document changes', async () => {
     const h = await run([first, second]);
-    h.fetch.mockImplementation(async () => second());
-    h.probe.rendered('/blog/a', ['blog/a'], draft({ cards: [] }));
-    await vi.advanceTimersByTimeAsync(1000);
-    h.idle();
-    await tick();
-    expect(probesAsked(h)[2]).toBe(true);
+    expect(await askedAfter(h, draft({ cards: [] }))).toBe(true);
+  });
+
+  it('drops the list when a section is turned on', async () => {
+    const h = await run(
+      [first, second],
+      setup(),
+      RENDER,
+      draft({ featured: false }),
+    );
+    expect(await askedAfter(h, draft({ featured: true }))).toBe(true);
+  });
+
+  it('drops the list when a section is turned on in another document', async () => {
+    const withSettings = (on: boolean) => ({
+      documents: { ...draft().documents, 'blog/b': { on } },
+      media: {},
+    });
+    const h = await run([first, second], setup(), RENDER, withSettings(false));
+    expect(await askedAfter(h, withSettings(true))).toBe(true);
+  });
+
+  it('keeps data files left alone when it drops the list', async () => {
+    const h = setup();
+    const options = { json: false as const, ...narrowed };
+    h.probe.handle({ type: 'preview:probe-options', options });
+    await run([second], h, RENDER, draft({ featured: false }));
+    expect(probesAsked(h)).toEqual([options]);
+    expect(await askedAfter(h, draft({ featured: true }))).toEqual({
+      json: false,
+    });
   });
 
   it('keeps them while only a text changes', async () => {

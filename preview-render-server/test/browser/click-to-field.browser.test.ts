@@ -452,7 +452,8 @@ describe('click-to-field', () => {
       body: 'Toggle body.',
     },
   };
-  const HOLD_MS = 2500;
+  // The change makes the page probe twice, and a held click waits 5 s at most: both renders fit in it.
+  const HOLD_MS = 1500;
 
   async function armedCrossDocumentPage(): Promise<{
     page: Preview;
