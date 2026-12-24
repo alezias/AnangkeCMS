@@ -101,6 +101,33 @@ describe('GET /api/changes', () => {
     });
   });
 
+  it('takes the revision from the read of the value, not from a file read after it, when a save lands in between', async () => {
+    const folder = await workingCopy();
+    const LATER = '---\ntitle: Later\n---\nlater\n';
+    // The changeset has read the files when the repo is asked for the overwrites, which comes before the revisions are made.
+    const landing: Repo = {
+      ...repo,
+      overwrittenSince: async () => {
+        await writeFile(join(folder, BLOG_1), LATER);
+        return new Map();
+      },
+    };
+    const res = await get(FIXTURE_BUNDLE, folder, landing);
+    expect(await res.json()).toStrictEqual({
+      documents: [
+        {
+          key: 'blog/blog-1',
+          status: 'modified',
+          baseRevision: revisionOf(OLD),
+          revision: revisionOf(NEW),
+          value: { data: { title: 'New' }, body: 'new\n' },
+        },
+      ],
+      createdRecords: [],
+      fileErrors: [],
+    });
+  });
+
   it('answers 503 when no bundle is in place', async () => {
     const dir = await bundleFolder({ 'bundle.json': null });
     const res = await get(dir, await workingCopy());

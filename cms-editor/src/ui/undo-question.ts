@@ -22,7 +22,8 @@ export function undoQuestionOf(
 }
 
 /** The question before all saved changes are undone: by the number of documents, and when any of them also has unsaved
- *  changes, the sentence about them, for one document or for more. */
+ *  changes, the sentence about them. The sentence's "its" or "their" follows the number of documents the question names, not
+ *  the number of them that are unsaved. */
 export function undoAllQuestionOf(
   count: number,
   unsavedCount: number,
@@ -30,5 +31,5 @@ export function undoAllQuestionOf(
 ): string {
   const question = strings.askUndoAll(count);
   if (unsavedCount === 0) return question;
-  return `${question} ${unsavedCount === 1 ? strings.undoUnsavedLostOne : strings.undoUnsavedLostMany}`;
+  return `${question} ${count === 1 ? strings.undoUnsavedLostOne : strings.undoUnsavedLostMany}`;
 }

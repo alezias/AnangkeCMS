@@ -51,6 +51,12 @@ describe('undoAllQuestionOf', () => {
     );
   });
 
+  it('says the unsaved changes of one document go too, in the plural when the question is about several', () => {
+    expect(undoAllQuestionOf(3, 1, en)).toBe(
+      'Undo the saved changes in 3 documents? Their published versions will come back. This cannot be undone. Their unsaved changes will be lost too.',
+    );
+  });
+
   it('says the unsaved changes of several documents go too, in the plural', () => {
     expect(undoAllQuestionOf(3, 2, en)).toBe(
       'Undo the saved changes in 3 documents? Their published versions will come back. This cannot be undone. Their unsaved changes will be lost too.',

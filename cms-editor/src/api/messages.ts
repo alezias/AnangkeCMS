@@ -212,29 +212,45 @@ export function deleteFailureMessages(
 }
 
 /** The messages of an undo that did not happen. A list out of date says so (the page reads it again); a publish that runs, a
- *  document other documents use, and a shared file that cannot be read each have their own text. Any other failure leaves
- *  the saved changes as they were, and says so. */
+ *  document other documents use, and a shared file that cannot be read each have their own text. A failure with no code may
+ *  have been committed, so it says the undo could not be confirmed. Any other coded failure leaves the saved changes as they
+ *  were. `deleted` are the documents the undo would leave deleted: a referrer that needs one of them is named with it. The
+ *  documents are shown with `nameOf`'s names; the keys stay where a message marks its field. */
 export function undoFailureMessages(
   failure: ApiFailure,
   strings: Strings = en,
+  deleted: readonly string[] = [],
+  nameOf: (key: string) => string = (key) => key,
 ): Message[] {
-  if (failure.code === undefined) return [at('error', strings.undoNotDone)];
+  if (failure.code === undefined) return [at('error', strings.undoUnconfirmed)];
   switch (failure.code) {
     case 'conflict':
       return [at('error', strings.undoStale)];
     case 'publish-in-progress':
       return [at('error', strings.undoDuringPublish)];
-    case 'referenced-by':
+    case 'referenced-by': {
+      const { body } = failure;
+      const [referrer] = body.referrers;
+      const named = {
+        ...body,
+        document: nameOf(body.document),
+        referrers: body.referrers.map(nameOf),
+      };
+      const text =
+        !body.needsDeveloper &&
+        referrer !== undefined &&
+        deleted.includes(body.document)
+          ? strings.referencedByDeletedUndo(nameOf(referrer), named.document)
+          : referrersText(named, 'undo', strings);
+      return [at('error', text, body.document)];
+    }
+    case 'unreadable':
       return [
         at(
           'error',
-          referrersText(failure.body, 'undo', strings),
-          failure.body.document,
+          strings.undoUnreadable(nameOf(failure.body.key)),
+          failure.body.key,
         ),
-      ];
-    case 'unreadable':
-      return [
-        at('error', strings.undoUnreadable(failure.body.key), failure.body.key),
       ];
     default:
       return [at('error', strings.undoNotDone)];

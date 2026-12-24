@@ -2155,6 +2155,8 @@ describe('save workflow: undo of saved changes', () => {
       reverted?: (key: string) => void;
       removed?: (key: string) => void;
       restored?: Signal<boolean>;
+      persist?: (key: string) => void;
+      resolved?: (key: string) => void;
     } = {},
   ) =>
     createSaveWorkflow({
@@ -2306,6 +2308,133 @@ describe('save workflow: undo of saved changes', () => {
         field: 'blog/a',
       },
     ]);
+  });
+
+  it('keeps the undo when a published value cannot be read: the draft is forgotten, its form closed, and the failure shown', async () => {
+    let listing: unknown[] = [change];
+    const removed = vi.fn();
+    const reverted = vi.fn();
+    const persist = vi.fn();
+    const { fetchImpl } = serverOf({
+      'GET /api/changes': () => listed(listing),
+      'POST /api/changes/undo': () => {
+        listing = [];
+        return Response.json({ rebuild: false });
+      },
+      'GET /api/documents?key=blog%2Fa': () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: 1 });
+    store.set('blog/a', [], 2);
+    const workflow = workflowWith(fetchImpl, store, {
+      reverted,
+      removed,
+      persist,
+    });
+    await workflow.refreshChanges();
+    expect(await workflow.undo(['blog/a'])).toBe(true);
+    expect(store.entry('blog/a')).toBeUndefined();
+    expect(persist).toHaveBeenCalledWith('blog/a');
+    expect(removed).toHaveBeenCalledExactlyOnceWith('blog/a');
+    expect(reverted).not.toHaveBeenCalled();
+    expect(workflow.changes.value).toStrictEqual([]);
+    expect(workflow.messages.value).toHaveLength(1);
+    expect(workflow.messages.value[0]?.level).toBe('error');
+    expect(workflow.messages.value[0]?.text).toContain('Failed to fetch');
+  });
+
+  it('keeps the failure of an earlier read-back when a later one succeeds, and clears the older messages first', async () => {
+    let listing: unknown[] = [change, { ...created, revision: 'r3' }];
+    const { fetchImpl } = serverOf({
+      'GET /api/changes': () => listed(listing),
+      'POST /api/changes/undo': () => {
+        listing = [];
+        return Response.json({ rebuild: false });
+      },
+      'GET /api/documents?key=blog%2Fa': () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: 1 });
+    store.set('blog/a', [], 2);
+    store.open('blog/b', { revision: null, value: 1 });
+    const workflow = workflowWith(fetchImpl, store);
+    workflow.changed();
+    await workflow.refreshChanges();
+    expect(await workflow.undo(['blog/a', 'blog/b'])).toBe(true);
+    expect(store.entry('blog/b')).toBeUndefined();
+    expect(
+      workflow.messages.value.map((message) => message.level),
+    ).toStrictEqual(['error']);
+  });
+
+  it('drops the save conflict of an undone document, and keeps the conflict of another', async () => {
+    let listing: unknown[] = [change];
+    const resolved = vi.fn();
+    const { fetchImpl } = serverOf({
+      'GET /api/changes': () => listed(listing),
+      'POST /api/changes/undo': () => {
+        listing = [];
+        return Response.json({ rebuild: false });
+      },
+      'GET /api/documents?key=blog%2Fa': () => documentAt('blog/a', 'r1', 1),
+    });
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: 1 });
+    store.set('blog/a', [], 2);
+    const workflow = workflowWith(fetchImpl, store, { resolved });
+    workflow.addConflict({ key: 'blog/a', revision: 'r9', value: 9 });
+    workflow.addConflict({ key: 'blog/c', revision: 'r4', value: 4 });
+    await workflow.refreshChanges();
+    expect(await workflow.undo(['blog/a'])).toBe(true);
+    expect(workflow.conflicts.value.map((item) => item.key)).toStrictEqual([
+      'blog/c',
+    ]);
+    expect(resolved).toHaveBeenCalledWith('blog/a');
+  });
+
+  it('drops the save conflict of an undone created document, so keep and discard write nothing', async () => {
+    let listing: unknown[] = [created];
+    const { fetchImpl, requests } = serverOf({
+      'GET /api/changes': () => listed(listing),
+      'POST /api/changes/undo': () => {
+        listing = [];
+        return Response.json({ rebuild: true });
+      },
+    });
+    const store = createDraftStore();
+    store.open('blog/b', { revision: null, value: 1 });
+    const workflow = workflowWith(fetchImpl, store);
+    await workflow.refreshChanges();
+    workflow.addConflict({ key: 'blog/b', revision: 'r3', value: 3 });
+    expect(await workflow.undo(['blog/b'])).toBe(true);
+    expect(workflow.conflicts.value).toStrictEqual([]);
+    const sent = requests.length;
+    await workflow.resolve('blog/b', 'keep');
+    await workflow.resolve('blog/b', 'discard');
+    expect(requests).toHaveLength(sent);
+    expect(store.entry('blog/b')).toBeUndefined();
+  });
+
+  it('says the undo cannot be confirmed, and reads the list again, when no answer came', async () => {
+    const { fetchImpl, requests } = serverOf({
+      'GET /api/changes': () => listed([change]),
+      'POST /api/changes/undo': () => {
+        throw new TypeError('offline');
+      },
+    });
+    const workflow = workflowWith(fetchImpl);
+    await workflow.refreshChanges();
+    expect(await workflow.undo(['blog/a'])).toBe(false);
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: en.undoUnconfirmed },
+    ]);
+    expect(requests.filter((request) => request.method === 'GET')).toHaveLength(
+      2,
+    );
   });
 
   it('sends nothing while the drafts are restored, and for no document', async () => {

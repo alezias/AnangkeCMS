@@ -10,8 +10,7 @@ import type { Bundle } from '../bundle/read.ts';
 import type { BundleSource } from '../bundle/source.ts';
 import { createBundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
-import { changesetOf } from '../documents/changeset.ts';
-import type { FileReads } from '../documents/read.ts';
+import { changesetWithTombstones } from '../documents/changeset.ts';
 import { revisionOfDocument } from '../documents/revision.ts';
 import { GitError } from '../git/exec.ts';
 import type { Repo } from '../git/ops.ts';
@@ -70,14 +69,18 @@ export interface ChangeRouteDeps {
 
 // The changes of GET /api/changes, each with the revision its working copy has now (null when deleted). The undo checks the
 // revisions a client sends with the same rule (`revisionOfDocument` of the same record), so a list sent back unchanged passes.
+// The revisions come from the reads the changeset made, so each one is the revision of the value beside it.
 async function changesBodyOf(
   bundle: Bundle,
   siteFolder: string,
   repo: Repo,
 ): Promise<ChangesBody> {
-  const changeset = await changesetOf({ bundle, repo, siteFolder });
+  const { changeset, reads } = await changesetWithTombstones({
+    bundle,
+    repo,
+    siteFolder,
+  });
   const known = visibleDocuments(bundle, changeset.createdRecords);
-  const reads: FileReads = new Map();
   const documents: ChangesBody['documents'][number][] = [];
   for (const document of changeset.documents) {
     const record = known.get(document.key);

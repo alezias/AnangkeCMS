@@ -200,13 +200,15 @@ export const en: Strings = {
   saveNoBundle: 'The site is not built yet, so the save did not happen.',
   saveDuringPublish: 'A publish is running. Save again when it ends.',
   undoNotDone: 'Nothing was undone. Try again.',
-  undoStale:
-    'The saved changes changed since the list was read. The list is read again: check it, then undo again.',
+  undoUnconfirmed: 'We could not confirm the undo. Check the list.',
+  undoStale: 'The list was out of date. Check it and try again.',
   undoDuringPublish: 'A publish is running. Undo again when it ends.',
-  undoUnreadable: (key) =>
-    `${key} cannot be undone on its own: its file holds other saved changes that cannot be read. Use "Undo all" to undo it.`,
+  undoUnreadable: (name) =>
+    `${name} cannot be undone on its own. Use "Undo all".`,
   referencedByUndo: (document, referrers) =>
     `${document} is used by ${referrers.join(', ')}. Remove those references, then undo again.`,
+  referencedByDeletedUndo: (post, author) =>
+    `${post} uses ${author}, which was deleted. Undo that deletion first.`,
   publishNetworkFailed: (text) =>
     `Could not reach the server (${text}). Reload before you publish again.`,
   publishShapeFailed:

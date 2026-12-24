@@ -133,6 +133,8 @@ export function createSaveWorkflow(deps: {
   /** A saved change was undone and the document's unsaved changes were dropped with it: called after the draft is back to
    *  the published value, so the shell and the form are told as for a discard. */
   readonly reverted?: (key: string) => void;
+  /** The name of a document, which the messages of an undo show. Without it the key is shown. */
+  readonly nameOf?: (key: string) => string | undefined;
   /** A save was accepted and asked for a build. */
   readonly onRebuildAsked?: () => void;
   /** Runs `run` after `ms` and returns a function that cancels it. The default is `setTimeout`. */
@@ -217,6 +219,27 @@ export function createSaveWorkflow(deps: {
     messages.value = messages
       .peek()
       .filter((message) => message.level !== 'error' || message.field !== key);
+  }
+  /** A draft an undo left with no published value to go back to: it is forgotten, its save is persisted as gone, and its form
+   *  closes, as for a removed document. */
+  function forgetDraft(key: string) {
+    deps.store.forget(key);
+    deps.persist(key);
+    deps.removed?.(key);
+  }
+  /** The save conflicts of undone documents go: their drafts are gone or back to the published value, so a conflict left
+   *  would keep Save and Publish off, and a keep or discard would write to a draft that no longer exists. */
+  function dropConflictsOf(keys: ReadonlySet<string>) {
+    const dropped = conflicts.peek().filter((item) => keys.has(item.key));
+    if (dropped.length === 0) return;
+    conflicts.value = conflicts.peek().filter((item) => !keys.has(item.key));
+    for (const { key } of dropped) deps.resolved?.(key);
+  }
+  /** The keys of the documents that a saved change deleted: an undo that another deletion blocks names them. */
+  function deletedKeysOf(list: readonly ChangedDocument[]): string[] {
+    return list
+      .filter((change) => change.status === 'deleted')
+      .map((change) => change.key);
   }
   /** A request of this tab ended: the read the status asked for meanwhile starts. */
   function settled() {
@@ -356,23 +379,36 @@ export function createSaveWorkflow(deps: {
             : { documents: named },
         );
         if (!answer.ok) {
-          // A list out of date is read again, and the request is not sent again with the revisions it named.
-          if (answer.failure.code === 'conflict') await refreshChanges();
-          messages.value = undoFailureMessages(answer.failure, strings());
+          // A list out of date is read again, and so is one whose answer may have been committed (no code): the request is
+          // not sent again with the revisions it named.
+          if (
+            answer.failure.code === undefined ||
+            answer.failure.code === 'conflict'
+          )
+            await refreshChanges();
+          messages.value = undoFailureMessages(
+            answer.failure,
+            strings(),
+            deletedKeysOf(changes.peek()),
+            (key) => deps.nameOf?.(key) ?? key,
+          );
           return false;
         }
+        // The undo happened, so a document whose published value cannot be read is not left on its old base: its draft is
+        // forgotten, its unsaved changes go as the question said, and its form closes, so its next open reads the server.
+        messages.value = [];
+        const unread: Message[] = [];
         for (const change of undone) {
           if (change.status === 'created') {
-            deps.store.forget(change.key);
-            deps.persist(change.key);
-            deps.removed?.(change.key);
+            forgetDraft(change.key);
             continue;
           }
           if (deps.store.entry(change.key) === undefined) continue;
           // The published value is read back: the draft is then back to it, as a discard makes it.
           const published = await getDocument(deps.fetchImpl, change.key);
           if (!published.ok) {
-            messages.value = failureMessages(published.failure, strings());
+            unread.push(...failureMessages(published.failure, strings()));
+            forgetDraft(change.key);
             continue;
           }
           deps.store.saved(
@@ -385,7 +421,8 @@ export function createSaveWorkflow(deps: {
           dropErrorsOf(change.key);
           deps.reverted?.(change.key);
         }
-        messages.value = [];
+        messages.value = unread;
+        dropConflictsOf(new Set(undone.map((change) => change.key)));
         forgetCount();
         changesOutdated();
         changed();

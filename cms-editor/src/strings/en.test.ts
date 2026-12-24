@@ -326,17 +326,23 @@ describe('en', () => {
 
   it('has the texts of the refused undos, exactly', () => {
     expect(en.undoNotDone).toBe('Nothing was undone. Try again.');
+    expect(en.undoUnconfirmed).toBe(
+      'We could not confirm the undo. Check the list.',
+    );
     expect(en.undoStale).toBe(
-      'The saved changes changed since the list was read. The list is read again: check it, then undo again.',
+      'The list was out of date. Check it and try again.',
     );
     expect(en.undoDuringPublish).toBe(
       'A publish is running. Undo again when it ends.',
     );
-    expect(en.undoUnreadable('blog/a')).toBe(
-      'blog/a cannot be undone on its own: its file holds other saved changes that cannot be read. Use "Undo all" to undo it.',
+    expect(en.undoUnreadable('Menu')).toBe(
+      'Menu cannot be undone on its own. Use "Undo all".',
     );
     expect(en.referencedByUndo('authors/ana', ['blog/a', 'blog/b'])).toBe(
       'authors/ana is used by blog/a, blog/b. Remove those references, then undo again.',
+    );
+    expect(en.referencedByDeletedUndo('blog/a', 'authors/ana')).toBe(
+      'blog/a uses authors/ana, which was deleted. Undo that deletion first.',
     );
   });
 

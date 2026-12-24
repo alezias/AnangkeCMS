@@ -235,6 +235,9 @@ export interface Strings {
     document: string,
     referrers: readonly string[],
   ) => string;
+  /** A referrer that the undo would put back needs a deleted document, which the same undo leaves deleted. */
+  readonly referencedByDeletedUndo: (post: string, author: string) => string;
+  readonly undoUnconfirmed: string;
   /** A failed publish with no code, as for a save. */
   readonly publishNetworkFailed: (text: string) => string;
   readonly publishShapeFailed: string;
