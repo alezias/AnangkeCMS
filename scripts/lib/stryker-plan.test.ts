@@ -1,9 +1,11 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  dropTypeOnly,
   GROUP_NAMES,
   groupOf,
   isMutated,
+  isTypeOnly,
   planChanges,
   planFiles,
   sourceOf,
@@ -236,5 +238,61 @@ describe('planChanges', () => {
         { groups: { renderer: ['r.ts'] }, dropped: [] },
       ),
     ).toEqual(['serve: removed s.ts', 'renderer: added r.ts']);
+  });
+});
+
+describe('isTypeOnly', () => {
+  it.each([
+    [
+      'an interface with comments',
+      "// a\nimport type { A } from './a.ts';\n/** b */\nexport interface B { readonly a: A }\n",
+    ],
+    [
+      'type aliases and type re-exports',
+      "export type C = 'a';\nexport type { A } from './a.ts';\n",
+    ],
+  ])('is true for %s', (_, source) => {
+    expect(isTypeOnly('cms-editor/src/strings/strings.ts', source)).toBe(true);
+  });
+
+  it.each([
+    ['a value beside a type', 'export type A = 1;\nexport const a: A = 1;\n'],
+    ['a string that looks like a comment', "export const a = '//';\n"],
+    ['a re-export of values', "export * from './a.ts';\n"],
+    ['syntax that cannot be stripped', 'export enum A { B }\n'],
+  ])('is false for %s', (_, source) => {
+    expect(isTypeOnly('cms-server/src/a.ts', source)).toBe(false);
+  });
+
+  it('is false for a tsx file', () => {
+    expect(isTypeOnly('cms-editor/src/ui/a.tsx', 'export type A = 1;\n')).toBe(
+      false,
+    );
+  });
+});
+
+describe('dropTypeOnly', () => {
+  it('drops the files of types only, and a group left with no file', () => {
+    const read = (file: string): string =>
+      file.includes('types') ? 'export type A = 1;\n' : 'export const a = 1;\n';
+    expect(
+      dropTypeOnly(
+        {
+          groups: {
+            'cms-save': ['cms-server/src/save/types.ts'],
+            'cms-server': ['cms-server/src/a.ts', 'cms-server/src/types.ts'],
+          },
+          dropped: ['z.md'],
+        },
+        read,
+      ),
+    ).toStrictEqual({
+      groups: { 'cms-server': ['cms-server/src/a.ts'] },
+      dropped: [
+        'cms-server/src/save/types.ts',
+        'cms-server/src/types.ts',
+        'z.md',
+      ],
+    });
   });
 });
