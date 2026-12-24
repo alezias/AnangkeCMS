@@ -7,7 +7,7 @@ AnangkeCMS is a pre-release on its way to `v0.1.0`, the first MVP. It runs, and 
 ## 1. Prerequisites
 
 - **Node 26** (see `.node-version`). Check with `node --version`.
-- **git** on your PATH. Check with `git --version`.
+- **git 2.29** or newer on your PATH. Check with `git --version`.
 - **A Chromium-based browser**: Chrome, Edge or Brave. See [Browsers](#2-browsers).
 - **Ports 4400 and 4401 free.** `npm run demo` checks them and says which one is in use.
 
