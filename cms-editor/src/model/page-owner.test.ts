@@ -12,6 +12,7 @@ describe('normalizePagePath', () => {
   it('decodes each segment, and keeps a malformed escape as it is', () => {
     expect(normalizePagePath('/blog/my%20post')).toBe('/blog/my post');
     expect(normalizePagePath('/caf%C3%A9')).toBe('/café');
+    expect(normalizePagePath('/café')).toBe('/café');
     expect(normalizePagePath('/100%')).toBe('/100%');
   });
 });
@@ -57,14 +58,14 @@ describe('ownDocumentOf', () => {
       ).toBe('plans/pricing');
     });
 
-    it('does not decide when two entries give the same page, and the later rules find no single match either', () => {
+    it('does not decide when two entries give the same page, and a later rule takes the one whose collection is on the path', () => {
       const permalinks = new Map([
         ['blog', '/blog/{id}'],
         ['news', '/blog/{id}'],
       ]);
       expect(
         ownDocumentOf('/blog/hello', ['blog/hello', 'news/hello'], permalinks),
-      ).toBeUndefined();
+      ).toBe('blog/hello');
     });
   });
 
@@ -148,14 +149,24 @@ describe('ownDocumentOf', () => {
       ).toBe('pages/faq');
     });
 
-    it('takes the last part of a nested id', () => {
+    it('takes the last part of a nested id when its collection is an earlier segment', () => {
+      expect(
+        ownDocumentOf(
+          '/guides/setup',
+          ['guides/setup', 'guides/index'],
+          new Map(),
+        ),
+      ).toBe('guides/setup');
+    });
+
+    it('takes no nested id whose collection is not on the path', () => {
       expect(
         ownDocumentOf(
           '/docs/setup',
           ['guides/setup', 'guides/index'],
           new Map(),
         ),
-      ).toBe('guides/setup');
+      ).toBeUndefined();
     });
 
     it('does not decide when two entries end in the segment', () => {
@@ -187,6 +198,109 @@ describe('ownDocumentOf', () => {
         );
       },
     );
+  });
+
+  describe('a path of several segments', () => {
+    it('takes the entry of a collection that is an earlier segment', () => {
+      expect(ownDocumentOf('/blog/hello', ['blog/hello'], new Map())).toBe(
+        'blog/hello',
+      );
+      expect(
+        ownDocumentOf('/es/blog/hello', ['blog/es/hello'], new Map()),
+      ).toBe('blog/es/hello');
+    });
+
+    it('takes the entry whose id is the whole path', () => {
+      expect(
+        ownDocumentOf('/services/design', ['pages/services/design'], new Map()),
+      ).toBe('pages/services/design');
+    });
+
+    it('takes no entry whose collection is not on the path, nor whose id is not the whole path', () => {
+      expect(
+        ownDocumentOf('/categories/design', ['authors/design'], new Map()),
+      ).toBeUndefined();
+    });
+
+    it('takes an entry of another collection for a path of one segment (accepted limit)', () => {
+      expect(ownDocumentOf('/about', ['authors/about'], new Map())).toBe(
+        'authors/about',
+      );
+    });
+  });
+
+  describe('the permalink limit on rules 2 and 3', () => {
+    it('takes no entry whose permalink gives another page, even when its name fits the segment', () => {
+      const permalinks = new Map([['blog', '/blog/{id}']]);
+      expect(
+        ownDocumentOf('/blog/page/2', ['blog/2'], permalinks),
+      ).toBeUndefined();
+    });
+
+    it('takes the entry of a collection without a permalink (known limit)', () => {
+      expect(ownDocumentOf('/blog/page/2', ['blog/2'], new Map())).toBe(
+        'blog/2',
+      );
+    });
+
+    it('keeps the index of a collection whose template would give another path', () => {
+      const permalinks = new Map([['blog', '/blog/{id}']]);
+      expect(
+        ownDocumentOf('/blog', ['blog/-index', 'blog/hello'], permalinks),
+      ).toBe('blog/-index');
+    });
+
+    it('keeps the home index whose template would give another path', () => {
+      const permalinks = new Map([['homepage', '/{id}']]);
+      expect(ownDocumentOf('/', ['homepage/index'], permalinks)).toBe(
+        'homepage/index',
+      );
+    });
+
+    it('takes no home entry whose permalink gives another page', () => {
+      const permalinks = new Map([['pages', '/{id}']]);
+      expect(ownDocumentOf('/', ['pages/home'], permalinks)).toBeUndefined();
+    });
+  });
+
+  it("names the sample site's pages by their documents", () => {
+    const documents = [
+      'data:src/config/config.json',
+      'homepage/-index',
+      'contact/-index',
+      'faq/-index',
+      'pricing/-index',
+      'blog/-index',
+      'blog/blog-1',
+      'blog/blog-2',
+      'landing/product',
+      'landing/long',
+      'landing/home-v2',
+      'pages/privacy-policy',
+      'pages/terms-conditions',
+      'authors/ana-torres',
+    ];
+    const permalinks = new Map([['blog', '/blog/{id}']]);
+    const expected: Record<string, string> = {
+      '/': 'homepage/-index',
+      '/contact': 'contact/-index',
+      '/faq': 'faq/-index',
+      '/pricing': 'pricing/-index',
+      '/blog': 'blog/-index',
+      '/blog/blog-1': 'blog/blog-1',
+      '/landing/product': 'landing/product',
+      '/landing/long': 'landing/long',
+      '/landing/home-v2': 'landing/home-v2',
+      '/privacy-policy': 'pages/privacy-policy',
+    };
+    expect(
+      Object.fromEntries(
+        Object.keys(expected).map((path) => [
+          path,
+          ownDocumentOf(path, documents, permalinks),
+        ]),
+      ),
+    ).toStrictEqual(expected);
   });
 
   it('is undefined when no entry is the page', () => {
