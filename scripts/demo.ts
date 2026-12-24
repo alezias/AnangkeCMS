@@ -11,8 +11,15 @@ import {
   spawn,
   spawnSync,
 } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import {
@@ -40,6 +47,11 @@ const CONFIG_HEADER = [
   '',
 ].join('\n');
 const USAGE = 'Usage: node scripts/demo.ts [reset [--yes]]';
+/**
+ * The start of the name a reset gives the state folder while it deletes it. A name that starts with a dot is no site id
+ * (those are lower-case letters, digits and dashes), so no config names that folder.
+ */
+const REMOVING_PREFIX = '.demo-removing-';
 
 /** The files and folders of a demo. */
 export interface DemoPaths {
@@ -87,10 +99,14 @@ export interface DemoDeps {
 /** Every outside call of the reset. `realResetDeps` holds the real ones. */
 export interface ResetDeps {
   exists(path: string): boolean;
+  /** The names in a folder, or none when the folder is missing. */
+  entries(dir: string): string[];
   /** The `origin` address of the clone at `repoDir`, or undefined when it cannot be read. */
   cloneOrigin(repoDir: string): string | undefined;
   /** Asks a question and resolves with the answer, or with '' when there is none. */
   ask(question: string): Promise<string>;
+  /** Renames a file or a folder. */
+  rename(from: string, to: string): void;
   /** Deletes a file or a folder with everything in it. */
   remove(path: string): void;
   print(line: string): void;
@@ -185,17 +201,40 @@ function isDemoRemote(origin: string): boolean {
   );
 }
 
+/** True when a name is one a reset gives a state folder while it deletes it: the prefix and a number. */
+function isRemovingName(name: string): boolean {
+  return (
+    name.startsWith(REMOVING_PREFIX) &&
+    /^\d+$/.test(name.slice(REMOVING_PREFIX.length))
+  );
+}
+
+/** The first name of the form `REMOVING_PREFIX` and a number that none of `names` has. */
+function removingNameOf(names: readonly string[]): string {
+  let number = 1;
+  while (names.includes(`${REMOVING_PREFIX}${number}`)) number += 1;
+  return `${REMOVING_PREFIX}${number}`;
+}
+
 /**
  * Deletes the demo's state, remote and config, and returns the exit code. It lists them first and asks, unless `yes`.
- * The state folder is kept when its clone belongs to another remote: another config then uses the demo's site id.
+ * The state folder is renamed to a dot name before anything is deleted, and that name is deleted, so a delete that stops
+ * half way is finished by the next reset. A clone of another remote is neither renamed nor deleted: another config then
+ * uses the demo's site id.
  */
 export async function resetDemo(
   paths: DemoPaths,
   deps: ResetDeps,
   yes: boolean,
 ): Promise<number> {
-  const found: string[] = [];
+  const parent = dirname(paths.stateDir);
+  const names = deps.entries(parent);
   const repoDir = join(paths.stateDir, 'repo');
+  const found: string[] = [];
+  const keep = (path: string) =>
+    deps.print(
+      `Kept ${path}: its clone is not a clone of the demo's remote, so it may hold another site's saves.`,
+    );
   if (deps.exists(paths.stateDir)) {
     // With no clone there is no save to lose.
     const ours =
@@ -204,9 +243,18 @@ export async function resetDemo(
     if (ours) {
       found.push(paths.stateDir);
     } else {
-      deps.print(
-        `Kept ${paths.stateDir}: its clone is not a clone of the demo's remote, so it may hold another site's saves.`,
-      );
+      keep(paths.stateDir);
+    }
+  }
+  // A folder an earlier reset renamed. Its delete may have taken the clone's config, so only a readable origin of another
+  // remote keeps it.
+  for (const name of names.filter(isRemovingName)) {
+    const renamed = join(parent, name);
+    const origin = deps.cloneOrigin(join(renamed, 'repo'));
+    if (origin === undefined || isDemoRemote(origin)) {
+      found.push(renamed);
+    } else {
+      keep(renamed);
     }
   }
   // The config goes last, so a reset that stops half way still has something to say what the demo was.
@@ -227,6 +275,19 @@ export async function resetDemo(
       deps.print('Nothing was deleted.');
       return 0;
     }
+  }
+  // The state is first in `found`. It is renamed before anything is deleted, so a rename that fails deletes nothing.
+  if (found[0] === paths.stateDir) {
+    const removing = join(parent, removingNameOf(names));
+    try {
+      deps.rename(paths.stateDir, removing);
+    } catch (error) {
+      deps.print(
+        `Could not rename ${paths.stateDir}: ${(error as Error).message}. Nothing was deleted. Stop the demo, then run npm run demo:reset again.`,
+      );
+      return 1;
+    }
+    found[0] = removing;
   }
   for (const path of found) {
     try {
@@ -361,8 +422,10 @@ export const realDemoDeps: DemoDeps = {
 
 export const realResetDeps: ResetDeps = {
   exists: existsSync,
+  entries: (dir) => (existsSync(dir) ? readdirSync(dir) : []),
   cloneOrigin,
   ask: (question) => askOn(question),
+  rename: renameSync,
   remove: (path) =>
     rmSync(path, {
       recursive: true,
