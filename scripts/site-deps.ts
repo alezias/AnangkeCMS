@@ -14,8 +14,8 @@ const USAGE = 'Usage: npm run site:deps -- <site folder>';
 const LOCAL_PREFIX = /^(?:file:|link:|workspace:|git\+file:)/i;
 /** A drive: `C:\x`, `c:/x`, or the drive-relative `C:vendor`. One letter, so not a URL scheme. */
 const DRIVE_SPEC = /^[a-z]:/i;
-/** A name that starts with `.`, `/`, `~`, or `\` (a UNC path). */
-const PATH_SPEC = /^[.\\/~]/;
+/** A name that starts with `.`, `/`, `\` (a UNC path) or `~/`. A `~` with no slash is a version range, such as `~6.0.3`. */
+const PATH_SPEC = /^(?:[.\\/]|~[\\/])/;
 /** Any other `scheme:` (`https:`, `git+https:`, `github:`, `npm:`, `NPM:`): a remote, a hosted git repository, or an alias. */
 const SCHEME_SPEC = /^[a-z][a-z0-9+.-]+:/i;
 /** The scp-like form `user@host:path` (`git@github.com:u/r.git`), which is git. */

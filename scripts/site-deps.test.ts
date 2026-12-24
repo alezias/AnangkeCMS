@@ -261,6 +261,10 @@ describe('isLocalSpec', () => {
 
   it.each([
     '^1.2.3',
+    '~6.0.3',
+    '~1',
+    '~ 1.2',
+    '~1.x || ~2',
     'latest',
     'npm:other@^1.0.0',
     'npm:@scope/pkg',
