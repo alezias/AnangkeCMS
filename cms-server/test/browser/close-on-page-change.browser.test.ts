@@ -96,9 +96,7 @@ describe('a document left open when the frame moves to another page', () => {
         await opened(POST).waitFor({ state: 'detached' });
         await browserExpect(page.locator('#list-view')).toBeVisible();
         // The row that opened it is gone from the page's list, so the focus goes to the tab.
-        await browserExpect(
-          page.getByRole('tab', { name: 'On this page' }),
-        ).toBeFocused();
+        await browserExpect(page.locator('#list-tab-page')).toBeFocused();
 
         // A form with a draft stays, labelled, and Close keeps the draft.
         await goTo(page, previewOrigin, '/blog/blog-1');
