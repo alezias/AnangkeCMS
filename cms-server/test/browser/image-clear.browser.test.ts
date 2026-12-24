@@ -110,6 +110,13 @@ describe('Clear on the cover of a post, at /editor/ on the CMS origin', () => {
         await openPost(page, cmsOrigin, previewOrigin, 'blog-3');
         await shows(page, previewOrigin, 'blog-3.jpg');
         const cover = fieldOf(page, /^Cover/);
+        // The site's help text says which of the two images the page shows.
+        await browserExpect(cover).toContainText(
+          'Upload a picture for this post. It is shown instead of Image.',
+        );
+        await browserExpect(fieldOf(page, /^Image/)).toContainText(
+          'Used when there is no Cover.',
+        );
         await cover.locator('input[type="file"]').setInputFiles({
           name: 'new.png',
           mimeType: 'image/png',
