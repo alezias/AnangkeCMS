@@ -4,7 +4,15 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { FieldError } from 'preview-protocol';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import type { FetchLike } from '../api/api.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
@@ -199,6 +207,10 @@ afterEach(() => {
     root.remove();
   }
 });
+// Preact runs a render's effects in the next frame. This file stubs the frames, so Preact falls back to a 35 ms timer,
+// and a render outside act leaves that timer pending. Nothing cancels it, and when it fires after the environment is
+// torn down it throws. Wait for it here, while the environment still exists.
+afterAll(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
 
 /** What an element measures: a box at this top and height (a test page has no layout of its own). */
 function measured(
