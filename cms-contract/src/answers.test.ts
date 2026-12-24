@@ -120,7 +120,13 @@ describe('answer schemas accept the bodies the routes send', () => {
       changesAnswerSchema,
       {
         documents: [
-          { key: 'posts/a', status: 'modified', baseRevision: 'r1', value: {} },
+          {
+            key: 'posts/a',
+            status: 'modified',
+            baseRevision: 'r1',
+            revision: 'r2',
+            value: {},
+          },
         ],
         createdRecords: [
           { key: 'posts/b', format: 'json', buildTime: false, revision: 'r2' },
