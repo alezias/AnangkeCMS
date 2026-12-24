@@ -22,6 +22,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   readsWholeCollection: { args: ['col-probe'] },
   readNotShownGroup: { args: [37] },
   metadataGroup: { args: [38] },
+  unsavedGroup: { args: [44] },
   contentLoadFailed: { args: ['col-load-probe'] },
   backToList: { args: ['tab-probe'] },
   contentMatches: { args: [3] },
@@ -245,6 +246,17 @@ describe('es', () => {
     );
     expect(es.discardedLine).toBe('Cambios descartados.');
     expect(es.undoDiscard).toBe('Deshacer');
+  });
+
+  it('has the texts of the page name, the page groups and the shared-document note, exactly', () => {
+    expect(es.homeName).toBe('Inicio');
+    expect(es.thisPage).toBe('Esta página');
+    expect(es.sharedGroup).toBe('Compartido en todo el sitio');
+    expect(es.unsavedGroup(2)).toBe('Cambios sin guardar (2)');
+    expect(es.unsavedGroup(12345)).toBe('Cambios sin guardar (12.345)');
+    expect(es.sharedDocumentNote).toBe(
+      'Los cambios aquí también se ven en otras páginas.',
+    );
   });
 
   it('says the number of documents saved and not published, with the singular for one', () => {

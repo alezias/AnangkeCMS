@@ -53,10 +53,15 @@ function statusLine(page: Page, text: string | RegExp) {
 }
 
 /** The document keys the side panel lists, in order. */
-/** The documents in the side panel's main list, in the order the page read them. */
+/**
+ * The documents in the side panel's main list, in order: the page's group, then the shared one. The unsaved group repeats
+ * a changed row, so it is left out.
+ */
 function listedDocuments(page: Page): Promise<string[]> {
   return page
-    .locator('#list-panel-page > ul > li')
+    .locator(
+      '#list-panel-page > section:not([aria-labelledby="list-group-unsaved"]) > ul > li',
+    )
     .evaluateAll((items) =>
       items.map((item) => item.getAttribute('data-key') ?? ''),
     );
@@ -91,11 +96,11 @@ describe('the shell at /editor/ on the CMS origin', () => {
         await page.locator('footer .status-details > summary').click();
         const home = await listedDocuments(page);
         expect(home).toStrictEqual([
+          'homepage/-index',
           'data:src/config/config.json',
           'data:src/config/menu.json',
           'data:src/config/social.json',
           'data:src/config/theme.json',
-          'homepage/-index',
         ]);
 
         // A link of the sample's menu, clicked inside the frame: the bridge announces the new page and its render lists its documents.
@@ -118,11 +123,11 @@ describe('the shell at /editor/ on the CMS origin', () => {
           })
           .waitFor();
         expect(await listedDocuments(page)).toStrictEqual([
+          'blog/-index',
           'authors/ana-torres',
           'authors/lena-fischer',
           'authors/marco-rossi',
           'authors/noor-haddad',
-          'blog/-index',
           'blog/blog-2',
           'blog/blog-3',
           'blog/blog-4',

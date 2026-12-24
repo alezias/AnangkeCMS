@@ -118,4 +118,14 @@ describe('DocumentHeading', () => {
     expect(heading?.textContent).toBe('Editing Marketing homepage');
     expect(id?.textContent).toBe('homepage/-index');
   });
+
+  it('shows the shared-document note under a data document, and under no collection entry', () => {
+    const noteOf = (documentKey: string) => {
+      const root = document.createElement('div');
+      render(<DocumentHeading documentKey={documentKey} strings={en} />, root);
+      return root.querySelector('p.doc-shared')?.textContent ?? null;
+    };
+    expect(noteOf('data:src/config/site.json')).toBe(en.sharedDocumentNote);
+    expect(noteOf('blog/a')).toBeNull();
+  });
 });

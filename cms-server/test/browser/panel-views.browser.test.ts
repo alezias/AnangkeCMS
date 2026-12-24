@@ -130,8 +130,8 @@ describe('the panel views, on the sample site', () => {
         const page = await context.newPage();
         await openEditor(page, cmsOrigin);
         const tabs = page.getByRole('tab');
-        // All content is on the left, On this page is second and the one chosen.
-        await browserExpect(tabs).toHaveText(['All content', 'On this page']);
+        // All content is on the left, Home is second and the one chosen.
+        await browserExpect(tabs).toHaveText(['All content', 'Home']);
         await browserExpect(tabs.nth(1)).toHaveAttribute(
           'aria-selected',
           'true',
@@ -174,11 +174,8 @@ describe('the panel views, on the sample site', () => {
         await formOf(page, HOME).waitFor();
         // The document view: Back on top, the breadcrumbs under it, then the form with its heading focused.
         const back = page.locator('.panel-back');
-        await browserExpect(back).toHaveText('On this page');
-        await browserExpect(back).toHaveAttribute(
-          'aria-label',
-          'Back to On this page',
-        );
+        await browserExpect(back).toHaveText('Home');
+        await browserExpect(back).toHaveAttribute('aria-label', 'Back to Home');
         await browserExpect(page.locator('.breadcrumbs')).toBeVisible();
         await browserExpect(
           formOf(page, HOME).locator('[data-document-heading]'),
@@ -236,10 +233,10 @@ describe('the panel views, on the sample site', () => {
           page.locator(`[data-tree-id="document:${POST}"]`),
         ).toBeFocused();
         // The tab chosen is kept: a document of the page list comes back to the tree's tab too.
-        await page.getByRole('tab', { name: 'On this page' }).click();
+        await page.getByRole('tab', { name: 'Home' }).click();
         await rowOf(page, HOME).click();
         await formOf(page, HOME).waitFor();
-        await browserExpect(back).toHaveText('On this page');
+        await browserExpect(back).toHaveText('Home');
       } finally {
         await context.close();
       }
@@ -260,13 +257,11 @@ describe('the panel views, on the sample site', () => {
         await page.locator('section.form[data-document]').waitFor();
         await browserExpect(page.locator('#list-view')).toBeHidden();
         await browserExpect(page.locator('.panel-back')).toBeVisible();
-        await browserExpect(page.locator('.panel-back')).toHaveText(
-          'On this page',
-        );
+        await browserExpect(page.locator('.panel-back')).toHaveText('Home');
         await page.locator('.panel-back').click();
         await page.locator('section.form').waitFor({ state: 'detached' });
         await browserExpect(
-          page.getByRole('tab', { name: 'On this page' }),
+          page.getByRole('tab', { name: 'Home' }),
         ).toBeFocused();
       } finally {
         await context.close();
