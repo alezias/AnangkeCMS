@@ -280,6 +280,7 @@ export const es: Strings = {
   uploadImage: 'Subir imagen',
   clearImage: 'Quitar',
   uploadingImage: 'Subiendo la imagen…',
+  newImageNotSaved: 'Imagen nueva, aún sin guardar',
   chooseImage: 'Elegir imagen',
   useWebAddress: 'Usar una dirección web',
   copyPath: 'Copiar ruta',

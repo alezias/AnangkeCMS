@@ -106,11 +106,11 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
           mimeType: 'image/png',
           buffer: PNG,
         });
-        const value = avatar.locator('p.value');
-        await browserExpect(value).toContainText('/media/staging/', {
-          timeout: 30_000,
-        });
-        const url = await value.textContent();
+        await browserExpect(avatar.locator('p.value')).toHaveText(
+          'New image, not saved yet',
+          { timeout: 30_000 },
+        );
+        const url = await avatar.locator('img.thumbnail').getAttribute('src');
         expect(url?.startsWith(`${cmsOrigin}/media/staging/`)).toBe(true);
 
         // The thumbnail is that staged file, and it loads on the CMS origin.
@@ -123,9 +123,6 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
           },
           undefined,
           { timeout: 30_000 },
-        );
-        expect(await avatar.locator('img.thumbnail').getAttribute('src')).toBe(
-          url,
         );
 
         // The preview shows the upload: on the post, the author's card is the uploaded file itself, not the bundle's

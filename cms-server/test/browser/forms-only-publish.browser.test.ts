@@ -172,8 +172,8 @@ describe('the forms of two sample documents at /editor/ on the CMS origin, saved
           mimeType: 'image/png',
           buffer: PNG,
         });
-        await browserExpect(cover.locator('p.value')).toContainText(
-          '/media/staging/',
+        await browserExpect(cover.locator('p.value')).toHaveText(
+          'New image, not saved yet',
           { timeout: 30_000 },
         );
 

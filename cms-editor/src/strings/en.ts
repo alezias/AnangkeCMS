@@ -264,6 +264,7 @@ export const en: Strings = {
   uploadImage: 'Upload image',
   clearImage: 'Clear',
   uploadingImage: 'Uploading the image…',
+  newImageNotSaved: 'New image, not saved yet',
   chooseImage: 'Choose image',
   useWebAddress: 'Use a web address',
   copyPath: 'Copy path',

@@ -261,3 +261,27 @@ describe('DocumentForm: Clear on an image field', () => {
     expect(session.value.value).toStrictEqual(rest);
   });
 });
+
+describe('DocumentForm: the address of an upload', () => {
+  /** What the field with this label shows as its value. */
+  const shownOf = (root: HTMLElement, label: string): (string | null)[] => {
+    const field = [...root.querySelectorAll<HTMLElement>('.field')].find(
+      (item) => item.querySelector('.label')?.firstChild?.textContent === label,
+    );
+    return [...(field?.querySelectorAll('p.value') ?? [])].map(
+      (item) => item.textContent,
+    );
+  };
+
+  it('reads "not saved yet" before a save, and nothing after it, while the draft keeps the staging address', async () => {
+    localStorage.clear();
+    const { root, session, store } = await editorOf(FULL);
+    expect(shownOf(root, 'Cover')).toStrictEqual(['../a.png']);
+    await upload(root, 'Cover');
+    expect(shownOf(root, 'Cover')).toStrictEqual(['New image, not saved yet']);
+    store.saved('blog/a', 'r2', session.value.value);
+    await settled();
+    expect(session.value.value).toStrictEqual({ ...FULL, cover: STAGED });
+    expect(shownOf(root, 'Cover')).toStrictEqual([]);
+  });
+});

@@ -291,6 +291,8 @@ export interface Strings {
   readonly uploadImage: string;
   readonly clearImage: string;
   readonly uploadingImage: string;
+  /** In place of the address of an upload that is not saved yet. */
+  readonly newImageNotSaved: string;
   /** The public image widget: its buttons, the path's copy button, and the notes around them. */
   readonly chooseImage: string;
   readonly useWebAddress: string;

@@ -6,6 +6,7 @@ describe('en', () => {
     expect(en.uploadImage).toBe('Upload image');
     expect(en.clearImage).toBe('Clear');
     expect(en.uploadingImage).toBe('Uploading the image…');
+    expect(en.newImageNotSaved).toBe('New image, not saved yet');
     expect(en.imageFileMissing).toBe('file not found');
     expect(en.imageUploadFailed('too big')).toBe(
       'The image was not uploaded: too big',

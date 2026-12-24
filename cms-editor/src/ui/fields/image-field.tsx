@@ -6,6 +6,7 @@ import {
   canClearImage,
   clearedImageValueOf,
 } from '../../model/field-values.ts';
+import { isStagedUpload } from '../../model/thumbnail.ts';
 import { describedByOf, FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 import { useThumbnailHint } from './thumbnail-hint.ts';
@@ -20,6 +21,11 @@ export function ImageField(props: FieldProps) {
   const cleared = clearedImageValueOf(props);
   const picker = useRef<HTMLInputElement>(null);
   const thumbnailHint = useThumbnailHint(props.thumbnail);
+  // A staging address means nothing to the user, so it is never shown. A save leaves it in the draft, so only a changed
+  // field says that its image is not saved.
+  const staged = isStagedUpload(text);
+  const address = staged ? '' : text;
+  const unsaved = staged && props.changed?.value !== false;
   const upload = async (file: Blob) => {
     setUploading(true);
     setFailure(undefined);
@@ -38,13 +44,14 @@ export function ImageField(props: FieldProps) {
         <img
           class="thumbnail"
           src={props.thumbnail}
-          alt={props.strings.thumbnailOf(text)}
+          alt={props.strings.thumbnailOf(staged ? props.label : text)}
           width={64}
           height={64}
           onError={thumbnailHint.onError}
         />
       )}
-      {text !== '' && <p class="value">{text}</p>}
+      {address !== '' && <p class="value">{address}</p>}
+      {unsaved && <p class="value">{props.strings.newImageNotSaved}</p>}
       {/* The group names the field, so the buttons need not repeat it. The label's `for` points at the upload button; its own
           name stays the plain action, which is what the user sees. */}
       {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would take the form's border and padding */}
