@@ -9,7 +9,6 @@ import type {
   ProbeKind,
   ProbeToken,
 } from 'preview-protocol';
-import { PROBE_NUMBER_BASE, probeToken } from 'preview-protocol';
 
 /** A token the bridge must locate, by the chain of child-element indexes from
  *  body to the owning element, plus that element's tag name and, when the token
@@ -21,8 +20,6 @@ export interface Locator {
   /** The hash (`wordsHash`, or `linkHash` for a link) of what the element or the attribute showed in the probe,
    *  without tokens. Missing when nothing is left. */
   words?: number;
-  /** True when `words` counts the digits too: the probe showed no number token there. */
-  digits?: boolean;
   /** The landmark element that holds the position. Missing when none does. */
   landmark?: Landmark;
 }
@@ -53,18 +50,7 @@ const LANDMARKS = 'header, nav, main, aside, footer';
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
 
-/** The token key that a run of digits stands for, or undefined when it is a number of the site's own. */
-function numberKeyOf(
-  digits: string,
-  tokens: Record<string, ProbeToken>,
-): string | undefined {
-  const value = Number(digits);
-  if (value < PROBE_NUMBER_BASE) return undefined;
-  const key = probeToken(value - PROBE_NUMBER_BASE);
-  return Object.hasOwn(tokens, key) ? key : undefined;
-}
-
-/** The token keys that appear in `text`: `xcms…x` tokens and number tokens. */
+/** The token keys that appear in `text`. */
 function tokenKeysIn(
   text: string,
   tokens: Record<string, ProbeToken>,
@@ -74,10 +60,6 @@ function tokenKeysIn(
     const key = `xcms${(match[1] as string).toLowerCase()}x`;
     if (Object.hasOwn(tokens, key)) keys.push(key);
   }
-  for (const match of text.matchAll(/\d+/g)) {
-    const key = numberKeyOf(match[0], tokens);
-    if (key !== undefined) keys.push(key);
-  }
   return keys;
 }
 
@@ -86,15 +68,9 @@ export function fold(text: string | null): string {
   return (text ?? '').replace(/\s+/g, ' ').trim();
 }
 
-/** The text with every token (string or number) removed and whitespace folded. */
-function stripTokens(text: string, tokens: Record<string, ProbeToken>): string {
-  return fold(
-    text
-      .replace(/xcms[0-9a-z]+x/gi, '')
-      .replace(/\d{9,}/g, (digits) =>
-        numberKeyOf(digits, tokens) === undefined ? digits : '',
-      ),
-  );
+/** The text with every token removed and whitespace folded. */
+function stripTokens(text: string): string {
+  return fold(text.replace(/xcms[0-9a-z]+x/gi, ''));
 }
 
 /** A 32-bit hash (FNV-1a) of a text with whitespace folded. */
@@ -130,10 +106,9 @@ function letters(text: string): string {
   return text.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 }
 
-/** The hash of a text's letters, with its digits or without them. */
-export function wordsHash(text: string, digits = false): number {
-  const plain = letters(text);
-  return textHash(digits ? plain : plain.replace(/\p{N}/gu, ''));
+/** The hash of a text's letters and digits. */
+export function wordsHash(text: string): number {
+  return textHash(letters(text));
 }
 
 /** The hash of a link's address as the site wrote it, without the token the probe put after it. */
@@ -141,18 +116,17 @@ export function linkHash(text: string): number {
   return textHash(text.replace(/(?:#|%23)?xcms[0-9a-z]+x/gi, ''));
 }
 
-/** Whether the element shows what the probe had at the same position. Every letter must agree: `Alpha` is not
- *  `Alpha Beta`. The digits must agree too, unless the probe showed a number token there. A link's address is compared
- *  as it is. */
+/** Whether the element shows what the probe had at the same position. Every letter and digit must agree: `Alpha` is not
+ *  `Alpha Beta`. A link's address is compared as it is. */
 export function showsProbeText(
   element: Element,
   kind: ProbeKind,
-  { attribute, words, digits }: Locator,
+  { attribute, words }: Locator,
 ): boolean {
-  if (words === undefined) return true;
-  const content = contentOf(element, attribute);
   return (
-    words === (kind === 'link' ? linkHash(content) : wordsHash(content, digits))
+    words === undefined ||
+    words ===
+      (kind === 'link' ? linkHash : wordsHash)(contentOf(element, attribute))
   );
 }
 
@@ -160,7 +134,8 @@ export function showsProbeText(
  *  sorted list, where the page and its render agree but the position now holds the other field.
  *  - A string is looked for by its first 40 letters and digits, without the markup the site may have rendered
  *    (images, link targets, HTML tags, entities). A string with no letter or digit at all cannot be told apart.
- *  - A number is looked for by its digits, a link by the end of its href without the fragment.
+ *  - A link is looked for by the end of its href without the fragment. Of a value that is one Markdown link, the
+ *    address counts.
  *  - An image or a Markdown block is not compared. */
 export function showsValue(
   element: Element,
@@ -178,11 +153,10 @@ export function showsValue(
       );
       return letters(content).includes(letters(plain).slice(0, 40));
     }
-    case 'number':
-      return Number.isFinite(value) && content.includes(String(value));
     case 'link': {
       if (typeof value !== 'string') return false;
-      const target = (value.split('#')[0] ?? '').trim().toLowerCase();
+      const address = /^\[[^\]]*\]\((.*)\)$/.exec(value)?.[1] ?? value;
+      const target = (address.split('#')[0] ?? '').trim().toLowerCase();
       const href = element.getAttribute(attribute ?? 'href') ?? '';
       const current = (href.split('#')[0] ?? '').trim().toLowerCase();
       return target !== '' && current.endsWith(target);
@@ -234,11 +208,6 @@ export function buildLocators(
   const doc = new win.DOMParser().parseFromString(html, 'text/html');
   const located = new Map<string, LocatedField>();
   const headTokens = new Set<string>();
-  const numbers = Object.keys(tokens)
-    .filter((key) => tokens[key]?.kind === 'number')
-    .map((key) =>
-      String(PROBE_NUMBER_BASE + Number.parseInt(key.slice(4, -1), 36)),
-    );
 
   const record = (token: string, owner: Element, attribute?: string): void => {
     const field: LocatedField = located.get(token) ?? {
@@ -247,10 +216,7 @@ export function buildLocators(
     };
     located.set(token, field);
     const content = contentOf(owner, attribute);
-    const text = stripTokens(content, tokens);
-    // A site can format a number token (`1,000,000,007`), so it is looked for in the letters and digits alone.
-    const shown = letters(content.replace(/xcms[0-9a-z]+x/gi, ' '));
-    const digits = !numbers.some((number) => shown.includes(number));
+    const text = stripTokens(content);
     const landmark = landmarkOf(owner);
     field.locators.push({
       indexes: indexesOf(doc.body, owner),
@@ -260,10 +226,10 @@ export function buildLocators(
         ? {}
         : tokens[token]?.kind === 'link'
           ? { words: linkHash(content) }
-          : { words: wordsHash(text, digits), ...(digits ? { digits } : {}) }),
+          : { words: wordsHash(text) }),
       ...(landmark === undefined ? {} : { landmark }),
     });
-    const visible = stripTokens(owner.textContent ?? '', tokens);
+    const visible = stripTokens(owner.textContent ?? '');
     if (visible) field.text ??= visible;
   };
 
@@ -412,12 +378,17 @@ export function samePath(a: FieldPath, b: FieldPath): boolean {
 
 /** How near a relative `other` is to the field at `path`: the length of the path to the list item or group that holds
  *  both, or 0 when it is not a relative. Another item of a list is none, and neither is a field that shares only the
- *  document (for a Markdown document, its frontmatter). */
-export function nearness(path: FieldPath, other: FieldPath): number {
+ *  document: in a `frontmatter`, the `data` that every path starts with. */
+export function nearness(
+  path: FieldPath,
+  other: FieldPath,
+  frontmatter?: boolean,
+): number {
   let depth = 0;
   while (depth < path.length && path[depth] === other[depth]) depth++;
-  const root = path[0] === 'data' ? 1 : 0;
-  return typeof path[depth] === 'string' && depth > root ? depth : 0;
+  return typeof path[depth] === 'string' && depth > (frontmatter ? 1 : 0)
+    ? depth
+    : 0;
 }
 
 /** The elements that hold the text of one Markdown block. */

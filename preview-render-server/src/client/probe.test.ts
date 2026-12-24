@@ -1113,6 +1113,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     );
   };
 
+  /** A click that no probe answers: with a probe due, it gets its answer at the time limit. */
+  const clickUnanswered = async (element: Element): Promise<void> => {
+    click(element);
+    await vi.advanceTimersByTimeAsync(5000);
+  };
+
   /** Starts with edit-clicks on and one completed probe for `documents`. */
   async function armed(
     documents: Record<string, unknown>,
@@ -1211,11 +1217,10 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const h = await armed(
       {},
       answerFor(
-        '<ul><li>Alpha Beta xcms1x</li><li>Alpha xcms2x</li><li>Rank 900000003 of Gamma xcms4x</li></ul>',
+        '<ul><li>Alpha Beta xcms1x</li><li>Alpha xcms2x</li><li>Rank 7 of Gamma xcms4x</li></ul>',
         {
           xcms1x: titleOf(1),
           xcms2x: titleOf(0),
-          xcms3x: { document: 'blog/a', path: ['rank'], kind: 'number' },
           xcms4x: titleOf(2),
         },
       ),
@@ -1354,25 +1359,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     click(document.querySelector('a')!);
     expect(clicksOf(h)[0]).toMatchObject({ document: 'blog/a' });
   });
-
-  it.each([
-    ['plain', '900000007'],
-    ['formatted by the site', '900,000,007.00'],
-  ])(
-    'keeps the position of a text without a draft beside a number token (%s)',
-    async (_name, shown) => {
-      const h = await armed(
-        {},
-        answerFor(`<p>Plan xcms1x costs ${shown}</p>`, {
-          xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
-          xcms7x: { document: 'blog/a', path: ['price'], kind: 'number' },
-        }),
-      );
-      h.page('<p>Plan costs 19.00</p>');
-      click(document.querySelector('p')!);
-      expect(clicksOf(h)[0]).toMatchObject({ document: 'blog/a' });
-    },
-  );
 
   it('keeps the position of a text without a draft that holds a noscript', async () => {
     const h = await armed(
@@ -1542,12 +1528,13 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       documents: { 'blog/a': { title: 'Hello', tags: ['a', 'b'] } },
       media: {},
     });
-    // The document's locators are gone before the re-probe runs.
+    // The document's locators are gone before the re-probe runs, so a click waits and starts the probe at once.
+    h.fetch.mockImplementation(() => Promise.resolve(probeAnswer()));
     click(document.querySelector('h1')!);
-    expect(clicksOf(h)).toEqual([
-      { type: 'preview:click', text: 'Hello', tag: 'H1' },
-    ]);
-    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(clicksOf(h)).toEqual([]);
+    h.idle();
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
 
     // Another structural change and a value draft coalesce into one re-probe,
     // at least one second after the last draft.
@@ -1563,18 +1550,18 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     await vi.advanceTimersByTimeAsync(999);
     h.idle();
     await flush();
-    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(h.fetch).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(1);
-    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(h.fetch).toHaveBeenCalledTimes(2);
     h.idle();
     await flush();
-    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.fetch).toHaveBeenCalledTimes(3);
   });
 
-  it('scroll-to falls back to the text match for a string, and answers no for a number', async () => {
+  it('scroll-to falls back to the text match for a string, and answers no for an image', async () => {
     const answer = () =>
       Response.json({
-        html: '<html><head></head><body><p>xcms1x Hello</p><span>900000002</span></body></html>',
+        html: '<html><head></head><body><p>xcms1x Hello</p><img src="/a.png#xcms2x"></body></html>',
         head: { meta: [] },
         documents: ['blog/a'],
         collections: [],
@@ -1590,14 +1577,17 @@ describe('startProbe: stale map validation and structural re-probe', () => {
             },
             xcms2x: {
               document: 'blog/a',
-              path: ['price'],
-              kind: 'number',
+              path: ['cover'],
+              kind: 'image',
             },
           },
           capped: false,
         },
       });
-    const h = await armed({ 'blog/a': { title: 'Hello', price: 10 } }, answer);
+    const h = await armed(
+      { 'blog/a': { title: 'Hello', cover: '/a.png' } },
+      answer,
+    );
 
     // The string's old element index no longer holds a P; the text match finds
     // the moved paragraph.
@@ -1629,15 +1619,15 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       via: 'self',
     });
 
-    // The number's span now holds other text: validation fails, and a number
-    // has no text fallback, so the answer is no.
+    // There is no image where the probe saw it, and an image has no text
+    // fallback, so the answer is no.
     document.body.innerHTML = '<p>Something</p><span>Other</span>';
     h.probe.handle({
       type: 'preview:scroll-to',
       relative: true,
       requestId: 2,
       document: 'blog/a',
-      path: ['price'],
+      path: ['cover'],
     });
     expect(
       h.sent.find(
@@ -2288,8 +2278,9 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       click(paragraph);
     }
     expect(clicksOf(h)).toHaveLength(9);
-    // The title is text and not a list, and the last two are set nowhere: there is no value to compare.
-    const kept = [0, 4, 5, 7];
+    // The title is text and not a list, and two are set nowhere: there is no value to compare. The one with the text
+    // index names a value that is the same as when the probe ran, on an element that shows what the probe had.
+    const kept = [0, 4, 5, 6, 7];
     for (const [index, [, path]] of paths.entries()) {
       if (kept.includes(index))
         expect(clicksOf(h)[index]).toMatchObject({ document: 'blog/a', path });
@@ -2312,7 +2303,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       media: {},
     });
-    click(document.querySelector('h1')!);
+    await clickUnanswered(document.querySelector('h1')!);
     expect(clicksOf(h)[0]).toEqual({
       type: 'preview:click',
       text: 'Hello',
@@ -2555,8 +2546,8 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       media: {},
     });
     document.body.innerHTML = '<main><p>Promo</p><p>Body text</p></main>';
-    click(document.querySelectorAll('p')[0]!);
-    click(document.querySelectorAll('p')[1]!);
+    await clickUnanswered(document.querySelectorAll('p')[0]!);
+    await clickUnanswered(document.querySelectorAll('p')[1]!);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Promo', tag: 'P' },
       { type: 'preview:click', text: 'Body text', tag: 'P' },
@@ -2597,12 +2588,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       media: {},
     });
     document.body.innerHTML = '<main><p>Promo</p><p>Body text</p></main>';
-    click(document.querySelectorAll('p')[0]!);
-    expect(clicksOf(h)[0]).toEqual({
-      type: 'preview:click',
-      text: 'Promo',
-      tag: 'P',
-    });
     expect(h.fetch).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(999);
     h.idle();
@@ -2786,7 +2771,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       documents: { 'blog/a': { kind: 'b', title: 'Hello' } },
       media: {},
     });
-    click(document.querySelector('h1')!);
+    await clickUnanswered(document.querySelector('h1')!);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Hello', tag: 'H1' },
     ]);
@@ -2830,7 +2815,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       documents: { 'blog/a': { title: 'Hello', cover: '/b.png' } },
       media: {},
     });
-    click(document.querySelector('h1')!);
+    await clickUnanswered(document.querySelector('h1')!);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Hello', tag: 'H1' },
     ]);
@@ -2950,8 +2935,8 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       media: {},
     });
-    click(document.querySelector('h1')!);
-    click(document.querySelector('img')!);
+    await clickUnanswered(document.querySelector('h1')!);
+    await clickUnanswered(document.querySelector('img')!);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Hello', tag: 'H1' },
       { type: 'preview:click', text: '', tag: 'IMG' },
@@ -2970,6 +2955,8 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       document: 'blog/a',
       path: ['cover'],
     });
+    // The image has no answer now, so its request waits for the probe, which does not run here.
+    await vi.advanceTimersByTimeAsync(5000);
     expect(
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 20,
@@ -3058,7 +3045,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       '<section><img id="promo-image" src="/promo.png"><img id="b-image" src="/cover.png"></section><section><p id="promo-body">Promo</p><p id="b-body">Body text</p></section>',
     );
     for (const id of ['promo-image', 'b-image', 'promo-body', 'b-body'])
-      click(document.getElementById(id)!);
+      await clickUnanswered(document.getElementById(id)!);
     for (const message of clicksOf(h).slice(1)) {
       expect(message).not.toHaveProperty('document');
       expect(message).not.toHaveProperty('path');
@@ -3473,7 +3460,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       documents: { 'blog/a': { blocks: [{ title: 'A', enabled: true }] } },
       media: {},
     });
-    click(document.querySelector('p')!);
+    await clickUnanswered(document.querySelector('p')!);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'A', tag: 'P' },
     ]);
@@ -3715,7 +3702,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       media: {},
     });
-    click(document.querySelector('h1')!);
+    await clickUnanswered(document.querySelector('h1')!);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Hello', tag: 'H1' },
     ]);
@@ -3819,12 +3806,13 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       document: 'b/two',
       path: ['body'],
     });
+    // The request waits for the probe; a click overtakes it.
+    await clickUnanswered(document.querySelector('p')!);
     expect(
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 40,
       ),
     ).toEqual({ type: 'preview:scroll-result', requestId: 40, found: 'no' });
-    click(document.querySelector('p')!);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Body text', tag: 'P' },
     ]);
@@ -3852,11 +3840,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
 
   it('drops an invalid scroll locator so a later matching element is not used', async () => {
     const h = await armed(
-      { 'blog/a': { price: 10 } },
-      answerFor('<span>900000002</span>', {
-        xcms2x: { document: 'blog/a', path: ['price'], kind: 'number' },
+      { 'blog/a': { cover: '/a.png' } },
+      answerFor('<img src="/a.png#xcms2x">', {
+        xcms2x: { document: 'blog/a', path: ['cover'], kind: 'image' },
       }),
     );
+    h.page('<img src="/a.png">');
     document.body.innerHTML = '<span>Other</span>';
     visibleLayout();
     scrollSpy();
@@ -3865,15 +3854,15 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       relative: true,
       requestId: 50,
       document: 'blog/a',
-      path: ['price'],
+      path: ['cover'],
     });
-    document.querySelector('span')!.textContent = '10';
+    document.body.innerHTML = '<img src="/a.png">';
     h.probe.handle({
       type: 'preview:scroll-to',
       relative: true,
       requestId: 51,
       document: 'blog/a',
-      path: ['price'],
+      path: ['cover'],
     });
     expect(
       h.sent.find(
@@ -4015,19 +4004,19 @@ describe('startProbe: stale map validation and structural re-probe', () => {
   });
 
   it('invalidates all locators on a number field change', async () => {
-    const answer = answerFor('<span>xcms1x</span>', {
-      xcms1x: { document: 'blog/a', path: ['price'], kind: 'number' },
+    const answer = answerFor('<span>xcms1x Item</span>', {
+      xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
     });
-    const h = await armed({ 'blog/a': { price: 10 } }, answer);
+    const h = await armed({ 'blog/a': { title: 'Item', price: 10 } }, answer);
     h.fetch.mockImplementation(() => Promise.resolve(answer()));
-    document.body.innerHTML = '<span>11</span>';
+    document.body.innerHTML = '<span>Item</span>';
     h.probe.rendered('/blog/a', ['blog/a'], {
-      documents: { 'blog/a': { price: 11 } },
+      documents: { 'blog/a': { title: 'Item', price: 11 } },
       media: {},
     });
-    click(document.querySelector('span')!);
+    await clickUnanswered(document.querySelector('span')!);
     expect(clicksOf(h)).toEqual([
-      { type: 'preview:click', text: '11', tag: 'SPAN' },
+      { type: 'preview:click', text: 'Item', tag: 'SPAN' },
     ]);
     await vi.advanceTimersByTimeAsync(1000);
     h.idle();
@@ -4382,6 +4371,8 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       document: 'b/two',
       path: ['link'],
     });
+    // Nothing answers it now, so it waits for the probe, which does not run here.
+    await vi.advanceTimersByTimeAsync(5000);
     expect(
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 61,
@@ -4525,7 +4516,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
       media: {},
     });
-    click(document.querySelector('h1')!);
+    await clickUnanswered(document.querySelector('h1')!);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Hello', tag: 'H1' },
     ]);
@@ -4914,14 +4905,14 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(h.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('invalidates a number field change even with string values', async () => {
-    const answer = answerFor('<span>xcms1x</span>', {
-      xcms1x: { document: 'blog/a', path: ['price'], kind: 'number' },
+  it('invalidates a change of a field without a token, even with string values', async () => {
+    const answer = answerFor('<span>xcms1x Item</span>', {
+      xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
     });
-    const h = await armed({ 'blog/a': { price: 'A' } }, answer);
+    const h = await armed({ 'blog/a': { title: 'Item', price: 'A' } }, answer);
     h.fetch.mockImplementation(() => Promise.resolve(answer()));
     h.probe.rendered('/blog/a', ['blog/a'], {
-      documents: { 'blog/a': { price: 'B' } },
+      documents: { 'blog/a': { title: 'Item', price: 'B' } },
       media: {},
     });
     await vi.advanceTimersByTimeAsync(1000);
@@ -5169,7 +5160,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       }),
     ).not.toThrow();
     document.body.innerHTML = '<h1>Hello</h1>';
-    expect(() => click(document.querySelector('h1')!)).not.toThrow();
+    await clickUnanswered(document.querySelector('h1')!);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Hello', tag: 'H1' },
     ]);
@@ -5392,7 +5383,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       found: 'yes',
       via: 'self',
     });
-    expect(() => click(document.querySelector('h1')!)).not.toThrow();
+    await clickUnanswered(document.querySelector('h1')!);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Hello', tag: 'H1' },
     ]);
@@ -5980,5 +5971,402 @@ describe('startProbe: a click while the probe runs', () => {
     early.probe.handle({ type: 'preview:edit-clicks', on: true });
     press('h1');
     expect(clicks(early)).toHaveLength(1);
+  });
+});
+
+/** An answer of a probe whose page is `body`. */
+const answerWith = (body: string, tokens: Record<string, ProbeToken>) =>
+  Response.json({
+    ...probePayload(),
+    html: `<html><head></head><body>${body}</body></html>`,
+    probe: { tokens, capped: false },
+  });
+
+const tick = () => vi.advanceTimersByTimeAsync(0);
+
+const titleToken = (path: (string | number)[]): ProbeToken => ({
+  document: 'blog/a',
+  path,
+  kind: 'string',
+});
+
+describe('startProbe: a value that does not show as it is written', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const probed = async (value: string, kind: 'string' | 'link') => {
+    const h = setup();
+    const [probeBody, pageBody] =
+      kind === 'string'
+        ? ['<p>x &lt;y and z&gt; w xcms1x</p>', '<p>x &lt;y and z&gt; w</p>']
+        : ['<a href="/blog/#xcms1x">Go</a>', '<a href="/blog/">Go</a>'];
+    h.fetch.mockResolvedValue(
+      answerWith(probeBody, {
+        xcms1x: { document: 'blog/a', path: ['title'], kind },
+      }),
+    );
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: value } },
+      media: {},
+    });
+    h.page(pageBody);
+    h.idle();
+    await tick();
+    return h;
+  };
+  const clickFirst = (h: Harness) => {
+    (document.body.firstElementChild as HTMLElement).click();
+    return h.sent.at(-1);
+  };
+
+  it.each([
+    ['string', 'x <y and z> w'],
+    ['link', '/blog'],
+  ] as const)(
+    'keeps the position of a %s that is as the probe had it',
+    async (kind, value) => {
+      const h = await probed(value, kind);
+      expect(clickFirst(h)).toMatchObject({ path: ['title'] });
+    },
+  );
+
+  it('does not trust it for a value edited since the probe', async () => {
+    const h = await probed('x <y and z> w', 'string');
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': { title: 'x <y and q> w' } },
+      media: {},
+    });
+    expect(clickFirst(h)).toMatchObject({ type: 'preview:click' });
+    expect(h.sent.at(-1)).not.toHaveProperty('path');
+  });
+
+  it('does not trust it when the element shows something else than in the probe', async () => {
+    const h = await probed('x <y and z> w', 'string');
+    h.page('<p>Another card</p>');
+    expect(clickFirst(h)).not.toHaveProperty('path');
+  });
+});
+
+describe('startProbe: a group named data', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const shownOf = async (document: string, frontmatter?: true) => {
+    const h = setup();
+    const token = (path: string[]): ProbeToken => ({
+      document,
+      path,
+      kind: 'string',
+      ...(frontmatter && { frontmatter }),
+    });
+    h.fetch.mockResolvedValue(
+      Response.json({
+        ...probePayload(),
+        html: '<html><head></head><body><p>xcms1x Hi</p></body></html>',
+        probe: {
+          tokens: { xcms1x: token(['data', 'title']) },
+          capped: false,
+          skipped: { [document]: [['data', 'icon']] },
+        },
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.page('<p>Hi</p>');
+    h.idle();
+    await tick();
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      relative: true,
+      requestId: 1,
+      document,
+      path: ['data', 'icon'],
+    });
+    const [shown, scrolled] = h.sent;
+    return { shown, scrolled };
+  };
+
+  it.each(['data:src/config/menu.json', 'pages/home'])(
+    'relates the fields of the group in %s',
+    async (document) => {
+      const { shown, scrolled } = await shownOf(document);
+      expect(shown).toMatchObject({
+        documents: { [document]: { relative: [['data', 'icon']] } },
+      });
+      expect(scrolled).toMatchObject({ via: 'relative' });
+    },
+  );
+
+  it('does not relate the fields of a Markdown frontmatter', async () => {
+    const { shown, scrolled } = await shownOf('blog/a', true);
+    expect(shown).toMatchObject({
+      documents: { 'blog/a': { skipped: [['data', 'icon']] } },
+    });
+    expect(shown).not.toHaveProperty(['documents', 'blog/a', 'relative']);
+    expect(scrolled).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 1,
+      found: 'no',
+    });
+  });
+});
+
+describe('startProbe: what waits for a probe', () => {
+  const PROBE_BODY =
+    '<h1>xcms1x Hello</h1><ul><li><a href="/x#xcms2x">Go</a></li></ul><p>Other</p>';
+  const PAGE =
+    '<h1>Hello</h1><ul><li><a href="/x">Go</a></li></ul><p>Other</p>';
+  const tokens: Record<string, ProbeToken> = {
+    xcms1x: titleToken(['title']),
+    xcms2x: { document: 'blog/a', path: ['cards', 0, 'link'], kind: 'link' },
+  };
+  const located = () => answerWith(PROBE_BODY, tokens);
+  let answer: (response: Response) => void;
+  const draft = (more: Record<string, unknown> = {}) => ({
+    documents: {
+      'blog/a': { title: 'Hello', cards: [{ link: '/x' }], ...more },
+    },
+    media: {},
+  });
+  /** A page with its first probe asked and not yet answered. */
+  const start = (options?: Parameters<typeof setup>[0]) => {
+    const h = setup(options);
+    h.fetch.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.probe.rendered('/blog/a', ['blog/a'], draft());
+    h.page(PAGE);
+    return h;
+  };
+  /** The same page, probed, and then changed in structure: the next probe waits for the pause. */
+  const changed = async (options?: Parameters<typeof setup>[0]) => {
+    const h = start(options);
+    h.idle();
+    answer(located());
+    await tick();
+    h.probe.rendered('/blog/a', ['blog/a'], draft({ tags: ['a'] }));
+    h.sent.length = 0;
+    return h;
+  };
+  const scroll = (
+    h: Harness,
+    requestId: number,
+    path: (string | number)[] = ['title'],
+    relative = true,
+  ) =>
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId,
+      document: 'blog/a',
+      path,
+      relative,
+    });
+  const press = (selector: string) =>
+    document.querySelector<HTMLElement>(selector)!.click();
+  const results = (h: Harness) =>
+    h.sent.filter((message) => message.type === 'preview:scroll-result');
+  const clicks = (h: Harness) =>
+    h.sent.filter((message) => message.type === 'preview:click');
+  const no = (requestId: number) => ({
+    type: 'preview:scroll-result',
+    requestId,
+    found: 'no',
+  });
+  /** Answers the probe that a held click or scroll started, without waiting for the pause. */
+  const probeAtOnce = async (h: Harness) => {
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    h.idle();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    answer(located());
+    await tick();
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Element.prototype.getClientRects = () =>
+      [{ width: 10, height: 10 }] as unknown as DOMRectList;
+    Element.prototype.getBoundingClientRect = () =>
+      ({ width: 10, height: 10 }) as DOMRect;
+  });
+  const rects = Element.prototype.getClientRects;
+  const box = Element.prototype.getBoundingClientRect;
+  afterEach(() => {
+    vi.useRealTimers();
+    Element.prototype.getClientRects = rects;
+    Element.prototype.getBoundingClientRect = box;
+  });
+
+  it('holds a click with no answer in the pause, and probes at once', async () => {
+    const h = await changed();
+    press('h1');
+    expect(clicks(h)).toEqual([]);
+    await probeAtOnce(h);
+    expect(clicks(h)).toEqual([expect.objectContaining({ path: ['title'] })]);
+    // The pause is over: it starts no other probe.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not wait out the pause of a change that comes while a click is held', async () => {
+    const h = start();
+    h.idle();
+    press('h1');
+    h.probe.rendered('/blog/a', ['blog/a'], draft({ tags: ['a'] }));
+    answer(located());
+    await tick();
+    h.idle();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    answer(located());
+    await tick();
+    expect(clicks(h)).toEqual([expect.objectContaining({ path: ['title'] })]);
+  });
+
+  it('holds a scroll request that would be answered no in the pause, and probes at once', async () => {
+    const h = await changed();
+    // The link says something else now, so neither its position nor its text finds it.
+    h.page(PAGE.replace('>Go<', '>Went<'));
+    scroll(h, 1, ['cards', 0, 'link']);
+    expect(results(h)).toEqual([]);
+    await probeAtOnce(h);
+    expect(results(h)).toEqual([
+      expect.objectContaining({ requestId: 1, found: 'yes', via: 'self' }),
+    ]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(results(h)).toHaveLength(1);
+  });
+
+  it('holds a scroll request whose relative is withheld', async () => {
+    const h = await changed();
+    scroll(h, 1, ['cards', 0, 'icon']);
+    expect(results(h)).toEqual([]);
+    await probeAtOnce(h);
+    expect(results(h)).toEqual([
+      expect.objectContaining({ found: 'yes', via: 'relative' }),
+    ]);
+  });
+
+  it('answers a scroll request at once when the page shows the field, or none is due', async () => {
+    const h = await changed();
+    // The text of the last probe still finds the title.
+    scroll(h, 1);
+    expect(results(h)).toEqual([
+      expect.objectContaining({ requestId: 1, found: 'yes' }),
+    ]);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    answer(located());
+    await tick();
+    scroll(h, 2, ['nothing']);
+    expect(results(h).at(-1)).toEqual(no(2));
+  });
+
+  it('holds a scroll request while the first probe is due, and while it runs', async () => {
+    const due = start();
+    scroll(due, 1);
+    due.probe.rendered('/blog/a', ['blog/a'], draft());
+    expect(results(due)).toEqual([]);
+    due.idle();
+    scroll(due, 2);
+    expect(results(due)).toEqual([no(1)]);
+    answer(located());
+    await tick();
+    expect(results(due)).toEqual([
+      no(1),
+      expect.objectContaining({ requestId: 2, found: 'yes' }),
+    ]);
+    expect(due.sent.at(-2)?.type).toBe('preview:shown');
+  });
+
+  it('holds one click and one scroll request together', async () => {
+    const h = start();
+    h.idle();
+    press('h1');
+    scroll(h, 1);
+    expect(h.sent).toEqual([]);
+    answer(located());
+    await tick();
+    expect(h.sent.map((message) => message.type)).toEqual([
+      'preview:shown',
+      'preview:click',
+      'preview:scroll-result',
+    ]);
+  });
+
+  it('answers no to a held scroll request that a click in the page overtakes', async () => {
+    const h = start();
+    h.idle();
+    scroll(h, 1);
+    press('h1');
+    expect(results(h)).toEqual([no(1)]);
+    answer(located());
+    await tick();
+    expect(results(h)).toHaveLength(1);
+  });
+
+  it('keeps a held scroll request when edit-clicks is turned off', async () => {
+    const h = start();
+    h.idle();
+    scroll(h, 1);
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    expect(results(h)).toEqual([]);
+    answer(located());
+    await tick();
+    expect(results(h)).toEqual([
+      expect.objectContaining({ requestId: 1, found: 'yes' }),
+    ]);
+  });
+
+  it('answers no to a held scroll request of a page that is loaded again', async () => {
+    const h = start();
+    h.idle();
+    scroll(h, 1);
+    h.probe.reset();
+    expect(results(h)).toEqual([no(1)]);
+    answer(located());
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(results(h)).toHaveLength(1);
+  });
+
+  it('answers no to a held scroll request when the site changes its path', async () => {
+    let path = '/blog/a';
+    const h = start({ currentPath: () => path });
+    h.idle();
+    scroll(h, 1);
+    path = '/blog/b';
+    answer(located());
+    await tick();
+    expect(results(h)).toEqual([no(1)]);
+  });
+
+  it('holds a scroll request for 5 s at most, and answers it with what is known then', async () => {
+    const h = start();
+    scroll(h, 1);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(results(h)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(results(h)).toEqual([no(1)]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(results(h)).toHaveLength(1);
+  });
+
+  it('answers a held scroll request when the probe fails', async () => {
+    const h = start();
+    h.idle();
+    scroll(h, 1);
+    answer(new Response('nope', { status: 503 }));
+    await tick();
+    expect(results(h)).toEqual([no(1)]);
   });
 });
