@@ -5,10 +5,13 @@
 import {
   type DraftMessage,
   type EditClicksMessage,
+  type FieldPath,
   isPageMessage,
   type MediaInfo,
   type PageMessage,
   PROTOCOL_VERSION,
+  type ScrollResultMessage,
+  type ScrollToMessage,
 } from 'preview-protocol';
 import { inject, vi } from 'vitest';
 import { commands } from 'vitest/browser';
@@ -45,6 +48,8 @@ export interface Preview {
   ): void;
   /** Turns edit-clicks on or off in the preview bridge. */
   editClicks(on: boolean): void;
+  /** Asks for a field to be scrolled to, or a relative of it; resolves with the answer. */
+  scrollTo(document: string, path: FieldPath): Promise<ScrollResultMessage>;
   /** Runs an expression in the preview frame and returns its value. */
   eval<T>(expression: string): Promise<T>;
   /** Waits until the preview has sent a message of this type after `since` (a count). */
@@ -98,6 +103,27 @@ export async function openPreview(path: string): Promise<Preview> {
         on,
       };
       iframe.contentWindow?.postMessage(message, origin);
+    },
+    async scrollTo(document, path) {
+      const before = messages.length;
+      const message: ScrollToMessage = {
+        type: 'preview:scroll-to',
+        requestId: before,
+        document,
+        path,
+        relative: true,
+      };
+      iframe.contentWindow?.postMessage(message, origin);
+      return vi.waitFor(() => {
+        const result = messages
+          .slice(before)
+          .find(
+            (item): item is ScrollResultMessage =>
+              item.type === 'preview:scroll-result',
+          );
+        if (result === undefined) throw new Error('no scroll result yet');
+        return result;
+      }, WAIT);
     },
     async eval<T>(expression: string) {
       return (await commands.previewEval(expression)) as T;
