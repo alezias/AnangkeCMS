@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { placeCaret } from './caret-line.ts';
+import { caretBottomOf, placeCaret } from './caret-line.ts';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -36,5 +36,79 @@ describe('a caret put in a text area', () => {
     } as unknown as CSSStyleDeclaration);
     placeCaret(element, 4);
     expect(element.scrollTop).toBe(360);
+  });
+});
+
+describe('the box that lays out the text before a caret', () => {
+  function layout(lineHeight: string): HTMLTextAreaElement {
+    const element = area();
+    element.setSelectionRange(5, 5);
+    Object.defineProperty(element, 'clientWidth', { value: 300 });
+    Object.defineProperty(element, 'clientTop', { value: 2 });
+    Object.defineProperty(element, 'scrollTop', { value: 30 });
+    vi.spyOn(element, 'getBoundingClientRect').mockReturnValue({
+      top: 1000,
+    } as DOMRect);
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(16);
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+      getPropertyValue: (name: string) =>
+        name === 'font-size' ? '13px' : name === 'tab-size' ? '4' : '',
+      lineHeight,
+      paddingLeft: '10px',
+      paddingRight: '6px',
+    } as unknown as CSSStyleDeclaration);
+    return element;
+  }
+
+  const mirrors = () =>
+    document.body.querySelectorAll<HTMLDivElement>('div[aria-hidden="true"]');
+
+  it('gives the bottom of the line in the viewport', () => {
+    // 1000 + 2 + (400 + 8 + 10) - 30
+    expect(caretBottomOf(layout('20px'))).toBe(1390);
+  });
+
+  it('takes the height of the mark for a line height that is not a length', () => {
+    // 1000 + 2 + (400 + 8 + 8) - 30
+    expect(caretBottomOf(layout('normal'))).toBe(1388);
+  });
+
+  it('holds the text before the caret, at the width and styles of the area', () => {
+    const element = layout('20px');
+    caretBottomOf(element);
+    caretBottomOf(element);
+    expect(mirrors()).toHaveLength(1);
+    const box = mirrors()[0];
+    expect(box?.textContent).toBe('one\nt\u200b');
+    expect(box?.style.width).toBe('284px');
+    expect(box?.style.getPropertyValue('font-size')).toBe('13px');
+    expect(box?.style.getPropertyValue('tab-size')).toBe('4');
+  });
+
+  it('is hidden, takes no room and breaks lines as a text area does', () => {
+    caretBottomOf(layout('20px'));
+    const style = mirrors()[0]?.style;
+    expect(
+      [
+        'position',
+        'top',
+        'left',
+        'visibility',
+        'contain',
+        'box-sizing',
+        'white-space',
+        'overflow-wrap',
+      ].map((name) => style?.getPropertyValue(name)),
+    ).toEqual([
+      'fixed',
+      expect.stringMatching(/^0(px)?$/),
+      expect.stringMatching(/^0(px)?$/),
+      'hidden',
+      'strict',
+      'content-box',
+      'pre-wrap',
+      'break-word',
+    ]);
   });
 });
