@@ -135,6 +135,10 @@ function flowCollections(doc: Document): Map<FlowNode, Flow> {
   visit(doc, {
     Collection: (_, node, path) => {
       if (!node.flow) return;
+      // A `k: v` item of a list is a map without braces. Its range ends at its value, so a copy would
+      // drop its comment: the library writes it.
+      const [first] = node.items as { key?: { range?: number[] } }[];
+      if (isMap(node) && first?.key?.range?.[0] === node.range?.[0]) return;
       const nested = path.some((parent) => isCollection(parent) && parent.flow);
       flows.set(node, { value: node.toJS(doc), nested });
     },

@@ -947,6 +947,16 @@ describe('yamlCodec.write: the comments around lists and objects on one line', (
     expect(written.match(/# c/g)).toHaveLength(1);
   });
 
+  it.each(['m: [k: v #c\n  , b]\n', 'm: [ #x\n  k: v #c\n  , b]\n'])(
+    'keeps the comments of a pair without braces in %j',
+    (text) => {
+      const value = { m: [{ k: 'v' }, 'b', 'n'] };
+      const written = yamlCodec.write(text, value);
+      expect(yamlCodec.parse(written)).toStrictEqual(value);
+      expect(written.match(/#\w/g)).toEqual(text.match(/#\w/g));
+    },
+  );
+
   it('keeps the comments in the frontmatter of a page', () => {
     const text =
       '---\nlinks: ["/a#top"]\n  # TODO: replace\ntitle: Old\n---\nHi\n';
