@@ -6,6 +6,8 @@ The CMS runs beside your site. It keeps its own clone under `.cms/<site>/` and p
 
 The own-site setup is experimental: not every site works. The limits are at the end.
 
+**Connect only a site you trust.** The CMS runs the connected site's code, for its build and its preview, and it pushes to that site's repository. To report a security problem, see [SECURITY.md](../SECURITY.md).
+
 You need Node 26, git 2.29 or newer, Chrome, Edge or Brave, and ports 4400 and 4401 free. This repository is the CMS. Your site is a separate folder. You also need a local checkout of your site, because `site:deps` reads its `package.json`.
 
 ## 1. Stop any running CMS
