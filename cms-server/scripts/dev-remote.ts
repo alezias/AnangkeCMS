@@ -101,11 +101,24 @@ export function renderConfig(
   return site === undefined ? config : setLine(config, SITE_LINE, 'site', site);
 }
 
-/** Makes the bare repo at `remoteDir` with one commit of the files in `siteDir`. Does nothing when `remoteDir` exists. */
+/**
+ * Makes the bare repo at `remoteDir` with one commit of the files in `siteDir`. Does nothing when `remoteDir` exists.
+ * A failure removes `remoteDir`, so that the next run does not take a half-made remote for a seeded one.
+ */
 export function seedRemote(remoteDir: string, siteDir: string): void {
   if (existsSync(remoteDir)) return;
   mkdirSync(remoteDir, { recursive: true });
-  git(remoteDir, ['init', '--bare']);
+  try {
+    git(remoteDir, ['init', '--bare']);
+    pushSeed(remoteDir, siteDir);
+  } catch (error) {
+    rmSync(remoteDir, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/** Commits the files of `siteDir` in a temporary folder and pushes them to `remoteDir`. */
+function pushSeed(remoteDir: string, siteDir: string): void {
   const seed = mkdtempSync(join(tmpdir(), 'cms-seed-'));
   try {
     cpSync(siteDir, seed, {

@@ -1,5 +1,6 @@
 // The pure parts of scripts/dev-remote.ts: the config it writes and the remote it seeds. The script's
 // main() runs only when the file is run directly, so importing it here has no side effects.
+import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -88,6 +89,24 @@ describe('seedRemote', () => {
       expect((await git(remote, ['rev-list', '--count', 'main'])).trim()).toBe(
         '1',
       );
+    } finally {
+      await removeTestRoot(root);
+    }
+  });
+
+  it('leaves no half-made remote when seeding fails, so the next run seeds', async () => {
+    const root = await makeTestRoot();
+    try {
+      const site = join(root, 'site');
+      const remote = join(root, 'remote.git');
+
+      expect(() => seedRemote(remote, site)).toThrow('ENOENT');
+      expect(existsSync(remote)).toBe(false);
+
+      await mkdir(site, { recursive: true });
+      await writeFile(join(site, 'page.txt'), 'hello\n');
+      seedRemote(remote, site);
+      expect(await git(remote, ['show', 'main:page.txt'])).toBe('hello\n');
     } finally {
       await removeTestRoot(root);
     }
