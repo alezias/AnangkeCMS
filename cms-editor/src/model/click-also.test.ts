@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type AlsoDocument,
   alsoNamesOf,
+  alsoOthersOf,
   besideTargetsOf,
   entryOf,
 } from './click-also.ts';
@@ -181,5 +182,43 @@ describe('alsoNamesOf', () => {
         join,
       ),
     ).toStrictEqual(['Footer › Company › Name', 'Footer › Company › Name (2)']);
+  });
+});
+
+describe('alsoOthersOf', () => {
+  const at = (index: number) => ({
+    target: { document: 'pages/one', path: ['list', index] },
+    trail: [`${index}`],
+  });
+  const entries = [0, 1, 2, 3, 4, 5, 6, 7].map(at);
+
+  it('offers the first five other matches, in the order they were ranked', () => {
+    const others = alsoOthersOf(entries, at(0).target);
+    expect(others.map((entry) => entry.trail[0])).toStrictEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+    ]);
+  });
+
+  it('offers no further match once one of them is opened', () => {
+    const others = alsoOthersOf(entries, at(3).target);
+    expect(others.map((entry) => entry.trail[0])).toStrictEqual([
+      '0',
+      '1',
+      '2',
+      '4',
+      '5',
+    ]);
+  });
+
+  it('keeps a match of another document at the same path', () => {
+    const other = {
+      ...at(0),
+      target: { document: 'pages/two', path: ['list', 0] },
+    };
+    expect(alsoOthersOf([at(0), other], at(0).target)).toStrictEqual([other]);
   });
 });

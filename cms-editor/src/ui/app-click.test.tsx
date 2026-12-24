@@ -47,6 +47,24 @@ function serverFetch(documents: Record<string, FakeDocument>): FetchLike {
       return Response.json({
         collections: [
           {
+            name: 'menus',
+            schema: {
+              type: 'object',
+              properties: {
+                main: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      name: { type: 'string' },
+                      url: { type: 'string' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          {
             name: 'pages',
             schema: {
               type: 'object',
@@ -707,6 +725,42 @@ describe('App click-to-field', () => {
     await vi.waitFor(() => expect(root.querySelector('.also')).not.toBeNull());
     await act(async () => {
       view.value = { ...view.value, path: '/other' };
+    });
+    await vi.waitFor(() => expect(root.querySelector('.also')).toBeNull());
+  });
+
+  it('keeps the line while a field is typed in, and drops it when the list is reordered', async () => {
+    const { root, session, click } = mount(
+      {
+        'menus/one': {
+          format: 'json',
+          value: {
+            main: [
+              { name: 'Pricing', url: '/pricing' },
+              { name: 'Blog', url: '/blog' },
+            ],
+          },
+        },
+      },
+      ['menus/one'],
+    );
+    await clickOn(click, {
+      ...textClick('Pricing'),
+      document: 'menus/one',
+      path: ['main', 0, 'name'],
+    });
+    await vi.waitFor(() => expect(root.querySelector('.also')).not.toBeNull());
+    await act(async () => {
+      session.write(['main', 0, 'name'], 'Prices');
+    });
+    expect(root.querySelector('.also')).not.toBeNull();
+    const down = root.querySelector<HTMLButtonElement>('.row-down');
+    if (down === null) throw new Error('no move button');
+    await act(async () => {
+      down.click();
+    });
+    expect(session.value.value).toMatchObject({
+      main: [{ name: 'Blog' }, { name: 'Prices' }],
     });
     await vi.waitFor(() => expect(root.querySelector('.also')).toBeNull());
   });

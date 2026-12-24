@@ -1,7 +1,7 @@
 // The editor's root view: the side panel with the documents of the page, the frame with the site, the form
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
-import type { ReadonlySignal } from '@preact/signals';
+import { effect, type ReadonlySignal } from '@preact/signals';
 import { documentName } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -10,6 +10,7 @@ import {
   type AlsoDocument,
   type AlsoEntry,
   alsoNamesOf,
+  alsoOthersOf,
   besideTargetsOf,
   entryOf,
 } from '../model/click-also.ts';
@@ -26,6 +27,7 @@ import type { DraftStore } from '../model/draft-store.ts';
 import { pathKeyOf } from '../model/expand-state.ts';
 import { sameFieldPath } from '../model/field-map.ts';
 import type { Origin } from '../model/landing.ts';
+import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { ownDocumentOf, pageTitleOf } from '../model/page-owner.ts';
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
@@ -61,6 +63,8 @@ interface AlsoState {
   readonly opened: ClickTarget;
   /** Every field the click leads to, the opened one among them. */
   readonly entries: readonly AlsoEntry[];
+  /** The draft value the entries' places were read from. */
+  readonly value: unknown;
 }
 
 /** How long the note of a click that leads nowhere stays. */
@@ -267,6 +271,7 @@ export function App({
       generation: open.generation,
       opened: { document: documentKey, path },
       entries: entriesOf(open),
+      value: session.value.peek(),
     });
     const body = open.tree.body !== undefined && sameFieldPath(path, ['body']);
     if (body) session.expand.revealBody(origin);
@@ -330,6 +335,19 @@ export function App({
     })();
   }, [click]);
   useEffect(forgetClick, [view.path]);
+  // The line holds fields by their places: it leaves when a list item is moved, added or removed, or a block changes type.
+  useEffect(() => {
+    if (also === undefined) return;
+    let seen = also.value;
+    return effect(() => {
+      const open = session.current.value;
+      const next = session.value.value;
+      if (open?.generation !== also.generation) return;
+      if (!layoutKept(seen, next, discriminatorsOf(open.tree)))
+        setAlso(undefined);
+      seen = next;
+    });
+  }, [also]);
   // The note leaves after a few seconds, or on a click in the editor. A click on the page is a new click, handled above.
   useEffect(() => {
     if (note === undefined) return;
@@ -372,11 +390,7 @@ export function App({
     )
       return undefined;
     const { opened, entries } = also;
-    const others = entries.filter(
-      ({ target }) =>
-        target.document !== opened.document ||
-        !sameFieldPath(target.path, opened.path),
-    );
+    const others = alsoOthersOf(entries, opened);
     const texts = alsoNamesOf(
       others,
       opened,

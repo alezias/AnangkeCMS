@@ -8,6 +8,7 @@ import {
   type FieldTree,
 } from 'cms-contract';
 import type { ClickTarget } from './click-to-edit.ts';
+import { sameFieldPath } from './field-map.ts';
 import { isAddress } from './field-text-match.ts';
 import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import { getPath } from './paths.ts';
@@ -159,6 +160,23 @@ function isBeside(one: ClickTarget, other: ClickTarget): boolean {
     one.path.length === other.path.length &&
     one.path.slice(0, -1).every((segment, at) => segment === other.path[at])
   );
+}
+
+/** The most other fields the line offers: more is a list to read, not a second choice. */
+const MOST_OTHERS = 5;
+
+/** The entries the line under `opened` offers: the first few of the others, in the order they were ranked. */
+export function alsoOthersOf(
+  entries: readonly AlsoEntry[],
+  opened: ClickTarget,
+): readonly AlsoEntry[] {
+  return entries
+    .filter(
+      ({ target }) =>
+        target.document !== opened.document ||
+        !sameFieldPath(target.path, opened.path),
+    )
+    .slice(0, MOST_OTHERS);
 }
 
 /** The names of the entries as the line under `opened` shows them: a field beside it by its label alone, another field of
