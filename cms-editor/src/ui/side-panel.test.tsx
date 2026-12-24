@@ -3,7 +3,7 @@ import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
 import { shownFieldsOf } from '../model/field-map.ts';
 import { en } from '../strings/en.ts';
-import { SidePanel, sidePanelDocuments } from './side-panel.tsx';
+import { SidePanel } from './side-panel.tsx';
 
 /** Lets the effects run: Preact runs an effect after a frame, so two frames pass first. */
 async function flush(): Promise<void> {
@@ -15,25 +15,19 @@ async function flush(): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 
-describe('sidePanelDocuments', () => {
-  it('lists a dirty document the failed render did not read', () => {
-    expect(sidePanelDocuments([], ['landing/product'])).toStrictEqual([
-      'landing/product',
-    ]);
-  });
+/** The keys of the items of a list. */
+function keysIn(
+  list: Element | null | undefined,
+): (string | null | undefined)[] {
+  return [...(list?.querySelectorAll('li') ?? [])].map((item) =>
+    item.getAttribute('data-key'),
+  );
+}
 
-  it('keeps the render order and appends each unread dirty document once', () => {
-    expect(
-      sidePanelDocuments(['blog/a', 'blog/b'], ['blog/b', 'blog/c', 'blog/c']),
-    ).toStrictEqual(['blog/a', 'blog/b', 'blog/c']);
-  });
-
-  it('lists no document twice when the render read the dirty one', () => {
-    expect(sidePanelDocuments(['blog/a'], ['blog/a'])).toStrictEqual([
-      'blog/a',
-    ]);
-  });
-});
+/** The keys listed under the group whose heading has the given id. */
+function listedUnder(root: HTMLElement, heading: string) {
+  return keysIn(root.querySelector(`section[aria-labelledby="${heading}"]`));
+}
 
 describe('SidePanel with the content tree', () => {
   const content = {
@@ -64,7 +58,7 @@ describe('SidePanel with the content tree', () => {
     const tabs = [...root.querySelectorAll('[role="tab"]')];
     expect(tabs.map((tab) => tab.textContent)).toStrictEqual([
       'All content',
-      'On this page',
+      'Page',
     ]);
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toStrictEqual([
       'false',
@@ -203,7 +197,7 @@ describe('SidePanel with the content tree', () => {
 });
 
 describe('SidePanel', () => {
-  it('offers Discard for a dirty document only with a handler', () => {
+  it('lists a dirty document in its page group and in unsaved changes, and offers Discard only there, with a handler', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
@@ -217,7 +211,8 @@ describe('SidePanel', () => {
     expect(root.querySelector('[role="tablist"]')).toBeNull();
     expect(
       [...root.querySelectorAll('button')].map((button) => button.textContent),
-    ).toStrictEqual(['blog/a']);
+    ).toStrictEqual(['blog/a', 'blog/a']);
+    expect(root.querySelector('button.btn-text')).toBeNull();
     render(
       <SidePanel
         documents={['blog/a']}
@@ -230,7 +225,53 @@ describe('SidePanel', () => {
     );
     expect(
       [...root.querySelectorAll('button')].map((button) => button.textContent),
-    ).toStrictEqual(['blog/a', 'Discard']);
+    ).toStrictEqual(['blog/a', 'blog/a', 'Discard']);
+    const discard = root.querySelector('button.btn-text');
+    expect(discard?.closest('section')?.getAttribute('aria-labelledby')).toBe(
+      'list-group-unsaved',
+    );
+  });
+
+  it('puts the own document first under This page, the data documents under Shared, and unsaved changes with a count', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['blog/a', 'blog/b', 'data:src/config/menu.json']}
+        dirtyDocuments={['blog/c']}
+        own="blog/b"
+        strings={en}
+        onOpen={vi.fn()}
+        onDiscardDraft={vi.fn()}
+      />,
+      root,
+    );
+    expect(listedUnder(root, 'list-group-this-page')).toStrictEqual([
+      'blog/b',
+      'blog/a',
+    ]);
+    expect(listedUnder(root, 'list-group-shared')).toStrictEqual([
+      'data:src/config/menu.json',
+    ]);
+    expect(root.querySelector('section.list-group-shared')).not.toBeNull();
+    expect(root.querySelector('#list-group-unsaved')?.textContent).toBe(
+      'Unsaved changes (1)',
+    );
+    expect(listedUnder(root, 'list-group-unsaved')).toStrictEqual(['blog/c']);
+  });
+
+  it('shows no group that has no document: no This page, no Shared, no Unsaved', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['data:src/x.json']}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(root.querySelector('#list-group-this-page')).toBeNull();
+    expect(root.querySelector('#list-group-unsaved')).toBeNull();
+    expect(root.querySelector('#list-group-shared')).not.toBeNull();
   });
 
   it('says the page reads no documents when the render read none', () => {
@@ -360,15 +401,6 @@ describe('SidePanel: the documents the page does not show', () => {
     );
   }
 
-  /** The keys of the items of a list. */
-  function keysIn(
-    list: Element | null | undefined,
-  ): (string | null | undefined)[] {
-    return [...(list?.querySelectorAll('li') ?? [])].map((item) =>
-      item.getAttribute('data-key'),
-    );
-  }
-
   const READS = ['post/a', 'post/b', 'post/c', 'post/d', 'post/e'];
 
   it('lists the shown documents, and collapses the metadata-only and the not-shown ones, closed', () => {
@@ -382,7 +414,9 @@ describe('SidePanel: the documents the page does not show', () => {
       />,
       root,
     );
-    expect(keysIn(root.querySelector('aside > ul'))).toStrictEqual(['post/a']);
+    expect(listedUnder(root, 'list-group-this-page')).toStrictEqual(['post/a']);
+    expect(root.querySelector('section.list-group-shared')).toBeNull();
+    expect(root.querySelector('#list-group-unsaved')).toBeNull();
     const groups = [...root.querySelectorAll('aside > details')];
     expect(
       groups.map((group) => group.querySelector('summary')?.textContent),
@@ -413,14 +447,14 @@ describe('SidePanel: the documents the page does not show', () => {
       />,
       root,
     );
-    expect(keysIn(root.querySelector('aside > ul'))).toStrictEqual(READS);
+    expect(listedUnder(root, 'list-group-this-page')).toStrictEqual(READS);
     expect(root.querySelectorAll('details')).toHaveLength(0);
   });
 
   it('lists every read document, with no group, when there is no probe answer', () => {
     const root = document.createElement('div');
     render(<SidePanel documents={READS} strings={en} onOpen={vi.fn()} />, root);
-    expect(keysIn(root.querySelector('aside > ul'))).toStrictEqual(READS);
+    expect(listedUnder(root, 'list-group-this-page')).toStrictEqual(READS);
     expect(root.querySelectorAll('details')).toHaveLength(0);
   });
 
@@ -437,11 +471,12 @@ describe('SidePanel: the documents the page does not show', () => {
       />,
       root,
     );
-    expect(keysIn(root.querySelector('aside > ul'))).toStrictEqual([
+    expect(listedUnder(root, 'list-group-this-page')).toStrictEqual([
       'post/a',
       'post/d',
       'post/e',
     ]);
+    expect(listedUnder(root, 'list-group-unsaved')).toStrictEqual(['post/d']);
     const groups = [...root.querySelectorAll('aside > details')];
     expect(keysIn(groups[1]?.querySelector('ul'))).toStrictEqual(['post/c']);
   });
@@ -490,9 +525,11 @@ describe('SidePanel: the documents the page does not show', () => {
       />,
       root,
     );
-    expect(keysIn(root.querySelector('aside > ul'))).toStrictEqual([
+    expect(listedUnder(root, 'list-group-this-page')).toStrictEqual([
       'post/b',
       'post/c',
+    ]);
+    expect(listedUnder(root, 'list-group-shared')).toStrictEqual([
       'data:src/x.json',
     ]);
     expect(keysIn(root.querySelector('aside details ul'))).toStrictEqual([
@@ -519,7 +556,7 @@ describe('SidePanel: the documents the page does not show', () => {
       />,
       root,
     );
-    expect(root.querySelector('aside > ul')).toBeNull();
+    expect(root.querySelector('section.list-group')).toBeNull();
     expect(root.querySelector('aside > p')).toBeNull();
     expect(root.querySelectorAll('aside > details')).toHaveLength(1);
   });

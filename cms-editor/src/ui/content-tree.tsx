@@ -24,6 +24,7 @@ import {
   rootTypesOf,
 } from '../model/document-actions.ts';
 import { pagePathOfKey } from '../model/permalink.ts';
+import { permalinksOf } from '../model/site-schema.ts';
 import type { Strings } from '../strings/strings.ts';
 import { ContentCreate } from './content-create.tsx';
 import { DraftDot } from './draft-mark.tsx';
@@ -200,13 +201,7 @@ export function ContentTree({
                     : [[entry.name, types] as const];
                 }),
               ),
-              permalinks: new Map(
-                answer.body.collections.flatMap((entry) =>
-                  entry.permalink === undefined
-                    ? []
-                    : [[entry.name, entry.permalink] as const],
-                ),
-              ),
+              permalinks: permalinksOf(answer.body),
               labels: new Map(
                 answer.body.collections.flatMap((entry) =>
                   entry.label === undefined

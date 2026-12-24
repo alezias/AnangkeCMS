@@ -16,10 +16,16 @@ export interface Strings {
   readonly readNotShownGroup: (count: number) => string;
   /** The summary of the collapsed group of documents the page uses only in its metadata, with their count. */
   readonly metadataGroup: (count: number) => string;
+  /** The first group of the side panel: the collection entries the page shows, its own first. */
+  readonly thisPage: string;
+  /** The side panel's group of the data documents the page shows, which other pages use too. */
+  readonly sharedGroup: string;
+  /** The side panel's last group: every document with a draft, on any page, with their count. */
+  readonly unsavedGroup: (count: number) => string;
+  /** The note under a shared document's title: its changes show on other pages too. */
+  readonly sharedDocumentNote: string;
   /** The list view's second tab, and the name of its tree: every collection, folder and document, collapsed at first. */
   readonly contentHeading: string;
-  /** The list view's first tab: the documents the page reads. The second tab is named by `contentHeading`. */
-  readonly tabOnThisPage: string;
   /** The name of the list view's two tabs, as one group. */
   readonly tabsLabel: string;
   /** The button at the top of the document view that closes it and shows the list again, with the name of the tab it came from. */
@@ -58,6 +64,8 @@ export interface Strings {
   readonly breadcrumbEmptyName: string;
   /** The button that stands for the steps folded out of a trail that does not fit; it shows them when pressed. */
   readonly breadcrumbMore: string;
+  /** The name of the home page (the path `/`), where a page has a name in the list, the trail and the list's tab. */
+  readonly homeName: string;
   readonly savePublishLabel: string;
   readonly save: string;
   /** Save with the number of changed documents: "Save (3)". */

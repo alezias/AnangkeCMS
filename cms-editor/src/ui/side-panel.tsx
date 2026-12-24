@@ -1,11 +1,12 @@
-// The side panel: the documents the page read in its last render (the render's read log), and the dirty
-// drafts of the page even when a failed render read none. The documents the probe found the page does not show go into
-// collapsed groups, and only the probe's evidence decides it. A document is opened in the form by its button, and a dirty
-// draft can be discarded here. With the content tree the panel's list view is two tabs, "On this page" and "All content" (the
-// ARIA tabs pattern, with the arrow keys); the chosen tab belongs to the caller, so it outlives the document view.
+// The side panel: the documents of the page, in groups. "This page" holds the collection entries the page shows, its own
+// first; "Shared across the site" holds the data documents it shows; two collapsed groups hold the documents it reads and
+// does not show, and only the probe's evidence decides it. "Unsaved changes" holds every draft of every page, each with a
+// discard button. A document is opened in the form by its button. With the content tree the panel's list view is two tabs:
+// the page's name, and "All content" (the ARIA tabs pattern, with the arrow keys). The chosen tab belongs to the caller, so
+// it outlives the document view.
 
-import { splitDocuments } from '../model/document-split.ts';
 import type { ShownFields } from '../model/field-map.ts';
+import { pageGroupsOf } from '../model/page-groups.ts';
 import type { Strings } from '../strings/strings.ts';
 import { ContentTree, type ContentTreeProps } from './content-tree.tsx';
 import { DocumentLabel } from './document-label.tsx';
@@ -17,13 +18,18 @@ export type ListTab = 'page' | 'all';
 const TABS: readonly ListTab[] = ['all', 'page'];
 
 export interface SidePanelProps {
+  /** The collection entries and data documents the page read. */
   readonly documents: readonly string[];
-  /** The documents with a dirty draft: listed after `documents`, and each has a discard button. */
+  /** The documents with a dirty draft, on any page: each is in "Unsaved changes", which has a discard button for each. */
   readonly dirtyDocuments?: readonly string[];
   /** The page's newest complete probe. Without one, nothing is collapsed. */
   readonly evidence?: ShownFields | undefined;
   /** The document open in the form: it is always listed, never collapsed. */
   readonly openDocument?: string | undefined;
+  /** The page's own document: always listed, and first under "This page". */
+  readonly own?: string | undefined;
+  /** The page's name, the label of its tab. Without one the tab reads "Page". */
+  readonly pageName?: string | undefined;
   /** The collections the page reads whole: each has a one-line note under the heading. */
   readonly wholeCollections?: readonly string[];
   readonly strings: Strings;
@@ -44,19 +50,101 @@ export interface SidePanelProps {
   readonly hidden?: boolean;
 }
 
-/** The keys the side panel lists: the render's reads in their order, then each dirty document the render did not read. */
-export function sidePanelDocuments(
-  documents: readonly string[],
-  dirtyDocuments: readonly string[],
-): readonly string[] {
-  const listed = new Set(documents);
-  const keys = [...documents];
-  for (const key of dirtyDocuments) {
-    if (listed.has(key)) continue;
-    listed.add(key);
-    keys.push(key);
-  }
-  return keys;
+interface DocumentRowProps {
+  readonly documentKey: string;
+  /** The open document's row is marked current. */
+  readonly current: boolean;
+  /** A row of a document with a draft shows the mark. */
+  readonly dirty: boolean;
+  readonly name: string | undefined;
+  readonly strings: Strings;
+  readonly onOpen: (key: string) => void;
+  /** Its discard button, when the row has one. */
+  readonly onDiscard?: ((key: string) => void) | undefined;
+}
+
+/** One document of a list: its button opens it, and its discard button, when it has one, discards the draft. */
+function DocumentRow({
+  documentKey,
+  current,
+  dirty,
+  name,
+  strings,
+  onOpen,
+  onDiscard,
+}: DocumentRowProps) {
+  return (
+    <li data-key={documentKey}>
+      <button
+        type="button"
+        aria-current={current ? 'true' : undefined}
+        onClick={() => onOpen(documentKey)}
+      >
+        <DocumentLabel
+          documentKey={documentKey}
+          name={name}
+          mark={dirty ? <DraftDot strings={strings} /> : undefined}
+        />
+      </button>
+      {onDiscard !== undefined && (
+        <button
+          type="button"
+          class="btn-text"
+          onClick={() => onDiscard(documentKey)}
+        >
+          {strings.discardDraft}
+        </button>
+      )}
+    </li>
+  );
+}
+
+interface UnsavedGroupProps {
+  /** The documents with an unsaved draft, one row each. Nothing is drawn for an empty list. */
+  readonly documents: readonly string[];
+  /** The open document: its row is marked current. */
+  readonly openDocument?: string | undefined;
+  /** The readable name of a document, or undefined while it is not known: a row shows it with the key under it. */
+  readonly nameOf?: ((key: string) => string | undefined) | undefined;
+  readonly strings: Strings;
+  /** Opens a document in the form. */
+  readonly onOpen: (key: string) => void;
+  /** Discards a draft. Without it, the rows have no discard button. */
+  readonly onDiscard?: ((key: string) => void) | undefined;
+}
+
+/**
+ * "Unsaved changes (N)": every draft of every page, each row with its discard button. It takes its documents and
+ * callbacks as props and depends on nothing around it, so a view other than the page's list can mount it.
+ */
+function UnsavedGroup({
+  documents,
+  openDocument,
+  nameOf,
+  strings,
+  onOpen,
+  onDiscard,
+}: UnsavedGroupProps) {
+  if (documents.length === 0) return null;
+  return (
+    <section class="list-group" aria-labelledby="list-group-unsaved">
+      <h3 id="list-group-unsaved">{strings.unsavedGroup(documents.length)}</h3>
+      <ul>
+        {documents.map((key) => (
+          <DocumentRow
+            key={key}
+            documentKey={key}
+            current={key === openDocument}
+            dirty
+            name={nameOf?.(key)}
+            strings={strings}
+            onOpen={onOpen}
+            onDiscard={onDiscard}
+          />
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 export function SidePanel({
@@ -64,6 +152,8 @@ export function SidePanel({
   dirtyDocuments = [],
   evidence,
   openDocument,
+  own,
+  pageName,
   wholeCollections = [],
   strings,
   onOpen,
@@ -75,42 +165,30 @@ export function SidePanel({
   hidden = false,
 }: SidePanelProps) {
   const dirty = new Set(dirtyDocuments);
-  const pinned = new Set(
-    openDocument === undefined
-      ? dirtyDocuments
-      : [...dirtyDocuments, openDocument],
-  );
-  const split = splitDocuments(
-    sidePanelDocuments(documents, dirtyDocuments),
+  const groups = pageGroupsOf({
+    documents,
+    dirtyDocuments,
     evidence,
-    pinned,
-  );
+    openDocument,
+    own,
+  });
+  /** A row opens its document. A draft's row shows the mark. */
   const item = (key: string) => (
-    <li key={key} data-key={key}>
-      <button
-        type="button"
-        aria-current={key === openDocument ? 'true' : undefined}
-        onClick={() => onOpen(key)}
-      >
-        <DocumentLabel
-          documentKey={key}
-          name={nameOf?.(key)}
-          mark={dirty.has(key) ? <DraftDot strings={strings} /> : undefined}
-        />
-      </button>
-      {dirty.has(key) && onDiscardDraft !== undefined && (
-        <button
-          type="button"
-          class="btn-text"
-          onClick={() => onDiscardDraft(key)}
-        >
-          {strings.discardDraft}
-        </button>
-      )}
-    </li>
+    <DocumentRow
+      key={key}
+      documentKey={key}
+      current={key === openDocument}
+      dirty={dirty.has(key)}
+      name={nameOf?.(key)}
+      strings={strings}
+      onOpen={onOpen}
+    />
   );
   const total =
-    split.listed.length + split.metadata.length + split.notShown.length;
+    groups.thisPage.length +
+    groups.shared.length +
+    groups.metadata.length +
+    groups.notShown.length;
   const pageList = (
     <>
       {wholeCollections.map((collection) => (
@@ -119,19 +197,41 @@ export function SidePanel({
         </p>
       ))}
       {total === 0 && <p>{strings.noDocuments}</p>}
-      {split.listed.length > 0 && <ul>{split.listed.map(item)}</ul>}
-      {split.metadata.length > 0 && (
+      {groups.thisPage.length > 0 && (
+        <section class="list-group" aria-labelledby="list-group-this-page">
+          <h3 id="list-group-this-page">{strings.thisPage}</h3>
+          <ul>{groups.thisPage.map((key) => item(key))}</ul>
+        </section>
+      )}
+      {groups.shared.length > 0 && (
+        <section
+          class="list-group list-group-shared"
+          aria-labelledby="list-group-shared"
+        >
+          <h3 id="list-group-shared">{strings.sharedGroup}</h3>
+          <ul>{groups.shared.map((key) => item(key))}</ul>
+        </section>
+      )}
+      {groups.metadata.length > 0 && (
         <details>
-          <summary>{strings.metadataGroup(split.metadata.length)}</summary>
-          <ul>{split.metadata.map(item)}</ul>
+          <summary>{strings.metadataGroup(groups.metadata.length)}</summary>
+          <ul>{groups.metadata.map((key) => item(key))}</ul>
         </details>
       )}
-      {split.notShown.length > 0 && (
+      {groups.notShown.length > 0 && (
         <details>
-          <summary>{strings.readNotShownGroup(split.notShown.length)}</summary>
-          <ul>{split.notShown.map(item)}</ul>
+          <summary>{strings.readNotShownGroup(groups.notShown.length)}</summary>
+          <ul>{groups.notShown.map((key) => item(key))}</ul>
         </details>
       )}
+      <UnsavedGroup
+        documents={groups.unsaved}
+        openDocument={openDocument}
+        nameOf={nameOf}
+        strings={strings}
+        onOpen={onOpen}
+        onDiscard={onDiscardDraft}
+      />
     </>
   );
   if (content === undefined)
@@ -146,7 +246,7 @@ export function SidePanel({
       </aside>
     );
   const labels: Record<ListTab, string> = {
-    page: strings.tabOnThisPage,
+    page: pageName ?? strings.breadcrumbPage,
     all: strings.contentHeading,
   };
   /** The arrow keys move between the tabs and wrap; Home and End go to the ends. The tab reached is chosen and focused. */
@@ -186,6 +286,8 @@ export function SidePanel({
             type="button"
             role="tab"
             id={`list-tab-${id}`}
+            class={id === 'page' ? 'tab-page' : undefined}
+            title={id === 'page' ? labels.page : undefined}
             aria-selected={id === tab}
             aria-controls={`list-panel-${id}`}
             tabIndex={id === tab ? 0 : -1}
