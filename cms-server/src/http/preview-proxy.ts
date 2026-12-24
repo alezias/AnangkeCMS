@@ -110,6 +110,8 @@ export function createPreviewProxy({
     // The body arrives decoded, so it is framed again. Without this a GET with a body would be sent unframed.
     if (req.headers['transfer-encoding'] !== undefined)
       headers.push('transfer-encoding', 'chunked');
+    // Without this the node closes after an answer it gives before reading the body, and the reset can drop it.
+    headers.push('connection', 'keep-alive');
     let upstream: ClientRequest;
     try {
       upstream = request({
@@ -142,8 +144,13 @@ export function createPreviewProxy({
         'retry-after': String(RETRY_AFTER_SECONDS),
       });
     });
-    // A client that goes away ends the request to the node.
-    res.on('close', () => upstream.destroy());
+    // The exchange is over, answered or left by the client: the connection to the node ends with it, and what
+    // is left of the body is read and dropped.
+    res.on('close', () => {
+      upstream.destroy();
+      req.unpipe(upstream);
+      req.resume();
+    });
     req.pipe(upstream);
   };
 }

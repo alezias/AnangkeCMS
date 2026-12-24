@@ -165,7 +165,7 @@ describe('createPreviewProxy', () => {
       host: 'Preview.Localhost:4520',
       'content-length': '4',
       cookie: '__Host-preview=t',
-      connection: 'close',
+      connection: 'keep-alive',
     });
   });
 
@@ -191,7 +191,7 @@ describe('createPreviewProxy', () => {
     expect(h.seen[0]?.headers).toEqual({
       host: 'preview.localhost',
       'x-kept': 'end',
-      connection: 'close',
+      connection: 'keep-alive',
     });
   });
 
@@ -320,11 +320,8 @@ describe('createPreviewProxy', () => {
 
   it('passes on an answer that the node gives before the body has all arrived', async () => {
     const port = await frontOf((req, res) => {
-      // The node sends its whole answer but does not end it: ending would close the connection with the body still
-      // arriving, and the reset can lose the answer.
-      req.resume();
       res.writeHead(413, { 'content-length': 9 });
-      res.write('too large');
+      res.end('too large');
     });
     const client = httpRequest({ port, method: 'POST', path: '/up' });
     client.on('error', () => undefined);
