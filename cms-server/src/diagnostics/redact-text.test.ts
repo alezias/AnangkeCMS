@@ -22,6 +22,26 @@ describe('redactText', () => {
     );
   });
 
+  it.each([
+    ['a digit', '1https://u:p@h/r', '1https://h/r'],
+    ['a dash', '-https://u:p@h/r', '-https://h/r'],
+  ])('removes the user info of an address right after %s', (_, text, shown) => {
+    expect(redactText(text, [])).toBe(shown);
+  });
+
+  it('removes the user info after a scheme longer than the bound', () => {
+    const scheme = 'a'.repeat(40);
+    expect(redactText(`${scheme}://u:p@h/r`, [])).toBe(`${scheme}://h/r`);
+  });
+
+  it('reads a long run of letters with no address in a short time', () => {
+    const text = 'a'.repeat(100_000);
+    const start = performance.now();
+    expect(redactText(text, [])).toBe(text);
+    // About 30 ms. An unbounded scheme takes many seconds here.
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
   it('keeps an at sign that is part of the path, after the host', () => {
     expect(redactText('see https://h/r@x now', [])).toBe(
       'see https://h/r@x now',
