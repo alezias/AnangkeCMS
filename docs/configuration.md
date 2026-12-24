@@ -51,6 +51,8 @@ Rules for the two URLs:
 
 In hosted mode both hosts are served on one port, `PORT`, and the `Host` header says which one a request is for. A proxy in front of the server must pass that header on as the browser sent it.
 
+**Known limit:** the clone under `DATA_DIR` must still find the site's packages, and nothing installs them there yet. A `DATA_DIR` outside the workspace stops the start with `dependencies-missing`, unless the start is given a ready bundle with `--bundle`.
+
 - The host of `CMS_PUBLIC_URL` gets the editor and its API.
 - The host of `PREVIEW_PUBLIC_URL` is passed on to the preview node on port 4401: the pages of the site, and of the routes under `/__preview/` only `render` and `config`. An `Authorization` header is not passed on. While the preview is not ready, it answers `503` with `Retry-After`.
 - Any other `Host` answers `421`. Upgrade requests are refused.
