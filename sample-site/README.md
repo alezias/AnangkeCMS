@@ -12,20 +12,11 @@ live here but in `preview-render-server/sites/`.
 
 ## Images
 
-Most pictures here are original artwork made for this project: every file in
-`public/images/`, the blog covers `src/assets/blog/cover-1.jpg` and
-`cover-2.jpg`, and the author picture `src/assets/authors/noor-haddad.png`.
-Text in some of them is set in Inter (SIL Open Font License 1.1); no font file
-is in the repository. Origins and licenses are listed in
+The pictures here are original artwork and plain placeholders made for this
+project: `public/images/` and `src/assets/`. Text in some of them is set in
+Inter (SIL Open Font License 1.1); no font file is in the repository. Origins
+and licenses are listed in
 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
-
-Eight pictures are kept as they were in earlier versions of this sample. Their
-origin and license are not recorded, so there is no clear right to share them.
-They are for demonstration only: do not reuse them. This warning stays until
-these files are replaced:
-
-- `src/assets/authors/`: `ana-torres.png`, `kofi-mensah.png`, `lena-fischer.png`, `marco-rossi.png`
-- `src/assets/partners/`: `atlas.png`, `bright.png`, `loop.png`, `northwind.png`
 
 ## Running it
 
