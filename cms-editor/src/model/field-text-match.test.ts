@@ -55,8 +55,8 @@ describe('the text search of click-to-field', () => {
       draft: true,
     });
     expect(textMatchesOf([doc], 'hello world')).toStrictEqual([
-      { document: 'blog/a', path: ['title'], body: false },
-      { document: 'blog/a', path: ['summary'], body: false },
+      { document: 'blog/a', path: ['title'], body: false, address: false },
+      { document: 'blog/a', path: ['summary'], body: false, address: false },
     ]);
     expect(textMatchesOf([doc], '  Hello \n world ')).toHaveLength(2);
     expect(textMatchesOf([doc], 'missing')).toStrictEqual([]);
@@ -124,12 +124,32 @@ describe('the text search of click-to-field', () => {
       'needle',
     );
     expect(matches).toStrictEqual([
-      { document: 'pages/a', path: ['notes'], body: false },
-      { document: 'pages/a', path: ['details', 'name'], body: false },
-      { document: 'pages/a', path: ['items', 1], body: false },
-      { document: 'pages/a', path: ['rows', 0, 'label'], body: false },
-      { document: 'pages/a', path: ['blocks', 0, 'text'], body: false },
-      { document: 'pages/a', path: ['blocks', 1, 'other'], body: false },
+      { document: 'pages/a', path: ['notes'], body: false, address: false },
+      {
+        document: 'pages/a',
+        path: ['details', 'name'],
+        body: false,
+        address: false,
+      },
+      { document: 'pages/a', path: ['items', 1], body: false, address: false },
+      {
+        document: 'pages/a',
+        path: ['rows', 0, 'label'],
+        body: false,
+        address: false,
+      },
+      {
+        document: 'pages/a',
+        path: ['blocks', 0, 'text'],
+        body: false,
+        address: false,
+      },
+      {
+        document: 'pages/a',
+        path: ['blocks', 1, 'other'],
+        body: false,
+        address: false,
+      },
     ]);
   });
 
@@ -145,11 +165,26 @@ describe('the text search of click-to-field', () => {
       'Paragraph with repeated text.\n\nAnother repeated text.',
     );
     expect(textMatchesOf([doc], 'repeated text')).toStrictEqual([
-      { document: 'blog/a', path: ['data', 'title'], body: false },
-      { document: 'blog/a', path: ['body'], body: true },
+      {
+        document: 'blog/a',
+        path: ['data', 'title'],
+        body: false,
+        address: false,
+      },
+      {
+        document: 'blog/a',
+        path: ['body'],
+        body: true,
+        address: false,
+      },
     ]);
     expect(textMatchesOf([doc], 'another')).toStrictEqual([
-      { document: 'blog/a', path: ['body'], body: true },
+      {
+        document: 'blog/a',
+        path: ['body'],
+        body: true,
+        address: false,
+      },
     ]);
   });
 
@@ -163,8 +198,8 @@ describe('the text search of click-to-field', () => {
       jsonDoc('blog/b', schema(), { title: 'Shared' }),
     ];
     expect(textMatchesOf(docs, 'shared')).toStrictEqual([
-      { document: 'blog/a', path: ['title'], body: false },
-      { document: 'blog/b', path: ['title'], body: false },
+      { document: 'blog/a', path: ['title'], body: false, address: false },
+      { document: 'blog/b', path: ['title'], body: false, address: false },
     ]);
   });
 
@@ -196,11 +231,17 @@ describe('the text search of click-to-field', () => {
     ]);
     const doc = jsonDoc('pages/a', schema, value);
     expect(textMatchesOf([doc], 'shared')).toStrictEqual([
-      { document: 'pages/a', path: ['hasOwnProperty'], body: false },
+      {
+        document: 'pages/a',
+        path: ['hasOwnProperty'],
+        body: false,
+        address: false,
+      },
       {
         document: 'pages/a',
         path: ['details', '__defineGetter__'],
         body: false,
+        address: false,
       },
     ]);
   });
@@ -228,8 +269,18 @@ describe('the text search of click-to-field', () => {
       'Shared text in the body.',
     );
     expect(textMatchesOf([doc], 'shared text')).toStrictEqual([
-      { document: 'posts/a', path: ['data', 'body'], body: false },
-      { document: 'posts/a', path: ['body'], body: true },
+      {
+        document: 'posts/a',
+        path: ['data', 'body'],
+        body: false,
+        address: false,
+      },
+      {
+        document: 'posts/a',
+        path: ['body'],
+        body: true,
+        address: false,
+      },
     ]);
   });
 
@@ -246,7 +297,7 @@ describe('the text search of click-to-field', () => {
       { title: 'x', body: 'needle' },
     );
     expect(textMatchesOf([doc], 'needle')).toStrictEqual([
-      { document: 'pages/a', path: ['body'], body: false },
+      { document: 'pages/a', path: ['body'], body: false, address: false },
     ]);
   });
 
@@ -258,13 +309,13 @@ describe('the text search of click-to-field', () => {
     const spaced = jsonDoc('pages/a', schema, { title: 'a b' });
     expect(textMatchesOf([spaced], 'ab')).toStrictEqual([]);
     expect(textMatchesOf([spaced], ' A  B ')).toStrictEqual([
-      { document: 'pages/a', path: ['title'], body: false },
+      { document: 'pages/a', path: ['title'], body: false, address: false },
     ]);
     const sharpS = jsonDoc('pages/a', schema, { title: 'Straße' });
     expect(textMatchesOf([sharpS], 'STRASSE')).toStrictEqual([]);
     const mixed = jsonDoc('pages/a', schema, { title: 'Hello World' });
     expect(textMatchesOf([mixed], 'hello world')).toStrictEqual([
-      { document: 'pages/a', path: ['title'], body: false },
+      { document: 'pages/a', path: ['title'], body: false, address: false },
     ]);
   });
 
@@ -323,7 +374,7 @@ describe('the text search of click-to-field', () => {
     expect(
       textMatchesOf([docWith({ type: 'text', text: 'needle' })], 'needle'),
     ).toStrictEqual([
-      { document: 'pages/a', path: ['u', 'text'], body: false },
+      { document: 'pages/a', path: ['u', 'text'], body: false, address: false },
     ]);
   });
 
@@ -342,7 +393,7 @@ describe('the text search of click-to-field', () => {
       tree: { fields: [textField] },
     };
     expect(textMatchesOf([textDoc], 'needle')).toStrictEqual([
-      { document: 'pages/a', path: ['summary'], body: false },
+      { document: 'pages/a', path: ['summary'], body: false, address: false },
     ]);
     const wholeField: FieldNode = {
       kind: 'string',
@@ -357,7 +408,7 @@ describe('the text search of click-to-field', () => {
       tree: { fields: [wholeField] },
     };
     expect(textMatchesOf([wholeDoc], 'needle')).toStrictEqual([
-      { document: 'pages/a', path: [], body: false },
+      { document: 'pages/a', path: [], body: false, address: false },
     ]);
   });
 
@@ -450,6 +501,52 @@ describe('the text search of click-to-field', () => {
   });
 });
 
+describe('the text search of a body and of addresses', () => {
+  const schema = {
+    type: 'object',
+    properties: { title: { type: 'string' } },
+  };
+
+  it('finds a body by its text without the formatting, and one that only its source holds, with no place in it', () => {
+    const doc = mdDoc('blog/a', schema, {}, 'A **bold** [link](/target) here.');
+    expect(textMatchesOf([doc], 'bold link here')).toStrictEqual([
+      {
+        document: 'blog/a',
+        path: ['body'],
+        body: true,
+        address: false,
+      },
+    ]);
+    expect(textMatchesOf([doc], '/target')).toStrictEqual([
+      { document: 'blog/a', path: ['body'], body: true, address: false },
+    ]);
+  });
+
+  it.each([
+    ['https://a.example/x', true],
+    ['HTTP://a.example', true],
+    ['mailto:x@a.example', true],
+    ['tel:x', true],
+    ['/x', true],
+    ['./x.jpg', true],
+    ['../x.jpg', true],
+    ['#x', true],
+    [' /x ', true],
+    ['x/y', false],
+    ['Note: x', false],
+    ['# x', false],
+    ['.x', false],
+    ['see /x', false],
+  ])('says whether %j is an address', (title, address) => {
+    const needle = title.includes('x') ? 'x' : 'a.example';
+    const matches = textMatchesOf(
+      [jsonDoc('pages/a', schema, { title })],
+      needle,
+    );
+    expect(matches.map((match) => match.address)).toStrictEqual([address]);
+  });
+});
+
 describe('the text search of a root union', () => {
   it('searches the fields of the branch its document names, and no field of a document that names none', () => {
     const schema = {
@@ -482,6 +579,8 @@ describe('the text search of a root union', () => {
         [documentOf('pages/a', named), documentOf('pages/b', unnamed)],
         'hello there',
       ),
-    ).toStrictEqual([{ document: 'pages/a', path: ['title'], body: false }]);
+    ).toStrictEqual([
+      { document: 'pages/a', path: ['title'], body: false, address: false },
+    ]);
   });
 });

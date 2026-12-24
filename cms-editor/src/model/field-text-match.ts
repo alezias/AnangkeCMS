@@ -23,6 +23,36 @@ export interface TextFieldMatch {
   readonly document: string;
   readonly path: readonly FieldSegment[];
   readonly body: boolean;
+  /** The value is an address (of a page, a file or a mail), which a page shows less than it shows a text. */
+  readonly address: boolean;
+}
+
+/** A whole value that is an address: a web, mail or phone link, or a path. */
+const ADDRESS = /^(?:(?:https?|mailto|tel):|\.{0,2}\/|#)\S*$/i;
+
+/** The address of a Markdown link, which a page does not show. */
+const LINK_ADDRESS = /\]\([^()\n]*\)/g;
+const NOT_WORD = /[^\p{L}\p{N}]+/gu;
+
+function lettersOf(value: string): string {
+  return value.replace(NOT_WORD, '').toLowerCase();
+}
+
+/** Whether a text has a letter or a digit, without which it cannot be looked for in a body. */
+export function hasWords(text: string): boolean {
+  return lettersOf(text) !== '';
+}
+
+/**
+ * Whether a body holds a text as the page shows it: by its letters and digits alone, with the addresses of links taken
+ * out, so that bold text, quotes, list markers and links do not hide it.
+ */
+export function bodyHolds(body: string, text: string): boolean {
+  return (
+    fold(body).includes(fold(text)) ||
+    (hasWords(text) &&
+      lettersOf(body.replace(LINK_ADDRESS, ']')).includes(lettersOf(text)))
+  );
 }
 
 /** Folds the whitespace and case of a text for comparison. */
@@ -44,7 +74,12 @@ function walk(
     case 'text':
     case 'markdown':
       if (typeof value === 'string' && fold(value).includes(needle))
-        matches.push({ document, path, body: false });
+        matches.push({
+          document,
+          path,
+          body: false,
+          address: ADDRESS.test(value.trim()),
+        });
       return;
     case 'list':
       if (!Array.isArray(value)) return;
@@ -89,7 +124,8 @@ function walk(
   }
 }
 
-/** The string fields of `documents` whose value equals `text` or contains it, in document and field order. */
+/** The string fields of `documents` whose value equals `text` or contains it, in document and field order. A body also
+ *  matches when its text does once the Markdown formatting is taken out. */
 export function textMatchesOf(
   documents: readonly SearchableDocument[],
   text: string,
@@ -113,8 +149,14 @@ export function textMatchesOf(
     }
     if (document.tree.body !== undefined) {
       const body = getPath(document.value, ['body']);
-      if (typeof body === 'string' && fold(body).includes(needle))
-        matches.push({ document: document.key, path: ['body'], body: true });
+      if (typeof body !== 'string') continue;
+      if (bodyHolds(body, text))
+        matches.push({
+          document: document.key,
+          path: ['body'],
+          body: true,
+          address: false,
+        });
     }
   }
   return matches;
