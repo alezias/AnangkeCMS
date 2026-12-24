@@ -9,7 +9,7 @@ import { takeMachineLock } from './lib/machine-lock.ts';
 import { isNoCommit, parsePushedRefs, testsOfPush } from './lib/push-tests.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const RUN_MS = 4 * 60 * 1000;
+const RUN_MS = 2 * 60 * 1000;
 const WAIT_MS = 4 * 60 * 1000;
 
 function git(args: readonly string[]): string | undefined {
