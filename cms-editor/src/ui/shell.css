@@ -2275,6 +2275,7 @@ dialog.picker p {
 .page-menu li > button[aria-current="page"] {
   --fill: var(--tonal);
   --layer: var(--on-tonal);
+  background: color-mix(in srgb, var(--layer) var(--state), var(--fill));
   color: var(--on-tonal);
   font-weight: 600;
 }
