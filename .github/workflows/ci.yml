@@ -276,7 +276,7 @@ jobs:
     # The verdict. Red when the changed set scores under 75 overall, a file scores under 80 unless
     # tooling/mutation-waivers.json lowers its floor, or a part did not finish.
     name: mutation on changed files
-    # Advisory, not a required check: read it before a task is handed over.
+    # Advisory, not a required check: read it before the pull request is reviewed.
     needs: [mutation-plan, mutation-part]
     # Also after a cancel: a skipped check counts as passed on the pull request.
     if: ${{ always() && needs.mutation-plan.result != 'skipped' }}

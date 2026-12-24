@@ -73,10 +73,6 @@ A review of the stderr forwarder found that the preview node holds `PREVIEW_TOKE
 - [ ] Injected dependencies keep a real default.
 - [ ] Every writer of text you did not build (log, error, response, file) redacts each secret value, after joining chunks and before cutting, and has a test for it.
 
-## 8. How to run a task
+## 8. Before you start
 
-Before you start, read [development.md](../development.md) (the working rules: one branch and worktree per task, pull request, push rarely, no local Stryker) and [ci-pipeline.md](ci-pipeline.md) (the checks and how to read them). They are the source of truth; this file does not repeat them.
-
-**Watch every pull request you open.** After you generate a PR, or review a subagent's result for one, call `link_pull_request` with its full URL, then `watch_pull_request`. Keep it watched until it fails, has a review comment, or is ready to merge, and act on that event. Call `unwatch_pull_request` before you hand back. Subagents do not watch; the agent that owns the PR does.
-
-Open design questions that are not rules yet: cancelling superseded bridge requests with `AbortController`, a timeout on render requests, and the noisy `[preview-bridge] patched` log.
+Read [development.md](../development.md) (the working rules: one branch per change, a pull request, few pushes, no local Stryker run) and [ci-pipeline.md](ci-pipeline.md) (the checks and how to read them). They are the source of truth; this file does not repeat them.

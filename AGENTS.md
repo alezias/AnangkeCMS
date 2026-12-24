@@ -11,7 +11,7 @@ Guidance for coding agents and human reviewers. It is read by any agent that fol
 - **Run targeted checks.** Run the unit and end-to-end tests of the code you changed (`npx vitest run <file>`), not the whole suite. When a test fails, read the failing assertion, not the whole stack trace.
 - **LF line endings** in every file, never CRLF. `.gitattributes` and `.editorconfig` enforce it; if a diff shows a whole file changed, check for CRLF first (`git diff --ignore-cr-at-eol --stat`).
 
-Before implementing code, read [docs/development/implementation.md](docs/development/implementation.md). Before writing or changing tests, read [docs/development/testing.md](docs/development/testing.md).
+Before implementing code, read [docs/development/implementation.md](docs/development/implementation.md). Before writing or changing tests, read [docs/development/testing.md](docs/development/testing.md). For the folder and the page of each kind of change, see [where to start](docs/development.md#where-to-start).
 
 ## What to review
 

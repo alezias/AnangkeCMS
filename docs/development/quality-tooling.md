@@ -31,8 +31,8 @@ Run everything from the repo root `AnangkeCMS/` unless a command says
 otherwise. Times are measured on the dev machine. To run every check at once,
 use `npm run check` (see [Running everything](#running-everything)). If an
 `npx` or `npm run` wrapper garbles output, call the binary directly
-(`node_modules/.bin/...`). Agents working on a feature run only the targeted
-tests for it; the full unit suite is for a person running the checks.
+(`node_modules/.bin/...`). A change needs only the targeted
+tests for it; the full unit suite runs in `npm run check`, before a large change.
 
 ## Overview
 
@@ -241,9 +241,8 @@ The `depcruise` step enforces the import rules listed in the [annex](#annex-depe
 - If `osv-scanner` is not on PATH, that step is `skipped` with the install
   command, and the run does not fail locally. With `CI` set a missing tool fails
   the step, and CI installs osv-scanner at a pinned version.
-- **Who runs it:** the "targeted tests only" rule in `CLAUDE.md` applies to
-  agent sessions. This script is where the full unit suite runs, started by a
-  person. Agents do not run `npm run check` unless asked.
+- **Who runs it:** a person, before a large change. The full unit suite runs
+  here; a small change needs only its targeted tests.
 - **Mutation timing:** the first `--mutation` run after tests change can be
   long (9 min once, when the stored baseline was stale and only 281 of 2684
   mutants were reused). The next run reused all 2684 and took 26 s. Changing
@@ -397,8 +396,6 @@ rules that came from it:
    of refs alone (a branch made or deleted) is printed as a note and the results are kept. Any other
    change is named, copies nothing back, and exits 75; `stryker-changed.ts` runs that group once
    more. Cleanup removes junctions as links, never following them.
-4. **Agents.** Instructions for an automated agent that may run Stryker carry the same rule. An agent that
-   edits code can work in its own worktree, but a Stryker run still goes through the script.
 
 Configs: one per group (`tooling/stryker/stryker.<group>.config.mjs`, groups in [ci-pipeline.md](ci-pipeline.md) section 3; `cms-server/src/` is seven groups (six by folder or file, plus the rest); `cms-editor` is `cms-editor/src/api/`). Output: `reports/stryker-runs/<stamp>/`
 (`run.json` has the config, arguments and `HEAD`), plus the console output. Each run starts
