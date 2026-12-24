@@ -1,0 +1,39 @@
+// @ts-nocheck
+import { describe, expect, it, vi } from 'vitest';
+import { missingPageHtml } from './missing-page.ts';
+
+const ORIGINS = ['http://cms.localhost:4400', 'http://127.0.0.1:4400'];
+
+/** Runs the page's script against a window at `pathname` and `search`, framed unless `top`. */
+function run(pathname: string, search: string, top = false) {
+  const postMessage = vi.fn();
+  const window = { location: { pathname, search }, parent: { postMessage } };
+  if (top) window.parent = window;
+  const script = missingPageHtml(ORIGINS).match(/<script>([\s\S]*)<\/script>/);
+  new Function('window', script[1])(window);
+  return postMessage;
+}
+
+describe('missingPageHtml', () => {
+  it('tells each editor origin the path, without the preview parameters', () => {
+    const post = run('/nope', '?preview_token=abc&a=1&__frame=0f');
+    const message = { type: 'preview:missing', path: '/nope?a=1' };
+    expect(post.mock.calls).toStrictEqual(
+      ORIGINS.map((origin) => [message, origin]),
+    );
+  });
+
+  it('sends a path without a query as it is', () => {
+    expect(run('/nope', '').mock.calls[0][0].path).toBe('/nope');
+  });
+
+  it('sends nothing outside a frame', () => {
+    const postMessage = run('/nope', '', true);
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it('keeps an origin from ending the script element', () => {
+    expect(missingPageHtml(['</script>'])).toContain('\\u003c/script>');
+    expect(missingPageHtml(['</script>']).match(/<\/script>/g)).toHaveLength(1);
+  });
+});

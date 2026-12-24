@@ -260,7 +260,7 @@ function dataCollectionsOf(bundle: Bundle): string[] {
 
 /**
  * The site's fixed pages: every static `page` route, without the error pages (`404` and `500`, also under a
- * locale prefix), each pattern once, `/` first and the rest in plain string order.
+ * locale prefix), each pattern once, in plain string order (which puts `/` first). A pattern is without base.
  */
 function fixedPagesOf(routes: Bundle['routes']): string[] {
   const pages = new Set<string>();
@@ -270,10 +270,7 @@ function fixedPagesOf(routes: Bundle['routes']): string[] {
     if (lastSegment === '404' || lastSegment === '500') continue;
     pages.add(route.pattern);
   }
-  const sorted = [...pages].sort();
-  return sorted.includes('/')
-    ? ['/', ...sorted.filter((pattern) => pattern !== '/')]
-    : sorted;
+  return [...pages].sort();
 }
 
 /** GET /api/documents?key=: one document with its revision and, when it is editable, its value. A key the bundle lacks, or a document whose file or entry is gone, is 404. A file that does not parse answers 200 with `error` and no value. */

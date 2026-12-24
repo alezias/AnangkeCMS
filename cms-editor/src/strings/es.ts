@@ -344,4 +344,10 @@ export const es: Strings = {
   pageMissingUndo:
     'Para recuperar esta página, abre el documento que la eliminó y deshaz ese cambio.',
   goHomePage: 'Ir a la página de inicio',
+  choosePage: 'Elegir una página',
+  typeAddress: 'O escribe una dirección',
+  addressLabel: 'Dirección',
+  goToAddress: 'Ir',
+  otherSite: 'Escribe una dirección de este sitio.',
+  noPageAt: 'No hay ninguna página en esta dirección.',
 };

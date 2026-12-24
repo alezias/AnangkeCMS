@@ -130,8 +130,9 @@ describe('the panel views, on the sample site', () => {
         const page = await context.newPage();
         await openEditor(page, cmsOrigin);
         const tabs = page.getByRole('tab');
-        // All content is on the left, Home is second and the one chosen.
-        await browserExpect(tabs).toHaveText(['All content', 'Home']);
+        // All content is on the left, Page is second and the one chosen; the page's name is on the picker's button.
+        await browserExpect(tabs).toHaveText(['All content', 'Page']);
+        await browserExpect(page.locator('.page-button')).toHaveText('Home');
         await browserExpect(tabs.nth(1)).toHaveAttribute(
           'aria-selected',
           'true',
@@ -233,7 +234,7 @@ describe('the panel views, on the sample site', () => {
           page.locator(`[data-tree-id="document:${POST}"]`),
         ).toBeFocused();
         // The tab chosen is kept: a document of the page list comes back to the tree's tab too.
-        await page.getByRole('tab', { name: 'Home' }).click();
+        await page.getByRole('tab', { name: 'Page' }).click();
         await rowOf(page, HOME).click();
         await formOf(page, HOME).waitFor();
         await browserExpect(back).toHaveText('Home');
@@ -261,7 +262,7 @@ describe('the panel views, on the sample site', () => {
         await page.locator('.panel-back').click();
         await page.locator('section.form').waitFor({ state: 'detached' });
         await browserExpect(
-          page.getByRole('tab', { name: 'Home' }),
+          page.getByRole('tab', { name: 'Page' }),
         ).toBeFocused();
       } finally {
         await context.close();

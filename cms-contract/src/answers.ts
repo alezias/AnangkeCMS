@@ -46,7 +46,7 @@ export const schemaAnswerSchema = z.object({
   // They have no entry in schema.json, so they are listed here and their documents with
   // GET /api/documents?collection=<name>. Optional, so an answer of an older server still parses.
   dataCollections: z.array(z.string()).readonly().optional(),
-  // The site's fixed pages, as their route patterns (for example `/contact`), with `/` first and the error pages left
+  // The site's fixed pages, as their route patterns without base (for example `/contact`), with `/` first and the error pages left
   // out. Optional, so an answer of an older server still parses.
   fixedPages: z.array(z.string()).readonly().optional(),
 });

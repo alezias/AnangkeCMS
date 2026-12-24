@@ -132,6 +132,15 @@ describe('createPreviewController', () => {
     );
   });
 
+  it('reports an address with no page, and sends it no edit-clicks state', () => {
+    const { post, controller } = setup();
+    expect(
+      controller.handle({ type: 'preview:missing', path: '/blgo' }),
+    ).toStrictEqual({ kind: 'missing', path: '/blgo' });
+    controller.setEditClicks(true);
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('sends nothing to a page whose protocol does not match, and says so', () => {
     const { timer, post, controller } = setup();
     controller.setEnvelope({ documents: {}, media: {} });

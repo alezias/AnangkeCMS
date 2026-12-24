@@ -384,4 +384,13 @@ export interface Strings {
   readonly pageMissingUndo: string;
   /** The cover's quiet button that opens the home page of the preview. */
   readonly goHomePage: string;
+  /** The page picker: what its button and popup are for, the address box's heading, label and button, and the refusal of
+   *  an address of another origin. */
+  readonly choosePage: string;
+  readonly typeAddress: string;
+  readonly addressLabel: string;
+  readonly goToAddress: string;
+  readonly otherSite: string;
+  /** The line of the panel and the status bar for an address that shows no page. */
+  readonly noPageAt: string;
 }

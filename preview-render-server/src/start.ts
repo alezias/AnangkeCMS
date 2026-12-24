@@ -20,7 +20,7 @@ import {
   createFrontServer,
 } from './serve/front-server.ts';
 import { createGate } from './serve/gate.ts';
-import { readServeSettings } from './serve/settings.ts';
+import { parseEditorOrigins, readServeSettings } from './serve/settings.ts';
 import { loadSiteConfig } from './site-config.ts';
 import { exitWhenStdinCloses } from './stdin-exit.ts';
 import {
@@ -114,6 +114,7 @@ const server = createFrontServer({
   clientDir: path.join(site.outDir, 'client'),
   handler: entry.handler as AdapterHandler,
   csp: settings.csp,
+  editorOrigins: parseEditorOrigins(process.env.PREVIEW_EDITOR_ORIGINS),
   gate,
   pool,
   reload,

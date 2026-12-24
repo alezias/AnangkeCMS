@@ -62,6 +62,7 @@ describe('isDraftMessage', () => {
 describe('isPageMessage', () => {
   it.each([
     { type: 'preview:ready', path: '/blog' },
+    { type: 'preview:missing', path: '/blgo' },
     {
       type: 'preview:rendered',
       path: '/blog',

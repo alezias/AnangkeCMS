@@ -4471,15 +4471,55 @@ describe('the shell and a page the changes remove', () => {
     expect(h.shell.view.value.pageReads).toStrictEqual(['blog/a']);
   });
 
-  it('reads no documents on a missing page that has not rendered, though the documents of the page before stay', async () => {
+  it('lists no documents on a missing page that has not rendered, not those of the page before', async () => {
     const { h, send } = await started();
     send(ready('/blog/a'));
     send(rendered());
     send(ready('/other'));
     send(failed(404, undefined, '/other'));
     expect(h.shell.view.value.pageMissing).toBe(true);
-    expect(h.shell.view.value.documents).toStrictEqual(['blog/a']);
+    expect(h.shell.view.value.documents).toStrictEqual([]);
     expect(h.shell.view.value.pageReads).toStrictEqual([]);
+  });
+
+  describe('the shell and an address that shows no page', () => {
+    const missing = (path: string) => ({ type: 'preview:missing', path });
+
+    it('takes the address, and holds nothing of the page before it', async () => {
+      const { h, send } = await started();
+      send(ready('/blog/a'));
+      send(rendered());
+      send(missing('/blgo'));
+      const view = h.shell.view.value;
+      expect([view.path, view.noPage, view.unanswered]).toStrictEqual([
+        '/blgo',
+        true,
+        false,
+      ]);
+      expect([view.documents, view.pageReads, view.collections]).toStrictEqual([
+        [],
+        [],
+        [],
+      ]);
+    });
+
+    it('ends at the next page that announces itself', async () => {
+      const { h, send } = await started();
+      send(missing('/blgo'));
+      send(ready('/blog/a'));
+      expect(h.shell.view.value.noPage).toBe(false);
+    });
+
+    it('keeps a page the changes removed as it is when that page loads again', async () => {
+      const { h, send } = await started();
+      send(ready('/blog/a'));
+      send(rendered());
+      send(failed(404));
+      send(missing('/blog/a'));
+      expect(h.shell.view.value.pageMissing).toBe(true);
+      expect(h.shell.view.value.noPage).toBe(false);
+      expect(h.shell.view.value.pageReads).toStrictEqual(['blog/a']);
+    });
   });
 });
 

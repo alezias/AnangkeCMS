@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { render } from 'preact';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { en } from '../strings/en.ts';
 import { DocumentHeading } from './document-heading.tsx';
 
@@ -127,5 +127,24 @@ describe('DocumentHeading', () => {
     };
     expect(noteOf('data:src/config/site.json')).toBe(en.sharedDocumentNote);
     expect(noteOf('blog/a')).toBeNull();
+  });
+});
+
+describe("DocumentHeading's button to the page", () => {
+  it('opens the page, and is not drawn for a document with none', () => {
+    const onOpenPage = vi.fn();
+    const root = document.createElement('div');
+    const heading = (open?: () => void) =>
+      render(
+        <DocumentHeading documentKey="blog/a" onOpenPage={open} strings={en} />,
+        root,
+      );
+    heading(onOpenPage);
+    const button = root.querySelector('button');
+    expect(button?.textContent).toBe(en.openItsPage);
+    button?.click();
+    expect(onOpenPage).toHaveBeenCalledOnce();
+    heading(undefined);
+    expect(root.querySelector('button')).toBeNull();
   });
 });

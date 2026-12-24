@@ -571,3 +571,28 @@ describe('SidePanel names', () => {
     ]);
   });
 });
+
+describe('SidePanel while the address shows no page', () => {
+  it('says so in place of the list, and offers the home page', () => {
+    const onHomePage = vi.fn();
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={[]}
+        picker={<p class="picker">/blgo</p>}
+        noPage
+        onHomePage={onHomePage}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(root.querySelector('aside')?.firstElementChild?.textContent).toBe(
+      '/blgo',
+    );
+    expect(root.querySelector('.no-page p')?.textContent).toBe(en.noPageAt);
+    expect(root.textContent).not.toContain(en.noDocuments);
+    root.querySelector<HTMLButtonElement>('.no-page button')?.click();
+    expect(onHomePage).toHaveBeenCalledOnce();
+  });
+});

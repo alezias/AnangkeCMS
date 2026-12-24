@@ -230,14 +230,15 @@ const backOf = (root: HTMLElement) =>
   root.querySelector<HTMLButtonElement>('.panel-back');
 
 describe('the list view', () => {
-  it('shows the two tabs, the page address (the second) chosen, and no form, no back button and no breadcrumbs', async () => {
+  it("shows the two tabs, the page's list (the second) chosen, and no form, no back button and no breadcrumbs", async () => {
     const { root } = mount();
     await settle();
     const tabs = [...root.querySelectorAll('[role="tab"]')];
     expect(tabs.map((tab) => tab.textContent)).toStrictEqual([
       'All content',
-      '/pages',
+      'Page',
     ]);
+    expect(root.querySelector('.page-button')?.textContent).toBe('/pages');
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toStrictEqual([
       'false',
       'true',
@@ -249,7 +250,7 @@ describe('the list view', () => {
     expect(root.querySelector('h1')?.textContent).toBe('Site');
   });
 
-  it('names the page tab by its own document once the permalink is read, and by the address before', async () => {
+  it('names the page button by its own document once the permalink is read, and by the address before', async () => {
     const permalinks = signal<ReadonlyMap<string, string>>(new Map());
     const names = createDocumentNames(async () => ({
       ok: true,
@@ -270,10 +271,10 @@ describe('the list view', () => {
     await settle();
     view.value = { ...VIEW, path: '/elsewhere/one/detail' };
     await settle();
-    const pageTab = () => root.querySelector('#list-tab-page')?.textContent;
-    expect(pageTab()).toBe('/elsewhere/one/detail');
+    const pageButton = () => root.querySelector('.page-button')?.textContent;
+    expect(pageButton()).toBe('/elsewhere/one/detail');
     permalinks.value = new Map([['pages', '/elsewhere/{id}/detail']]);
-    await vi.waitFor(() => expect(pageTab()).toBe('One'));
+    await vi.waitFor(() => expect(pageButton()).toBe('One'));
   });
 
   it('says a failed open in the list view, where the form is not', async () => {

@@ -117,7 +117,7 @@ describe('the side panel groups the documents of the page, and the breadcrumb na
         await browserExpect(nav.locator('.crumb-root')).toHaveText(
           'Contact Us',
         );
-        await browserExpect(page.locator('#list-tab-page')).toHaveText(
+        await browserExpect(page.locator('.page-button')).toHaveText(
           'Contact Us',
         );
 

@@ -253,7 +253,7 @@ describe('the two drawers, on the sample site', () => {
       await both();
       await page.getByRole('tab', { name: 'All content' }).click();
       await both();
-      await page.getByRole('tab', { name: /^Home$/ }).click();
+      await page.getByRole('tab', { name: /^Page$/ }).click();
       // A row opens its document, as a row of the page's list does; its row is the marked one.
       await unsaved(page)
         .getByRole('button', { name: /^Homepage/ })

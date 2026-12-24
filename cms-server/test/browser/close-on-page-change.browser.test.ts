@@ -116,7 +116,7 @@ describe('the panel when the frame moves to another page', () => {
         'aria-selected',
         'true',
       );
-      await browserExpect(page.locator('#list-tab-page')).toHaveText(
+      await browserExpect(page.locator('.page-button')).toHaveText(
         'Contact Us',
       );
       await browserExpect(

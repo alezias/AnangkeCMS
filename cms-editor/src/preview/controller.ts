@@ -60,6 +60,8 @@ export type PreviewEvent =
       readonly current: boolean;
     }
   | { readonly kind: 'mismatch'; readonly path: string }
+  /** The address the frame is on shows no page. */
+  | { readonly kind: 'missing'; readonly path: string }
   | {
       readonly kind: 'click';
       readonly document?: string;
@@ -273,6 +275,13 @@ export function createPreviewController(
     },
     handle(data) {
       if (!isPageMessage(data)) return undefined;
+      if (data.type === 'preview:missing') {
+        currentPath = data.path;
+        // No bridge is on this page: nothing is sent to it, and no earlier answer is current.
+        announced = false;
+        latest = undefined;
+        return { kind: 'missing', path: data.path };
+      }
       if (data.type === 'preview:ready') {
         const mismatch = protocolMismatch(data);
         mismatched = mismatch !== null;

@@ -211,6 +211,7 @@ editor and the render route's answers all use it.
 | Direction | Message |
 |---|---|
 | page → editor | `{ type: 'preview:ready', path, protocol }` |
+| page → editor | `{ type: 'preview:missing', path }` sent by the node's own 404 page: the address has no page, so no bridge announces itself. A browser's `GET` that no file and no route answers gets this page; any other request gets the text `Not Found` |
 | editor → page | `{ type: 'preview:draft', protocol, documents, media, draftId? }` |
 | page → editor | `{ type: 'preview:rendered', path, documents, limits, renderMs }` |
 | page → editor | `{ type: 'preview:error', path, status, message, errors? }` |

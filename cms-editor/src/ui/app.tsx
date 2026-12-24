@@ -19,6 +19,7 @@ import type { Origin } from '../model/landing.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { ownDocumentOf, pageTitleOf } from '../model/page-owner.ts';
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
+import { pagePathOfKey } from '../model/permalink.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
 import { saveNoticeOf } from '../model/save-notice.ts';
@@ -39,6 +40,7 @@ import { DocumentForm } from './document-form.tsx';
 import { Drawers } from './drawers.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 import { Frame, type PreviewControl } from './frame.tsx';
+import { PagePicker } from './page-picker.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
 import { type LanguageChoice, StatusBar } from './status-bar.tsx';
@@ -85,6 +87,8 @@ export interface AppProps {
   >;
   /** The permalink of each collection, read once when the editor starts: the page's name and its own document come from it. */
   readonly permalinks?: ReadonlySignal<ReadonlyMap<string, string>>;
+  /** The paths of the site's fixed pages, listed by the page picker. */
+  readonly fixedPages?: ReadonlySignal<readonly string[]>;
   /** The documents another tab writes while this tab holds them dirty: the form of each shows a notice. */
   readonly otherTab?: OtherTabEdits;
   /** The readable names of the documents. Without it every document is shown by its key. */
@@ -112,6 +116,7 @@ export function App({
   drafts,
   contentTree,
   permalinks,
+  fixedPages,
   otherTab,
   names,
   undo,
@@ -391,6 +396,11 @@ export function App({
   const feedback =
     actions.line === 'savedUpdating' || actions.line === 'waiting';
   const openKey = session.current.value?.key;
+  /** The page the open document's permalink names, when its collection has one. */
+  const itsPage =
+    openKey === undefined
+      ? undefined
+      : pagePathOfKey(permalinks?.value ?? NO_PERMALINKS, openKey);
   // The cover of a removed page offers Discard changes only when the page reads the open document: discarding a document the
   // page does not read cannot bring the page back.
   const coverOffersDiscard =
@@ -589,7 +599,23 @@ export function App({
             evidence={shell.evidence.value}
             openDocument={session.current.value?.key}
             own={pageKey}
-            pageName={pageName}
+            picker={
+              <PagePicker
+                name={pageName}
+                path={view.path}
+                pages={fixedPages?.value ?? []}
+                origin={originOf(view.frameSrc)}
+                disabled={view.frameText !== undefined}
+                strings={strings}
+                onChoose={(path) => {
+                  // A chosen page shows that page's list.
+                  setTab('page');
+                  shell.openPage(path);
+                }}
+              />
+            }
+            noPage={view.noPage === true}
+            onHomePage={() => shell.openPage('/')}
             wholeCollections={view.collections}
             strings={strings}
             nameOf={nameOf}
@@ -664,6 +690,11 @@ export function App({
                     : (key) => void workflow.remove(key)
                 }
                 errors={view.draftErrors}
+                onOpenPage={
+                  itsPage === undefined
+                    ? undefined
+                    : () => shell.openPage(itsPage)
+                }
                 images={shell.imageState.value}
                 shown={shell.shown.value}
                 onScrollTo={(document, path) => shell.scrollTo(document, path)}
@@ -904,7 +935,7 @@ function focusListEntry(documentKey: string | undefined): void {
   (
     rows[0] ??
     list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
-    list.querySelector<HTMLElement>('button') ??
+    list.querySelector<HTMLElement>('button:not(.page-button)') ??
     list
   ).focus();
 }

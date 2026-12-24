@@ -564,7 +564,7 @@ async function appWithOpenForm() {
 
 /** Where the focus goes when the form closes and no row opened it: the page list's first row, as the App has no tabs. */
 function listEntryOf(): Element | null {
-  return document.querySelector('#list-view button');
+  return document.querySelector('#list-view li button');
 }
 
 describe('App: focus when the form closes', () => {
@@ -1172,6 +1172,8 @@ describe('App', () => {
     ).toEqual([
       en.copyDraft,
       en.discardDraft,
+      // The page picker.
+      en.breadcrumbPage,
       en.hidePanel,
       en.previewFit,
       en.reloadPreview,

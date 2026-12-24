@@ -10,6 +10,7 @@ import type { RenderPool } from '../pool/pool.ts';
 import { createReloadMarks, type ReloadMarks } from '../reload/marks.ts';
 import { type AdapterHandler, createFrontServer } from './front-server.ts';
 import { createGate, type Gate } from './gate.ts';
+import { missingPageHtml } from './missing-page.ts';
 
 const CSP = "frame-ancestors 'self' http://cms.localhost:4400";
 const OPEN: Gate = { check: () => ({ action: 'allow' }) };
@@ -176,6 +177,21 @@ describe('createFrontServer', () => {
       'text/plain; charset=utf-8',
     );
     expect(await response.text()).toBe('Not Found');
+  });
+
+  it('answers a navigation to no route with the 404 page, not kept, and other methods with the text', async () => {
+    const base = await start();
+    const headers = { accept: 'text/html,*/*' };
+    const page = await fetch(`${base}/nothing-here`, { headers });
+    expect(page.status).toBe(404);
+    expect(page.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(page.headers.get('cache-control')).toBe('no-store');
+    expect(await page.text()).toBe(missingPageHtml([]));
+    const posted = await fetch(`${base}/nothing-here`, {
+      method: 'POST',
+      headers,
+    });
+    expect(await posted.text()).toBe('Not Found');
   });
 
   it('answers 401 with no-store and calls nothing else when the gate denies', async () => {

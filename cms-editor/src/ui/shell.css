@@ -2085,6 +2085,12 @@ dialog.picker p {
   overflow-wrap: anywhere;
 }
 
+/* The heading's button to the document's page, at its own width and lined up with the key over it. */
+.doc-open-page {
+  justify-self: start;
+  margin-left: -0.625rem;
+}
+
 /* The note under a shared document's key: its changes show on the other pages too. */
 .doc-shared {
   margin: 0;
@@ -2135,11 +2141,134 @@ dialog.picker p {
   border-bottom-color: var(--accent);
 }
 
-/* The page's tab carries the page's name, which may be long: it ends in an ellipsis, and its full name is in its title. */
-.list-tabs > .tab-page {
-  white-space: nowrap;
+/* The page picker: a full-width button with the page's name, and a popup over the panel under it. A long name ends in an
+   ellipsis, and the button's title holds all of it. */
+.page-picker {
+  position: relative;
+  margin-bottom: 0.5rem;
+}
+
+.page-picker .page-button {
+  --fill: var(--field);
+  --layer: var(--ink);
+  justify-content: space-between;
+  width: 100%;
+  min-height: 2.5rem;
+  padding-inline: 0.75rem;
+  border-color: var(--edge);
+  border-radius: 8px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.page-button-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-button-mark {
+  flex: none;
+  border: 0.3125rem solid transparent;
+  border-top-color: currentColor;
+  border-bottom-width: 0;
+}
+
+.page-menu {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  left: 0;
+  z-index: 3;
+  padding: 0.25rem;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
+}
+
+.page-menu ul {
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.page-menu li > button {
+  --fill: transparent;
+  --layer: var(--ink);
+  justify-content: flex-start;
+  gap: 0.5rem;
+  width: 100%;
+  border-radius: 6px;
+  font-weight: 400;
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.page-menu li > button[aria-current="page"] {
+  --fill: var(--tonal);
+  --layer: var(--on-tonal);
+  color: var(--on-tonal);
+  font-weight: 600;
+}
+
+/* A check beside the current page, so the choice does not rest on colour alone. */
+.page-menu li > button[aria-current="page"]::after {
+  content: "\2713" / "";
+  margin-left: auto;
+}
+
+/* Inside the list, the ring is drawn inward: the list's scroll box would cut one drawn outward. */
+.page-menu li > button:focus-visible {
+  outline-offset: -2px;
+}
+
+.page-menu form {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.5rem 0.25rem;
+  border-top: 1px solid var(--rule);
+}
+
+.page-menu label {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.page-address {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.page-address > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.page-address > input[aria-invalid="true"] {
+  border: 2px solid var(--danger);
+}
+
+.page-menu form > p {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--danger);
+}
+
+.no-page {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+.no-page > p {
+  margin: 0;
 }
 
 /* The groups of the page list: a small heading over the rows of each group. The shared group is set apart by space and a

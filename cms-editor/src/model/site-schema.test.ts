@@ -67,6 +67,18 @@ describe('createSiteSchema', () => {
     expect(schema.permalinks.value.has('authors')).toBe(false);
   });
 
+  it('keeps the fixed pages of a successful read, and none for an answer without them', async () => {
+    const listed = createSiteSchema(async () => ({
+      ok: true,
+      body: { ...BODY, fixedPages: ['/', '/faq'] },
+    }));
+    await listed.load();
+    expect(listed.fixedPages.value).toStrictEqual(['/', '/faq']);
+    const unlisted = createSiteSchema(async () => GOOD);
+    await unlisted.load();
+    expect(unlisted.fixedPages.value).toStrictEqual([]);
+  });
+
   it('does not keep a failure, so the next call reads again', async () => {
     const answers = [BAD, GOOD];
     let reads = 0;

@@ -199,6 +199,7 @@ if (root) {
         services={services}
         contentTree={contentTree}
         permalinks={schema.permalinks}
+        fixedPages={schema.fixedPages}
         names={names}
         undo={undo}
         strings={texts}

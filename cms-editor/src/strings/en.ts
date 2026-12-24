@@ -330,4 +330,10 @@ export const en: Strings = {
   pageMissingUndo:
     'To bring this page back, open the document that removed it and undo that change.',
   goHomePage: 'Go to the home page',
+  choosePage: 'Choose a page',
+  typeAddress: 'Or type an address',
+  addressLabel: 'Address',
+  goToAddress: 'Go',
+  otherSite: 'Type an address of this site.',
+  noPageAt: 'There is no page at this address.',
 };

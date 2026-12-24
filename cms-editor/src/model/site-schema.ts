@@ -1,6 +1,6 @@
 // The site's schema, read when the editor starts and shared by the All content tree and the page's name. A successful
 // answer is kept; a failure is not, so the next call reads again (the tree's "Try again" reads it again this way). The
-// permalinks of its collections are in a signal, empty until a read succeeds.
+// permalinks of its collections and the site's fixed pages are in signals, empty until a read succeeds.
 import { effect, type ReadonlySignal, signal } from '@preact/signals';
 import type { SchemaBody } from 'cms-contract';
 import type { ApiResult } from '../api/api.ts';
@@ -10,6 +10,8 @@ export interface SiteSchema {
   load(): Promise<ApiResult<SchemaBody>>;
   /** The permalink template of each collection that has one, by collection name. */
   readonly permalinks: ReadonlySignal<ReadonlyMap<string, string>>;
+  /** The paths of the site's pages with no parameter. */
+  readonly fixedPages: ReadonlySignal<readonly string[]>;
 }
 
 /** The permalink template of each collection of a schema answer that has one, by collection name. */
@@ -40,11 +42,14 @@ export function createSiteSchema(
   read: () => Promise<ApiResult<SchemaBody>>,
 ): SiteSchema {
   const permalinks = signal<ReadonlyMap<string, string>>(new Map());
+  const fixedPages = signal<readonly string[]>([]);
   let kept: Promise<ApiResult<SchemaBody>> | undefined;
 
   function onAnswer(answer: ApiResult<SchemaBody>): ApiResult<SchemaBody> {
-    if (answer.ok) permalinks.value = permalinksOf(answer.body);
-    else kept = undefined;
+    if (answer.ok) {
+      permalinks.value = permalinksOf(answer.body);
+      fixedPages.value = answer.body.fixedPages ?? [];
+    } else kept = undefined;
     return answer;
   }
 
@@ -58,5 +63,6 @@ export function createSiteSchema(
       return kept;
     },
     permalinks,
+    fixedPages,
   };
 }
