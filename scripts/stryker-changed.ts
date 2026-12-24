@@ -18,7 +18,12 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { type KeyEntry, reuseKey, splitPlan } from './lib/stryker-parts.ts';
+import {
+  type KeyEntry,
+  keyFiles,
+  reuseKey,
+  splitPlan,
+} from './lib/stryker-parts.ts';
 import {
   GROUP_NAMES,
   type Plan,
@@ -356,6 +361,16 @@ const TOOL_PATHS = [
   'package.json',
   'package-lock.json',
   '.node-version',
+  '.github/workflows/ci.yml',
+  'preview-render-server/vitest.config.ts',
+  ...[
+    'cms-contract',
+    'cms-editor',
+    'cms-server',
+    'preview-contract',
+    'preview-protocol',
+    'preview-render-server',
+  ].flatMap((name) => [`${name}/package.json`, `${name}/tsconfig.json`]),
   'scripts/stryker-changed.ts',
   'scripts/stryker-run.mjs',
   'scripts/lib',
@@ -400,7 +415,11 @@ function split(options: Options): number {
     planned.mergeBase,
     'HEAD',
   ]);
-  const key = reuseKey(objectsOf(changed), objectsOf(TOOL_PATHS));
+  const mutated = Object.values(planned.groups).flat();
+  const key = reuseKey(
+    objectsOf(keyFiles(changed, mutated)),
+    objectsOf(TOOL_PATHS),
+  );
   const output = process.env.GITHUB_OUTPUT;
   if (output !== undefined && output !== '')
     appendFileSync(

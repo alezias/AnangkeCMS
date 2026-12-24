@@ -217,7 +217,9 @@ jobs:
         with:
           name: mutation-plan
           path: reports/mutation-diff
+          # A second attempt uploads under the same name.
           retention-days: 14
+          overwrite: true
       # A passed run on the same code and tools is not repeated. "Re-run all jobs" does run it again.
       - name: Look for a passed run on the same code
         id: reuse
@@ -267,6 +269,7 @@ jobs:
             reports/mutation-diff/parts.json
             reports/mutation-diff/part-${{ matrix.part }}
           retention-days: 14
+          overwrite: true
           if-no-files-found: ignore
 
   mutation-diff:
@@ -275,7 +278,8 @@ jobs:
     name: mutation on changed files
     # Advisory, not a required check: read it before a task is handed over.
     needs: [mutation-plan, mutation-part]
-    if: ${{ !cancelled() && needs.mutation-plan.result != 'skipped' }}
+    # Also after a cancel: a skipped check counts as passed on the pull request.
+    if: ${{ always() && needs.mutation-plan.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -338,4 +342,5 @@ jobs:
           name: mutation-diff
           path: reports/mutation-diff
           retention-days: 14
+          overwrite: true
           if-no-files-found: ignore

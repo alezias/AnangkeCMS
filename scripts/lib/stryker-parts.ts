@@ -100,21 +100,34 @@ export function parseParts(value: unknown): Part[] {
   });
 }
 
-/** A file of the change, or a file or folder every run depends on, with its git object (`deleted` when it is gone). */
+/** A file of `keyFiles`, or a file or folder every run depends on, with its git object (`deleted` when it is gone). */
 export interface KeyEntry {
   readonly path: string;
   readonly object: string;
 }
 
-/** True for a file that cannot change a mutation score: documentation. */
+/** True for documentation, which cannot change a mutation score: `docs/`, `internal/`, and the Markdown files at the root
+ *  of the repository or of a package. Any deeper Markdown file can be content that a test reads. */
 export function isDocs(path: string): boolean {
-  return path.startsWith('docs/') || path.endsWith('.md');
+  return (
+    /^(?:docs|internal)\//.test(path) || /^(?:[^/]+\/)?[^/]+\.md$/.test(path)
+  );
 }
 
-/** The key of a run: the same change on the same tools has the same key, also after `main` was merged in without
- *  touching a file of the change. A change of documentation alone keeps the key. */
+/** The files a run depends on besides the tools: the change, every file it mutates (a change of a test alone mutates a
+ *  source that is not in the change), and the test next to each. */
+export function keyFiles(
+  changed: readonly string[],
+  mutated: readonly string[],
+): string[] {
+  const tests = mutated.map((file) => file.replace(/\.(tsx?)$/, '.test.$1'));
+  return [...new Set([...changed, ...mutated, ...tests])];
+}
+
+/** The key of a run: the same files (`keyFiles`) on the same tools have the same key, also after `main` was merged in
+ *  without touching one of them. A change of documentation alone keeps the key. */
 export function reuseKey(
-  changed: readonly KeyEntry[],
+  files: readonly KeyEntry[],
   tools: readonly KeyEntry[],
 ): string {
   const lines = (entries: readonly KeyEntry[]): string[] =>
@@ -122,7 +135,7 @@ export function reuseKey(
   return createHash('sha256')
     .update(
       JSON.stringify([
-        lines(changed.filter(({ path }) => !isDocs(path))),
+        lines(files.filter(({ path }) => !isDocs(path))),
         lines(tools),
       ]),
     )

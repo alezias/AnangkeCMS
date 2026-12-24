@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isDocs,
+  keyFiles,
   MAX_PARTS,
   type Part,
   parseParts,
@@ -109,11 +110,40 @@ describe('reuseKey', () => {
     expect(reuseKey(changed as typeof change, used)).not.toBe(key);
   });
 
-  it('knows documentation by its folder or its ending', () => {
-    expect(['docs/x.png', 'cms-server/README.md', 'a.ts'].map(isDocs)).toEqual([
-      true,
-      true,
-      false,
+  it('takes Markdown that a test or a site reads for code', () => {
+    const content = [
+      'a.ts',
+      'cms-server/test/fixtures/markdown/blog/blog-1.md',
+      'sample-site/src/content/blog/blog-1.md',
+      'cms-server/src/README.md',
+    ];
+    expect(content.filter(isDocs)).toEqual([]);
+  });
+
+  it('knows documentation by its place', () => {
+    const docs = [
+      'docs/x.png',
+      'internal/a/b.md',
+      'README.md',
+      'cms-server/README.md',
+    ];
+    expect(docs.filter(isDocs)).toEqual(docs);
+  });
+});
+
+describe('keyFiles', () => {
+  it('adds the source that a change of a test alone mutates', () => {
+    expect(keyFiles(['a/src/b.test.ts'], ['a/src/b.ts'])).toEqual([
+      'a/src/b.test.ts',
+      'a/src/b.ts',
+    ]);
+  });
+
+  it('adds the test next to a changed source', () => {
+    expect(keyFiles(['a/src/b.tsx', 'c.json'], ['a/src/b.tsx'])).toEqual([
+      'a/src/b.tsx',
+      'c.json',
+      'a/src/b.test.tsx',
     ]);
   });
 });
