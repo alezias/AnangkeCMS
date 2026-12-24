@@ -35,10 +35,10 @@ body:
         **Issues in this repository are public.** Anyone can read what you write here and what you attach.
 
         Before you attach the diagnostics file, open it and read it. It names your operating system, the versions in use, the address of your site's remote without the user name, password or query string of a URL (an address such as `git@host:repo` is shown as it is), and the first line of each error. An error line is free text: it is scrubbed of the secrets and paths the CMS knows, but it can still name a file, a page or a value from your site. Remove anything you do not want to share, then attach it.
+
+        For a security problem, do not use this form. Report it privately, as SECURITY.md describes.
   - type: textarea
     id: diagnostics
     attributes:
-      label: Diagnostics file
-      description: Drop the file you downloaded with "Report a problem" (avc-diagnostics.json) into this box. Do not paste its text.
-    validations:
-      required: true
+      label: Diagnostics file (optional)
+      description: Drop the file you downloaded with "Report a problem" (anangkecms-diagnostics.json) into this box. Do not paste its text. If the editor does not start, you cannot download it. Leave this box empty and give the version or commit, your operating system, your Node version, your browser and what happened in the form instead.
