@@ -51,11 +51,16 @@ Rules for the two URLs:
 
 In hosted mode both hosts are served on one port, `PORT`, and the `Host` header says which one a request is for. A proxy in front of the server must pass that header on as the browser sent it.
 
-**Known limit:** the clone under `DATA_DIR` must still find the site's packages, and nothing installs them there yet. A `DATA_DIR` outside the workspace stops the start with `dependencies-missing`, unless the start is given a ready bundle with `--bundle`.
+**Known limit:** the clone under `DATA_DIR` must find the site's packages in the `node_modules` folders above it, and nothing installs them there yet. So `DATA_DIR` must be a folder inside the workspace (for a workspace at `/app`, `/app/data`), and the default `/data` does not work for a CMS that is elsewhere. A `DATA_DIR` outside the workspace stops the start with `dependencies-missing`, unless the start is given a ready bundle with `--bundle`. A `node_modules` link from above `DATA_DIR` to the workspace's packages works only when the two share a parent folder: from `/data` to `/app` the start passes and the build fails.
 
 - The host of `CMS_PUBLIC_URL` gets the editor and its API.
 - The host of `PREVIEW_PUBLIC_URL` is passed on to the preview node on port 4401: the pages of the site, and of the routes under `/__preview/` only `render` and `config`. An `Authorization` header is not passed on. While the preview is not ready, it answers `503` with `Retry-After`.
-- Any other `Host` answers `421`. Upgrade requests are refused.
+- Any other `Host` answers `421`, except for the health checks below on a loopback name. Upgrade requests are refused.
+
+Health checks, in both modes, on the CMS host and on `localhost`, `127.0.0.1` or `[::1]`:
+
+- `GET /healthz`: the process is up (`200`).
+- `GET /readyz`: the preview node is ready (`200`), else `503`. The server listens only after the clone is there. A swap to a new build answers `503` for a moment.
 
 A start with a problem in the variables or in the config stops and lists every problem it found.
 

@@ -174,6 +174,10 @@ describe('run() in hosted mode with the real parts', () => {
       for (const host of ['other.localhost', `localhost:${port}`]) {
         expect((await ask(port, host, '/api/status')).status).toBe(421);
       }
+      // The health checks alone answer on a loopback name, as a container's own check asks them.
+      for (const target of ['/healthz', '/readyz']) {
+        expect((await ask(port, `127.0.0.1:${port}`, target)).status).toBe(200);
+      }
       const twice = await rawRequest(port, [
         'GET /api/status HTTP/1.1',
         `Host: ${cmsHost}`,
