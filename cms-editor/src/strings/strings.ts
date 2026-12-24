@@ -315,6 +315,8 @@ export interface Strings {
   readonly imagesFailed: (text: string) => string;
   readonly tryAgain: string;
   readonly noPublicImages: string;
+  /** Under the dialog's title: it has no upload. */
+  readonly howToAddImage: string;
   readonly noMatchingImages: (query: string) => string;
   readonly listTruncated: (count: number) => string;
   readonly imageListLabel: string;

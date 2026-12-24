@@ -285,6 +285,7 @@ export const en: Strings = {
   imagesFailed: (text) => `The images could not be loaded: ${text}`,
   tryAgain: 'Try again',
   noPublicImages: 'There are no images in the public folder.',
+  howToAddImage: "To add a new picture, put it in the site's public folder.",
   noMatchingImages: (query) => `No images match "${query}".`,
   listTruncated: (count) =>
     `The list stops at ${count} images, so some images are not shown.`,

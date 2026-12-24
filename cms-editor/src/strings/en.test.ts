@@ -40,6 +40,9 @@ describe('en', () => {
     );
     expect(en.tryAgain).toBe('Try again');
     expect(en.noPublicImages).toBe('There are no images in the public folder.');
+    expect(en.howToAddImage).toBe(
+      "To add a new picture, put it in the site's public folder.",
+    );
     expect(en.noMatchingImages('cat')).toBe('No images match "cat".');
     expect(en.listTruncated(5000)).toBe(
       'The list stops at 5000 images, so some images are not shown.',

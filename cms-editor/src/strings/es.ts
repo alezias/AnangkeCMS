@@ -301,6 +301,8 @@ export const es: Strings = {
   imagesFailed: (text) => `No se pudieron cargar las imágenes: ${text}`,
   tryAgain: 'Reintentar',
   noPublicImages: 'No hay imágenes en la carpeta pública.',
+  howToAddImage:
+    'Para añadir una imagen nueva, ponla en la carpeta pública del sitio.',
   noMatchingImages: (query) => `Ninguna imagen coincide con «${query}».`,
   listTruncated: (count) =>
     `La lista se detiene en ${count} imágenes, así que algunas no se muestran.`,
