@@ -138,6 +138,8 @@ export function createPreviewController(
   let mismatched = false;
   /** Set once a ready matched the protocol: edit-clicks can be sent to the page now. */
   let announced = false;
+  /** Set by a ready that matched the protocol, until the first draft after it has sent the page's probe options. */
+  let optionsDue = false;
   /** The id of the newest draft sent: a counter for this editor session. Undefined after a ready, until the next send. */
   let draftCounter = 0;
   let latest: number | undefined;
@@ -159,6 +161,13 @@ export function createPreviewController(
     const draftId = ++draftCounter;
     latest = draftId;
     sent = { ...envelope.documents };
+    // The page's options go out once per ready, just before its first draft, and only while they hold for that draft.
+    if (optionsDue) {
+      optionsDue = false;
+      const known = remembered(pageKey(currentPath), sent);
+      if (known !== undefined)
+        post({ type: 'preview:probe-options', options: known });
+    }
     post({
       type: 'preview:draft',
       protocol: PROTOCOL_VERSION,
@@ -206,13 +215,16 @@ export function createPreviewController(
     else probeOptions.set(page, { options });
   }
 
-  /** The remembered options of a page that still hold: the list only while the documents are the ones it was found
-   *  with. A field it names can show something else, or be another field, once they change. */
-  function remembered(page: string): ProbeOptions | undefined {
+  /** The remembered options of a page that still hold for these documents: the list only while they are the ones it
+   *  was found with. A field it names can show something else, or be another field, once they change. */
+  function remembered(
+    page: string,
+    documents: Envelope['documents'],
+  ): ProbeOptions | undefined {
     const known = probeOptions.get(page);
     if (
       known?.documents === undefined ||
-      known.documents === JSON.stringify(envelope.documents)
+      known.documents === JSON.stringify(documents)
     )
       return known?.options;
     return withoutList(known.options);
@@ -268,12 +280,10 @@ export function createPreviewController(
           return { kind: 'mismatch', path: data.path };
         }
         announced = true;
+        optionsDue = true;
         pageBundle = options.bundleId?.();
         // The bridge starts with edit clicks off at each page load: send the editor's state again after every ready.
         post({ type: 'preview:edit-clicks', on: editClicks });
-        const known = remembered(pageKey(data.path));
-        if (known !== undefined)
-          post({ type: 'preview:probe-options', options: known });
         sendLater();
         return { kind: 'ready', path: data.path };
       }
