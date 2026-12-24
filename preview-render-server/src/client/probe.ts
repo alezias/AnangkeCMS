@@ -1,20 +1,24 @@
 // The click-to-field probe bridge. It schedules a probe render on idle after a
 // page changes, builds the locators from the probe's answer, answers the
 // editor's scroll-to and edit-clicks messages, and sends preview:click for a
-// click while edit-clicks is on. Loaded lazily from bridge.ts, so its locate
-// code (locate.ts) stays out of the bridge entry's size budget.
+// click while edit-clicks is on, with the crosshair pointer shown then. Loaded
+// lazily from bridge.ts, so its locate code (locate.ts) stays out of the bridge
+// entry's size budget.
 import {
   type FieldPath,
   isEditClicksMessage,
+  isProbeOptionsMessage,
   isScrollToMessage,
   type MediaInfo,
   type PageMessage,
   PROBE_KINDS,
   type ProbeKind,
+  type ProbeOptions,
   type ProbeToken,
   type RenderResponse,
 } from 'preview-protocol';
 
+import { revealElement } from './landing.ts';
 import {
   buildLocators,
   elementHash,
@@ -38,6 +42,9 @@ const PROBE_TIMEOUT_MS = 5000;
 const PROBE_RETRY_DELAY_MS = 5000;
 /** The minimum wait after the last draft before a structural re-probe. */
 const RE_PROBE_DELAY_MS = 1000;
+/** While the page takes clicks for editing, every element shows the crosshair, whatever the site sets. */
+const PICKER_POINTER_RULE =
+  '*, *::before, *::after { cursor: crosshair !important }';
 
 export interface ProbeBridge {
   /** A message from the editor that is not a draft: edit-clicks or scroll-to. */
@@ -88,6 +95,8 @@ export function startProbe(deps: {
   const doc = win.document;
 
   let editClicks = false;
+  // What the editor said this page's probe must leave alone.
+  let probeOptions: ProbeOptions | undefined;
   let lastProbedKey: string | undefined;
   let currentKey: string | undefined;
   /** The draftId of the render that set `currentKey`: a probe echoes the one it started with. */
@@ -379,6 +388,7 @@ export function startProbe(deps: {
       documents,
       complete,
       ...(draftId === undefined ? {} : { draftId }),
+      ...(probeOptions === undefined ? {} : { options: probeOptions }),
     });
   };
 
@@ -537,7 +547,7 @@ export function startProbe(deps: {
             media: overlay.media,
             // The front server skips the reload marks for a probe (the body is
             // authoritative), so its token-bearing HTML is never kept and served.
-            probe: true,
+            probe: probeOptions ?? true,
           }),
           cache: 'no-store',
           credentials: 'same-origin',
@@ -625,7 +635,35 @@ export function startProbe(deps: {
         : { document: resolved.document, path: resolved.path }),
       text,
       tag: element.tagName,
+      x: (event as MouseEvent).clientX,
+      y: (event as MouseEvent).clientY,
+      target: element.closest('img,picture,svg,video')
+        ? 'image'
+        : text
+          ? 'text'
+          : 'other',
     });
+  };
+
+  // The crosshair is a constructed sheet among the page's adopted sheets, so it reaches the light DOM and leaves
+  // with edit-clicks. Sheets the site adopted itself are kept as they are.
+  let pickerSheet: CSSStyleSheet | undefined;
+  const setPickerPointer = (on: boolean): void => {
+    if (!('adoptedStyleSheets' in doc)) return;
+    if (on) {
+      if (pickerSheet === undefined) {
+        pickerSheet = new win.CSSStyleSheet();
+        pickerSheet.replaceSync(PICKER_POINTER_RULE);
+      }
+      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, pickerSheet];
+      return;
+    }
+    const sheet = pickerSheet;
+    if (sheet !== undefined && doc.adoptedStyleSheets.includes(sheet)) {
+      doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(
+        (adopted) => adopted !== sheet,
+      );
+    }
   };
 
   const setEditClicks = (on: boolean): void => {
@@ -633,12 +671,14 @@ export function startProbe(deps: {
     if (on) {
       doc.addEventListener('click', onClick, true);
       editClicks = true;
+      setPickerPointer(true);
       // Edit is on from the start of every page, before its first render, and that render schedules the page's probe:
       // a probe here too would render the page twice on the server.
       if (currentKey !== undefined) schedule();
     } else {
       doc.removeEventListener('click', onClick, true);
       editClicks = false;
+      setPickerPointer(false);
     }
   };
 
@@ -693,11 +733,12 @@ export function startProbe(deps: {
       return;
     }
     const hidden = isHidden(element);
-    (hidden ? visibleAncestor(element) : element).scrollIntoView();
+    revealElement(hidden ? visibleAncestor(element) : element, win);
     send({
       type: 'preview:scroll-result',
       requestId,
       found: hidden ? 'hidden' : 'yes',
+      via: 'self',
     });
   };
 
@@ -709,7 +750,9 @@ export function startProbe(deps: {
       }
       if (isScrollToMessage(data)) {
         scrollTo(data.requestId, data.document, data.path);
+        return;
       }
+      if (isProbeOptionsMessage(data)) probeOptions = data.options;
     },
     rendered(path, readDocuments, draft, html) {
       renderHtml = html;
@@ -771,6 +814,8 @@ export function startProbe(deps: {
     reset() {
       doc.removeEventListener('click', onClick, true);
       editClicks = false;
+      setPickerPointer(false);
+      probeOptions = undefined;
       located = undefined;
       tokens = undefined;
       renderHtml = undefined;

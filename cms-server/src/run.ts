@@ -4,13 +4,21 @@
 import type { Server } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import type { RenderIsolationSettings } from 'preview-contract';
-import { ZodError } from 'zod';
 import {
   type BundleSource,
   directoryBundleSource,
   stateBundleSource,
 } from './bundle/source.ts';
 import { createBundleStore } from './bundle/store.ts';
+import { checkDataDir } from './config/data-dir.ts';
+import {
+  type CheckDataDir,
+  type ConfigOverrides,
+  type HostedDeployment,
+  readDeployment,
+  unreportedError,
+} from './config/deployment.ts';
+import { describeError } from './config/describe-error.ts';
 import { loadConfig } from './config/load.ts';
 import { type CmsConfig, originsShareHost } from './config/schema.ts';
 import { type Env, loadSecrets, type Secrets } from './config/secrets.ts';
@@ -83,7 +91,9 @@ export interface Running {
 
 /** Every outside call of the start. `realDeps` holds the real ones. */
 export interface RunDeps {
-  loadConfig: (path: string) => Promise<CmsConfig>;
+  loadConfig: (path: string, overrides?: ConfigOverrides) => Promise<CmsConfig>;
+  /** Whether DATA_DIR can hold the state, for hosted mode. */
+  checkDataDir: CheckDataDir;
   loadSecrets: (dir: string, env: Env) => Promise<Secrets>;
   ensureRepo: (options: EnsureRepoOptions) => Promise<RepoState>;
   /** The built editor (cms-editor/dist/). Rejects with the build command when it is missing. */
@@ -103,6 +113,7 @@ export interface RunDeps {
 
 export const realDeps: RunDeps = {
   loadConfig,
+  checkDataDir: (path) => checkDataDir(path),
   loadSecrets,
   ensureRepo,
   openEditorDist: () => openEditorDist(),
@@ -119,6 +130,8 @@ export const realDeps: RunDeps = {
 
 const USAGE = 'Usage: node src/main.ts [config-file] [--bundle <folder>]';
 const DEFAULT_CONFIG = 'cms.config.ts';
+const HOSTED_NOT_READY =
+  'Hosted mode is not ready yet: this version does not start with CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL set. Unset both to run the CMS locally.';
 
 /** Reads the start arguments. The config file defaults to cms.config.ts in the working folder. */
 export function parseArgs(argv: readonly string[]): StartArgs {
@@ -158,19 +171,20 @@ export function portOf(setting: string, origin: string): number {
   return port;
 }
 
-/** The text a failed start prints: each problem of the config on its own line, otherwise the error's message. */
-export function describeError(error: unknown): string {
-  if (error instanceof ZodError) {
-    return error.issues
-      .map((issue) =>
-        issue.path.length === 0
-          ? issue.message
-          : `${issue.path.join('.')}: ${issue.message}`,
-      )
-      .join('\n');
+/** Rejects with every problem of the variables and of the merged config, then says that hosted mode cannot start. */
+async function refuseHostedStart(
+  deployment: HostedDeployment,
+  configPath: string,
+  deps: RunDeps,
+): Promise<never> {
+  const lines = deployment.problems.map((problem) => problem.message);
+  try {
+    await deps.loadConfig(configPath, deployment.overrides);
+  } catch (error) {
+    const rest = unreportedError(error, deployment.problems);
+    if (rest !== undefined) lines.push(describeError(rest));
   }
-  if (error instanceof Error) return error.message;
-  return String(error);
+  throw new Error([...lines, HOSTED_NOT_READY].join('\n'));
 }
 
 /**
@@ -186,6 +200,15 @@ export async function run(
   const args = parseArgs(argv);
   // First, so a start without `npm run build -w cms-editor` stops before the clone and the config work.
   const editorDist = await deps.openEditorDist();
+  // Before anything is read or written for the site: a hosted start is checked here, and stops.
+  const deployment = readDeployment(env, deps.checkDataDir);
+  if (deployment.hosted)
+    await refuseHostedStart(deployment, args.configPath, deps);
+  else if (deployment.ignored.length > 0)
+    deps.logger.warn(
+      'These variables are ignored: they count only when CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL is set',
+      { variables: deployment.ignored },
+    );
   const config = await deps.loadConfig(args.configPath);
   const cmsPort = portOf('origins.cms', config.origins.cms);
   const previewPort = portOf('origins.preview', config.origins.preview);

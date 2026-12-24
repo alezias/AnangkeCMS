@@ -3,7 +3,9 @@
 import { z } from 'zod';
 
 // A site name is a folder name under `.cms/`, so it must be a single safe segment.
-const SITE_NAME = /^[a-z0-9][a-z0-9-]*$/;
+export const SITE_NAME = /^[a-z0-9][a-z0-9-]*$/;
+export const SITE_RULE =
+  'must be lower-case letters, digits and hyphens, starting with a letter or digit';
 
 // Both separators count, so a Windows path is refused the same way on any OS:
 // absolute (`/x`, `\x`, `C:x`) or with a `..` segment.
@@ -28,7 +30,7 @@ const PLAIN_ORIGIN = /^https?:\/\/(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(:\d+)?$/i;
 
 // An origin is scheme, host and port only: http or https, no path, query, hash or
 // credentials, and a plain host. The result is the normalised origin (`https://x.test/` becomes `https://x.test`).
-function originOf(value: string): string | undefined {
+export function originOf(value: string): string | undefined {
   let url: URL;
   try {
     url = new URL(value);
@@ -52,7 +54,7 @@ export function isPlainOrigin(value: string): boolean {
   return originOf(value) === value;
 }
 
-const ORIGIN_MESSAGE =
+export const ORIGIN_MESSAGE =
   'must be an http or https origin: scheme, host and port only';
 
 const origin = z.string().transform((value, ctx) => {
@@ -145,10 +147,7 @@ const collections = z
 
 const CmsConfigSchema = z
   .strictObject({
-    site: z.string().regex(SITE_NAME, {
-      error:
-        'site must be lower-case letters, digits and hyphens, starting with a letter or digit',
-    }),
+    site: z.string().regex(SITE_NAME, { error: `site ${SITE_RULE}` }),
     remote: z.string().min(1),
     branch: z.string().min(1).default('main'),
     siteDir: insideFolder(

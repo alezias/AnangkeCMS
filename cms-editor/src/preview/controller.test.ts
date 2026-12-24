@@ -502,6 +502,10 @@ describe('createPreviewController', () => {
         path: ['title'],
         text: 'Title',
         tag: 'H1',
+        x: 4,
+        y: 5,
+        target: 'text',
+        offset: 2,
       }),
     ).toStrictEqual({
       kind: 'click',
@@ -509,14 +513,30 @@ describe('createPreviewController', () => {
       path: ['title'],
       text: 'Title',
       tag: 'H1',
+      x: 4,
+      y: 5,
+      target: 'text',
+      offset: 2,
     });
-    expect(
-      controller.handle({ type: 'preview:click', text: 'Read More', tag: 'A' }),
-    ).toStrictEqual({
-      kind: 'click',
+    const unlocated = {
       text: 'Read More',
       tag: 'A',
-    });
+      x: 0,
+      y: 0,
+      target: 'other',
+    } as const;
+    expect(
+      controller.handle({ type: 'preview:click', ...unlocated }),
+    ).toStrictEqual({ kind: 'click', ...unlocated });
+    expect(
+      controller.handle({
+        type: 'preview:key',
+        key: 's',
+        mod: true,
+        shift: false,
+        alt: false,
+      }),
+    ).toBeUndefined();
     expect(
       controller.handle({
         type: 'preview:scroll-result',
@@ -551,12 +571,14 @@ describe('createPreviewController', () => {
         requestId: 1,
         document: 'blog/a',
         path: ['items', 0],
+        relative: true,
       },
       {
         type: 'preview:scroll-to',
         requestId: 2,
         document: 'blog/b',
         path: [],
+        relative: true,
       },
     ]);
   });
@@ -566,6 +588,84 @@ describe('createPreviewController', () => {
     controller.handle({ type: 'preview:ready', path: '/blog', protocol: 1 });
     expect(controller.scrollTo('blog/a', ['title'])).toBeUndefined();
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe('the probe options a page reported', () => {
+  const options = { exclude: { 'blog/a': [['tags', 0]] } };
+  const ready = (path: string) => ({
+    type: 'preview:ready',
+    path,
+    protocol: PROTOCOL_VERSION,
+  });
+  const shown = (path: string, extra: object = {}) => ({
+    type: 'preview:shown',
+    path,
+    documents: {},
+    complete: true,
+    ...extra,
+  });
+
+  function reported() {
+    const timer = fakeTimer();
+    const post = vi.fn<(message: EditorMessage) => void>();
+    let bundle = 'one';
+    const controller = createPreviewController({
+      post,
+      schedule: timer.schedule,
+      bundleId: () => bundle,
+    });
+    controller.handle(shown('/blog', { options }));
+    /** What one ready and the draft after it post. */
+    const reload = (path: string) => {
+      post.mockClear();
+      controller.handle(ready(path));
+      controller.setEnvelope({ documents: {}, media: {} });
+      timer.fire();
+      return post.mock.calls.map(([message]) => message);
+    };
+    return {
+      controller,
+      reload,
+      rebuild: () => {
+        bundle = 'two';
+      },
+    };
+  }
+
+  const types = (messages: EditorMessage[]) =>
+    messages.map((message) => message.type);
+  const without = ['preview:edit-clicks', 'preview:draft'];
+
+  it('sends them back once after the ready of that page, before the draft', () => {
+    const { reload } = reported();
+    const messages = reload('/blog');
+    expect(types(messages)).toStrictEqual([
+      'preview:edit-clicks',
+      'preview:probe-options',
+      'preview:draft',
+    ]);
+    expect(messages[1]).toStrictEqual({
+      type: 'preview:probe-options',
+      options,
+    });
+  });
+
+  it('sends none to another page', () => {
+    const { reload } = reported();
+    expect(types(reload('/faq'))).toStrictEqual(without);
+  });
+
+  it('sends none to the same page of another bundle', () => {
+    const { reload, rebuild } = reported();
+    rebuild();
+    expect(types(reload('/blog'))).toStrictEqual(without);
+  });
+
+  it('drops them when a later answer of the page has none', () => {
+    const { controller, reload } = reported();
+    controller.handle(shown('/blog'));
+    expect(types(reload('/blog'))).toStrictEqual(without);
   });
 });
 

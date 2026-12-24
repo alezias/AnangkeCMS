@@ -371,14 +371,29 @@ describe('the preview toolbar', () => {
         expect(await page.locator('#field-title').inputValue()).toBe(TITLE);
 
         // Show in preview scrolls the frame's page to the element, and the element shows inside what the stage shows.
-        await frame.evaluate(() => window.scrollTo(0, 0));
+        // The page starts at its end, with the element above the view: an element already in the comfortable part would not move.
+        const start = await frame.evaluate(() => {
+          window.scrollTo({
+            top: document.documentElement.scrollHeight,
+            behavior: 'instant',
+          });
+          return {
+            scrollY: window.scrollY,
+            bottom: document
+              .querySelector('.content p')
+              ?.getBoundingClientRect().bottom,
+          };
+        });
+        expect(start.bottom).toBeLessThan(0);
         const bodyRow = fieldRowOf(page, /^Body/);
         await bodyRow
           .getByRole('button', { name: 'Show in preview' })
           .waitFor();
         await bodyRow.getByRole('button', { name: 'Show in preview' }).click();
         await waitInViewport(frame, '.content p');
-        expect(await frame.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+        expect(await frame.evaluate(() => window.scrollY)).toBeLessThan(
+          start.scrollY,
+        );
         // Where the paragraph is drawn in the editor's window: its place in the frame, scaled, from the frame's top left corner.
         const drawn = await page.evaluate(() => {
           const iframe = document.querySelector<HTMLIFrameElement>('#preview');

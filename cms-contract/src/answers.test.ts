@@ -67,6 +67,7 @@ describe('answer schemas accept the bodies the routes send', () => {
         ],
         // The collections with no schema entry, which an older answer leaves out.
         dataCollections: ['data:src/config'],
+        fixedPages: ['/', '/contact'],
       },
     ],
     [
@@ -282,6 +283,21 @@ describe('the schema-less data collections', () => {
 
   it('refuses a data collection that is not a string', () => {
     const body = { collections: [], dataCollections: [3] };
+    expect(schemaAnswerSchema.safeParse(body).success).toBe(false);
+  });
+
+  it('takes a schema answer with fixed pages, and one without, as an older server sends', () => {
+    const withPages = {
+      collections: [{ name: 'posts', schema: {} }],
+      fixedPages: ['/', '/contact'],
+    };
+    expect(schemaAnswerSchema.parse(withPages)).toEqual(withPages);
+    const without = { collections: [{ name: 'posts', schema: {} }] };
+    expect(schemaAnswerSchema.parse(without)).toEqual(without);
+  });
+
+  it('refuses a fixed page that is not a string', () => {
+    const body = { collections: [], fixedPages: [3] };
     expect(schemaAnswerSchema.safeParse(body).success).toBe(false);
   });
 });

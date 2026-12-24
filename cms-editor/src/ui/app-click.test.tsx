@@ -281,6 +281,9 @@ describe('App click-to-field', () => {
     );
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       document: 'pages/one',
       path: ['title'],
       text: 'Hello',
@@ -305,6 +308,9 @@ describe('App click-to-field', () => {
     );
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       document: 'pages/md',
       path: ['body'],
       text: 'Text',
@@ -330,6 +336,9 @@ describe('App click-to-field', () => {
     const { session, click } = mount(postsDocument, ['posts/a']);
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       document: 'posts/a',
       path: ['body'],
       text: 'Rendered body',
@@ -345,6 +354,9 @@ describe('App click-to-field', () => {
     const { session, click } = mount(postsDocument, ['posts/a']);
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       document: 'posts/a',
       path: ['data', 'body'],
       text: 'Frontmatter body',
@@ -374,6 +386,9 @@ describe('App click-to-field', () => {
     );
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       document: 'docs/md',
       path: ['data', 'title'],
       text: 'Top title',
@@ -384,6 +399,9 @@ describe('App click-to-field', () => {
     );
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       document: 'docs/md',
       path: ['data', 'data', 'title'],
       text: 'Front title',
@@ -413,6 +431,9 @@ describe('App click-to-field', () => {
     );
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       text: 'Top title',
       tag: 'H1',
     });
@@ -421,6 +442,9 @@ describe('App click-to-field', () => {
     );
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       text: 'Front title',
       tag: 'H2',
     });
@@ -441,6 +465,9 @@ describe('App click-to-field', () => {
     const { session, click } = mount(brokenDocument, ['docs/broken']);
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       document: 'docs/broken',
       path: ['box', 'hero', 'type'],
       text: 'Nested field',
@@ -484,6 +511,9 @@ describe('App click-to-field', () => {
     });
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       text: 'Nested field',
       tag: 'P',
     });
@@ -508,6 +538,9 @@ describe('App click-to-field', () => {
     );
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       document: 'posts/a',
       path: ['body'],
       text: 'JSON body',
@@ -533,6 +566,9 @@ describe('App click-to-field', () => {
     );
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       text: 'Unique title',
       tag: 'H1',
     });
@@ -562,6 +598,9 @@ describe('App click-to-field', () => {
     shown.value = shownFieldsOf('/blog', { 'pages/one': located }, true);
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       text: 'Repeated',
       tag: 'P',
     });
@@ -611,6 +650,9 @@ describe('App click-to-field', () => {
     );
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       text: 'Nothing here',
       tag: 'P',
     });
@@ -633,6 +675,9 @@ describe('App click-to-field', () => {
     const { root, session, click, view } = mount({}, ['pages/one'], fetchImpl);
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       text: 'Held title',
       tag: 'H1',
     });
@@ -673,6 +718,9 @@ describe('App click-to-field', () => {
     );
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       text: 'Held title',
       tag: 'H1',
     });
@@ -722,6 +770,9 @@ describe('App click-to-field', () => {
     );
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       text: 'Alpha',
       tag: 'H1',
     });
@@ -732,6 +783,9 @@ describe('App click-to-field', () => {
     );
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       text: 'Beta',
       tag: 'H1',
     });
@@ -764,6 +818,9 @@ describe('App click-to-field', () => {
     const { root, session, click } = mount({}, ['pages/one'], fetchImpl, true);
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       text: 'Held title',
       tag: 'H1',
     });
@@ -831,6 +888,9 @@ describe('App click-to-field', () => {
     const { session, click } = mount({}, ['pages/one'], fetchImpl);
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       document: 'pages/one',
       path: ['title'],
       text: 'Title',
@@ -838,6 +898,9 @@ describe('App click-to-field', () => {
     });
     await clickOn(click, {
       type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
       document: 'pages/one',
       path: ['shared'],
       text: 'Shared',

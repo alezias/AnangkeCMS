@@ -11,6 +11,27 @@ export function remoteForReport(remote: string): string {
   return remote.replace(USER_INFO, '$1').replace(/[?#][\s\S]*$/, '');
 }
 
+// A URL whose authority ends at its first `/`, `?` or `#`. An `@` after that may belong to a password that
+// holds one of those characters, so such a URL does not match.
+const PLAIN_URL = /^[a-z][a-z0-9+.-]*:\/\/[^\s"'\\/?#]*(?:[/?#][^\s"'\\@]*)?$/i;
+// `user@host:path` or `host:path`. A second colon or a sign-in anywhere else does not match.
+const SCP_LIKE = /^(?:[\w.-]+@)?([\w.-]{2,}:[^\s"'@:?#]*)$/;
+// A local path: no colon but the one of a drive letter, and nothing that starts a sign-in or a query.
+const LOCAL_PATH = /^(?:[a-z]:[\\/])?[^"':@?#\p{Cc}]*$/iu;
+
+/**
+ * The remote with its sign-in removed, only when its form leaves no doubt about where the sign-in is.
+ * Undefined for any other text, which must not be printed. Stricter than remoteForReport.
+ */
+export function remoteWithoutSignIn(remote: string): string | undefined {
+  if (PLAIN_URL.test(remote)) return remoteForReport(remote);
+  const scp = SCP_LIKE.exec(remote)?.[1];
+  if (scp !== undefined) return scp;
+  return LOCAL_PATH.test(remote) && remote === remote.trim()
+    ? remote
+    : undefined;
+}
+
 /** The user name and the password of a remote URL: text that a report must not show. Empty for a remote without them. */
 export function credentialsOf(remote: string): string[] {
   const userInfo = USER_INFO.exec(remote)?.[2];

@@ -27,6 +27,17 @@ interface Harness {
 
 const probes: ProbeBridge[] = [];
 
+// A scroll-to lands its element through the landing module. The tests record the element it is given, which is the
+// element the probe chose (the visible ancestor of a hidden one); where the page moves is tested in landing.test.ts.
+const revealed = vi.hoisted(() => ({
+  sink: undefined as Element[] | undefined,
+}));
+vi.mock('./landing.ts', () => ({
+  revealElement: (element: Element) => {
+    revealed.sink?.push(element);
+  },
+}));
+
 function setup({
   noIdle = false,
   bundleId = () => null,
@@ -108,22 +119,53 @@ afterEach(() => {
   for (const probe of probes) probe.reset();
   probes.length = 0;
   harness = undefined;
+  revealed.sink = undefined;
   document.body.innerHTML = '';
 });
 
 describe('startProbe: edit-clicks and clicks', () => {
-  it('a click while edit-clicks is on is reported with text and tag', () => {
+  it('a click while edit-clicks is on is reported with text, tag and point', () => {
     harness = setup();
     harness.probe.handle({ type: 'preview:edit-clicks', on: true });
     const button = document.createElement('button');
     button.textContent = 'Read More';
     document.body.append(button);
     button.dispatchEvent(
-      Object.assign(new Event('click', { bubbles: true, cancelable: true })),
+      new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 12,
+        clientY: 34,
+      }),
     );
     expect(harness.sent).toEqual([
-      { type: 'preview:click', text: 'Read More', tag: 'BUTTON' },
+      {
+        type: 'preview:click',
+        text: 'Read More',
+        tag: 'BUTTON',
+        x: 12,
+        y: 34,
+        target: 'text',
+      },
     ]);
+  });
+
+  it.each([
+    ['<img alt="a">', 'img', 'image'],
+    ['<picture><source></picture>', 'source', 'image'],
+    ['<svg><text>label</text></svg>', 'text', 'image'],
+    ['<video></video>', 'video', 'image'],
+    ['<p>words</p>', 'p', 'text'],
+    ['<figure><img alt="a"></figure>', 'figure', 'other'],
+    ['<div> </div>', 'div', 'other'],
+  ])('reports what was clicked: %s', (html, selector, target) => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    document.body.innerHTML = html;
+    document
+      .querySelector(selector)!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(harness.sent).toEqual([expect.objectContaining({ target })]);
   });
 
   it('a click while edit-clicks is off is ignored', () => {
@@ -143,11 +185,101 @@ describe('startProbe: edit-clicks and clicks', () => {
   });
 });
 
+// Runs `run` with the document's adoptedStyleSheets accessor taken away, so the page looks as it does in a browser
+// without constructed style sheets, then puts it back.
+const withoutAdoptedStyleSheets = (run: () => void): void => {
+  let owner: object | null = document;
+  while (owner !== null && !Object.hasOwn(owner, 'adoptedStyleSheets')) {
+    owner = Object.getPrototypeOf(owner);
+  }
+  if (owner === null) throw new Error('no adoptedStyleSheets accessor');
+  const descriptor = Object.getOwnPropertyDescriptor(
+    owner,
+    'adoptedStyleSheets',
+  );
+  delete (owner as { adoptedStyleSheets?: unknown }).adoptedStyleSheets;
+  try {
+    run();
+  } finally {
+    if (descriptor !== undefined)
+      Object.defineProperty(owner, 'adoptedStyleSheets', descriptor);
+  }
+};
+
+describe('startProbe: the picker pointer', () => {
+  afterEach(() => {
+    document.adoptedStyleSheets = [];
+  });
+
+  it('adds one crosshair sheet on edit-clicks, however often it is turned on', () => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(document.adoptedStyleSheets).toHaveLength(1);
+    expect(document.adoptedStyleSheets[0]?.cssRules[0]?.cssText).toContain(
+      'cursor: crosshair',
+    );
+  });
+
+  it('removes its sheet on Browse and adds it again on the next Edit', () => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    harness.probe.handle({ type: 'preview:edit-clicks', on: false });
+    expect(document.adoptedStyleSheets).toHaveLength(0);
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(document.adoptedStyleSheets).toHaveLength(1);
+  });
+
+  it('keeps a sheet the site adopted itself, on and off', () => {
+    harness = setup();
+    const site = new harness.win.CSSStyleSheet();
+    document.adoptedStyleSheets = [site];
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    expect(document.adoptedStyleSheets).toHaveLength(2);
+    expect(document.adoptedStyleSheets[0]).toBe(site);
+    harness.probe.handle({ type: 'preview:edit-clicks', on: false });
+    expect(document.adoptedStyleSheets).toHaveLength(1);
+    expect(document.adoptedStyleSheets[0]).toBe(site);
+  });
+
+  it('is removed by reset', () => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    harness.probe.reset();
+    expect(document.adoptedStyleSheets).toHaveLength(0);
+  });
+
+  it('leaves clicks reported on a page without adopted style sheets', () => {
+    const bridge = setup();
+    harness = bridge;
+    withoutAdoptedStyleSheets(() => {
+      bridge.probe.handle({ type: 'preview:edit-clicks', on: true });
+      const button = document.createElement('button');
+      button.textContent = 'Read More';
+      document.body.append(button);
+      button.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
+    });
+    expect(bridge.sent).toEqual([
+      {
+        type: 'preview:click',
+        text: 'Read More',
+        tag: 'BUTTON',
+        x: 0,
+        y: 0,
+        target: 'text',
+      },
+    ]);
+  });
+});
+
 describe('startProbe: scroll-to', () => {
   it('answers found: no when nothing is located', () => {
     harness = setup();
     harness.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 5,
       document: 'blog/a',
       path: ['title'],
@@ -159,6 +291,57 @@ describe('startProbe: scroll-to', () => {
 });
 
 describe('startProbe: a probe render', () => {
+  const options = {
+    json: false as const,
+    exclude: { 'blog/a': [['tags', 0]] },
+  };
+
+  const renderAndShow = async (h: Harness) => {
+    h.fetch.mockResolvedValue(probeAnswer());
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    const body = JSON.parse(String(h.fetch.mock.calls[0]![1]?.body));
+    const shown = h.sent.find((m) => m.type === 'preview:shown');
+    return { probe: body.probe, shown };
+  };
+
+  it('asks for the probe the editor sent options for, and reports them', async () => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:probe-options', options });
+    const { probe, shown } = await renderAndShow(harness);
+    expect(probe).toEqual(options);
+    expect(shown).toMatchObject({ options });
+  });
+
+  it('asks for a plain probe without options, and reports none', async () => {
+    harness = setup();
+    const { probe, shown } = await renderAndShow(harness);
+    expect(probe).toBe(true);
+    expect(shown).not.toHaveProperty('options');
+  });
+
+  it('does not start a probe for probe options', () => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:probe-options', options });
+    harness.idle();
+    expect(harness.fetch).not.toHaveBeenCalled();
+    expect(harness.sent).toEqual([]);
+  });
+
+  it('forgets the probe options on reset', async () => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:probe-options', options });
+    harness.probe.reset();
+    const { probe } = await renderAndShow(harness);
+    expect(probe).toBe(true);
+  });
+
   it('runs on idle after a render and answers preview:shown', async () => {
     harness = setup();
     harness.fetch.mockResolvedValue(probeAnswer());
@@ -917,7 +1100,10 @@ describe('startProbe: stale map validation and structural re-probe', () => {
   };
 
   const clicksOf = (h: Harness) =>
-    h.sent.filter((m) => m.type === 'preview:click');
+    h.sent
+      .filter((m) => m.type === 'preview:click')
+      // Where and what was clicked has its own tests.
+      .map(({ x: _x, y: _y, target: _target, ...rest }) => rest);
 
   const click = (element: Element): void => {
     element.dispatchEvent(
@@ -990,12 +1176,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       { documents: { 'blog/a': { cards: after } }, media: {} },
       html,
     );
-    const scrolled: Array<string | null> = [];
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
-      this: Element,
-    ) {
-      scrolled.push(this.textContent);
-    });
+    const scrolled = scrollSpy();
     vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
       { width: 10, height: 10 },
     ] as unknown as DOMRectList);
@@ -1005,12 +1186,13 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     } as DOMRect);
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 1,
       document: 'blog/a',
       path: ['cards', 1, 'title'],
     });
     vi.restoreAllMocks();
-    expect(scrolled).toEqual(['Alpha']);
+    expect(scrolled.map((element) => element.textContent)).toEqual(['Alpha']);
     for (const item of Array.from(document.querySelectorAll('li'))) click(item);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Aardvark', tag: 'LI' },
@@ -1418,12 +1600,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     // The string's old element index no longer holds a P; the text match finds
     // the moved paragraph.
     document.body.innerHTML = '<main><h1>Other</h1><p>Hello</p></main>';
-    const scrolled: Element[] = [];
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
-      this: Element,
-    ) {
-      scrolled.push(this);
-    });
+    const scrolled = scrollSpy();
     vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
       { width: 10, height: 10 },
     ] as unknown as DOMRectList);
@@ -1433,6 +1610,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     } as DOMRect);
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 1,
       document: 'blog/a',
       path: ['title'],
@@ -1446,6 +1624,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 1,
       found: 'yes',
+      via: 'self',
     });
 
     // The number's span now holds other text: validation fails, and a number
@@ -1453,6 +1632,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     document.body.innerHTML = '<p>Something</p><span>Other</span>';
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 2,
       document: 'blog/a',
       path: ['price'],
@@ -1504,11 +1684,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
 
   const scrollSpy = (): Element[] => {
     const scrolled: Element[] = [];
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
-      this: Element,
-    ) {
-      scrolled.push(this);
-    });
+    revealed.sink = scrolled;
     return scrolled;
   };
 
@@ -1678,6 +1854,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 1,
       document: 'blog/a',
       path: ['title'],
@@ -1687,16 +1864,23 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 1,
       ),
-    ).toEqual({ type: 'preview:scroll-result', requestId: 1, found: 'yes' });
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 1,
+      found: 'yes',
+      via: 'self',
+    });
 
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 2,
       document: 'blog/b',
       path: ['title'],
     });
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 3,
       document: 'blog/a',
       path: ['other'],
@@ -1739,6 +1923,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const hiddenScrolled = scrollSpy();
     hidden.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 4,
       document: 'blog/a',
       path: ['title'],
@@ -1752,6 +1937,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 4,
       found: 'hidden',
+      via: 'self',
     });
   });
 
@@ -1760,6 +1946,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     document.body.innerHTML = '<main><p>Hello</p><p>Hello</p></main>';
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 5,
       document: 'blog/a',
       path: ['title'],
@@ -1774,6 +1961,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     document.body.innerHTML = '<main><p>Other</p></main>';
     h2.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 6,
       document: 'blog/a',
       path: ['title'],
@@ -1812,6 +2000,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 8,
       document: 'blog/a',
       path: ['title'],
@@ -1821,7 +2010,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 8,
       ),
-    ).toEqual({ type: 'preview:scroll-result', requestId: 8, found: 'yes' });
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 8,
+      found: 'yes',
+      via: 'self',
+    });
   });
 
   it('scroll-to falls back to the text match for a link field', async () => {
@@ -1852,6 +2046,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 7,
       document: 'blog/a',
       path: ['link'],
@@ -1861,7 +2056,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 7,
       ),
-    ).toEqual({ type: 'preview:scroll-result', requestId: 7, found: 'yes' });
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 7,
+      found: 'yes',
+      via: 'self',
+    });
   });
 
   it('validates a document absent from the overlay by the tag check alone', async () => {
@@ -2244,6 +2444,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(h.fetch).toHaveBeenCalledTimes(1);
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 10,
       document: 'blog/a',
       path: ['title'],
@@ -2554,6 +2755,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       expect(path).toBeDefined();
       h.probe.handle({
         type: 'preview:scroll-to',
+        relative: true,
         requestId: index + 1,
         document: 'blog/a',
         path: path as (string | number)[],
@@ -2567,6 +2769,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         type: 'preview:scroll-result',
         requestId: index + 1,
         found: 'yes',
+        via: 'self',
       })),
     );
   });
@@ -2753,12 +2956,14 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 20,
       document: 'blog/a',
       path: ['title'],
     });
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 21,
       document: 'blog/a',
       path: ['cover'],
@@ -2767,7 +2972,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 20,
       ),
-    ).toEqual({ type: 'preview:scroll-result', requestId: 20, found: 'yes' });
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 20,
+      found: 'yes',
+      via: 'self',
+    });
     expect(
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 21,
@@ -2995,12 +3205,14 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 30,
       document: 'b/two',
       path: ['title'],
     });
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 31,
       document: 'b/two',
       path: ['image'],
@@ -3009,7 +3221,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 30,
       ),
-    ).toEqual({ type: 'preview:scroll-result', requestId: 30, found: 'yes' });
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 30,
+      found: 'yes',
+      via: 'self',
+    });
     expect(
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 31,
@@ -3595,6 +3812,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     });
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 40,
       document: 'b/two',
       path: ['body'],
@@ -3613,6 +3831,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     await flush();
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 41,
       document: 'b/two',
       path: ['body'],
@@ -3621,7 +3840,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 41,
       ),
-    ).toEqual({ type: 'preview:scroll-result', requestId: 41, found: 'yes' });
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 41,
+      found: 'yes',
+      via: 'self',
+    });
   });
 
   it('drops an invalid scroll locator so a later matching element is not used', async () => {
@@ -3636,6 +3860,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 50,
       document: 'blog/a',
       path: ['price'],
@@ -3643,6 +3868,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     document.querySelector('span')!.textContent = '10';
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 51,
       document: 'blog/a',
       path: ['price'],
@@ -4128,6 +4354,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     });
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 60,
       document: 'b/two',
       path: ['link'],
@@ -4136,13 +4363,19 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 60,
       ),
-    ).toEqual({ type: 'preview:scroll-result', requestId: 60, found: 'yes' });
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 60,
+      found: 'yes',
+      via: 'self',
+    });
     expect(scrolled[0]?.id).toBe('link');
 
     document.body.innerHTML =
       '<section><a href="/a">Contact</a><a href="/b">Contact</a></section>';
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 61,
       document: 'b/two',
       path: ['link'],
@@ -4167,6 +4400,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 62,
       document: 'blog/a',
       path: ['body'],
@@ -4191,6 +4425,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 63,
       document: 'blog/a',
       path: ['title'],
@@ -4199,7 +4434,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 63,
       ),
-    ).toEqual({ type: 'preview:scroll-result', requestId: 63, found: 'yes' });
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 63,
+      found: 'yes',
+      via: 'self',
+    });
     expect(scrolled[0]?.id).toBe('target');
   });
 
@@ -4801,6 +5041,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(() =>
       h.probe.handle({
         type: 'preview:scroll-to',
+        relative: true,
         requestId: 72,
         document: 'blog/a',
         path: ['title'],
@@ -4815,6 +5056,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(() =>
       h.probe.handle({
         type: 'preview:scroll-to',
+        relative: true,
         requestId: 73,
         document: 'blog/a',
         path: ['title'],
@@ -4852,6 +5094,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(() =>
       h.probe.handle({
         type: 'preview:scroll-to',
+        relative: true,
         requestId: 74,
         document: 'blog/a',
         path: ['title'],
@@ -4890,6 +5133,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(() =>
       h.probe.handle({
         type: 'preview:scroll-to',
+        relative: true,
         requestId: 75,
         document: 'blog/a',
         path: ['title'],
@@ -4939,6 +5183,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(() =>
       h.probe.handle({
         type: 'preview:scroll-to',
+        relative: true,
         requestId: 76,
         document: 'blog/a',
         path: ['title'],
@@ -4953,6 +5198,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 76,
       found: 'hidden',
+      via: 'self',
     });
   });
 
@@ -5039,6 +5285,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 77,
       document: 'blog/a',
       path: ['title'],
@@ -5048,7 +5295,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 77,
       ),
-    ).toEqual({ type: 'preview:scroll-result', requestId: 77, found: 'yes' });
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 77,
+      found: 'yes',
+      via: 'self',
+    });
     expect(vi.getTimerCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(5000);
     expect(h.idleCallbacks).toHaveLength(1);
@@ -5131,6 +5383,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
+      relative: true,
       requestId: 78,
       document: 'blog/a',
       path: ['title'],
@@ -5140,7 +5393,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 78,
       ),
-    ).toEqual({ type: 'preview:scroll-result', requestId: 78, found: 'yes' });
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 78,
+      found: 'yes',
+      via: 'self',
+    });
     expect(() => click(document.querySelector('h1')!)).not.toThrow();
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Hello', tag: 'H1' },

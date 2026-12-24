@@ -51,6 +51,30 @@ vi.mock('./bundles.ts', async (importOriginal) => {
   };
 });
 
+// The versions the server speaks while a test upgrades it. Unset: the real ones.
+const upgrade = vi.hoisted(() => ({
+  protocol: undefined as number | undefined,
+  schema: undefined as number | undefined,
+}));
+vi.mock('preview-protocol', async (importOriginal) => {
+  const original = await importOriginal<typeof import('preview-protocol')>();
+  return {
+    ...original,
+    get PROTOCOL_VERSION() {
+      return upgrade.protocol ?? original.PROTOCOL_VERSION;
+    },
+  };
+});
+vi.mock('preview-contract', async (importOriginal) => {
+  const original = await importOriginal<typeof import('preview-contract')>();
+  return {
+    ...original,
+    get SCHEMA_VERSION() {
+      return upgrade.schema ?? original.SCHEMA_VERSION;
+    },
+  };
+});
+
 // The commit cms/work points to, and origin's branch. Both are full SHAs, as git prints them.
 const HEAD = 'h'.repeat(40);
 const BASE = 'b'.repeat(40);
@@ -315,6 +339,10 @@ function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 20));
 }
 
+/** The key of a bundle's rebuild count in the state: the server's versions, then the bundle id. */
+const keyOf = (bundleId: string) =>
+  `${PROTOCOL_VERSION}:${SCHEMA_VERSION}:${bundleId}`;
+
 const mismatchOf = (bundleId: string, speaks: number) =>
   `Bundle ${bundleId} speaks protocol ${speaks}, and the server speaks protocol ${PROTOCOL_VERSION}`;
 const noBundleJson = (bundleId: string) =>
@@ -322,6 +350,8 @@ const noBundleJson = (bundleId: string) =>
 
 afterEach(() => {
   vi.clearAllMocks();
+  upgrade.protocol = undefined;
+  upgrade.schema = undefined;
 });
 
 describe('the triggers', () => {
@@ -695,8 +725,8 @@ describe('the protocol check', () => {
       current: entry('b-2'),
       lastGood: entry('b-2'),
       protocolAttempts: new Map([
-        ['b-1', 1],
-        ['b-2', 1],
+        [keyOf('b-1'), 1],
+        [keyOf('b-2'), 1],
       ]),
     });
     expect((await rig.status.snapshot()).errors.protocolMismatch).toBe(
@@ -708,24 +738,61 @@ describe('the protocol check', () => {
     );
   });
 
-  it('a protocolVersion that differs is reported, and a rebuild that matches clears it', async () => {
-    const rig = await rigOf({ versions: new Map([['b-1', 1]]) });
-    await rig.lifecycle.trigger('publish');
-    expect(rig.build).toHaveBeenCalledTimes(2);
+  it.each([1, 3])(
+    'a protocolVersion %i that differs is reported, and a rebuild that matches clears it',
+    async (version) => {
+      const rig = await rigOf({ versions: new Map([['b-1', version]]) });
+      await rig.lifecycle.trigger('publish');
+      expect(rig.build).toHaveBeenCalledTimes(2);
+      expect((await rig.status.snapshot()).errors.protocolMismatch).toBeNull();
+      expect(rig.store.get().protocolAttempts).toStrictEqual(
+        new Map([
+          [keyOf('b-1'), 1],
+          [keyOf('b-2'), 1],
+        ]),
+      );
+    },
+  );
+
+  it('rebuilds once for each upgrade: a bundle that a rebuild made is rebuilt again for the next one', async () => {
+    // Each bundle speaks the versions the server had when it was built.
+    const built = new Map<string, BundleJson>();
+    const rig = await rigOf({
+      build: async (job) => {
+        built.set(job.bundleId, await identityWith(PROTOCOL_VERSION));
+        return okBuild(job);
+      },
+      readBundle: async (manifestDir) => {
+        const identity = built.get(bundleIdOf(manifestDir));
+        return identity === undefined ? null : { dir: manifestDir, identity };
+      },
+    });
+    await rig.lifecycle.trigger('first-start');
+    upgrade.protocol = PROTOCOL_VERSION + 1;
+    await rig.lifecycle.start();
+    expect(rig.store.get().current).toStrictEqual(entry('b-2'));
+    upgrade.schema = SCHEMA_VERSION + 1;
+    await rig.lifecycle.start();
+    expect(rig.build).toHaveBeenCalledTimes(3);
+    expect(rig.store.get().current).toStrictEqual(entry('b-3'));
     expect((await rig.status.snapshot()).errors.protocolMismatch).toBeNull();
-    expect(rig.store.get().protocolAttempts).toStrictEqual(
-      new Map([
-        ['b-1', 1],
-        ['b-2', 1],
-      ]),
-    );
+  });
+
+  it('a count kept by bundle id alone, as older servers wrote it, does not stop the rebuild', async () => {
+    const rig = await rigOf({
+      state: { ...oldState(), protocolAttempts: new Map([[OLD, 1]]) },
+      versions: new Map([[OLD, 1]]),
+    });
+    await rig.lifecycle.start();
+    expect(rig.build).toHaveBeenCalledTimes(1);
+    expect(rig.store.get().current).toStrictEqual(entry('b-1'));
   });
 
   it('a bundle that was rebuilt once before is only reported on start-up: no second rebuild', async () => {
     const rig = await rigOf({
       state: {
         ...oldState(),
-        protocolAttempts: new Map([[OLD, 1]]),
+        protocolAttempts: new Map([[keyOf(OLD), 1]]),
       },
       versions: new Map([[OLD, 1]]),
     });
@@ -760,7 +827,7 @@ describe('the protocol check', () => {
 
   it('a bundle that matches clears a mismatch shown for an earlier bundle', async () => {
     const rig = await rigOf({
-      state: { ...oldState(), protocolAttempts: new Map([[OLD, 1]]) },
+      state: { ...oldState(), protocolAttempts: new Map([[keyOf(OLD), 1]]) },
       versions: new Map([[OLD, 1]]),
     });
     await rig.lifecycle.start();
@@ -1085,8 +1152,8 @@ describe('review fix 3: the protocol count of a serve shared by two triggers', (
       expect(rig.store.get().current).toStrictEqual(entry('b-2'));
       expect(rig.store.get().protocolAttempts).toStrictEqual(
         new Map([
-          [OLD, 1],
-          ['b-2', 1],
+          [keyOf(OLD), 1],
+          [keyOf('b-2'), 1],
         ]),
       );
       expect((await rig.status.snapshot()).errors.protocolMismatch).toBe(
@@ -2122,8 +2189,8 @@ describe('the candidate build', () => {
     expect(rig.store.get().current).toStrictEqual(entry('b-2'));
     expect(rig.store.get().protocolAttempts).toStrictEqual(
       new Map([
-        ['b-1', 1],
-        ['b-2', 1],
+        [keyOf('b-1'), 1],
+        [keyOf('b-2'), 1],
       ]),
     );
   });
