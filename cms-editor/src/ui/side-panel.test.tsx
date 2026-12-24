@@ -251,8 +251,19 @@ describe('SidePanel', () => {
       'data:src/config/menu.json',
     ]);
     expect(root.querySelector('section.list-group-shared')).not.toBeNull();
-    expect(root.querySelector('.list-group-shared > p')?.textContent).toBe(
+    expect(
+      root.querySelector('#list-group-shared')?.getAttribute('data-tip'),
+    ).toBe('Also used on other pages.');
+    expect(
+      root
+        .querySelector('#list-group-shared')
+        ?.getAttribute('aria-describedby'),
+    ).toBe('list-group-shared-note');
+    expect(root.querySelector('#list-group-shared-note')?.textContent).toBe(
       'Also used on other pages.',
+    );
+    expect(root.querySelector('#list-group-shared-note')?.className).toBe(
+      'visually-hidden',
     );
   });
 

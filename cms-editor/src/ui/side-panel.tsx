@@ -198,8 +198,16 @@ export function SidePanel({
           class="list-group list-group-shared"
           aria-labelledby="list-group-shared"
         >
-          <h3 id="list-group-shared">{strings.sharedGroup}</h3>
-          <p class="list-group-note">{strings.sharedAlsoUsed}</p>
+          <h3
+            id="list-group-shared"
+            data-tip={strings.sharedAlsoUsed}
+            aria-describedby="list-group-shared-note"
+          >
+            {strings.sharedGroup}
+          </h3>
+          <p id="list-group-shared-note" class="visually-hidden">
+            {strings.sharedAlsoUsed}
+          </p>
           <ul>{groups.shared.map((key) => item(key, true))}</ul>
         </section>
       )}
