@@ -1,15 +1,14 @@
 // The JSON codec. Parsing is strict JSON, with the rules of Astro's JSON.parse:
 // comments and trailing commas are errors. Writing diffs the old and new values, then edits the
-// original text one change at a time, with jsonc-parser's `modify` (array items are removed here, see
-// `removeLastItem`), and returns the result only if it reads back as the new value. Keys are read with Object.entries and Map, never assigned onto a plain object, so
-// a key such as `__proto__` stays an ordinary key.
+// original text one change at a time, at the positions jsonc-parser reports, and returns the result
+// only if it reads back as the new value. Only the changed value, or the added or removed member and
+// its comma, is touched, so a one-line list or object stays on one line. Not jsonc-parser's `modify`:
+// it formats the whole line around an edit. Keys are read with Object.entries and Map, never assigned
+// onto a plain object, so a key such as `__proto__` stays an ordinary key.
 import { isDeepStrictEqual } from 'node:util';
 import {
-  applyEdits,
   findNodeAtLocation,
   type JSONPath,
-  type ModificationOptions,
-  modify,
   type Node,
   type ParseError,
   parseTree,
@@ -148,13 +147,17 @@ function collectRecord(
   const next = new Map(
     Object.entries(after).filter(([, value]) => value !== undefined),
   );
+  const removed: Op[] = [];
   for (const [key, previous] of Object.entries(before)) {
     if (next.has(key)) collect(previous, next.get(key), [...path, key], ops);
-    else ops.push({ kind: 'remove', path: [...path, key] });
+    else removed.push({ kind: 'remove', path: [...path, key] });
   }
   for (const [key, value] of next) {
     if (!Object.hasOwn(before, key)) ops.push(setOp([...path, key], value));
   }
+  // Added keys go in before others come out, so an object is never empty between two edits and so
+  // does not lose its layout.
+  ops.push(...removed);
 }
 
 // Arrays are diffed by index. Shrinking removes the tail, last item first, so the indexes still hold.
@@ -196,37 +199,194 @@ function isJsonValue(value: unknown): boolean {
 }
 
 function applyOp(text: string, op: Op, style: Style): string {
-  if (op.kind === 'remove' && typeof op.path.at(-1) === 'number')
-    return removeLastItem(text, op.path.slice(0, -1));
-  const options: ModificationOptions = {
-    formattingOptions: {
-      insertSpaces: style.unit !== '\t',
-      tabSize: style.unit.length,
-      eol: style.eol,
-    },
-  };
-  const value = op.kind === 'set' ? op.value : undefined;
-  return applyEdits(text, modify(text, op.path, value, options));
+  const root = parseTree(text) as Node;
+  const node = findNodeAtLocation(root, op.path);
+  if (node !== undefined) {
+    return op.kind === 'set'
+      ? replaceValue(text, node, op.value, style)
+      : removeMember(text, memberOf(node));
+  }
+  const container = findNodeAtLocation(root, op.path.slice(0, -1));
+  // Only a repeated key leads to a missing node, and the read-back check refuses it.
+  if (op.kind === 'remove' || container === undefined) return text;
+  return addMember(text, container, op.path.at(-1), op.value, style);
 }
 
-// Removes the last item of the array at `path` with the comma before it, and no other byte, so a
-// one-line array stays on one line. Not `modify`: it takes the text before `]` to be one line break,
-// and so leaves part of the item behind (`[1, 2]` became `[12]`).
-function removeLastItem(text: string, path: JSONPath): string {
-  const array = findNodeAtLocation(parseTree(text) as Node, path);
-  const [last, previous] = array?.children?.toReversed() ?? [];
-  // Only a repeated key leads here, and the read-back check refuses it.
-  if (array === undefined || last === undefined) return text;
-  // The only item goes with all the space between the brackets.
-  const from =
-    previous === undefined
-      ? array.offset + 1
-      : previous.offset + previous.length;
-  const to =
-    previous === undefined
-      ? array.offset + array.length - 1
-      : last.offset + last.length;
-  return text.slice(0, from) + text.slice(to);
+// The whole member that holds a value: a property with its key, or an array item itself.
+function memberOf(node: Node): Node {
+  return node.parent?.type === 'property' ? node.parent : node;
+}
+
+// A container written on one line, which an edit keeps on one line. An empty one shows no layout of
+// its own, so it follows the container around it.
+function isOneLine(text: string, node: Node): boolean {
+  if (node.type !== 'object' && node.type !== 'array') return false;
+  if (/[\r\n]/.test(text.slice(node.offset, node.offset + node.length)))
+    return false;
+  if (node.children?.length) return true;
+  const parent = node.parent && memberOf(node).parent;
+  return parent !== undefined && isOneLine(text, parent);
+}
+
+function replaceValue(
+  text: string,
+  node: Node,
+  value: unknown,
+  style: Style,
+): string {
+  const parent = memberOf(node).parent;
+  const oneLine =
+    isOneLine(text, node) || (parent !== undefined && isOneLine(text, parent));
+  const written = render(
+    text,
+    value,
+    oneLine,
+    indentAt(text, node.offset),
+    style,
+  );
+  return splice(text, node.offset, node.offset + node.length, written);
+}
+
+// Removes a member with one comma and the space that goes with it, and no other byte.
+function removeMember(text: string, member: Node): string {
+  const container = member.parent as Node;
+  const members = container.children as Node[];
+  const at = members.indexOf(member);
+  const previous = members[at - 1];
+  const next = members[at + 1];
+  // The only member goes with all the space between the brackets.
+  if (previous === undefined && next === undefined)
+    return splice(
+      text,
+      container.offset + 1,
+      container.offset + container.length - 1,
+      '',
+    );
+  if (next !== undefined) return splice(text, member.offset, next.offset, '');
+  return splice(text, endOf(previous as Node), endOf(member), '');
+}
+
+// Adds a member last: a key of an object, or an item of an array. It is set off from the one before
+// it as the other members are.
+function addMember(
+  text: string,
+  container: Node,
+  key: string | number | undefined,
+  value: unknown,
+  style: Style,
+): string {
+  const oneLine = isOneLine(text, container);
+  const members = container.children ?? [];
+  const last = members.at(-1);
+  // What stands between the member before and the new one, or between the bracket and it.
+  const gap =
+    last === undefined
+      ? oneLine
+        ? ''
+        : style.eol + indentAt(text, container.offset) + style.unit
+      : separator(text, container, members, style);
+  const lineBreak = gap.lastIndexOf('\n');
+  const indent =
+    lineBreak === -1
+      ? indentAt(text, last?.offset ?? container.offset)
+      : (/^[ \t]*/.exec(gap.slice(lineBreak + 1))?.[0] ?? '');
+  const written = render(text, value, oneLine, indent, style);
+  const member =
+    typeof key === 'string'
+      ? `${JSON.stringify(key)}${colonOf(text, last)}${written}`
+      : written;
+  if (last !== undefined)
+    return splice(text, endOf(last), endOf(last), `${gap}${member}`);
+  const close = oneLine ? '' : style.eol + indentAt(text, container.offset);
+  return splice(
+    text,
+    container.offset + 1,
+    container.offset + container.length - 1,
+    `${gap}${member}${close}`,
+  );
+}
+
+// The comma and the space around it that go before a new member. With two members or more it is what
+// stands between the last two. A single member has no comma to read: its line is taken, or one space
+// on one line.
+function separator(
+  text: string,
+  container: Node,
+  members: readonly Node[],
+  style: Style,
+): string {
+  const last = members.at(-1) as Node;
+  const previous = members.at(-2);
+  if (previous !== undefined)
+    return text
+      .slice(endOf(previous), last.offset)
+      .replace(/\r?\n/g, style.eol);
+  if (!isOneLine(text, container))
+    return `,${style.eol}${indentAt(text, last.offset)}`;
+  return isCompact(text) ? ',' : ', ';
+}
+
+// The colon of a new key, with the space the object's last key has around it.
+function colonOf(text: string, sibling: Node | undefined): string {
+  const [key, value] = sibling?.children ?? [];
+  if (key === undefined || value === undefined)
+    return isCompact(text) ? ':' : ': ';
+  return text.slice(endOf(key), value.offset);
+}
+
+// A file with a value right after a key's colon, as minified JSON has, takes no space inside one
+// line. What stands before the closing quote keeps a string that starts with a colon from counting.
+function isCompact(text: string): boolean {
+  return /[^\\:,[{\s]":(?=\S)/.test(text);
+}
+
+// The text of a new value. `indent` is the indentation of the line it starts on.
+function render(
+  text: string,
+  value: unknown,
+  oneLine: boolean,
+  indent: string,
+  style: Style,
+): string {
+  if (oneLine) return renderOneLine(text, jsonForm(value));
+  return JSON.stringify(value, null, style.unit).replaceAll(
+    '\n',
+    style.eol + indent,
+  );
+}
+
+// JSON on one line, spaced as the file is: `{ "a": 1 }` where its objects are padded.
+function renderOneLine(text: string, value: unknown): string {
+  if (typeof value !== 'object' || value === null) return JSON.stringify(value);
+  const comma = isCompact(text) ? ',' : ', ';
+  if (Array.isArray(value))
+    return `[${value.map((item) => renderOneLine(text, item)).join(comma)}]`;
+  const colon = isCompact(text) ? ':' : ': ';
+  const members = Object.entries(value).map(
+    ([key, item]) =>
+      `${JSON.stringify(key)}${colon}${renderOneLine(text, item)}`,
+  );
+  const pad = members.length > 0 && /\{[ \t]+"/.test(text) ? ' ' : '';
+  return `{${pad}${members.join(comma)}${pad}}`;
+}
+
+// The leading space of the line that `offset` is on.
+function indentAt(text: string, offset: number): string {
+  const start = text.lastIndexOf('\n', offset - 1) + 1;
+  return /^[ \t]*/.exec(text.slice(start, offset))?.[0] ?? '';
+}
+
+function endOf(node: Node): number {
+  return node.offset + node.length;
+}
+
+function splice(
+  text: string,
+  from: number,
+  to: number,
+  insert: string,
+): string {
+  return text.slice(0, from) + insert + text.slice(to);
 }
 
 function notJson(): CodecError {

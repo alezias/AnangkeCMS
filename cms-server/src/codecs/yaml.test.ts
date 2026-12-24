@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { markdownCodec } from './frontmatter.ts';
 import { CodecError } from './types.ts';
 import { yamlCodec } from './yaml.ts';
 
@@ -699,5 +700,268 @@ describe('yamlCodec: a key the value does not name', () => {
       name: 'Anna',
       legacy: { since: 2019 },
     });
+  });
+});
+
+// A `[…]` or `{…}` that did not change keeps its text, whatever its spacing, and every line outside
+// the edit keeps its bytes.
+describe('yamlCodec.write: lists and objects on one line', () => {
+  // How a list and a map are written: brackets, padding and separator.
+  const LISTS = ['[a, b]', '[ a, b ]', '[a,b]', '[a , b ]', '[  a, b,]'];
+  const MAPS = ['{k: 1}', '{ k: 1 }', '{k: 1 , j: [ x]}'];
+  const LONG = [
+    '[a,\n    b]',
+    '[\n    a,\n    b\n  ]',
+    '[a, # why\n    b]',
+    '[a, b # why\n  ]',
+    '{\n    k: 1,\n    # why\n  }',
+    '[&x a, *x]',
+  ];
+
+  function document(list, map, eol) {
+    return [
+      'title: One   # kept apart',
+      `tags: ${list} # trailing`,
+      `meta: ${map}`,
+      'nested:',
+      `  inner: ${list}`,
+      '  other: 1',
+      'rows:',
+      `  - ${map}`,
+      `  - ${list}`,
+      'last: end',
+      '',
+    ]
+      .join('\n')
+      .replaceAll('\n', eol);
+  }
+
+  it.each(['\n', '\r\n'])(
+    'changes one line only when a scalar changes (%j)',
+    (eol) => {
+      for (const list of [...LISTS, ...LONG])
+        for (const map of MAPS) {
+          // The comment before `title`'s value keeps one space, as the library writes it.
+          const text = document(list, map, eol).replace('One   #', 'One #');
+          const value = yamlCodec.parse(text);
+          for (const [key, next] of [
+            ['title', 'Two'],
+            ['last', 'start'],
+          ]) {
+            const written = yamlCodec.write(text, { ...value, [key]: next });
+            expect(written, `${list} ${map} ${key}`).toBe(
+              text.replace(key === 'title' ? 'One' : 'end', next),
+            );
+          }
+        }
+    },
+  );
+
+  it('keeps the others when keys and items are added and removed', () => {
+    for (const list of LISTS)
+      for (const map of MAPS) {
+        const text = document(list, map, '\n').replace('One   #', 'One #');
+        const value = yamlCodec.parse(text);
+        const context = `${list} ${map}`;
+        expect(yamlCodec.write(text, { ...value, added: 1 }), context).toBe(
+          `${text}added: 1\n`,
+        );
+        const { meta, ...rest } = value;
+        expect(yamlCodec.write(text, rest), context).toBe(
+          text.replace(`meta: ${map}\n`, ''),
+        );
+        const rows = [...value.rows, 'z'];
+        expect(yamlCodec.write(text, { ...value, rows }), context).toBe(
+          text.replace('last: end', '  - z\nlast: end'),
+        );
+        expect(
+          yamlCodec.write(text, { ...value, rows: [value.rows[1]] }),
+          context,
+        ).toBe(text.replace(`  - ${map}\n`, ''));
+      }
+  });
+
+  it.each([
+    ['a: [a, b]\n', { a: ['a', 'b', 'c'] }, 'a: [a, b, c]\n'],
+    ['a: [ a, b ]\n', { a: ['a'] }, 'a: [ a ]\n'],
+    ['a: {k: 1}\n', { a: { k: 2 } }, 'a: {k: 2}\n'],
+    ['a: { k: 1 }\n', { a: { k: 1, j: 2 } }, 'a: { k: 1, j: 2 }\n'],
+    ['a: []\n', { a: ['b'] }, 'a: [b]\n'],
+    // A changed list does not touch the spacing of the ones inside it or beside it.
+    [
+      'a: [ [x], { k: 1 } ]\nb: {j: [ y ]}\n',
+      { a: [['x'], { k: 2 }], b: { j: ['y'] } },
+      'a: [ [x], { k: 2 } ]\nb: {j: [ y ]}\n',
+    ],
+    // A comment after the closing bracket stays when the one inside is copied with the list.
+    [
+      'a: [x, # in\n  y] # out\nb: 1\n',
+      { a: ['x', 'y'], b: 2 },
+      'a: [x, # in\n  y] # out\nb: 2\n',
+    ],
+    ['[x,y] # out\n', ['x', 'y', 'z'], '[x, y, z] # out\n'],
+    [
+      'a: &l [x]\nb: *l\nc: 1\n',
+      { a: ['x'], b: ['x'], c: 2 },
+      'a: &l [x]\nb: *l\nc: 2\n',
+    ],
+    // An anchor inside a copied list, named by an alias outside it.
+    [
+      'a: [&x v]\nb: *x\nc: 1\n',
+      { a: ['v'], b: 'v', c: 2 },
+      'a: [&x v]\nb: *x\nc: 2\n',
+    ],
+  ])('writes %j as asked', (original, value, expected) => {
+    expect(yamlCodec.write(original, value)).toBe(expected);
+  });
+
+  it('reads the indent from a line outside a list that is written over several lines', () => {
+    const text = 'a: [x,\n       y]\nb:\n  c: 1\n';
+    expect(yamlCodec.write(text, { a: ['x', 'y'], b: { c: 2 } })).toBe(
+      'a: [x,\n       y]\nb:\n  c: 2\n',
+    );
+  });
+
+  it('writes its own layout where a copied list would break the file', () => {
+    // The first indented line sets 4 spaces, so `c.d` moves right of the second line of its list.
+    const text = 'a:\n    b: 1\nc:\n  d: [x,\n   y]\n';
+    const written = yamlCodec.write(text, {
+      a: { b: 2 },
+      c: { d: ['x', 'y'] },
+    });
+    expect(written).toBe('a:\n    b: 2\nc:\n    d: [ x, y ]\n');
+  });
+
+  it.each([
+    ['removes the anchor an alias names', 'p: &x a\nq: *x\n', { q: 'a' }],
+    [
+      'changes an anchored value but not its alias',
+      'p: &x a\nq: *x\n',
+      { p: 'b', q: 'a' },
+    ],
+  ])('refuses, as a codec error, a change that %s', (_label, text, value) => {
+    const error = codecErrorOf(() => yamlCodec.write(text, value));
+    expect({ message: error.message, format: error.format }).toEqual({
+      message:
+        'Value cannot be written as YAML: it does not read back as given',
+      format: 'yaml',
+    });
+  });
+});
+
+// A comment is written once: none is lost, and none is doubled by the copy of a list or object.
+describe('yamlCodec.write: the comments around lists and objects on one line', () => {
+  // Each comment is `#!` and a number, so that a `#` inside a string is not taken for one.
+  const COLLECTIONS = [
+    '[a]',
+    '["/a#top"]',
+    "['#b', c]",
+    '{k: "#c"}',
+    '[x, #!1\n    y]',
+    '[x, y #!1\n  ]',
+    '[x, y, #!1\n  ]',
+    '[ #!1\n  ]',
+    '[["#a"], #!1\n  ]',
+    '[["#a"], #!1\n    [b]]',
+    '[[x, #!1\n    ], #!6\n    b]',
+    '[[a] #!1\n    , b]',
+    '{k: 1, j: [z], #!1\n  }',
+  ];
+  // What follows the closing bracket: comments on its line and on lines of their own.
+  const AFTER = [
+    '',
+    ' #!2',
+    '\n  #!3',
+    ' #!2\n  #!3\n\n  #!4',
+    '\n#!5',
+    '\n\n  #!3\n',
+    '\n    #!3\n#!5',
+  ];
+
+  const comments = (text) => (text.match(/#!\d/g) ?? []).toSorted();
+
+  // [what holds the collection, the text before it]
+  const PLACES = [
+    ['a key', 'm: '],
+    ['a list item', 'm:\n  - '],
+    ['a nested key', 'm:\n  n: '],
+  ];
+
+  it.each(PLACES)('keeps each comment once after %s', (_place, before) => {
+    for (const collection of COLLECTIONS)
+      for (const after of AFTER) {
+        const text = `${before}${collection}${after}\ntitle: Old\n`;
+        const value = yamlCodec.parse(text);
+        const changed = { ...value, title: 'New' };
+        const written = yamlCodec.write(text, changed);
+        const context = JSON.stringify([text, written]);
+        expect(yamlCodec.parse(written), context).toStrictEqual(changed);
+        expect(comments(written), context).toEqual(comments(text));
+
+        // The list or object itself changes, so the library writes it.
+        const holder = before === 'm: ' ? value : value.m;
+        const key = before === 'm: ' ? 'm' : Array.isArray(holder) ? 0 : 'n';
+        const list = holder[key];
+        if (Array.isArray(list)) list.push('n');
+        else list.added = 'n';
+        const grown = yamlCodec.write(text, value);
+        const grownContext = JSON.stringify([text, grown]);
+        expect(yamlCodec.parse(grown), grownContext).toStrictEqual(value);
+        expect(comments(grown), grownContext).toEqual(comments(text));
+      }
+  });
+
+  it.each([
+    'links: ["/a#top"]\n  # TODO: replace\ntitle: Old\n',
+    'a: [x, # in\n  y]\n  # keep me\ntitle: Old\n',
+    'a: [x, # in\n  y] # out\n  # more\n\n  # even more\ntitle: Old\n',
+    'm: [["#a"], # c\n  ]\ntitle: Old\n',
+  ])('changes only the title line of %j', (text) => {
+    for (const eol of ['\n', '\r\n']) {
+      const original = text.replaceAll('\n', eol);
+      const value = { ...yamlCodec.parse(original), title: 'New' };
+      expect(yamlCodec.write(original, value)).toBe(
+        original.replace('Old', 'New'),
+      );
+    }
+  });
+
+  it.each(COLLECTIONS)(
+    'keeps each comment once after %j at the end',
+    (collection) => {
+      for (const after of AFTER) {
+        const text = `title: Old\nm: ${collection}${after}\n`;
+        const value = { ...yamlCodec.parse(text), title: 'New' };
+        const written = yamlCodec.write(text, value);
+        expect(comments(written), JSON.stringify(written)).toEqual(
+          comments(text),
+        );
+      }
+    },
+  );
+
+  it('writes a comment once when a list inside the changed one has it', () => {
+    const written = yamlCodec.write('m: [["#a"], # c\n  ]\n', {
+      m: [['#a'], 'n'],
+    });
+    expect(written.match(/# c/g)).toHaveLength(1);
+  });
+
+  it.each(['m: [k: v #c\n  , b]\n', 'm: [ #x\n  k: v #c\n  , b]\n'])(
+    'keeps the comments of a pair without braces in %j',
+    (text) => {
+      const value = { m: [{ k: 'v' }, 'b', 'n'] };
+      const written = yamlCodec.write(text, value);
+      expect(yamlCodec.parse(written)).toStrictEqual(value);
+      expect(written.match(/#\w/g)).toEqual(text.match(/#\w/g));
+    },
+  );
+
+  it('keeps the comments in the frontmatter of a page', () => {
+    const text =
+      '---\nlinks: ["/a#top"]\n  # TODO: replace\ntitle: Old\n---\nHi\n';
+    const value = markdownCodec.parse(text);
+    value.data.title = 'New';
+    expect(markdownCodec.write(text, value)).toBe(text.replace('Old', 'New'));
   });
 });
