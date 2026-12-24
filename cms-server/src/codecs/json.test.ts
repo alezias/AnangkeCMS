@@ -600,6 +600,24 @@ describe('jsonCodec.write: removing array items', () => {
     expect(jsonCodec.write(original, value)).toBe(expected);
   });
 
+  // First, middle, last and only item of a list and of an object, inside one-line parents.
+  it.each(['first', 'middle', 'last', 'only'])(
+    'removes the %s item or key inside one-line arrays and objects',
+    (place) => {
+      const all = place === 'only' ? ['a'] : ['a', 'b', 'c'];
+      const at = { first: 0, middle: 1, last: 2, only: 0 }[place];
+      const kept = all.toSpliced(at, 1);
+      const list = (items) => items;
+      const object = (items) =>
+        Object.fromEntries(items.map((key) => [key, key]));
+      for (const shape of [list, object]) {
+        const wrap = (items) => ({ o: { in: [[shape(items)], 'z'] }, z: 1 });
+        const written = jsonCodec.write(JSON.stringify(wrap(all)), wrap(kept));
+        expect(jsonCodec.parse(written)).toStrictEqual(wrap(kept));
+      }
+    },
+  );
+
   it('refuses a byte-order mark, as JSON.parse does', () => {
     const run = () => jsonCodec.write('\uFEFF[1, 2]', [1]);
     expect(codecErrorOf(run).message).toBe(
