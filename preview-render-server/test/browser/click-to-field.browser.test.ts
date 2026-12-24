@@ -31,6 +31,7 @@ interface ProbeAnalysis {
 }
 
 const MENU = 'data:src/config/menu.json';
+const SOCIAL = 'data:src/config/social.json';
 
 let preview: Preview | undefined;
 afterEach(async () => {
@@ -47,7 +48,10 @@ const clickMessage = async (
   selector: string,
 ): Promise<ClickMessage> => {
   const before = p.messages.length;
-  await p.eval(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  // An SVG element has no click() of its own.
+  await p.eval(
+    `document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`,
+  );
   let found: ClickMessage | undefined;
   await waitUntil(async () => {
     found = p.messages
@@ -106,6 +110,75 @@ describe('click-to-field', () => {
     expect(
       await clickMessage(preview, 'footer a[href="/pricing"]'),
     ).toMatchObject({ document: MENU, path: ['footer', 0, 'menu', 0, 'text'] });
+  });
+
+  it('maps a click on the third paragraph of a post to its body, with the text of the paragraph and the place in it', async () => {
+    preview = await openPreview('/blog/blog-1');
+    preview.editClicks(true);
+    preview.post({});
+    await firstShown(preview);
+    const before = preview.messages.length;
+    // A click on the first letter of a word in the middle of the paragraph.
+    await preview.eval(`(() => {
+      const paragraph = document.querySelectorAll('.content > p')[2];
+      paragraph.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const node = paragraph.firstChild;
+      const start = node.data.indexOf('volutpat');
+      const word = document.createRange();
+      word.setStart(node, start);
+      word.setEnd(node, start + 1);
+      const box = word.getBoundingClientRect();
+      paragraph.dispatchEvent(new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + 1,
+        clientY: box.top + box.height / 2,
+      }));
+    })()`);
+    const { messages } = preview;
+    const clicked = () =>
+      messages
+        .slice(before)
+        .find((item): item is ClickMessage => item.type === 'preview:click');
+    await waitUntil(async () => clicked() !== undefined);
+    const click = clicked()!;
+    expect(click).toMatchObject({
+      document: 'blog/blog-1',
+      path: ['body'],
+      text: expect.stringMatching(/^Nam ut rutrum ex, .* euismod\.$/),
+    });
+    expect(click.offset).toBe(click.text.indexOf('volutpat'));
+  });
+
+  it('goes to the item of a social icon in the footer, and a click on the icon opens that item', async () => {
+    preview = await openPreview('/faq');
+    preview.editClicks(true);
+    preview.post({});
+    const shown = await firstShown(preview);
+    const links = [0, 1, 2, 3].map((item) => ['main', item, 'link']);
+    expect(shown.documents[SOCIAL]?.landmarks?.footer).toEqual(
+      expect.arrayContaining(links),
+    );
+    const icon = (item: number) =>
+      `document.querySelectorAll('footer .social-icons a')[${item}]`;
+    const inView = (item: number) =>
+      preview!.eval<boolean>(`(() => {
+        const box = ${icon(item)}.getBoundingClientRect();
+        return box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
+      })()`);
+    expect(await inView(1)).toBe(false);
+    expect(await preview.scrollTo(SOCIAL, ['main', 1, 'icon'])).toMatchObject({
+      found: 'yes',
+      via: 'relative',
+    });
+    await waitUntil(() => inView(1));
+
+    const click = await clickMessage(
+      preview,
+      'footer .social-icons li:nth-child(3) svg',
+    );
+    expect(click.document).toBe(SOCIAL);
+    expect(click.path?.slice(0, 2)).toEqual(['main', 2]);
   });
 
   it('keeps the positions of the collections on a page that fails on a token of a data file', async () => {

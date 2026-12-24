@@ -2,17 +2,20 @@
 // @astrojs/internal-helpers), so the value is what the site reads: `<<` merge keys are expanded, and
 // unquoted dates are Date objects. Writing diffs the new value against `toJS()` of the original, then
 // changes only the nodes that differ, through the yaml Document API, so comments, key order and
-// quoting survive. The library re-serialises the whole document, so the text differs from the original
-// only on the edited lines; the layout (indent, indentSeq, line ending, final newline) is read back from
-// the original to keep that true.
+// quoting survive. The library re-serialises the whole document, so to keep the other lines as they
+// are, the layout (indent, indentSeq, line ending, final newline) is read back from the original, and
+// each `[…]` or `{…}` that did not change is copied from it. The result is returned only if it reads
+// back as the new value.
 import {
   Document,
   isAlias,
+  isCollection,
   isMap,
   isNode,
   isScalar,
   isSeq,
   parseDocument,
+  visit,
   type YAMLMap,
   type YAMLSeq,
 } from 'yaml';
@@ -50,24 +53,142 @@ function writeYaml(original: string, value: unknown): string {
       finalNewline: true,
     });
   }
+  if (sameValue(readDocument(original).toJS(), value)) return original;
+  // Where a copied list or object would break the text (its later lines no longer indented enough),
+  // the second try writes the library's own layout.
+  for (const keepFlow of [true, false]) {
+    const text = edited(original, value, keepFlow);
+    if (text !== undefined && readsAs(text, value)) return text;
+  }
+  throw new CodecError(
+    'Value cannot be written as YAML: it does not read back as given',
+    { format: FORMAT },
+  );
+}
+
+// The original with the changes made, or `undefined` when the library cannot serialise the result
+// (an alias that now comes before its anchor).
+function edited(
+  original: string,
+  value: unknown,
+  keepFlow: boolean,
+): string | undefined {
   const doc = readDocument(original);
-  const before = doc.toJS();
-  if (sameValue(before, value)) return original;
+  const layout = layoutOf(outsideFlows(doc, original));
+  const flows = keepFlow ? flowCollections(doc) : new Map<FlowNode, Flow>();
   doc.contents = patchNode(
     doc,
     doc.contents,
-    before,
+    doc.toJS(),
     value,
   ) as typeof doc.contents;
-  if (!sameValue(doc.toJS(), value)) {
-    throw new CodecError(
-      'Value cannot be written as YAML: it does not read back as given',
-      {
-        format: FORMAT,
-      },
+  const copies = keepFlows(doc, original, flows);
+  try {
+    // Filled in last, so that a copy keeps its own line endings.
+    return copies.reduce(
+      (text, [mark, copy]) => text.replace(mark, () => copy),
+      serialize(doc, layout),
     );
+  } catch {
+    return undefined;
   }
-  return serialize(doc, layoutOf(original));
+}
+
+// The last check before the text leaves the codec: a wrong edit must never reach the disk.
+function readsAs(text: string, value: unknown): boolean {
+  try {
+    return sameValue(readDocument(text).toJS(), value);
+  } catch {
+    return false;
+  }
+}
+
+type FlowNode = YAMLMap | YAMLSeq;
+
+// The text with each `[…]` and `{…}` emptied, so that the indent of its later lines is not read as
+// the indent of the file.
+function outsideFlows(doc: Document, source: string): string {
+  const ranges: [number, number][] = [];
+  visit(doc, {
+    Collection: (_, node) => {
+      if (!node.flow) return undefined;
+      const [start, end] = node.range as [number, number, number];
+      ranges.push([start, end]);
+      return visit.SKIP;
+    },
+  });
+  return ranges.reduceRight(
+    (text, [start, end]) => `${text.slice(0, start)}[]${text.slice(end)}`,
+    source,
+  );
+}
+
+/** A `[…]` or `{…}` before the changes: what it read as, and whether it stood inside another one. */
+interface Flow {
+  value: unknown;
+  nested: boolean;
+}
+
+// Every `[…]` and `{…}` of the document.
+function flowCollections(doc: Document): Map<FlowNode, Flow> {
+  const flows = new Map<FlowNode, Flow>();
+  visit(doc, {
+    Collection: (_, node, path) => {
+      if (!node.flow) return;
+      // A `k: v` item of a list is a map without braces. Its range ends at its value, so a copy would
+      // drop its comment: the library writes it.
+      const [first] = node.items as { key?: { range?: number[] } }[];
+      if (isMap(node) && first?.key?.range?.[0] === node.range?.[0]) return;
+      const nested = path.some((parent) => isCollection(parent) && parent.flow);
+      flows.set(node, { value: node.toJS(doc), nested });
+    },
+  });
+  return flows;
+}
+
+// The library has one spacing for every `[…]` and `{…}`, and writes each on one line. So a collection
+// that reads as before is written as a mark, to be replaced by its original text, and a changed one
+// gets the space inside its brackets that it had. Returns each mark with its text.
+function keepFlows(
+  doc: Document,
+  source: string,
+  flows: Map<FlowNode, Flow>,
+): [string, string][] {
+  const copies: [string, string][] = [];
+  for (const [node, before] of flows) {
+    const [start, end, after] = node.range as [number, number, number];
+    const write = node.toString.bind(node);
+    if (!sameValue(before.value, node.toJS(doc))) {
+      const pad = source[start + 1] === ' ' ? ' ' : '';
+      node.toString = (ctx, ...rest) =>
+        write(ctx && { ...ctx, flowCollectionPadding: pad }, ...rest);
+      continue;
+    }
+    // The comments after the closing bracket are copied too, so that they stay on their lines. Not
+    // inside another `[…]` or `{…}`, where a comma follows that the comment would hide.
+    const copy = source.slice(start, before.nested ? end : after).trimEnd();
+    // NUL never comes out of the library as it is, so the mark is in no other text. It opens with the
+    // bracket, by which the library places an anchor on the same line.
+    const mark = `${copy.charAt(0)}\0${copies.length}\0`;
+    copies.push([mark, copy]);
+    // The library must not write a comment that the copy already has. Outside another `[…]` or `{…}`,
+    // that is the node's whole comment. Inside one, it is the first part, read from the copy alone,
+    // and the rest, from after the comma, stays.
+    const copied = before.nested && parseDocument(copy).contents?.comment;
+    if (!before.nested) node.comment = null;
+    else if (copied)
+      node.comment = node.comment?.slice(copied.length + 1) || null;
+    node.toString = (ctx) => {
+      // An alias further on may name an anchor inside the copy.
+      visit(node, {
+        Node: (_, inner) => {
+          if (inner.anchor) ctx?.anchors.add(inner.anchor);
+        },
+      });
+      return mark;
+    };
+  }
+  return copies;
 }
 
 // Parses with Astro's options. Any parse error (duplicate keys included) is a CodecError at its line.

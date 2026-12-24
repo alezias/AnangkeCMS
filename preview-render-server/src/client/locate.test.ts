@@ -3,13 +3,17 @@
 import type { ProbeToken } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  blockOf,
+  blockText,
   buildLocators,
   elementHash,
   elementKey,
+  firstBlock,
   hashPositions,
   isHidden,
   linkHash,
   matchText,
+  nearness,
   resolveLocator,
   samePath,
   showsValue,
@@ -74,6 +78,7 @@ describe('buildLocators', () => {
           tagName: 'H1',
           words: wordsHash('Hello'),
           digits: true,
+          landmark: 'main',
         },
       ],
       head: false,
@@ -86,6 +91,7 @@ describe('buildLocators', () => {
           tagName: 'A',
           attribute: 'href',
           words: linkHash('/blog'),
+          landmark: 'main',
         },
       ],
       head: false,
@@ -99,13 +105,14 @@ describe('buildLocators', () => {
           attribute: 'src',
           words: wordsHash('/img.png#'),
           digits: true,
+          landmark: 'main',
         },
       ],
       head: false,
     });
     // A number token is found by its digits and resolved to its token key.
     expect(located.get('xcms7x')).toEqual({
-      locators: [{ indexes: [0, 3], tagName: 'SPAN' }],
+      locators: [{ indexes: [0, 3], tagName: 'SPAN', landmark: 'main' }],
       head: false,
     });
   });
@@ -686,5 +693,126 @@ describe('samePath', () => {
     [[0], ['0'], false],
   ])('%j and %j is %s', (a, b, expected) => {
     expect(samePath(a, b)).toBe(expected);
+  });
+});
+
+describe('the landmark of a position', () => {
+  it.each([
+    ['<header><p>xcms1x</p></header>', 'header'],
+    ['<nav><p>xcms1x</p></nav>', 'nav'],
+    ['<main><p>xcms1x</p></main>', 'main'],
+    ['<aside><p>xcms1x</p></aside>', 'aside'],
+    ['<footer>xcms1x</footer>', 'footer'],
+    ['<header><nav><a>xcms1x</a></nav></header>', 'header'],
+    ['<main><article><header>xcms1x</header></article></main>', 'main'],
+    ['<section><p>xcms1x</p></section>', undefined],
+  ])('%s: %s', (body, landmark) => {
+    const located = buildLocators(window, `<body>${body}</body>`, {
+      xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+    });
+    const [locator] = located.get('xcms1x')!.locators;
+    expect(locator?.landmark).toBe(landmark);
+    expect(Object.hasOwn(locator!, 'landmark')).toBe(landmark !== undefined);
+  });
+});
+
+describe('nearness', () => {
+  it.each([
+    // The same list item, then the group around it.
+    [['main', 0, 'icon'], ['main', 0, 'link'], 2],
+    [['main', 0, 'icon'], ['main', 0, 'image', 'alt'], 2],
+    [['hero', 'cta', 'label'], ['hero', 'title'], 1],
+    [['data', 'hero', 'title'], ['data', 'hero', 'text'], 2],
+    // Another item of the list.
+    [['main', 0, 'icon'], ['main', 1, 'icon'], 0],
+    [['tags', 0], ['tags', 1], 0],
+    // Only the document is shared.
+    [['title'], ['text'], 0],
+    [['data', 'title'], ['data', 'text'], 0],
+    [['data', 'title'], ['body'], 0],
+    // The field itself, and a field that holds the other.
+    [['hero', 'title'], ['hero', 'title'], 0],
+    [['hero'], ['hero', 'title'], 0],
+    [['hero', 'title'], ['hero'], 1],
+    [[], ['title'], 0],
+  ])('%j and %j: %i', (path, other, expected) => {
+    expect(nearness(path, other)).toBe(expected);
+  });
+});
+
+describe('the blocks of a body', () => {
+  const at = (id: string) => document.getElementById(id)!;
+
+  it.each([
+    ['<p id="want"><b id="from">x</b></p>'],
+    ['<h2 id="want"><a id="from">x</a></h2>'],
+    ['<ul id="want"><li id="from">x</li></ul>'],
+    ['<ol id="want"><li><em id="from">x</em></li></ol>'],
+    ['<table id="want"><tr><td id="from">x</td></tr></table>'],
+    ['<table id="want"><tr><th id="from">x</th></tr></table>'],
+    ['<ul><li><p id="want"><i id="from">x</i></p></li></ul>'],
+    ['<div><span id="want">x</span></div>'],
+  ])('starts at the top element of the first one: %s', (html) => {
+    document.body.innerHTML = html;
+    const from = document.getElementById('from') ?? at('want');
+    expect(firstBlock(from)).toBe(at('want'));
+  });
+
+  it.each([
+    ['<ul id="want"><li><p id="from">x</p></li></ul>'],
+    ['<li><ol id="want"><li><p><b id="from">x</b></p></li></ol></li>'],
+    ['<p id="want">x</p>'],
+  ])('starts at the list for a body that starts with one: %s', (html) => {
+    document.body.innerHTML = html;
+    const from = document.getElementById('from') ?? at('want');
+    expect(firstBlock(from, true)).toBe(at('want'));
+  });
+
+  it('finds the block around a click, no larger than the given element', () => {
+    document.body.innerHTML =
+      '<ul id="list"><li id="item"><b id="bold">x</b></li></ul><li id="site"><div id="body"><i id="plain">y</i></div></li>';
+    expect(blockOf(at('bold'), at('list'))).toBe(at('item'));
+    expect(blockOf(at('item'), at('item'))).toBe(at('item'));
+    expect(blockOf(at('list'), at('list'))).toBe(at('list'));
+    expect(blockOf(at('plain'), at('body'))).toBe(at('body'));
+  });
+
+  describe('the text and the position in it', () => {
+    const block = () => {
+      document.body.innerHTML =
+        '<p id="p">\n  One <b>two</b>\n  three </p><p id="other">x</p>';
+      return at('p');
+    };
+
+    it.each([
+      ['the start of the block', 0, 0, 0],
+      ['the first letter', 0, 3, 0],
+      ['inside the first text', 0, 5, 2],
+      ['after the space that ends a text', 0, 7, 4],
+      ['inside the nested element', 1, 2, 6],
+      ['after folded whitespace', 2, 3, 8],
+      ['the end of the text', 2, 8, 13],
+      ['the space after the text', 2, 9, 13],
+      ['past the end of a text that got shorter', 2, 99, 13],
+    ])('%s', (_, child, offset, expected) => {
+      const p = block();
+      const node = p.childNodes[child]!;
+      const text = node.nodeType === 3 ? node : node.firstChild!;
+      expect(blockText(p, { offsetNode: text, offset })).toEqual({
+        text: 'One two three',
+        offset: expected,
+      });
+    });
+
+    it('has no position without a caret, on an element, or in another block', () => {
+      const p = block();
+      const text = { text: 'One two three' };
+      expect(blockText(p, null)).toEqual(text);
+      expect(blockText(p, undefined)).toEqual(text);
+      expect(blockText(p, { offsetNode: p, offset: 1 })).toEqual(text);
+      expect(
+        blockText(p, { offsetNode: at('other').firstChild!, offset: 1 }),
+      ).toEqual(text);
+    });
   });
 });

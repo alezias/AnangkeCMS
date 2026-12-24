@@ -484,7 +484,7 @@ describe('changeEntry on a keyed file (keyed.json)', () => {
   it('leaves a valid empty object when the last entry is removed', () => {
     const one = '{\n  "only": {\n    "x": 1\n  }\n}\n';
     expect(changeEntry(JSON_FORMAT, one, { op: 'remove', key: 'only' })).toBe(
-      '{\n}\n',
+      '{}\n',
     );
   });
 

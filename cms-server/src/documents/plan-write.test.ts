@@ -69,7 +69,7 @@ describe('planWrite: file() collections', () => {
       {
         op: 'write',
         path: TESTIMONIALS,
-        text: '[\n  {\n    "id": "ana",\n    "quote": "Great"\n  },\n  {\n    "id": "ben",\n    "quote": "Fine"\n  }\n]\n',
+        text: '[\n  { "id": "ana", "quote": "Great" },\n  {\n    "id": "ben",\n    "quote": "Fine"\n  }\n]\n',
       },
     ]);
   });
@@ -118,7 +118,7 @@ describe('planWrite: file() collections', () => {
       {
         op: 'write',
         path: TESTIMONIALS,
-        text: '[\n  {\n    "id": "ben",\n    "quote": "Fine"\n  }\n]\n',
+        text: '[\n  { "id": "ben", "quote": "Fine" }\n]\n',
       },
     ]);
   });

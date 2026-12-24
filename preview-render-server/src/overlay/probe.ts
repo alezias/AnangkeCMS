@@ -167,10 +167,16 @@ function allocate(
   document: string,
   path: FieldPath,
   kind: ProbeKind,
+  list = false,
 ): string | undefined {
   const allocated = nextToken(probe);
   if (allocated === undefined) return undefined;
-  probe.entries.set(allocated.token, { document, path, kind });
+  probe.entries.set(allocated.token, {
+    document,
+    path,
+    kind,
+    ...(list && { list }),
+  });
   return allocated.token;
 }
 
@@ -279,23 +285,27 @@ function insertToken(
   return lines.join(newline);
 }
 
+/** A line that opens a list, not one inside a quote. */
+const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
+
 /** `source` with a token from `allocateToken` inserted at its first content line;
  *  a source with no such line is returned unchanged (and no token is allocated). */
 function probedMarkdown(
   source: string,
-  allocateToken: () => string | undefined,
+  allocateToken: (list: boolean) => string | undefined,
 ): string {
   const target = bodyTarget(source);
   if (target === undefined) return source;
-  const token = allocateToken();
+  const line = source.split(/\r?\n/)[target.index] as string;
+  const token = allocateToken(LIST_ITEM.test(line));
   return token === undefined ? source : insertToken(source, target, token);
 }
 
 /** The body with its token inserted into the first content line (no extra
  *  element is added). */
 function probedBody(probe: ProbeState, body: string, document: string): string {
-  return probedMarkdown(body, () =>
-    allocate(probe, document, ['body'], 'markdown'),
+  return probedMarkdown(body, (list) =>
+    allocate(probe, document, ['body'], 'markdown', list),
   );
 }
 

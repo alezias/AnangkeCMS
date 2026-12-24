@@ -76,6 +76,8 @@ export interface ProbeToken {
   document: string;
   path: FieldPath;
   kind: ProbeKind;
+  /** A body that starts with a list: its first block is the list around its token, not the item or the paragraph. */
+  list?: true;
 }
 
 /** The probe render's answer: every token the overlay allocated, and whether the
@@ -221,7 +223,8 @@ export interface ClickMessage {
   document?: string;
   path?: FieldPath;
   /** Always present, for the editor's fallback: the clicked element's own text,
-   *  whitespace collapsed, cut at 200 characters. */
+   *  whitespace collapsed, cut at 200 characters. For a click on a block of a
+   *  body it is the whole text of that block (a paragraph, a list item, a cell). */
   text: string;
   tag: string;
   /** The point of the click, in the frame's viewport coordinates. */
@@ -313,7 +316,8 @@ export type PageMessage =
   | ShownMessage
   | KeyMessage;
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
+/** Whether a value is an object that is not a list. */
+export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Runtime check for what the bridge receives. Only the envelope is checked;
@@ -328,7 +332,7 @@ export function isDraftMessage(data: unknown): data is DraftMessage {
 }
 
 /** Whether a value is a field path: an array of object keys and list indexes. */
-function isFieldPath(value: unknown): value is FieldPath {
+export function isFieldPath(value: unknown): value is FieldPath {
   return (
     Array.isArray(value) &&
     value.every((part) => typeof part === 'string' || typeof part === 'number')
@@ -343,7 +347,9 @@ const isFieldPaths = (value: unknown): value is FieldPath[] =>
   Array.isArray(value) && value.every(isFieldPath);
 
 /** Whether every value of an object is a list of field paths. */
-const isPathLists = (value: unknown): value is Record<string, FieldPath[]> =>
+export const isPathLists = (
+  value: unknown,
+): value is Record<string, FieldPath[]> =>
   isObject(value) && Object.values(value).every(isFieldPaths);
 
 /** The most fields one set of options may exclude, over all its documents. */

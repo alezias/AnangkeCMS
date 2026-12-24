@@ -150,14 +150,14 @@ One per format. A codec parses text into a value and writes a value back into th
 
 | Format | What a save keeps |
 | --- | --- |
-| JSON | key order, the file's indentation (2 spaces for a new file), the final newline |
+| JSON | key order, the file's indentation (2 spaces for a new file), the final newline. Only the changed value or the added or removed member is touched, so a one-line list or object stays on one line |
 | YAML | comments, key order and quoting, through the `yaml` Document API; dates stay as written unless the value changed. Parsed as Astro parses it (`schema: 'core'`, the timestamp tag, `merge: true`) |
 | Markdown, MDX | frontmatter through the YAML codec; the body exactly as given, byte for byte when only the frontmatter changed. A file gets frontmatter only if the data is not empty |
 | `file()` entries | only the entry found by `entryKey` is rewritten; the rest of the file stays |
 
 A save never converts a format. Read-only formats (`toml`, `other`) answer `422 read-only`.
 
-**Known limit of the YAML codec.** The guarantee is "only the edited lines differ", not byte for byte; an unchanged value returns the original text. The codec cannot write a 4-space indent with unindented sequences: it writes the sequences indented. The sample site has no such file. Editing through a YAML alias is a `CodecError`, and so is removing a merged key.
+**Known limit of the YAML codec.** The guarantee is "only the edited lines differ", not byte for byte; an unchanged value returns the original text. A `[…]` or `{…}` that did not change is copied from the file, and the written text must read back as the given value, else the save is refused. Not kept: a changed `[…]` or `{…}` is written on one line with the library's separators; an unchanged one that starts on the line after its key moves up to it; and, anywhere in the file, the library rewrites extra spaces after a colon or before a comment, several blank lines in a row, and the line breaks of long text written over several lines (plain or `>`). The codec cannot write a 4-space indent with unindented sequences: it writes the sequences indented. The sample site has no such file. Editing through a YAML alias is a `CodecError`, and so is removing a merged key.
 
 ### Media (D5, D12)
 

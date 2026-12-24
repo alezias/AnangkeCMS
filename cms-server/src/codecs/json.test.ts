@@ -135,15 +135,15 @@ describe('jsonCodec.write: mutation survivors', () => {
 
   it('removes a key whose value is undefined, and does not add an absent one', () => {
     expect(jsonCodec.write('{"a": 1, "b": 2}\n', { a: 1, b: undefined })).toBe(
-      '{\n  "a": 1\n}\n',
+      '{"a": 1}\n',
     );
     expect(jsonCodec.write('{"a": 1}\n', { a: 1, c: undefined })).toBe(
       '{"a": 1}\n',
     );
   });
 
-  it('uses the line ending of a single-line file, LF, for the lines it adds', () => {
-    expect(jsonCodec.write('{"a": 1}', { a: 1, b: 2 })).toBe(
+  it('uses LF for the lines it adds to a file that has no line ending', () => {
+    expect(jsonCodec.write('{}', { a: 1, b: 2 })).toBe(
       '{\n  "a": 1,\n  "b": 2\n}',
     );
   });
@@ -172,7 +172,7 @@ describe('jsonCodec.write: mutation survivors', () => {
 
   it('keeps a space-then-tab indent unit as it is, without turning it into tabs', () => {
     expect(jsonCodec.write('{\n \t"a": 1\n}\n', { a: 1, b: 2 })).toBe(
-      '{\n  "a": 1,\n  "b": 2\n}\n',
+      '{\n \t"a": 1,\n \t"b": 2\n}\n',
     );
   });
 
@@ -474,8 +474,9 @@ describe('jsonCodec: a key the value does not name', () => {
   });
 });
 
-// Removing array items in many layouts. An array diff goes by index, so every shrink removes the tail.
-describe('jsonCodec.write: removing array items', () => {
+// Removing array items and keys in many layouts, and adding them. An array diff goes by index, so every
+// shrink removes the tail.
+describe('jsonCodec.write: removing and adding', () => {
   // What goes after an opening bracket, between two items and before a closing bracket.
   const LAYOUTS = [
     ['compact', '', ',', ''],
@@ -533,25 +534,15 @@ describe('jsonCodec.write: removing array items', () => {
         ),
       ];
     if (typeof value === 'object' && value !== null)
-      return Object.entries(value).flatMap(([key, item]) =>
-        removals(item).map((next) => ({ ...value, [key]: next })),
-      );
+      return [
+        ...subsets(Object.entries(value))
+          .filter((kept) => kept.length < Object.keys(value).length)
+          .map((kept) => Object.fromEntries(kept)),
+        ...Object.entries(value).flatMap(([key, item]) =>
+          removals(item).map((next) => ({ ...value, [key]: next })),
+        ),
+      ];
     return [];
-  }
-
-  // True when `after` only cuts the tails of arrays: the written text is then the layout of the new
-  // value. A removed object key is left to `modify`, which may reformat its line.
-  function cutsTails(before, after) {
-    if (Array.isArray(before))
-      return after.every((item, index) => cutsTails(before[index], item));
-    if (typeof before === 'object' && before !== null)
-      return (
-        Object.keys(after).length === Object.keys(before).length &&
-        Object.entries(after).every(([key, item]) =>
-          cutsTails(before[key], item),
-        )
-      );
-    return before === after;
   }
 
   const DOCUMENTS = () => [
@@ -570,12 +561,97 @@ describe('jsonCodec.write: removing array items', () => {
           const written = jsonCodec.write(original, next);
           const context = `${name}: ${JSON.stringify(next)}`;
           expect(jsonCodec.parse(written), context).toStrictEqual(next);
-          if (cutsTails(value, next))
-            expect(written, context).toBe(render(next, layout) + eol);
+          expect(written, context).toBe(render(next, layout) + eol);
         }
       }
     }
   });
+
+  // Every value that differs from `value` by one member added to a list or object of two or more,
+  // at any depth: the separator is then read from the file.
+  function additions(value) {
+    if (typeof value !== 'object' || value === null) return [];
+    const own = Object.keys(value).length < 2 ? [] : [0];
+    if (Array.isArray(value))
+      return [
+        ...own.map(() => [...value, 'new']),
+        ...value.flatMap((item, index) =>
+          additions(item).map((next) => value.with(index, next)),
+        ),
+      ];
+    return [
+      ...own.map(() => ({ ...value, added: 'new' })),
+      ...Object.entries(value).flatMap(([key, item]) =>
+        additions(item).map((next) => ({ ...value, [key]: next })),
+      ),
+    ];
+  }
+
+  it.each(LAYOUTS)('writes every addition (%s)', (...layout) => {
+    for (const [name, value] of DOCUMENTS()) {
+      for (const eol of ['', '\n']) {
+        const original = render(value, layout) + eol;
+        for (const next of additions(value)) {
+          const context = `${name}: ${JSON.stringify(next)}`;
+          expect(jsonCodec.write(original, next), context).toBe(
+            render(next, layout) + eol,
+          );
+        }
+      }
+    }
+  });
+
+  // [original, new value, written text]: what a single member, an empty container and a new list or
+  // object get.
+  it.each([
+    ['{"a": 1}', { a: 1, b: 2 }, '{"a": 1, "b": 2}'],
+    ['{"a":1}', { a: 1, b: [1, 2] }, '{"a":1,"b":[1,2]}'],
+    ['[1]', [1, 2], '[1, 2]'],
+    ['{"a":[1]}', { a: [1, 2] }, '{"a":[1,2]}'],
+    [
+      '{ "a": 1 }',
+      { a: 1, b: { c: [], d: {} } },
+      '{ "a": 1, "b": { "c": [], "d": {} } }',
+    ],
+    ['[{"a": 1}]', [{ a: 1 }, { b: 2, c: 3 }], '[{"a": 1}, {"b": 2, "c": 3}]'],
+    ['{"a" : 1}', { a: 1, b: null }, '{"a" : 1, "b" : null}'],
+    ['{"a": 1}', { b: 2 }, '{"b": 2}'],
+    ['{\n  "a": 1\n}', { b: 2 }, '{\n  "b": 2\n}'],
+    ['{"t": []}', { t: ['a'] }, '{"t": ["a"]}'],
+    ['{\n  "t": []\n}', { t: ['a'] }, '{\n  "t": [\n    "a"\n  ]\n}'],
+    ['{\n\t"o": {\n\t}\n}', { o: { k: 1 } }, '{\n\t"o": {\n\t\t"k": 1\n\t}\n}'],
+    [
+      '{\n  "a": {"x": [1]},\n  "b": 2\n}',
+      { a: { x: [1] } },
+      '{\n  "a": {"x": [1]}\n}',
+    ],
+    [
+      '{\n  "a": {"x": 1},\n  "b": 2\n}',
+      { a: { x: 1 }, b: 2, c: 3 },
+      '{\n  "a": {"x": 1},\n  "b": 2,\n  "c": 3\n}',
+    ],
+    [
+      '[\n  {"id": "a"}\n]',
+      [{ id: 'a' }, { id: 'b' }],
+      '[\n  {"id": "a"},\n  {\n    "id": "b"\n  }\n]',
+    ],
+    ['[{\n  "x": 1\n}]', [{ x: 1 }, 2], '[{\n  "x": 1\n},\n2]'],
+    ['{"a": [1, 2], "b": 1}', { a: { c: 1 }, b: 1 }, '{"a": {"c": 1}, "b": 1}'],
+    ['{\n  "a": [1]\n}', { a: { c: 1 } }, '{\n  "a": {"c": 1}\n}'],
+    ['{"a": 1, "b": 2}', { a: [3], b: 2 }, '{"a": [3], "b": 2}'],
+    // Strings that start with a colon do not make a file minified.
+    [
+      '{"sel": ":root", "b": [1]}',
+      { sel: ':root', b: [1, 2] },
+      '{"sel": ":root", "b": [1, 2]}',
+    ],
+    ['["a", ":b"]', ['a', ':b', 'c'], '["a", ":b", "c"]'],
+  ])(
+    'writes %j as asked, on one line where it was',
+    (original, value, expected) => {
+      expect(jsonCodec.write(original, value)).toBe(expected);
+    },
+  );
 
   it.each([
     [
