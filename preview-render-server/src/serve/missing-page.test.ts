@@ -11,8 +11,9 @@ function run(pathname: string, search: string, top = false) {
   if (top) window.parent = window;
   const document = { body: { append: vi.fn() } };
   postMessage.shown = document.body.append;
-  const script = missingPageHtml(ORIGINS).match(/<script>([\s\S]*)<\/script>/);
-  new Function('window', 'document', script[1])(window, document);
+  const [, afterOpen] = missingPageHtml(ORIGINS).split('<script>');
+  const [script] = afterOpen.split('</script>');
+  new Function('window', 'document', script)(window, document);
   return postMessage;
 }
 
@@ -43,6 +44,7 @@ describe('missingPageHtml', () => {
 
   it('keeps an origin from ending the script element', () => {
     expect(missingPageHtml(['</script>'])).toContain('\\u003c/script>');
-    expect(missingPageHtml(['</script>']).match(/<\/script>/g)).toHaveLength(1);
+    const lowered = missingPageHtml(['</SCRIPT >']).toLowerCase();
+    expect(lowered.split('</script')).toHaveLength(2);
   });
 });
