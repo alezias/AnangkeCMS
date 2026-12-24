@@ -37,6 +37,7 @@ import { createSiteSchema, loadWhenReady } from './model/site-schema.ts';
 import { createShell, scheduleTimeout } from './shell/shell.ts';
 import type { Locale } from './strings/locales.ts';
 import { App } from './ui/app.tsx';
+import { commitFocusedBox } from './ui/blur-commit.ts';
 import { hasEmptyRequired } from './ui/fields/required-check.ts';
 
 const root = document.getElementById('app');
@@ -80,7 +81,12 @@ if (root) {
     win: window,
     schedule: scheduleTimeout,
     drafts,
-    pageRendered: (documents, changed) => session.pageMoved(documents, changed),
+    pageRendered: (documents) => session.pageRead(documents),
+    pageChanged: (asked) => {
+      // The form may close: a number typed and not yet written goes to the draft first.
+      if (!asked) commitFocusedBox();
+      session.pageMoved(asked);
+    },
     clickToField: readClickToEdit(storage),
     saveClickToField: (on) => writeClickToEdit(storage, on),
     changesetCounted: (size) => workflow.changesetCounted(size),

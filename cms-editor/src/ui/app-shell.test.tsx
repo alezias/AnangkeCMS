@@ -84,6 +84,8 @@ function sessionStub(): DocumentSession {
     close: vi.fn(),
     removed: vi.fn(),
     pageMoved: vi.fn(),
+    pageRead: vi.fn(),
+    closedByPage: signal(0),
     write: vi.fn(),
     treeOf: async () => undefined,
     searchable: async () => undefined,

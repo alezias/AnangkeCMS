@@ -236,7 +236,6 @@ export interface Strings {
   /** The heading of the open document's form. */
   readonly editingDocument: (key: string) => string;
   readonly notOnThisPage: string;
-  readonly notOnThisPageHint: string;
   readonly closeDocument: string;
   readonly documentFailed: (text: string) => string;
   readonly draftChanged: string;

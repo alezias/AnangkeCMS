@@ -125,12 +125,13 @@ export interface ShellDeps {
   readonly schedule: (run: () => void, ms: number) => () => void;
   /** The drafts that go to the preview on top of the overlay. Undefined: none. */
   readonly drafts?: Pick<DraftStore, 'entries'>;
-  /** Called after each newest successful render, with the documents it read, and whether its page is not the last one rendered
-   *  A failed render, and an answer to an older draft, do not call it. */
-  readonly pageRendered?: (
-    documents: readonly string[],
-    changed: boolean,
-  ) => void;
+  /** Called after each newest successful render, with the documents it read. A failed render, and an answer to an older
+   *  draft, do not call it. */
+  readonly pageRendered?: (documents: readonly string[]) => void;
+  /** Called when a page other than the one the frame was on announces itself, so also when it then fails to render. The
+   *  first page and a reload of the same page do not call it. `asked` is true when the editor asked for this page
+   *  (`openPage`). */
+  readonly pageChanged?: (asked: boolean) => void;
   /** Whether the preview is in Edit: after each ready the page gets `preview:edit-clicks { on }`. Defaults to true (Edit),
    *  so a click on the page opens its field; false (Browse) lets links in the preview navigate. */
   readonly clickToField?: boolean;
@@ -244,8 +245,10 @@ export function createShell(deps: ShellDeps): Shell {
   let rebuildAsked = false;
   /** Reads the status now, and drops the reads still in flight: set when the status poll starts. */
   let restartStatusReads: (() => void) | undefined;
-  /** The page of the newest successful render; undefined before the first. A failed render does not set it. */
-  let renderedPath: string | undefined;
+  /** Set by the first page that announces itself: only a page after it can be another one. */
+  let pageAnnounced = false;
+  /** True when the URL the frame was last pointed at is one `openPage` asked for, until a page announces itself. */
+  let askedForPage = false;
   /** The image state of the page the frame is on, from its newest answer. */
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
   /** The fields the page's last probe located; undefined before the first answer of the current page. */
@@ -493,6 +496,9 @@ export function createShell(deps: ShellDeps): Shell {
         // A ready for the page the frame is on keeps its render failure and documents until its new answer arrives;
         // a ready for another page starts it fresh.
         const otherPage = event.path !== path;
+        if (otherPage && pageAnnounced) deps.pageChanged?.(askedForPage);
+        pageAnnounced = true;
+        askedForPage = false;
         if (otherPage) {
           readsOfPage = [];
           openedFromPage.clear();
@@ -565,10 +571,7 @@ export function createShell(deps: ShellDeps): Shell {
           : NO_IMAGE_STATE;
         const renderedText = (texts: Strings) =>
           texts.rendered(event.path, event.renderMs);
-        deps.pageRendered?.(
-          event.documents,
-          renderedPath !== undefined && renderedPath !== event.path,
-        );
+        deps.pageRendered?.(event.documents);
         readsOfPage = event.documents;
         if (
           shownKey !== undefined &&
@@ -578,7 +581,6 @@ export function createShell(deps: ShellDeps): Shell {
         observeRender(true, event.draftId, key);
         latestRender = { draftId: event.draftId, key, reads: event.documents };
         renderErrors = [];
-        renderedPath = event.path;
         imageState.value = nextImage;
         limits = {
           placeholder: placeholders,
@@ -727,6 +729,7 @@ export function createShell(deps: ShellDeps): Shell {
    *  A request still waiting when another starts, or when the status leaves its bundle, returns 'stale' and changes nothing. */
   async function openPreview(
     target: string = path,
+    asked = false,
   ): Promise<'applied' | 'failed' | 'stale'> {
     const seq = ++previewSeq;
     const request = { bundleId: nodeBundleId };
@@ -758,6 +761,7 @@ export function createShell(deps: ShellDeps): Shell {
     answered = false;
     awaitingLoad = true;
     watch.answered();
+    askedForPage = asked;
     frameBundleId = request.bundleId;
     update({ unanswered: false, frameSrc: answer.body.url });
     return 'applied';
@@ -934,7 +938,7 @@ export function createShell(deps: ShellDeps): Shell {
     },
     openPage(target) {
       if (!nodeReady || view.value.originOnly) return;
-      void openPreview(target);
+      void openPreview(target, true);
     },
   };
 }

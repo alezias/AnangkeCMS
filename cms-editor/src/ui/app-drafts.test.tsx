@@ -105,6 +105,8 @@ function sessionOf(store: DraftStore, open?: string) {
     close: vi.fn(),
     removed: vi.fn(),
     pageMoved: vi.fn(),
+    pageRead: vi.fn(),
+    closedByPage: signal(0),
     write: vi.fn(),
     treeOf: async () => undefined,
     searchable: async () => undefined,

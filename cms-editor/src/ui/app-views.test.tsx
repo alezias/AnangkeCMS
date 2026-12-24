@@ -512,13 +512,19 @@ describe('the document view', () => {
   });
 });
 
+function tabOf(root: Element, id: string): HTMLElement {
+  const tab = root.querySelector<HTMLElement>(`#${id}`);
+  if (tab === null) throw new Error(`no ${id}`);
+  return tab;
+}
+
 describe('a page change', () => {
-  it('closes an unpinned document and shows the list, and leaves a pinned one open', async () => {
+  it('closes an unpinned document and shows the list, and leaves a pinned one open with its line', async () => {
     const { root, session } = mount();
     await settle();
     await openFromList(root, 'pages/one');
     await act(async () => {
-      session.pageMoved(['pages/two']);
+      session.pageMoved();
       await settle();
     });
     expect(session.current.value).toBeUndefined();
@@ -528,11 +534,44 @@ describe('a page change', () => {
     await openFromTree(root, 'pages/one');
     expect(session.current.value?.pinned).toBe(true);
     await act(async () => {
-      session.pageMoved(['pages/two']);
+      session.pageMoved();
+      session.pageRead(['pages/two']);
       await settle();
     });
     expect(session.current.value?.key).toBe('pages/one');
     expect(listHidden(root)).toBe(true);
+    expect(root.querySelector('.off-page h3')?.textContent).toBe(
+      en.notOnThisPage,
+    );
+  });
+
+  it('returns to the tab of the page when the document it closes was opened from the other tab', async () => {
+    const { root, session } = mount();
+    await settle();
+    await act(async () => {
+      tabOf(root, 'list-tab-all').click();
+      await settle();
+    });
+    await act(async () => {
+      await session.open('pages/one');
+      await settle();
+    });
+    await act(async () => {
+      session.pageMoved();
+      await settle();
+    });
+    expect(tabOf(root, 'list-tab-page').getAttribute('aria-selected')).toBe(
+      'true',
+    );
+
+    // The tab can be chosen again afterwards.
+    await act(async () => {
+      tabOf(root, 'list-tab-all').click();
+      await settle();
+    });
+    expect(tabOf(root, 'list-tab-all').getAttribute('aria-selected')).toBe(
+      'true',
+    );
   });
 });
 

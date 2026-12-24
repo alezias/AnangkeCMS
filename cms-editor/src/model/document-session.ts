@@ -28,7 +28,7 @@ import type { FieldPath } from './paths.ts';
 type SchemaEntry = SchemaBody['collections'][number];
 
 /** How a document is opened. `pinned` is for a document opened from the content tree, which is not tied to the page: a page
- *  move does not close it, and it is not marked as off the page. */
+ *  change does not close it. */
 interface OpenOptions {
   readonly pinned?: boolean;
 }
@@ -78,7 +78,7 @@ export interface DocumentSession {
    *  Undefined when the schema or the document cannot be read, or the file does not parse. Does not open the document. */
   searchable(key: string): Promise<SearchableDocument | undefined>;
   /** True while the open document is not among the documents the frame's page read. It follows the page and the open
-   *  document, not an earlier decision, so a reopened draft is still marked. */
+   *  document, not an earlier decision, so a reopened draft is still marked. False while the page has not rendered. */
   readonly offPage: ReadonlySignal<boolean>;
   /** True while the open document has a draft. Read from the draft, so a save or a discard changes it. */
   readonly dirty: ReadonlySignal<boolean>;
@@ -100,11 +100,14 @@ export interface DocumentSession {
   removed(key: string): void;
   /** Closes the open document. Its draft is kept. An open still waiting for its answer is dropped. */
   close(): void;
-  /** The frame showed another page, whose render read these documents. The open document stays when it is one of them. When
-   *  it is not, it closes if it has no draft, and stays marked `offPage` if it has one. A document opened from the
-   *  content tree (`pinned`) stays open and is never marked. The read set is taken from every successful render; only a
-   *  render of another page (`moved`, the default) closes or drops anything. */
-  pageMoved(documents: readonly string[], moved?: boolean): void;
+  /** A successful render of the page read these documents. It closes nothing: a reload of a page is not a page change. */
+  pageRead(documents: readonly string[]): void;
+  /** The frame shows another page. The open document closes, and an open still waiting for its answer is dropped: the
+   *  drafts are kept. A document opened from the content tree (`pinned`) stays, as does everything when the bar `asked` for
+   *  this navigation itself. What the new page reads is unknown until its render. */
+  pageMoved(asked?: boolean): void;
+  /** Counts the documents a page change closed, so the panel can go back to the list of the page. */
+  readonly closedByPage: ReadonlySignal<number>;
   /** Rebuilds the open document's field tree from its draft, after a JSON-box commit changed a field's kind. With
    *  `generation`, the tree is rebuilt only while that open is still the open document. Returns whether it was rebuilt. */
   rebuildTree?(generation?: number): boolean;
@@ -149,7 +152,7 @@ export function createDocumentSession(
   const { fetchImpl, store, changed } = deps;
   const current = signal<OpenDocument | undefined>(undefined);
   const failure = signal<string | undefined>(undefined);
-  /** The documents the newest successful render of the page read; undefined before the first. */
+  /** The documents the newest successful render of the page read; undefined before the first one of the page. */
   const pageDocuments = signal<readonly string[] | undefined>(undefined);
   /** The key of an open still waiting for its answer, or undefined. */
   let pendingKey: string | undefined;
@@ -158,13 +161,9 @@ export function createDocumentSession(
   const offPage = computed(() => {
     const open = current.value;
     const read = pageDocuments.value;
-    return (
-      open !== undefined &&
-      open.pinned !== true &&
-      read !== undefined &&
-      !read.includes(open.key)
-    );
+    return open !== undefined && read !== undefined && !read.includes(open.key);
   });
+  const closedByPage = signal(0);
   const dirty = computed(() => {
     const open = current.value;
     return open !== undefined && store.entry(open.key)?.value.dirty === true;
@@ -193,8 +192,6 @@ export function createDocumentSession(
       body: { key, revision: null, format, editable: true, buildTime: false },
     };
   };
-  const hasDraft = (key: string): boolean =>
-    store.entry(key)?.peek().dirty === true;
   const expand = createExpandState();
   /** The schema entries by collection name, once they are read. */
   let collections: ReadonlyMap<string, SchemaEntry> | undefined;
@@ -233,6 +230,7 @@ export function createDocumentSession(
     failure,
     expand,
     offPage,
+    closedByPage,
     dirty,
     removing,
     // A document that is not open (a new one that was just discarded) has no change to mark: its form is closing.
@@ -247,24 +245,20 @@ export function createDocumentSession(
       pendingKey = undefined;
       current.value = undefined;
     },
-    pageMoved(documents, moved = true) {
+    pageRead(documents) {
       pageDocuments.value = documents;
-      if (!moved) return;
-      // An open still waiting for its answer is dropped when the new page does not read it, unless it has a draft.
-      if (
-        pendingKey !== undefined &&
-        !pendingPinned &&
-        !documents.includes(pendingKey) &&
-        !hasDraft(pendingKey)
-      ) {
+    },
+    pageMoved(asked = false) {
+      pageDocuments.value = undefined;
+      if (asked) return;
+      if (pendingKey !== undefined && !pendingPinned) {
         openSeq++;
         pendingKey = undefined;
       }
       const open = current.peek();
       if (open === undefined || open.pinned === true) return;
-      if (documents.includes(open.key)) return;
-      // A form with a draft stays, marked off the page; a clean one closes. Another open in flight is not dropped by this.
-      if (!hasDraft(open.key)) current.value = undefined;
+      current.value = undefined;
+      closedByPage.value += 1;
     },
     async treeOf(key, draft) {
       const schema = await entriesOf();
