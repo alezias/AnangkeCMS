@@ -33,11 +33,18 @@ async function put(file: string, text = 'x'): Promise<void> {
   await writeFile(path, text);
 }
 
-/** A repo whose changeset is the given changes, against an empty merge base. */
-function repoOf(changes: Awaited<ReturnType<Repo['changedPaths']>>): Repo {
+/** A repo whose changeset is the given changes, against an empty merge base. `since` is what differs from a commit. */
+type Changes = Awaited<ReturnType<Repo['changedPaths']>>;
+const SITE_COMMIT = 'a0bf7e8438f4130dd891ec14a5f479a99e29580c';
+
+function repoOf(changes: Changes, since: Changes = changes): Repo {
   const unused = () => Promise.reject(new Error('not used by a read'));
   return {
-    changedPaths: async () => changes,
+    changedPaths: async (from) => {
+      if (from === undefined) return changes;
+      expect(from).toBe(SITE_COMMIT);
+      return since;
+    },
     mergeBase: async () => 'base',
     showAtBytes: async (_ref, path) =>
       path === BLOG_1 ? Buffer.from(POST) : null,
@@ -82,6 +89,66 @@ describe('GET /api/media/usage', () => {
         },
       ],
       unread: [],
+      complete: false,
+    });
+  });
+
+  it('counts a document published since the bundle was built', async () => {
+    await put('src/assets/a.png');
+    await put(BLOG_9, POST);
+    const repo = repoOf([], [{ path: BLOG_9, status: 'created' }]);
+    const response = await appOf({ repo }).request('/api/media/usage');
+    expect(await response.json()).toStrictEqual({
+      images: [
+        {
+          file: 'src/assets/a.png',
+          usedBy: [{ document: 'blog/blog-9', path: ['cover'] }],
+        },
+      ],
+      unread: [],
+      complete: true,
+    });
+  });
+
+  it.each([
+    ['a new document that does not parse', 'src/content/blog/blog-9.md'],
+    ['a changed file that no listed document comes from', 'src/pages/a.astro'],
+  ])('says the answer is not complete for %s', async (_, path) => {
+    await put(path, '---\n: [\n---\n');
+    const repo = repoOf([], [{ path, status: 'created' }]);
+    const response = await appOf({ repo }).request('/api/media/usage');
+    expect(await response.json()).toStrictEqual({
+      images: [],
+      unread: [],
+      complete: false,
+    });
+  });
+
+  it('stays complete when an image was added since the bundle was built', async () => {
+    await put('public/new.png');
+    const repo = repoOf([], [{ path: 'public/new.png', status: 'created' }]);
+    const response = await appOf({ repo }).request('/api/media/usage');
+    expect(await response.json()).toStrictEqual({
+      images: [{ file: 'public/new.png', usedBy: [] }],
+      unread: [],
+      complete: true,
+    });
+  });
+
+  it('answers, not complete, when git cannot compare with the commit of the bundle', async () => {
+    const repo: Repo = {
+      ...repoOf([]),
+      changedPaths: async (from) => {
+        if (from !== undefined) throw new GitError('failed', 'no such commit');
+        return [];
+      },
+    };
+    const response = await appOf({ repo }).request('/api/media/usage');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toStrictEqual({
+      images: [],
+      unread: [],
+      complete: false,
     });
   });
 

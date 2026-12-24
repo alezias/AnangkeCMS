@@ -224,8 +224,12 @@ export interface Repo {
    * failure comes back as `{ ok: false, syncError }`. Never throws.
    */
   fetchOrigin(): Promise<FetchOriginResult>;
-  /** The paths that `cms/work` changes from `origin/<branch>`, site-relative, in path order. */
-  changedPaths(): Promise<ChangedPath[]>;
+  /**
+   * The paths that `cms/work` changes from `origin/<branch>`, site-relative, in path order. With `from`, the paths
+   * that differ between that commit and `cms/work`, published saves and pulled commits included. A commit git does
+   * not have throws.
+   */
+  changedPaths(from?: string): Promise<ChangedPath[]>;
   /** The text of `path` at `ref`, or `null` when it is missing there or is a folder. A missing `ref` throws. */
   showAt(ref: string, path: string): Promise<string | null>;
   /** The exact bytes of `path` at `ref`, or `null` as `showAt`. Undecoded, so a hash of them is the file's revision. */
@@ -360,6 +364,22 @@ export function openRepo({
       '-z',
       '--no-renames',
       `${upstream}...${WORK}`,
+      '--',
+      scope,
+    ]);
+    return parseNameStatus(output, scope);
+  }
+
+  // Compares the two trees as they are, so a file that either side lacks shows, whichever commit is newer.
+  async function changedSince(from: string): Promise<ChangedPath[]> {
+    assertRef(from);
+    const output = await git([
+      'diff',
+      '--name-status',
+      '-z',
+      '--no-renames',
+      from,
+      WORK,
       '--',
       scope,
     ]);
@@ -791,7 +811,8 @@ export function openRepo({
         return { ok: false, syncError: syncErrorOf(error, remote) };
       }
     },
-    changedPaths,
+    changedPaths: (from) =>
+      from === undefined ? changedPaths() : changedSince(from),
     async showAt(ref, path) {
       const bytes = await showAtBytes(ref, path);
       return bytes === null ? null : bytes.toString('utf8');

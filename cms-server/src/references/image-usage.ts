@@ -1,19 +1,27 @@
 // The image usage index: for each image file under the site's `src/` and `public/`, the documents and field paths that
 // name it. A field names a file only when that is certain:
-// - any string that is a root path (`/images/a.png`) names a file under `public/`;
+// - any string that is a root path (`/images/a.png`) names a file under `public/`, and one that starts with `/src/`
+//   also the file of that path under `src/`;
 // - in an `image()` field, any other local path is read from the folder of the file that holds the document, as Astro
-//   reads it (a bare `a.png` too; a package alias names no file there, so it matches none).
+//   reads it (a bare `a.png` too).
 // A remote address, or a path that leaves the site folder, names no file. Body text of Markdown and MDX is not read.
+// A value that may name an image and matches no rule (a package alias, a relative path in a field that is not an
+// `image()` field) is not reported as a use: its document is listed as unread.
 // The index reads the documents' own values, so no site code runs. Keys and values come from content, so it uses only
 // Maps and Sets for them.
-import { posix } from 'node:path';
+import { stat } from 'node:fs/promises';
+import { join, posix } from 'node:path';
 import type { MediaUsageBody } from 'cms-contract';
 import type { DocumentEntry } from '../bundle/read.ts';
 import { collectionOf, fieldsOf } from '../documents/paths.ts';
 import type { FileReads } from '../documents/read.ts';
 import { revisionOfDocument } from '../documents/revision.ts';
 import { listSiteImages } from '../media/public-images.ts';
-import { isRootPath, publicSegmentsOf } from '../media/public-path.ts';
+import {
+  cutQueryAndHash,
+  isRootPath,
+  publicSegmentsOf,
+} from '../media/public-path.ts';
 import { type SchemaNode, walkMarkers } from '../schema/walk.ts';
 
 /** How many documents are read at once. */
@@ -32,6 +40,12 @@ interface ImageRef {
 
 type Unread = MediaUsageBody['unread'][number]['reason'];
 
+/** The image files of the site, and what to call for a value that may name one in a way the rules do not read. */
+interface Unresolved {
+  readonly images: { has(file: string): boolean };
+  found(): void;
+}
+
 /**
  * The files that the strings of a document's fields name, in the order of the value. `holdingFile` is the file of the
  * document, from the site folder. Without a schema there are no `image()` fields, so only root paths count.
@@ -42,6 +56,7 @@ export function imageRefsOf(
   fields: unknown,
   schema: SchemaNode | undefined,
   holdingFile: string,
+  unresolved?: Unresolved,
 ): ImageRef[] {
   const images = new Set<string>();
   if (schema !== undefined) {
@@ -50,50 +65,71 @@ export function imageRefsOf(
     });
   }
   const refs: ImageRef[] = [];
-  forEachString(fields, [], (path, text) => {
-    const file = isRootPath(text)
-      ? publicFileOf(text)
-      : images.has(JSON.stringify(path))
-        ? relativeFileOf(text, holdingFile)
-        : undefined;
-    if (file !== undefined) refs.push({ file, path });
+  forEachString(fields, [], new Set(), (path, text) => {
+    const isImage = images.has(JSON.stringify(path));
+    const files = isRootPath(text)
+      ? rootFilesOf(text)
+      : isImage
+        ? relativeFilesOf(text, holdingFile)
+        : [];
+    for (const file of files) refs.push({ file, path });
+    if (unresolved === undefined) return;
+    // Outside an image() field a relative path is no sure use, so it only says that one may be there.
+    const missed = isImage
+      ? isLocalPath(text) && !files.some((file) => unresolved.images.has(file))
+      : !isRootPath(text) &&
+        [text, ...relativeFilesOf(text, holdingFile)].some((file) =>
+          unresolved.images.has(file),
+        );
+    if (missed) unresolved.found();
   });
   return refs;
 }
 
-/** The file under `public/` that a root path names, or undefined when it climbs out of `public/`. */
-function publicFileOf(text: string): string | undefined {
+/**
+ * The files a root path can name: the one under `public/`, and for a path into `src/` also that file, as Astro reads
+ * it in an `image()` field. None when it climbs out.
+ */
+function rootFilesOf(text: string): string[] {
   const segments = publicSegmentsOf(text);
-  return segments && ['public', ...segments].join('/');
+  if (segments === undefined) return [];
+  const published = ['public', ...segments].join('/');
+  return segments[0] === 'src' ? [published, segments.join('/')] : [published];
 }
 
-/** The file that a relative `image()` value names, or undefined when it names none inside the site folder. */
-function relativeFileOf(text: string, holdingFile: string): string | undefined {
-  if (
-    text === '' ||
-    text.startsWith('/') ||
-    text.includes('\\') ||
-    SCHEME.test(text)
-  )
-    return undefined;
-  const file = posix.join(posix.dirname(holdingFile), text);
-  return file.startsWith('../') ? undefined : file;
+/** Whether a text can be a path to a file of the project: not empty, not a remote address, a `data:` URL or a drive. */
+function isLocalPath(text: string): boolean {
+  return text !== '' && !text.startsWith('//') && !SCHEME.test(text);
 }
 
-/** Calls `visit` with the path and the text of each string in `value`, in the order of the value. */
+/** The file that a relative path names from the holding file, or none when it names none inside the site folder. */
+function relativeFilesOf(text: string, holdingFile: string): string[] {
+  const path = cutQueryAndHash(text);
+  if (!isLocalPath(path) || path.startsWith('/') || path.includes('\\'))
+    return [];
+  const file = posix.join(posix.dirname(holdingFile), path);
+  return file.startsWith('../') ? [] : [file];
+}
+
+/**
+ * Calls `visit` with the path and the text of each string in `value`, in the order of the value. `above` holds the
+ * arrays and objects that hold `value`, so a YAML alias that holds itself ends the walk.
+ */
 function forEachString(
   value: unknown,
   path: readonly PathSegment[],
+  above: Set<object>,
   visit: (path: readonly PathSegment[], text: string) => void,
 ): void {
   if (typeof value === 'string') visit(path, value);
-  else if (Array.isArray(value))
-    value.forEach((item: unknown, index) => {
-      forEachString(item, [...path, index], visit);
-    });
-  else if (typeof value === 'object' && value !== null)
-    for (const [key, item] of Object.entries(value))
-      forEachString(item, [...path, key], visit);
+  if (typeof value !== 'object' || value === null || above.has(value)) return;
+  above.add(value);
+  const items: Iterable<[PathSegment, unknown]> = Array.isArray(value)
+    ? value.entries()
+    : Object.entries(value);
+  for (const [key, item] of items)
+    forEachString(item, [...path, key], above, visit);
+  above.delete(value);
 }
 
 /** What the index is built from: the site folder, the documents to read, and the bundle's collections. */
@@ -120,7 +156,7 @@ interface DocumentUsage {
  */
 export async function imageUsageOf(
   input: ImageUsageInput,
-): Promise<MediaUsageBody> {
+): Promise<Omit<MediaUsageBody, 'complete'>> {
   const files = await listSiteImages(input.siteFolder);
   const usedBy = new Map<
     string,
@@ -136,7 +172,7 @@ export async function imageUsageOf(
     const read = await Promise.all(
       documents
         .slice(at, at + READ_CONCURRENCY)
-        .map((document) => usageOfDocument(input, document, reads)),
+        .map((document) => usageOfDocument(input, document, reads, usedBy)),
     );
     for (const { key, refs, unread: reason } of read) {
       if (reason !== undefined) unread.push({ document: key, reason });
@@ -155,35 +191,60 @@ async function usageOfDocument(
   { siteFolder, collections }: ImageUsageInput,
   document: DocumentEntry,
   reads: FileReads,
+  images: Unresolved['images'],
 ): Promise<DocumentUsage> {
   const { key, file, format, entryKey } = document;
   const unreadable = { key, refs: [], unread: 'unreadable' } as const;
   if (file === undefined) return unreadable;
-  let facts: Awaited<ReturnType<typeof revisionOfDocument>>;
   try {
-    facts = await revisionOfDocument(siteFolder, document, reads, true);
+    const facts = await revisionOfDocument(siteFolder, document, reads, true);
+    // Null is a file that is gone, or one the read refuses because a link takes it out of the site folder.
+    if (facts === null)
+      return (await isThere(join(siteFolder, file)))
+        ? unreadable
+        : { key, refs: [] };
+    if (facts.error !== undefined)
+      return { key, refs: [], unread: 'parse-error' };
+    if (facts.value === undefined) return unreadable;
+    // An entry of a shared file is a raw value, whatever the format of its file.
+    const fields =
+      entryKey === undefined ? fieldsOf(facts.value, format) : facts.value;
+    // A `data:` document has no schema by design, so it has no image() field to miss.
+    const isData = key.startsWith('data:');
+    const collection = isData ? undefined : collectionOf(key);
+    const schema =
+      collection === undefined
+        ? undefined
+        : collections.get(collection)?.schema;
+    let missed = false;
+    const unresolved: Unresolved = {
+      images,
+      found: () => {
+        missed = true;
+      },
+    };
+    const answer = (refs: ImageRef[]): DocumentUsage =>
+      missed ? { key, refs, unread: 'unresolved-image' } : { key, refs };
+    if (schema !== undefined) {
+      try {
+        return answer(imageRefsOf(fields, schema, file, unresolved));
+      } catch {
+        // The schema cannot be walked: the root paths below still count.
+      }
+    }
+    const refs = imageRefsOf(fields, undefined, file, unresolved);
+    return isData ? answer(refs) : { key, refs, unread: 'no-schema' };
   } catch {
     return unreadable;
   }
-  if (facts === null) return { key, refs: [] };
-  if (facts.error !== undefined)
-    return { key, refs: [], unread: 'parse-error' };
-  if (facts.value === undefined) return unreadable;
-  // An entry of a shared file is a raw value, whatever the format of its file.
-  const fields =
-    entryKey === undefined ? fieldsOf(facts.value, format) : facts.value;
-  // A `data:` document has no schema by design, so it has no image() field to miss.
-  const isData = key.startsWith('data:');
-  const collection = isData ? undefined : collectionOf(key);
-  const schema =
-    collection === undefined ? undefined : collections.get(collection)?.schema;
-  if (schema !== undefined) {
-    try {
-      return { key, refs: imageRefsOf(fields, schema, file) };
-    } catch {
-      // The schema cannot be walked: the root paths below still count.
-    }
+}
+
+/** Whether anything is at `path`, following links. */
+async function isThere(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return true;
+  } catch {
+    return false;
   }
-  const refs = imageRefsOf(fields, undefined, file);
-  return isData ? { key, refs } : { key, refs, unread: 'no-schema' };
 }

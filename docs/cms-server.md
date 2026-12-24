@@ -311,17 +311,20 @@ Any route can also answer `421`, `403 cross-origin` (writes), `404 not_found`, `
     { "file": "public/images/a.png", "usedBy": [] },
     { "file": "src/assets/b.png", "usedBy": [{ "document": "blog/first", "path": ["cover"] }] }
   ],
-  "unread": [{ "document": "blog/broken", "reason": "parse-error" }]
+  "unread": [{ "document": "blog/broken", "reason": "parse-error" }],
+  "complete": true
 }
 ```
 
 - `file` is the path from the site folder, not percent-encoded. Images are png, jpg, gif, webp, avif, svg and ico, and TIFF under `src/`. Links are not followed. The list is sorted and has no cap, so a missing entry never means "not counted".
 - `path` is the field's path in the document's data, as an array of keys and indexes. For Markdown and MDX it is the path in the frontmatter. `usedBy` is sorted by document key, then in the order of the fields.
-- A field names a file only when that is certain. Any string that is a root path (`/images/a.png`, percent-decoded, without `?query` or `#hash`) names a file under `public/`. In an `image()` field any other local path is read from the folder of the file that holds the document, bare names included. A remote address, a `data:` URL, a path that leaves the site folder and a package alias name none.
-- `unread` lists the documents that may name images the answer does not show: `parse-error` (the file does not parse), `unreadable` (no file, a format the CMS does not read, or a failed read) and `no-schema` (no usable schema, so its `image()` fields are unknown; its root paths are still counted). A `data:` document never has a schema and is not listed for that.
+- A field names a file only when that is certain. Any string that is a root path (`/images/a.png`, percent-decoded, without `?query` or `#hash`) names a file under `public/`; one that starts with `/src/` also names that file under `src/`. In an `image()` field any other local path is read from the folder of the file that holds the document, bare names included, without `?query` or `#hash`. A remote address, a `data:` URL and a path that leaves the site folder name none.
+- `unread` lists the documents that may name images the answer does not show: `parse-error` (the file does not parse), `unreadable` (no file, a format the CMS does not read, a link that leaves the site folder, or a failed read), `no-schema` (no usable schema, so its `image()` fields are unknown; its root paths are still counted) and `unresolved-image`. A `data:` document never has a schema and is not listed for `no-schema`.
+- `unresolved-image` means a value may name an image that is not reported: a local path in an `image()` field that matches no image file (a tsconfig or Vite alias such as `~/assets/a.png`, a broken path), or a relative path to an image file in any other field, which includes `image()` fields that the schema declares under `allOf`. Aliases are not resolved, so on a site that writes them the documents that do stay listed here. An alias in a field that is not an `image()` field is not detected.
 - Not counted: the body text of Markdown and MDX (including `![](…)` and imports), pages, components and styles, and root paths written with the site's `base` prefix. **So an empty `usedBy` does not prove that an image is unused.**
-- The documents are the bundle's and the ones saves created, without the ones saves deleted. A document that arrives by a pull from upstream is counted after the next bundle.
-- The answer is built from the working copy for each request, so saves, deletes and syncs show at once and nothing has to be invalidated. On a generated site of 3,000 Markdown documents and 2,000 images it took 2.1 to 2.5 s (Windows laptop, 2026-12-24), and 7.3 to 7.6 s with 50 saved, unpublished changes, the extra being the changeset read that a collection list also does.
+- The documents are the bundle's, then those that differ from the commit the bundle was built from: saves, published saves and pulled commits count before the next bundle.
+- `complete` is `false` when a file that differs from that commit is neither an image nor the file of a counted document (a new document that does not parse, a new entry of a loader with its own `generateId`, a code change), and when git cannot compare with that commit. It becomes `true` again with a new bundle. **Trust an empty `usedBy` only when `complete` is `true` and `unread` is empty**, and then only within what the index reads (see "Not counted").
+- The answer is built from the working copy for each request, so saves, deletes and syncs show at once and nothing has to be invalidated. On a generated site of 3,000 Markdown documents and 2,000 images it took 2.1 to 2.5 s (Windows laptop, 2026-12-24), and 7.3 to 7.6 s with 50 saved, unpublished changes, the extra being the read of the changed files that a collection list also does.
 
 ### Error codes
 

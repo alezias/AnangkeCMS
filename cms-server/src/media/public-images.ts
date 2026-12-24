@@ -19,7 +19,8 @@ const STAT_CONCURRENCY = 16;
 const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|avif|svg|ico)$/i;
 
 /** The same list, and TIFF, which an `image()` field of Astro also takes. */
-const SOURCE_IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|tiff)$/i;
+export const SOURCE_IMAGE_EXTENSION =
+  /\.(?:png|jpe?g|gif|webp|avif|svg|ico|tiff)$/i;
 
 /** A Windows drive prefix (`C:`), which makes a path absolute there. */
 const DRIVE_PREFIX = /^[a-z]:/i;

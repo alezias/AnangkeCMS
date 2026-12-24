@@ -356,10 +356,17 @@ export const mediaUsageAnswerSchema = z.object({
     .array(
       z.object({
         document: z.string(),
-        reason: z.enum(['parse-error', 'unreadable', 'no-schema']),
+        reason: z.enum([
+          'parse-error',
+          'unreadable',
+          'no-schema',
+          'unresolved-image',
+        ]),
       }),
     )
     .readonly(),
+  /** False when files that differ from the commit of the bundle may hold uses that were not counted. */
+  complete: z.boolean(),
 });
 
 export type MediaUsageBody = z.infer<typeof mediaUsageAnswerSchema>;

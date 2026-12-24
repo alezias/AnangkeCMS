@@ -26,6 +26,8 @@ describe('imageRefsOf', () => {
     ['img/a.png', 'src/content/blog/img/a.png'],
     ['../../../public/a.png', 'public/a.png'],
     ['/images/a.png', 'public/images/a.png'],
+    ['./a.png?v=2', 'src/content/blog/a.png'],
+    ['../../assets/a.png#top', 'src/assets/a.png'],
   ])('resolves the image() value %j to %j', (value, file) => {
     expect(imageRefsOf({ cover: value }, schema(), HOLDING)).toStrictEqual([
       { file, path: ['cover'] },
@@ -55,6 +57,23 @@ describe('imageRefsOf', () => {
       { file: 'public/images/a.png', path: ['text'] },
       { file: 'public/b.png', path: ['other', 1, 'deep'] },
       { file: 'src/content/blog/g.png', path: ['gallery', 0] },
+    ]);
+  });
+
+  it('names both files a /src/ root path can mean', () => {
+    expect(
+      imageRefsOf({ cover: '/src/assets/a.png' }, schema(), HOLDING),
+    ).toStrictEqual([
+      { file: 'public/src/assets/a.png', path: ['cover'] },
+      { file: 'src/assets/a.png', path: ['cover'] },
+    ]);
+  });
+
+  it('ends on a value that holds itself', () => {
+    const list: unknown[] = ['/a.png'];
+    list.push(list);
+    expect(imageRefsOf({ list }, undefined, HOLDING)).toStrictEqual([
+      { file: 'public/a.png', path: ['list', 0] },
     ]);
   });
 
@@ -152,7 +171,7 @@ describe('imageUsageOf', () => {
         },
         { file: 'src/assets/unused.tiff', usedBy: [] },
       ],
-      unread: [],
+      unread: [{ document: 'blog/one', reason: 'unresolved-image' }],
     });
   });
 
@@ -251,6 +270,92 @@ describe('imageUsageOf', () => {
     expect(answer.unread).toStrictEqual([
       { document: 'blog/good', reason: 'no-schema' },
     ]);
+  });
+
+  it.each([
+    ['a package alias', '{"cover":"~/assets/a.png"}'],
+    [
+      'a path with no leading ./ from the site folder',
+      '{"cover":"assets/a.png"}',
+    ],
+    [
+      'a relative path in a field the schema does not mark',
+      '{"text":"../../assets/a.png"}',
+    ],
+    [
+      'a site path written without a leading slash',
+      '{"text":"src/assets/a.png"}',
+    ],
+  ])('says unresolved-image for %s, and reports no usage', async (_, json) => {
+    await put('src/assets/a.png');
+    await put('src/content/blog/post.json', json);
+    expect(
+      await usageOf([
+        record('blog/post', 'src/content/blog/post.json', 'json'),
+      ]),
+    ).toStrictEqual({
+      images: [{ file: 'src/assets/a.png', usedBy: [] }],
+      unread: [{ document: 'blog/post', reason: 'unresolved-image' }],
+    });
+  });
+
+  it('says unresolved-image for an image() field the schema declares under allOf', async () => {
+    await put('src/assets/a.png');
+    await put('src/content/blog/post.json', '{"cover":"../../assets/a.png"}');
+    const answer = await imageUsageOf({
+      siteFolder: site,
+      documents: [record('blog/post', 'src/content/blog/post.json', 'json')],
+      collections: new Map([['blog', { schema: { allOf: [schema()] } }]]),
+    });
+    expect(answer.unread).toStrictEqual([
+      { document: 'blog/post', reason: 'unresolved-image' },
+    ]);
+  });
+
+  it('marks no document for a remote image, a data URL or text that names no file', async () => {
+    await put('src/assets/a.png');
+    await put(
+      'src/content/blog/post.json',
+      '{"cover":"https://x.example/a.png","gallery":["data:image/png;base64,AA","//x.example/a.png",""],"text":"./none.png"}',
+    );
+    const answer = await usageOf([
+      record('blog/post', 'src/content/blog/post.json', 'json'),
+    ]);
+    expect(answer.unread).toStrictEqual([]);
+  });
+
+  it('reads a YAML file whose alias holds itself, and answers for it', async () => {
+    await put('public/a.png');
+    await put('src/data/loop.yaml', 'a: &x\n  - /a.png\n  - *x\n');
+    const answer = await usageOf([
+      record('data:src/data/loop.yaml', 'src/data/loop.yaml', 'yaml'),
+    ]);
+    expect(answer).toStrictEqual({
+      images: [
+        {
+          file: 'public/a.png',
+          usedBy: [{ document: 'data:src/data/loop.yaml', path: ['a', 0] }],
+        },
+      ],
+      unread: [],
+    });
+  });
+
+  it('says unreadable for a document reached through a link that leaves the site folder', async () => {
+    const outside = await makeTestRoot();
+    try {
+      await writeFile(join(outside, 'post.json'), '{"text":"/a.png"}');
+      await mkdir(join(site, 'src'), { recursive: true });
+      await symlink(outside, join(site, 'src', 'shared'), 'junction');
+      const answer = await usageOf([
+        record('blog/post', 'src/shared/post.json', 'json'),
+      ]);
+      expect(answer.unread).toStrictEqual([
+        { document: 'blog/post', reason: 'unreadable' },
+      ]);
+    } finally {
+      await removeTestRoot(outside);
+    }
   });
 
   it('leaves out a document whose file is gone', async () => {
