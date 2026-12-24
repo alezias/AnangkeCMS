@@ -36,8 +36,10 @@ import {
 } from './locate.ts';
 import { blockSignature, structuralChange } from './structure.ts';
 
-/** How long the bridge waits on idle before a probe, and on a probe's answer. */
-const IDLE_TIMEOUT_MS = 2000;
+/** How long the bridge waits on idle before a probe. Short: in the editor's frame the browser reports no idle time after
+ *  a page change, so the wait is this limit, and clicks have no positions until the probe answers. */
+const IDLE_TIMEOUT_MS = 100;
+/** How long the bridge waits on a probe's answer. */
 const PROBE_TIMEOUT_MS = 5000;
 /** The answers of a page that threw, or was not found, with the probe's values in it. The other failures (a busy or
  *  stopped worker, a draft that does not fit the schema) say nothing about the values. */

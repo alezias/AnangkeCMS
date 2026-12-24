@@ -709,14 +709,14 @@ describe('startProbe: scheduling, request and answer paths', () => {
     await Promise.resolve();
   };
 
-  it('passes the 2 s idle timeout and probes nothing without requestIdleCallback', async () => {
+  it('passes a short idle timeout and probes nothing without requestIdleCallback', async () => {
     const h = setup();
     h.fetch.mockResolvedValue(probeAnswer());
     h.probe.rendered('/blog/a', ['blog/a'], {
       documents: { 'blog/a': {} },
       media: {},
     });
-    expect(h.idleCallbacks[0]?.options).toEqual({ timeout: 2000 });
+    expect(h.idleCallbacks[0]?.options).toEqual({ timeout: 100 });
     h.idle();
     await flush();
     expect(h.fetch).toHaveBeenCalledOnce();
