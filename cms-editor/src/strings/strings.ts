@@ -296,12 +296,14 @@ export interface Strings {
   readonly lastValidVersion: string;
   readonly thumbnailOf: (path: string) => string;
   /** The image widget: the button that clears the field, and the note while an upload runs. */
+  readonly uploadImage: string;
   readonly clearImage: string;
   readonly uploadingImage: string;
+  /** In place of the address of an upload that is not saved yet. */
+  readonly newImageNotSaved: string;
   /** The public image widget: its buttons, the path's copy button, and the notes around them. */
   readonly chooseImage: string;
   readonly useWebAddress: string;
-  readonly clearPublicImage: string;
   readonly copyPath: string;
   readonly pathCopied: string;
   readonly pathCopyFailed: string;
@@ -321,6 +323,8 @@ export interface Strings {
   readonly imagesFailed: (text: string) => string;
   readonly tryAgain: string;
   readonly noPublicImages: string;
+  /** Under the dialog's title: it has no upload. */
+  readonly howToAddImage: string;
   readonly noMatchingImages: (query: string) => string;
   readonly listTruncated: (count: number) => string;
   readonly imageListLabel: string;

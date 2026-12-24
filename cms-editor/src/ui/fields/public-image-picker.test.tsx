@@ -131,6 +131,23 @@ describe('PublicImagePicker: the dialog', () => {
     expect(field?.hasAttribute('autofocus')).toBe(true);
   });
 
+  it.each([
+    ['with images', filesOf(2)],
+    ['with none', []],
+  ])(
+    'says where a new picture goes, as the description of the dialog: %s',
+    async (_name, files) => {
+      const { root } = mount([okWith(files)]);
+      await settled();
+      expect(
+        root.querySelector('dialog')?.getAttribute('aria-describedby'),
+      ).toBe('picker-help');
+      expect(root.querySelector('#picker-help')?.textContent).toBe(
+        "To add a new picture, put it in the site's public folder.",
+      );
+    },
+  );
+
   it('tells its owner when it closes, by any way', async () => {
     const onClose = vi.fn();
     const { root } = mount([okWith(filesOf(1))], { onClose });
@@ -213,7 +230,7 @@ describe('PublicImagePicker: the listing', () => {
   it('says so when the public folder has no images', async () => {
     const { root } = mount([okWith([])]);
     await settled();
-    expect(root.querySelector('dialog p')?.textContent).toBe(
+    expect(root.querySelector('dialog p:not(#picker-help)')?.textContent).toBe(
       'There are no images in the public folder.',
     );
     expect(root.querySelector('.picker-grid')).toBeNull();

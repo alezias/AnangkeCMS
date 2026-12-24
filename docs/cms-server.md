@@ -264,6 +264,8 @@ When a candidate passes, its bundle becomes the preview bundle, so a checked pub
 
 Every request must carry a `Host` that names this CMS (`localhost`, `127.0.0.1`, `[::1]`, or the host of `origins.cms`, with the CMS port); anything else answers `421 misdirected`. A page that a DNS-rebinding attack serves under its own name is same-origin in the browser's eyes, so this check covers the read routes too. A write (any method but GET and HEAD) whose `Origin` header is present and is not exactly `origins.cms` answers `403 cross-origin`; a request with no `Origin` (curl) passes. `PUT /api/changes` and `POST /api/publish` need `Content-Type: application/json`, `POST /api/media` needs `image/*`; another type answers a plain `404`, and a request the browser marks `Sec-Fetch-Site: cross-site` a plain `403`. There is no login: the `127.0.0.1` bind and these checks are the only protection.
 
+In hosted mode the one port serves both public hosts. `http/host-router.ts` gives a request for the CMS origin to the app and one for the preview origin to `http/preview-proxy.ts`, and answers any other `Host`, none or two of them with `421`; loopback names included. It refuses upgrade requests and `CONNECT`. The proxy streams both bodies to the preview node, drops every `Authorization` header, and under `/__preview/` passes only `render` and `config`.
+
 ### Routes
 
 | Route | Does | Answers |
@@ -333,7 +335,7 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 
 ## Configuration and secrets
 
-The fields of `cms.config.ts` (`site`, `remote`, `branch`, `siteDir`, `previewSiteConfig`, `origins`, `publish.buildCheck`, `media.folder`, `syncIntervalSeconds`, `collections`, `git.author`) are in [configuration](configuration.md), checked against `config/schema.ts`. The preview token secret and the internal secret come from the environment (64 hex digits each) or are created once in `.cms/<site>/secrets.json`. Git credentials stay with the machine; the server stores none. The [deployment variables](configuration.md#deployment-variables-hosted-mode) are read and checked in `config/deployment.ts`; a start with a public URL set stops there, because hosted mode is not ready yet.
+The fields of `cms.config.ts` (`site`, `remote`, `branch`, `siteDir`, `previewSiteConfig`, `origins`, `publish.buildCheck`, `media.folder`, `syncIntervalSeconds`, `collections`, `git.author`) are in [configuration](configuration.md), checked against `config/schema.ts`. The preview token secret and the internal secret come from the environment (64 hex digits each) or are created once in `.cms/<site>/secrets.json`. Git credentials stay with the machine; the server stores none. The [deployment variables](configuration.md#deployment-variables-hosted-mode) are read and checked in `config/deployment.ts`; either public URL turns on hosted mode.
 
 ## What is not here
 

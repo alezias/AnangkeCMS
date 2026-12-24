@@ -86,10 +86,14 @@ function pendingUploads() {
 /** Lets Preact render what the last change put on the page. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** Chooses a file in the image input with this id, as the browser does, and sends its change event. */
+/** Chooses a file in the file input of the field whose control has this id, as the browser does, and sends its change event. */
 function chooseFile(root: HTMLElement, id: string): void {
-  const input = root.querySelector<HTMLInputElement>(`#${id}`);
-  if (input === null) throw new Error(`no image input ${id}`);
+  const input = root
+    .querySelector(`#${id}`)
+    ?.closest('.field')
+    ?.querySelector<HTMLInputElement>('input[type="file"]');
+  if (input === null || input === undefined)
+    throw new Error(`no image input ${id}`);
   const file = new File(['png'], 'new.png', { type: 'image/png' });
   Object.defineProperty(input, 'files', { value: [file], configurable: true });
   input.dispatchEvent(new Event('change'));

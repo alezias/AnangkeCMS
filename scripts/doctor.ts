@@ -556,7 +556,7 @@ export function checkDeployment(
     [
       'hosted mode',
       warn(
-        'not ready yet: this version does not start with CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL set.',
+        'there is no sign-in yet: anyone who can reach the server can edit and publish.',
       ),
     ],
   ];

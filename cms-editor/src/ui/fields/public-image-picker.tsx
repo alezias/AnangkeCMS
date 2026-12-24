@@ -106,9 +106,14 @@ export function PublicImagePicker({
       ref={dialog}
       class="picker"
       aria-labelledby="picker-title"
+      aria-describedby="picker-help"
       onClose={onClose}
     >
       <h1 id="picker-title">{strings.pickerTitle}</h1>
+      {/* The dialog only chooses: it says where a new picture goes. */}
+      <p id="picker-help" class="field-description">
+        {strings.howToAddImage}
+      </p>
       <input
         type="search"
         class="picker-search"

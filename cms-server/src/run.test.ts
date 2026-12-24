@@ -175,6 +175,7 @@ function harness(
       servers.push(server);
       return server;
     }),
+    previewNodePort: 4523,
     createSupervisor: vi.fn((_options: SupervisorOptions) => supervisor),
     readReloadPages: vi.fn(async (_file: string) => options.reloadPages ?? []),
     readRenderIsolation: vi.fn(async (_file: string) => ({
@@ -259,8 +260,8 @@ const HOSTED_ENV = {
   CMS_PUBLIC_URL: 'https://cms.example.com',
   PREVIEW_PUBLIC_URL: 'https://cms-preview.example.com',
 };
-const NOT_READY =
-  'Hosted mode is not ready yet: this version does not start with CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL set. Unset both to run the CMS locally.';
+const NO_SIGN_IN =
+  'There is no sign-in yet: anyone who can reach this server can edit and publish';
 
 describe('run with the deployment variables', () => {
   const failureOf = (env: Env, deps: RunDeps): Promise<string> =>
@@ -280,11 +281,28 @@ describe('run with the deployment variables', () => {
     }
   }
 
-  it('checks a hosted start with the variables over the config, then stops before the repo', async () => {
-    const h = harness();
-    expect(await failureOf({ ...HOSTED_ENV, SITE_ID: 'demo' }, h.deps)).toBe(
-      NOT_READY,
+  it('starts in hosted mode on PORT, with the preview node behind it and the state under DATA_DIR', async () => {
+    const h = harness({
+      config: {
+        ...configOf(),
+        origins: {
+          cms: HOSTED_ENV.CMS_PUBLIC_URL,
+          preview: HOSTED_ENV.PREVIEW_PUBLIC_URL,
+        },
+      },
+    });
+    const dataDir = resolve('volume');
+    const running = await run(
+      ['cms.config.ts'],
+      {
+        ...HOSTED_ENV,
+        SITE_ID: 'demo',
+        PORT: '4522',
+        DATA_DIR: `${dataDir}/`,
+      },
+      h.deps,
     );
+    await running.stop();
     expect(h.deps.loadConfig).toHaveBeenCalledWith(resolve('cms.config.ts'), {
       site: 'demo',
       origins: {
@@ -292,8 +310,50 @@ describe('run with the deployment variables', () => {
         preview: 'https://cms-preview.example.com',
       },
     });
+    const cmsDir = join(dataDir, '.cms');
+    expect(h.deps.loadSecrets).toHaveBeenCalledWith(
+      join(cmsDir, 'sample-site'),
+      expect.anything(),
+    );
+    expect(h.deps.ensureRepo).toHaveBeenCalledWith(
+      expect.objectContaining({ cmsDir }),
+    );
+    expect(h.deps.startServer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        diagnostics: expect.objectContaining({
+          dataDir,
+          siteFolder: dirname(resolve('cms.config.ts')),
+        }),
+      }),
+      4522,
+      { origin: 'https://cms-preview.example.com', nodePort: 4523 },
+    );
+    expect(h.deps.createSupervisor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        port: 4523,
+        editorOrigin: 'https://cms.example.com',
+      }),
+    );
+    expect(h.log.warn.mock.calls).toContainEqual([NO_SIGN_IN]);
+  });
+
+  it('listens on 4400 and keeps the state in /data when PORT and DATA_DIR are unset', async () => {
+    const h = harness();
+    const running = await run([], HOSTED_ENV, h.deps);
+    await running.stop();
     expect(h.deps.checkDataDir).toHaveBeenCalledWith('/data');
-    expectNothingTouched(h.deps);
+    expect(h.deps.ensureRepo).toHaveBeenCalledWith(
+      expect.objectContaining({ cmsDir: join(resolve('/data'), '.cms') }),
+    );
+    expect(h.deps.startServer).toHaveBeenCalledWith(
+      expect.anything(),
+      4400,
+      expect.anything(),
+    );
+  });
+
+  it('keeps the preview node on 4401 by default', () => {
+    expect(realDeps.previewNodePort).toBe(4401);
   });
 
   it('prints every problem of the variables and of the config, and no credentials', async () => {
@@ -319,18 +379,36 @@ describe('run with the deployment variables', () => {
         'SITE_REPO is not a remote URL that git can use',
         'DATA_DIR /data does not exist. Mount the volume there: the CMS never creates DATA_DIR',
         'media.folder: bad folder',
-        NOT_READY,
       ].join('\n'),
     );
     expectNothingTouched(h.deps);
   });
 
+  it.each([
+    [
+      'PORT',
+      { PORT: '4401' },
+      'PORT must not be 4401: the preview node listens there',
+    ],
+    [
+      'SITE_ID',
+      { SITE_ID: 'Demo' },
+      'SITE_ID must be lower-case letters, digits and hyphens, starting with a letter or digit',
+    ],
+  ])(
+    'does not start on a problem of %s, though the config loads',
+    async (_, env, problem) => {
+      const h = harness();
+      expect(await failureOf({ ...HOSTED_ENV, ...env }, h.deps)).toBe(problem);
+      expectNothingTouched(h.deps);
+    },
+  );
+
   it('prints a config file that cannot be loaded', async () => {
     const h = harness();
     vi.mocked(h.deps.loadConfig).mockRejectedValue(new Error('no such file'));
-    expect(await failureOf(HOSTED_ENV, h.deps)).toBe(
-      `no such file\n${NOT_READY}`,
-    );
+    expect(await failureOf(HOSTED_ENV, h.deps)).toBe('no such file');
+    expectNothingTouched(h.deps);
   });
 
   it('names the ignored variables once outside hosted mode, and starts as without them', async () => {
@@ -350,7 +428,11 @@ describe('run with the deployment variables', () => {
       ],
     ]);
     expect(h.deps.loadConfig).toHaveBeenCalledWith(resolve('cms.config.ts'));
-    expect(h.deps.startServer).toHaveBeenCalledWith(expect.anything(), 4400);
+    expect(h.deps.startServer).toHaveBeenCalledWith(
+      expect.anything(),
+      4400,
+      undefined,
+    );
   });
 
   it('checks DATA_DIR on the file system by default', () => {
@@ -456,6 +538,7 @@ describe('run', () => {
           },
         },
         4400,
+        undefined,
       );
       expect(running.server).toBe(h.servers[0]);
       expect(running.supervisor).toBe(h.supervisor);
