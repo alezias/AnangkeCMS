@@ -6565,6 +6565,19 @@ describe('startProbe: a page that changes shape', () => {
     });
   });
 
+  it('drops what the editor sent when a change comes before the first probe answers', async () => {
+    const h = setup();
+    h.probe.handle({ type: 'preview:probe-options', options: narrowed });
+    h.fetch.mockImplementation(async () => second());
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.page(RENDER);
+    h.probe.rendered('/blog/a', ['blog/a'], draft({ featured: true }));
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await tick();
+    expect(probesAsked(h)).toEqual([true]);
+  });
+
   it('keeps them while only a text changes', async () => {
     const h = await run([first, second]);
     h.fetch.mockImplementation(async () => second());

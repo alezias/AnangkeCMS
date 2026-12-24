@@ -948,7 +948,7 @@ export function startProbe(deps: {
       for (const [key, before, after] of valuePairs(previous, draft.documents))
         if (invalidatesDocument(key, before, after)) {
           changed.push(key);
-          listOutdated ||= tokens !== undefined || before !== undefined;
+          listOutdated ||= currentKey !== undefined;
         }
       // Such a change can turn on what a listed field shows, in its own document or in another, and a listed field has
       // no token to be found by. The next probe looks again.
