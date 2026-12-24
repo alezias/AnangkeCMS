@@ -52,7 +52,8 @@ export interface Preview {
   scrollTo(document: string, path: FieldPath): Promise<ScrollResultMessage>;
   /** Runs an expression in the preview frame and returns its value. */
   eval<T>(expression: string): Promise<T>;
-  /** Waits until the preview has sent a message of this type after `since` (a count). */
+  /** Waits for the first answer after `since` (a count): not `ready`, and not
+   *  `shown`, which follows the answer of an earlier draft at its own time. */
   answer(since: number): Promise<PageMessage>;
   /** Removes the iframe and the listener. */
   close(): void;
@@ -79,6 +80,9 @@ export async function openPreview(path: string): Promise<Preview> {
     if (isPageMessage(event.data)) messages.push(event.data);
   };
   window.addEventListener('message', onMessage);
+
+  const isAnswer = (m: PageMessage) =>
+    m.type !== 'preview:ready' && m.type !== 'preview:shown';
 
   const preview: Preview = {
     messages,
@@ -130,11 +134,11 @@ export async function openPreview(path: string): Promise<Preview> {
     },
     async answer(since) {
       await vi.waitFor(() => {
-        if (!messages.slice(since).some((m) => m.type !== 'preview:ready'))
+        if (!messages.slice(since).some(isAnswer))
           throw new Error('no answer yet');
       }, WAIT);
       // biome-ignore lint/style/noNonNullAssertion: the wait above found one
-      return messages.slice(since).find((m) => m.type !== 'preview:ready')!;
+      return messages.slice(since).find(isAnswer)!;
     },
     close() {
       window.removeEventListener('message', onMessage);
