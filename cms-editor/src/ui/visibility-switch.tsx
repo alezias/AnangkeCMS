@@ -1,11 +1,16 @@
-// The "Show on the site" switch of the open document's heading: on while the document is visible, with a line that says what
-// that means and the field's help text. It is the document's own field, drawn here and not in the form's body. A switch the
-// site cannot turn off stays focusable, so its reason can be read.
+// The switch of the open document's heading that shows it on the site: on while the document is visible. It is the
+// document's own field, drawn here and not in the form's body. What the state means, with the field's help text, is in a
+// bubble above the switch: on hover, on keyboard focus and for a few seconds after a press, so touch gets it too. The text
+// stays in the page for a screen reader. A switch the site cannot turn off stays focusable, so its reason can be read.
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { pathKeyOf } from '../model/expand-state.ts';
 import type { FieldPath } from '../model/paths.ts';
 import type { Strings } from '../strings/strings.ts';
 import { type MarkSource, useChangedMark } from './draft-mark.tsx';
 import { FieldDescription } from './fields/field-frame.tsx';
+
+/** How long the bubble stays after a press. */
+const BUBBLE_MS = 4000;
 
 export interface VisibilitySwitchProps {
   /** The field's id: the switch takes it, and the lines under it derive theirs from it. */
@@ -14,6 +19,8 @@ export interface VisibilitySwitchProps {
   readonly path: FieldPath;
   readonly source: MarkSource;
   readonly shown: boolean;
+  /** The document has a page of its own: the texts speak of the page. */
+  readonly hasPage: boolean;
   /** The site cannot hide the document. */
   readonly always: boolean;
   readonly disabled: boolean;
@@ -28,6 +35,7 @@ export function VisibilitySwitch({
   path,
   source,
   shown,
+  hasPage,
   always,
   disabled,
   description,
@@ -45,15 +53,47 @@ export function VisibilitySwitch({
   const state = always
     ? strings.alwaysShown
     : shown
-      ? strings.shownOnSite
-      : strings.hiddenOnSite;
+      ? strings.shownOnSite(hasPage)
+      : strings.hiddenOnSite(hasPage);
+  // The bubble stays for a while after a press, and Escape hides it until the pointer, the focus or a press comes back.
+  const [pressed, setPressed] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      setPressed(false);
+      setDismissed(true);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      clearTimeout(timer.current);
+    };
+  }, []);
+  const recall = (): void => setDismissed(false);
+  const press = (): void => {
+    recall();
+    setPressed(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setPressed(false), BUBBLE_MS);
+    if (!locked) onChange(!shown);
+  };
   return (
     <div
       class="visibility"
       data-field-path={pathKey}
       data-invalid={error === undefined ? undefined : 'true'}
     >
-      <div class="visibility-row">
+      <div
+        class={[
+          'visibility-row',
+          pressed ? 'is-pressed' : '',
+          dismissed ? 'is-dismissed' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
         {/* aria-disabled, not disabled: the switch keeps the focus, and its line says why it cannot be turned off. */}
         <button
           type="button"
@@ -65,19 +105,21 @@ export function VisibilitySwitch({
           aria-describedby={
             help === undefined ? stateId : `${stateId} ${helpId}`
           }
-          onClick={() => {
-            if (!locked) onChange(!shown);
-          }}
+          onClick={press}
+          onFocus={recall}
+          onPointerEnter={recall}
         >
           <span class="switch-track" aria-hidden="true" />
-          {strings.showOnSite}
+          {hasPage ? strings.showPageOnSite : strings.showOnSite}
         </button>
         {mark}
+        <div class="visibility-bubble">
+          <p class="visibility-state" id={stateId}>
+            {state}
+          </p>
+          <FieldDescription id={helpId} text={help} />
+        </div>
       </div>
-      <p class="visibility-state" id={stateId}>
-        {state}
-      </p>
-      <FieldDescription id={helpId} text={help} />
       {error !== undefined && (
         <p class="error" role="alert">
           {error}

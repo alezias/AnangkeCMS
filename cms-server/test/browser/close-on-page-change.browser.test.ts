@@ -132,10 +132,22 @@ describe('the panel when the frame moves to another page', () => {
       const title = page.locator('section.form input').first();
       await title.fill('Draft title');
 
-      // A reload of the page, by the frame itself or by the toolbar, is not a page change.
-      await frameOf(page, previewOrigin).evaluate(() => location.reload());
-      await frameOf(page, previewOrigin).waitForLoadState('load');
-      await page.getByRole('button', { name: 'Reload preview' }).click();
+      // A reload of the page, by the frame itself or by the toolbar, is not a page change. The status line still holds the
+      // line of the load before, so wait for each reload's own navigation: one still on its way would undo the next move.
+      const reload = async (start: () => Promise<unknown>) => {
+        const navigated = page.waitForEvent('framenavigated', (frame) =>
+          frame.url().startsWith(previewOrigin),
+        );
+        await start();
+        await navigated;
+        await frameOf(page, previewOrigin).waitForLoadState('load');
+      };
+      await reload(() =>
+        frameOf(page, previewOrigin).evaluate(() => location.reload()),
+      );
+      await reload(() =>
+        page.getByRole('button', { name: 'Reload preview' }).click(),
+      );
       await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
         state: 'attached',
       });

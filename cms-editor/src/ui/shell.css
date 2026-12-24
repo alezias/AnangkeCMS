@@ -21,6 +21,10 @@
   /* The tonal button, for secondary actions: text on the fill keeps 4.5:1, the accent icon of a toggle that is on 3:1. */
   --tonal: #dceaeb;
   --on-tonal: #0f3a3f;
+  /* A switch's track, on and off, keeps 3:1 against the panel, and its knob. */
+  --switch-on: #16845a;
+  --switch-off: #7f8c8f;
+  --switch-knob: #fff;
   /* The focus ring needs 3:1 against the page and against a card: the accent does in both themes. */
   --focus: var(--accent);
 }
@@ -41,6 +45,9 @@
     --on-danger: #1a0a0c;
     --tonal: #263c3f;
     --on-tonal: #cfe9ec;
+    --switch-on: #45b885;
+    --switch-off: #6c7a7d;
+    --switch-knob: #10191a;
   }
 }
 
@@ -1425,11 +1432,26 @@ footer select:hover {
   font-weight: 600;
 }
 
-/* The line that says what the star means: quiet, above the first field. */
+/* The line that says what the star means: quiet, at the right. Inline, it takes no height and lies on the first field's label
+   line, which keeps room for it; otherwise it has a line of its own. */
 .required-legend {
-  margin: 0 0 0.5rem;
+  margin: 0;
   font-size: 0.8125rem;
+  line-height: 1.225rem;
+  text-align: right;
   color: var(--ink-muted);
+}
+
+.required-legend.is-inline {
+  height: 0;
+}
+
+.required-legend.is-inline + .field .label {
+  padding-inline-end: 6.5rem;
+}
+
+.form .required-legend + :is(.field, details, fieldset) {
+  margin-top: 0;
 }
 
 /* A long or many-line text grows from one row to eight with its text (the form sets its height), then scrolls. The cap is eight
@@ -1932,15 +1954,6 @@ dialog.picker p {
   font-weight: 600;
 }
 
-.tree-open-page {
-  flex: none;
-  min-height: 1.5rem;
-  margin-inline-start: auto;
-  padding: 0 0.4rem;
-  font-size: 0.75rem;
-  line-height: 1.25rem;
-}
-
 .content-search {
   display: grid;
   gap: 0.25rem;
@@ -2031,10 +2044,34 @@ dialog.picker p {
   margin-block: 0.75rem;
 }
 
-/* The breadcrumb line above the form: quiet, a thin separator between the steps. The line is a grid item of the pane, whose
-   automatic minimum width is the width of its content: without min-width 0 a long trail widens the pane, and the page, instead of
-   folding and clipping inside it. */
+/* The form's top line: the back button, then the focused field's trail. The line keeps one height: the button does not wrap
+   and the trail does not until it is shown in full. */
+.form-top {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.form-top > .panel-back {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* With a trail beside it, a long list name leaves the trail its room. */
+.form-top:has(.breadcrumbs li) > .panel-back {
+  max-width: 50%;
+}
+
+.panel-back-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The trail: quiet, a thin separator before each step. Without min-width 0 a long trail widens the pane, and the page,
+   instead of folding and clipping inside it. */
 .breadcrumbs {
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -2054,7 +2091,7 @@ dialog.picker p {
   overflow-wrap: anywhere;
 }
 
-.breadcrumbs li + li::before {
+.breadcrumbs li::before {
   /* The alternative text after the slash keeps the separator out of the reading. */
   content: "›" / "";
   padding: 0 0.375rem;
@@ -2087,25 +2124,6 @@ dialog.picker p {
 .breadcrumbs li[aria-current] {
   font-weight: 600;
   color: var(--ink);
-}
-
-/* The first step names the page: a button to the page's list. A long name ends in an ellipsis, with its full name in its title,
-   and the steps after it keep their room. */
-.breadcrumbs ol > li:first-child {
-  min-width: 0;
-  max-width: 40%;
-}
-
-.breadcrumbs ol.is-one-line > li:first-child {
-  flex: 0 1 auto;
-}
-
-.breadcrumbs .crumb-root {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* The page's path, as a path: monospace in a quiet chip, so the "/" of the home page reads as a path and not a separator. */
@@ -2146,11 +2164,6 @@ dialog.picker p {
 }
 
 /* The heading's button to the document's page, at its own width and lined up with the key over it. */
-.doc-open-page {
-  justify-self: start;
-  margin-left: -0.625rem;
-}
-
 /* The note under a shared document's key: its changes show on the other pages too. */
 .doc-shared {
   margin: 0;
@@ -2159,19 +2172,12 @@ dialog.picker p {
   overflow-wrap: anywhere;
 }
 
-/* The heading's switch that shows the document on the site, with the words that say what its state means. The knob moves as
-   the colour changes, so the state does not rest on colour alone; one that cannot be turned off is greyed. */
-.visibility,
-.visibility-row {
+/* The heading's switch that shows the document on the site. The knob's side tells the state too, so colour is never alone.
+   The bubble with what the state means lies above the switch's row, over the key, and takes no pointer. */
+.visibility {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-}
-
-.visibility-row {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.5rem;
 }
 
 .visibility > p {
@@ -2180,25 +2186,40 @@ dialog.picker p {
   overflow-wrap: anywhere;
 }
 
-.visibility-state {
-  color: var(--ink-muted);
+.visibility-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .visibility .switch {
   justify-content: flex-start;
-  /* Room for the focus ring, with the track still lined up with the text under it. */
-  margin-inline-start: -0.25rem;
-  padding: 0 0.25rem;
+  gap: 0.5rem;
+  min-height: 1.625rem;
+  padding: 0;
+  text-align: start;
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--ink);
   background: transparent;
   border: 0;
+  border-radius: 6px;
 }
 
-/* One that cannot be turned off keeps the greyed words of a disabled button, but not its edge. */
 .visibility .switch[aria-disabled="true"] {
+  color: var(--ink-muted);
   border: 0;
+}
+
+/* The focus ring goes around the track only. */
+.visibility .switch:focus-visible {
+  outline: none;
+}
+
+.visibility .switch:focus-visible .switch-track {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 @media (pointer: coarse) {
@@ -2207,53 +2228,102 @@ dialog.picker p {
   }
 }
 
+.visibility-bubble {
+  position: absolute;
+  bottom: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 3;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
+  padding: 0.3125rem 0.5625rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  color: var(--surface);
+  background: var(--ink);
+  border-radius: 5px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.visibility-bubble > p {
+  margin: 0;
+  color: inherit;
+}
+
+.switch:focus-visible ~ .visibility-bubble,
+.visibility-row.is-pressed > .visibility-bubble {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .switch:hover ~ .visibility-bubble {
+    opacity: 1;
+  }
+}
+
+.visibility-row.is-dismissed > .visibility-bubble {
+  opacity: 0;
+}
+
+.switch {
+  --track: var(--switch-off);
+}
+
+.switch[aria-checked="true"] {
+  --track: var(--switch-on);
+}
+
+/* One that cannot be turned off is faded: the track only, so its focus ring keeps its contrast. */
+.switch[aria-disabled="true"] {
+  --strength: 45%;
+}
+
 .switch-track {
   flex: none;
   box-sizing: border-box;
-  width: 2.25rem;
-  height: 1.25rem;
-  border: 1.5px solid var(--edge);
+  width: 34px;
+  height: 19px;
+  padding: 2.5px;
+  background: color-mix(
+    in srgb,
+    var(--track) var(--strength, 100%),
+    var(--surface)
+  );
   border-radius: 999px;
 }
 
 .switch-track::before {
   content: "";
   display: block;
-  width: 0.75rem;
-  height: 0.75rem;
-  margin: 0.15625rem;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: var(--edge);
-}
-
-.switch[aria-checked="true"] .switch-track {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--switch-knob);
 }
 
 .switch[aria-checked="true"] .switch-track::before {
-  background: var(--on-accent);
-  transform: translateX(1rem);
-}
-
-.switch[aria-disabled="true"] .switch-track {
-  background: var(--edge);
-  border-color: var(--edge);
-}
-
-.switch[aria-disabled="true"] .switch-track::before {
-  background: var(--surface);
+  transform: translateX(15px);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .switch-track::before {
     transition: transform 0.15s;
   }
+
+  .visibility-bubble {
+    transition: opacity 0.15s;
+  }
 }
 
 @media (forced-colors: active) {
-  .switch-track::before,
-  .switch[aria-disabled="true"] .switch-track::before {
+  .switch-track {
+    padding: 1.5px;
+    border: 1px solid CanvasText;
+  }
+
+  .switch-track::before {
     background: CanvasText;
   }
 
@@ -2264,10 +2334,54 @@ dialog.picker p {
   .switch[aria-checked="true"] .switch-track::before {
     background: HighlightText;
   }
+
+  .visibility-bubble {
+    border: 1px solid CanvasText;
+  }
 }
 
-.form > h2 + .doc-id {
+/* The key sits right under the name, and the switch close under the key. */
+.form > .visibility {
   margin-top: -0.5rem;
+}
+
+.form > h2 + .doc-key {
+  margin-top: -0.875rem;
+}
+
+/* The key and, at the end of its line, the link to the document's page. The line is as high without the link as with it:
+   the link's pressable area reaches beyond the line, over margins it gives back. */
+.doc-key {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 1.25rem;
+}
+
+.doc-key > .doc-id {
+  min-width: 0;
+}
+
+.doc-page-link {
+  --fill: transparent;
+  --layer: var(--accent);
+  flex: none;
+  min-height: 1.75rem;
+  margin-block: -0.25rem;
+  margin-inline-start: auto;
+  padding: 0;
+  border-radius: 4px;
+  line-height: 1.25rem;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .doc-page-link {
+    min-height: 2.75rem;
+    margin-block: -0.75rem;
+  }
 }
 
 /* The list view's two tabs: a rule under the row, and the chosen tab underlined in the accent (a line, so the choice does not rest on

@@ -158,7 +158,7 @@ skip hidden switch: no bundle yet: it is made on the first build
 8 ok, 0 warn, 0 fail, 4 skip
 ```
 
-A `WARN` does not stop the start. On Windows the two `*.localhost` names usually give one, and Chrome, Edge and Brave need nothing for them. The last three checks are skipped before the first start because there is no clone and no build yet.
+A `WARN` does not stop the start. On Windows the two `*.localhost` names usually give one, and Chrome, Edge and Brave need nothing for them. The last four checks are skipped before the first start because there is no clone and no build yet.
 
 `npm start` builds the editor, then starts the CMS. Its JSON lines include `"message":"cms started"` with the two origins. The CMS clones your site before it listens; the first build starts once it listens.
 
@@ -204,7 +204,7 @@ The editor never drops the text: a save writes the body back byte for byte. A na
 
 ### Say how a document is hidden
 
-A document of a collection with a top-level boolean `draft` field gets a **Show on the site** switch in the editor's heading: on writes `draft: false`, off writes `draft: true`. The CMS does not hide anything itself. **Make the collection's pages leave out a document with `draft: true`** (in `getStaticPaths` and in every list), or turn the convention off for that collection. `visibility` in the preview site config says which, keyed by collection name:
+A document of a collection with a top-level boolean `draft` field gets a switch in the editor's heading, **Show this page on the site** when the document has a page of its own and **Show on the site** when it has none: on writes `draft: false`, off writes `draft: true`. The CMS does not hide anything itself. **Make the collection's pages leave out a document with `draft: true`** (in `getStaticPaths` and in every list), or turn the convention off for that collection. `visibility` in the preview site config says which, keyed by collection name:
 
 ```ts
 visibility: {

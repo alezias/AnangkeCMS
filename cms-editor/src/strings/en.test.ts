@@ -58,7 +58,6 @@ describe('en', () => {
   });
 
   it('has the text of the form and the field notes, exactly', () => {
-    expect(en.editingDocument('blog/a')).toBe('Editing blog/a');
     expect(en.rootFallbackNote('template')).toBe(
       'template is missing or names no document type, so the document is edited as JSON.',
     );
@@ -258,9 +257,16 @@ describe('en', () => {
     expect(en.isolation('fresh')).toBe('Preview mode: fresh');
   });
 
-  it('has the texts of "Open its page", the name of the button holding the visible text', () => {
-    expect(en.openItsPage).toBe('Open its page');
-    expect(en.openItsPageOf('blog/a')).toBe('Open its page: blog/a');
+  it('has the texts of the switch and its bubble, exactly', () => {
+    expect(en.showOnSite).toBe('Show on the site');
+    expect(en.showPageOnSite).toBe('Show this page on the site');
+    expect(en.shownOnSite(true)).toBe('Visitors will see it once you publish.');
+    expect(en.shownOnSite(false)).toBe(en.shownOnSite(true));
+    expect(en.hiddenOnSite(true)).toBe(
+      "Visitors won't see it once you publish.",
+    );
+    expect(en.hiddenOnSite(false)).toBe(en.hiddenOnSite(true));
+    expect(en.alwaysShown).toBe('The site always shows this page.');
   });
 
   it('has the texts of the status bar disclosures, the panel toggle, the search box and the version', () => {

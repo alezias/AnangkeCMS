@@ -62,6 +62,7 @@ function shellOf(view: ShellView): Shell {
     frameLoaded: vi.fn(),
     reload: vi.fn(),
     openPage: vi.fn(),
+    showPage: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     uploadImage: vi.fn(),

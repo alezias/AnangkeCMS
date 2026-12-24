@@ -91,10 +91,7 @@ describe('the page picker, on the sample site', () => {
           .locator('[data-tree-id="collection:blog"] > .tree-row')
           .click();
         await page.locator(`[data-tree-id="document:${POST}"]`).click();
-        await page
-          .locator(`section.form[data-document="${POST}"]`)
-          .getByRole('button', { name: 'Open its page' })
-          .click();
+        // Opening a post from the tree shows its page.
         await rendered(page, `/${POST}`);
         // The document stays open on its own page.
         await browserExpect(

@@ -98,12 +98,12 @@ describe('the heading of the open document while the names are on their way', ()
 
           const before = await measured(page);
           expect(before.key).toBe(KEY);
-          expect(before.heading).toBe('Editing Homepage');
+          expect(before.heading).toBe('Homepage');
           expect(before.fieldBelowHeading).toBeGreaterThan(0);
 
           release();
           await browserExpect(page.locator('section.form h2')).toHaveText(
-            `Editing ${LABEL}`,
+            LABEL,
           );
           const after = await measured(page);
           expect(after.key).toBe(KEY);

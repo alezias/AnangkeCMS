@@ -173,11 +173,13 @@ describe('the panel views, on the sample site', () => {
         await openEditor(page, cmsOrigin);
         await rowOf(page, HOME).click();
         await formOf(page, HOME).waitFor();
-        // The document view: Back on top, the breadcrumbs under it, then the form with its heading focused.
+        // The document view: Back on the top line, with a trail that is empty until a field takes the focus, then the form
+        // with its heading focused.
         const back = page.locator('.panel-back');
         await browserExpect(back).toHaveText('Home');
         await browserExpect(back).toHaveAttribute('aria-label', 'Back to Home');
-        await browserExpect(page.locator('.breadcrumbs')).toBeVisible();
+        await browserExpect(page.locator('.breadcrumbs')).toHaveCount(1);
+        await browserExpect(page.locator('.breadcrumbs li')).toHaveCount(0);
         await browserExpect(
           formOf(page, HOME).locator('[data-document-heading]'),
         ).toBeFocused();

@@ -1135,9 +1135,7 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
     expect(root.querySelector('section > p[role="alert"]')?.textContent).toBe(
       'Could not open the document: Unknown document',
     );
-    expect(root.querySelector('h2')?.textContent).toBe(
-      en.editingDocument('Hello'),
-    );
+    expect(root.querySelector('h2')?.textContent).toBe('Hello');
   });
 
   describe('the heading names the document', () => {
@@ -1162,27 +1160,27 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
       );
       return {
         heading: root.querySelector('h2')?.textContent,
-        id: root.querySelector('.form > .doc-id')?.textContent,
+        id: root.querySelector('.form .doc-id')?.textContent,
       };
     }
 
     it('shows the readable name with the key under it', async () => {
       expect(await headingOf(() => 'First post')).toStrictEqual({
-        heading: 'Editing First post',
+        heading: 'First post',
         id: 'blog/a',
       });
     });
 
     it('names the document from its own title, with the key under it, while the name is not known', async () => {
       expect(await headingOf(() => undefined)).toStrictEqual({
-        heading: 'Editing Hello',
+        heading: 'Hello',
         id: 'blog/a',
       });
     });
 
     it('keeps the key line when the name is the key', async () => {
       expect(await headingOf((key) => key)).toStrictEqual({
-        heading: 'Editing blog/a',
+        heading: 'blog/a',
         id: 'blog/a',
       });
     });
@@ -1215,7 +1213,7 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
       await act(() => {
         known.value = 'First post';
       });
-      expect(root.querySelector('h2')?.textContent).toBe('Editing First post');
+      expect(root.querySelector('h2')?.textContent).toBe('First post');
       expect(input.value).toBe('typed, not committed yet');
     });
 
@@ -1245,7 +1243,7 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
 
     it('names the document from its own title when it is given no names', async () => {
       expect(await headingOf()).toStrictEqual({
-        heading: 'Editing Hello',
+        heading: 'Hello',
         id: 'blog/a',
       });
     });
@@ -1271,17 +1269,17 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
         root,
       );
       const heading = root.querySelector('h2');
-      const id = root.querySelector('.form > .doc-id');
+      const id = root.querySelector('.form .doc-id');
       await act(() => {
         session.write(['title'], 'Typed over');
       });
-      expect(heading?.textContent).toBe('Editing Hello');
+      expect(heading?.textContent).toBe('Hello');
       await act(() => {
         known.value = 'First post';
       });
       expect(root.querySelector('h2')).toBe(heading);
-      expect(root.querySelector('.form > .doc-id')).toBe(id);
-      expect(heading?.textContent).toBe('Editing First post');
+      expect(root.querySelector('.form .doc-id')).toBe(id);
+      expect(heading?.textContent).toBe('First post');
     });
 
     it('names the document again from its own title when another document opens', async () => {
@@ -1302,20 +1300,18 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
         />,
         root,
       );
-      expect(root.querySelector('h2')?.textContent).toBe('Editing Hello');
+      expect(root.querySelector('h2')?.textContent).toBe('Hello');
       await act(async () => {
         await session.open('blog/md');
       });
       // A Markdown document is named by the title of its front matter.
-      expect(root.querySelector('h2')?.textContent).toBe('Editing T');
-      expect(root.querySelector('.form > .doc-id')?.textContent).toBe(
-        'blog/md',
-      );
+      expect(root.querySelector('h2')?.textContent).toBe('T');
+      expect(root.querySelector('.form .doc-id')?.textContent).toBe('blog/md');
       await act(async () => {
         await session.open('blog/empty');
       });
       // A document with no text in it is named by its id made readable.
-      expect(root.querySelector('h2')?.textContent).toBe('Editing Empty');
+      expect(root.querySelector('h2')?.textContent).toBe('Empty');
     });
   });
 
@@ -2726,4 +2722,37 @@ describe('DocumentForm: the switch that shows a document on the site', () => {
       en.requiredField,
     );
   });
+
+  it.each([
+    ['a text', { type: 'string' }, 'x', 'required-legend is-inline'],
+    [
+      'a group',
+      { type: 'object', properties: { a: { type: 'string' } } },
+      {},
+      'required-legend',
+    ],
+    [
+      'a list',
+      { type: 'array', items: { type: 'string' } },
+      [],
+      'required-legend',
+    ],
+  ])(
+    'puts "* Required" on the label line of a first field that is %s, or over it',
+    async (_name, first, value, className) => {
+      const { root } = await drawn(
+        { first: value, title: 'T' },
+        {
+          schema: {
+            type: 'object',
+            properties: { first, title: { type: 'string' } },
+            required: ['first', 'title'],
+          },
+        },
+      );
+      expect(root.querySelector('.form p[class^="required"]')?.className).toBe(
+        className,
+      );
+    },
+  );
 });

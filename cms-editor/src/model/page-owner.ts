@@ -28,6 +28,13 @@ export function normalizePagePath(path: string): string {
   return segments.length === 0 ? '/' : `/${segments.join('/')}`;
 }
 
+/** Whether two paths are one page of the site: a query or a fragment does not make another page. */
+export function samePage(left: string, right: string): boolean {
+  const page = (path: string) =>
+    normalizePagePath(path.replace(/[?#].*$/s, ''));
+  return page(left) === page(right);
+}
+
 function decodeSegment(segment: string): string {
   try {
     return decodeURIComponent(segment);

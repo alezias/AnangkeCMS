@@ -240,7 +240,6 @@ export const es: Strings = {
     shared: 'compartido',
     'auto (checking)': 'automático, comprobando',
   },
-  editingDocument: (key) => `Editando ${key}`,
   notOnThisPage: 'No está en esta página',
   closeDocument: 'Cerrar',
   documentFailed: (text) => `No se pudo abrir el documento: ${text}`,
@@ -348,15 +347,15 @@ export const es: Strings = {
   productVersion: (version) => `AnangkeCMS ${version}`,
   reportProblemHint:
     'Descarga la configuración de este CMS y la primera línea de cada error. Lee el archivo antes de adjuntarlo a una incidencia: las incidencias de este repositorio son públicas.',
-  openItsPage: 'Abrir su página',
-  openItsPageOf: (key) => `Abrir su página: ${key}`,
   languageLabel: 'Idioma',
   languageLoadFailed: 'No se pudo cargar ese idioma.',
   showOnSite: 'Mostrar en el sitio',
-  shownOnSite: 'Los visitantes verán este documento cuando se publique.',
-  hiddenOnSite:
-    'Los visitantes no verán este documento después de publicar. Se queda aquí y puedes volver a mostrarlo cuando quieras.',
-  alwaysShown: 'Esta página siempre se muestra. El sitio no puede ocultarla.',
+  showPageOnSite: 'Mostrar esta página en el sitio',
+  shownOnSite: (page) =>
+    `Los visitantes ${page ? 'la' : 'lo'} verán cuando publiques.`,
+  hiddenOnSite: (page) =>
+    `Los visitantes no ${page ? 'la' : 'lo'} verán cuando publiques.`,
+  alwaysShown: 'El sitio siempre muestra esta página.',
   pageHidden: 'Esta página ahora está oculta en el sitio.',
   showAgain: 'Volver a mostrarla',
   pageMissing: 'Esta página no existe con tus cambios.',
