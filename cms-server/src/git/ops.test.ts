@@ -1,4 +1,5 @@
 import {
+  access,
   mkdir,
   readdir,
   readFile,
@@ -418,6 +419,22 @@ describe('openRepo: restore', () => {
 });
 
 describe('openRepo: checkoutFrom', () => {
+  // With an empty list of paths, `git checkout <ref>` would switch the clone to the ref.
+  it('stays on cms/work when the ref has none of the paths', async () => {
+    const fixture = await fixtureIn(await newRoot(), 'site');
+    const repo = repoOf(fixture);
+    const base = await headOf(fixture);
+    await edit(fixture, 'notes/a.md', 'saved\n');
+    await save(repo, ['notes/a.md'], 'CMS: save');
+    await edit(fixture, 'notes/new.md', 'new\n');
+    await repo.locked('save', (tx) => tx.checkoutFrom(base, ['notes/new.md']));
+    const { repoDir, siteFolder } = fixture.state;
+    expect(
+      (await git(repoDir, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim(),
+    ).toBe('cms/work');
+    await expect(access(join(siteFolder, 'notes/new.md'))).rejects.toThrow();
+  });
+
   it('gives each path the bytes of the ref, removes a path the ref lacks, and commitSave commits both', async () => {
     const fixture = await fixtureIn(await newRoot(), 'site', {
       'site/notes/crlf.md': 'one\r\ntwo\r\n',
