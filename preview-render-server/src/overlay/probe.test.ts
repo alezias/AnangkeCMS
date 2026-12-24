@@ -155,6 +155,43 @@ describe('replaceEntry by kind', () => {
     expect((result.data as { field: string }).field).toBe(`${value}#xcms1x`);
   });
 
+  const replaceString = (value: string) => {
+    const probe = createProbe();
+    const result = replaceEntry(probe, {
+      data: { field: value },
+      body: undefined,
+      entry: {
+        schema: {
+          type: 'object',
+          properties: { field: { type: 'string' } },
+        },
+      },
+      format: 'json',
+      document: 'a/b',
+    });
+    return [
+      (result.data as { field: string }).field,
+      probeResult(probe).tokens.xcms1x?.kind,
+    ];
+  };
+
+  it.each([
+    'Mail: [address](mailto:x@y.example)',
+    'Note: hello',
+    '/start here',
+    '[a](/x) and [b](/y)',
+    '[a](/x) more',
+  ])('takes %s for a text, not a link', (value) => {
+    expect(replaceString(value)).toEqual([`${value} xcms1x`, 'string']);
+  });
+
+  it('puts the token of one Markdown link in its address', () => {
+    expect(replaceString('[Our plans](/plans)')).toEqual([
+      '[Our plans](/plans#xcms1x)',
+      'link',
+    ]);
+  });
+
   it('inserts the token at the start of a markdown field, adding no element', () => {
     const probe = createProbe();
     const result = replaceEntry(probe, {
@@ -422,8 +459,14 @@ describe('replaceEntry by kind', () => {
           document: 'posts/a',
           path: ['data', 'title'],
           kind: 'string',
+          frontmatter: true,
         },
-        xcms2x: { document: 'posts/a', path: ['data', 'body'], kind: 'string' },
+        xcms2x: {
+          document: 'posts/a',
+          path: ['data', 'body'],
+          kind: 'string',
+          frontmatter: true,
+        },
         xcms3x: { document: 'posts/a', path: ['body'], kind: 'markdown' },
       });
     },
@@ -488,32 +531,38 @@ describe('replaceEntry by kind', () => {
       document: 'blog/a',
       path: ['data', 'title'],
       kind: 'string',
+      frontmatter: true,
     });
     expect(tokens.xcms2x).toEqual({
       document: 'blog/a',
       path: ['data', 'note'],
       kind: 'string',
+      frontmatter: true,
     });
     expect(tokens.xcms3x).toEqual({
       document: 'blog/a',
       path: ['data', 'link'],
       kind: 'link',
+      frontmatter: true,
     });
     // A public-image string is an image: its src cannot be compared.
     expect(tokens.xcms4x).toEqual({
       document: 'blog/a',
       path: ['data', 'imageUrl'],
       kind: 'image',
+      frontmatter: true,
     });
     expect(tokens.xcms5x).toEqual({
       document: 'blog/a',
       path: ['data', 'md'],
       kind: 'markdown',
+      frontmatter: true,
     });
     expect(tokens.xcms6x).toEqual({
       document: 'blog/a',
       path: ['data', 'cover'],
       kind: 'image',
+      frontmatter: true,
     });
     expect(tokens.xcms7x).toEqual({
       document: 'blog/a',
@@ -539,6 +588,7 @@ describe('replaceEntry by kind', () => {
       document: 'blog/a',
       path: ['data', 'imageUrl'],
       kind: 'image',
+      frontmatter: true,
     });
   });
 

@@ -438,15 +438,8 @@ describe('click-to-field', () => {
       y: expect.any(Number),
       target: 'image',
     });
-    expect(await clickMessage(page, '#b-image')).toEqual({
-      type: 'preview:click',
-      text: '',
-      tag: 'IMG',
-      x: expect.any(Number),
-      y: expect.any(Number),
-      target: 'image',
-    });
-    await waitUntil(async () => shownOf(page).length >= 3);
+    // The click had no position to trust, so it waited for the probe that the change owes.
+    expect(shownOf(page)).toHaveLength(3);
     expect(shownOf(page).at(-1)?.complete).toBe(true);
     expect(await clickMessage(page, '#b-image')).toEqual({
       type: 'preview:click',
@@ -486,10 +479,8 @@ describe('click-to-field', () => {
       y: expect.any(Number),
       target: 'text',
     });
-    const before = await clickMessage(page, '#body-slot p:not(#promo-body)');
-    expect(before).not.toHaveProperty('document');
-    expect(before.text.startsWith('Nemo vel')).toBe(true);
-    await waitUntil(async () => shownOf(page).length >= 3);
+    // The click had no position to trust, so it waited for the probe that the change owes.
+    expect(shownOf(page)).toHaveLength(3);
     expect(shownOf(page).at(-1)?.complete).toBe(true);
     const mapped = await clickMessage(page, '#body-slot p:not(#promo-body)');
     expect(mapped).toEqual({

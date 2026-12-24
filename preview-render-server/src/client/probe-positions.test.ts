@@ -229,7 +229,7 @@ describe('a list whose items show only their link', () => {
     );
   });
 
-  it('uses no relative after a list change, until the next probe', async () => {
+  it('uses no relative after a list change: the request waits for the next probe', async () => {
     const bridge = await open(social);
     bridge.rendered(
       '/',
@@ -242,7 +242,10 @@ describe('a list whose items show only their link', () => {
       },
       `<html><body>${social.page}</body></html>`,
     );
-    expect(scrollTo(SOCIAL, ['main', 0, 'icon'])).toEqual(answered('no'));
+    expect(scrollTo(SOCIAL, ['main', 0, 'icon'])).not.toMatchObject({
+      type: 'preview:scroll-result',
+    });
+    expect(revealed).toEqual([]);
   });
 
   it('opens the item when its icon is clicked', async () => {
@@ -627,7 +630,7 @@ describe('a click inside a body', () => {
     expect(click(at('last'))).not.toHaveProperty('document');
   });
 
-  it('is answered by its text after a change of the blocks, until the next probe', async () => {
+  it('waits for the next probe after a change of the blocks', async () => {
     const bridge = await open(post);
     bridge.rendered(
       '/',
@@ -638,6 +641,6 @@ describe('a click inside a body', () => {
       },
       `<html><body>${post.page}</body></html>`,
     );
-    expect(click(at('bold'))).not.toHaveProperty('document');
+    expect(() => click(at('bold'))).toThrow('no click was sent');
   });
 });
