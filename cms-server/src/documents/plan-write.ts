@@ -502,3 +502,5 @@ function firstExtension(pattern: string): string | undefined {
   if (brace !== null) return brace[1]?.split(',')[0];
   return /\.([A-Za-z0-9]+)$/.exec(pattern)?.[1];
 }
+
+// Trial of the parallel mutation run.

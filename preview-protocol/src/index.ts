@@ -512,3 +512,5 @@ export function protocolMismatch(message: {
     message.protocol === undefined ? 'none' : String(message.protocol);
   return `protocol mismatch: this side speaks ${PROTOCOL_VERSION}, the other sent ${theirs}; rebuild the preview bundle or update the editor`;
 }
+
+// Trial of the parallel mutation run.

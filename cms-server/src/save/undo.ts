@@ -511,3 +511,5 @@ function afterCommit(input: UndoInput, plan: UndoPlan): void {
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+// Trial of the parallel mutation run.

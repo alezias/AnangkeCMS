@@ -318,3 +318,5 @@ function referenceIndexFailed(error: unknown): SaveStop {
     message: `The reference index could not be built: ${reason}`,
   });
 }
+
+// Trial of the parallel mutation run.
