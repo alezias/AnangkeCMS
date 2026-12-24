@@ -188,6 +188,28 @@ describe('proxyData in a probe render', () => {
     });
   });
 
+  it('names the texts at the root, which a named import reads unseen, and gives them tokens', () => {
+    const key = 'data:probe-l.json';
+    const data = proxyData(key, {
+      title: 'Hi',
+      link: '/a',
+      nav: { label: 'Go' },
+    });
+    const { probe, context } = probing();
+    expect(runWithOverlay(context, () => ({ ...data }))).toEqual({
+      title: 'Hi xcms1x',
+      link: '/a#xcms2x',
+      nav: { label: 'Go xcms3x' },
+    });
+    const { tokens, skipped } = probeResult(probe);
+    expect(Object.values(tokens).map(({ path }) => path)).toEqual([
+      ['title'],
+      ['link'],
+      ['nav', 'label'],
+    ]);
+    expect(skipped).toEqual({ [key]: [['title'], ['link']] });
+  });
+
   it('serves a draft that became a list whole', () => {
     const key = 'data:probe-j.json';
     const data = proxyData<object>(key, { name: 'Home' });

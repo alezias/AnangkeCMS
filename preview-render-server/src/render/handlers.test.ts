@@ -1005,7 +1005,7 @@ describe('a probe render of JSON data', () => {
     expect(body.probe).toStrictEqual({
       tokens: { xcms1x: { document: KEY, path: ['name'], kind: 'string' } },
       capped: false,
-      skipped: { [KEY]: [['base']] },
+      skipped: { [KEY]: [['base'], ['name']] },
     });
   });
 

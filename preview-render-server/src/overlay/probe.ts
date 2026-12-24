@@ -85,13 +85,18 @@ export function createProbe(setup: ProbeSetup = {}): ProbeState {
 }
 
 /** The probe's answer, as the render route sends it. A field of an unsure document has a token and is also named as
- *  skipped: when the page does not hold its token, nothing is known about it. */
+ *  skipped: when the page does not hold its token, nothing is known about it. So is a text at the root of a data file: a
+ *  named import of it is a plain value, which the overlay does not see read. */
 export function probeResult(probe: ProbeState): ProbeResult {
   const skipped = new Map(
     [...probe.skipped].map(([document, paths]) => [document, [...paths]]),
   );
   for (const { document, path } of probe.entries.values())
-    if (probe.unsure.has(document)) addPath(skipped, document, path);
+    if (
+      probe.unsure.has(document) ||
+      (document.startsWith('data:') && path.length === 1)
+    )
+      addPath(skipped, document, path);
   return {
     tokens: Object.fromEntries(probe.entries),
     capped: probe.capped,
