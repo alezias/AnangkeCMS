@@ -15,6 +15,24 @@ How to work on AnangkeCMS. To use it, start with [getting started](getting-start
 
 The detailed rules: [implementation](development/implementation.md) (each one comes from a bug mutation testing found) and [testing](development/testing.md). The checks that guard a change: [quality tooling](development/quality-tooling.md) and the [CI pipeline](development/ci-pipeline.md). The design and its reasons: [how it works](how-it-works.md) and [decisions](decisions.md).
 
+## Where to start
+
+Find the folder of your change, then read the page that explains it. The checks for each kind of change are in [testing](development/testing.md#8-which-checks-for-which-change).
+
+| If you change | Folder | Read |
+| --- | --- | --- |
+| Saves, publish, git sync, the build check | `cms-server/src/save/`, `cms-server/src/sync/`, `cms-server/src/git/` | [CMS server](cms-server.md) |
+| The HTTP API and its request guard | `cms-server/src/http/` | [CMS server](cms-server.md) |
+| The CMS config, or a site's config | `cms-server/src/config/` | [configuration](configuration.md) |
+| The browser editor: forms, drafts, the preview frame | `cms-editor/src/` | [CMS editor](cms-editor.md) |
+| The preview renderer and the overlay | `preview-render-server/src/render/`, `preview-render-server/src/overlay/` | [preview render server](preview-render-server.md) |
+| The bridge that runs in the previewed page | `preview-render-server/src/client/` | [preview render server](preview-render-server.md) |
+| A wire contract (both ends use it) | `cms-contract/src/`, `preview-contract/src/`, `preview-protocol/src/` | [CMS server](cms-server.md), [preview render server](preview-render-server.md) |
+| The preview's site config | `preview-render-server/sites/` | [configuration](configuration.md) |
+| Tests | `*.test.ts` beside its source (unit); `cms-server/test/`, `preview-render-server/test/` (end to end and browser) | [testing](development/testing.md) |
+| The checks, the scripts, the git hooks | `scripts/`, `tooling/`, `.githooks/` | [quality tooling](development/quality-tooling.md) |
+| The CI workflows | `.github/workflows/` | [CI pipeline](development/ci-pipeline.md) |
+
 ## Set up
 
 ```sh
@@ -67,7 +85,7 @@ When you change code, run the tests for that code, not the whole suite: `npx vit
 
 ## Worktrees
 
-One task, one branch `task/<id>-<slug>`, one worktree next to the repo (`..\avc-wt\<id>`) with its own packages. The main checkout stays on `main`.
+A worktree is optional. It lets you work on one change while the main checkout stays on `main`. `npm run worktree -- new` makes a branch `task/<id>-<slug>` from `main` and a worktree next to the repo, in `..\avc-wt\<id>`, with its own packages. The id must look like `1.2a`.
 
 ```sh
 npm run worktree -- new 1.2a my-change          # branch from main, worktree, then npm ci in it
@@ -76,10 +94,9 @@ npm run worktree -- remove <dir> [--force]      # unlink outside links, delete t
 ```
 
 - **Each worktree installs its own packages.** `new` and `link` run `npm ci --prefer-offline` in the worktree and make no link into the main checkout, so no deletion in a worktree can reach main's packages. The cost, measured on this repo: about 78 s and 514 MB (32,673 files) per worktree, with a warm npm cache. A dependency change needs nothing special: the worktree's own `package.json` and lockfile are what `npm ci` reads.
-- **`link` also cleans an older worktree.** A worktree made by an earlier version of `link` has `node_modules` made of junctions into main and an `internal` junction. `link` unlinks every link that points outside the worktree first, as a link and without following it, scans again, and installs only when none is left. If one cannot be unlinked the message names it and nothing is installed; remove it by hand and run `link` again.
+- **`link` also cleans an older worktree.** A worktree made by an earlier version of `link` has `node_modules` made of junctions into main, and may have other junctions into main. `link` unlinks every link that points outside the worktree first, as a link and without following it, scans again, and installs only when none is left. If one cannot be unlinked the message names it and nothing is installed; remove it by hand and run `link` again.
 - **Run `node scripts/doctor.ts` first,** from the main checkout or from a worktree. It checks the main checkout's packages (the Astro binary and the `astro`, `@astrojs/react`, `@biomejs/biome` and `vitest` folders); when they are damaged it says to run `npm ci` in the main checkout, not in the worktree.
 - **Remove a worktree with `remove`, never another way.** Do not use `git worktree remove`, `rm -rf` or the file explorer: in a worktree made by an older `link`, on Windows they delete through the `node_modules` junctions (and any link in `.build`) into main's packages and empty them. `remove` first finds every link in the folder, at any depth, that points outside it, unlinks each one without following it, and prints how many it unlinked. It scans again and deletes nothing if a link is left, or if one cannot be unlinked; the message names the link, so remove it by hand and run `remove` again. It refuses the main checkout and any folder that is not a worktree of this repo. Its `git worktree prune` also drops the records of other worktrees whose folder is missing. If `remove` stops on a locked file, close what holds it and run `remove --force` again. `remove` refuses a locked worktree even with `--force`; run `git worktree unlock <dir>` first. It also refuses a worktree with a submodule, or a merge or rebase in progress, unless `--force`.
-- **The private `internal/` folder (maintainers' notes, git-ignored) is not linked into a worktree.** Nothing in the code reads it through a worktree; a task brief gives the absolute path of the main checkout's `internal/` when a task needs it.
 
 ## Pull requests and CI
 

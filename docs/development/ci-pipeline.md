@@ -183,7 +183,7 @@ the merge job looks through the last 30 runs and keeps the 10 newest that have a
 
 Each push to a pull request branch starts `fast`, `e2e` and `mutation-diff` again, about
 4 to 9 minutes of waiting and of runner time each (measured 2026-11-11: 6 to 9 pushes
-per pull request was usual). The rules, in force from 2026-11-11:
+per pull request was usual). The rules:
 
 1. **Check before you push.** Run the targeted tests of the files you changed
    (`npx vitest run <file>`), and let the pre-commit and pre-push hooks run (section 10). Do not use CI to find out
@@ -196,12 +196,12 @@ per pull request was usual). The rules, in force from 2026-11-11:
 3. **Batch the fixes.** If two checks are red, or the review has several comments, fix
    them all and push once. Read the whole failure first (`gh run view <id> --log-failed`),
    not one assertion at a time.
-4. **Do not poll while a run is going.** Work on something else, or hand back, and read
+4. **Do not poll while a run is going.** Work on something else, and read
    `gh pr checks <number>` when the run is expected to be done. Wait for the result
    only after the last push. A newer push cancels the run before it
    (`cancel-in-progress`), so a quick second push wastes the first run, not more.
 5. **Target: 2 or 3 pushes per pull request.** A pull request with more than 4 is a sign that
-   tests were not run locally; say so in the hand-back.
+   tests were not run locally.
 
 **When a local Stryker run is allowed:** a tight loop on one file that you
 expect to take under 10 minutes, or while CI is down or out of minutes. Never
@@ -352,7 +352,7 @@ fails there costs seconds; the same failure on CI costs a run of 4 to 9 minutes 
   tests make real git repositories and the related ones take 5 to 9 minutes.
 - **A failing test refuses the push.** The run stops at the first failure.
 - **Time limits.** The tests get 2 minutes, after a wait of at most 4 minutes for another heavy run. When a limit passes with no failure, the
-  push goes on and says so, and CI checks the rest. An agent gives `git push` a timeout of 10 minutes.
+  push goes on and says so, and CI checks the rest.
 - **Measured (2026-12-24):** 9 s for a change in `scripts/`, 22 s for `preview-protocol/src/index.ts` (1640 tests), 37 s for
   `document-form.tsx`. The longest `cms-server` test files, such as `save/undo.test.ts` (about 5 minutes), do not finish within the limit.
 
