@@ -8,7 +8,7 @@ import { manifest } from 'virtual:astro:manifest';
 import { renderers } from 'virtual:astro:renderers';
 import { manifestDir, pages, urlRules } from 'virtual:preview-site';
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
-import { CLIENT_DATA_FILE } from '../manifest/client-data.ts';
+import { CLIENT_DATA_FILE } from '../client-data.ts';
 import type {
   BuildTimeFields,
   DocumentRecord,

@@ -7,8 +7,8 @@ import { revisionOf, SCHEMA_VERSION } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
 import type { Plugin } from 'vite';
 import { newBundleId, readSiteCommit } from './bundle.ts';
+import { CLIENT_DATA_FILE } from './client-data.ts';
 import { errorMessage } from './error-message.ts';
-import { CLIENT_DATA_FILE } from './manifest/client-data.ts';
 import {
   readDataStore,
   shapeDocuments,
