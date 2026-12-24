@@ -32,7 +32,7 @@ npm run demo
 `npm run demo` does, in order:
 
 1. Runs `doctor`, which checks Node, git, the two `*.localhost` names, the two ports and the config. A `FAIL` line says how to fix the problem; run the demo again after that. A `WARN` on the `*.localhost` names is fine: Chrome, Edge and Brave need nothing.
-2. Makes a local bare git repository from `sample-site` in `.dev/remote.git`.
+2. Makes a local bare git repository from `sample-site` in `.dev/demo-remote.git`.
 3. Writes `cms.demo.config.ts` for that repository, under the site name `demo`. An existing one is kept.
 4. Builds the editor into `cms-editor/dist/`.
 5. Starts the CMS and waits for the editor to answer. Then it prints the editor's address:
@@ -49,7 +49,7 @@ The CMS writes its log as JSON lines in the same terminal. The first start also 
 
 **The demo never touches your own site.** It does not read or write `cms.config.ts`, the config of a site you connect; when one exists, the demo says so, and `npm start` opens that site. The demo starts only with its own remote in `.dev/`, and ignores the variables of a hosted install, such as `SITE_REPO`.
 
-**To start the demo over**, stop it and run `npm run demo:reset`. It lists the demo's config, remote and state, and asks before it deletes them; `npm run demo:reset -- --yes` does not ask. Your own config and site are left alone.
+**To start the demo over**, stop it and run `npm run demo:reset`. It lists the demo's config, remote and state, and asks before it deletes them; `npm run demo:reset -- --yes` does not ask. Your own config and site are left alone. The reset does not clear the browser: unsaved changes are stored there, so they can come back in the new demo; discard them in the editor.
 
 ## 4. A five-minute tour
 
