@@ -31,8 +31,8 @@ npm run demo
 
 `npm run demo` does, in order:
 
-1. Runs `doctor`, which checks Node, git, the two `*.localhost` names, the two ports and the config. A `FAIL` line says how to fix the problem; run the demo again after that. A `WARN` on the `*.localhost` names is fine: Chrome, Edge and Brave need nothing.
-2. Makes a local bare git repository from `sample-site` in `.dev/demo-remote.git`.
+1. Makes a local bare git repository from `sample-site` in `.dev/demo-remote.git`, when it is missing. If it is missing but `.cms/demo` still holds a clone, the demo stops and says to run `npm run demo:reset`.
+2. Runs `doctor`, which checks Node, git, the two `*.localhost` names, the two ports and the config. A `FAIL` line says how to fix the problem; run the demo again after that. A `WARN` on the `*.localhost` names is fine: Chrome, Edge and Brave need nothing.
 3. Writes `cms.demo.config.ts` for that repository, under the site name `demo`. An existing one is kept.
 4. Builds the editor into `cms-editor/dist/`.
 5. Starts the CMS and waits for the editor to answer. Then it prints the editor's address:

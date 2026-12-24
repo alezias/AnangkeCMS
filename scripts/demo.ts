@@ -1,6 +1,6 @@
-// `npm run demo`: the first run of the CMS on the sample site, in one command. It runs
-// `doctor`, makes a local bare remote from sample-site and writes cms.demo.config.ts for it (each only when it is missing,
-// so a second run reuses them and the clone), builds the editor, starts cms-server and prints the editor's URL.
+// `npm run demo`: the first run of the CMS on the sample site, in one command. It makes a local bare remote from
+// sample-site, runs `doctor` and writes cms.demo.config.ts for it (each only when it is missing, so a second run reuses
+// them and the clone), builds the editor, starts cms-server and prints the editor's URL.
 // The demo never reads or writes cms.config.ts, which may name a real site. It has its own config, site id and remote, and
 // it starts only with those. `npm run demo:reset` deletes what the demo made, and nothing else. Every outside call
 // is a field of DemoDeps or ResetDeps; the real ones are the default, so the tests drive each step.
@@ -145,6 +145,25 @@ export async function runDemo(
   env: Env = process.env,
 ): Promise<number> {
   const childEnv = demoEnv(env);
+  // The remote comes before doctor, whose remote check needs it. A new remote is not made under a clone, because the
+  // clone's history would not be the remote's.
+  if (!deps.exists(paths.remoteDir)) {
+    const repoDir = join(paths.stateDir, 'repo');
+    if (deps.exists(join(repoDir, '.git'))) {
+      deps.print(
+        `${paths.remoteDir} is missing, but the clone in ${repoDir} is still there. A new remote shares no history with that clone, so the demo does not make one. Run npm run demo:reset, then npm run demo.`,
+      );
+      return 1;
+    }
+    try {
+      deps.seedRemote(paths.remoteDir, paths.siteDir);
+    } catch (error) {
+      deps.print(
+        `The demo's remote could not be made at ${paths.remoteDir}: ${(error as Error).message}. Fix the problem, then run npm run demo again.`,
+      );
+      return 1;
+    }
+  }
   if (deps.doctor(paths.config, childEnv) !== 0) {
     deps.print(
       'The checks above failed. Fix each FAIL line, then run npm run demo again.',
@@ -156,7 +175,6 @@ export async function runDemo(
       `The demo does not use ${paths.ownConfig}; npm start opens the site it names.`,
     );
   }
-  deps.seedRemote(paths.remoteDir, paths.siteDir);
   const remote = pathToFileURL(paths.remoteDir).href;
   if (deps.exists(paths.config)) {
     deps.print(`Kept ${paths.config}.`);
