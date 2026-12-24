@@ -1847,6 +1847,25 @@ dialog.picker p {
   color: var(--ink);
 }
 
+/* The first step names the page: a button to the page's list. A long name ends in an ellipsis, with its full name in its title,
+   and the steps after it keep their room. */
+.breadcrumbs ol > li:first-child {
+  min-width: 0;
+  max-width: 40%;
+}
+
+.breadcrumbs ol.is-one-line > li:first-child {
+  flex: 0 1 auto;
+}
+
+.breadcrumbs .crumb-root {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The page's path, as a path: monospace in a quiet chip, so the "/" of the home page reads as a path and not a separator. */
 .crumb-page {
   padding: 0 0.375rem;
@@ -1880,6 +1899,14 @@ dialog.picker p {
   margin: 0;
   font-size: 0.75rem;
   font-weight: 400;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+/* The note under a shared document's key: its changes show on the other pages too. */
+.doc-shared {
+  margin: 0;
+  font-size: 0.8125rem;
   color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
@@ -1924,6 +1951,32 @@ dialog.picker p {
 
 .list-tabs > [role="tab"][aria-selected="true"]:hover {
   border-bottom-color: var(--accent);
+}
+
+/* The page's tab carries the page's name, which may be long: it ends in an ellipsis, and its full name is in its title. */
+.list-tabs > .tab-page {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The groups of the page list: a small heading over the rows of each group. The shared group is quieter, in the muted ink. */
+.list-group {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.list-group > h3 {
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.list-group-shared > ul > li > button:first-child {
+  color: var(--ink-muted);
 }
 
 /* The top line of the document view: a quiet button, with a chevron before the name of the tab it goes back to. */

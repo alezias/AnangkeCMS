@@ -1204,7 +1204,7 @@ describe('main', () => {
       'ok   deployment variables set: CMS_PUBLIC_URL, PREVIEW_PUBLIC_URL, SITE_REPO, DATA_DIR, PORT',
     );
     expect(lines).toContain(
-      'WARN hosted mode: not ready yet: this version does not start with CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL set.',
+      'WARN hosted mode: there is no sign-in yet: anyone who can reach the server can edit and publish.',
     );
     expect(lines).toContain(
       'FAIL port 8080 (cms): Port 8080 is in use. Stop the program that holds it, or set PORT to a free port.',

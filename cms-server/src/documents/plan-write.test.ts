@@ -231,6 +231,42 @@ describe('planWrite: file() collections', () => {
   });
 });
 
+describe('planWrite: a removal in a one-line array', () => {
+  it('writes valid JSON with the array still on one line, for a file and for a file() entry', async () => {
+    const ctx = ctxOf(
+      {
+        'src/data/post.json': '{\n  "tags": ["a", "b", "c"]\n}\n',
+        [TESTIMONIALS]: '[{"id":"ana"},{"id":"ben"}]\n',
+      },
+      [
+        docOf({ key: 'data/post', file: 'src/data/post.json', format: 'json' }),
+        docOf({
+          key: 'testimonials/ben',
+          file: TESTIMONIALS,
+          format: 'json',
+          entryKey: 'ben',
+        }),
+      ],
+      { testimonials: fileLoader(TESTIMONIALS) },
+    );
+    const ops = await planWrite(
+      [
+        { op: 'update', key: 'data/post', value: { tags: ['a', 'b'] } },
+        { op: 'delete', key: 'testimonials/ben' },
+      ],
+      ctx,
+    );
+    expect(ops).toEqual([
+      {
+        op: 'write',
+        path: 'src/data/post.json',
+        text: '{\n  "tags": ["a", "b"]\n}\n',
+      },
+      { op: 'write', path: TESTIMONIALS, text: '[{"id":"ana"}]\n' },
+    ]);
+  });
+});
+
 describe('planWrite: glob collections', () => {
   const HOME = 'src/content/homepage';
 

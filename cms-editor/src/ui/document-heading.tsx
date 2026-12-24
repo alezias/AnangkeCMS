@@ -29,6 +29,9 @@ export function DocumentHeading({
         {strings.editingDocument(name)}
       </h2>
       <p class="doc-id">{documentKey}</p>
+      {documentKey.startsWith('data:') && (
+        <p class="doc-shared">{strings.sharedDocumentNote}</p>
+      )}
     </>
   );
 }

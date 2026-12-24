@@ -6,6 +6,11 @@
 import { mkdir, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CmsConfig } from '../config/schema.ts';
+import {
+  HIDDEN,
+  remoteWithoutSignIn,
+  withoutSignIn,
+} from '../diagnostics/remote.ts';
 import { type Logger, logger } from '../log.ts';
 import {
   assertRef,
@@ -35,6 +40,8 @@ const AUTHOR = /^(.+?)\s*<([^<>\s]+)>$/;
 const AUTH_FAILED =
   /authentication failed|could not read username|permission denied \(publickey\)/i;
 const NOT_FOUND = /repository.*not found/i;
+// Said without the value: a refused remote can still hold a sign-in.
+const REFUSED_REMOTE = 'The remote in the config is not one the CMS accepts';
 
 export type RepoErrorKind =
   | 'auth-failed'
@@ -116,7 +123,7 @@ async function syncRepo(
 ): Promise<RepoState> {
   const { site, remote, branch, siteDir } = config;
   const identity = identityOf(config.git.author);
-  assertRemoteUrl(remote);
+  assertAcceptedRemote(remote);
   assertRef(branch);
   const siteRoot = join(cmsDir, site);
   const repoDir = join(siteRoot, 'repo');
@@ -178,6 +185,17 @@ async function syncRepo(
   };
 }
 
+// A remote that git must not be given (git/exec.ts).
+function assertAcceptedRemote(remote: string): void {
+  try {
+    assertRemoteUrl(remote);
+  } catch (error: unknown) {
+    if (error instanceof GitError && error.kind === 'invalid-argument')
+      throw new RepoError('failed', REFUSED_REMOTE);
+    throw error;
+  }
+}
+
 // The URL check comes before any other change, so a wrong remote changes nothing.
 async function checkOrigin(
   git: Git,
@@ -188,10 +206,18 @@ async function checkOrigin(
   const actual = (await git(['remote', 'get-url', 'origin'])).trim();
   if (actual === remote) return;
   const saves = await unpublishedSaves(git, branch);
+  const [was, wanted] = [addressOf(actual), addressOf(remote)];
+  const unseen =
+    was === wanted ? ' The two differ in a part that is not shown.' : '';
   throw new RepoError(
     'url-mismatch',
-    `The CMS clone ${repoDir} has origin ${actual}, but the config says ${remote}. The CMS will not repoint or re-clone it. ${savesNote(saves)}`,
+    `The CMS clone ${repoDir} has origin ${was}, but the config says ${wanted}.${unseen} The CMS will not repoint or re-clone it. ${savesNote(saves)}`,
   );
+}
+
+// An address as a message names it.
+function addressOf(remote: string): string {
+  return remoteWithoutSignIn(remote) ?? `(${HIDDEN})`;
 }
 
 /**
@@ -359,23 +385,33 @@ export function repoErrorOf(error: GitError, remote: string): RepoError {
     error.kind === 'failed' && GITHUB_REMOTE.test(remote)
       ? classify(error.stderr)
       : undefined;
+  const stderr = withoutSignIn(error.stderr, remote);
   if (kind === 'auth-failed')
     return new RepoError(
       kind,
-      `Git could not sign in to ${remote}. Check the machine's git credential helper or SSH key.`,
-      error.stderr,
+      `Git could not sign in to ${addressOf(remote)}. Check the machine's git credential helper or SSH key.`,
+      stderr,
     );
   if (kind === 'remote-not-found')
     return new RepoError(
       kind,
-      `The remote ${remote} was not found, or this machine has no access to it. Check the URL.`,
-      error.stderr,
+      `The remote ${addressOf(remote)} was not found, or this machine has no access to it. Check the URL.`,
+      stderr,
     );
+  return new RepoError('failed', failureText(error, remote), stderr);
+}
+
+// What git said. For a remote of no clear form only the command is named, since its message and its
+// stderr can quote any part of the remote.
+function failureText(error: GitError, remote: string): string {
+  if (remoteWithoutSignIn(remote) === undefined) {
+    const command = ['git', error.args[0]].filter(Boolean).join(' ');
+    return `${command} failed (${HIDDEN})`;
+  }
   const detail = error.stderr.trim();
-  return new RepoError(
-    'failed',
+  return withoutSignIn(
     detail === '' ? error.message : `${error.message}: ${detail}`,
-    error.stderr,
+    remote,
   );
 }
 

@@ -2,9 +2,15 @@ import { homedir, release } from 'node:os';
 import { join, sep } from 'node:path';
 import type { StatusBody, VersionsBody } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
+import {
+  echoesOf,
+  SIGN_IN,
+  UNCLEAR_REMOTES,
+} from '../../test/helpers/remote-forms.ts';
 import type { BundleRef, BundleSource } from '../bundle/source.ts';
 import { redact } from '../git/exec.ts';
 import type { StatusSource } from '../preview/status.ts';
+import { HIDDEN } from './remote.ts';
 import { type DiagnosticsInput, diagnosticsOf, type OsInfo } from './report.ts';
 
 const VERSIONS: VersionsBody = {
@@ -233,10 +239,55 @@ describe('diagnosticsOf', () => {
     expect(text).not.toContain('preview-token-value');
     expect(text).not.toContain('preview-internal-value');
     expect(text).not.toContain('remote-token');
-    // The URL in the text shows no user info at all: the report removes it from every URL (remoteForReport).
+    // The URL in the text shows no user info at all: the report removes it from every URL (remote.ts).
     expect(body.errors.sync).toBe('fetch of https://host failed with ***');
     expect(body.errors.publish).toBe('*** refused');
     expect(body.errors.swap).toBe('swap saw ***');
+  });
+
+  it.each(UNCLEAR_REMOTES)(
+    'shows no part of the sign-in of %j, in the remote or in an error',
+    async (remote) => {
+      const echo = echoesOf(remote);
+      const status = statusOf({
+        build: { state: 'failed', error: echo, failedCommit: null },
+        syncError: echo,
+        publish: { state: 'failed', error: echo },
+        errors: {
+          protocolMismatch: 'protocol 1, expected 2',
+          upstreamBuildFailed: { sha: SITE_COMMIT, firstError: echo },
+          swap: 'the node did not answer',
+        },
+      });
+      const body = await diagnosticsOf(
+        inputOf({ remote, status: statusSource(status) }),
+        OS,
+      );
+      expect(JSON.stringify(body)).not.toContain(SIGN_IN);
+      expect(body.remote).toBe(HIDDEN);
+      expect(body.errors).toEqual({
+        build: HIDDEN,
+        sync: HIDDEN,
+        publish: HIDDEN,
+        swap: 'the node did not answer',
+        protocolMismatch: 'protocol 1, expected 2',
+        upstreamBuildFailed: { sha: SITE_COMMIT, firstError: HIDDEN },
+      });
+    },
+  );
+
+  it('keeps the address and a readable error of a remote of a clear form', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'ssh://git@host/org/repo.git',
+        status: statusSource(
+          statusOf({ syncError: 'git@host: Permission denied (publickey).' }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.remote).toBe('ssh://host/org/repo.git');
+    expect(body.errors.sync).toBe('git@host: Permission denied (publickey).');
   });
 
   it('removes the credentials and the query string of the remote', async () => {
@@ -254,6 +305,22 @@ describe('diagnosticsOf', () => {
       OS,
     );
     expect(body.remote).toBe(`.${sep}remote.git`);
+  });
+
+  it('shows the data folder of hosted mode as ., in an error and in a local remote', async () => {
+    const dataDir = join(homedir(), 'volume');
+    const body = await diagnosticsOf(
+      inputOf({
+        dataDir,
+        remote: join(dataDir, 'remote.git'),
+        status: statusSource(
+          statusOf({ syncError: `read ${join(dataDir, 'demo.json')}` }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.remote).toBe(`.${sep}remote.git`);
+    expect(body.errors.sync).toBe(`read .${sep}demo.json`);
   });
 
   it('shows a path under the home folder relative to the site, or as ~ outside it', async () => {

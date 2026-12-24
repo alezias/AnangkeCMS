@@ -17,11 +17,12 @@ import type { BundleRef, BundleSource } from '../bundle/source.ts';
 import type { StatusSource } from '../preview/status.ts';
 import { redactText } from './redact-text.ts';
 import {
-  credentialsOf,
+  HIDDEN,
   hideLocalPath,
   queryAndFragmentTextOf,
-  queryValuesOf,
-  remoteForReport,
+  remoteWithoutSignIn,
+  signInValuesOf,
+  withoutSignIn,
 } from './remote.ts';
 import { scrubberOf } from './scrub.ts';
 
@@ -41,6 +42,8 @@ export interface DiagnosticsInput {
   readonly remote: string;
   /** The folder of cms.config.ts, which the report shows as `.`. */
   readonly siteFolder: string;
+  /** DATA_DIR in hosted mode, which the report shows as `.` too. */
+  readonly dataDir?: string | undefined;
   /** Values that must not show: the preview secrets. The remote's own credentials are added to them. */
   readonly secrets: readonly string[];
   readonly bundle: BundleSource;
@@ -52,27 +55,36 @@ export async function diagnosticsOf(
   input: DiagnosticsInput,
   os: OsInfo = osInfoOf(),
 ): Promise<DiagnosticsBody> {
-  const secrets = [
-    ...input.secrets,
-    ...credentialsOf(input.remote),
-    ...queryValuesOf(input.remote),
-  ];
+  const shown = remoteWithoutSignIn(input.remote);
   const scrub = scrubberOf({
-    secrets,
+    secrets: [...input.secrets, ...signInValuesOf(input.remote)],
     siteFolder: input.siteFolder,
+    dataDir: input.dataDir,
     homeFolder: homedir(),
   });
-  const remoteTails = queryAndFragmentTextOf(input.remote);
-  const shownRemote = remoteForReport(
-    redactText(input.remote, secrets, remoteTails),
-  );
+  // A known secret is masked in the remote as configured, before parts of it are cut away.
+  const address =
+    shown === undefined
+      ? undefined
+      : remoteWithoutSignIn(
+          redactText(
+            input.remote,
+            input.secrets,
+            queryAndFragmentTextOf(input.remote),
+          ),
+        );
+  const safe = (text: string): string =>
+    shown === undefined
+      ? redactText(text, input.secrets)
+      : withoutSignIn(text, input.remote, input.secrets);
   /**
    * An error as the report shows it: the secrets and the sensitive URL parts, the remote's query and fragment included, are
    * removed from the original text in one pass (redact-text.ts); then the paths are made relative (scrub.ts); last, the
    * text is cut to its first line.
    */
-  const lineOf = (text: string): string =>
-    firstLineOf(scrub(redactText(text, secrets, remoteTails)));
+  const lineOf = (text: string): string => firstLineOf(scrub(safe(text)));
+  // For a line that can carry what git or ssh printed about the remote.
+  const gitLineOf = shown === undefined ? () => HIDDEN : lineOf;
   const [status, bundle] = await Promise.all([
     input.status.snapshot(),
     bundleOf(input.bundle),
@@ -82,7 +94,7 @@ export async function diagnosticsOf(
     site: input.site,
     versions: input.versions,
     os,
-    remote: hideLocalPath(scrub(shownRemote)),
+    remote: address === undefined ? HIDDEN : hideLocalPath(scrub(address)),
     bundle,
     build: {
       builder: status.builder,
@@ -95,9 +107,9 @@ export async function diagnosticsOf(
     renderMode: status.renderMode,
     renderSpares: status.renderSpares,
     errors: {
-      build: nullableOf(status.build.error, lineOf),
-      sync: nullableOf(status.syncError, lineOf),
-      publish: nullableOf(status.publish.error, lineOf),
+      build: nullableOf(status.build.error, gitLineOf),
+      sync: nullableOf(status.syncError, gitLineOf),
+      publish: nullableOf(status.publish.error, gitLineOf),
       swap: nullableOf(status.errors.swap, lineOf),
       protocolMismatch: nullableOf(status.errors.protocolMismatch, lineOf),
       upstreamBuildFailed:
@@ -105,7 +117,7 @@ export async function diagnosticsOf(
           ? null
           : {
               sha: upstream.sha,
-              firstError: lineOf(upstream.firstError),
+              firstError: gitLineOf(upstream.firstError),
             },
     },
   };

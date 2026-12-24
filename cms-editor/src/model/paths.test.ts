@@ -103,6 +103,28 @@ describe('setPath', () => {
     });
   });
 
+  it('takes a key of an object away for undefined, at the root and below, and leaves the input', () => {
+    const root = { a: 1, box: { b: 2, c: 3 } };
+    expect(setPath(root, ['a'], undefined)).toStrictEqual({
+      box: { b: 2, c: 3 },
+    });
+    expect(setPath(root, ['box', 'b'], undefined)).toStrictEqual({
+      a: 1,
+      box: { c: 3 },
+    });
+    expect(root).toStrictEqual({ a: 1, box: { b: 2, c: 3 } });
+  });
+
+  it('keeps a key written as null or the empty text, and an item of a list written as undefined', () => {
+    expect(setPath({ a: 'x' }, ['a'], null)).toStrictEqual({ a: null });
+    expect(setPath({ a: 'x' }, ['a'], '')).toStrictEqual({ a: '' });
+    expect(setPath({ list: ['x', 'y'] }, ['list', 0], undefined)).toStrictEqual(
+      {
+        list: [undefined, 'y'],
+      },
+    );
+  });
+
   it('returns the value itself for an empty path', () => {
     expect(setPath({ a: 1 }, [], 'whole')).toBe('whole');
   });

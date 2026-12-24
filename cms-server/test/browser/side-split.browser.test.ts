@@ -90,10 +90,17 @@ async function openPage(
   return frame;
 }
 
+/**
+ * A row of the side panel's main list: the page's group or the shared one. The unsaved group repeats a changed row, so it
+ * is left out.
+ */
+const LIST_ROW =
+  '#list-panel-page > section:not([aria-labelledby="list-group-unsaved"]) > ul > li';
+
 /** The keys of the documents in the side panel's main list, in order. */
 function listedKeys(page: Page): Promise<string[]> {
   return page
-    .locator('#list-panel-page > ul > li')
+    .locator(LIST_ROW)
     .evaluateAll((items) =>
       items.map((item) => item.getAttribute('data-key') ?? ''),
     );
@@ -160,9 +167,7 @@ describe('the side panel of a page that reads more documents than it shows', () 
         const frame = await openPage(page, cmsOrigin, previewOrigin, PAGE);
         await groupOf(page, 'Also read by this page (not shown)');
         await page
-          .locator(
-            `#list-panel-page > ul > li[data-key="${SHOWN[0]}"] > button`,
-          )
+          .locator(`${LIST_ROW}[data-key="${SHOWN[0]}"] > button`)
           .click();
         await page
           .locator(`section.form[data-document="${SHOWN[0]}"]`)
@@ -189,7 +194,7 @@ describe('the side panel of a page that reads more documents than it shows', () 
           .waitFor();
         // The open document hides the list, so its row is looked for in the page, not on screen.
         await page
-          .locator(`#list-panel-page > ul > li[data-key="${NOT_SHOWN[1]}"]`)
+          .locator(`${LIST_ROW}[data-key="${NOT_SHOWN[1]}"]`)
           .waitFor({ state: 'attached' });
         expect(await listedKeys(page)).toStrictEqual([
           SHOWN[0],

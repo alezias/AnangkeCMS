@@ -1443,7 +1443,7 @@ describe('openRepo: fetch', () => {
       syncError: {
         kind: 'auth-failed',
         message:
-          "Git could not sign in to https://***@github.com/owner/repo.git. Check the machine's git credential helper or SSH key.",
+          "Git could not sign in to https://github.com/owner/repo.git. Check the machine's git credential helper or SSH key.",
       },
     });
   });

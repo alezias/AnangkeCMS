@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
 // The panel's two views through the App and a real session: the list view (two tabs, no form) when no document is open, and the
 // document view (a back button, the breadcrumbs, the form) when one is.
-import { signal } from '@preact/signals';
+import { type ReadonlySignal, signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type FetchLike, getCollection, getSchema } from '../api/api.ts';
+import {
+  createDocumentNames,
+  type DocumentNames,
+} from '../model/document-names.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
@@ -99,7 +103,12 @@ afterEach(() => {
   }
 });
 
-function mount(strings: Strings = en, fetcher: FetchLike = fetchImpl) {
+function mount(
+  strings: Strings = en,
+  fetcher: FetchLike = fetchImpl,
+  permalinks: ReadonlySignal<ReadonlyMap<string, string>> = signal(new Map()),
+  names?: DocumentNames,
+) {
   const view = signal<ShellView>(VIEW);
   const click = signal<ClickMessage | undefined>(undefined);
   const shell: Shell = {
@@ -144,6 +153,8 @@ function mount(strings: Strings = en, fetcher: FetchLike = fetchImpl) {
       services={SERVICES}
       strings={strings}
       siteName={signal('Site')}
+      permalinks={permalinks}
+      names={names}
       contentTree={{
         readSchema: () => getSchema(fetcher),
         listCollection: (collection) => getCollection(fetcher, collection),
@@ -219,13 +230,13 @@ const backOf = (root: HTMLElement) =>
   root.querySelector<HTMLButtonElement>('.panel-back');
 
 describe('the list view', () => {
-  it('shows the two tabs, On this page (the second) chosen, and no form, no back button and no breadcrumbs', async () => {
+  it('shows the two tabs, the page address (the second) chosen, and no form, no back button and no breadcrumbs', async () => {
     const { root } = mount();
     await settle();
     const tabs = [...root.querySelectorAll('[role="tab"]')];
     expect(tabs.map((tab) => tab.textContent)).toStrictEqual([
       'All content',
-      'On this page',
+      '/pages',
     ]);
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toStrictEqual([
       'false',
@@ -236,6 +247,33 @@ describe('the list view', () => {
     expect(backOf(root)).toBeNull();
     expect(root.querySelector('.breadcrumbs')).toBeNull();
     expect(root.querySelector('h1')?.textContent).toBe('Site');
+  });
+
+  it('names the page tab by its own document once the permalink is read, and by the address before', async () => {
+    const permalinks = signal<ReadonlyMap<string, string>>(new Map());
+    const names = createDocumentNames(async () => ({
+      ok: true,
+      body: {
+        documents: [
+          {
+            key: 'pages/one',
+            revision: 'r',
+            format: 'json' as const,
+            editable: true,
+            buildTime: false,
+            title: 'One',
+          },
+        ],
+      },
+    }));
+    const { root, view } = mount(en, fetchImpl, permalinks, names);
+    await settle();
+    view.value = { ...VIEW, path: '/elsewhere/one/detail' };
+    await settle();
+    const pageTab = () => root.querySelector('#list-tab-page')?.textContent;
+    expect(pageTab()).toBe('/elsewhere/one/detail');
+    permalinks.value = new Map([['pages', '/elsewhere/{id}/detail']]);
+    await vi.waitFor(() => expect(pageTab()).toBe('One'));
   });
 
   it('says a failed open in the list view, where the form is not', async () => {
@@ -296,8 +334,8 @@ describe('the document view', () => {
     expect(session.current.value?.key).toBe('pages/one');
     expect(listHidden(root)).toBe(true);
     const back = must(backOf(root));
-    expect(back.getAttribute('aria-label')).toBe('Back to On this page');
-    expect(back.textContent).toBe('On this page');
+    expect(back.getAttribute('aria-label')).toBe('Back to /pages');
+    expect(back.textContent).toBe('/pages');
     expect(back.className).toBe('panel-back btn-text');
     const form = must(root.querySelector('section.form'));
     const crumbs = must(root.querySelector('.breadcrumbs'));
@@ -318,9 +356,9 @@ describe('the document view', () => {
     await settle();
     await openFromList(root, 'pages/one');
     expect(must(backOf(root)).getAttribute('aria-label')).toBe(
-      'Volver a En esta página',
+      'Volver a /pages',
     );
-    expect(must(backOf(root)).textContent).toBe('En esta página');
+    expect(must(backOf(root)).textContent).toBe('/pages');
   });
 
   it('closes the document on Back, keeps its draft, and returns the focus to the row that opened it', async () => {
@@ -405,7 +443,7 @@ describe('the document view', () => {
     );
     await settle();
     expect(listHidden(root)).toBe(true);
-    expect(must(backOf(root)).textContent).toBe('On this page');
+    expect(must(backOf(root)).textContent).toBe('/pages');
     expect(document.activeElement?.id).toBe('field-title');
     await act(async () => {
       must(backOf(root)).click();

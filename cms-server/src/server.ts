@@ -1,12 +1,15 @@
 import {
   createServer,
   type IncomingMessage,
+  type RequestListener,
   type Server,
   type ServerResponse,
 } from 'node:http';
 import { Readable } from 'node:stream';
 import { apiError } from 'cms-contract';
 import { type AppDeps, createApp } from './http/app.ts';
+import { createHostRouter, refuseTunnels } from './http/host-router.ts';
+import { createPreviewProxy } from './http/preview-proxy.ts';
 
 // The server has no auth, so it listens on loopback only.
 // There is deliberately no host setting.
@@ -16,14 +19,39 @@ interface FetchApp {
   fetch: (request: Request) => Response | Promise<Response>;
 }
 
-export function startServer(deps: AppDeps, port: number): Promise<Server> {
+/** The preview side of hosted mode: the public origin of the preview, and the loopback port of its node. */
+export interface PreviewSide {
+  readonly origin: string;
+  readonly nodePort: number;
+}
+
+/**
+ * Listens on `port` with the app. With `preview`, the port serves both public hosts: the CMS origin gets the
+ * app, and the preview origin is passed on to the preview node.
+ */
+export function startServer(
+  deps: AppDeps,
+  port: number,
+  preview?: PreviewSide,
+): Promise<Server> {
   const app: FetchApp = createApp(deps);
+  const cms: RequestListener = (req, res) => {
+    void handle(app, req, res);
+  };
+  const listener =
+    preview === undefined
+      ? cms
+      : createHostRouter({
+          cmsOrigin: deps.cmsOrigin,
+          previewOrigin: preview.origin,
+          cms,
+          preview: createPreviewProxy({ port: preview.nodePort }),
+        });
   // RFC 9112 section 3.2 says a server answers 400 to an HTTP/1.1 request with no Host, and Node does so before the app
   // sees it. requireHostHeader is off on purpose: the app's Host check answers such a request 421, as it does any other
   // Host the spec refuses. This departs from RFC 9112 for this case.
-  const server = createServer({ requireHostHeader: false }, (req, res) => {
-    void handle(app, req, res);
-  });
+  const server = createServer({ requireHostHeader: false }, listener);
+  if (preview !== undefined) refuseTunnels(server);
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, HOST, () => {

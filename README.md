@@ -30,7 +30,7 @@ npm run demo
 
 Then make a first edit:
 
-1. Under **On this page**, choose **Homepage**. The list holds everything the previewed page shows.
+1. On the **Home** tab, under **This page**, choose **Homepage**. The list holds everything the previewed page shows.
 2. Change the banner's title and watch the page follow.
 3. Press **Save**, then **Publish**. The demo publishes to the local git remote, so nothing leaves your machine.
 
@@ -42,7 +42,7 @@ You can run the CMS on a site you already build with Astro. Not every site works
 
 ## Known limits
 
-- Chrome, Edge and Brave only. Safari shows no preview; Firefox is untested.
+- Use Chrome, Edge or Brave. Firefox works in a manual check on Windows (version 162), but the automated tests do not cover it. Safari shows no preview.
 - One user, on one machine: there is no login.
 - The preview updates a moment after you stop typing, and widgets that keep state may reset. **Reload preview** loads the page again.
 - The editor is in English and Spanish; text that comes from the server (build errors, schema messages) stays in English.

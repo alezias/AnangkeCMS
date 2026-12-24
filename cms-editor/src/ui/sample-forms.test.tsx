@@ -217,7 +217,7 @@ function controlOf(node: FieldNode): string {
     case 'date':
       return 'input[type="date"], input[type="datetime-local"]';
     case 'image':
-      return 'input[type="file"]';
+      return `.actions button[aria-label="${en.uploadImage}"]`;
     case 'json':
       return 'textarea.json';
     default:
