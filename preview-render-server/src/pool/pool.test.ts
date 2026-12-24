@@ -1620,6 +1620,28 @@ describe('createRenderPool: auto', () => {
     expect(pool.mode().effective).toBe('fresh');
   });
 
+  it.each([
+    ['fails', () => Promise.reject(new Error('it threw'))],
+    ['has no document list', () => Promise.resolve(replyWith(2, 500))],
+  ])(
+    'checks again in the next session when the fresh render %s',
+    async (_name, fresh) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const harness = suspicion(fresh);
+        const pool = poolOf(harness, 'auto', { idleMs: 1000 });
+        await pool.render(jobFor('/blog'));
+        await outcome(pool.render(jobFor('/blog')));
+        expect(pool.mode().effective).toBe('fresh');
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(pool.mode().effective).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it('keeps a newer request waiting while the fresh worker renders, and drops the one it replaces', async () => {
     const gate = deferred<WorkerReply>();
     const harness = suspicion(() => gate.promise);

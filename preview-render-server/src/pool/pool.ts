@@ -205,7 +205,8 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   let closed = false;
   /** Under `auto`: settles when the warm-up check has decided. */
   let decided: Promise<void> = Promise.resolve();
-  /** Under `auto`: the check did not finish, so `effective` is fresh for this session only. The session end clears it. */
+  /** Under `auto`: the check did not finish, or a fresh render did not confirm a lower count. No state was found, so
+   *  `effective` is fresh for this session only. The session end clears it. */
   let checkFailed = false;
   /** `auto`: the documents the first render of each path read. */
   const firstDocuments = new Map<string, number>();
@@ -504,6 +505,12 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     first: number,
   ): Promise<RenderAnswer> {
     const unconfirmed = `[preview] ${job.page} read ${count} documents after ${first} and a fresh render did not confirm it, so renders run in fresh workers`;
+    const leaveUnconfirmed = (): void => {
+      // While the check has not decided, it is a check that did not finish (check).
+      if (effective === null) return;
+      checkFailed = true;
+      switchToFresh(unconfirmed);
+    };
     // A memory cap with no room for a second worker: the shared one ends first, and the next render starts a new one.
     confirmingAlone = spareTarget < SPARES_FOR_A_SECOND_WORKER;
     let reply: WorkerReply;
@@ -514,8 +521,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
       }
       reply = await renderFresh(job);
     } catch (error) {
-      // While the check has not decided, it is a check that did not finish (check).
-      if (effective !== null) switchToFresh(unconfirmed);
+      leaveUnconfirmed();
       throw error;
     } finally {
       confirmingAlone = false;
@@ -523,7 +529,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     const answer: RenderAnswer = { ...reply, mode: 'fresh' };
     const fresh = documentCount(reply);
     if (fresh === undefined) {
-      if (effective !== null) switchToFresh(unconfirmed);
+      leaveUnconfirmed();
     } else if (fresh > count) {
       switchToFresh(
         `[preview] ${job.page} read ${count} documents after ${first}: the site keeps state between renders, so renders run in fresh workers`,
