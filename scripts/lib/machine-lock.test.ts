@@ -80,6 +80,17 @@ describe('takeMachineLock', () => {
     expect(take(0)).toBeTypeOf('function');
   });
 
+  it('leaves a stale lock to the process that is taking it over, unless that one stopped long ago', () => {
+    writeFileSync(file, held(2 ** 30 + 1));
+    writeFileSync(`${file}.takeover`, '');
+    expect(take(20)).toBeUndefined();
+    expect(readFileSync(file, 'utf8')).toBe(held(2 ** 30 + 1));
+    const old = Date.now() / 1000 - 60;
+    utimesSync(`${file}.takeover`, old, old);
+    expect(take(1000)).toBeTypeOf('function');
+    expect(existsSync(`${file}.takeover`)).toBe(false);
+  });
+
   it('does not free a lock that another process has taken over', () => {
     const release = take();
     writeFileSync(file, held(process.ppid));

@@ -45,32 +45,62 @@ function changedFiles(remoteSha: string): string[] | undefined {
 
 type Outcome = 'passed' | 'failed' | 'out-of-time';
 
-/** Runs Vitest until `deadline`. On Windows the whole process tree is ended, as the workers outlive their parent. */
+/** Ends a run with every process it started: they outlive their parent. */
+function endTree(pid: number): void {
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], {
+      stdio: 'ignore',
+    });
+    return;
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    // It has ended.
+  }
+}
+
+/** Runs Vitest until `deadline`. On Linux and macOS it leads a process group of its own, so that the group can be ended;
+ *  Ctrl+C does not reach that group, so it is passed on. */
 function vitest(args: readonly string[], deadline: number): Promise<Outcome> {
   return new Promise((resolve) => {
     const child = spawn(
       process.execPath,
       [join(ROOT, 'node_modules', 'vitest', 'vitest.mjs'), ...args],
-      { cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit'] },
+      {
+        cwd: ROOT,
+        stdio: ['ignore', 'inherit', 'inherit'],
+        detached: process.platform !== 'win32',
+      },
     );
+    const end = (): void => {
+      if (child.pid !== undefined) endTree(child.pid);
+    };
+    const interrupted = (): void => {
+      end();
+      process.exit(130);
+    };
+    process.once('SIGINT', interrupted);
+    process.once('SIGTERM', interrupted);
+    const stopListening = (): void => {
+      clearTimeout(timer);
+      process.off('SIGINT', interrupted);
+      process.off('SIGTERM', interrupted);
+    };
     let late = false;
     const timer = setTimeout(
       () => {
         late = true;
-        if (process.platform === 'win32' && child.pid !== undefined)
-          spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
-            stdio: 'ignore',
-          });
-        else child.kill('SIGKILL');
+        end();
       },
       Math.max(0, deadline - Date.now()),
     );
     child.once('error', () => {
-      clearTimeout(timer);
+      stopListening();
       resolve('failed');
     });
     child.once('close', (code) => {
-      clearTimeout(timer);
+      stopListening();
       resolve(late ? 'out-of-time' : code === 0 ? 'passed' : 'failed');
     });
   });

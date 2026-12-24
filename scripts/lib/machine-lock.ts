@@ -1,19 +1,15 @@
 // One heavy run at a time on this machine, over every worktree: two test runs side by side make each other several times
 // slower and can run out of memory. The lock is a file in the temp folder with the holder's process id. A lock whose
 // process is gone, or that is older than two hours, is taken over.
-import {
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const LOCK_FILE = join(tmpdir(), 'anangkecms-heavy-run.lock');
 const MAX_AGE_MS = 2 * 60 * 60 * 1000;
 const POLL_MS = 2000;
+/** A takeover takes a few milliseconds. */
+const GUARD_MAX_AGE_MS = 30 * 1000;
 
 export interface LockOptions {
   /** What the holder runs, for the message of the one that waits. */
@@ -83,21 +79,32 @@ function look(
   }
 }
 
-/** Removes a lock its holder left behind. The file is moved first: when another process took the lock in between, it is
- *  that one's, and it is put back. Returns whether the lock was removed. */
-function removeStale(file: string, text: string): boolean {
-  const aside = `${file}.${process.pid}`;
+/** Removes a lock its holder left behind, and returns whether it did. Only the process that has the guard file may do so,
+ *  and it looks again first: a lock that another process took in the meantime is never touched. */
+function removeStale(file: string): boolean {
+  const guard = `${file}.takeover`;
   try {
-    renameSync(file, aside);
-    if (readFileSync(aside, 'utf8') === text) {
-      rmSync(aside, { force: true });
-      return true;
-    }
-    renameSync(aside, file);
+    writeFileSync(guard, '', { flag: 'wx' });
   } catch {
-    // Another process removed it first, or holds it open.
+    // Another process takes over now, or one stopped in the middle of it.
+    try {
+      if (Date.now() - statSync(guard).mtimeMs > GUARD_MAX_AGE_MS)
+        rmSync(guard, { force: true });
+    } catch {
+      // It is gone.
+    }
+    return false;
   }
-  return false;
+  try {
+    if (!look(file)?.stale) return false;
+    rmSync(file, { force: true });
+    return true;
+  } catch {
+    // Windows: another process has it open.
+    return false;
+  } finally {
+    rmSync(guard, { force: true });
+  }
 }
 
 /** Waits for the lock and takes it. Returns its release, or undefined when `waitMs` passed. */
@@ -125,10 +132,10 @@ export function takeMachineLock(
         throw error;
     }
     const found = look(file);
-    if (found?.stale && removeStale(file, found.text)) continue;
+    if (found?.stale && removeStale(file)) continue;
     if (waitMs !== undefined && Date.now() - started >= waitMs)
       return undefined;
-    if (!told && found?.holder !== undefined) {
+    if (!told && found?.holder !== undefined && !found.stale) {
       told = true;
       console.log(
         `waiting: ${found.holder.what} runs in ${found.holder.folder} (process ${found.holder.pid})`,
