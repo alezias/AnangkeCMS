@@ -44,7 +44,7 @@ const SIZES = [
 
 const EN = {
   locale: 'en-US',
-  contentTab: 'All content',
+  contentTab: 'All site content',
   newDocument: 'New document',
   createDocument: 'Create',
   cancel: 'Cancel',

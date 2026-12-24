@@ -103,7 +103,7 @@ describe('the content tree in the editor, on the sample site', () => {
         });
         expect(keys.length).toBeGreaterThan(0);
 
-        await page.getByRole('tab', { name: 'All content' }).click();
+        await page.getByRole('tab', { name: 'All site content' }).click();
         // `*` on the first collection opens every collection at once, and each collection's documents are read.
         await page.locator(`[data-tree-id="collection:${names[0]}"]`).focus();
         await page.keyboard.press('*');
@@ -140,7 +140,7 @@ describe('the content tree in the editor, on the sample site', () => {
         await statusLine(page, /^Page \/ rendered in /).waitFor({
           state: 'attached',
         });
-        await page.getByRole('tab', { name: 'All content' }).click();
+        await page.getByRole('tab', { name: 'All site content' }).click();
         await page
           .locator('[data-tree-id="collection:blog"] > .tree-row')
           .click();
@@ -174,7 +174,7 @@ describe('the content tree in the editor, on the sample site', () => {
         // The page reads the post; the tree opens it, and the frame then moves to a page that does not read it.
         await goTo(page, previewOrigin, `/${POST}`);
 
-        await page.getByRole('tab', { name: 'All content' }).click();
+        await page.getByRole('tab', { name: 'All site content' }).click();
         await page
           .locator('[data-tree-id="collection:blog"] > .tree-row')
           .click();

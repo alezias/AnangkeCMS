@@ -101,7 +101,7 @@ async function openPost(page: Page, previewOrigin: string): Promise<void> {
     .waitFor();
 }
 
-/** Opens a document of `collection` in the form from the All content tree, going back to the list first when a document is open. */
+/** Opens a document of `collection` in the form from the All site content tree, going back to the list first when a document is open. */
 async function openFromTree(
   page: Page,
   collection: string,
@@ -109,7 +109,7 @@ async function openFromTree(
 ): Promise<void> {
   const back = page.locator('.panel-back');
   if ((await back.count()) > 0) await back.click();
-  await page.getByRole('tab', { name: 'All content' }).click();
+  await page.getByRole('tab', { name: 'All site content' }).click();
   await page
     .locator(`[data-tree-id="collection:${collection}"] > .tree-row`)
     .click();

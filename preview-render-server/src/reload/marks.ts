@@ -4,6 +4,7 @@
 // page (compose.ts), with no-store. The session is the preview cookie's value, hashed, so no token is kept in clear.
 import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { withoutBase } from 'cms-contract';
 import type { RenderResponse } from 'preview-protocol';
 import { COOKIE_NAME } from '../serve/gate.ts';
 import { composeReloadPage } from './compose.ts';
@@ -14,8 +15,10 @@ export const KEPT_MS = 30_000;
 const MAX_PAGES = 64;
 
 interface ReloadMarksOptions {
-  /** The marked paths, as the site config writes them. */
+  /** The marked paths, as the site config writes them: without the site's `base`. */
   readonly paths: readonly string[];
+  /** The site's `base`, which the requested paths carry. Default: the root. */
+  readonly base?: string | undefined;
   /** The built HTML a path loads from (built.ts). Undefined when the build has no page for it. */
   readonly builtPage: (pathname: string) => string | undefined;
   /** Milliseconds since an epoch. Default: Date.now. */
@@ -79,6 +82,8 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
   const keptMs = options.keptMs ?? KEPT_MS;
   const entries = new Map<string, Entry>();
   let sequence = 0;
+  const isMarked = (pathname: string): boolean =>
+    marked.has(withoutBase(options.base, pathname));
 
   const remember = (key: string, entry: Entry): void => {
     entries.delete(key);
@@ -103,8 +108,7 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
   return {
     begin({ cookie, frame, path }) {
       const target = locate(path);
-      if (target === undefined || !marked.has(target.pathname))
-        return undefined;
+      if (target === undefined || !isMarked(target.pathname)) return undefined;
       const key = keyOf(cookie, frameOf(frame), target.location);
       const entry = entries.get(key) ?? {};
       sequence += 1;
@@ -150,7 +154,7 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
     serve(req, res) {
       if (req.method !== 'GET') return false;
       const target = locate(req.url ?? '/');
-      if (target === undefined || !marked.has(target.pathname)) return false;
+      if (target === undefined || !isMarked(target.pathname)) return false;
       // A GET without a frame id is a page load, not a reload: the page it loads is the built one, so what the
       // session's frames show of it is forgotten, and the next render of the same draft asks for a reload.
       if (target.frame === '') {

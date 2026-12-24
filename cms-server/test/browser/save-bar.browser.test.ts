@@ -413,7 +413,7 @@ describe('the save bar, on the sample site', () => {
         const page = await context.newPage();
         await openEditor(page, cmsOrigin);
         // A draft of a document, then the same document changed elsewhere: the restored draft is in conflict.
-        await page.getByRole('tab', { name: 'All content' }).click();
+        await page.getByRole('tab', { name: 'All site content' }).click();
         await page
           .locator('[data-tree-id="collection:blog"] > .tree-row')
           .click();

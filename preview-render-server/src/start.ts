@@ -13,6 +13,7 @@ import { choosePort, parseCliOptions } from './cli-options.ts';
 import { createRenderPool } from './pool/pool.ts';
 import { FOOTPRINT, readMemoryCap, sizeSpares } from './pool/sizing.ts';
 import { childFactory } from './pool/worker-host.ts';
+import { builtBase } from './preview-config.ts';
 import { createBuiltPages, readBuiltRoutes } from './reload/built.ts';
 import { createReloadMarks } from './reload/marks.ts';
 import {
@@ -20,7 +21,7 @@ import {
   createFrontServer,
 } from './serve/front-server.ts';
 import { createGate } from './serve/gate.ts';
-import { readServeSettings } from './serve/settings.ts';
+import { parseEditorOrigins, readServeSettings } from './serve/settings.ts';
 import { loadSiteConfig } from './site-config.ts';
 import { exitWhenStdinCloses } from './stdin-exit.ts';
 import {
@@ -54,11 +55,14 @@ process.env.PORT = choosePort(options.port, process.env.PORT, site.port);
 const settings = readServeSettings(process.env);
 const gate = createGate(settings.gate);
 // Reload mode: the pages that reload instead of patch, and the built HTML a reload starts from (reload/).
+const base = builtBase(site.manifestDir);
 const reload = createReloadMarks({
+  base,
   paths: parseReloadPaths(process.env.PREVIEW_RELOAD_PATHS),
   builtPage: createBuiltPages({
     clientDir: path.join(site.outDir, 'client'),
     routes: readBuiltRoutes(site.manifestDir),
+    base,
   }),
 });
 
@@ -114,6 +118,8 @@ const server = createFrontServer({
   clientDir: path.join(site.outDir, 'client'),
   handler: entry.handler as AdapterHandler,
   csp: settings.csp,
+  editorOrigins: parseEditorOrigins(process.env.PREVIEW_EDITOR_ORIGINS),
+  base,
   gate,
   pool,
   reload,

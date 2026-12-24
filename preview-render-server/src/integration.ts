@@ -291,6 +291,7 @@ export default function previewRenderServer(
             astroVersion: siteAstro.version,
             builtAt: new Date().toISOString(),
             ...(astroSite === undefined ? {} : { site: astroSite }),
+            ...(urlRules.base === '/' ? {} : { base: urlRules.base }),
           };
           writeManifest(site, 'bundle.json', bundle);
           writeManifest(site, 'images.json', imageManifest(site.root));

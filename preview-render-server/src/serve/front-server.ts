@@ -8,6 +8,7 @@ import { handlePoolRoute } from '../pool/front.ts';
 import type { RenderPool } from '../pool/pool.ts';
 import type { ReloadMarks } from '../reload/marks.ts';
 import type { Gate } from './gate.ts';
+import { missingPageHtml } from './missing-page.ts';
 import { serveStatic } from './static.ts';
 
 // The adapter's handler in middleware mode (`handler` from the built entry).
@@ -23,6 +24,10 @@ interface FrontServerOptions {
   readonly handler: AdapterHandler;
   readonly csp: string;
   readonly gate: Gate;
+  /** The origins that may frame the preview: the 404 page tells them that the address has no page. */
+  readonly editorOrigins?: readonly string[];
+  /** The site's `base`, when it is not at the root. */
+  readonly base?: string | undefined;
   /** The render pool: when set, `/__preview/render` and `/__preview/warm` go to it, not to the handler. */
   readonly pool?: RenderPool;
   /** The pages that reload instead of patch: their renders are marked, and their GETs answered (reload/marks.ts). */
@@ -64,14 +69,16 @@ async function respond(
       return;
     }
     if (options.reload?.serve(req, res)) return;
-    if (serveStatic(options.clientDir, req, res)) return;
+    if (serveStatic(options.clientDir, req, res, options.base)) return;
     if (
       options.pool &&
       (await handlePoolRoute(options.pool, req, res, options.reload))
     ) {
       return;
     }
-    await options.handler(req, res, () => notFound(res));
+    await options.handler(req, res, () =>
+      notFound(req, res, options.editorOrigins ?? []),
+    );
   } catch (error) {
     console.error(error);
     // A response the handler already started is ended as it is: a second status line would throw.
@@ -84,7 +91,25 @@ async function respond(
   }
 }
 
-function notFound(res: ServerResponse): void {
+function notFound(
+  req: IncomingMessage,
+  res: ServerResponse,
+  editorOrigins: readonly string[],
+): void {
+  // A navigation gets a page that reports itself to the editor; any other request gets the plain text.
+  const page =
+    !res.headersSent &&
+    req.method === 'GET' &&
+    req.headers.accept?.includes('text/html') === true;
+  if (page) {
+    res.writeHead(404, {
+      'content-type': 'text/html; charset=utf-8',
+      // The next build may have a page at this address.
+      'cache-control': 'no-store',
+    });
+    res.end(missingPageHtml(editorOrigins));
+    return;
+  }
   if (!res.headersSent) {
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
   }

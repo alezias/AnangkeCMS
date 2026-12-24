@@ -1,4 +1,4 @@
-// The content tree of the side panel (the "All content" tab): every collection of the bundle with its folders and documents,
+// The content tree of the side panel (the "All site content" tab): every collection of the bundle with its folders and documents,
 // collapsed at first. The schema is read when the tab is first shown; a collection's documents are read when it opens
 // (or when a search runs over all of them). A document row shows its state as badges. A document opened from here is pinned:
 // the page's moves do not close it (the session's `OpenOptions`).

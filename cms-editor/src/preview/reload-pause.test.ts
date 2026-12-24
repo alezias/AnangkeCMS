@@ -8,6 +8,12 @@ describe('RELOAD_PAUSE_MS', () => {
 });
 
 describe('isMarkedPage', () => {
+  it('matches a page under the base of the site against a path written without it', () => {
+    const patterns = ['/landing/home-v2'];
+    expect(isMarkedPage('/docs/landing/home-v2', patterns, '/docs')).toBe(true);
+    expect(isMarkedPage('/docs/blog', patterns, '/docs')).toBe(false);
+  });
+
   it('is true for a path in the patterns', () => {
     expect(isMarkedPage('/landing/home-v2', ['/landing/home-v2'])).toBe(true);
     expect(isMarkedPage('/landing/home-v2', ['/', '/landing/home-v2'])).toBe(

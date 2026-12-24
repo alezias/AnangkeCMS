@@ -1,6 +1,7 @@
 import { createReadStream, realpathSync, type Stats, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
+import { withoutBase } from 'cms-contract';
 
 // Static files of the built client folder. Astro's own static handler exists only
 // in standalone mode, so in middleware mode the front server serves them first.
@@ -26,14 +27,18 @@ const TYPES = new Map<string, string>([
 
 // Answers GET and HEAD for a file under `clientDir` and returns true. Returns
 // false, without writing anything, when there is no such file, so the caller
-// can pass the request on.
+// can pass the request on. A site with a `base` asks for its files under it, and
+// the build writes them without it.
 export function serveStatic(
   clientDir: string,
   req: IncomingMessage,
   res: ServerResponse,
+  base = '/',
 ): boolean {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
-  const found = findFile(clientDir, req.url ?? '/');
+  const url = req.url ?? '/';
+  const found =
+    findFile(clientDir, withoutBase(base, url)) ?? findFile(clientDir, url);
   if (found === undefined) return false;
   const type =
     TYPES.get(path.extname(found.file)) ?? 'application/octet-stream';

@@ -94,6 +94,11 @@ function messageText(page: Page): Promise<string | null> {
   return page.locator('footer p[data-level]').textContent();
 }
 
+/** The page picker's button, once it carries this name. */
+function pageName(page: Page, name: string) {
+  return page.locator('.page-button').filter({ hasText: name });
+}
+
 describe('the language of the editor at /editor/', () => {
   it('switches to Spanish and back from the status bar, without a reload, and writes the render line again without a render', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
@@ -109,7 +114,7 @@ describe('the language of the editor at /editor/', () => {
         await statusLine(page, /^Page \/ rendered in /).waitFor({
           state: 'attached',
         });
-        await page.getByRole('tab', { name: 'Home' }).waitFor();
+        await pageName(page, 'Home').waitFor();
         expect(await pageLang(page)).toBe('en');
         // A mark on the window: a reload would lose it.
         await page.evaluate(() => {
@@ -125,7 +130,7 @@ describe('the language of the editor at /editor/', () => {
         );
 
         await page.getByLabel('Language').selectOption('es');
-        await page.getByRole('tab', { name: 'Inicio' }).waitFor();
+        await pageName(page, 'Inicio').waitFor();
         expect(await pageLang(page)).toBe('es');
         // The same render, written again in Spanish: no render happened since.
         expect(await messageText(page)).toBe(
@@ -146,7 +151,7 @@ describe('the language of the editor at /editor/', () => {
         ).toBe('es');
 
         await page.getByLabel('Idioma').selectOption('en');
-        await page.getByRole('tab', { name: 'Home' }).waitFor();
+        await pageName(page, 'Home').waitFor();
         expect(await pageLang(page)).toBe('en');
         await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).waitFor();
         expect(await messageText(page)).toBe(english);
@@ -196,7 +201,7 @@ describe('the language of the editor at /editor/', () => {
           .waitFor();
         expect(await pageLang(page)).toBe('en');
         expect(await page.getByLabel('Language').inputValue()).toBe('en');
-        await page.getByRole('tab', { name: 'Home' }).waitFor();
+        await pageName(page, 'Home').waitFor();
         expect(
           await page.evaluate(() => localStorage.getItem('avc:v1:locale')),
         ).toBeNull();
@@ -221,7 +226,7 @@ describe('the language of the editor at /editor/', () => {
           const seen = { english: false };
           (window as unknown as { seen: typeof seen }).seen = seen;
           new MutationObserver(() => {
-            if (document.body?.textContent?.includes('All content'))
+            if (document.body?.textContent?.includes('All site content'))
               seen.english = true;
           }).observe(document, { childList: true, subtree: true });
         });
@@ -230,7 +235,7 @@ describe('the language of the editor at /editor/', () => {
         await statusLine(page, /^Página \/ renderizada en /).waitFor({
           state: 'attached',
         });
-        await page.getByRole('tab', { name: 'Inicio' }).waitFor();
+        await pageName(page, 'Inicio').waitFor();
         expect(await pageLang(page)).toBe('es');
         expect(
           await page.evaluate(

@@ -817,3 +817,32 @@ describe('createReloadMarks: serve', () => {
     ).toBe(true);
   });
 });
+
+describe('createReloadMarks: a site with a base', () => {
+  it('marks a path written without the base, for renders and page loads under it', () => {
+    const asked: string[] = [];
+    const marks = createReloadMarks({
+      paths: ['/landing/home-v2'],
+      base: '/docs',
+      builtPage: (pathname) => {
+        asked.push(pathname);
+        return BUILT;
+      },
+    });
+    expect(
+      render(
+        marks,
+        '/docs/landing/home-v2',
+        '<html><body>draft</body></html>',
+        OVERLAY_DRAFT,
+      ).mode,
+    ).toBe('reload');
+
+    const { res, captured } = fakeResponse();
+    expect(
+      marks.serve(getRequest('/docs/landing/home-v2', COOKIE_A), res),
+    ).toBe(true);
+    expect(captured.body).toContain('draft');
+    expect(asked).toContain('/docs/landing/home-v2');
+  });
+});

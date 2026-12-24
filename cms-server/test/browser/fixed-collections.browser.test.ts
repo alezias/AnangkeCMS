@@ -85,7 +85,7 @@ describe('a fixed collection at /editor/ on the CMS origin', () => {
       try {
         const page = await context.newPage();
         await openEditor(page, cmsOrigin);
-        await page.getByRole('tab', { name: 'All content' }).click();
+        await page.getByRole('tab', { name: 'All site content' }).click();
         await page.getByRole('button', { name: 'New document' }).click();
         const form = page.locator('form.content-create');
         const options = await form.locator('option').allTextContents();
@@ -137,7 +137,7 @@ describe('a fixed collection at /editor/ on the CMS origin', () => {
       try {
         const page = await context.newPage();
         await openEditor(page, cmsOrigin);
-        await page.getByRole('tab', { name: 'All content' }).click();
+        await page.getByRole('tab', { name: 'All site content' }).click();
         await page
           .locator('[data-tree-id="collection:blog"] > .tree-row')
           .click();
@@ -159,7 +159,7 @@ describe('a fixed collection at /editor/ on the CMS origin', () => {
       try {
         const page = await context.newPage();
         await openEditor(page, cmsOrigin);
-        await page.getByRole('tab', { name: 'All content' }).click();
+        await page.getByRole('tab', { name: 'All site content' }).click();
         const button = page.getByRole('button', { name: 'New document' });
         await browserExpect(button).toHaveAttribute('aria-disabled', 'true');
         await browserExpect(button).toHaveAttribute(

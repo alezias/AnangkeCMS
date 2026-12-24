@@ -94,6 +94,8 @@ export interface DocumentFormProps {
   readonly onRemove?: ((key: string) => void) | undefined;
   /** The fields the last refused draft names (the shell's `draftErrors`). */
   readonly errors: readonly FieldError[];
+  /** Shows the open document's page. Absent for a document with no page of its own. */
+  readonly onOpenPage?: (() => void) | undefined;
   /** What the page's last render says about images: the image fields it marks. Undefined: none are marked. */
   readonly images?: ImageState;
   /** The origin of the preview, where a public image's thumbnail is read from. */
@@ -144,6 +146,7 @@ export function DocumentForm({
   onScrollTo,
   otherTab,
   nameOf,
+  onOpenPage,
 }: DocumentFormProps) {
   const open = session.current.value;
   const failure = session.failure.value;
@@ -359,6 +362,7 @@ export function DocumentForm({
         documentKey={open.key}
         nameOf={nameOf}
         fields={openedData.current?.data}
+        onOpenPage={onOpenPage}
         strings={strings}
       />
       {session.offPage.value && (

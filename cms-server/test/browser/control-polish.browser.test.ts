@@ -312,7 +312,7 @@ describe('the controls of the panel (Chromium)', () => {
         // The content tree, still right-to-left: its own chevron, on a row with children.
         await page.locator('.panel-back').first().click();
         await page
-          .getByRole('tab', { name: /All content|Todo el contenido/ })
+          .getByRole('tab', { name: /All site content|Todo el contenido/ })
           .click();
         const tree = page.locator('[role="tree"]').first();
         await tree.waitFor();

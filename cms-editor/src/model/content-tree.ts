@@ -1,4 +1,4 @@
-// The rows of the content tree (the side panel's "All content"): the collections of the bundle, the folders and documents
+// The rows of the content tree (the side panel's "All site content"): the collections of the bundle, the folders and documents
 // inside each, and the search over them. Pure: the view reads the schema and each collection's list, and passes them in.
 // A folder comes from a key: `blog/2025/post` is a document `post` in the folder `2025` of `blog`. Folders are listed before
 // the documents of their level, each group in key order.

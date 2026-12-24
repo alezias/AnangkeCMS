@@ -31,7 +31,7 @@ export const en: Strings = {
     `Discard the unsaved changes in ${numberOf(count, LOCALE)} ${new Intl.PluralRules(LOCALE).select(count) === 'one' ? 'document' : 'documents'}? This cannot be undone.`,
   publishWithCount: (count) => `Publish (${numberOf(count, LOCALE)})`,
   sharedDocumentNote: 'Changes here show on other pages too.',
-  contentHeading: 'All content',
+  contentHeading: 'All site content',
   tabsLabel: 'Documents',
   backToList: (tab) => `Back to ${tab}`,
   contentSearchLabel: 'Search content',
@@ -64,6 +64,7 @@ export const en: Strings = {
   badgeBuildTime: 'Build-time',
   breadcrumbLabel: 'Breadcrumb',
   breadcrumbPage: 'Page',
+  byPageTab: 'By page',
   breadcrumbItem: (position) => `Item ${position}`,
   breadcrumbEmptyName: '(empty name)',
   breadcrumbMore: 'Show the steps in between',
@@ -123,8 +124,10 @@ export const en: Strings = {
   notCmsOrigin: (link) =>
     `Open the editor at ${link}. The preview and saving do not work on this address.`,
   notCmsOriginNoLink: 'The preview and saving do not work on this address.',
+  previewOutdated:
+    'The preview is out of date. Your changes will not show here until it is updated.',
   previewMismatch:
-    'The preview bundle speaks another protocol version: update the preview, or update the editor.',
+    'The CMS was updated. Reload this page in your browser; your unsaved changes will be kept.',
   pageReady: (path) => `Page ready: ${path}`,
   rendered: (path, ms) => `Page ${path} rendered in ${numberOf(ms, LOCALE)} ms`,
   imagePlaceholder: 'image missing, placeholder shown',
@@ -331,4 +334,10 @@ export const en: Strings = {
   pageMissingUndo:
     'To bring this page back, open the document that removed it and undo that change.',
   goHomePage: 'Go to the home page',
+  choosePage: 'Choose a page',
+  typeAddress: 'Or type an address',
+  addressLabel: 'Address',
+  showAddress: 'Show',
+  otherSite: 'Type an address of this site.',
+  noPageAt: 'There is no page at this address.',
 };

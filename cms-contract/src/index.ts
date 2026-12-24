@@ -2,6 +2,7 @@
 // status. A leaf package: zod is its only dependency. The editor imports this package and
 // preview-protocol, and nothing else of the CMS.
 export * from './answers.ts';
+export * from './base-path.ts';
 export * from './build-time-paths.ts';
 export * from './display-name.ts';
 export * from './errors.ts';

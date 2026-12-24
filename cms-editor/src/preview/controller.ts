@@ -59,7 +59,14 @@ export type PreviewEvent =
       /** Whether the answer is to the newest draft. */
       readonly current: boolean;
     }
-  | { readonly kind: 'mismatch'; readonly path: string }
+  /** `newer` is true when the page speaks a later protocol than the editor. */
+  | {
+      readonly kind: 'mismatch';
+      readonly path: string;
+      readonly newer: boolean;
+    }
+  /** The address the frame is on shows no page. */
+  | { readonly kind: 'missing'; readonly path: string }
   | {
       readonly kind: 'click';
       readonly document?: string;
@@ -273,6 +280,13 @@ export function createPreviewController(
     },
     handle(data) {
       if (!isPageMessage(data)) return undefined;
+      if (data.type === 'preview:missing') {
+        currentPath = data.path;
+        // No bridge is on this page: nothing is sent to it, and no earlier answer is current.
+        announced = false;
+        latest = undefined;
+        return { kind: 'missing', path: data.path };
+      }
       if (data.type === 'preview:ready') {
         const mismatch = protocolMismatch(data);
         mismatched = mismatch !== null;
@@ -282,7 +296,10 @@ export function createPreviewController(
         latest = undefined;
         if (mismatch !== null) {
           announced = false;
-          return { kind: 'mismatch', path: data.path };
+          const newer =
+            typeof data.protocol === 'number' &&
+            data.protocol > PROTOCOL_VERSION;
+          return { kind: 'mismatch', path: data.path, newer };
         }
         announced = true;
         optionsDue = true;

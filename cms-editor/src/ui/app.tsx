@@ -2,7 +2,7 @@
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
 import { effect, type ReadonlySignal } from '@preact/signals';
-import { documentName } from 'cms-contract';
+import { documentName, underBase, withBase, withoutBase } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
@@ -31,6 +31,7 @@ import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { ownDocumentOf, pageTitleOf } from '../model/page-owner.ts';
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
+import { pagePathOfKey } from '../model/permalink.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
 import { saveNoticeOf } from '../model/save-notice.ts';
@@ -52,6 +53,7 @@ import { DocumentForm } from './document-form.tsx';
 import { Drawers } from './drawers.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 import { type ClickPoint, Frame, type PreviewControl } from './frame.tsx';
+import { PagePicker } from './page-picker.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
 import { type LanguageChoice, StatusBar } from './status-bar.tsx';
@@ -95,14 +97,20 @@ export interface AppProps {
   readonly restoration?: DraftRestoration;
   readonly persistence?: DraftPersister['status'];
   /** The drafts of the documents: the side panel lists the dirty ones even when the render failed. */
-  readonly drafts?: Pick<DraftStore, 'dirtyKeysChanged' | 'discard'>;
-  /** The reads of the content tree ("All content"). Without them the side panel lists the page's documents only. */
+  readonly drafts?: Pick<DraftStore, 'dirtyKeysChanged' | 'discard' | 'entry'>;
+  /** The reads of the content tree ("All site content"). Without them the side panel lists the page's documents only. */
   readonly contentTree?: Pick<
     ContentTreeProps,
     'readSchema' | 'listCollection' | 'reloadCollection'
   >;
   /** The permalink of each collection, read once when the editor starts: the page's name and its own document come from it. */
   readonly permalinks?: ReadonlySignal<ReadonlyMap<string, string>>;
+  /** The paths of the site's fixed pages, listed by the page picker. */
+  readonly fixedPages?: ReadonlySignal<readonly string[]>;
+  /** The site's `base`, undefined for a site at the root. */
+  readonly base?: ReadonlySignal<string | undefined>;
+  /** The origin of the live site, whose pasted addresses the page picker takes. */
+  readonly liveOrigin?: ReadonlySignal<string | undefined>;
   /** The documents another tab writes while this tab holds them dirty: the form of each shows a notice. */
   readonly otherTab?: OtherTabEdits;
   /** The readable names of the documents. Without it every document is shown by its key. */
@@ -130,6 +138,9 @@ export function App({
   drafts,
   contentTree,
   permalinks,
+  fixedPages,
+  base,
+  liveOrigin,
   otherTab,
   names,
   undo,
@@ -381,6 +392,9 @@ export function App({
     names?.refresh();
   }, [names, changes]);
   const nameOf = names?.nameOf;
+  /** The page the frame is on, without the site's base: as the fixed pages and the permalinks name pages. */
+  const sitePath =
+    view.path === undefined ? undefined : withoutBase(base?.value, view.path);
   const openNow = session.current.value;
   const alsoLine: AlsoLineValue | undefined = (() => {
     if (
@@ -413,18 +427,18 @@ export function App({
   })();
   // The page's own document and the page's name: the page tab, the breadcrumbs' first step and the groups of the list use them.
   const pageKey =
-    view.path === undefined
+    sitePath === undefined
       ? undefined
       : ownDocumentOf(
-          view.path,
+          sitePath,
           view.documents,
           permalinks?.value ?? NO_PERMALINKS,
         );
   const pageName =
-    view.path === undefined
+    sitePath === undefined
       ? strings.breadcrumbPage
       : pageTitleOf(
-          view.path,
+          sitePath,
           pageKey,
           (key) => nameOf?.(key),
           strings.homeName,
@@ -510,6 +524,12 @@ export function App({
   const feedback =
     actions.line === 'savedUpdating' || actions.line === 'waiting';
   const openKey = session.current.value?.key;
+  /** The page the open document's permalink names, when its collection has one. A new document has no page until it is
+   *  saved. */
+  const itsPage =
+    openKey === undefined || drafts?.entry(openKey)?.value.baseRevision === null
+      ? undefined
+      : pagePathOfKey(permalinks?.value ?? NO_PERMALINKS, openKey);
   // The cover of a removed page offers Discard changes only when the page reads the open document: discarding a document the
   // page does not read cannot bring the page back.
   const coverOffersDiscard =
@@ -672,7 +692,28 @@ export function App({
             evidence={shell.evidence.value}
             openDocument={session.current.value?.key}
             own={pageKey}
-            pageName={pageName}
+            picker={
+              <PagePicker
+                name={pageName}
+                path={sitePath}
+                pages={fixedPages?.value ?? []}
+                origin={originOf(view.frameSrc)}
+                liveOrigin={liveOrigin?.value}
+                disabled={view.frameText !== undefined}
+                strings={strings}
+                onChoose={(path, typed) => {
+                  // A chosen page shows that page's list.
+                  setTab('page');
+                  shell.openPage(
+                    typed
+                      ? underBase(base?.value, path)
+                      : withBase(base?.value, path),
+                  );
+                }}
+              />
+            }
+            noPage={view.noPage === true}
+            onHomePage={() => shell.openPage(withBase(base?.value, '/'))}
             wholeCollections={view.collections}
             strings={strings}
             nameOf={nameOf}
@@ -695,7 +736,8 @@ export function App({
                       }
                     },
                     openCount: () => session.openCount(),
-                    onOpenPage: (path) => shell.openPage(path),
+                    onOpenPage: (path) =>
+                      shell.openPage(withBase(base?.value, path)),
                     // A new document waits for the draft restoration, as an open does: its key may hold a stored draft not yet restored.
                     onCreate: (key, title, type) => {
                       if (
@@ -748,6 +790,11 @@ export function App({
                       : (key) => void workflow.remove(key)
                   }
                   errors={view.draftErrors}
+                  onOpenPage={
+                    itsPage === undefined
+                      ? undefined
+                      : () => shell.openPage(withBase(base?.value, itsPage))
+                  }
                   images={shell.imageState.value}
                   shown={shell.shown.value}
                   onScrollTo={(document, path) =>
@@ -992,7 +1039,7 @@ function focusListEntry(documentKey: string | undefined): void {
   (
     rows[0] ??
     list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
-    list.querySelector<HTMLElement>('button') ??
+    list.querySelector<HTMLElement>('button:not(.page-button)') ??
     list
   ).focus();
 }

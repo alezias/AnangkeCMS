@@ -542,6 +542,12 @@ export async function run(
       site: config.site,
       tokenSecret: secrets.previewTokenSecret,
       warmUp,
+      // A bundle that does not read has no base to add; the other routes report it.
+      base: () =>
+        source.current().then(
+          (bundle) => bundle?.identity.base,
+          () => undefined,
+        ),
     },
   };
   const server = await deps.startServer(

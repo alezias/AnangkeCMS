@@ -130,18 +130,19 @@ describe('the panel views, on the sample site', () => {
         const page = await context.newPage();
         await openEditor(page, cmsOrigin);
         const tabs = page.getByRole('tab');
-        // All content is on the left, Home is second and the one chosen.
-        await browserExpect(tabs).toHaveText(['All content', 'Home']);
-        await browserExpect(tabs.nth(1)).toHaveAttribute(
+        // By page is first and the one chosen, All site content second; the page's name is on the picker's button.
+        await browserExpect(tabs).toHaveText(['By page', 'All site content']);
+        await browserExpect(page.locator('.page-button')).toHaveText('Home');
+        await browserExpect(tabs.nth(0)).toHaveAttribute(
           'aria-selected',
           'true',
         );
         await browserExpect(page.locator('section.form')).toHaveCount(0);
         await browserExpect(page.locator('.panel-back')).toHaveCount(0);
-        await tabs.nth(1).focus();
+        await tabs.first().focus();
         await page.keyboard.press('ArrowRight');
-        await browserExpect(tabs.first()).toBeFocused();
-        await browserExpect(tabs.first()).toHaveAttribute(
+        await browserExpect(tabs.nth(1)).toBeFocused();
+        await browserExpect(tabs.nth(1)).toHaveAttribute(
           'aria-selected',
           'true',
         );
@@ -150,11 +151,11 @@ describe('the panel views, on the sample site', () => {
           page.locator('[data-tree-id="collection:blog"]'),
         ).toBeVisible();
         await page.keyboard.press('ArrowRight');
-        await browserExpect(tabs.nth(1)).toBeFocused();
-        await page.keyboard.press('Home');
         await browserExpect(tabs.first()).toBeFocused();
         await page.keyboard.press('End');
         await browserExpect(tabs.nth(1)).toBeFocused();
+        await page.keyboard.press('Home');
+        await browserExpect(tabs.first()).toBeFocused();
         await browserExpect(page.locator('#list-panel-page')).toBeVisible();
       } finally {
         await context.close();
@@ -209,31 +210,31 @@ describe('the panel views, on the sample site', () => {
     });
   }, 180_000);
 
-  it('opens a document from All content, goes back to that tab and focuses the tree row, and keeps the tab chosen', async () => {
+  it('opens a document from All site content, goes back to that tab and focuses the tree row, and keeps the tab chosen', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
         const page = await context.newPage();
         await openEditor(page, cmsOrigin);
-        await page.getByRole('tab', { name: 'All content' }).click();
+        await page.getByRole('tab', { name: 'All site content' }).click();
         await page
           .locator('[data-tree-id="collection:blog"] > .tree-row')
           .click();
         await page.locator(`[data-tree-id="document:${POST}"]`).click();
         await formOf(page, POST).waitFor();
         const back = page.locator('.panel-back');
-        await browserExpect(back).toHaveText('All content');
+        await browserExpect(back).toHaveText('All site content');
         await back.click();
         await formOf(page, POST).waitFor({ state: 'detached' });
         await browserExpect(
-          page.getByRole('tab', { name: 'All content' }),
+          page.getByRole('tab', { name: 'All site content' }),
         ).toHaveAttribute('aria-selected', 'true');
         // The focus lands in an effect after the view is drawn, so it is waited for, not read at once.
         await browserExpect(
           page.locator(`[data-tree-id="document:${POST}"]`),
         ).toBeFocused();
         // The tab chosen is kept: a document of the page list comes back to the tree's tab too.
-        await page.getByRole('tab', { name: 'Home' }).click();
+        await page.getByRole('tab', { name: 'By page' }).click();
         await rowOf(page, HOME).click();
         await formOf(page, HOME).waitFor();
         await browserExpect(back).toHaveText('Home');
@@ -261,7 +262,7 @@ describe('the panel views, on the sample site', () => {
         await page.locator('.panel-back').click();
         await page.locator('section.form').waitFor({ state: 'detached' });
         await browserExpect(
-          page.getByRole('tab', { name: 'Home' }),
+          page.getByRole('tab', { name: 'By page' }),
         ).toBeFocused();
       } finally {
         await context.close();

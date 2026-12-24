@@ -90,6 +90,7 @@ if (root) {
     clickToField: readClickToEdit(storage),
     saveClickToField: (on) => writeClickToEdit(storage, on),
     changesetCounted: (size) => workflow.changesetCounted(size),
+    base: () => schema.base.value,
   });
   const persistDraft = (key: string) => persistDraftOf(drafts, persister, key);
   const restoration = createDraftRestoration({
@@ -165,7 +166,7 @@ if (root) {
     listCollection: (collection: string) =>
       getCollection(window.fetch.bind(window), collection),
   };
-  // The schema is read when the editor starts: the All content tree and the page's name share its permalinks. A failed read is
+  // The schema is read when the editor starts: the All site content tree and the page's name share its permalinks. A failed read is
   // read again when the tree asks, and when the page is built, since the first read can answer while the site is building.
   const schema = createSiteSchema(() => getSchema(window.fetch.bind(window)));
   // The tree and the names of the documents read each collection through one place, so a list is asked once and its names are kept.
@@ -199,6 +200,9 @@ if (root) {
         services={services}
         contentTree={contentTree}
         permalinks={schema.permalinks}
+        fixedPages={schema.fixedPages}
+        base={schema.base}
+        liveOrigin={schema.liveOrigin}
         names={names}
         undo={undo}
         strings={texts}

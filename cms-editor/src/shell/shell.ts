@@ -82,6 +82,8 @@ export interface ShellView {
   /** True while the newest answer for the page being viewed is a 404: the changes remove the page. The frame still shows the
    *  last page it had, and the editor covers it. It is not a render failure, so Save is not refused for it. */
   readonly pageMissing: boolean;
+  /** True while the address in `path` shows no page: the preview node has no route for it. Absent until a load says so. */
+  readonly noPage?: boolean;
   readonly status: StatusView | undefined;
   /** True from a save of this page that asked for a build, until a status read finds no build running. */
   readonly updating: boolean;
@@ -140,6 +142,8 @@ export interface ShellDeps {
   readonly saveClickToField?: (on: boolean) => void;
   /** Called with each status answer's count of changed files, null when the server could not count them. */
   readonly changesetCounted?: (size: number | null) => void;
+  /** The site's `base`, once the schema answered: the preview's paths carry it. */
+  readonly base?: () => string | undefined;
 }
 
 /** The drafts of a shell without any: no entry, so the overlay goes unchanged. */
@@ -377,7 +381,9 @@ export function createShell(deps: ShellDeps): Shell {
     schedule,
     // A page marked to reload gets a longer pause before the draft is sent, so typing ends in one reload.
     pauseMs: (path) =>
-      isMarkedPage(path, reloadPaths) ? RELOAD_PAUSE_MS : DRAFT_PAUSE_MS,
+      isMarkedPage(path, reloadPaths, deps.base?.())
+        ? RELOAD_PAUSE_MS
+        : DRAFT_PAUSE_MS,
     editClicks: deps.clickToField ?? true,
     bundleId: () => frameBundleId,
   });
@@ -522,12 +528,16 @@ export function createShell(deps: ShellDeps): Shell {
         // not the one that was removed.
         update({
           path: event.path,
+          noPage: false,
           unanswered: false,
           ...(otherPage ? { pageMissing: false, pageReads: [] } : {}),
           message: messageOf('ok', (texts) => texts.pageReady(event.path)),
         });
         return;
       }
+      case 'missing':
+        showNoPage(event.path);
+        return;
       case 'mismatch':
         answered = true;
         watch.answered();
@@ -541,7 +551,10 @@ export function createShell(deps: ShellDeps): Shell {
         settleScrolls('no');
         update({
           pageMissing: false,
-          message: messageOf('error', (texts) => texts.previewMismatch),
+          noPage: false,
+          message: messageOf('error', (texts) =>
+            event.newer ? texts.previewMismatch : texts.previewOutdated,
+          ),
         });
         return;
       case 'shown':
@@ -624,14 +637,60 @@ export function createShell(deps: ShellDeps): Shell {
     }
   }
 
+  /** The frame is on an address that shows no page: the view holds nothing of the page before it. */
+  function showNoPage(address: string): void {
+    retry.settled();
+    answered = true;
+    watch.answered();
+    latestRender = undefined;
+    renderRun = undefined;
+    forgetPending();
+    shown.value = undefined;
+    settleScrolls('no');
+    const otherPage = address !== path;
+    const asked = askedForPage;
+    askedForPage = false;
+    // A page the changes removed, loaded again after the site was built without it, stays as it is shown.
+    if (!otherPage && view.peek().pageMissing) return;
+    if (otherPage && pageAnnounced) deps.pageChanged?.(asked);
+    pageAnnounced = true;
+    readsOfPage = [];
+    openedFromPage.clear();
+    imageState.value = NO_IMAGE_STATE;
+    evidence.value = undefined;
+    shownKey = undefined;
+    renderErrors = [];
+    limits = { placeholder: false, markdownPlugins: false };
+    path = address;
+    update({
+      path: address,
+      noPage: true,
+      unanswered: false,
+      pageMissing: false,
+      lastValid: false,
+      documents: [],
+      pageReads: [],
+      collections: [],
+      draftErrors: errorsShown(),
+      ...limitTextsOf(strings()),
+      message: messageOf('ok', (texts) => texts.noPageAt),
+    });
+  }
+
   /** Puts a failed render on the view. */
   function showFailure(event: Extract<PreviewEvent, { kind: 'failed' }>): void {
+    // A page that has not rendered since the address changed still lists the entries of the page before it.
+    const listed =
+      view.peek().pageReads.length === 0
+        ? { documents: [], collections: [] }
+        : {};
     if (event.status === 404) {
       // The changes remove the page being viewed: that is the page's own state, not a failed render, so Save is not
       // refused for it. The editor covers the frame, which keeps the last page it showed.
       imageState.value = NO_IMAGE_STATE;
       renderErrors = [];
       update({
+        ...listed,
         pageMissing: true,
         lastValid: false,
         draftErrors: errorsShown(),
@@ -646,6 +705,7 @@ export function createShell(deps: ShellDeps): Shell {
         : { kind: 'error', documents: failedDocumentsOfPage(), srcs: [] };
     if (event.status === 422) renderErrors = event.errors ?? [];
     update({
+      ...listed,
       pageMissing: false,
       // A refused draft: the frame keeps the last valid version, and the form marks the fields it names.
       ...(event.status === 422

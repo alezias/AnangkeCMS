@@ -200,7 +200,7 @@ async function openFromList(root: HTMLElement, key: string): Promise<void> {
   });
 }
 
-/** Chooses All content, opens the collection and clicks the document's row. */
+/** Chooses All site content, opens the collection and clicks the document's row. */
 async function openFromTree(root: HTMLElement, key: string): Promise<void> {
   await act(async () => {
     must(root.querySelector<HTMLElement>('#list-tab-all')).click();
@@ -230,17 +230,18 @@ const backOf = (root: HTMLElement) =>
   root.querySelector<HTMLButtonElement>('.panel-back');
 
 describe('the list view', () => {
-  it('shows the two tabs, the page address (the second) chosen, and no form, no back button and no breadcrumbs', async () => {
+  it("shows the two tabs, the page's list (the first) chosen, and no form, no back button and no breadcrumbs", async () => {
     const { root } = mount();
     await settle();
     const tabs = [...root.querySelectorAll('[role="tab"]')];
     expect(tabs.map((tab) => tab.textContent)).toStrictEqual([
-      'All content',
-      '/pages',
+      'By page',
+      'All site content',
     ]);
+    expect(root.querySelector('.page-button')?.textContent).toBe('/pages');
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toStrictEqual([
-      'false',
       'true',
+      'false',
     ]);
     expect(listHidden(root)).toBe(false);
     expect(root.querySelector('section.form')).toBeNull();
@@ -249,7 +250,7 @@ describe('the list view', () => {
     expect(root.querySelector('h1')?.textContent).toBe('Site');
   });
 
-  it('names the page tab by its own document once the permalink is read, and by the address before', async () => {
+  it('names the page button by its own document once the permalink is read, and by the address before', async () => {
     const permalinks = signal<ReadonlyMap<string, string>>(new Map());
     const names = createDocumentNames(async () => ({
       ok: true,
@@ -270,10 +271,10 @@ describe('the list view', () => {
     await settle();
     view.value = { ...VIEW, path: '/elsewhere/one/detail' };
     await settle();
-    const pageTab = () => root.querySelector('#list-tab-page')?.textContent;
-    expect(pageTab()).toBe('/elsewhere/one/detail');
+    const pageButton = () => root.querySelector('.page-button')?.textContent;
+    expect(pageButton()).toBe('/elsewhere/one/detail');
     permalinks.value = new Map([['pages', '/elsewhere/{id}/detail']]);
-    await vi.waitFor(() => expect(pageTab()).toBe('One'));
+    await vi.waitFor(() => expect(pageButton()).toBe('One'));
   });
 
   it('says a failed open in the list view, where the form is not', async () => {
@@ -320,9 +321,9 @@ describe('the list view', () => {
     await press('ArrowRight');
     expect(document.activeElement?.id).toBe('list-tab-page');
     await press('Home');
-    expect(document.activeElement?.id).toBe('list-tab-all');
-    await press('End');
     expect(document.activeElement?.id).toBe('list-tab-page');
+    await press('End');
+    expect(document.activeElement?.id).toBe('list-tab-all');
   });
 });
 
@@ -406,9 +407,9 @@ describe('the document view', () => {
     await openFromTree(root, 'pages/two');
     expect(session.current.value?.key).toBe('pages/two');
     expect(must(backOf(root)).getAttribute('aria-label')).toBe(
-      'Back to All content',
+      'Back to All site content',
     );
-    expect(must(backOf(root)).textContent).toBe('All content');
+    expect(must(backOf(root)).textContent).toBe('All site content');
     await act(async () => {
       must(backOf(root)).click();
       await settle();

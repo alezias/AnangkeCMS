@@ -280,6 +280,8 @@ export interface ShownMessage {
 /** page -> editor */
 export type PageMessage =
   | { type: 'preview:ready'; path: string; protocol: number }
+  /** Sent by the preview node's 404 page: the address shows no page, so no bridge will announce itself. */
+  | { type: 'preview:missing'; path: string }
   | {
       type: 'preview:rendered';
       path: string;
@@ -422,6 +424,7 @@ export function isPageMessage(data: unknown): data is PageMessage {
   if (!isObject(data)) return false;
   switch (data.type) {
     case 'preview:ready':
+    case 'preview:missing':
       return typeof data.path === 'string';
     case 'preview:rendered':
       return (

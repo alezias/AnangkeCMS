@@ -78,6 +78,8 @@ export interface Strings {
   /** The breadcrumb line above the form: its label, the page's word, and the name of a list item. */
   readonly breadcrumbLabel: string;
   readonly breadcrumbPage: string;
+  /** The first tab of the side panel: the documents of the page. */
+  readonly byPageTab: string;
   readonly breadcrumbItem: (position: number) => string;
   /** The step of a field whose key is the empty text. */
   readonly breadcrumbEmptyName: string;
@@ -149,7 +151,10 @@ export interface Strings {
   readonly notCmsOrigin: (link: string) => string;
   /** The same note without a link, when the server gave no usable address to open. */
   readonly notCmsOriginNoLink: string;
+  /** The page speaks a later protocol than the editor. */
   readonly previewMismatch: string;
+  /** The page speaks an earlier protocol than the editor, or none. */
+  readonly previewOutdated: string;
   readonly pageReady: (path: string) => string;
   readonly rendered: (path: string, ms: number) => string;
   /** The status bar's part while a render showed a placeholder for an empty or unresolved image. */
@@ -389,4 +394,13 @@ export interface Strings {
   readonly pageMissingUndo: string;
   /** The cover's quiet button that opens the home page of the preview. */
   readonly goHomePage: string;
+  /** The page picker: what its button and popup are for, the address box's heading, label and button, and the refusal of
+   *  an address of another origin. */
+  readonly choosePage: string;
+  readonly typeAddress: string;
+  readonly addressLabel: string;
+  readonly showAddress: string;
+  readonly otherSite: string;
+  /** The line of the panel and the status bar for an address that shows no page. */
+  readonly noPageAt: string;
 }

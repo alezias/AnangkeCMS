@@ -10,6 +10,7 @@ import type { RenderPool } from '../pool/pool.ts';
 import { createReloadMarks, type ReloadMarks } from '../reload/marks.ts';
 import { type AdapterHandler, createFrontServer } from './front-server.ts';
 import { createGate, type Gate } from './gate.ts';
+import { missingPageHtml } from './missing-page.ts';
 
 const CSP = "frame-ancestors 'self' http://cms.localhost:4400";
 const OPEN: Gate = { check: () => ({ action: 'allow' }) };
@@ -47,6 +48,7 @@ async function start(
     gate?: Gate;
     pool?: RenderPool;
     reload?: ReloadMarks;
+    base?: string;
   } = {},
 ): Promise<string> {
   const started = createFrontServer({
@@ -56,6 +58,7 @@ async function start(
     gate: overrides.gate ?? OPEN,
     ...(overrides.pool ? { pool: overrides.pool } : {}),
     ...(overrides.reload ? { reload: overrides.reload } : {}),
+    base: overrides.base,
   });
   server = started;
   await new Promise<void>((resolve) => started.listen(0, '127.0.0.1', resolve));
@@ -159,6 +162,16 @@ describe('createFrontServer', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it('serves the built files of a site with a base under it, and only whole segments of it', async () => {
+    const base = await start({ base: '/docs/' });
+    for (const target of ['/docs', '/docs/', '/docs/index.html?a=1', '/']) {
+      const response = await fetch(base + target);
+      expect(await response.text()).toBe('<h1>home</h1>');
+    }
+    const outside = await fetch(`${base}/docsindex.html`);
+    expect(outside.status).toBe(404);
+  });
+
   it('passes other requests to the adapter handler', async () => {
     const handler = vi.fn<AdapterHandler>(apiHandler);
     const base = await start({ handler });
@@ -176,6 +189,21 @@ describe('createFrontServer', () => {
       'text/plain; charset=utf-8',
     );
     expect(await response.text()).toBe('Not Found');
+  });
+
+  it('answers a navigation to no route with the 404 page, not kept, and other methods with the text', async () => {
+    const base = await start();
+    const headers = { accept: 'text/html,*/*' };
+    const page = await fetch(`${base}/nothing-here`, { headers });
+    expect(page.status).toBe(404);
+    expect(page.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(page.headers.get('cache-control')).toBe('no-store');
+    expect(await page.text()).toBe(missingPageHtml([]));
+    const posted = await fetch(`${base}/nothing-here`, {
+      method: 'POST',
+      headers,
+    });
+    expect(await posted.text()).toBe('Not Found');
   });
 
   it('answers 401 with no-store and calls nothing else when the gate denies', async () => {

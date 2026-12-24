@@ -211,6 +211,7 @@ editor and the render route's answers all use it.
 | Direction | Message |
 |---|---|
 | page → editor | `{ type: 'preview:ready', path, protocol }` |
+| page → editor | `{ type: 'preview:missing', path }` sent by the node's own 404 page: the address has no page, so no bridge announces itself. A browser's `GET` that no file and no route answers gets this page, which is empty inside a frame and shows `Not Found` outside one; any other request gets the text `Not Found` |
 | editor → page | `{ type: 'preview:draft', protocol, documents, media, draftId? }` |
 | page → editor | `{ type: 'preview:rendered', path, documents, limits, renderMs }` |
 | page → editor | `{ type: 'preview:error', path, status, message, errors? }` |
@@ -436,7 +437,9 @@ What a preview build writes, and what `cms-server` and the node read:
 ├─ server/entry.mjs         the adapter (middleware mode) and its chunks
 └─ manifest/
    ├─ bundle.json           { bundleId, siteCommit, protocolVersion, schemaVersion,
-   │                          astroVersion, builtAt, site? }
+   │                          astroVersion, builtAt, site?, base? }
+   │                          A site with a `base` is asked for its files under it, and the node serves
+   │                          them from client/, which holds them without it.
    ├─ documents.json        every document: key, file, format, editable, buildTime,
    │                          and its revision at build time
    ├─ schema.json           the collections: loader, JSON Schema, read-only and fixed flags, body hint
@@ -572,7 +575,8 @@ rules and the cases covered by browser tests.
 
 A page whose scripts build its DOM (the carousels of `landing/home-v2`) cannot be patched: a morph leaves the widget
 as the server rendered it. The site marks such pages in its config, `reload: ['/landing/home-v2']` (a list of URL
-paths; the sample site marks `/landing/home-v2`). cms-server reads the list from the same file and passes it
+paths, written without the site's `base`, which the node and the editor take off a page's address before they
+compare; the sample site marks `/landing/home-v2`). cms-server reads the list from the same file and passes it
 to the node as `PREVIEW_RELOAD_PATHS`; `GET /__preview/config` answers it as `reloadPaths`. A standalone start (`start:sample`)
 takes the config's list when `PREVIEW_RELOAD_PATHS` is absent; a variable that is set, even empty, wins.
 

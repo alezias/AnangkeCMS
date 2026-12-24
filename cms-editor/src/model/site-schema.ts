@@ -1,6 +1,7 @@
-// The site's schema, read when the editor starts and shared by the All content tree and the page's name. A successful
+// The site's schema, read when the editor starts and shared by the All site content tree and the page's name. A successful
 // answer is kept; a failure is not, so the next call reads again (the tree's "Try again" reads it again this way). The
-// permalinks of its collections are in a signal, empty until a read succeeds.
+// permalinks of its collections, the site's fixed pages, its base and the origin of its live address are in signals,
+// empty until a read succeeds.
 import { effect, type ReadonlySignal, signal } from '@preact/signals';
 import type { SchemaBody } from 'cms-contract';
 import type { ApiResult } from '../api/api.ts';
@@ -10,9 +11,21 @@ export interface SiteSchema {
   load(): Promise<ApiResult<SchemaBody>>;
   /** The permalink template of each collection that has one, by collection name. */
   readonly permalinks: ReadonlySignal<ReadonlyMap<string, string>>;
+  /** The paths of the site's pages with no parameter. */
+  readonly fixedPages: ReadonlySignal<readonly string[]>;
+  /** The site's `base`, undefined for a site at the root. */
+  readonly base: ReadonlySignal<string | undefined>;
+  /** The origin of the address the live site is served at, when the site names one. */
+  readonly liveOrigin: ReadonlySignal<string | undefined>;
 }
 
-/** The permalink template of each collection of a schema answer that has one, by collection name. */
+function originOfAddress(address: string | undefined): string | undefined {
+  if (address === undefined || !URL.canParse(address)) return undefined;
+  return new URL(address).origin;
+}
+
+/** The permalink template of each collection of a schema answer that has one, by collection name. A template is written
+ *  without the site's base. */
 export function permalinksOf(body: SchemaBody): ReadonlyMap<string, string> {
   return new Map(
     body.collections.flatMap((entry) =>
@@ -40,11 +53,18 @@ export function createSiteSchema(
   read: () => Promise<ApiResult<SchemaBody>>,
 ): SiteSchema {
   const permalinks = signal<ReadonlyMap<string, string>>(new Map());
+  const fixedPages = signal<readonly string[]>([]);
+  const base = signal<string | undefined>(undefined);
+  const liveOrigin = signal<string | undefined>(undefined);
   let kept: Promise<ApiResult<SchemaBody>> | undefined;
 
   function onAnswer(answer: ApiResult<SchemaBody>): ApiResult<SchemaBody> {
-    if (answer.ok) permalinks.value = permalinksOf(answer.body);
-    else kept = undefined;
+    if (answer.ok) {
+      permalinks.value = permalinksOf(answer.body);
+      fixedPages.value = answer.body.fixedPages ?? [];
+      base.value = answer.body.base;
+      liveOrigin.value = originOfAddress(answer.body.siteUrl);
+    } else kept = undefined;
     return answer;
   }
 
@@ -58,5 +78,8 @@ export function createSiteSchema(
       return kept;
     },
     permalinks,
+    fixedPages,
+    base,
+    liveOrigin,
   };
 }

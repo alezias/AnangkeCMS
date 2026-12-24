@@ -58,7 +58,7 @@ async function openFromTree(
   await statusLine(page, /^Page \/ rendered in /).waitFor({
     state: 'attached',
   });
-  await page.getByRole('tab', { name: 'All content' }).click();
+  await page.getByRole('tab', { name: 'All site content' }).click();
   await page
     .locator(`[data-tree-id="collection:${collection}"] > .tree-row`)
     .click();

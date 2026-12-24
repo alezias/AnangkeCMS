@@ -116,7 +116,7 @@ describe('the panel when the frame moves to another page', () => {
         'aria-selected',
         'true',
       );
-      await browserExpect(page.locator('#list-tab-page')).toHaveText(
+      await browserExpect(page.locator('.page-button')).toHaveText(
         'Contact Us',
       );
       await browserExpect(
@@ -181,7 +181,7 @@ describe('the panel when the frame moves to another page', () => {
 
   it('keeps a document opened from the content tree, and says when the page does not show it', async () => {
     await withEditor(async (page, previewOrigin) => {
-      await page.getByRole('tab', { name: 'All content' }).click();
+      await page.getByRole('tab', { name: 'All site content' }).click();
       await page
         .locator('[data-tree-id="collection:authors"] > .tree-row')
         .click();

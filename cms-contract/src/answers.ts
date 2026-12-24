@@ -46,9 +46,13 @@ export const schemaAnswerSchema = z.object({
   // They have no entry in schema.json, so they are listed here and their documents with
   // GET /api/documents?collection=<name>. Optional, so an answer of an older server still parses.
   dataCollections: z.array(z.string()).readonly().optional(),
-  // The site's fixed pages, as their route patterns (for example `/contact`), with `/` first and the error pages left
+  // The site's fixed pages, as their route patterns without base (for example `/contact`), with `/` first and the error pages left
   // out. Optional, so an answer of an older server still parses.
   fixedPages: z.array(z.string()).readonly().optional(),
+  /** The address the live site is served at, only when the site names one. */
+  siteUrl: z.string().optional(),
+  /** The site's `base`, only for a site that is not at the root. The preview's addresses carry it. */
+  base: z.string().optional(),
 });
 
 export type SchemaBody = z.infer<typeof schemaAnswerSchema>;

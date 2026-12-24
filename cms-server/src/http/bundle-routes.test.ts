@@ -249,6 +249,7 @@ describe('GET /api/schema', () => {
       // The fixture's documents still hold the four data documents, whatever schema.json says.
       dataCollections: ['data:src/config'],
       fixedPages: ['/', '/blog', '/contact', '/faq', '/pricing'],
+      siteUrl: 'https://bigspring-light-astro.vercel.app',
     });
   });
 
@@ -358,6 +359,35 @@ describe('GET /api/schema', () => {
       '/blog/404-tips',
       '/contact',
     ]);
+  });
+
+  it("answers the site's live address when the build has one", async () => {
+    const identity = await readFile(
+      join(FIXTURE_BUNDLE, 'bundle.json'),
+      'utf8',
+    );
+    const dir = await bundleFolder({
+      'bundle.json': JSON.stringify({
+        ...JSON.parse(identity),
+        site: 'https://example.com',
+      }),
+    });
+    const res = await appOver(dir).request('/api/schema');
+    expect(await res.json()).toMatchObject({ siteUrl: 'https://example.com' });
+  });
+
+  it("answers the site's base when the build has one", async () => {
+    const identity = await readFile(
+      join(FIXTURE_BUNDLE, 'bundle.json'),
+      'utf8',
+    );
+    const dir = await bundleFolder({
+      'bundle.json': JSON.stringify({ ...JSON.parse(identity), base: '/docs' }),
+    });
+    const response = await appOver(dir).request('/api/schema');
+    const body = await response.json();
+    expect(schemaAnswerSchema.safeParse(body).success).toBe(true);
+    expect(body).toMatchObject({ base: '/docs' });
   });
 
   it('answers an empty fixedPages list when the site has no fixed page', async () => {

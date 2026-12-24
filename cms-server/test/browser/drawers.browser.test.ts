@@ -128,7 +128,7 @@ async function changePosts(
 ): Promise<void> {
   for (const key of posts) {
     await page
-      .getByRole('tab', { name: /All content|Todo el contenido/ })
+      .getByRole('tab', { name: /All site content|Todo el contenido/ })
       .click();
     const post = page.locator(`[data-tree-id="document:${key}"]`);
     if (!(await post.isVisible()))
@@ -251,9 +251,9 @@ describe('the two drawers, on the sample site', () => {
         expect(await rowsOf(page, 'saved')).toStrictEqual([CONFIG]);
       };
       await both();
-      await page.getByRole('tab', { name: 'All content' }).click();
+      await page.getByRole('tab', { name: 'All site content' }).click();
       await both();
-      await page.getByRole('tab', { name: /^Home$/ }).click();
+      await page.getByRole('tab', { name: 'By page' }).click();
       // A row opens its document, as a row of the page's list does; its row is the marked one.
       await unsaved(page)
         .getByRole('button', { name: /^Homepage/ })
