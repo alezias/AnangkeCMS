@@ -345,7 +345,7 @@ judges the stored reports again, and its summary links to the run they came from
 fails there costs seconds; the same failure on CI costs a run of 4 to 9 minutes and a second push.
 
 - **Which files.** The files the branch changed from its merge base with `origin/main`, less the ones the remote branch
-  already has. Merging `main` in adds none of its files. Documentation, end-to-end and browser tests are left out; a push
+  already has. Merging `main` in adds none of its files. A deleted file counts: a test that still imports it fails. Documentation, images, end-to-end and browser tests are left out; a push
   with nothing else runs no test.
 - **Which tests.** In every package but `cms-server`: each test that imports a changed file, also through other files
   (`vitest related`). In `cms-server`: only the changed test files, and the test next to each changed source file, because its

@@ -5,7 +5,11 @@ import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const LOCK_FILE = join(tmpdir(), 'anangkecms-heavy-run.lock');
+const LOCK_FILE = join(
+  tmpdir(),
+  // Linux shares /tmp between users, and one cannot remove the lock of another.
+  `anangkecms-heavy-run${process.getuid?.() ?? ''}.lock`,
+);
 const MAX_AGE_MS = 2 * 60 * 60 * 1000;
 const POLL_MS = 2000;
 /** A takeover takes a few milliseconds. */

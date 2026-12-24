@@ -31,19 +31,25 @@ describe('testsOfPush', () => {
     ).toEqual(['cms-server/src/save/undo.test.ts']);
   });
 
-  it('gives the other packages every changed code file that still exists', () => {
+  it('gives the other packages every changed code file, a deleted one too', () => {
     expect(
       testsOfPush(
         [
           'cms-editor/src/b.tsx',
-          'cms-contract/src/a.ts',
-          'gone.ts',
-          'cms-editor/x.css',
+          'cms-contract/src/deleted.ts',
+          'preview-render-server/test/fixtures/plain-page.astro',
+          'cms-editor/src/ui/shell.css',
+          'cms-editor/logo.png',
         ],
-        (file) => file !== 'gone.ts',
+        (file) => !file.includes('deleted'),
       ),
     ).toEqual({
-      related: ['cms-contract/src/a.ts', 'cms-editor/src/b.tsx'],
+      related: [
+        'cms-contract/src/deleted.ts',
+        'cms-editor/src/b.tsx',
+        'cms-editor/src/ui/shell.css',
+        'preview-render-server/test/fixtures/plain-page.astro',
+      ],
       server: [],
     });
   });

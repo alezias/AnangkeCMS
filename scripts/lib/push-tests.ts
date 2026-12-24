@@ -24,7 +24,8 @@ export function parsePushedRefs(input: string): PushedRef[] {
 export const isNoCommit = (sha: string): boolean => /^0+$/.test(sha);
 
 export interface PushTests {
-  /** Changed files, whose related tests run in every package but cms-server. */
+  /** Changed files, whose related tests run in every package but cms-server. A deleted file stays in: a test that still
+   *  reaches its path must run, and fail. */
   readonly related: string[];
   /** The cms-server test files to run: the changed ones, and the one next to each changed source. */
   readonly server: string[];
@@ -39,7 +40,9 @@ export function testsOfPush(
   exists: (file: string) => boolean,
 ): PushTests {
   const code = changed.filter(
-    (file) => /\.(?:tsx?|mjs|json)$/.test(file) && !OTHER_SUITES.test(file),
+    (file) =>
+      /\.(?:[cm]?[jt]sx?|json|astro|css)$/.test(file) &&
+      !OTHER_SUITES.test(file),
   );
   const server = code
     .filter((file) => file.startsWith(SERVER) && file.endsWith('.ts'))
@@ -47,7 +50,7 @@ export function testsOfPush(
       file.endsWith('.test.ts') ? file : file.replace(/\.ts$/, '.test.ts'),
     );
   return {
-    related: code.filter(exists).sort(),
+    related: [...code].sort(),
     server: [...new Set(server)].filter(exists).sort(),
   };
 }

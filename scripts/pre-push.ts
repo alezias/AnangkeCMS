@@ -23,8 +23,15 @@ function git(args: readonly string[]): string | undefined {
 
 const filesBetween = (from: string): string[] =>
   (
-    git(['-c', 'core.quotePath=false', 'diff', '--name-only', from, 'HEAD']) ??
-    ''
+    git([
+      '-c',
+      'core.quotePath=false',
+      'diff',
+      '--name-only',
+      '--no-renames',
+      from,
+      'HEAD',
+    ]) ?? ''
   )
     .split('\n')
     .filter((line) => line !== '');
@@ -82,10 +89,12 @@ function vitest(args: readonly string[], deadline: number): Promise<Outcome> {
     };
     process.once('SIGINT', interrupted);
     process.once('SIGTERM', interrupted);
+    process.once('SIGHUP', interrupted);
     const stopListening = (): void => {
       clearTimeout(timer);
       process.off('SIGINT', interrupted);
       process.off('SIGTERM', interrupted);
+      process.off('SIGHUP', interrupted);
     };
     let late = false;
     const timer = setTimeout(
@@ -112,11 +121,18 @@ async function main(): Promise<number> {
     delete process.env[name.trim()];
 
   const head = git(['rev-parse', 'HEAD']);
-  const ref = parsePushedRefs(readFileSync(0, 'utf8')).find(
-    ({ localSha }) => localSha === head,
+  const pushed = parsePushedRefs(readFileSync(0, 'utf8')).filter(
+    ({ localSha }) => !isNoCommit(localSha),
   );
-  // A deleted branch, or a commit that is not checked out here.
-  if (ref === undefined) return 0;
+  const ref = pushed.find(({ localSha }) => localSha === head);
+  if (ref === undefined) {
+    // Nothing to say about a deleted branch.
+    if (pushed.length > 0)
+      console.log(
+        'pre-push: the pushed commit is not checked out here; no test runs',
+      );
+    return 0;
+  }
   const changed = changedFiles(ref.remoteSha);
   if (changed === undefined) {
     console.log('pre-push: no origin/main to compare with; no test runs');
@@ -131,6 +147,10 @@ async function main(): Promise<number> {
     console.error('pre-push: the packages are not installed; run npm ci');
     return 1;
   }
+  if (git(['status', '--porcelain']) !== '')
+    console.log(
+      'pre-push: the tests see your uncommitted changes, which are not in the push',
+    );
   const release = takeMachineLock({ what: 'a push', waitMs: WAIT_MS });
   if (release === undefined) {
     console.log(
