@@ -2,12 +2,13 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,7 @@ import {
   askOn,
   type CmsHandle,
   type DemoDeps,
+  type DemoPaths,
   type DemoSettings,
   demoEnv,
   demoPathsOf,
@@ -49,12 +51,18 @@ function settingsOfDemo(overrides: Partial<DemoSettings> = {}): DemoSettings {
   };
 }
 
-/** The reset's deps with every demo file present and a clone of the demo's remote. */
+/** The origin of a clone of the demo's remote, and of a clone of another remote. */
+const DEMO_ORIGIN = 'file:///repo-root/.dev/demo-remote.git';
+const OTHER_ORIGIN = 'https://github.com/OWNER/REPO.git';
+
+/** The reset's deps with every demo file present, a clone of the demo's remote, and nothing else in `.cms`. */
 function resetDepsOf(overrides: Partial<ResetDeps> = {}): ResetDeps {
   return {
     exists: () => true,
-    cloneOrigin: () => 'file:///repo-root/.dev/demo-remote.git',
+    entries: () => [],
+    cloneOrigin: () => DEMO_ORIGIN,
     ask: async () => 'y',
+    rename: () => {},
     remove: () => {},
     print: () => {},
     ...overrides,
@@ -287,23 +295,40 @@ describe('runDemo', () => {
 
 describe('resetDemo', () => {
   const root = () => resolve('repo-root');
+  /** The name the state folder gets when a reset renames it, `name` in the folder that holds the state. */
+  const removingOf = (paths: DemoPaths, name = '.demo-removing-1') =>
+    join(dirname(paths.stateDir), name);
 
-  it('lists the state, the remote and the config, asks, then deletes them in that order', async () => {
+  it('renames the state, asks, then deletes it with the remote and the config, in that order', async () => {
     const paths = demoPathsOf(root());
-    const remove = vi.fn();
+    const order: string[] = [];
+    const rename = vi.fn(() => {
+      order.push('rename');
+    });
+    const remove = vi.fn((path: string) => {
+      order.push(`remove ${path}`);
+    });
     const print = vi.fn();
-    const ask = vi.fn(async () => ' Yes ');
+    const ask = vi.fn(async () => {
+      order.push('ask');
+      return ' Yes ';
+    });
     const code = await resetDemo(
       paths,
-      resetDepsOf({ remove, print, ask }),
+      resetDepsOf({ rename, remove, print, ask }),
       false,
     );
     expect(code).toBe(0);
     expect(ask.mock.calls).toStrictEqual([['Delete these? (y/N) ']]);
-    expect(remove.mock.calls).toStrictEqual([
-      [paths.stateDir],
-      [paths.remoteDir],
-      [paths.config],
+    expect(rename.mock.calls).toStrictEqual([
+      [paths.stateDir, removingOf(paths)],
+    ]);
+    expect(order).toStrictEqual([
+      'ask',
+      'rename',
+      `remove ${removingOf(paths)}`,
+      `remove ${paths.remoteDir}`,
+      `remove ${paths.config}`,
     ]);
     expect(print.mock.calls).toStrictEqual([
       [
@@ -362,13 +387,15 @@ describe('resetDemo', () => {
     undefined,
   ])('keeps a state folder whose clone has the origin %s', async (origin) => {
     const paths = demoPathsOf(root());
+    const rename = vi.fn();
     const remove = vi.fn();
     const print = vi.fn();
     await resetDemo(
       paths,
-      resetDepsOf({ cloneOrigin: () => origin, remove, print }),
+      resetDepsOf({ cloneOrigin: () => origin, rename, remove, print }),
       true,
     );
+    expect(rename).not.toHaveBeenCalled();
     expect(remove.mock.calls).toStrictEqual([
       [paths.remoteDir],
       [paths.config],
@@ -393,7 +420,7 @@ describe('resetDemo', () => {
       true,
     );
     expect(cloneOrigin).not.toHaveBeenCalled();
-    expect(remove.mock.calls[0]).toStrictEqual([paths.stateDir]);
+    expect(remove.mock.calls[0]).toStrictEqual([removingOf(paths)]);
   });
 
   it('stops at the first path it cannot delete, and says why', async () => {
@@ -404,10 +431,189 @@ describe('resetDemo', () => {
     const print = vi.fn();
     const code = await resetDemo(paths, resetDepsOf({ remove, print }), true);
     expect(code).toBe(1);
-    expect(remove).toHaveBeenCalledTimes(1);
+    expect(remove.mock.calls).toStrictEqual([[removingOf(paths)]]);
     expect(print.mock.calls.at(-1)).toStrictEqual([
-      `Could not delete ${paths.stateDir}: EBUSY. Stop the demo, then run npm run demo:reset again.`,
+      `Could not delete ${removingOf(paths)}: EBUSY. Stop the demo, then run npm run demo:reset again.`,
     ]);
+  });
+
+  it('deletes nothing when the rename fails, and says to stop the demo and run the reset again', async () => {
+    const paths = demoPathsOf(root());
+    const rename = vi.fn(() => {
+      throw new Error('EPERM: operation not permitted');
+    });
+    const remove = vi.fn();
+    const print = vi.fn();
+    const code = await resetDemo(
+      paths,
+      resetDepsOf({ rename, remove, print }),
+      true,
+    );
+    expect(code).toBe(1);
+    expect(remove).not.toHaveBeenCalled();
+    expect(print.mock.calls.at(-1)).toStrictEqual([
+      `Could not rename ${paths.stateDir}: EPERM: operation not permitted. Nothing was deleted. Stop the demo, then run npm run demo:reset again.`,
+    ]);
+  });
+
+  it('deletes a renamed state that an earlier reset left, after the state and before the others, and renames the state to the next free name', async () => {
+    const paths = demoPathsOf(root());
+    const leftover = removingOf(paths, '.demo-removing-1');
+    const renamed = removingOf(paths, '.demo-removing-2');
+    // The earlier delete took the clone's config, so its origin cannot be read.
+    const cloneOrigin = (repoDir: string) =>
+      repoDir === join(leftover, 'repo') ? undefined : DEMO_ORIGIN;
+    const rename = vi.fn();
+    const remove = vi.fn();
+    const print = vi.fn();
+    const code = await resetDemo(
+      paths,
+      resetDepsOf({
+        entries: () => ['.demo-removing-1', 'site-a'],
+        cloneOrigin,
+        rename,
+        remove,
+        print,
+      }),
+      true,
+    );
+    expect(code).toBe(0);
+    expect(rename.mock.calls).toStrictEqual([[paths.stateDir, renamed]]);
+    expect(remove.mock.calls).toStrictEqual([
+      [renamed],
+      [leftover],
+      [paths.remoteDir],
+      [paths.config],
+    ]);
+    expect(print.mock.calls).toStrictEqual([
+      [
+        'This deletes the demo, with everything saved and published in it. Stop the demo first.',
+      ],
+      [`  ${paths.stateDir}`],
+      [`  ${leftover}`],
+      [`  ${paths.remoteDir}`],
+      [`  ${paths.config}`],
+      ['Deleted. npm run demo makes a new demo.'],
+    ]);
+  });
+
+  it('keeps a renamed state left by an earlier reset whose clone is another remote, and deletes nothing of it', async () => {
+    const paths = demoPathsOf(root());
+    const leftover = removingOf(paths, '.demo-removing-1');
+    const cloneOrigin = (repoDir: string) =>
+      repoDir === join(leftover, 'repo') ? OTHER_ORIGIN : DEMO_ORIGIN;
+    const remove = vi.fn();
+    const print = vi.fn();
+    const code = await resetDemo(
+      paths,
+      resetDepsOf({
+        entries: () => ['.demo-removing-1'],
+        cloneOrigin,
+        remove,
+        print,
+      }),
+      true,
+    );
+    expect(code).toBe(0);
+    expect(remove.mock.calls).toStrictEqual([
+      [removingOf(paths, '.demo-removing-2')],
+      [paths.remoteDir],
+      [paths.config],
+    ]);
+    expect(print.mock.calls[0]).toStrictEqual([
+      `Kept ${leftover}: its clone is not a clone of the demo's remote, so it may hold another site's saves.`,
+    ]);
+  });
+
+  it.each([
+    'demo-removing-1',
+    '.demo-removing-',
+    '.demo-removing-x',
+    '.demo-removing-1.bak',
+    '.demo-keep',
+  ])(
+    'does not delete the folder %s, which is not a renamed state',
+    async (name) => {
+      const paths = demoPathsOf(root());
+      const remove = vi.fn();
+      await resetDemo(
+        paths,
+        resetDepsOf({ entries: () => [name], remove }),
+        true,
+      );
+      expect(remove.mock.calls).toStrictEqual([
+        [removingOf(paths)],
+        [paths.remoteDir],
+        [paths.config],
+      ]);
+    },
+  );
+
+  it('finishes a delete that stopped half way after the rename on the next reset, and lets the demo start in between', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'avc-demo-'));
+    try {
+      const paths = demoPathsOf(dir);
+      const renamed = removingOf(paths);
+      const clone = join(paths.stateDir, 'repo');
+      mkdirSync(join(clone, '.git'), { recursive: true });
+      writeFileSync(
+        join(clone, '.git', 'config'),
+        `[remote "origin"]\n\turl = ${pathToFileURL(paths.remoteDir).href}\n`,
+      );
+      writeFileSync(join(clone, 'post.md'), 'saved');
+      mkdirSync(paths.remoteDir, { recursive: true });
+      writeFileSync(paths.config, 'export default {};\n');
+
+      // A delete that stops half way: the clone's config goes, and the rest stays.
+      const interrupted: ResetDeps = {
+        ...realResetDeps,
+        print: () => {},
+        remove: (path) => {
+          if (path === renamed) {
+            rmSync(join(path, 'repo', '.git', 'config'));
+            throw new Error('EBUSY');
+          }
+          realResetDeps.remove(path);
+        },
+      };
+      expect(await resetDemo(paths, interrupted, true)).toBe(1);
+      expect(existsSync(paths.stateDir)).toBe(false);
+      expect(existsSync(join(renamed, 'repo', 'post.md'))).toBe(true);
+      expect(existsSync(join(renamed, 'repo', '.git', 'config'))).toBe(false);
+      expect(existsSync(paths.remoteDir)).toBe(true);
+      expect(existsSync(paths.config)).toBe(true);
+
+      // The demo starts with the state folder gone and its own config kept.
+      const startCms = vi.fn(() => ({ stopped: Promise.resolve(0) }));
+      const started = await runDemo(
+        paths,
+        depsOf({
+          exists: existsSync,
+          seedRemote: () => {},
+          settingsOf: async () =>
+            settingsOfDemo({
+              remote: pathToFileURL(paths.remoteDir).href,
+            }),
+          startCms,
+          print: () => {},
+        }),
+        {},
+      );
+      expect(started).toBe(0);
+      expect(startCms).toHaveBeenCalledTimes(1);
+
+      const next = await resetDemo(
+        paths,
+        { ...realResetDeps, print: () => {} },
+        true,
+      );
+      expect(next).toBe(0);
+      expect(existsSync(renamed)).toBe(false);
+      expect(existsSync(paths.remoteDir)).toBe(false);
+      expect(existsSync(paths.config)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -499,6 +705,32 @@ describe('realResetDeps', () => {
       realResetDeps.remove(folder);
       expect(existsSync(folder)).toBe(false);
       expect(() => realResetDeps.remove(folder)).not.toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('lists the names in a folder, and none for a missing one', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'avc-demo-'));
+    try {
+      mkdirSync(join(dir, 'site-a'));
+      expect(realResetDeps.entries(dir)).toStrictEqual(['site-a']);
+      expect(realResetDeps.entries(join(dir, 'missing'))).toStrictEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('renames a folder with everything in it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'avc-demo-'));
+    try {
+      mkdirSync(join(dir, 'state', 'repo'), { recursive: true });
+      writeFileSync(join(dir, 'state', 'repo', 'a.txt'), 'a');
+      realResetDeps.rename(join(dir, 'state'), join(dir, '.demo-removing-1'));
+      expect(existsSync(join(dir, 'state'))).toBe(false);
+      expect(
+        readFileSync(join(dir, '.demo-removing-1', 'repo', 'a.txt'), 'utf8'),
+      ).toBe('a');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
