@@ -326,14 +326,15 @@ One job used to run the groups one after another. On the pull requests of 2026-1
   regularly twice as long as the others.
 
 **A passed run is not repeated on the same code.** `mutation-plan` makes a key from the content of every file the pull request
-changes, tests included and documentation (`docs/`, `*.md`) left out, and of what every run uses: `tooling/`, the packages, the
-Node version and the scripts. When an earlier run of the same pull request passed with that key, no part runs. The verdict
+changes, every source file the run mutates (a change of a test alone mutates an unchanged source) and the test next to each.
+Documentation is left out: `docs/`, and the Markdown files at the root of the repository or of a package; other Markdown can be
+content that a test reads. The key also covers what every run uses: `tooling/`, `ci.yml`, the packages, the Node version and the scripts. When an earlier run of the same pull request passed with that key, no part runs. The verdict
 judges the stored reports again, and its summary links to the run they came from.
 
-- **Reused:** `main` was merged in and touched none of the pull request's files; only documentation changed.
-- **Run again:** any changed line in a file of the pull request, a merge that touched one of its files, a change of the tools,
+- **Reused:** `main` was merged in and touched none of those files; only documentation changed.
+- **Run again:** any changed line in a file of the pull request, a merge that touched one of those files, a change of the tools,
   or an earlier result that was red or did not finish.
-- **What it can miss:** a change on `main`, in a file the pull request does not touch, that makes one of its tests weaker.
+- **What it can miss:** a change on `main`, in a file outside the key, that makes one of its tests weaker.
   `fast` and `e2e` still run on the merged code, and the nightly `mutation-full` is the backstop.
 - **To force a new run:** "Re-run all jobs", or `mutation-branch` (section 3).
 - The reports are kept in the Actions cache of the pull request, which another pull request cannot read or write.
