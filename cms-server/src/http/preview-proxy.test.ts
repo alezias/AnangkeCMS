@@ -319,7 +319,7 @@ describe('createPreviewProxy', () => {
   });
 
   it('passes on an answer that the node gives before the body has all arrived', async () => {
-    const port = await frontOf((req, res) => {
+    const port = await frontOf((_req, res) => {
       res.writeHead(413, { 'content-length': 9 });
       res.end('too large');
     });
