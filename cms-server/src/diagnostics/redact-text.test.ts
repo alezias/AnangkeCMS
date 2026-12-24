@@ -42,6 +42,14 @@ describe('redactText', () => {
     expect(performance.now() - start).toBeLessThan(2_000);
   });
 
+  it('reads a long run of punctuation inside an address in a short time', () => {
+    const text = `https://h/${'.'.repeat(100_000)}x then`;
+    const start = performance.now();
+    expect(redactText(text, [])).toBe(text);
+    // Under 1 ms. A match that may start inside the run takes many seconds here.
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
   it('keeps an at sign that is part of the path, after the host', () => {
     expect(redactText('see https://h/r@x now', [])).toBe(
       'see https://h/r@x now',

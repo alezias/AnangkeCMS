@@ -9,8 +9,9 @@
  *  The length of the scheme is bounded, so a long run of letters with no `://` costs a time in proportion to its length. */
 const URL_TOKEN = /[a-z][a-z0-9+.-]{0,31}:\/\/(?:[^\s"`<>']|'(?=[a-z0-9]))*/gi;
 
-/** Punctuation that ends a sentence or a list item after a URL, and is not part of it. */
-const TRAILING_PUNCTUATION = /[.,;:!)]+$/;
+/** Punctuation that ends a sentence or a list item after a URL, and is not part of it. A match starts only where a run of
+ *  punctuation starts, so a long run that something else follows costs a time in proportion to its length. */
+const TRAILING_PUNCTUATION = /(?<![.,;:!)])[.,;:!)]+$/;
 
 interface Span {
   readonly start: number;
