@@ -16,6 +16,7 @@ import { saveRepoIn, silentLog } from '../../test/helpers/repo.ts';
 import { previewSays } from '../../test/helpers/save-context.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
 import { createBundleStore } from '../bundle/store.ts';
+import type { Repo, RepoTx } from '../git/ops.ts';
 import { createDeleteGuard } from './delete-guard.ts';
 import { undoChanges } from './undo.ts';
 
@@ -797,12 +798,14 @@ describe('undoChanges', () => {
     it('commits nothing when nothing is saved', async () => {
       const rig = await rigOf();
       const head = await rig.head();
+      const invalidate = vi.spyOn(rig.input.guard, 'invalidate');
 
       const answer = await rig.undo({ documents: [], all: true });
 
       expect(answer).toStrictEqual({ status: 200, body: { rebuild: false } });
       expect(await rig.head()).toBe(head);
       expect(rig.onCommit).not.toHaveBeenCalled();
+      expect(invalidate).not.toHaveBeenCalled();
     });
   });
 
@@ -848,14 +851,426 @@ describe('undoChanges', () => {
           ),
         },
       });
-      await rig.commit({ [BLOG_5]: null });
+      await rig.commit({
+        [BLOG_5]: null,
+        [KOFI]: '{ "name": "Kofi M.", "role": "Writer" }\n',
+      });
 
-      const answer = await rig.undo(named(['blog/blog-5', null]));
+      const answer = await rig.undo(
+        named(['blog/blog-5', null], [KOFI_KEY, await rig.revision(KOFI)]),
+      );
 
       expect(answer).toStrictEqual({ status: 200, body: { rebuild: true } });
       expect(rig.onRebuild).toHaveBeenCalledTimes(1);
       expect(await rig.saved()).toStrictEqual([]);
     });
+
+    it('is asked when a removed document has build-time fields, though none of its values differ', async () => {
+      const added = {
+        key: 'authors/lee',
+        file: LEE,
+        format: 'json',
+        buildTime: true,
+        buildTimeFields: ['role'],
+        revision: 'unused',
+      };
+      const all = JSON.parse(await records((record) => record)) as unknown[];
+      const rig = await rigOf({
+        bundle: { 'documents.json': JSON.stringify([...all, added]) },
+      });
+      await rig.commit({ [LEE]: '{ "name": "Lee" }\n' });
+
+      const answer = await rig.undo(
+        named(['authors/lee', await rig.revision(LEE)]),
+      );
+
+      expect(answer).toStrictEqual({ status: 200, body: { rebuild: true } });
+    });
+
+    it('needs no hook to take the rebuild and the commit', async () => {
+      const rig = await rigOf();
+      await rig.commit({ [BLOG_5]: null });
+      const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const { onRebuild, onCommit, ...input } = rig.input;
+      const bundle = await records((record) =>
+        record.key === 'blog/blog-5' ? null : record,
+      );
+
+      const answer = await undoChanges(
+        {
+          ...input,
+          log,
+          bundles: createBundleStore(
+            directoryBundleSource(
+              await bundleFolder({ 'documents.json': bundle }),
+            ),
+          ),
+          request: named(['blog/blog-5', null]),
+        },
+        rig.repo,
+      );
+
+      expect(answer).toStrictEqual({ status: 200, body: { rebuild: true } });
+      expect(log.error).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a failure around the write', () => {
+    // The rig's repo, with some steps of its transaction replaced.
+    const withTx = (rig: Rig, steps: Partial<RepoTx>): Repo => ({
+      ...rig.repo,
+      locked: (holder, work) =>
+        rig.repo.locked(holder, (tx) => work({ ...tx, ...steps })),
+    });
+
+    const spiedLog = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() });
+
+    // A saved author with an added image, and two saved entries of a shared file.
+    async function savedThree() {
+      const rig = await rigOf();
+      await rig.commit({
+        [IMAGE]: 'image',
+        [ANA]: `${JSON.stringify({
+          ...(await rig.json(ANA)),
+          avatar: '../../assets/uploads/photo-0a1b2c3d.png',
+        })}\n`,
+        [TESTIMONIALS]: (await rig.text(TESTIMONIALS))
+          .replace('Priya Nair', 'Priya N.')
+          .replace('Tom Becker', 'Tom B.'),
+      });
+      const revisions = await listed(rig);
+      const request = named(
+        [ANA_KEY, revisions.get(ANA_KEY)],
+        ['testimonials/t-marco', revisions.get('testimonials/t-marco')],
+      );
+      return { rig, request };
+    }
+
+    it('restores every path that it touched, and logs nothing when that works', async () => {
+      const { rig, request } = await savedThree();
+      const restore = vi.fn(async () => {});
+      const log = spiedLog();
+
+      const answer = await undoChanges(
+        { ...rig.input, log, request },
+        withTx(rig, {
+          commitSave: () => Promise.reject(new Error('commit refused')),
+          restore,
+        }),
+      );
+
+      expect(answer).toStrictEqual(
+        apiError('save-failed', {
+          message: 'Nothing was undone: commit refused',
+        }),
+      );
+      expect(restore.mock.calls).toStrictEqual([[[ANA, TESTIMONIALS, IMAGE]]]);
+      expect(log.error).not.toHaveBeenCalled();
+    });
+
+    it('says and logs that the working copy could not be restored', async () => {
+      const { rig, request } = await savedThree();
+      const log = spiedLog();
+
+      const answer = await undoChanges(
+        { ...rig.input, log, request },
+        withTx(rig, {
+          commitSave: () => Promise.reject(new Error('commit refused')),
+          // A rejection that is no Error is reported as its text.
+          restore: () => Promise.reject('lock lost'),
+        }),
+      );
+
+      expect(answer).toStrictEqual(
+        apiError('save-failed', {
+          message:
+            'The undo failed: commit refused; the working copy could not be restored: lock lost',
+        }),
+      );
+      expect(log.error.mock.calls).toStrictEqual([
+        [
+          'the working copy could not be restored after a failed undo',
+          { reason: 'lock lost' },
+        ],
+      ]);
+    });
+
+    it('answers 200 and logs when a hook throws after the commit, with the reference index marked stale', async () => {
+      const { rig, request } = await savedThree();
+      const invalidate = vi.spyOn(rig.input.guard, 'invalidate');
+      const log = spiedLog();
+      const head = await rig.head();
+
+      const answer = await undoChanges(
+        {
+          ...rig.input,
+          log,
+          onCommit: () => {
+            throw new Error('no listener');
+          },
+          request,
+        },
+        rig.repo,
+      );
+
+      expect(answer).toStrictEqual({ status: 200, body: { rebuild: false } });
+      expect(await rig.head()).not.toBe(head);
+      expect(invalidate).toHaveBeenCalledTimes(1);
+      expect(rig.onRebuild).not.toHaveBeenCalled();
+      expect(log.error.mock.calls).toStrictEqual([
+        ['an after-commit hook of the undo failed', { reason: 'no listener' }],
+      ]);
+    });
+  });
+
+  describe('which images go', () => {
+    const NAME = 'photo-0a1b2c3d.png';
+    const BROKEN = `[ broken ${NAME}`;
+    const usingText = async (rig: Rig, path: string, role: string) =>
+      `${JSON.stringify({ ...(await rig.json(path)), role })}\n`;
+
+    it('keeps a changed image, a file outside the media folder and one in a folder with a longer name', async () => {
+      const rig = await rigOf({ seed: { [IMAGE]: 'old' } });
+      const sibling = 'src/assets/uploads-old/keep.png';
+      await rig.commit({
+        [IMAGE]: 'new',
+        'src/notes.txt': 'stray',
+        [sibling]: 'kept',
+        [ANA]: await usingText(rig, ANA, `${NAME} notes.txt keep.png`),
+      });
+
+      await rig.undo(named([ANA_KEY, await rig.revision(ANA)]));
+
+      expect(await rig.saved()).toStrictEqual([
+        `A\tsite/${sibling}`,
+        `M\tsite/${IMAGE}`,
+        'A\tsite/src/notes.txt',
+      ]);
+    });
+
+    it('takes an image that one of several undone documents uses, one of them deleted', async () => {
+      const rig = await rigOf();
+      await rig.commit({
+        [IMAGE]: 'image',
+        [ANA]: await usingText(rig, ANA, NAME),
+        [KOFI]: await usingText(rig, KOFI, 'none'),
+        [BLOG_5]: null,
+      });
+
+      const answer = await rig.undo(
+        named(
+          ['blog/blog-5', null],
+          [KOFI_KEY, await rig.revision(KOFI)],
+          [ANA_KEY, await rig.revision(ANA)],
+        ),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(await rig.saved()).toStrictEqual([]);
+    });
+
+    it('takes an image that an undone entry of a shared file names', async () => {
+      const rig = await rigOf();
+      const [ana, marco, , kofi] = await rig.json(TESTIMONIALS);
+      await rig.commit({
+        [IMAGE]: 'image',
+        [TESTIMONIALS]: JSON.stringify([
+          { ...ana, photo: `../assets/uploads/${NAME}` },
+          { ...marco, name: 'Tom B.' },
+          kofi,
+        ]),
+      });
+      const revisions = await listed(rig);
+
+      const answer = await rig.undo(
+        named(
+          ['testimonials/t-ana', revisions.get('testimonials/t-ana')],
+          ['testimonials/t-lena', null],
+        ),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(await exists(rig, IMAGE)).toBe(false);
+    });
+
+    it('takes an image that a broken shared file names, when all its entries are undone', async () => {
+      const rig = await rigOf();
+      await rig.commit({ [IMAGE]: 'image', [TESTIMONIALS]: BROKEN });
+
+      const answer = await rig.undo(named(...(await listed(rig))));
+
+      expect(answer.status).toBe(200);
+      expect(await rig.saved()).toStrictEqual([]);
+    });
+  });
+
+  describe('the saved changes that stay', () => {
+    const YAML = 'src/content/authors/ana-torres.yaml';
+    const BODY = '---\ntitle: Changed\nauthor: ana-torres\n---\nChanged\n';
+
+    it('refuse nothing when the author a post points at is only changed', async () => {
+      const rig = await rigOf();
+      await rig.commit({
+        [ANA]: '{ "name": "Ana T.", "role": "Design Lead" }\n',
+        [BLOG_1]: BODY,
+      });
+
+      const answer = await rig.undo(
+        named(['blog/blog-1', await rig.revision(BLOG_1)]),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(await rig.saved()).toStrictEqual([`M\tsite/${ANA}`]);
+    });
+
+    it('refuse nothing when a deleted author comes back with the post that points at them', async () => {
+      const rig = await rigOf();
+      await rig.commit({ [ANA]: null, [BLOG_1]: BODY });
+
+      const answer = await rig.undo(
+        named([ANA_KEY, null], ['blog/blog-1', await rig.revision(BLOG_1)]),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(await rig.saved()).toStrictEqual([]);
+    });
+
+    // The author's file gave way to one of another name, so the document is both deleted and created.
+    it('count a document whose file was replaced as neither deleted nor created', async () => {
+      const rig = await rigOf();
+      await rig.commit({ [ANA]: null, [YAML]: 'name: Ana\n', [BLOG_1]: BODY });
+
+      const post = await rig.undo(
+        named(['blog/blog-1', await rig.revision(BLOG_1)]),
+      );
+      expect(post.status).toBe(200);
+
+      const author = await rig.undo(named([ANA_KEY, null]));
+
+      expect(author.status).toBe(200);
+      expect(await exists(rig, YAML)).toBe(false);
+      expect(await rig.saved()).toStrictEqual([]);
+    });
+
+    it('leave a broken shared file alone when none of its documents is undone, and name the one that is', async () => {
+      const rig = await rigOf();
+      await rig.commit({
+        [ANA]: '{ "name": "Ana T.", "role": "Design Lead" }\n',
+        [TESTIMONIALS]: '[ broken',
+      });
+      const revisions = await listed(rig);
+
+      const refused = await rig.undo(
+        named(
+          [ANA_KEY, revisions.get(ANA_KEY)],
+          ['testimonials/t-ana', revisions.get('testimonials/t-ana')],
+        ),
+      );
+      expect(refused).toStrictEqual(
+        apiError('unreadable', {
+          key: 'testimonials/t-ana',
+          message: expect.stringContaining('can be undone together: '),
+          file: TESTIMONIALS,
+        }),
+      );
+
+      const answer = await rig.undo(named([ANA_KEY, revisions.get(ANA_KEY)]));
+
+      expect(answer.status).toBe(200);
+      expect(await rig.text(TESTIMONIALS)).toBe('[ broken');
+    });
+
+    it('stay in a shared file: changed, removed, and created in the order the file has them', async () => {
+      const rig = await rigOf();
+      const [ana, marco, , kofi] = await rig.json(TESTIMONIALS);
+      const entry = (id: string) => ({ id, name: id, role: 'R', quote: 'Q' });
+      await rig.commit({
+        [TESTIMONIALS]: `${JSON.stringify(
+          [
+            { ...ana, name: 'Ana N.' },
+            { ...marco, name: 'Tom B.' },
+            kofi,
+            entry('t-zed'),
+            entry('t-abe'),
+          ],
+          null,
+          2,
+        )}\n`,
+      });
+      const revisions = await listed(rig);
+
+      const answer = await rig.undo(
+        named(['testimonials/t-ana', revisions.get('testimonials/t-ana')]),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(await rig.json(TESTIMONIALS)).toStrictEqual([
+        ana,
+        { ...marco, name: 'Tom B.' },
+        kofi,
+        entry('t-zed'),
+        entry('t-abe'),
+      ]);
+    });
+
+    it('stay removed when the whole shared file is gone and one entry comes back', async () => {
+      const rig = await rigOf();
+      const [ana] = await rig.json(TESTIMONIALS);
+      await rig.commit({ [TESTIMONIALS]: null });
+
+      const answer = await rig.undo(named(['testimonials/t-ana', null]));
+
+      expect(answer.status).toBe(200);
+      expect(await rig.json(TESTIMONIALS)).toStrictEqual([ana]);
+    });
+
+    it('keep their entry of a new shared file when an undone entry of another file has the same id', async () => {
+      const rig = await rigOf();
+      await git(rig.repoDir, ['rm', '-q', `site/${TESTIMONIALS}`]);
+      await git(rig.repoDir, ['commit', '-m', 'seed: no testimonials']);
+      await git(rig.repoDir, ['push', '-q', 'origin', 'HEAD:main']);
+      await git(rig.repoDir, ['fetch', '-q', 'origin']);
+      const entry = (id: string) => ({ id, name: id, role: 'R', quote: 'Q' });
+      const stats = 'src/content/stats.yaml';
+      await rig.commit({
+        [TESTIMONIALS]: JSON.stringify(
+          [entry('sites'), entry('t-two')],
+          null,
+          2,
+        ),
+        [stats]: (await rig.text(stats)).replace('"240+"', '"250+"'),
+      });
+      const revisions = await listed(rig);
+
+      const answer = await rig.undo(
+        named(
+          ['testimonials/t-two', revisions.get('testimonials/t-two')],
+          ['stats/sites', revisions.get('stats/sites')],
+        ),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(await rig.json(TESTIMONIALS)).toStrictEqual([entry('sites')]);
+    });
+  });
+
+  it('cancels every overwrite mark with "all", also one of a document that has no saved change', async () => {
+    const rig = await rigOf();
+    const upstream = (
+      await git(rig.repoDir, ['rev-parse', 'origin/main'])
+    ).trim();
+    await rig.commit(
+      { [ANA]: '{ "name": "Ana T.", "role": "Design Lead" }\n' },
+      `CMS: sync\n\nCMS-Overwrote: ${ANA_KEY} ${upstream}\nCMS-Overwrote: ${KOFI_KEY} ${upstream}`,
+    );
+
+    const answer = await rig.undo({
+      ...named(...(await listed(rig))),
+      all: true,
+    });
+
+    expect(answer.status).toBe(200);
+    expect([...(await rig.repo.overwrittenSince())]).toStrictEqual([]);
   });
 
   it('cancels the overwrite mark of an undone document, so a later save does not show it again', async () => {
