@@ -1756,13 +1756,14 @@ describe('GET /api/documents?collection= and the hidden flag', () => {
   async function listOnePage(
     text: string,
     entry: Record<string, unknown> = {},
+    schema: Record<string, unknown> = PAGES_SCHEMA,
   ): Promise<{ documents: Record<string, unknown>[] }> {
     const dir = await bundleFolder({
       'documents.json': JSON.stringify([
         record({ key: 'pages/one', file: 'src/one.json', format: 'json' }),
       ]),
       'schema.json': JSON.stringify({
-        pages: { ...entry, schema: PAGES_SCHEMA },
+        pages: { ...entry, schema },
       }),
     });
     const root = await tempWorkingCopy({ 'src/one.json': text });
@@ -1827,6 +1828,65 @@ describe('GET /api/documents?collection= and the hidden flag', () => {
   it('leaves out hidden for a collection where the convention is off', async () => {
     const text = '{"title":"One","draft":true}';
     expect(await listOnePage(text, { visibility: 'none' })).toEqual({
+      documents: [
+        {
+          key: 'pages/one',
+          file: 'src/one.json',
+          revision: revisionOf(text),
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'One',
+        },
+      ],
+    });
+  });
+
+  it('adds hidden to a document with no value for the field when the schema default hides it', async () => {
+    const text = '{"title":"One"}';
+    const schema = {
+      ...PAGES_SCHEMA,
+      properties: {
+        ...PAGES_SCHEMA.properties,
+        draft: { type: 'boolean', default: true },
+      },
+    };
+    expect(await listOnePage(text, {}, schema)).toEqual({
+      documents: [
+        {
+          key: 'pages/one',
+          file: 'src/one.json',
+          revision: revisionOf(text),
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'One',
+          hidden: true,
+        },
+      ],
+    });
+  });
+
+  it('leaves out hidden for an always shown collection, even with the hiding value stored', async () => {
+    const text = '{"title":"One","draft":true}';
+    expect(await listOnePage(text, { visibility: 'always' })).toEqual({
+      documents: [
+        {
+          key: 'pages/one',
+          file: 'src/one.json',
+          revision: revisionOf(text),
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'One',
+        },
+      ],
+    });
+  });
+
+  it('leaves out hidden for a fixed collection, even with the hiding value stored', async () => {
+    const text = '{"title":"One","draft":true}';
+    expect(await listOnePage(text, { fixed: true })).toEqual({
       documents: [
         {
           key: 'pages/one',
