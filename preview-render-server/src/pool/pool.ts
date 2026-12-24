@@ -3,7 +3,8 @@
 //   fresh   a use-once worker per render, taken from two spares that are loaded and warmed one at a time
 //   shared  one long-lived worker, replaced when it ends
 //   auto    shared, once a check finds that the site keeps no state between renders; fresh when it finds state, or when
-//           the check does not finish (for the rest of that editing session)
+//           the check does not finish (for the rest of that editing session). State shows as a render that reads fewer
+//           documents than the first one of its page, and more in a fresh worker
 // Per page one render runs or waits at a time, and a newer request replaces the waiting one. Every worker lifecycle step
 // (load, warm, exit) goes through one lifecycle queue, so at most one runs at a time; renders may overlap with them. The workers are behind
 // `WorkerHandle`, so the tests run the pool with fakes (worker-host.ts holds the real ones).
@@ -119,6 +120,10 @@ const DEFAULT_IDLE_MS = 15 * 60_000;
 const WARM_TIMEOUTS_IN_A_ROW = 3;
 const DEFAULT_WARM_BACKOFF_MS = 5 * 60_000;
 
+/** The spares the memory cap must leave room for, so that a second worker fits beside the shared one: a worker that
+ *  renders takes more memory than one spare. */
+const SPARES_FOR_A_SECOND_WORKER = 2;
+
 /** A load or a warm-up that passed the step limit. */
 class StepTimeout extends Error {}
 
@@ -215,6 +220,8 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   let running = false;
   /** Warm calls in flight: a session with a warm-up in flight does not end. */
   let warming = 0;
+  /** A fresh render confirms a lower count with the shared worker ended for it: no new one is started meanwhile. */
+  let confirmingAlone = false;
   const waiting = new Map<string, Waiting>();
 
   // ---- failures ----------------------------------------------------------------------------
@@ -449,12 +456,12 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   }
 
   /** One render in the shared worker, at most `limitMs`. Under `auto` it also compares the documents read with the path's first
-   *  render: fewer means the site keeps state, so the pool switches to `fresh` and `switched` is true. */
+   *  render: fewer is checked in a fresh worker (confirmFewer), and the answer is then that worker's. */
   async function renderShared(
     job: RenderJob,
     limitMs = renderTimeoutMs,
     check?: number,
-  ): Promise<{ reply: WorkerReply; switched: boolean }> {
+  ): Promise<RenderAnswer> {
     const entry = await ensureShared();
     let reply: WorkerReply;
     try {
@@ -473,24 +480,65 @@ export function createRenderPool(options: PoolOptions): RenderPool {
       retireShared(entry);
       throw error;
     }
-    if (configured !== 'auto' || effective === 'fresh') {
-      return { reply, switched: false };
-    }
+    const answer: RenderAnswer = { ...reply, mode: 'shared' };
+    if (configured !== 'auto' || effective === 'fresh') return answer;
     const count = documentCount(reply);
-    if (count === undefined) return { reply, switched: false };
+    if (count === undefined) return answer;
     const first = firstDocuments.get(job.page);
     if (first === undefined) {
       firstDocuments.set(job.page, count);
-      return { reply, switched: false };
+      return answer;
     }
-    if (count >= first) return { reply, switched: false };
-    log(
-      `[preview] ${job.page} read ${count} documents after ${first}: the site keeps state between renders, so renders run in fresh workers`,
-    );
+    if (count >= first) return answer;
+    return confirmFewer(entry, job, count, first);
+  }
+
+  /** A shared render that read fewer documents than the first one of its page is only a suspicion: an edit does that too,
+   *  when it hides a post or removes a reference. The same job runs once in a fresh worker, which holds nothing of earlier
+   *  renders, and the answer is that one. More documents there: the site keeps state. The same or fewer: the edit is the
+   *  cause, and the fresh count is the page's count from now on. */
+  async function confirmFewer(
+    entry: SharedWorker,
+    job: RenderJob,
+    count: number,
+    first: number,
+  ): Promise<RenderAnswer> {
+    const unconfirmed = `[preview] ${job.page} read ${count} documents after ${first} and a fresh render did not confirm it, so renders run in fresh workers`;
+    // A memory cap with no room for a second worker: the shared one ends first, and the next render starts a new one.
+    confirmingAlone = spareTarget < SPARES_FOR_A_SECOND_WORKER;
+    let reply: WorkerReply;
+    try {
+      if (confirmingAlone) {
+        dropShared(entry);
+        await exit(entry.handle, true);
+      }
+      reply = await renderFresh(job);
+    } catch (error) {
+      // While the check has not decided, it is a check that did not finish (check).
+      if (effective !== null) switchToFresh(unconfirmed);
+      throw error;
+    } finally {
+      confirmingAlone = false;
+    }
+    const answer: RenderAnswer = { ...reply, mode: 'fresh' };
+    const fresh = documentCount(reply);
+    if (fresh === undefined) {
+      if (effective !== null) switchToFresh(unconfirmed);
+    } else if (fresh > count) {
+      switchToFresh(
+        `[preview] ${job.page} read ${count} documents after ${first}: the site keeps state between renders, so renders run in fresh workers`,
+      );
+    } else {
+      firstDocuments.set(job.page, fresh);
+    }
+    return answer;
+  }
+
+  function switchToFresh(message: string): void {
+    log(message);
     effective = 'fresh';
-    retireShared(entry);
+    if (shared !== null) retireShared(shared);
     topUp();
-    return { reply, switched: true };
   }
 
   // ---- fresh workers -----------------------------------------------------------------------
@@ -614,10 +662,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
 
   async function execute(job: RenderJob): Promise<RenderAnswer> {
     await decided;
-    if (effective !== 'fresh') {
-      const { reply, switched } = await renderShared(job);
-      if (!switched) return { ...reply, mode: 'shared' };
-    }
+    if (effective !== 'fresh') return renderShared(job);
     return { ...(await renderFresh(job)), mode: 'fresh' };
   }
 
@@ -640,19 +685,15 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   // ---- start and the auto check ------------------------------------------------------------
 
   /** The warm-up check of `auto`: the home page twice in the shared worker, each render under the step limit, which is the
-   *  limit of a load too. Shared is decided when both renders count documents and the count does not drop; a drop is decided
-   *  by renderShared, as fresh. A check that ends any other way is a failed check. */
+   *  limit of a load too. Shared is decided when both renders count documents and no state is found; a drop that a fresh
+   *  render does not repeat is state, decided by renderShared. A check that ends any other way is a failed check. */
   async function check(): Promise<void> {
     try {
       const first = await renderShared(CHECK_JOB, stepTimeoutMs, 1);
-      if (documentCount(first.reply) === undefined) {
-        throw unlistedHome(first.reply);
-      }
+      if (documentCount(first) === undefined) throw unlistedHome(first);
       const second = await renderShared(CHECK_JOB, stepTimeoutMs, 2);
       if (effective === null) {
-        if (documentCount(second.reply) === undefined) {
-          throw unlistedHome(second.reply);
-        }
+        if (documentCount(second) === undefined) throw unlistedHome(second);
         effective = 'shared';
       }
     } catch (error) {
@@ -757,7 +798,9 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     },
     async warm() {
       start();
-      if (effective === 'fresh' || configured === 'fresh') return;
+      if (effective === 'fresh' || configured === 'fresh' || confirmingAlone) {
+        return;
+      }
       warming += 1;
       try {
         // Under auto this answers once the shared worker is warm. The check runs on, and until it decides the answer
