@@ -86,6 +86,20 @@ describe('loadConfig', () => {
     }
   });
 
+  it('says that there is no file, and that an image of a site adds it', async () => {
+    const dir = await tempFolder();
+    try {
+      const path = join(dir, 'cms.config.ts');
+      await expect(loadConfig(path)).rejects.toThrow(
+        new Error(
+          `There is no config file at ${path}. A container image of a site adds it: see the site's cms/Dockerfile`,
+        ),
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('rejects a file whose default export is not a valid config', async () => {
     const dir = await tempFolder();
     try {

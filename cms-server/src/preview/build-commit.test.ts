@@ -254,6 +254,16 @@ describe('the stop of a builder', () => {
     });
   });
 
+  it('does not look for missing packages of a build it stopped', async () => {
+    const missingPackages = vi.fn(async () => ['escape-goat']);
+    const build = builderWith({ spawn: fakeSpawn('never'), missingPackages });
+    const pending = build({ commit: 'c'.repeat(40), bundleId: 'b1' });
+    await untilSpawned();
+    await build.stop();
+    await pending;
+    expect(missingPackages).not.toHaveBeenCalled();
+  });
+
   it('does nothing when no build is in flight', async () => {
     const build = builderWith();
     await build.stop();
@@ -483,6 +493,48 @@ ${late}
       },
     ]);
   });
+
+  it('names the missing packages of the site after a failed build', async () => {
+    const asked: string[] = [];
+    await builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output: 'Error: boom\n' }),
+      missingPackages: async (siteFolder) => {
+        asked.push(siteFolder);
+        return ['escape-goat', '@types/x'];
+      },
+    })(JOB);
+    expect(asked).toStrictEqual([worktreeSite()]);
+    expect(logged[0]).toStrictEqual({
+      level: 'warn',
+      message:
+        "The build failed, and packages that the site's package.json names are not installed. Deploy again, so that the image installs them",
+      fields: { packages: ['escape-goat', '@types/x'] },
+    });
+  });
+
+  it('adds no line to a failed build when no package is missing', async () => {
+    await builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output: 'Error: boom\n' }),
+      missingPackages: async () => [],
+    })(JOB);
+    expect(logged.map((call) => call.level)).toStrictEqual(['info']);
+  });
+
+  it.each([
+    { name: 'passes', exit: undefined },
+    { name: 'runs over the timeout', exit: 'never' as const },
+  ])(
+    'does not look for missing packages when the build $name',
+    async ({ exit }) => {
+      const missingPackages = vi.fn(async () => ['escape-goat']);
+      await builderWith({
+        spawn: fakeSpawn(exit),
+        timeoutMs: 20,
+        missingPackages,
+      })(JOB);
+      expect(missingPackages).not.toHaveBeenCalled();
+    },
+  );
 
   it('logs the file with the reason when the error is located', async () => {
     const output = `${worktreeSite()}/src/pages/a.astro:5:1: boom\n`;

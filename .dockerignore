@@ -1,0 +1,36 @@
+# Only what is listed goes to the image build, so that a local config, clone, secret or `data/` never does.
+*
+!.npmrc
+!LICENSE
+!package.json
+!package-lock.json
+!cms-contract
+!cms-editor
+!cms-server
+!docker
+!preview-contract
+!preview-protocol
+!preview-render-server
+!sample-site/package.json
+!scripts
+
+data
+**/node_modules
+**/dist
+**/.astro
+**/.build
+**/.cms
+**/.test-tmp
+**/.vitest
+**/.env*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/test
+**/*.test.ts
+**/*.test.tsx
+# Per-site preview configs of local runs. A site's image brings its own.
+preview-render-server/sites
+# The image's own smoke test.
+scripts/image-smoke*

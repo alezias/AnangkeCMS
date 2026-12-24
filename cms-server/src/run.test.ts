@@ -34,6 +34,7 @@ import type { AppDeps } from './http/app.ts';
 import type { Logger } from './log.ts';
 import type { BuildCommitOptions, Builder } from './preview/build-commit.ts';
 import type { BuildJob, BuildResult } from './preview/build-runner.ts';
+import { missingPackages } from './preview/missing-packages.ts';
 import { encodeState } from './preview/state.ts';
 import type { Supervisor, SupervisorOptions } from './preview/supervisor.ts';
 import type { SweepOptions } from './preview/sweep.ts';
@@ -337,6 +338,15 @@ describe('run with the deployment variables', () => {
       }),
     );
     expect(h.log.warn.mock.calls).toContainEqual([NO_SIGN_IN]);
+  });
+
+  it('has a failed build say which packages the image lacks', async () => {
+    const h = harness();
+    const running = await run(['cms.config.ts'], HOSTED_ENV, h.deps);
+    await running.stop();
+    expect(h.deps.createBuilder).toHaveBeenCalledWith(
+      expect.objectContaining({ missingPackages }),
+    );
   });
 
   it('tells the astro check that the start is hosted, so its message names DATA_DIR', async () => {
@@ -987,9 +997,9 @@ describe('run', () => {
       ...realDeps,
       openEditorDist: () => Promise.resolve(DIST),
     };
-    await expect(run([missing], {}, deps)).rejects.toMatchObject({
-      code: 'ERR_MODULE_NOT_FOUND',
-    });
+    await expect(run([missing], {}, deps)).rejects.toThrow(
+      `There is no config file at ${missing}.`,
+    );
   });
 
   it.each([
