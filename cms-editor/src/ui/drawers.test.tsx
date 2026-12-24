@@ -10,9 +10,9 @@ import { Drawers, type DrawersProps } from './drawers.tsx';
 const mounted: HTMLElement[] = [];
 
 const SAVED: readonly ChangedDocument[] = [
-  { key: 'blog/m', status: 'modified', baseRevision: 'r' },
-  { key: 'blog/new', status: 'created', baseRevision: null },
-  { key: 'blog/gone', status: 'deleted', baseRevision: 'r' },
+  { key: 'blog/m', status: 'modified', baseRevision: 'r', revision: 'r2' },
+  { key: 'blog/new', status: 'created', baseRevision: null, revision: 'r3' },
+  { key: 'blog/gone', status: 'deleted', baseRevision: 'r', revision: null },
 ];
 
 async function mount(override: Partial<DrawersProps> = {}) {
@@ -29,6 +29,7 @@ async function mount(override: Partial<DrawersProps> = {}) {
     strings: en,
     onOpen: vi.fn(),
     onDiscard: vi.fn(async () => true),
+    onUndo: vi.fn(async () => true),
     ...override,
   };
   const root = document.createElement('div');
@@ -166,18 +167,21 @@ describe('Drawers: the two lines', () => {
     expect(openRows()).toStrictEqual([0, 3]);
   });
 
-  it('shows the status words of the saved changes, a deleted name as text, and no action on their rows', async () => {
+  it('shows the status words of the saved changes, a deleted name as text, and an Undo on every row', async () => {
     const { root } = await mount();
     await press(root, '.drawer-saved .drawer-toggle');
     const rows = [...root.querySelectorAll('.drawer-saved li')];
-    expect(rows.map((row) => row.textContent)).toStrictEqual([
-      'blog/m',
-      'blog/newCreated',
-      'blog/goneDeleted',
-    ]);
     expect(
-      rows.map((row) => row.querySelectorAll('button').length),
-    ).toStrictEqual([1, 1, 0]);
+      rows.map((row) => row.querySelector('.drawer-open')?.textContent),
+    ).toStrictEqual(['blog/m', 'blog/new', 'blog/gone']);
+    expect(
+      rows.map((row) => row.querySelector('.drawer-tag')?.textContent ?? null),
+    ).toStrictEqual([null, en.changeStates.created, en.changeStates.deleted]);
+    expect(
+      rows.map((row) =>
+        row.querySelector('.drawer-link')?.getAttribute('aria-label'),
+      ),
+    ).toStrictEqual(['Undo blog/m', 'Undo blog/new', 'Undo blog/gone']);
   });
 
   it('closes a drawer that empties, so it does not open by itself later', async () => {
@@ -510,5 +514,122 @@ describe('Drawers: the focus and Escape', () => {
     taken.addEventListener('keydown', (event) => event.preventDefault());
     await escapeOn(taken);
     expect(questionOf(root)).toBeDefined();
+  });
+});
+
+describe('Drawers: the undo of saved changes', () => {
+  const openSaved = (root: HTMLElement) =>
+    press(root, '.drawer-saved .drawer-toggle');
+  const savedLinkOf = (key: string) =>
+    `.drawer-saved li[data-key="${key}"] .drawer-link`;
+
+  it('asks about a saved change by its name, with a red Undo, and Cancel keeps it', async () => {
+    const { root } = await mount({
+      nameOf: (key) => (key === 'blog/m' ? 'Menu' : undefined),
+    });
+    await openSaved(root);
+    await press(root, savedLinkOf('blog/m'));
+    expect(questionOf(root)).toBe(
+      'Undo the saved changes in Menu? The published version will come back. This cannot be undone.',
+    );
+    expect(find(root, RED).textContent).toBe('Undo');
+    await press(root, CANCEL);
+    expect(questionOf(root)).toBeUndefined();
+    expect(document.activeElement).toBe(find(root, savedLinkOf('blog/m')));
+  });
+
+  it('asks each kind of saved change its own question', async () => {
+    const { root } = await mount();
+    await openSaved(root);
+    await press(root, savedLinkOf('blog/new'));
+    expect(questionOf(root)).toBe(
+      'Undo the new document blog/new? It will be removed. This cannot be undone.',
+    );
+    await press(root, CANCEL);
+    await press(root, savedLinkOf('blog/gone'));
+    expect(questionOf(root)).toBe(
+      'Undo the deletion of blog/gone? The published version will come back.',
+    );
+  });
+
+  it('says the unsaved changes of the document go too, when it has some', async () => {
+    const { root } = await mount({ unsaved: ['blog/m'] });
+    await openSaved(root);
+    await press(root, savedLinkOf('blog/m'));
+    expect(questionOf(root)).toBe(
+      'Undo the saved changes in blog/m? The published version will come back. This cannot be undone. Its unsaved changes will be lost too.',
+    );
+  });
+
+  it('asks about all saved changes by their count, and confirms with Undo all', async () => {
+    const onUndo = vi.fn(async () => true);
+    const { root } = await mount({ onUndo });
+    await openSaved(root);
+    await press(root, '.drawer-saved .drawer-all');
+    expect(questionOf(root)).toBe(
+      'Undo the saved changes in 3 documents? Their published versions will come back. This cannot be undone.',
+    );
+    expect(find(root, RED).textContent).toBe('Undo all');
+    await press(root, RED);
+    expect(onUndo).toHaveBeenCalledExactlyOnceWith('all');
+  });
+
+  it('undoes the one document when confirmed, announces it, and focuses the next row', async () => {
+    let draw: (props: Partial<DrawersProps>) => void = () => undefined;
+    const onUndo = vi.fn(async () => {
+      draw({ saved: SAVED.slice(1) });
+      return true;
+    });
+    const app = await mount({ onUndo });
+    draw = app.draw;
+    await openSaved(app.root);
+    await press(app.root, savedLinkOf('blog/m'));
+    await press(app.root, RED);
+    expect(onUndo).toHaveBeenCalledExactlyOnceWith(['blog/m']);
+    expect(find(app.root, '[role="status"]').textContent).toBe(
+      'Saved changes undone.',
+    );
+    expect(document.activeElement).toBe(
+      find(app.root, savedLinkOf('blog/new')),
+    );
+  });
+
+  it('announces nothing for an undo that failed, and puts the focus back on its link', async () => {
+    const { root } = await mount({ onUndo: vi.fn(async () => false) });
+    await openSaved(root);
+    await press(root, savedLinkOf('blog/m'));
+    await press(root, RED);
+    expect(find(root, '[role="status"]').textContent).toBe('');
+    expect(document.activeElement).toBe(find(root, savedLinkOf('blog/m')));
+  });
+
+  it('takes the question away when its document leaves the saved list', async () => {
+    const { root, update } = await mount();
+    await openSaved(root);
+    await press(root, savedLinkOf('blog/m'));
+    await update({ saved: SAVED.slice(1) });
+    expect(questionOf(root)).toBeUndefined();
+  });
+
+  it('asks nothing while a save or a publish runs', async () => {
+    const { root, busy } = await mount();
+    await openSaved(root);
+    await act(() => {
+      busy.value = true;
+    });
+    await press(root, savedLinkOf('blog/m'));
+    expect(questionOf(root)).toBeUndefined();
+  });
+
+  it('has one question at a time, in the drawer that was asked', async () => {
+    const { root } = await mount();
+    await openUnsaved(root);
+    await press(root, linkOf('blog/b'));
+    await openSaved(root);
+    await press(root, savedLinkOf('blog/m'));
+    expect(root.querySelectorAll('.drawer-ask')).toHaveLength(1);
+    expect(find(root, '.drawer-saved .drawer-ask p').textContent).toBe(
+      'Undo the saved changes in blog/m? The published version will come back. This cannot be undone.',
+    );
   });
 });

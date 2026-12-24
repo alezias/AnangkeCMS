@@ -12,6 +12,7 @@ import {
   getStatus,
   publishChanges,
   saveChanges,
+  undoChanges,
   uploadMedia,
   waitForNewBundle,
 } from './api.ts';
@@ -360,7 +361,12 @@ describe('getChanges', () => {
   it('reads the documents that differ, the new records and the broken files', async () => {
     const body = {
       documents: [
-        { key: 'authors/ana', status: 'modified', baseRevision: 'r-ana' },
+        {
+          key: 'authors/ana',
+          status: 'modified',
+          baseRevision: 'r-ana',
+          revision: 'r-ana-now',
+        },
       ],
       createdRecords: [],
       fileErrors: [
@@ -1017,5 +1023,48 @@ describe('waitForNewBundle', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('undoChanges', () => {
+  const undo = {
+    all: true,
+    documents: [{ document: 'authors/ana', revision: 'r-ana-2' }],
+  };
+
+  it('sends a POST with the documents and the revisions as JSON', async () => {
+    const fetchImpl = fetchAnswering(Response.json({ rebuild: false }));
+    await undoChanges(fetchImpl, undo);
+    expect(fetchImpl).toHaveBeenCalledWith('/api/changes/undo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(undo),
+    });
+  });
+
+  it('reads the rebuild flag of an undo that was made', async () => {
+    const answer = await undoChanges(
+      fetchAnswering(Response.json({ rebuild: true })),
+      undo,
+    );
+    expect(answer).toEqual({ ok: true, body: { rebuild: true } });
+  });
+
+  it('keeps the code of a refused undo, so the page can say why', async () => {
+    const answer = await undoChanges(
+      fetchAnswering(
+        Response.json(
+          {
+            error: 'conflict',
+            documents: [{ key: 'authors/ana', revision: 'r-ana-3' }],
+          },
+          { status: 409 },
+        ),
+      ),
+      undo,
+    );
+    expect(answer.ok).toBe(false);
+    if (answer.ok) return;
+    expect(answer.failure.code).toBe('conflict');
   });
 });

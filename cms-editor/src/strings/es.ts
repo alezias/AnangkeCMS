@@ -39,6 +39,21 @@ export const es: Strings = {
     `¿Descartar los cambios sin guardar de ${name}? Esto no se podrá deshacer.`,
   askDiscardAll: (count) =>
     `¿Descartar los cambios sin guardar de ${numberOf(count, LOCALE)} ${new Intl.PluralRules(LOCALE).select(count) === 'one' ? 'documento' : 'documentos'}? Esto no se podrá deshacer.`,
+  undoNamed: (name) => `Deshacer: ${name}`,
+  undoAll: 'Deshacer todo',
+  askUndoChanged: (name) =>
+    `¿Deshacer los cambios guardados de ${name}? Volverá la versión publicada. Esto no se podrá revertir.`,
+  askUndoNew: (name) =>
+    `¿Deshacer el documento nuevo ${name}? Se borrará. Esto no se podrá revertir.`,
+  askUndoDeleted: (name) =>
+    `¿Deshacer el borrado de ${name}? Volverá la versión publicada.`,
+  askUndoAll: (count) =>
+    new Intl.PluralRules(LOCALE).select(count) === 'one'
+      ? `¿Deshacer los cambios guardados de ${numberOf(count, LOCALE)} documento? Volverá su versión publicada. Esto no se podrá revertir.`
+      : `¿Deshacer los cambios guardados de ${numberOf(count, LOCALE)} documentos? Volverán sus versiones publicadas. Esto no se podrá revertir.`,
+  undoUnsavedLostOne: 'Sus cambios sin guardar también se perderán.',
+  undoUnsavedLostMany: 'Sus cambios sin guardar también se perderán.',
+  undoneLine: 'Cambios guardados deshechos.',
   publishWithCount: (count) => `Publicar (${numberOf(count, LOCALE)})`,
   sharedDocumentNote: 'Los cambios aquí también se ven en otras páginas.',
   contentHeading: 'Todo el contenido',
@@ -67,10 +82,9 @@ export const es: Strings = {
   newDocumentFixed: (collections) =>
     `No se ofrecen, porque sus documentos son un conjunto fijo: ${collections}.`,
   createDocument: 'Crear',
-  deleteDocument: 'Eliminar',
-  confirmDelete: (name) =>
-    `¿Eliminar ${name}? Su archivo se quitará del sitio.`,
-  confirmDeleteAction: 'Sí, eliminar',
+  deleteDocument: 'Borrar',
+  confirmDelete: (name) => `¿Borrar ${name}? Su archivo se quitará del sitio.`,
+  confirmDeleteAction: 'Sí, borrar',
   badgeError: 'Error',
   badgeReadOnly: 'Solo lectura',
   badgeBuildTime: 'Al compilar',
@@ -108,7 +122,7 @@ export const es: Strings = {
   changeStates: {
     created: 'Creado',
     modified: 'Modificado',
-    deleted: 'Eliminado',
+    deleted: 'Borrado',
   },
   draftsNotKept:
     'Los cambios sin guardar no se están conservando en este navegador.',
@@ -170,11 +184,11 @@ export const es: Strings = {
   saveConflict:
     'Cambió desde que lo abriste. Recarga para tomar la versión guardada, o conserva la tuya.',
   fixedDocumentNote:
-    'Este documento forma parte del conjunto fijo del sitio: se puede editar, no eliminar.',
+    'Este documento forma parte del conjunto fijo del sitio: se puede editar, no borrar.',
   saveFixedCollection: (key) =>
-    `«${key}» está en una colección con un conjunto fijo de documentos, así que no se puede crear, eliminar ni mover, y su tipo no puede cambiar.`,
+    `«${key}» está en una colección con un conjunto fijo de documentos, así que no se puede crear, borrar ni mover, y su tipo no puede cambiar.`,
   documentExists: (key) => `«${key}» ya existe. Elige otro título.`,
-  documentDeleted: (key) => `Se eliminó ${key}.`,
+  documentDeleted: (key) => `Se borró ${key}.`,
   referencedByDeveloper: (document, referrers) =>
     `${document} se usa en ${referrers.join(', ')}. Alguien del equipo de desarrollo tiene que cambiarlos primero.`,
   referencedBySave: (document, referrers) =>
@@ -182,7 +196,7 @@ export const es: Strings = {
   referencedByPublish: (document, referrers) =>
     `${document} se usa en ${referrers.join(', ')}. Quita esas referencias y vuelve a publicar.`,
   referencedByDelete: (document, referrers) =>
-    `${document} se usa en ${referrers.join(', ')}. Quita esas referencias y vuelve a eliminar.`,
+    `${document} se usa en ${referrers.join(', ')}. Quita esas referencias y vuelve a borrar.`,
   saveNetworkFailed: (text) =>
     `No se pudo conectar con el servidor (${text}). Recarga antes de volver a guardar.`,
   saveShapeFailed:
@@ -196,6 +210,16 @@ export const es: Strings = {
   saveNoBundle: 'El sitio todavía no está compilado, así que no se guardó.',
   saveDuringPublish:
     'Hay una publicación en curso. Vuelve a guardar cuando termine.',
+  undoNotDone: 'No se deshizo nada. Inténtalo de nuevo.',
+  undoUnconfirmed: 'No pudimos confirmar si se deshizo. Revisa la lista.',
+  undoStale: 'La lista no estaba al día. Revísala e inténtalo de nuevo.',
+  undoDuringPublish: 'Hay una publicación en curso. Inténtalo cuando termine.',
+  undoUnreadable: (name) =>
+    `${name} no se puede deshacer por separado. Usa «Deshacer todo».`,
+  referencedByUndo: (document, referrers) =>
+    `${document} se usa en ${referrers.join(', ')}. Quita esas referencias y vuelve a deshacer.`,
+  referencedByDeletedUndo: (post, author) =>
+    `${post} usa ${author}, que se borró. Deshaz primero ese borrado.`,
   publishNetworkFailed: (text) =>
     `No se pudo conectar con el servidor (${text}). Recarga antes de volver a publicar.`,
   publishShapeFailed:
@@ -354,9 +378,9 @@ export const es: Strings = {
   languageLoadFailed: 'No se pudo cargar ese idioma.',
   pageMissing: 'Esta página no existe con tus cambios.',
   pageMissingDiscard:
-    'Descarta tus cambios para recuperar esta página. Si los guardas y publicas, esta página se eliminará del sitio.',
+    'Descarta tus cambios para recuperar esta página. Si los guardas y publicas, esta página se borrará del sitio.',
   pageMissingUndo:
-    'Para recuperar esta página, abre el documento que la eliminó y deshaz ese cambio.',
+    'Para recuperar esta página, abre el documento que la borró y deshaz ese cambio.',
   goHomePage: 'Ir a la página de inicio',
   choosePage: 'Elegir una página',
   typeAddress: 'O escribe una dirección',

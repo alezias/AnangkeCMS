@@ -71,6 +71,7 @@ async function withEditor(
             key: `blog/saved-${index}`,
             status: 'modified',
             baseRevision: `r${index}`,
+            revision: `s${index}`,
           }));
           return route.fulfill({
             json: { documents, createdRecords: [], fileErrors: [] },
@@ -286,7 +287,7 @@ describe('the two drawers, on the sample site', () => {
         0,
       );
       // Discard all leaves nothing unsaved.
-      await page.locator('.drawer-all').click();
+      await unsaved(page).locator('.drawer-all').click();
       await browserExpect(page.locator('.drawer-ask p')).toHaveText(
         'Discard the unsaved changes in 1 document? This cannot be undone.',
       );
@@ -313,11 +314,11 @@ describe('the two drawers, on the sample site', () => {
           await browserExpect(link).toBeFocused();
         };
         await one(linkOf(page, POSTS[0] as string));
-        await one(page.locator('.drawer-all'));
+        await one(unsaved(page).locator('.drawer-all'));
         await changePosts(page, POSTS.slice(1));
         await browserExpect(unsaved(page).locator('li')).toHaveCount(5);
         for (const key of POSTS) await one(linkOf(page, key));
-        await one(page.locator('.drawer-all'));
+        await one(unsaved(page).locator('.drawer-all'));
       });
     },
     240_000,

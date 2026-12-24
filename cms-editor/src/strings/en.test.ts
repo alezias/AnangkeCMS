@@ -299,6 +299,53 @@ describe('en', () => {
     expect(en.sharedAlsoUsed).toBe('Also used on other pages.');
   });
 
+  it('has the texts of the undo questions and their lines, exactly', () => {
+    expect(en.undoNamed('Menu')).toBe('Undo Menu');
+    expect(en.undoAll).toBe('Undo all');
+    expect(en.askUndoChanged('Menu')).toBe(
+      'Undo the saved changes in Menu? The published version will come back. This cannot be undone.',
+    );
+    expect(en.askUndoNew('Menu')).toBe(
+      'Undo the new document Menu? It will be removed. This cannot be undone.',
+    );
+    expect(en.askUndoDeleted('Menu')).toBe(
+      'Undo the deletion of Menu? The published version will come back.',
+    );
+    expect(en.askUndoAll(1)).toBe(
+      'Undo the saved changes in 1 document? Its published version will come back. This cannot be undone.',
+    );
+    expect(en.askUndoAll(1000)).toBe(
+      'Undo the saved changes in 1,000 documents? Their published versions will come back. This cannot be undone.',
+    );
+    expect(en.undoUnsavedLostOne).toBe('Its unsaved changes will be lost too.');
+    expect(en.undoUnsavedLostMany).toBe(
+      'Their unsaved changes will be lost too.',
+    );
+    expect(en.undoneLine).toBe('Saved changes undone.');
+  });
+
+  it('has the texts of the refused undos, exactly', () => {
+    expect(en.undoNotDone).toBe('Nothing was undone. Try again.');
+    expect(en.undoUnconfirmed).toBe(
+      'We could not confirm the undo. Check the list.',
+    );
+    expect(en.undoStale).toBe(
+      'The list was out of date. Check it and try again.',
+    );
+    expect(en.undoDuringPublish).toBe(
+      'A publish is running. Undo again when it ends.',
+    );
+    expect(en.undoUnreadable('Menu')).toBe(
+      'Menu cannot be undone on its own. Use "Undo all".',
+    );
+    expect(en.referencedByUndo('authors/ana', ['blog/a', 'blog/b'])).toBe(
+      'authors/ana is used by blog/a, blog/b. Remove those references, then undo again.',
+    );
+    expect(en.referencedByDeletedUndo('blog/a', 'authors/ana')).toBe(
+      'blog/a uses authors/ana, which was deleted. Undo that deletion first.',
+    );
+  });
+
   it('has the label of the language select', () => {
     expect(en.languageLabel).toBe('Language');
   });

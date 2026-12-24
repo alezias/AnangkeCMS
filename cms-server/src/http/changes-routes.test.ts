@@ -81,7 +81,7 @@ async function workingCopy(): Promise<string> {
 }
 
 describe('GET /api/changes', () => {
-  it('answers 200 with each changed document, its base revision and its saved value', async () => {
+  it('answers 200 with each changed document, its base revision, its revision now and its saved value', async () => {
     const res = await get(FIXTURE_BUNDLE, await workingCopy());
     expect(res.status).toBe(200);
     const body: unknown = await res.json();
@@ -92,6 +92,34 @@ describe('GET /api/changes', () => {
           key: 'blog/blog-1',
           status: 'modified',
           baseRevision: revisionOf(OLD),
+          revision: revisionOf(NEW),
+          value: { data: { title: 'New' }, body: 'new\n' },
+        },
+      ],
+      createdRecords: [],
+      fileErrors: [],
+    });
+  });
+
+  it('takes the revision from the read of the value, not from a file read after it, when a save lands in between', async () => {
+    const folder = await workingCopy();
+    const LATER = '---\ntitle: Later\n---\nlater\n';
+    // The changeset has read the files when the repo is asked for the overwrites, which comes before the revisions are made.
+    const landing: Repo = {
+      ...repo,
+      overwrittenSince: async () => {
+        await writeFile(join(folder, BLOG_1), LATER);
+        return new Map();
+      },
+    };
+    const res = await get(FIXTURE_BUNDLE, folder, landing);
+    expect(await res.json()).toStrictEqual({
+      documents: [
+        {
+          key: 'blog/blog-1',
+          status: 'modified',
+          baseRevision: revisionOf(OLD),
+          revision: revisionOf(NEW),
           value: { data: { title: 'New' }, body: 'new\n' },
         },
       ],
