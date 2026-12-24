@@ -5,6 +5,7 @@
 // lazily from bridge.ts, so its locate code (locate.ts) stays out of the bridge
 // entry's size budget.
 import {
+  type EditorMessage,
   type FieldPath,
   isEditClicksMessage,
   isFieldPath,
@@ -59,6 +60,8 @@ const RE_PROBE_DELAY_MS = 1000;
 const PICKER_POINTER_RULE =
   '*, *::before, *::after { cursor: crosshair !important }';
 
+type ScrollRequest = Extract<EditorMessage, { type: 'preview:scroll-to' }>;
+
 /** What `preview:shown` says of each document. */
 type Shown = Extract<PageMessage, { type: 'preview:shown' }>['documents'];
 
@@ -105,8 +108,9 @@ export function startProbe(deps: {
   let probeOptions: ProbeOptions | undefined;
   /** The path `probeOptions` is for. */
   let optionsPath = '';
-  /** The last click made while a probe was due or running: it is answered when the probe is. */
-  let held: { path: string; timer: number; send(): void } | undefined;
+  /** The last click and the last scroll request that wait for a probe. Each is answered when the probe is, or told
+   *  that it is dropped. */
+  const held = new Map<'click' | 'scroll', (dropped?: boolean) => void>();
   let lastProbedKey: string | undefined;
   let currentKey: string | undefined;
   /** The draftId of the render that set `currentKey`: a probe echoes the one it started with. */
@@ -116,6 +120,8 @@ export function startProbe(deps: {
     media: {} as Record<string, MediaInfo>,
   };
   let tokens: Record<string, ProbeToken> | undefined;
+  /** The documents that the probe behind `tokens` was sent. */
+  let probeDocuments: Record<string, unknown> = {};
   let located: Map<string, LocatedField> | undefined;
   let byLocator = new Map<string, Array<{ token: string; locator: Locator }>>();
   let scheduled = false;
@@ -186,31 +192,36 @@ export function startProbe(deps: {
   ): value is { data: Record<string, unknown>; body: string } =>
     isObject(value) && isObject(value.data) && typeof value.body === 'string';
 
+  const childOf = (parent: unknown, part: string | number): unknown =>
+    typeof parent === 'object' && parent !== null && Object.hasOwn(parent, part)
+      ? (parent as Record<string | number, unknown>)[part]
+      : undefined;
+
   /** Whether the element shows the token's value in the draft. A document that is not in the draft has no value here,
    *  so a string or a link is compared with what the probe had at the position: the tokens themselves can change the order
-   *  of a sorted list. That text is never old, since a document that leaves the draft starts a new probe. A number cannot
-   *  be compared, because the probe replaced it, so it passes. A field the draft does not set (the schema fills it) passes. A list item past the end was removed: it fails. */
+   *  of a sorted list. That text is never old, since a document that leaves the draft starts a new probe. A value that is
+   *  not found as it is (the site formats it, or it looks like markup) passes the same way while it is the one the probe
+   *  ran with. A field the draft does not set (the schema fills it) passes. A list item past the end was removed: it
+   *  fails. */
   const showsDraftValue = (
     element: Element,
     token: ProbeToken,
     locator: Locator,
   ): boolean => {
+    const asProbed = () => showsProbeText(element, token.kind, locator);
     let value: unknown = overlay.documents[token.document];
-    if (value === undefined)
-      return (
-        token.kind === 'number' || showsProbeText(element, token.kind, locator)
-      );
+    if (value === undefined) return asProbed();
+    let probed: unknown = probeDocuments[token.document];
     for (const part of token.path) {
       const parent: unknown = value;
-      value =
-        typeof parent === 'object' &&
-        parent !== null &&
-        Object.hasOwn(parent, part)
-          ? (parent as Record<string | number, unknown>)[part]
-          : undefined;
+      value = childOf(parent, part);
+      probed = childOf(probed, part);
       if (value === undefined) return !Array.isArray(parent);
     }
-    return showsValue(element, token.kind, value, locator.attribute);
+    return (
+      showsValue(element, token.kind, value, locator.attribute) ||
+      (value === probed && asProbed())
+    );
   };
 
   /** Whether the page still shows what the last render has at a position: the element has the tag name the probe saw
@@ -383,11 +394,18 @@ export function startProbe(deps: {
           add(entry.landmarks, landmark, path);
         }
     }
+    const markdown = new Set(
+      Object.values(nextTokens)
+        .filter((token) => token.frontmatter)
+        .map((token) => token.document),
+    );
     for (const { document, path, locators, head, skipped } of fields.values()) {
       const entry = grouped.get(document);
       if (entry === undefined) continue;
       const near = (paths: FieldPath[]): boolean =>
-        paths.some((other) => nearness(path, other) > 0);
+        paths.some(
+          (other) => nearness(path, other, markdown.has(document)) > 0,
+        );
       const placed = head || locators.length > 0;
       const relative = !placed && near(entry.body);
       if (relative) add(entry, 'relative', path);
@@ -464,18 +482,39 @@ export function startProbe(deps: {
       structuralPending = false;
       probeNext();
     }, RE_PROBE_DELAY_MS);
+    hurry();
   };
 
-  const dropHeld = (): void => {
-    win.clearTimeout(held?.timer);
-    held = undefined;
+  const probeDue = (): boolean =>
+    structuralTimer !== undefined || scheduled || probing;
+
+  /** Answers a waiting click or scroll request with what is known now. */
+  const release = (kind: 'click' | 'scroll', dropped?: boolean): void => {
+    const answer = held.get(kind);
+    held.delete(kind);
+    answer?.(dropped);
   };
 
-  /** Answers the held click with what is known now. A click on a page that is gone is dropped. */
-  const answerHeld = (): void => {
-    const click = held;
-    dropHeld();
-    if (click?.path === currentPath()) click.send();
+  /** A waiting click or scroll request does not wait out the pause after a change of structure. */
+  const hurry = (): void => {
+    if (held.size === 0 || structuralTimer === undefined) return;
+    cancelStructural();
+    probeNext();
+  };
+
+  /** Keeps a click or a scroll request until the probe answers, for no longer than a probe may take. `answer` is told
+   *  to drop it when another one replaced or overtook it, or its page is gone. */
+  const hold = (
+    kind: 'click' | 'scroll',
+    answer: (dropped: boolean) => void,
+  ): void => {
+    const path = currentPath();
+    const timer = win.setTimeout(() => release(kind), PROBE_TIMEOUT_MS);
+    held.set(kind, (dropped) => {
+      win.clearTimeout(timer);
+      answer(dropped || path !== currentPath());
+    });
+    hurry();
   };
 
   const runProbe = async (): Promise<void> => {
@@ -504,7 +543,10 @@ export function startProbe(deps: {
         needsProbe = false;
         schedule();
       }
-      if (!scheduled && structuralTimer === undefined) answerHeld();
+      if (!probeDue()) {
+        release('click');
+        release('scroll');
+      }
     };
     const fail = (): void => {
       if (settled) return;
@@ -574,6 +616,7 @@ export function startProbe(deps: {
       tokens = nextTokens;
       located = nextLocated;
       probeHtml = answer.html;
+      probeDocuments = documents;
       renderHashes = undefined;
       // Only a complete successful answer ends the invalidation and its retry. It covers every document.
       invalidatedDocuments.clear();
@@ -690,18 +733,15 @@ export function startProbe(deps: {
         ...(block && blockText(block, caret)),
       });
     };
-    // Of the clicks made while a probe runs, only the last counts.
-    dropHeld();
+    // Of the clicks that wait for a probe only the last counts, and a click overtakes a scroll request.
+    release('click', true);
+    release('scroll', true);
     const resolved = fieldForElement(element);
-    if (resolved === undefined && (scheduled || probing)) {
-      held = {
-        path: currentPath(),
-        timer: win.setTimeout(answerHeld, PROBE_TIMEOUT_MS),
-        send: answer,
-      };
-      return;
-    }
-    answer(resolved);
+    if (resolved === undefined && probeDue())
+      hold('click', (dropped) => {
+        if (!dropped) answer();
+      });
+    else answer(resolved);
   };
 
   // The crosshair is a constructed sheet among the page's adopted sheets, so it reaches the light DOM and leaves
@@ -731,7 +771,7 @@ export function startProbe(deps: {
     } else {
       doc.removeEventListener('click', onClick, true);
       editClicks = false;
-      dropHeld();
+      release('click', true);
       setPickerPointer(false);
     }
   };
@@ -757,22 +797,33 @@ export function startProbe(deps: {
     return undefined;
   };
 
+  const sendScroll = (
+    requestId: number,
+    found: 'yes' | 'hidden' | 'no',
+    via?: 'self' | 'head' | 'relative',
+  ): void => {
+    send({
+      type: 'preview:scroll-result',
+      requestId,
+      found,
+      ...(via && { via }),
+    });
+  };
+
   /** Brings a field into view and answers how it was found: the field itself, or, with `relative`, the nearest field of
    *  the same list item or group that the page shows. A field that is only in the head moves nothing. After a structural
-   *  change the paths of a document can name other items, so no relative is used until the next probe. */
-  const scrollTo = (
-    requestId: number,
-    document: string,
-    path: FieldPath,
-    relative: boolean,
-  ): void => {
+   *  change the paths of a document can name other items, so no relative is used until the next probe. With `wait`, a
+   *  request that the next probe may answer better is held for it. */
+  const scrollTo = (request: ScrollRequest, wait: boolean): void => {
+    const { requestId, document, path, relative } = request;
+    const stale = invalidatedDocuments.has(document);
     // More than any relative can have.
     const own = path.length + 1;
     const near = (entry: ProbeToken): number => {
       if (entry.document !== document) return 0;
       if (samePath(entry.path, path)) return own;
-      return relative && !invalidatedDocuments.has(document)
-        ? nearness(path, entry.path)
+      return relative && !stale
+        ? nearness(path, entry.path, entry.frontmatter)
         : 0;
     };
     let element: Element | undefined;
@@ -789,15 +840,18 @@ export function startProbe(deps: {
       }
       if (self && located?.get(token)?.head) via = 'head';
     }
+    // Not found, or a relative was not looked for.
+    if (wait && !element && (!via || (relative && stale)) && probeDue()) {
+      hold('scroll', (dropped) => {
+        if (dropped) sendScroll(requestId, 'no');
+        else scrollTo(request, false);
+      });
+      return;
+    }
     const hidden = element ? isHidden(element) : via === 'head';
     if (element)
       revealElement(hidden ? visibleAncestor(element) : element, win);
-    send({
-      type: 'preview:scroll-result',
-      requestId,
-      found: hidden ? 'hidden' : element ? 'yes' : 'no',
-      ...(via && { via }),
-    });
+    sendScroll(requestId, hidden ? 'hidden' : element ? 'yes' : 'no', via);
   };
 
   return {
@@ -807,7 +861,9 @@ export function startProbe(deps: {
         return;
       }
       if (isScrollToMessage(data)) {
-        scrollTo(data.requestId, data.document, data.path, data.relative);
+        // One request waits at a time, and each gets its answer: the editor waits for every one.
+        release('scroll', true);
+        scrollTo(data, true);
         return;
       }
       if (isProbeOptionsMessage(data)) {
@@ -856,6 +912,7 @@ export function startProbe(deps: {
     },
     reset() {
       setEditClicks(false);
+      release('scroll', true);
       probeOptions = undefined;
       located = undefined;
       tokens = undefined;

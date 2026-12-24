@@ -3,8 +3,8 @@
 How the checks run on GitHub Actions, which ones block a merge, and how to read
 and extend them. The tools themselves are described in
 [quality-tooling.md](quality-tooling.md).
-Hardening that is not built yet is in section 8; a proposal that is not built is
-in section 9.
+Hardening is in section 8; how the mutation job is split and when it is not
+repeated is in section 9; the tests before a push and the one-run-at-a-time lock are in section 10.
 
 ## 1. Workflows and jobs
 
@@ -13,7 +13,9 @@ in section 9.
 | `ci.yml` | push to `main`, pull request, by hand | `fast` | `npm run check -- --fast`: tsc (5 packages, the sample site included), Biome, unit tests with coverage floors, Knip, dependency-cruiser, osv-scanner | 25 min |
 | | | `e2e and browser (shard 1 of 5)` to `(shard 5 of 5)` | one fifth each of cms-server end-to-end, preview end-to-end and budgets, and the two browser suites (Chromium), by `vitest --shard=<n>/5` (section 1a) | 40 min each |
 | | | `e2e and browser` | the aggregate of the five shards, and the required check: passes only when all five passed | 5 min |
-| | | `mutation-diff` | Stryker on the source files the branch changed, then the judgement (section 3) | 240 min |
+| | | `mutation-plan` | splits the source files the branch changed into parts, and looks for a passed run on the same code (section 9) | 10 min |
+| | | `mutation-part` x1 to x6 (none when there is nothing to run) | Stryker on the files of one part | 120 min each |
+| | | `mutation-diff` | the verdict over all parts (section 3), shown as `mutation on changed files` | 10 min |
 | `mutation-full.yml` | nightly 03:17 UTC, by hand | `gate` | nightly only: skips the run when nothing outside `docs/` changed since the last green run (section 4) | 10 min |
 | | | `shard` x13 (needs `gate`) | Stryker on every file of one group each; `cms-server/src/` is seven groups: six by folder or file, plus the rest (section 3); `cms-editor` is the thirteenth | 120 min each |
 | | | `merge` | judges the whole run, keeps the per-file baseline | 15 min |
@@ -27,7 +29,7 @@ in section 9.
 | `security.yml` | push to `main`, weekly, by hand | `codeql`, `osv-sarif` | CodeQL for JavaScript and TypeScript; osv-scanner results as SARIF in the Security tab (reports). The weekly run also runs `npm run audit` as a gate | 30 min, 10 min |
 
 - **The gates of `ci.yml` run side by side**: the `e2e` shards and
-  `mutation-diff` do not wait for `fast`, so a push is green after the slowest of them,
+  the mutation jobs do not wait for `fast`, so a push is green after the slowest of them,
   not after `fast` plus the slowest. If `fast` fails, the other two still run (about 1 push in 20,
   roughly 4 free runner minutes); read the `fast` log first. They are not cancelled from a
   step of `fast`: that needs `actions: write`, does nothing on a fork pull request, and can turn
@@ -65,12 +67,12 @@ The end-to-end and browser suites took about 13 minutes in one job. They now run
 
 The repository ruleset "main protection" requires a pull request
 for `main`, merge commits only, no force push and no deletion, and the two
-required checks above (`fast`, `e2e`). Repository admins can bypass it, so an admin's direct push still lands; the `pre-push` hook in `.githooks/` refuses a push to `main` and sends it through a pull request. A pull request always runs the required checks.
+required checks above (`fast`, `e2e`). Repository admins can bypass it, so an admin's direct push still lands; the `pre-push` hook in `.githooks/` refuses a push to `main` and sends it through a pull request (it also runs the tests of the pushed files, section 10). A pull request always runs the required checks.
 
 ### Mutation check rules
 
 `mutation-diff` runs on every pull request push but does not block the merge button: it takes
-1 to 35 minutes, `fast` and `e2e` take 1 to 3. The merge button is not the gate; these rules are.
+1 to about 20 minutes (section 9), `fast` about 3 and `e2e` 4 to 10. The merge button is not the gate; these rules are.
 
 1. **Before review.** A pull request is ready for review when `mutation-diff` has finished on the last push and its survivors were read (killed with tests or classified). A red or unread run blocks the review, not the button. Wait for it only after the last push ("How often to push").
 2. **Merged before it finished, or red.** If a maintainer merges anyway, the survivors are fixed in a follow-up pull request **before other work starts in the same area**, and are never carried to a release.
@@ -100,8 +102,9 @@ The result does not appear on the pull request page. Read it with
 pull request number and has no `group` or `--all` option; for a whole group or
 the whole repo use `mutation-full` (section 4), which runs on `main`.
 
-`node scripts/stryker-changed.ts --run` (the `mutation-diff` job, and
-`npm run check -- --mutation` locally):
+`node scripts/stryker-changed.ts --run` (`mutation-branch`, and
+`npm run check -- --mutation` locally). A pull request takes the same steps, with step 3 spread over
+parallel jobs (section 9):
 
 1. **Changed set.** The `src` files changed from the merge base with
    `origin/main` to `HEAD`. A changed `foo.test.ts` counts as a change to
@@ -143,7 +146,8 @@ the whole repo use `mutation-full` (section 4), which runs on `main`.
    - the changed set scores **under 75** overall; or
    - a changed file scores **under 80**, unless `tooling/mutation-waivers.json` lowers
      that file's floor; or
-   - a group has no report, or its report mutated nothing (the run broke).
+   - a group has no report, or its report mutated nothing (the run broke); in a run split into parts,
+     each group of each part needs its own report.
 
    A changed file with no valid mutant is listed as "no mutants" and does not
    fail. With no changed `src` file the job passes with an empty table. On
@@ -182,7 +186,7 @@ Each push to a pull request branch starts `fast`, `e2e` and `mutation-diff` agai
 per pull request was usual). The rules, in force from 2026-11-11:
 
 1. **Check before you push.** Run the targeted tests of the files you changed
-   (`npx vitest run <file>`), and let the pre-commit hook run. Do not use CI to find out
+   (`npx vitest run <file>`), and let the pre-commit and pre-push hooks run (section 10). Do not use CI to find out
    whether a test passes.
 2. **Commit as often as you like; push when the change is reviewable.** The first push
    opens the pull request. After that, push only to fix a red check, to answer a
@@ -212,17 +216,19 @@ on a clean tree.
   (`pass`, `FAIL`, `under 80`, `no mutants`, `(waived)`), the overall score and
   the list of failures.
 - **Artifacts:** `coverage` (from `fast`, 14 days); `mutation-diff` (14 days):
-  `plan.json`, `summary.json` and, per group, the JSON report and `run.json`;
+  `plan.json`, `parts.json`, `summary.json` and, per part and group, the JSON report and `run.json`;
+  `mutation-plan` and `mutation-part-<n>` (14 days): what the jobs of one run hand to each other;
   `mutation-<group>` and `mutation-baseline` (90 days) from `mutation-full`.
   `mutation-branch` (14 days): the same files as `mutation-diff`, from a run by hand.
   `mutation-baseline` holds the per-file scores of the last full run.
-- **Time per group:** the `mutation-diff` job and each `mutation-full` shard end their job
+- **Time per group:** each `mutation-part` job and each `mutation-full` shard end their job
   summary with a table of the Stryker time per group, slowest first, and write the same
   numbers to `timing.json` beside each group's report (in the artifacts). Use it to
   rebalance the groups: a group over 20 minutes in the nightly run is split by folder, or by file when one file dominates it
   (the group rules in `scripts/lib/stryker-plan.ts`; adding a group is section 6).
-- **Survivors** are in the job log, in the Stryker clear-text output of the
-  group: the original and changed code and the tests that ran.
+- **Survivors** are in the log of the `mutation-part` job, in the Stryker clear-text output of the
+  group: the original and changed code and the tests that ran. A reused result (section 9) links to
+  the run that has them.
 - **Locally,** after `node scripts/stryker-changed.ts --run`, the same files
   are in `reports/mutation-diff/`. Without `--run` the script only prints the
   plan. `--base <ref>` changes the comparison point (default `origin/main`;
@@ -300,31 +306,65 @@ Do not run a flake serially on your machine: run it on CI, in parallel, with `re
   `mutation-diff` tests nothing for it. A Vitest or Stryker bump shows up only in the
   nightly `mutation-full` run.
 
-## 9. Proposal, not built: `mutation-diff` as parallel jobs per group
+## 9. How `mutation-diff` is split, and when it is not repeated
 
-Today `mutation-diff` is one job that runs the groups of the changed files one after
-another (`runGroups` in `scripts/stryker-changed.ts`). That is fine while a diff run
-takes 2 to 7 minutes. It becomes the longest wait when a branch changes
-several groups, or a large file of `cms-git`, `cms-save` or `cms-preview`. The docs record about
-40 minutes for one large file.
+One job used to run the groups one after another. On the pull requests of 2026-12-23 it took 14 to
+49 minutes and was usually the last check to finish. It is now three steps in `ci.yml`:
 
-**Build it when** a `mutation-diff` job takes over 15 minutes on a pull request (read the time
-table of section 5).
+1. **`mutation-plan`** runs `node scripts/stryker-changed.ts --split`: the plan of section 3, divided by file into 1 to 6
+   parts of about 7 minutes (`scripts/lib/stryker-parts.ts`). A large group is spread over several parts, and small groups
+   share one. The estimate is the file's size times a rate per group; it decides only the balance, never a score.
+2. **`mutation-part`** (one job per part) runs `node scripts/stryker-changed.ts --part <n> --run`.
+3. **`mutation-diff`**, still shown as `mutation on changed files`, collects the reports and judges the whole changed set
+   with `node scripts/stryker-summary.ts`. It is red when a part failed or has no report.
 
-**Design.**
-1. A `plan` job runs `node scripts/stryker-changed.ts` (no `--run`) and outputs the group names
-   of the changed files as JSON; it uploads `plan.json`.
-2. A `mutate` job with `strategy.matrix.group` from that output runs
-   `node scripts/stryker-changed.ts --group <name> --run` on the files of the plan for that
-   group, and uploads `reports/mutation-diff/<group>`. This needs a new option, `--only-group`,
-   because `--group` today requires `--all`.
-3. A `verdict` job (the required check, still named `mutation on changed files`) downloads the
-   plan and the reports and runs `node scripts/stryker-summary.ts`, which already judges a
-   finished run.
-4. With no changed source file the matrix is empty and `verdict` passes at once. A skipped
-   matrix job must not count as a pass for a group that has files: `verdict` fails when a
-   planned group has no report, as it does today.
+- **The limit.** A file is never divided, so the run takes as long as its slowest file: about 20 minutes for
+  `cms-server/src/git/ops.ts`, 10 for `document-form.tsx`. To go lower, split the source file.
+- **At most 6 parts**, because GitHub runs 20 jobs at once for the account and a pull request already uses about 10. The
+  jobs of several pull requests can wait for each other.
+- **The rates** (`RATES` in `stryker-parts.ts`) come from the time tables of section 5. Update one when its parts are
+  regularly twice as long as the others.
 
-**Cost.** A change to the plan, two new options in `stryker-changed.ts` and a test for each, three
-jobs in `ci.yml` and a change to the ruleset only if the check name changes (keep the name).
-**Gain.** A diff run takes as long as its slowest group, not the sum of all of them.
+**A passed run is not repeated on the same code.** `mutation-plan` makes a key from the content of every file the pull request
+changes, every source file the run mutates (a change of a test alone mutates an unchanged source) and the test next to each.
+Documentation is left out: `docs/`, and the Markdown files at the root of the repository or of a package; other Markdown can be
+content that a test reads. The key also covers what every run uses: `tooling/`, `ci.yml`, the packages, the Node version and the scripts. When an earlier run of the same pull request passed with that key, no part runs. The verdict
+judges the stored reports again, and its summary links to the run they came from.
+
+- **Reused:** `main` was merged in and touched none of those files; only documentation changed.
+- **Run again:** any changed line in a file of the pull request, a merge that touched one of those files, a change of the tools,
+  or an earlier result that was red or did not finish.
+- **What it can miss:** a change on `main`, in a file outside the key, that makes one of its tests weaker.
+  `fast` and `e2e` still run on the merged code, and the nightly `mutation-full` is the backstop.
+- **To force a new run:** "Re-run all jobs", or `mutation-branch` (section 3).
+- The reports are kept in the Actions cache of the pull request, which another pull request cannot read or write.
+
+## 10. Before the push: affected tests, and one heavy run at a time
+
+**The unit tests of the pushed files run in the `pre-push` hook** (`.githooks/pre-push`, `scripts/pre-push.ts`). A test that
+fails there costs seconds; the same failure on CI costs a run of 4 to 9 minutes and a second push.
+
+- **Which files.** The files that differ from what the remote branch has, of those the branch changed from its merge base with
+  `origin/main`, now or in an earlier push. Merging `main` in adds none of its files. A deleted file counts: a test that still imports it fails. Documentation, images, end-to-end and browser tests are left out; a push
+  with nothing else runs no test.
+- **Which tests.** In every package but `cms-server`: each test that imports a changed file, also through other files
+  (`vitest related`). In `cms-server`: only the changed test files, and the test next to each changed source file, because its
+  tests make real git repositories and the related ones take 5 to 9 minutes.
+- **A failing test refuses the push.** The run stops at the first failure.
+- **Time limits.** The tests get 2 minutes, after a wait of at most 4 minutes for another heavy run. When a limit passes with no failure, the
+  push goes on and says so, and CI checks the rest. An agent gives `git push` a timeout of 10 minutes.
+- **Measured (2026-12-24):** 9 s for a change in `scripts/`, 22 s for `preview-protocol/src/index.ts` (1640 tests), 37 s for
+  `document-form.tsx`. The longest `cms-server` test files, such as `save/undo.test.ts` (about 5 minutes), do not finish within the limit.
+
+**One heavy run at a time on a machine** (`scripts/lib/machine-lock.ts`). Two test runs side by side slow each other several
+times over and can run out of memory. The hook, and each test, build and mutation step of `npm run check`, first take a lock that all worktrees
+share: a file in the temp folder with the process id of its holder. On Linux and macOS the lock is per user.
+
+- `npm run check` waits as long as it takes, and prints what it waits for. It frees the lock between steps, so a
+  push gets its turn.
+- A lock whose process is gone, or that is older than 2 hours, is taken over. Nothing needs to be cleaned up by hand.
+- CI takes no lock.
+
+**What this does not catch:** a push with `--no-verify`, a failure that only an end-to-end or browser test shows, a
+`cms-server` test further away than the one next to the file, and a test tool started directly (`npx vitest`), which takes no
+lock. The required checks still cover the first three. The hook needs `core.hooksPath` (section 2) and the packages of the worktree (`npm ci`).

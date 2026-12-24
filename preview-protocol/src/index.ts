@@ -14,11 +14,6 @@ export const PROTOCOL_VERSION = 4;
  *  `['data', 'body']`). Other formats keep the field's path (`['title']`). */
 export type FieldPath = (string | number)[];
 
-/** The number a number field's probe id is added to, so a probe's number token
- *  is a plain number that no real value collides with. Shared by the overlay
- *  (which writes it) and the bridge (which reads it). */
-export const PROBE_NUMBER_BASE = 900000000;
-
 /** The token of one probe id: `xcms` + base-36 id + `x`, lowercase ASCII
  *  alphanumeric (the bridge matches it case-insensitively). */
 export function probeToken(id: number): string {
@@ -54,13 +49,7 @@ export interface ImagePlaceholder {
 /** The kinds of a probe-placed field, in one list. `ProbeKind` is derived from
  *  it, and the bridge checks the kinds of a probe's answer against it, so a kind
  *  is added here and nowhere else. */
-export const PROBE_KINDS = [
-  'string',
-  'number',
-  'link',
-  'image',
-  'markdown',
-] as const;
+export const PROBE_KINDS = ['string', 'link', 'image', 'markdown'] as const;
 
 /** How a probe-placed field renders, so the bridge can validate a locator
  *  against the field's current value before using it. `string` covers the string
@@ -78,6 +67,8 @@ export interface ProbeToken {
   kind: ProbeKind;
   /** A body that starts with a list: its first block is the list around its token, not the item or the paragraph. */
   list?: true;
+  /** A field of a Markdown frontmatter: the `data` its path starts with is no group of the document. */
+  frontmatter?: true;
 }
 
 /** The probe render's answer: every token the overlay allocated, and whether the

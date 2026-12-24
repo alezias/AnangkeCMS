@@ -7,6 +7,11 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { collectionOf } from '../documents/paths.ts';
+import {
+  cutQueryAndHash,
+  isRootPath,
+  publicSegmentsOf,
+} from '../media/public-path.ts';
 import { type SchemaNode, walkMarkers } from '../schema/walk.ts';
 import type { SaveChange } from './body.ts';
 import type { SaveContext, SaveStage } from './context.ts';
@@ -158,57 +163,19 @@ function stringsByPath(
   return strings;
 }
 
-/**
- * Whether a string looks like the path of an image: one leading `/` (not `//`), no `\`, and an
- * image extension once `?query` and `#hash` are cut off.
- */
+/** Whether a string looks like the path of an image: a root path with an image extension before any `?` or `#`. */
 function looksLikeImagePath(text: string): boolean {
-  if (!text.startsWith('/') || text.startsWith('//') || text.includes('\\'))
-    return false;
-  return IMAGE_EXTENSION.test(cutQueryAndHash(text));
+  return isRootPath(text) && IMAGE_EXTENSION.test(cutQueryAndHash(text));
 }
 
-/** The text before its first `?` or `#`. */
-function cutQueryAndHash(text: string): string {
-  const cut = text.search(/[?#]/);
-  return cut === -1 ? text : text.slice(0, cut);
-}
-
-/**
- * Whether the image that `text` names is missing from `<siteFolder>/public/`. The name is percent-decoded first. A
- * decoded name with a `\`, or one that climbs above `public/`, is missing without a check on disk, so nothing outside
- * the folder is read. (posix.normalize would clamp `/../x.png` to `/x.png`, so the climb is checked on the segments.)
- */
+/** Whether the image that `text` names is missing from `<siteFolder>/public/`. A path that leaves it is missing. */
 async function isMissingImage(
   text: string,
   siteFolder: string,
 ): Promise<boolean> {
-  const name = decodedOf(cutQueryAndHash(text));
-  if (name.includes('\\')) return true;
-  const segments = segmentsUnder(name);
+  const segments = publicSegmentsOf(text);
   if (segments === undefined) return true;
   return !(await isFile(join(siteFolder, 'public', ...segments)));
-}
-
-/** The text percent-decoded. Text that is not valid percent-encoding stays as it is, a name with a literal `%`. */
-function decodedOf(text: string): string {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
-}
-
-/** The segments of a decoded path below `public/`, or undefined when the path climbs above `public/`. */
-function segmentsUnder(name: string): string[] | undefined {
-  const segments: string[] = [];
-  for (const part of name.split('/')) {
-    if (part === '' || part === '.') continue;
-    if (part !== '..') segments.push(part);
-    else if (segments.length > 0) segments.pop();
-    else return undefined;
-  }
-  return segments;
 }
 
 /** Whether `path` is a file. A path that cannot be looked up is not a file. */

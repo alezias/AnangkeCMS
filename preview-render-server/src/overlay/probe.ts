@@ -136,6 +136,15 @@ function isUrlLike(text: string): boolean {
   return text.startsWith('/') || ABSOLUTE_URL.test(text);
 }
 
+/** A value that is one Markdown link and nothing else. */
+const MARKDOWN_LINK = /^\[[^\]]*\]\([^()\s]+\)$/;
+
+/** Whether a value is a link as a whole: a URL or a path, or one Markdown link. A sentence that holds a link is not,
+ *  and neither is one that only starts like a URL (`Note: …`). */
+function isLink(text: string): boolean {
+  return MARKDOWN_LINK.test(text) || (isUrlLike(text) && !/\s/.test(text));
+}
+
 function isObject(value: unknown): value is Obj {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -164,7 +173,7 @@ function nextToken(
 /** Allocates one token for a field and records its document, path and kind. */
 function allocate(
   probe: ProbeState,
-  document: string,
+  { document, frontmatter }: WalkTarget,
   path: FieldPath,
   kind: ProbeKind,
   list = false,
@@ -176,6 +185,7 @@ function allocate(
     path,
     kind,
     ...(list && { list }),
+    ...(frontmatter && { frontmatter }),
   });
   return allocated.token;
 }
@@ -305,13 +315,15 @@ function probedMarkdown(
  *  element is added). */
 function probedBody(probe: ProbeState, body: string, document: string): string {
   return probedMarkdown(body, (list) =>
-    allocate(probe, document, ['body'], 'markdown', list),
+    allocate(probe, { document }, ['body'], 'markdown', list),
   );
 }
 
 /** The document a walk is in, and which of its strings the walk leaves alone (none when absent). */
 interface WalkTarget {
   readonly document: string;
+  /** The walk is in a Markdown frontmatter. */
+  readonly frontmatter?: boolean;
   readonly leaves?: (node: FieldNode, value: string) => boolean;
 }
 
@@ -356,22 +368,27 @@ function walk(
       const kind: ProbeKind =
         node.kind === 'string' && node.publicImage === true
           ? 'image'
-          : isUrlLike(value)
+          : isLink(value)
             ? 'link'
             : 'string';
-      const token = allocate(probe, document, path, kind);
+      const token = allocate(probe, target, path, kind);
       if (token === undefined) return value;
-      return isUrlLike(value) ? `${value}#${token}` : `${value} ${token}`;
+      if (kind === 'link' && MARKDOWN_LINK.test(value))
+        return `${value.slice(0, -1)}#${token})`;
+      // An image path takes the fragment also with a space in it, so that it stays a URL for the site's code.
+      return kind === 'link' || (kind === 'image' && isUrlLike(value))
+        ? `${value}#${token}`
+        : `${value} ${token}`;
     }
     case 'markdown': {
       if (typeof value !== 'string') return value;
       return probedMarkdown(value, () =>
-        allocate(probe, document, path, 'markdown'),
+        allocate(probe, target, path, 'markdown'),
       );
     }
     case 'image': {
       if (!isImageMetadata(value)) return value;
-      const token = allocate(probe, document, path, 'image');
+      const token = allocate(probe, target, path, 'image');
       if (token === undefined) return value;
       return { ...value, src: `${value.src}#${token}`, [PROBE_TAG]: true };
     }
@@ -428,7 +445,7 @@ export function replaceEntry(
         branch?.fields ?? tree.fields,
         input.data,
         dataPath,
-        { document: input.document },
+        { document: input.document, frontmatter: markdown },
       )
     : input.data;
   const body =

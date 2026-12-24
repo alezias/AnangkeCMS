@@ -3,6 +3,7 @@
 // does not stop the run, and a summary table closes it. docs/development/quality-tooling.md
 // describes each tool.
 import { spawnSync } from 'node:child_process';
+import { takeMachineLock } from './lib/machine-lock.ts';
 
 type Kind = 'gate' | 'report';
 type Status = 'pass' | 'fail' | 'report' | 'skipped';
@@ -13,6 +14,8 @@ interface Step {
   kind: Kind;
   // Probe run first; if it fails the step is skipped with `hint` (a tool outside npm).
   requires?: { probe: string; hint: string };
+  // A step that fills the machine: only one runs at a time, over every worktree (scripts/lib/machine-lock.ts).
+  heavy?: boolean;
 }
 
 const FAST: Step[] = [
@@ -54,7 +57,12 @@ const FAST: Step[] = [
   { name: 'biome lint', command: 'npm run lint', kind: 'gate' },
   { name: 'biome format', command: 'npm run format:check', kind: 'gate' },
   // Every package's unit tests in one run, with the per-package coverage floors in vitest.config.ts.
-  { name: 'unit tests + coverage', command: 'npm run coverage', kind: 'gate' },
+  {
+    name: 'unit tests + coverage',
+    command: 'npm run coverage',
+    kind: 'gate',
+    heavy: true,
+  },
   { name: 'knip', command: 'npm run knip', kind: 'gate' },
   { name: 'depcruise', command: 'npm run depcruise', kind: 'gate' },
   {
@@ -79,29 +87,34 @@ const E2E: Step[] = [
     name: 'build cms-editor',
     command: 'npm run build -w cms-editor',
     kind: 'gate',
+    heavy: true,
   },
   // cms-server's supervisor against the real preview node; its global setup builds sample-site.
   {
     name: 'cms-server e2e',
     command: 'npm run test:e2e -w cms-server',
     kind: 'gate',
+    heavy: true,
   },
   {
     name: 'e2e + budgets',
     command: 'npm run test:e2e -w preview-render-server',
     kind: 'gate',
+    heavy: true,
   },
   // Browser suite (Vitest browser mode, Chromium): one file at a time, after e2e (tools run one at a time).
   {
     name: 'browser',
     command: 'npm run test:browser -w preview-render-server',
     kind: 'gate',
+    heavy: true,
   },
   // cms-server's browser files: Chromium on cms.localhost drives the editor and its preview iframe.
   {
     name: 'cms-server browser',
     command: 'npm run test:browser -w cms-server',
     kind: 'gate',
+    heavy: true,
   },
 ];
 
@@ -112,6 +125,7 @@ const MUTATION: Step[] = [
     name: 'mutation (changed files)',
     command: 'node scripts/stryker-changed.ts --run',
     kind: 'gate',
+    heavy: true,
   },
 ];
 
@@ -150,6 +164,10 @@ function run(command: string): number {
 const results: Result[] = [];
 for (const step of steps) {
   console.log(`\n=== ${step.name}: ${step.command}`);
+  const release =
+    step.heavy && !process.env.CI
+      ? takeMachineLock({ what: `check, ${step.name}` })
+      : undefined;
   const started = Date.now();
   if (
     step.requires &&
@@ -170,6 +188,7 @@ for (const step of steps) {
     continue;
   }
   const code = run(step.command);
+  release?.();
   const seconds = (Date.now() - started) / 1000;
   const status: Status =
     code !== 0 ? 'fail' : step.kind === 'report' ? 'report' : 'pass';

@@ -54,7 +54,6 @@ const tokens: Record<string, ProbeToken> = {
   xcms4x: token(['alt'], 'string'),
   xcms5x: token(['meta_title'], 'string'),
   xcms6x: token(['description'], 'string'),
-  xcms7x: token(['price'], 'number'),
 };
 
 const HTML = [
@@ -64,7 +63,6 @@ const HTML = [
   '<h1>xcms1x Hello</h1>',
   '<a href="/blog#xcms2x">Read More</a>',
   '<img src="/img.png#xcms3x" alt="xcms4x alt">',
-  '<span>900000007</span>',
   '</main></body></html>',
 ].join('');
 
@@ -77,7 +75,6 @@ describe('buildLocators', () => {
           indexes: [0, 0],
           tagName: 'H1',
           words: wordsHash('Hello'),
-          digits: true,
           landmark: 'main',
         },
       ],
@@ -104,15 +101,9 @@ describe('buildLocators', () => {
           tagName: 'IMG',
           attribute: 'src',
           words: wordsHash('/img.png#'),
-          digits: true,
           landmark: 'main',
         },
       ],
-      head: false,
-    });
-    // A number token is found by its digits and resolved to its token key.
-    expect(located.get('xcms7x')).toEqual({
-      locators: [{ indexes: [0, 3], tagName: 'SPAN', landmark: 'main' }],
       head: false,
     });
   });
@@ -151,8 +142,8 @@ describe('buildLocators', () => {
       tokens,
     );
     expect(located.get('xcms1x')?.locators).toEqual([
-      { indexes: [0], tagName: 'P', words: wordsHash('one'), digits: true },
-      { indexes: [1], tagName: 'P', words: wordsHash('two'), digits: true },
+      { indexes: [0], tagName: 'P', words: wordsHash('one') },
+      { indexes: [1], tagName: 'P', words: wordsHash('two') },
     ]);
   });
 
@@ -164,12 +155,11 @@ describe('buildLocators', () => {
     );
     expect(located.get('xcms1x')).toEqual({
       locators: [
-        { indexes: [0], tagName: 'P', words: wordsHash('first'), digits: true },
+        { indexes: [0], tagName: 'P', words: wordsHash('first') },
         {
           indexes: [1],
           tagName: 'P',
           words: wordsHash('second'),
-          digits: true,
         },
       ],
       head: false,
@@ -220,7 +210,7 @@ describe('buildLocators', () => {
     expect(located.get('xcms11x')).toEqual({ locators: [], head: false });
   });
 
-  it('matches tokens case-insensitively and ignores unknown and low number strings', () => {
+  it('matches tokens case-insensitively and leaves the numbers of the site in the text', () => {
     const located = buildLocators(
       window,
       '<body><p>XCMSAX Hello XCMS8X 123456789 899999999 900000009</p></body>',
@@ -231,8 +221,7 @@ describe('buildLocators', () => {
         {
           indexes: [0],
           tagName: 'P',
-          words: wordsHash('Hello 123456789 899999999 900000009', true),
-          digits: true,
+          words: wordsHash('Hello 123456789 899999999 900000009'),
         },
       ],
       head: false,
@@ -251,7 +240,6 @@ describe('buildLocators', () => {
           indexes: [],
           tagName: 'BODY',
           words: wordsHash('Bare text'),
-          digits: true,
         },
       ],
       head: false,
@@ -383,13 +371,6 @@ describe('showsValue', () => {
     expect(showsValue(element, 'string', 'A different start')).toBe(false);
   });
 
-  it('matches a number by its digits', () => {
-    document.body.innerHTML = '<span>Price: 1200</span>';
-    const element = document.querySelector('span')!;
-    expect(showsValue(element, 'number', 1200)).toBe(true);
-    expect(showsValue(element, 'number', 5)).toBe(false);
-  });
-
   it('matches a link when the href ends with the current value without its fragment', () => {
     document.body.innerHTML =
       '<a id="base" href="/site/blog/contact#token">Contact</a>' +
@@ -437,7 +418,6 @@ describe('showsValue', () => {
     const element = document.createElement('p');
     Object.defineProperty(element, 'textContent', { value: null });
     expect(showsValue(element, 'string', 'Hello')).toBe(false);
-    expect(showsValue(element, 'number', 10)).toBe(false);
   });
 
   it('uses the whole value at exactly 40 characters and the first 40 beyond that', () => {
@@ -453,13 +433,12 @@ describe('showsValue', () => {
     );
   });
 
-  it('matches numbers only for finite numbers, including zero', () => {
-    document.body.innerHTML = '<span>count 0 Infinity NaN</span>';
-    const element = document.querySelector('span')!;
-    expect(showsValue(element, 'number', 0)).toBe(true);
-    expect(showsValue(element, 'number', '0')).toBe(false);
-    expect(showsValue(element, 'number', Number.NaN)).toBe(false);
-    expect(showsValue(element, 'number', Number.POSITIVE_INFINITY)).toBe(false);
+  it('looks for the address of a value that is one Markdown link', () => {
+    document.body.innerHTML = '<a href="/plans">See the plans</a>';
+    const link = document.querySelector('a')!;
+    expect(showsValue(link, 'link', '[Plans](/plans#top)')).toBe(true);
+    expect(showsValue(link, 'link', '[Plans](/contact)')).toBe(false);
+    expect(showsValue(link, 'link', '[Plans]()')).toBe(false);
   });
 
   it('ignores the markup of a string and compares letters and digits only', () => {
@@ -728,16 +707,27 @@ describe('nearness', () => {
     [['tags', 0], ['tags', 1], 0],
     // Only the document is shared.
     [['title'], ['text'], 0],
-    [['data', 'title'], ['data', 'text'], 0],
     [['data', 'title'], ['body'], 0],
     // The field itself, and a field that holds the other.
     [['hero', 'title'], ['hero', 'title'], 0],
     [['hero'], ['hero', 'title'], 0],
     [['hero', 'title'], ['hero'], 1],
     [[], ['title'], 0],
+    // A group named data is a group like any other.
+    [['data', 'title'], ['data', 'text'], 1],
   ])('%j and %j: %i', (path, other, expected) => {
     expect(nearness(path, other)).toBe(expected);
   });
+
+  it.each([
+    [['data', 'title'], ['data', 'text'], 0],
+    [['data', 'hero', 'title'], ['data', 'hero', 'text'], 2],
+  ])(
+    'takes data in a frontmatter for no group: %j and %j: %i',
+    (path, other, expected) => {
+      expect(nearness(path, other, true)).toBe(expected);
+    },
+  );
 });
 
 describe('the blocks of a body', () => {

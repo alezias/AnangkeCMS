@@ -231,7 +231,8 @@ build. Install it once per machine, before the first `--e2e` run:
 
 The `depcruise` step enforces the import rules listed in the [annex](#annex-dependency-cruiser-rules).
 
-- Tools run one after another (memory is low) and their output streams live.
+- Tools run one after another (memory is low) and their output streams live. A test, build or mutation step waits
+  while another worktree runs one ([CI pipeline](ci-pipeline.md), section 10).
 - A failure does not stop the run; the closing summary table lists every tool
   with `pass`, `fail`, `report` or `skipped`, and its duration. The exit code
   is non-zero if any gate failed.
@@ -262,7 +263,7 @@ The `depcruise` step enforces the import rules listed in the [annex](#annex-depe
 `winget install Gitleaks.Gitleaks`; the hook fails if it is missing). Then it runs a typecheck only when a staged path
 can change its result, then `biome lint`, `biome format` and `depcruise`, stopping at the first failure. Measured on
 Windows with a warm cache: about 6 s for a commit that needs no typecheck, about 15 s when both run. Unit
-tests, Knip and the audit stay in `npm run check`. Enable it once per clone:
+tests run before a push instead (the pre-push hook, [CI pipeline](ci-pipeline.md), section 10); Knip and the audit stay in `npm run check`. Enable both hooks once per clone:
 
 ```sh
 git config core.hooksPath .githooks
