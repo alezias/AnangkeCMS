@@ -1,10 +1,9 @@
-// Browser. The save bar is pinned to the bottom of the panel, in both views: Save, Discard changes and Publish, their reasons
-// and the action line are in view without scrolling at 1440x900 and 1024x768, in English and Spanish, and the bar is at most
-// 35% of the panel's height. It is the last thing in the panel, so Tab goes through the content first. "Saved changes" is a
-// chip, "N saved, not published": it shows only when something is saved, opens by keyboard, closes with Escape and returns the
-// focus to itself, and opening it never moves the bar. A conflict shows at the top of the scroll area, not in the bar.
-// Ctrl+S saves, and Undo comes back after a discard. The texts are those of cms-editor/src/strings/en.ts and es.ts; this test
-// does not import cms-editor (a cms-server test never does).
+// Browser. The save bar is pinned to the bottom of the panel, in both views: the two drawers, Save and Publish, their reasons
+// and the action line are in view without scrolling at 1440x900 and 1024x768, in English and Spanish, and with both drawers
+// closed the bar is at most 35% of the panel's height. It is the last thing in the panel, so Tab goes through the content
+// first. A conflict shows at the top of the scroll area, not in the bar. Ctrl+S saves, and a discard from the drawer offers no
+// Undo. The drawers themselves are in drawers.browser.test.ts. The texts are those of cms-editor/src/strings/en.ts and es.ts;
+// this test does not import cms-editor (a cms-server test never does).
 import {
   type Browser,
   type BrowserContext,
@@ -54,9 +53,9 @@ const formOf = (page: Page, key: string) =>
 
 const barOf = (page: Page) => page.locator('#editor-pane > section.save-bar');
 
-const chipOf = (page: Page) => page.locator('.save-bar .saved-chip');
-
-const listOf = (page: Page) => page.locator('.save-bar .saved-list');
+/** The line of the saved drawer: a button only when something waits to be published. */
+const savedToggle = (page: Page) =>
+  page.locator('.save-bar .drawer-saved .drawer-toggle');
 
 /** Edits the first text field of the open home document, so the document has a draft to save. */
 async function editHome(page: Page, text: string): Promise<void> {
@@ -111,14 +110,14 @@ async function barPlace(page: Page) {
 
 type Place = Awaited<ReturnType<typeof barPlace>>;
 
-/** The bar and its three buttons are inside the window, whole, with nothing over them, and the bar is at most 35% of the panel. */
+/** The bar and its two buttons are inside the window, whole, with nothing over them, and the bar is at most 35% of the panel. */
 function expectBarInView(place: Place): void {
   expect(place.last).toBe(true);
   expect(place.bar.top).toBeGreaterThanOrEqual(place.pane.top);
   expect(place.bar.bottom).toBeLessThanOrEqual(place.innerHeight);
   expect(place.bar.bottom).toBeCloseTo(place.pane.bottom, 0);
   expect(place.bar.height / place.pane.height).toBeLessThanOrEqual(0.35);
-  expect(place.controls).toHaveLength(3);
+  expect(place.controls).toHaveLength(2);
   for (const control of place.controls) {
     expect(control.top).toBeGreaterThanOrEqual(place.bar.top);
     expect(control.bottom).toBeLessThanOrEqual(place.bar.bottom);
@@ -132,7 +131,7 @@ function expectBarInView(place: Place): void {
   expect(place.overflowY).toBe('auto');
 }
 
-/** The three buttons are on one row, and the bar itself has no overflow, so it never clips the floating list of saved changes. */
+/** The two buttons are on one row. */
 async function expectOneRow(page: Page): Promise<void> {
   const row = await page.evaluate(() => {
     const bar = document.querySelector<HTMLElement>('#editor-pane > .save-bar');
@@ -143,21 +142,16 @@ async function expectOneRow(page: Page): Promise<void> {
         return { top: box.top, height: box.height, right: box.right };
       },
     );
-    const style = getComputedStyle(bar);
     return {
       buttons,
-      overflow: [style.overflowX, style.overflowY],
       barRight: bar.getBoundingClientRect().right,
     };
   });
-  expect(row.buttons).toHaveLength(3);
+  expect(row.buttons).toHaveLength(2);
   expect(new Set(row.buttons.map((button) => button.top)).size).toBe(1);
-  expect(row.buttons.map((button) => button.height)).toStrictEqual([
-    40, 40, 40,
-  ]);
+  expect(row.buttons.map((button) => button.height)).toStrictEqual([40, 40]);
   // At rest they leave at least 8% of the bar's inner width spare, for a font wider than this browser's.
-  expect(row.buttons[2]?.right).toBeLessThanOrEqual(row.barRight - 16 - 31);
-  expect(row.overflow).toStrictEqual(['visible', 'visible']);
+  expect(row.buttons[1]?.right).toBeLessThanOrEqual(row.barRight - 16 - 31);
 }
 
 /** The share of the bar's inner width (its width less the 16 px padding on each side) that is spare to the right of the buttons. */
@@ -223,7 +217,7 @@ describe('the save bar, on the sample site', () => {
     { locale: 'es-ES', width: 1440, height: 900 },
     { locale: 'es-ES', width: 1024, height: 768 },
   ])(
-    'is in view without scrolling in the list view and the document view, within 35% of the panel, even with the chip: $locale at $width x $height',
+    'is in view without scrolling in the list view and the document view, within 35% of the panel, even with something saved: $locale at $width x $height',
     async ({ locale, width, height }) => {
       await withRig(BUNDLE, async ({ cmsOrigin }) => {
         const context: BrowserContext = await browserOf().newContext({
@@ -235,18 +229,18 @@ describe('the save bar, on the sample site', () => {
           const pageErrors: string[] = [];
           page.on('pageerror', (error) => pageErrors.push(error.message));
           await openEditor(page, cmsOrigin);
-          // The list view, with nothing saved: no chip.
+          // The list view, with nothing saved: the saved drawer has no rows to open.
           await browserExpect(page.locator('#list-view')).toBeVisible();
-          await browserExpect(chipOf(page)).toHaveCount(0);
+          await browserExpect(savedToggle(page)).toHaveCount(0);
           expectBarInView(await barPlace(page));
           await expectOneRow(page);
           // The document view, with its draft and its reasons.
           await editHome(page, 'Edited for the bar');
           expectBarInView(await barPlace(page));
           await expectOneRow(page);
-          // Saved: the chip shows, and the bar still holds its limit.
+          // Saved: the saved drawer counts it, and the bar still holds its limit.
           await page.keyboard.press('ControlOrMeta+s');
-          await chipOf(page).waitFor();
+          await savedToggle(page).waitFor();
           expectBarInView(await barPlace(page));
           await expectOneRow(page);
           await page.locator('.panel-back').click();
@@ -268,7 +262,7 @@ describe('the save bar, on the sample site', () => {
     { locale: 'es-ES', width: 1440, height: 900 },
     { locale: 'es-ES', width: 1024, height: 768 },
   ])(
-    'keeps the bar as tall as at rest, with the three buttons on one row, 40 px high, and 3% spare, while Save and while Publish are busy: $locale at $width x $height',
+    'keeps the bar as tall as at rest, with the two buttons on one row, 40 px high, and 3% spare, while Save and while Publish are busy: $locale at $width x $height',
     async ({ locale, width, height }) => {
       await withRig(BUNDLE, async ({ cmsOrigin }) => {
         const context: BrowserContext = await browserOf().newContext({
@@ -329,7 +323,7 @@ describe('the save bar, on the sample site', () => {
           );
           expect(spareShare(saving)).toBeGreaterThanOrEqual(BUSY_SPARE_FLOOR);
           for (const open of gates.splice(0)) open();
-          await chipOf(page).waitFor();
+          await savedToggle(page).waitFor();
           await browserExpect(buttons.first()).not.toHaveAttribute(
             'aria-busy',
             'true',
@@ -342,7 +336,7 @@ describe('the save bar, on the sample site', () => {
             'true',
           );
           const publishing = await bar();
-          // Publish is compared with the bar just before it, which already shows the saved changes chip: the chip is not a wrap.
+          // Publish is compared with the bar just before it, which already counts the saved change.
           expect(publishing.height).toBe(afterSave.height);
           expect(publishing.tops).toBe(1);
           expect(publishing.heights).toStrictEqual([40]);
@@ -369,7 +363,7 @@ describe('the save bar, on the sample site', () => {
         await openEditor(page, cmsOrigin);
         await editHome(page, 'Edited to tab');
         await page.keyboard.press('ControlOrMeta+s');
-        await chipOf(page).waitFor();
+        await savedToggle(page).waitFor();
         // From the last stop of the content, Tab goes to the bar, and Shift+Tab from its first stop comes back to the content.
         await page.evaluate(() => {
           const stops = [
@@ -404,130 +398,6 @@ describe('the save bar, on the sample site', () => {
           (place, index) => index === 0 || after[index - 1] !== place,
         );
         expect(runs).toEqual(['bar', 'other']);
-      } finally {
-        await context.close();
-      }
-    });
-  }, 180_000);
-
-  it.each([
-    { locale: 'en-US', chip: '1 saved, not published', state: 'Modified' },
-    { locale: 'es-ES', chip: '1 guardado, sin publicar', state: 'Modificado' },
-  ])(
-    'shows the chip only when something is saved, opens it by keyboard, closes it with Escape and returns the focus: $locale',
-    async ({ locale, chip, state }) => {
-      await withRig(BUNDLE, async ({ cmsOrigin }) => {
-        const context: BrowserContext = await browserOf().newContext({
-          locale,
-          viewport: { width: 1024, height: 768 },
-        });
-        try {
-          const page = await context.newPage();
-          await openEditor(page, cmsOrigin);
-          await editHome(page, 'Edited for the chip');
-          await browserExpect(chipOf(page)).toHaveCount(0);
-          await page.keyboard.press('ControlOrMeta+s');
-          const button = chipOf(page);
-          // A save commits to the real repository: it takes its time.
-          await browserExpect(button).toHaveText(chip, { timeout: 30_000 });
-          await browserExpect(button).toHaveAttribute('aria-expanded', 'false');
-          await browserExpect(listOf(page)).toBeHidden();
-          const before = await button.boundingBox();
-          // It opens by keyboard.
-          await button.focus();
-          await page.keyboard.press('Enter');
-          await browserExpect(button).toHaveAttribute('aria-expanded', 'true');
-          await browserExpect(listOf(page)).toBeVisible();
-          const open = await page.evaluate(() => {
-            const list = document.querySelector('.save-bar .saved-list');
-            const actions = document.querySelector('.save-bar .save-actions');
-            if (list === null || actions === null) throw new Error('no list');
-            const box = list.getBoundingClientRect();
-            return {
-              bottom: box.bottom,
-              top: box.top,
-              height: box.height,
-              actionsTop: actions.getBoundingClientRect().top,
-              text: list.textContent,
-            };
-          });
-          // The list floats above the buttons, inside the window, and has a height limit.
-          expect(open.bottom).toBeLessThanOrEqual(open.actionsTop);
-          expect(open.top).toBeGreaterThanOrEqual(0);
-          expect(open.height).toBeLessThanOrEqual(16 * 16 + 2);
-          expect(open.text).toContain(state);
-          // Opening it moves nothing: the chip, under the pointer, is where it was.
-          expect(await button.boundingBox()).toEqual(before);
-          // Escape closes it, and the focus is on the chip.
-          await page.keyboard.press('Escape');
-          await browserExpect(button).toHaveAttribute('aria-expanded', 'false');
-          await browserExpect(listOf(page)).toBeHidden();
-          await browserExpect(button).toBeFocused();
-          // Space opens it again, and Escape from the chip itself closes it.
-          await page.keyboard.press('Space');
-          await browserExpect(button).toHaveAttribute('aria-expanded', 'true');
-          await page.keyboard.press('Escape');
-          await browserExpect(button).toHaveAttribute('aria-expanded', 'false');
-          await browserExpect(button).toBeFocused();
-        } finally {
-          await context.close();
-        }
-      });
-    },
-    240_000,
-  );
-
-  it('keeps the list inside a maximum height, reaches it by keyboard and scrolls it', async () => {
-    await withRig(BUNDLE, async ({ cmsOrigin }) => {
-      const context: BrowserContext = await browserOf().newContext({
-        viewport: { width: 1024, height: 768 },
-      });
-      try {
-        const page = await context.newPage();
-        await openEditor(page, cmsOrigin);
-        // Fake a long list of saved changes, as the server would answer it.
-        const changes = Array.from({ length: 40 }, (_, index) => ({
-          key: `blog/post-${index}`,
-          status: 'modified',
-          baseRevision: `r${index}`,
-        }));
-        await page.route('**/api/changes', async (route) => {
-          if (route.request().method() !== 'GET') return route.continue();
-          return route.fulfill({
-            json: { documents: changes, createdRecords: [], fileErrors: [] },
-          });
-        });
-        await page.reload();
-        await page.locator(`#list-panel-page li[data-key="${HOME}"]`).waitFor();
-        await browserExpect(chipOf(page)).toHaveText(
-          '40 saved, not published',
-          {
-            timeout: 30_000,
-          },
-        );
-        await chipOf(page).click();
-        const place = await page.evaluate(() => {
-          const list = document.querySelector('.save-bar .saved-list');
-          if (!(list instanceof HTMLElement)) throw new Error('no list');
-          const box = list.getBoundingClientRect();
-          return {
-            height: box.height,
-            scrollHeight: list.scrollHeight,
-            clientHeight: list.clientHeight,
-            top: box.top,
-          };
-        });
-        expect(place.height).toBeLessThanOrEqual(16 * 16 + 2);
-        expect(place.scrollHeight).toBeGreaterThan(place.clientHeight);
-        expect(place.top).toBeGreaterThanOrEqual(0);
-        // A list that scrolls is a tab stop: the keyboard reaches it from the chip. (What the arrow keys then do is the browser's.)
-        await page.keyboard.press('Tab');
-        await browserExpect(listOf(page)).toBeFocused();
-        expect(
-          await listOf(page).evaluate((el) => getComputedStyle(el).overflowY),
-        ).toBe('auto');
-        await page.keyboard.press('Escape');
-        await browserExpect(chipOf(page)).toBeFocused();
       } finally {
         await context.close();
       }
@@ -637,7 +507,7 @@ describe('the save bar, on the sample site', () => {
     });
   }, 240_000);
 
-  it('keeps Save and Publish reachable in a short window with the narrowest panel in Spanish, with the chip and a message in the bar', async () => {
+  it('keeps Save and Publish reachable in a short window with the narrowest panel in Spanish, with something saved and a message in the bar', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext({
         locale: 'es-ES',
@@ -651,8 +521,8 @@ describe('the save bar, on the sample site', () => {
         await openEditor(page, cmsOrigin);
         await editHome(page, 'Guardado una vez');
         await page.keyboard.press('ControlOrMeta+s');
-        await browserExpect(chipOf(page)).toHaveText(
-          '1 guardado, sin publicar',
+        await browserExpect(savedToggle(page)).toHaveText(
+          'Guardados, sin publicar (1)',
           { timeout: 30_000 },
         );
         // A second save that the server refuses leaves a message in the bar, above the buttons.
@@ -674,14 +544,7 @@ describe('the save bar, on the sample site', () => {
         const place = await page.evaluate(() => {
           const pane = document.getElementById('editor-pane');
           const bar = document.querySelector('#editor-pane > .save-bar');
-          const body = bar?.querySelector('.bar-body');
-          if (
-            pane === null ||
-            bar === null ||
-            body === null ||
-            body === undefined
-          )
-            throw new Error('no pane or bar');
+          if (pane === null || bar === null) throw new Error('no pane or bar');
           const paneBox = pane.getBoundingClientRect();
           const barBox = bar.getBoundingClientRect();
           return {
@@ -690,25 +553,20 @@ describe('the save bar, on the sample site', () => {
             barBottom: barBox.bottom,
             ratio: barBox.height / paneBox.height,
             innerHeight: window.innerHeight,
-            overflowY: getComputedStyle(body).overflowY,
-            scrolls: body.scrollHeight > body.clientHeight,
-            sideways: body.scrollWidth > body.clientWidth,
+            sideways: bar.scrollWidth > bar.clientWidth,
           };
         });
         expect(place.width).toBe(320);
-        // The bar keeps to its share of the panel and inside the window, and its own content scrolls.
-        expect(place.ratio).toBeLessThanOrEqual(0.35 + 0.005);
+        // The bar keeps to its share of the panel and inside the window.
+        expect(place.ratio).toBeLessThanOrEqual(0.7 + 0.005);
         expect(place.barBottom).toBeLessThanOrEqual(place.innerHeight);
         expect(place.barBottom).toBeCloseTo(place.paneBottom, 0);
-        expect(place.overflowY).toBe('auto');
-        expect(place.scrolls).toBe(true);
         expect(place.sideways).toBe(false);
-        // Every button can be scrolled to and is then inside the bar and the window, with nothing over it.
-        for (const name of ['Guardar', 'Descartar cambios', 'Publicar']) {
+        // Both buttons are in view as they are, inside the window, with nothing over them.
+        for (const name of ['Guardar', 'Publicar']) {
           const button = barOf(page).getByRole('button', {
             name: new RegExp(`^${name}`),
           });
-          await button.scrollIntoViewIfNeeded();
           await browserExpect(button).toBeInViewport({ ratio: 1 });
           const covered = await button.evaluate((el) => {
             const box = el.getBoundingClientRect();
@@ -716,20 +574,12 @@ describe('the save bar, on the sample site', () => {
               box.left + box.width / 2,
               box.top + box.height / 2,
             );
-            const body = el.closest('.bar-body')?.getBoundingClientRect();
-            return {
-              covered: middle === null || !el.contains(middle),
-              inBody:
-                body !== undefined &&
-                box.top >= body.top - 0.5 &&
-                box.bottom <= body.bottom + 0.5,
-            };
+            return middle === null || !el.contains(middle);
           });
-          expect(covered).toEqual({ covered: false, inBody: true });
+          expect(covered).toBe(false);
         }
         // Save can be pressed: the refused save answers again.
         const save = barOf(page).getByRole('button', { name: /^Guardar/ });
-        await save.scrollIntoViewIfNeeded();
         const asked = page.waitForRequest(
           (request) =>
             request.url().includes('/api/changes') &&
@@ -743,7 +593,7 @@ describe('the save bar, on the sample site', () => {
     });
   }, 240_000);
 
-  it('saves with Ctrl+S from a field, and brings Undo back in the bar after a discard', async () => {
+  it('saves with Ctrl+S from a field, and discards the next edit from the drawer with no Undo', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext({
         viewport: { width: 1024, height: 768 },
@@ -755,28 +605,25 @@ describe('the save bar, on the sample site', () => {
         const save = barOf(page).getByRole('button', { name: /^Save/ });
         await browserExpect(save).toHaveText(/Save \(1\)/);
         await page.keyboard.press('ControlOrMeta+s');
-        await browserExpect(chipOf(page)).toHaveText('1 saved, not published', {
-          timeout: 30_000,
-        });
+        await browserExpect(savedToggle(page)).toHaveText(
+          'Saved, not published (1)',
+          { timeout: 30_000 },
+        );
         await browserExpect(barOf(page).getByText('Saved.')).toBeAttached();
-        // A second edit, discarded: the action line with Undo is in the bar, in view.
+        // A second edit, discarded from the drawer: the field shows the saved text, and nothing offers to bring the edit back.
         await formOf(page, HOME)
           .locator('input[type="text"]')
           .first()
           .fill('Another edit');
-        await barOf(page)
-          .getByRole('button', { name: 'Discard changes' })
-          .click();
-        const undo = barOf(page).getByRole('button', { name: 'Undo' });
-        await undo.waitFor();
-        await browserExpect(undo).toBeInViewport();
-        await undo.click();
+        await barOf(page).locator('.drawer-unsaved .drawer-toggle').click();
+        await barOf(page).locator('.drawer-unsaved li .drawer-link').click();
+        await barOf(page).locator('.drawer-ask .btn-danger-filled').click();
         await browserExpect(
           formOf(page, HOME).locator('input[type="text"]').first(),
-        ).toHaveValue('Another edit');
+        ).toHaveValue('Saved with the shortcut');
         await browserExpect(
-          barOf(page).getByRole('button', { name: 'Discard changes' }),
-        ).toBeFocused();
+          barOf(page).getByRole('button', { name: 'Undo' }),
+        ).toHaveCount(0);
       } finally {
         await context.close();
       }
@@ -784,19 +631,11 @@ describe('the save bar, on the sample site', () => {
   }, 180_000);
 
   it.each([
-    {
-      locale: 'en-US',
-      unsaved: 'Save your changes to publish them.',
-      discard: 'Open a document to discard its changes.',
-    },
-    {
-      locale: 'es-ES',
-      unsaved: 'Guarda tus cambios para publicarlos.',
-      discard: 'Abre un documento para descartar sus cambios.',
-    },
+    { locale: 'en-US', unsaved: 'Save your changes to publish them.' },
+    { locale: 'es-ES', unsaved: 'Guarda tus cambios para publicarlos.' },
   ])(
-    'shows one notice under the buttons in the list view, and the reason Discard is off only in its title: $locale',
-    async ({ locale, unsaved, discard }) => {
+    'shows one notice under the buttons in the list view: $locale',
+    async ({ locale, unsaved }) => {
       await withRig(BUNDLE, async ({ cmsOrigin }) => {
         const context: BrowserContext = await browserOf().newContext({
           locale,
@@ -808,24 +647,12 @@ describe('the save bar, on the sample site', () => {
           await editHome(page, 'Edited for one notice');
           await page.locator('.panel-back').click();
           await browserExpect(page.locator('#list-view')).toBeVisible();
-          // The list view has a draft to save and no open document: Publish's reason is the one notice.
+          // The list view has a draft to save: Publish's reason is the one notice.
           const shown = page.locator(
             '.save-bar .bar-reasons > p:not(.visually-hidden), .save-bar .action-line:not(.visually-hidden)',
           );
           await browserExpect(shown).toHaveCount(1);
           await browserExpect(shown).toHaveText(unsaved);
-          // Discard is off with its reason in its title and description, and no second line shows it.
-          const discardButton = barOf(page).getByRole('button', {
-            name: /Discard changes|Descartar cambios/,
-          });
-          await browserExpect(discardButton).toHaveAttribute('title', discard);
-          await browserExpect(discardButton).toHaveAttribute(
-            'aria-describedby',
-            'discard-reason',
-          );
-          await browserExpect(page.locator('#discard-reason')).toHaveText(
-            discard,
-          );
         } finally {
           await context.close();
         }

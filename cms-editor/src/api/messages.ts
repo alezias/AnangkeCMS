@@ -2,12 +2,7 @@
 // a level, which the page colors, and a field when it belongs next to one document's form. The module names no DOM type and
 // holds no text of its own: each text is a key of `Strings`, read when the message is made. Text the server wrote passes
 // through as it came.
-import type {
-  ChangedDocument,
-  ErrorFields,
-  PublishBody,
-  SaveBody,
-} from 'cms-contract';
+import type { ErrorFields, PublishBody, SaveBody } from 'cms-contract';
 import { en } from '../strings/en.ts';
 import type { Strings } from '../strings/strings.ts';
 import type { ApiFailure, CodedFailure } from './api.ts';
@@ -28,15 +23,6 @@ function at(level: MessageLevel, text: string, field?: string): Message {
 /** A path into a document, put in front of the text: `links.0.url: Invalid url`. */
 function withPath(text: string, path: readonly (string | number)[]): string {
   return path.length === 0 ? text : `${path.join('.')}: ${text}`;
-}
-
-/** A document in the saved changes list, in plain words: its readable name when it is known, else its key. */
-export function changeMessage(
-  change: ChangedDocument,
-  states: Readonly<Record<ChangedDocument['status'], string>>,
-  name?: string,
-): string {
-  return `${name ?? change.key}: ${states[change.status]}`;
 }
 
 /** The text of a warning code of a save, or the fallback for a code this editor has no text for. Keys from the server are

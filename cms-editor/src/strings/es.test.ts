@@ -55,7 +55,6 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   publishOverwrote: { args: ['blog/over-probe', 'over-commit-probe'] },
   publishRenamed: { args: ['blog/rename-probe', 'from-probe', 'to-probe'] },
   publishBuildFailed: { args: ['build-message-probe', 'first-error-probe'] },
-  savedNotPublished: { args: [5] },
   buildFailed: { args: ['build-line-probe'] },
   synced: { args: ['2026-12-06T10:05:09Z', 'UTC'], shows: ['10:05:09'] },
   syncedMinutes: { args: ['2026-12-06T10:05:09Z', 'UTC'], shows: ['10:05'] },
@@ -89,7 +88,11 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   choicesFailed: { args: ['choices-text-probe'] },
   openItsPageOf: { args: ['blog/open-probe'] },
   saveWithCount: { args: [51] },
-  changedCount: { args: [52] },
+  savedGroup: { args: [53] },
+  discardNamed: { args: ['discard-name-probe'] },
+  askDiscardOne: { args: ['ask-name-probe'] },
+  askDiscardAll: { args: [54] },
+  publishWithCount: { args: [55] },
   productVersion: { args: ['9.8.7-probe'] },
 };
 
@@ -213,10 +216,7 @@ describe('es', () => {
     expect(es.contentMatches(1.5)).toBe('1,5 documentos coinciden.');
   });
 
-  it('says the number of changed documents, with the singular for one, and Save with it', () => {
-    expect(es.changedCount(1)).toBe('1 documento con cambios');
-    expect(es.changedCount(2)).toBe('2 documentos con cambios');
-    expect(es.changedCount(12345)).toBe('12.345 documentos con cambios');
+  it('says Save with the number of changed documents', () => {
     expect(es.saveWithCount(3)).toBe('Guardar (3)');
     expect(es.saveWithCount(12345)).toBe('Guardar (12.345)');
   });
@@ -240,10 +240,6 @@ describe('es', () => {
       'Este documento cambió desde que empezaste a editarlo.',
     );
     expect(es.discardChanges).toBe('Descartar cambios');
-    expect(es.discardNothingChanged).toBe('Este documento no tiene cambios.');
-    expect(es.discardNoDocument).toBe(
-      'Abre un documento para descartar sus cambios.',
-    );
     expect(es.discardedLine).toBe('Cambios descartados.');
     expect(es.undoDiscard).toBe('Deshacer');
   });
@@ -259,10 +255,27 @@ describe('es', () => {
     );
   });
 
-  it('says the number of documents saved and not published, with the singular for one', () => {
-    expect(es.savedNotPublished(1)).toBe('1 guardado, sin publicar');
-    expect(es.savedNotPublished(2)).toBe('2 guardados, sin publicar');
-    expect(es.savedNotPublished(10000)).toBe('10.000 guardados, sin publicar');
+  it('has the texts of the two drawers, exactly', () => {
+    expect(es.savedGroup(2)).toBe('Guardados, sin publicar (2)');
+    expect(es.savedGroup(12345)).toBe('Guardados, sin publicar (12.345)');
+    expect(es.publishWithCount(12345)).toBe('Publicar (12.345)');
+    expect(es.noUnsaved).toBe('No hay cambios sin guardar');
+    expect(es.nothingToPublish).toBe('No hay nada por publicar');
+    expect(es.lookingForSaved).toBe('Buscando cambios guardados…');
+    expect(es.savedNotRead).toBe('No se pudieron leer los cambios guardados.');
+    expect(es.restoringUnsaved).toBe('Recuperando tus cambios sin guardar…');
+    expect(es.discardAll).toBe('Descartar todo');
+    expect(es.discardNamed('Menú')).toBe('Descartar: Menú');
+    expect(es.askDiscardOne('Menú')).toBe(
+      '¿Descartar los cambios sin guardar de Menú? Esto no se puede deshacer.',
+    );
+    expect(es.askDiscardAll(1)).toBe(
+      '¿Descartar los cambios sin guardar de 1 documento? Esto no se puede deshacer.',
+    );
+    expect(es.askDiscardAll(12345)).toBe(
+      '¿Descartar los cambios sin guardar de 12.345 documentos? Esto no se puede deshacer.',
+    );
+    expect(es.sharedAlsoUsed).toBe('También se usan en otras páginas.');
   });
 
   it('formats the render time and the sync time with its own tag', () => {

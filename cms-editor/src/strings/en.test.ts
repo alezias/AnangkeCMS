@@ -241,12 +241,6 @@ describe('en', () => {
     expect(en.isolation('fresh')).toBe('Preview mode: fresh');
   });
 
-  it('says the number of documents saved and not published', () => {
-    expect(en.savedNotPublished(1)).toBe('1 saved, not published');
-    expect(en.savedNotPublished(2)).toBe('2 saved, not published');
-    expect(en.savedNotPublished(1000)).toBe('1,000 saved, not published');
-  });
-
   it('has the texts of "Open its page", the name of the button holding the visible text', () => {
     expect(en.openItsPage).toBe('Open its page');
     expect(en.openItsPageOf('blog/a')).toBe('Open its page: blog/a');
@@ -262,6 +256,29 @@ describe('en', () => {
     expect(en.productVersion('0.1.0')).toBe('AnangkeCMS 0.1.0');
   });
 
+  it('has the texts of the two drawers, exactly', () => {
+    expect(en.savedGroup(2)).toBe('Saved, not published (2)');
+    expect(en.savedGroup(1000)).toBe('Saved, not published (1,000)');
+    expect(en.publishWithCount(1000)).toBe('Publish (1,000)');
+    expect(en.noUnsaved).toBe('No unsaved changes');
+    expect(en.nothingToPublish).toBe('Nothing waiting to publish');
+    expect(en.lookingForSaved).toBe('Looking for saved changes…');
+    expect(en.savedNotRead).toBe('The saved changes could not be read.');
+    expect(en.restoringUnsaved).toBe('Restoring your unsaved changes…');
+    expect(en.discardAll).toBe('Discard all');
+    expect(en.discardNamed('Menu')).toBe('Discard Menu');
+    expect(en.askDiscardOne('Menu')).toBe(
+      'Discard the unsaved changes in Menu? This cannot be undone.',
+    );
+    expect(en.askDiscardAll(1)).toBe(
+      'Discard the unsaved changes in 1 document? This cannot be undone.',
+    );
+    expect(en.askDiscardAll(1000)).toBe(
+      'Discard the unsaved changes in 1,000 documents? This cannot be undone.',
+    );
+    expect(en.sharedAlsoUsed).toBe('Also used on other pages.');
+  });
+
   it('has the label of the language select', () => {
     expect(en.languageLabel).toBe('Language');
   });
@@ -270,16 +287,7 @@ describe('en', () => {
     expect(en.changedMark).toBe('unsaved changes');
     expect(en.saveWithCount(3)).toBe('Save (3)');
     expect(en.saveWithCount(12345)).toBe('Save (12,345)');
-    expect(en.changedCount(1)).toBe('1 changed document');
-    expect(en.changedCount(2)).toBe('2 changed documents');
-    expect(en.changedCount(0)).toBe('0 changed documents');
     expect(en.discardChanges).toBe('Discard changes');
-    expect(en.discardNothingChanged).toBe(
-      'Nothing has changed in this document.',
-    );
-    expect(en.discardNoDocument).toBe(
-      'Open a document to discard its changes.',
-    );
     expect(en.discardedLine).toBe('Changes discarded.');
     expect(en.undoDiscard).toBe('Undo');
   });

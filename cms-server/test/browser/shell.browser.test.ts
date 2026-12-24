@@ -52,16 +52,10 @@ function statusLine(page: Page, text: string | RegExp) {
   return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
-/** The document keys the side panel lists, in order. */
-/**
- * The documents in the side panel's main list, in order: the page's group, then the shared one. The unsaved group repeats
- * a changed row, so it is left out.
- */
+/** The documents in the side panel's main list, in order: the page's group, then the shared one. */
 function listedDocuments(page: Page): Promise<string[]> {
   return page
-    .locator(
-      '#list-panel-page > section:not([aria-labelledby="list-group-unsaved"]) > ul > li',
-    )
+    .locator('#list-panel-page > section > ul > li')
     .evaluateAll((items) =>
       items.map((item) => item.getAttribute('data-key') ?? ''),
     );

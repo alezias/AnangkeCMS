@@ -95,7 +95,7 @@ describe('pageGroupsOf', () => {
     expect(draft.notShown).toStrictEqual([]);
   });
 
-  it('shows a draft of this page in its group and in unsaved changes', () => {
+  it('keeps a draft of this page in its group', () => {
     const groups = pageGroupsOf({
       documents: ['blog/a', 'blog/b'],
       dirtyDocuments: ['blog/b'],
@@ -104,10 +104,9 @@ describe('pageGroupsOf', () => {
       own: undefined,
     });
     expect(groups.thisPage).toStrictEqual(['blog/a', 'blog/b']);
-    expect(groups.unsaved).toStrictEqual(['blog/b']);
   });
 
-  it('lists a draft of another page only in unsaved changes', () => {
+  it('lists a draft of another page in no group of this one', () => {
     const groups = pageGroupsOf({
       documents: ['blog/a'],
       dirtyDocuments: ['blog/z', 'data:src/menu.json'],
@@ -117,10 +116,9 @@ describe('pageGroupsOf', () => {
     });
     expect(groups.thisPage).toStrictEqual(['blog/a']);
     expect(groups.shared).toStrictEqual([]);
-    expect(groups.unsaved).toStrictEqual(['blog/z', 'data:src/menu.json']);
   });
 
-  it('lists a shared draft in shared and in unsaved changes', () => {
+  it('lists a shared draft in shared', () => {
     const groups = pageGroupsOf({
       documents: ['data:src/menu.json'],
       dirtyDocuments: ['data:src/menu.json'],
@@ -129,7 +127,6 @@ describe('pageGroupsOf', () => {
       own: undefined,
     });
     expect(groups.shared).toStrictEqual(['data:src/menu.json']);
-    expect(groups.unsaved).toStrictEqual(['data:src/menu.json']);
   });
 
   it('collapses nothing without a complete probe', () => {
@@ -146,20 +143,5 @@ describe('pageGroupsOf', () => {
     });
     expect(groups.thisPage).toStrictEqual(['blog/a']);
     expect(groups.notShown).toStrictEqual([]);
-  });
-
-  it('keeps the unsaved changes in the order they were given', () => {
-    const groups = pageGroupsOf({
-      documents: [],
-      dirtyDocuments: ['pages/z', 'blog/a', 'data:src/menu.json'],
-      evidence: undefined,
-      openDocument: undefined,
-      own: undefined,
-    });
-    expect(groups.unsaved).toStrictEqual([
-      'pages/z',
-      'blog/a',
-      'data:src/menu.json',
-    ]);
   });
 });

@@ -17,7 +17,21 @@ export const es: Strings = {
   metadataGroup: (count) => `Usados en los metadatos de la página: ${count}`,
   thisPage: 'Esta página',
   sharedGroup: 'Compartido en todo el sitio',
+  sharedAlsoUsed: 'También se usan en otras páginas.',
   unsavedGroup: (count) => `Cambios sin guardar (${numberOf(count, LOCALE)})`,
+  savedGroup: (count) => `Guardados, sin publicar (${numberOf(count, LOCALE)})`,
+  noUnsaved: 'No hay cambios sin guardar',
+  nothingToPublish: 'No hay nada por publicar',
+  lookingForSaved: 'Buscando cambios guardados…',
+  savedNotRead: 'No se pudieron leer los cambios guardados.',
+  restoringUnsaved: 'Recuperando tus cambios sin guardar…',
+  discardAll: 'Descartar todo',
+  discardNamed: (name) => `Descartar: ${name}`,
+  askDiscardOne: (name) =>
+    `¿Descartar los cambios sin guardar de ${name}? Esto no se puede deshacer.`,
+  askDiscardAll: (count) =>
+    `¿Descartar los cambios sin guardar de ${numberOf(count, LOCALE)} ${new Intl.PluralRules(LOCALE).select(count) === 'one' ? 'documento' : 'documentos'}? Esto no se puede deshacer.`,
+  publishWithCount: (count) => `Publicar (${numberOf(count, LOCALE)})`,
   sharedDocumentNote: 'Los cambios aquí también se ven en otras páginas.',
   contentHeading: 'Todo el contenido',
   tabsLabel: 'Documentos',
@@ -61,14 +75,8 @@ export const es: Strings = {
   savePublishLabel: 'Guardar y publicar',
   save: 'Guardar',
   saveWithCount: (count) => `Guardar (${numberOf(count, LOCALE)})`,
-  changedCount: (count) =>
-    new Intl.PluralRules(LOCALE).select(count) === 'one'
-      ? `${numberOf(count, LOCALE)} documento con cambios`
-      : `${numberOf(count, LOCALE)} documentos con cambios`,
   changedMark: 'cambios sin guardar',
   discardChanges: 'Descartar cambios',
-  discardNothingChanged: 'Este documento no tiene cambios.',
-  discardNoDocument: 'Abre un documento para descartar sus cambios.',
   discardedLine: 'Cambios descartados.',
   undoDiscard: 'Deshacer',
   publish: 'Publicar',
@@ -84,10 +92,6 @@ export const es: Strings = {
   publishNeedsRestore: 'Espera mientras se restauran tus cambios sin guardar.',
   publishNeedsConflicts: 'Resuelve los cambios en conflicto para publicar.',
   publishNeedsSave: 'Guarda tus cambios para publicarlos.',
-  savedNotPublished: (count) => {
-    const one = new Intl.PluralRules(LOCALE).select(count) === 'one';
-    return `${numberOf(count, LOCALE)} ${one ? 'guardado' : 'guardados'}, sin publicar`;
-  },
   keepMine: 'Conservar los míos',
   discardMine: 'Descartar los míos',
   changeStates: {

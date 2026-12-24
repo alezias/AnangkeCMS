@@ -197,12 +197,12 @@ describe('SidePanel with the content tree', () => {
 });
 
 describe('SidePanel', () => {
-  it('lists a dirty document in its page group and in unsaved changes, and offers Discard only there, with a handler', () => {
+  it('lists a dirty document once, in its page group, with no discard of its own', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
         documents={['blog/a']}
-        dirtyDocuments={['blog/a']}
+        dirtyDocuments={['blog/a', 'blog/elsewhere']}
         strings={en}
         onOpen={vi.fn()}
       />,
@@ -211,37 +211,18 @@ describe('SidePanel', () => {
     expect(root.querySelector('[role="tablist"]')).toBeNull();
     expect(
       [...root.querySelectorAll('button')].map((button) => button.textContent),
-    ).toStrictEqual(['blog/a', 'blog/a']);
-    expect(root.querySelector('button.btn-text')).toBeNull();
-    render(
-      <SidePanel
-        documents={['blog/a']}
-        dirtyDocuments={['blog/a']}
-        strings={en}
-        onOpen={vi.fn()}
-        onDiscardDraft={vi.fn()}
-      />,
-      root,
-    );
-    expect(
-      [...root.querySelectorAll('button')].map((button) => button.textContent),
-    ).toStrictEqual(['blog/a', 'blog/a', 'Discard']);
-    const discard = root.querySelector('button.btn-text');
-    expect(discard?.closest('section')?.getAttribute('aria-labelledby')).toBe(
-      'list-group-unsaved',
-    );
+    ).toStrictEqual(['blog/a']);
+    expect(root.querySelector('button .draft-dot')).not.toBeNull();
   });
 
-  it('puts the own document first under This page, the data documents under Shared, and unsaved changes with a count', () => {
+  it('puts the own document first under This page, the data documents under Shared, with a note', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
         documents={['blog/a', 'blog/b', 'data:src/config/menu.json']}
-        dirtyDocuments={['blog/c']}
         own="blog/b"
         strings={en}
         onOpen={vi.fn()}
-        onDiscardDraft={vi.fn()}
       />,
       root,
     );
@@ -253,13 +234,12 @@ describe('SidePanel', () => {
       'data:src/config/menu.json',
     ]);
     expect(root.querySelector('section.list-group-shared')).not.toBeNull();
-    expect(root.querySelector('#list-group-unsaved')?.textContent).toBe(
-      'Unsaved changes (1)',
+    expect(root.querySelector('.list-group-shared > p')?.textContent).toBe(
+      'Also used on other pages.',
     );
-    expect(listedUnder(root, 'list-group-unsaved')).toStrictEqual(['blog/c']);
   });
 
-  it('shows no group that has no document: no This page, no Shared, no Unsaved', () => {
+  it('shows no group that has no document: no This page without a page document', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
@@ -270,7 +250,6 @@ describe('SidePanel', () => {
       root,
     );
     expect(root.querySelector('#list-group-this-page')).toBeNull();
-    expect(root.querySelector('#list-group-unsaved')).toBeNull();
     expect(root.querySelector('#list-group-shared')).not.toBeNull();
   });
 
@@ -323,32 +302,6 @@ describe('SidePanel', () => {
     expect(buttons).toHaveLength(2);
     (buttons[1] as HTMLButtonElement).click();
     expect(onOpen).toHaveBeenCalledExactlyOnceWith('blog/blog-1');
-  });
-
-  it('shows a discard control on a dirty document that the render did not read', () => {
-    const root = document.createElement('div');
-    const onDiscardDraft = vi.fn();
-    render(
-      <SidePanel
-        documents={['blog/a']}
-        dirtyDocuments={['blog/b']}
-        strings={en}
-        onOpen={vi.fn()}
-        onDiscardDraft={onDiscardDraft}
-      />,
-      root,
-    );
-    const items = [...root.querySelectorAll('li')];
-    expect(items.map((item) => item.dataset.key)).toStrictEqual([
-      'blog/a',
-      'blog/b',
-    ]);
-    const discard = items[1]?.querySelector('button:last-child');
-    expect(discard?.textContent).toBe(en.discardDraft);
-    expect(discard?.className).toBe('btn-text');
-    (discard as HTMLButtonElement).click();
-    expect(onDiscardDraft).toHaveBeenCalledExactlyOnceWith('blog/b');
-    expect(items[0]?.querySelectorAll('button')).toHaveLength(1);
   });
 
   it('says which collection the page reads whole, one line each, first in the list', () => {
@@ -416,7 +369,6 @@ describe('SidePanel: the documents the page does not show', () => {
     );
     expect(listedUnder(root, 'list-group-this-page')).toStrictEqual(['post/a']);
     expect(root.querySelector('section.list-group-shared')).toBeNull();
-    expect(root.querySelector('#list-group-unsaved')).toBeNull();
     const groups = [...root.querySelectorAll('aside > details')];
     expect(
       groups.map((group) => group.querySelector('summary')?.textContent),
@@ -476,7 +428,6 @@ describe('SidePanel: the documents the page does not show', () => {
       'post/d',
       'post/e',
     ]);
-    expect(listedUnder(root, 'list-group-unsaved')).toStrictEqual(['post/d']);
     const groups = [...root.querySelectorAll('aside > details')];
     expect(keysIn(groups[1]?.querySelector('ul'))).toStrictEqual(['post/c']);
   });
@@ -588,11 +539,28 @@ describe('SidePanel names', () => {
             ? 'Menu'
             : undefined,
       ),
-    ).toStrictEqual([
-      'First post blog/a',
-      'blog/b',
-      'Menu data:src/config/menu.json',
-    ]);
+    ).toStrictEqual(['First post blog/a', 'blog/b', 'Menu']);
+  });
+
+  it('shows the path of a shared document only when another shared one has its name', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={[
+          'data:src/config/menu.json',
+          'data:src/footer/menu.json',
+          'data:src/site.json',
+        ]}
+        dirtyDocuments={['data:src/site.json']}
+        strings={en}
+        onOpen={vi.fn()}
+        nameOf={(key) => (key.endsWith('menu.json') ? 'Menu' : 'Site')}
+      />,
+      root,
+    );
+    expect(
+      [...root.querySelectorAll('li button')].map((row) => row.textContent),
+    ).toStrictEqual(['Menu config/menu.json', 'Menu footer/menu.json', 'Site']);
   });
 
   it('shows the keys when it is given no names', () => {

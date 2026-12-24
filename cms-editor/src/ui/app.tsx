@@ -37,9 +37,9 @@ import {
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
-import { SavedChanges } from './change-item.tsx';
 import type { ContentTreeProps } from './content-tree.tsx';
 import { DocumentForm } from './document-form.tsx';
+import { Drawers } from './drawers.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 import { Frame, type PreviewControl } from './frame.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
@@ -130,10 +130,27 @@ export function App({
   names,
   undo,
 }: AppProps) {
+  const view = shell.view.value;
   // The Save and Publish confirmations have timers: the teardown of the App clears them.
   useEffect(() => () => workflow?.dispose(), [workflow]);
   useEffect(() => () => undo?.dispose(), [undo]);
-  const discardButton = useRef<HTMLButtonElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const paneScroll = useRef<HTMLDivElement>(null);
+  // The bar grows when a drawer gains a row or shows a question: the focused field stays in view.
+  useEffect(() => {
+    const pane = paneScroll.current;
+    if (pane === null || typeof ResizeObserver === 'undefined') return;
+    let height = pane.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const shrunk = pane.clientHeight < height;
+      height = pane.clientHeight;
+      const active = document.activeElement;
+      if (shrunk && active !== null && pane.contains(active))
+        active.scrollIntoView({ block: 'nearest' });
+    });
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, [view.originOnly]);
   // The panel shows the list view (two tabs) or the document view (a back line, the breadcrumbs and the form). The tab chosen
   // is kept while a document is open, so the way back shows the tab the user came from.
   const [tab, setTab] = useState<ListTab>('page');
@@ -194,7 +211,6 @@ export function App({
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
-  const view = shell.view.value;
   const click = shell.click.value;
   const [clickResult, setClickResult] = useState<ClickResult | undefined>(
     undefined,
@@ -344,6 +360,11 @@ export function App({
     building: view.status?.building ?? false,
     updating: view.updating,
   });
+  // Only a list the server has answered is counted.
+  const savedCount =
+    workflow?.changesState.value === 'known' ? (changes?.length ?? 0) : 0;
+  // With nothing unsaved and something saved, Publish is the next action: it is the filled button.
+  const publishNext = changedKeys.length === 0 && savedCount > 0;
   const labels = {
     save: {
       idle:
@@ -354,7 +375,8 @@ export function App({
       done: strings.saved,
     },
     publish: {
-      idle: strings.publish,
+      idle:
+        savedCount > 0 ? strings.publishWithCount(savedCount) : strings.publish,
       running: strings.publishing,
       done: strings.published,
     },
@@ -367,8 +389,12 @@ export function App({
     publishing: strings.publishingLine,
     waiting: strings.waitingForPreview,
   };
-  // A busy button says so itself (its running label and aria-busy), so that cause has no line.
-  const publishReasons: Record<Exclude<PublishBlock, 'busy'>, string> = {
+  // A busy button says so itself (its running label and aria-busy), and the line of the saved changes says that there is
+  // nothing to publish, so those causes have no line.
+  const publishReasons: Record<
+    Exclude<PublishBlock, 'busy' | 'nothing'>,
+    string
+  > = {
     restoring: strings.publishNeedsRestore,
     conflict: strings.publishNeedsConflicts,
     unsaved: strings.publishNeedsSave,
@@ -379,7 +405,8 @@ export function App({
     workflow !== undefined &&
     !workflow.canPublish.value &&
     publishBlock !== undefined &&
-    publishBlock !== 'busy'
+    publishBlock !== 'busy' &&
+    publishBlock !== 'nothing'
       ? publishReasons[publishBlock]
       : undefined;
   // The line that tells what the preview is doing, or that a discard can be undone, is a candidate for the one notice under the
@@ -387,23 +414,12 @@ export function App({
   const offered = undo?.offered.value;
   const feedback =
     actions.line === 'savedUpdating' || actions.line === 'waiting';
-  // Discard changes acts on the open document. While it cannot, the line under the buttons says why.
   const openKey = session.current.value?.key;
-  const discardReason =
-    openKey === undefined
-      ? strings.discardNoDocument
-      : session.dirty.value
-        ? undefined
-        : strings.discardNothingChanged;
-  const canDiscard =
-    openKey !== undefined &&
-    discardReason === undefined &&
-    workflow?.busy.value !== true;
   // The cover of a removed page offers Discard changes only when the page reads the open document: discarding a document the
   // page does not read cannot bring the page back.
   const coverOffersDiscard =
     openKey !== undefined &&
-    discardReason === undefined &&
+    session.dirty.value &&
     view.pageReads.includes(openKey);
   // The one notice under the buttons, for the next action. The others are kept in the page, hidden, for the buttons' descriptions.
   const notice = saveNoticeOf({
@@ -416,25 +432,27 @@ export function App({
     busy: actions.save.busy || actions.publish.busy,
     unsaved: publishBlock === 'unsaved',
     restoring: publishBlock === 'restoring',
-    discard: discardReason !== undefined,
   });
-  /** Discards a document's draft: from its row, or from Discard changes for the open one. */
-  const discardDraft = (key: string): void => {
-    if (workflow?.busy.peek()) return;
+  /** Discards a document's draft, from a drawer or from the cover, where it can be undone. True when the draft is gone. */
+  const discardDraft = async (
+    key: string,
+    undoable: boolean,
+  ): Promise<boolean> => {
+    if (workflow?.busy.peek()) return false;
     // A conflicted draft is discarded by the save workflow, which also clears its conflict.
     if (workflow?.conflicts.peek().some((item) => item.key === key)) {
+      await workflow.resolve(key, 'discard');
       // The workflow drops the conflict only when the discard succeeds; its Save marks go only then.
-      void workflow.resolve(key, 'discard').then(() => {
-        if (!workflow.conflicts.peek().some((item) => item.key === key))
-          shell.draftDiscarded(key);
-      });
-      return;
+      if (workflow.conflicts.peek().some((item) => item.key === key))
+        return false;
+      shell.draftDiscarded(key);
+      return true;
     }
     // Writes made for the open document before this discard, such as an upload in flight, are dropped.
     session.discarded?.(key);
     const dropped = drafts?.discard(key);
     // The draft can come back for a few seconds.
-    if (dropped !== undefined) undo?.offer(dropped);
+    if (undoable && dropped !== undefined) undo?.offer(dropped);
     restoration?.discard(key);
     session.resolved?.(key);
     shell.draftsChanged();
@@ -442,6 +460,23 @@ export function App({
     // The discard supersedes the failed save's error for this document, so the notice under the buttons is the Undo.
     workflow?.clearErrors(key);
     workflow?.changed();
+    return true;
+  };
+  /** The discard a drawer asked about: it cannot be undone, so an Undo still offered for an earlier one ends. */
+  const discardAsked = async (keys: readonly string[]): Promise<boolean> => {
+    const earlier = undo?.offered.peek();
+    if (earlier !== undefined) undo?.forget(earlier.documentKey);
+    let all = true;
+    for (const key of keys) all = (await discardDraft(key, false)) && all;
+    return all;
+  };
+  /** A row of the page's list, or of a drawer, opens its document. */
+  const openRow = (key: string): void => {
+    if (!canOpen()) return;
+    invalidateSearch();
+    openedFrom.current = key;
+    shell.noteOpened(key);
+    void session.open(key);
   };
   return (
     <main data-panel={panelHidden ? 'hidden' : undefined}>
@@ -455,18 +490,12 @@ export function App({
               null;
         }}
       >
-        <div className="pane-scroll">
+        <div className="pane-scroll" ref={paneScroll}>
           <header class="editor-header">
             <h1>
               <span class="product-mark" aria-hidden="true" />
               <span data-testid="site-name">{siteName}</span>
             </h1>
-            {changedKeys.length > 0 && (
-              <p class="draft-count">
-                <span class="draft-dot" aria-hidden="true" />
-                {strings.changedCount(changedKeys.length)}
-              </p>
-            )}
           </header>
           {/* A conflict needs the room, so it sits at the top of the scroll area and not in the bar. */}
           {workflow?.conflicts.value.map((conflict) => (
@@ -628,15 +657,7 @@ export function App({
                     changes,
                   }
             }
-            onOpen={(key) => {
-              if (restoration === undefined || restoration.ready.value) {
-                invalidateSearch();
-                openedFrom.current = key;
-                shell.noteOpened(key);
-                void session.open(key);
-              }
-            }}
-            onDiscardDraft={discardDraft}
+            onOpen={openRow}
             tab={listTab}
             onTab={setTab}
             hidden={formOpen}
@@ -690,36 +711,45 @@ export function App({
         </div>
         {workflow !== undefined && (
           <section aria-label={strings.savePublishLabel} class="save-bar">
-            {/* The chip and the messages of the last action are one line; the list of saved changes floats over the content. */}
-            <div class="bar-notices">
-              <SavedChanges
-                changes={workflow.changes.value}
-                nameOf={nameOf}
-                strings={strings}
-              />
-              {workflow.messages.value.length > 0 && (
-                <div class="bar-messages">
-                  {workflow.messages.value.map((message, index) => (
-                    <p
-                      key={`${index}:${message.text}`}
-                      role={message.level === 'error' ? 'alert' : 'status'}
-                    >
-                      {message.field === undefined
-                        ? message.text
-                        : `${message.field}: ${message.text}`}
-                    </p>
-                  ))}
-                </div>
-              )}
-            </div>
-            {/* The rest scrolls inside the bar when the bar is full. */}
+            <Drawers
+              unsaved={changedKeys}
+              restoring={restoration !== undefined && !restoration.ready.value}
+              restorePending={restoration?.pending.value === true}
+              saved={workflow.changes.value}
+              savedState={workflow.changesState.value}
+              onRetry={() => void workflow.refreshChanges()}
+              busy={workflow.busy}
+              openDocument={openKey}
+              nameOf={nameOf}
+              strings={strings}
+              onOpen={openRow}
+              onDiscard={discardAsked}
+            />
+            {workflow.messages.value.length > 0 && (
+              <div class="bar-messages">
+                {workflow.messages.value.map((message, index) => (
+                  <p
+                    key={`${index}:${message.text}`}
+                    role={message.level === 'error' ? 'alert' : 'status'}
+                  >
+                    {message.field === undefined
+                      ? message.text
+                      : `${message.field}: ${message.text}`}
+                  </p>
+                ))}
+              </div>
+            )}
             <div class="bar-body">
               {/* aria-disabled, not disabled: a busy button keeps the focus the user put on it. The handlers refuse a call that is not allowed. */}
               <div className="save-actions">
                 <button
                   type="button"
-                  class="btn-cta btn-filled"
+                  class={`btn-cta ${publishNext ? 'btn-outlined' : 'btn-filled'}`}
+                  ref={saveButton}
                   aria-disabled={!workflow.canSave.value}
+                  aria-describedby={
+                    changedKeys.length === 0 ? 'drawer-note-unsaved' : undefined
+                  }
                   aria-keyshortcuts={keyshortcutsOf('S')}
                   data-shortcut={saveShortcutLabel(
                     isApplePlatform(navigator.platform),
@@ -734,25 +764,14 @@ export function App({
                 </button>
                 <button
                   type="button"
-                  class="btn-cta btn-outlined"
-                  ref={discardButton}
-                  aria-disabled={!canDiscard}
-                  title={discardReason}
-                  aria-describedby={
-                    discardReason === undefined ? undefined : 'discard-reason'
-                  }
-                  onClick={() => {
-                    if (canDiscard) discardDraft(openKey);
-                  }}
-                >
-                  {strings.discardChanges}
-                </button>
-                <button
-                  type="button"
-                  class="btn-cta btn-outlined"
+                  class={`btn-cta ${publishNext ? 'btn-filled' : 'btn-outlined'}`}
                   aria-disabled={!workflow.canPublish.value}
                   aria-describedby={
-                    publishReason === undefined ? undefined : 'publish-reason'
+                    publishBlock === 'nothing'
+                      ? 'drawer-note-saved'
+                      : publishReason === undefined
+                        ? undefined
+                        : 'publish-reason'
                   }
                   aria-busy={actions.publish.busy || undefined}
                   onClick={() => void workflow.publish()}
@@ -766,18 +785,6 @@ export function App({
               {/* The line under the buttons keeps its room when a reason goes (the one of Publish goes while Save is busy), so the
                   buttons never move under the pointer. */}
               <div className="bar-reasons">
-                {discardReason !== undefined && (
-                  <p
-                    id="discard-reason"
-                    className={
-                      notice === 'discard'
-                        ? 'discard-reason'
-                        : 'discard-reason visually-hidden'
-                    }
-                  >
-                    {discardReason}
-                  </p>
-                )}
                 {publishReason !== undefined && (
                   <p
                     id="publish-reason"
@@ -790,33 +797,33 @@ export function App({
                     {publishReason}
                   </p>
                 )}
+                <p
+                  aria-live="polite"
+                  className={
+                    notice === 'feedback'
+                      ? 'action-line'
+                      : 'action-line visually-hidden'
+                  }
+                >
+                  {lines[actions.line]}
+                  {offered !== undefined && notice === 'feedback' && (
+                    <>
+                      {actions.line !== 'none' && ' '}
+                      {strings.discardedLine}{' '}
+                      <button
+                        type="button"
+                        class="btn-text undo-discard"
+                        onClick={() => {
+                          if (undo?.undo() === true)
+                            saveButton.current?.focus();
+                        }}
+                      >
+                        {strings.undoDiscard}
+                      </button>
+                    </>
+                  )}
+                </p>
               </div>
-              <p
-                aria-live="polite"
-                className={
-                  notice === 'feedback'
-                    ? 'action-line'
-                    : 'action-line visually-hidden'
-                }
-              >
-                {lines[actions.line]}
-                {offered !== undefined && notice === 'feedback' && (
-                  <>
-                    {actions.line !== 'none' && ' '}
-                    {strings.discardedLine}{' '}
-                    <button
-                      type="button"
-                      class="btn-text undo-discard"
-                      onClick={() => {
-                        if (undo?.undo() === true)
-                          discardButton.current?.focus();
-                      }}
-                    >
-                      {strings.undoDiscard}
-                    </button>
-                  </>
-                )}
-              </p>
               {undo !== undefined && (
                 <UndoHold
                   undo={undo}
@@ -851,7 +858,7 @@ export function App({
             if (openKey === undefined) return;
             // The Undo of a discard is in the panel, so a hidden panel is shown for it.
             if (panelHidden) changePanel(false);
-            discardDraft(openKey);
+            void discardDraft(openKey, true);
           },
         }}
       />

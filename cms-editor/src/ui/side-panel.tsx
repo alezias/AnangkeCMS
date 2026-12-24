@@ -1,10 +1,11 @@
 // The side panel: the documents of the page, in groups. "This page" holds the collection entries the page shows, its own
 // first; "Shared across the site" holds the data documents it shows; two collapsed groups hold the documents it reads and
-// does not show, and only the probe's evidence decides it. "Unsaved changes" holds every draft of every page, each with a
-// discard button. A document is opened in the form by its button. With the content tree the panel's list view is two tabs:
+// does not show, and only the probe's evidence decides it. A document is opened in the form by its button. With the content
+// tree the panel's list view is two tabs:
 // the page's name, and "All content" (the ARIA tabs pattern, with the arrow keys). The chosen tab belongs to the caller, so
 // it outlives the document view.
 
+import { documentPathOf, namesakesOf } from '../model/document-path.ts';
 import type { ShownFields } from '../model/field-map.ts';
 import { pageGroupsOf } from '../model/page-groups.ts';
 import type { Strings } from '../strings/strings.ts';
@@ -20,7 +21,7 @@ const TABS: readonly ListTab[] = ['all', 'page'];
 export interface SidePanelProps {
   /** The collection entries and data documents the page read. */
   readonly documents: readonly string[];
-  /** The documents with a dirty draft, on any page: each is in "Unsaved changes", which has a discard button for each. */
+  /** The documents with a dirty draft, on any page: a row of one shows the mark. */
   readonly dirtyDocuments?: readonly string[];
   /** The page's newest complete probe. Without one, nothing is collapsed. */
   readonly evidence?: ShownFields | undefined;
@@ -35,8 +36,6 @@ export interface SidePanelProps {
   readonly strings: Strings;
   /** Opens a document in the form. */
   readonly onOpen: (key: string) => void;
-  /** Discards the draft of a dirty document. */
-  readonly onDiscardDraft?: (key: string) => void;
   /** The readable name of a document, or undefined while it is not known: a row shows it with the key under it. */
   readonly nameOf?: ((key: string) => string | undefined) | undefined;
   /** The content tree under the page's documents ("All content"). Without it the panel has the page's list only. */
@@ -59,11 +58,12 @@ interface DocumentRowProps {
   readonly name: string | undefined;
   readonly strings: Strings;
   readonly onOpen: (key: string) => void;
-  /** Its discard button, when the row has one. */
-  readonly onDiscard?: ((key: string) => void) | undefined;
+  /** A one-line row: the name alone, with the path beside it only when asked. */
+  readonly oneLine?: boolean;
+  readonly showPath?: boolean;
 }
 
-/** One document of a list: its button opens it, and its discard button, when it has one, discards the draft. */
+/** One document of a list: its button opens it. */
 function DocumentRow({
   documentKey,
   current,
@@ -71,8 +71,10 @@ function DocumentRow({
   name,
   strings,
   onOpen,
-  onDiscard,
+  oneLine = false,
+  showPath = false,
 }: DocumentRowProps) {
+  const mark = dirty ? <DraftDot strings={strings} /> : undefined;
   return (
     <li data-key={documentKey}>
       <button
@@ -80,70 +82,22 @@ function DocumentRow({
         aria-current={current ? 'true' : undefined}
         onClick={() => onOpen(documentKey)}
       >
-        <DocumentLabel
-          documentKey={documentKey}
-          name={name}
-          mark={dirty ? <DraftDot strings={strings} /> : undefined}
-        />
+        {oneLine ? (
+          <>
+            {mark}
+            {name ?? documentKey}
+            {showPath && (
+              <>
+                {' '}
+                <span class="row-path">{documentPathOf(documentKey)}</span>
+              </>
+            )}
+          </>
+        ) : (
+          <DocumentLabel documentKey={documentKey} name={name} mark={mark} />
+        )}
       </button>
-      {onDiscard !== undefined && (
-        <button
-          type="button"
-          class="btn-text"
-          onClick={() => onDiscard(documentKey)}
-        >
-          {strings.discardDraft}
-        </button>
-      )}
     </li>
-  );
-}
-
-interface UnsavedGroupProps {
-  /** The documents with an unsaved draft, one row each. Nothing is drawn for an empty list. */
-  readonly documents: readonly string[];
-  /** The open document: its row is marked current. */
-  readonly openDocument?: string | undefined;
-  /** The readable name of a document, or undefined while it is not known: a row shows it with the key under it. */
-  readonly nameOf?: ((key: string) => string | undefined) | undefined;
-  readonly strings: Strings;
-  /** Opens a document in the form. */
-  readonly onOpen: (key: string) => void;
-  /** Discards a draft. Without it, the rows have no discard button. */
-  readonly onDiscard?: ((key: string) => void) | undefined;
-}
-
-/**
- * "Unsaved changes (N)": every draft of every page, each row with its discard button. It takes its documents and
- * callbacks as props and depends on nothing around it, so a view other than the page's list can mount it.
- */
-function UnsavedGroup({
-  documents,
-  openDocument,
-  nameOf,
-  strings,
-  onOpen,
-  onDiscard,
-}: UnsavedGroupProps) {
-  if (documents.length === 0) return null;
-  return (
-    <section class="list-group" aria-labelledby="list-group-unsaved">
-      <h3 id="list-group-unsaved">{strings.unsavedGroup(documents.length)}</h3>
-      <ul>
-        {documents.map((key) => (
-          <DocumentRow
-            key={key}
-            documentKey={key}
-            current={key === openDocument}
-            dirty
-            name={nameOf?.(key)}
-            strings={strings}
-            onOpen={onOpen}
-            onDiscard={onDiscard}
-          />
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -157,7 +111,6 @@ export function SidePanel({
   wholeCollections = [],
   strings,
   onOpen,
-  onDiscardDraft,
   nameOf,
   content,
   tab = 'page',
@@ -172,10 +125,13 @@ export function SidePanel({
     openDocument,
     own,
   });
+  const namesakes = namesakesOf(groups.shared, (key) => nameOf?.(key));
   /** A row opens its document. A draft's row shows the mark. */
-  const item = (key: string) => (
+  const item = (key: string, shared = false) => (
     <DocumentRow
       key={key}
+      oneLine={shared}
+      showPath={shared && namesakes.has(key)}
       documentKey={key}
       current={key === openDocument}
       dirty={dirty.has(key)}
@@ -209,7 +165,8 @@ export function SidePanel({
           aria-labelledby="list-group-shared"
         >
           <h3 id="list-group-shared">{strings.sharedGroup}</h3>
-          <ul>{groups.shared.map((key) => item(key))}</ul>
+          <p class="list-group-note">{strings.sharedAlsoUsed}</p>
+          <ul>{groups.shared.map((key) => item(key, true))}</ul>
         </section>
       )}
       {groups.metadata.length > 0 && (
@@ -224,14 +181,6 @@ export function SidePanel({
           <ul>{groups.notShown.map((key) => item(key))}</ul>
         </details>
       )}
-      <UnsavedGroup
-        documents={groups.unsaved}
-        openDocument={openDocument}
-        nameOf={nameOf}
-        strings={strings}
-        onOpen={onOpen}
-        onDiscard={onDiscardDraft}
-      />
     </>
   );
   if (content === undefined)

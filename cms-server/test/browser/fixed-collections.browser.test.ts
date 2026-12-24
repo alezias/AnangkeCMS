@@ -121,10 +121,9 @@ describe('a fixed collection at /editor/ on the CMS origin', () => {
         await browserExpect(field).toBeEnabled();
         await field.fill('A new heading');
         await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
+        await page.locator('.save-bar .drawer-saved .drawer-toggle').click();
         await browserExpect(
-          page
-            .locator('section[aria-label="Save and publish"] li')
-            .filter({ hasText: /: Modified$/ }),
+          page.locator('.save-bar .drawer-saved li'),
         ).toHaveCount(1);
       } finally {
         await context.close();

@@ -1,6 +1,6 @@
 // The groups of the side panel's document list for one page: the collection entries the page shows (its own entry first), the
-// data documents it shows, the two collapsed groups of the documents it reads but does not show, and the unsaved changes of
-// every page. A document can be in a page group and in the unsaved changes at once; the page groups never decide a save.
+// data documents it shows, and the two collapsed groups of the documents it reads but does not show. The page groups never
+// decide a save.
 // Pure: the split of the page's documents is `splitDocuments`, pinned by the own entry, the open document and the drafts.
 
 import { splitDocuments } from './document-split.ts';
@@ -16,8 +16,6 @@ export interface PageGroups {
   readonly metadata: readonly string[];
   /** The documents the page reads and does not show. */
   readonly notShown: readonly string[];
-  /** Every document with a draft, on any page, in the order of the drafts. */
-  readonly unsaved: readonly string[];
 }
 
 export interface PageGroupsInput {
@@ -49,7 +47,6 @@ export function pageGroupsOf(input: PageGroupsInput): PageGroups {
     shared: split.listed.filter(isData),
     metadata: split.metadata,
     notShown: split.notShown,
-    unsaved: input.dirtyDocuments,
   };
 }
 

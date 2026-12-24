@@ -90,12 +90,8 @@ async function openPage(
   return frame;
 }
 
-/**
- * A row of the side panel's main list: the page's group or the shared one. The unsaved group repeats a changed row, so it
- * is left out.
- */
-const LIST_ROW =
-  '#list-panel-page > section:not([aria-labelledby="list-group-unsaved"]) > ul > li';
+/** A row of the side panel's main list: the page's group or the shared one. */
+const LIST_ROW = '#list-panel-page > section > ul > li';
 
 /** The keys of the documents in the side panel's main list, in order. */
 function listedKeys(page: Page): Promise<string[]> {

@@ -35,7 +35,16 @@ import type { DraftEntry, DraftStore } from './draft-store.ts';
 export const CONFIRM_MS = 2500;
 
 /** Why Publish is off, or the reasons it can be: the first that applies, in the order the user can act on them. */
-export type PublishBlock = 'restoring' | 'busy' | 'conflict' | 'unsaved';
+export type PublishBlock =
+  | 'restoring'
+  | 'busy'
+  | 'conflict'
+  | 'unsaved'
+  | 'nothing';
+
+/** Whether the list of saved changes is the server's: not yet answered, answered, or the newest read failed. Only a known
+ *  list may be counted: an empty one that is not known says nothing about what is saved. */
+export type ChangesState = 'unknown' | 'known' | 'failed';
 
 export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
@@ -49,6 +58,7 @@ export interface SaveWorkflow {
   readonly publishState: ReadonlySignal<ActionPhase>;
   readonly messages: ReadonlySignal<readonly Message[]>;
   readonly changes: ReadonlySignal<readonly ChangedDocument[]>;
+  readonly changesState: ReadonlySignal<ChangesState>;
   readonly conflicts: ReadonlySignal<readonly ConflictingDocument[]>;
   /** The key whose delete is waiting for its answer, or undefined. */
   readonly removing: ReadonlySignal<string | undefined>;
@@ -126,6 +136,9 @@ export function createSaveWorkflow(deps: {
   const publishState = signal<ActionPhase>('idle');
   const messages = signal<readonly Message[]>([]);
   const changes = signal<readonly ChangedDocument[]>([]);
+  const changesState = signal<ChangesState>('unknown');
+  /** Saved files that differ but cannot be listed as documents: they are still something to publish. */
+  const unlisted = signal(false);
   const conflicts = signal<readonly ConflictingDocument[]>([]);
   /** The key whose delete is in flight, or undefined: its open form takes no edit until the answer. */
   const removingKey = signal<string | undefined>(undefined);
@@ -136,9 +149,21 @@ export function createSaveWorkflow(deps: {
     ];
   };
   async function refreshChanges() {
+    // A read after a failed one is looking again, and says so.
+    if (changesState.peek() === 'failed') changesState.value = 'unknown';
     const answer = await getChanges(deps.fetchImpl);
-    if (answer.ok) changes.value = answer.body.documents;
-    else messages.value = failureMessages(answer.failure, strings());
+    if (answer.ok) {
+      changes.value = answer.body.documents;
+      unlisted.value = answer.body.fileErrors.length > 0;
+      changesState.value = 'known';
+    } else {
+      changesState.value = 'failed';
+      messages.value = failureMessages(answer.failure, strings());
+    }
+  }
+  /** A save or a delete was accepted: an empty list is out of date until it is read again. */
+  function changesOutdated() {
+    if (changes.peek().length === 0) changesState.value = 'unknown';
   }
   /** A finished request keeps its past-tense label for CONFIRM_MS, then its button is idle. A new request or an edit ends it sooner. */
   function confirmation(state: Signal<ActionPhase>) {
@@ -186,6 +211,12 @@ export function createSaveWorkflow(deps: {
     if (busy.value) return 'busy';
     if (conflicts.value.length > 0) return 'conflict';
     if (deps.store.dirtyKeys().length > 0) return 'unsaved';
+    if (
+      changesState.value === 'known' &&
+      changes.value.length === 0 &&
+      !unlisted.value
+    )
+      return 'nothing';
     return undefined;
   });
   const canPublish = computed(() => publishBlock.value === undefined);
@@ -198,6 +229,7 @@ export function createSaveWorkflow(deps: {
     publishState,
     messages,
     changes,
+    changesState,
     conflicts,
     removing: removingKey,
     changed,
@@ -343,6 +375,7 @@ export function createSaveWorkflow(deps: {
           deps.persist(change.document);
         }
         deps.onAccepted?.(changes.map((change) => change.document));
+        changesOutdated();
         changed();
         if (!disposed) saveConfirmation.show();
         if (answer.body.rebuild) deps.onRebuildAsked?.();
@@ -387,6 +420,7 @@ export function createSaveWorkflow(deps: {
         deps.persist(key);
         deps.removed?.(key);
         messages.value = [deletedMessage(key, strings())];
+        changesOutdated();
         changed();
         // A delete can start a build, as a save does. The page is told before the status is read again, so a read that
         // started earlier does not end the update notice.

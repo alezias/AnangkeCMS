@@ -14,7 +14,21 @@ export const en: Strings = {
   metadataGroup: (count) => `Used in page metadata: ${count}`,
   thisPage: 'This page',
   sharedGroup: 'Shared across the site',
+  sharedAlsoUsed: 'Also used on other pages.',
   unsavedGroup: (count) => `Unsaved changes (${numberOf(count, LOCALE)})`,
+  savedGroup: (count) => `Saved, not published (${numberOf(count, LOCALE)})`,
+  noUnsaved: 'No unsaved changes',
+  nothingToPublish: 'Nothing waiting to publish',
+  lookingForSaved: 'Looking for saved changes…',
+  savedNotRead: 'The saved changes could not be read.',
+  restoringUnsaved: 'Restoring your unsaved changes…',
+  discardAll: 'Discard all',
+  discardNamed: (name) => `Discard ${name}`,
+  askDiscardOne: (name) =>
+    `Discard the unsaved changes in ${name}? This cannot be undone.`,
+  askDiscardAll: (count) =>
+    `Discard the unsaved changes in ${numberOf(count, LOCALE)} ${new Intl.PluralRules(LOCALE).select(count) === 'one' ? 'document' : 'documents'}? This cannot be undone.`,
+  publishWithCount: (count) => `Publish (${numberOf(count, LOCALE)})`,
   sharedDocumentNote: 'Changes here show on other pages too.',
   contentHeading: 'All content',
   tabsLabel: 'Documents',
@@ -56,14 +70,8 @@ export const en: Strings = {
   savePublishLabel: 'Save and publish',
   save: 'Save',
   saveWithCount: (count) => `Save (${numberOf(count, LOCALE)})`,
-  changedCount: (count) =>
-    new Intl.PluralRules(LOCALE).select(count) === 'one'
-      ? `${numberOf(count, LOCALE)} changed document`
-      : `${numberOf(count, LOCALE)} changed documents`,
   changedMark: 'unsaved changes',
   discardChanges: 'Discard changes',
-  discardNothingChanged: 'Nothing has changed in this document.',
-  discardNoDocument: 'Open a document to discard its changes.',
   discardedLine: 'Changes discarded.',
   undoDiscard: 'Undo',
   publish: 'Publish',
@@ -79,8 +87,6 @@ export const en: Strings = {
   publishNeedsRestore: 'Wait while your unsaved changes are restored.',
   publishNeedsConflicts: 'Resolve the conflicting changes to publish.',
   publishNeedsSave: 'Save your changes to publish them.',
-  savedNotPublished: (count) =>
-    `${numberOf(count, LOCALE)} saved, not published`,
   keepMine: 'Keep mine',
   discardMine: 'Discard mine',
   changeStates: {
