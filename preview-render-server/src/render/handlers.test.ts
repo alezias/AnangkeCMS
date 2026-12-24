@@ -1019,6 +1019,16 @@ describe('a probe render of JSON data', () => {
     });
   });
 
+  it('gives an excluded field no token and names it as skipped', async () => {
+    const body = await answer({ exclude: { [KEY]: [['name']] } });
+    expect(body.html).toBe('<p>Home</p><p>Site</p>');
+    expect(body.probe).toStrictEqual({
+      tokens: {},
+      capped: false,
+      skipped: { [KEY]: [['name'], ['base']] },
+    });
+  });
+
   it('options without json give tokens', async () => {
     expect((await answer({})).html).toContain('xcms1x');
   });

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import type { ProbeToken } from 'preview-protocol';
+import { PROBE_EXCLUDE_CAP, type ProbeToken } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   blockOf,
@@ -8,6 +8,7 @@ import {
   buildLocators,
   elementHash,
   elementKey,
+  excludeUnlocated,
   firstBlock,
   hashPositions,
   isHidden,
@@ -804,5 +805,105 @@ describe('the blocks of a body', () => {
         blockText(p, { offsetNode: at('other').firstChild!, offset: 1 }),
       ).toEqual(text);
     });
+  });
+});
+
+describe('excludeUnlocated', () => {
+  const nowhere: Record<string, ProbeToken> = {
+    xcms1x: token(['title']),
+    xcms2x: token(['icon']),
+  };
+  const excluded = (
+    probe: string,
+    render: string,
+    options?: Parameters<typeof excludeUnlocated>[4],
+    keys = nowhere,
+  ) =>
+    excludeUnlocated(
+      window,
+      { probe, render },
+      keys,
+      buildLocators(window, probe, keys),
+      options,
+    );
+  const PROBE = '<body><h1>xcms1x Hello</h1><p>Icon not found</p></body>';
+  const RENDER = '<body><h1>Hello</h1><svg></svg></body>';
+
+  it('excludes the fields found nowhere when the elements differ', () => {
+    expect(excluded(PROBE, RENDER)).toEqual({
+      exclude: { 'blog/a': [['icon']] },
+    });
+  });
+
+  it.each([
+    [
+      'only the texts and attributes differ',
+      '<body><h1 class="a">A</h1><p>B</p></body>',
+    ],
+    [
+      'only what a noscript holds differs',
+      '<body><h1>A</h1><p>B</p><noscript><img></noscript></body>',
+    ],
+  ])('gives nothing when %s', (_, render) => {
+    const probe = `${PROBE.replace('</body>', '')}${render.includes('noscript') ? '<noscript><p><b></b></p></noscript>' : ''}</body>`;
+    expect(excluded(probe, render)).toBeUndefined();
+  });
+
+  it('sees elements in another order', () => {
+    expect(
+      excluded('<body><p></p><i></i></body>', '<body><i></i><p></p></body>'),
+    ).toBeDefined();
+  });
+
+  it('keeps a field that is only in the head, and one with one located token of two', () => {
+    const keys = {
+      ...nowhere,
+      xcms3x: token(['meta_title']),
+      xcms4x: token(['title']),
+    };
+    expect(
+      excluded(
+        `<head><title>xcms3x T</title></head>${PROBE}`,
+        RENDER,
+        undefined,
+        keys,
+      ),
+    ).toEqual({ exclude: { 'blog/a': [['icon']] } });
+  });
+
+  it('adds to the list and keeps the other options, also for a key of the object prototype', () => {
+    expect(
+      excluded(
+        PROBE,
+        RENDER,
+        { json: false, exclude: { 'blog/a': [['old']] } },
+        {
+          ...nowhere,
+          xcms3x: { document: '__proto__', path: ['x'], kind: 'string' },
+        },
+      ),
+    ).toEqual({
+      json: false,
+      exclude: Object.fromEntries([
+        ['blog/a', [['old'], ['icon']]],
+        ['__proto__', [['x']]],
+      ]),
+    });
+  });
+
+  it('gives nothing when every field was found', () => {
+    expect(
+      excluded(PROBE, RENDER, undefined, { xcms1x: token(['title']) }),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    [PROBE_EXCLUDE_CAP - 1, true],
+    [PROBE_EXCLUDE_CAP, false],
+  ])('with %i fields listed already, stays under the cap', (count, fits) => {
+    const listed = Array.from({ length: count }, (_, index) => ['old', index]);
+    expect(
+      excluded(PROBE, RENDER, { exclude: { 'blog/a': listed } }) !== undefined,
+    ).toBe(fits);
   });
 });

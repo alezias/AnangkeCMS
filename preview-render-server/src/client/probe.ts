@@ -28,6 +28,7 @@ import {
   buildLocators,
   elementHash,
   elementKey,
+  excludeUnlocated,
   firstBlock,
   fold,
   hashPositions,
@@ -61,6 +62,15 @@ const PICKER_POINTER_RULE =
   '*, *::before, *::after { cursor: crosshair !important }';
 
 type ScrollRequest = Extract<EditorMessage, { type: 'preview:scroll-to' }>;
+
+/** What one probe answered, read and located, ready to install. */
+interface ProbeAnswer {
+  html: string;
+  tokens: Record<string, ProbeToken>;
+  located: Map<string, LocatedField>;
+  shown: Shown;
+  capped: boolean;
+}
 
 /** What `preview:shown` says of each document. */
 type Shown = Extract<PageMessage, { type: 'preview:shown' }>['documents'];
@@ -308,6 +318,18 @@ export function startProbe(deps: {
         blockSignature(String(old ?? '')) !== blockSignature(String(now ?? ''))
       );
     });
+  };
+
+  /** Takes one document out of the fields the next probe leaves alone. */
+  const forgetExcluded = (document: string): void => {
+    const { exclude, ...rest } = probeOptions ?? {};
+    if (exclude === undefined || !Object.hasOwn(exclude, document)) return;
+    const left = Object.entries(exclude).filter(([key]) => key !== document);
+    const next: ProbeOptions = {
+      ...rest,
+      ...(left.length > 0 && { exclude: Object.fromEntries(left) }),
+    };
+    probeOptions = Object.keys(next).length > 0 ? next : undefined;
   };
 
   const sendShown = (
@@ -559,8 +581,13 @@ export function startProbe(deps: {
     let timeoutId: number | undefined;
     const { documents, media } = overlay;
     let options = probeOptions;
-    const ask = async (): Promise<[Response, string]> => {
-      timeoutId = win.setTimeout(fail, PROBE_TIMEOUT_MS);
+    // The render this probe answers for.
+    const rendered = renderHtml;
+    const ask = async (
+      sent: ProbeOptions | undefined,
+      late: () => void,
+    ): Promise<[Response, string]> => {
+      timeoutId = win.setTimeout(late, PROBE_TIMEOUT_MS);
       const response = await win.fetch(
         `/__preview/render?path=${encodeURIComponent(path)}`,
         {
@@ -574,7 +601,7 @@ export function startProbe(deps: {
             media,
             // The front server skips the reload marks for a probe (the body is
             // authoritative), so its token-bearing HTML is never kept and served.
-            probe: options ?? true,
+            probe: sent ?? true,
           }),
           cache: 'no-store',
           credentials: 'same-origin',
@@ -584,47 +611,90 @@ export function startProbe(deps: {
       win.clearTimeout(timeoutId);
       return [response, text];
     };
-    try {
-      let [response, text] = await ask();
-      if (
-        !settled &&
-        id === probeSeq &&
-        key === currentKey &&
-        PAGE_FAILED.includes(response.status) &&
-        options?.json !== false
-      ) {
-        // Site code may compute with a value of a data file and fail on its token: ask once more without them.
-        options = { ...options, json: false };
-        [response, text] = await ask();
-      }
+    /** The answer, with everything it needs computed before any shared state changes: a malformed answer must leave the
+     *  previous tokens, locators and index paired as they were. Undefined for one that says nothing. */
+    const read = ([response, text]: [Response, string]):
+      | ProbeAnswer
+      | undefined => {
+      if (!response.ok) return undefined;
+      const { html, probe } = JSON.parse(text) as RenderResponse;
+      if (!isProbeResult(probe)) return undefined;
+      const located = buildLocators(win, html, probe.tokens);
+      return {
+        html,
+        tokens: probe.tokens,
+        located,
+        shown: groupShown(probe.tokens, located, probe.skipped),
+        capped: probe.capped,
+      };
+    };
+    const install = (
+      answer: ProbeAnswer,
+      sent: ProbeOptions | undefined,
+    ): void => {
       if (settled) return;
-      if (!response.ok) return fail();
-      const answer = JSON.parse(text) as RenderResponse;
-      const probe: unknown = answer.probe;
-      if (!isProbeResult(probe)) return fail();
       // A probe whose page moved on while it was in flight is stale: discard it, so it never installs its locators or
       // emits a shown for the old render. The newer page's probe (recorded by `needsProbe`) still runs.
-      if (id !== probeSeq || key !== currentKey) return settle(false);
-      // Compute everything the answer needs before installing any shared state: a malformed
-      // answer must leave the previous tokens, locators and index paired as they were.
-      const nextTokens = probe.tokens;
-      const nextLocated = buildLocators(win, answer.html, nextTokens);
-      const shown = groupShown(nextTokens, nextLocated, probe.skipped);
+      if (id !== probeSeq || key !== currentKey) {
+        settle(false);
+        return;
+      }
       // The page's next probe starts from the options that gave an answer.
-      probeOptions = options;
+      probeOptions = sent;
       optionsPath = path;
-      tokens = nextTokens;
-      located = nextLocated;
+      tokens = answer.tokens;
+      located = answer.located;
       probeHtml = answer.html;
       probeDocuments = documents;
       renderHashes = undefined;
       // Only a complete successful answer ends the invalidation and its retry. It covers every document.
       invalidatedDocuments.clear();
       rebuildIndex();
-      sendShown(path, shown, !probe.capped, draftId);
+      sendShown(path, answer.shown, !answer.capped, draftId);
       retryUsed = false;
       cancelRetry();
       settle(true);
+    };
+    try {
+      let reply = await ask(options, fail);
+      let again = false;
+      if (
+        !settled &&
+        id === probeSeq &&
+        key === currentKey &&
+        PAGE_FAILED.includes(reply[0].status) &&
+        options?.json !== false
+      ) {
+        // Site code may compute with a value of a data file and fail on its token: ask once more without them.
+        options = { ...options, json: false };
+        again = true;
+        reply = await ask(options, fail);
+      }
+      if (settled) return;
+      const first = read(reply);
+      if (first === undefined) return fail();
+      // A page change gets two probes at most.
+      const narrowed =
+        again || rendered === undefined || id !== probeSeq || key !== currentKey
+          ? undefined
+          : excludeUnlocated(
+              win,
+              { probe: first.html, render: rendered },
+              first.tokens,
+              first.located,
+              options,
+            );
+      if (narrowed === undefined) return install(first, options);
+      // The answer waits for the second probe, so no field is said to be missing for a moment. Without a second
+      // answer the first one stands.
+      let second: ProbeAnswer | undefined;
+      try {
+        second = read(await ask(narrowed, () => install(first, options)));
+      } catch {
+        win.clearTimeout(timeoutId);
+      }
+      if (second === undefined) install(first, options);
+      else install(second, narrowed);
     } catch {
       win.clearTimeout(timeoutId);
       fail();
@@ -776,7 +846,8 @@ export function startProbe(deps: {
     }
   };
 
-  /** The element on the page that shows a token's field, if one can be trusted. */
+  /** The element on the page that shows a token's field, if one can be trusted. After a change of structure the text the
+   *  field had can stand at another item, so it is not looked for while a probe is due. */
   const elementOf = (token: string, entry: ProbeToken): Element | undefined => {
     const field = located?.get(token);
     if (field === undefined) return undefined;
@@ -786,7 +857,7 @@ export function startProbe(deps: {
         if (element) return element;
         dropLocator(token, locator);
       }
-    }
+    } else if (probeDue()) return undefined;
     if (
       (entry.kind === 'string' || entry.kind === 'link') &&
       field.text !== undefined
@@ -879,8 +950,19 @@ export function startProbe(deps: {
       const previousKey = currentKey;
       const previous = overlay.documents;
       const changed: string[] = [];
-      for (const [key, before, after] of valuePairs(previous, draft.documents))
+      for (const [key, before, after] of valuePairs(
+        previous,
+        draft.documents,
+      )) {
         if (invalidatesDocument(key, before, after)) changed.push(key);
+        // The indexes of a changed list name other items now, so the next probe looks again. The first render of a
+        // page has nothing to compare with: what the editor remembered for it stays.
+        if (
+          (tokens !== undefined || before !== undefined) &&
+          structuralChange(before, after)
+        )
+          forgetExcluded(key);
+      }
       const nextKey = `${readBundleId() ?? ''}|${path}|${[...readDocuments].sort().join(',')}`;
       if (debug) console.info(`[preview-probe] key ${nextKey}`);
       if (changed.length > 0) {
