@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { type Part, parseParts } from './stryker-parts.ts';
 import { GROUP_NAMES, groupOf, type Plan } from './stryker-plan.ts';
 import {
   countsByFile,
@@ -26,6 +27,8 @@ import {
 export const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 // Each group's run writes here: <REPORT_ROOT>/<group>/mutation/triage-<group>.json. plan.json sits beside them.
 export const REPORT_ROOT = join(REPO_ROOT, 'reports', 'mutation-diff');
+// The parts of a run that CI split into parallel jobs. Without the file the run was one job.
+export const PARTS_FILE = join(REPORT_ROOT, 'parts.json');
 export const WAIVERS_FILE = join(REPO_ROOT, 'tooling', 'mutation-waivers.json');
 const REPORT = /(?:^|\/)mutation\/triage-([a-z-]+)\.json$/;
 
@@ -59,6 +62,39 @@ export function loadCounts(root: string): {
     }
   }
   return { counts, reported };
+}
+
+export function partFolder(root: string, id: number): string {
+  return join(root, `part-${id}`);
+}
+
+/** The parts of a split run, or undefined when there is no parts file. */
+export function readParts(file: string): Part[] | undefined {
+  if (!existsSync(file)) return undefined;
+  return parseParts(JSON.parse(readFileSync(file, 'utf8')));
+}
+
+/** What a split run left out: every group of every part needs its own report. Another part's report of the same group does
+ *  not stand for it, and its files would otherwise read "no mutants". */
+export function missingReports(root: string, parts: readonly Part[]): string[] {
+  return parts.flatMap(({ id, groups }) =>
+    Object.keys(groups)
+      .filter(
+        (group) =>
+          !existsSync(
+            join(
+              partFolder(root, id),
+              group,
+              'mutation',
+              `triage-${group}.json`,
+            ),
+          ),
+      )
+      .map(
+        (group) =>
+          `no Stryker report for group ${group} of part ${id}: the run did not finish`,
+      ),
+  );
 }
 
 export function readWaivers(file: string): Waiver[] {

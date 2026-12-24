@@ -3,6 +3,8 @@
 //   node scripts/stryker-changed.ts --run [--base <ref>]         runs each group, then judges the changed set (blocking)
 //   node scripts/stryker-changed.ts --all --run                  every source file, run and judged as a full run
 //   node scripts/stryker-changed.ts --all --group <name> --run   one shard of the nightly run (no judgement)
+//   node scripts/stryker-changed.ts --split                      the plan as parallel parts (plan.json, parts.json), for CI
+//   node scripts/stryker-changed.ts --part <n> --run             one part of that split (no judgement)
 // --base defaults to origin/main. The changed set is the diff from the merge base to HEAD, so commit first:
 // stryker-run.mjs refuses a dirty tree. Each group runs through stryker-run.mjs, never `npx stryker run`.
 import { spawnSync } from 'node:child_process';
@@ -11,10 +13,12 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { type KeyEntry, reuseKey, splitPlan } from './lib/stryker-parts.ts';
 import {
   GROUP_NAMES,
   type Plan,
@@ -23,9 +27,12 @@ import {
 } from './lib/stryker-plan.ts';
 import {
   judgeRun,
+  PARTS_FILE,
+  partFolder,
   publish,
   REPO_ROOT,
   REPORT_ROOT,
+  readParts,
   readWaivers,
   WAIVERS_FILE,
   writePlan,
@@ -41,6 +48,8 @@ interface Options {
   run: boolean;
   all: boolean;
   group: string | undefined;
+  split: boolean;
+  part: number | undefined;
 }
 
 export function parseOptions(args: readonly string[]): Options {
@@ -49,19 +58,28 @@ export function parseOptions(args: readonly string[]): Options {
     run: false,
     all: false,
     group: undefined,
+    split: false,
+    part: undefined,
   };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === '--run') options.run = true;
     else if (arg === '--all') options.all = true;
-    else if (arg === '--base' || arg === '--group') {
+    else if (arg === '--split') options.split = true;
+    else if (arg === '--base' || arg === '--group' || arg === '--part') {
       const value = args[i + 1];
       if (value === undefined) throw new Error(`${arg} needs a value`);
       if (arg === '--base') options.base = value;
-      else options.group = value;
+      else if (arg === '--group') options.group = value;
+      else if (/^[1-9]\d*$/.test(value)) options.part = Number(value);
+      else throw new Error('--part must be a number from 1');
       i += 1;
     } else throw new Error(`unknown option: ${arg ?? ''}`);
   }
+  if (options.split && (options.run || options.all || options.part))
+    throw new Error('--split goes with --base only');
+  if (options.part !== undefined && (!options.run || options.all))
+    throw new Error('--part needs --run, and no --all');
   if (options.group !== undefined) {
     if (!options.all)
       throw new Error(
@@ -329,8 +347,94 @@ function publishTimings(timings: readonly GroupTiming[]): void {
   if (step !== undefined && step !== '') appendFileSync(step, markdown);
 }
 
+// What a score depends on besides the change itself: the Stryker and Vitest configs with the waivers, the test projects, the
+// packages, the Node version and the scripts that run Stryker.
+const TOOL_PATHS = [
+  'tooling',
+  'vitest.config.ts',
+  'vitest.projects.ts',
+  'package.json',
+  'package-lock.json',
+  '.node-version',
+  'scripts/stryker-changed.ts',
+  'scripts/stryker-run.mjs',
+  'scripts/lib',
+];
+
+// The git object of each path at HEAD.
+function objectsOf(paths: readonly string[]): KeyEntry[] {
+  return paths.map((path) => {
+    const found = spawnSync(
+      'git',
+      ['rev-parse', '--verify', '--quiet', `HEAD:${path}`],
+      { cwd: REPO_ROOT, encoding: 'utf8', windowsHide: true },
+    );
+    return {
+      path,
+      object: found.status === 0 ? found.stdout.trim() : 'deleted',
+    };
+  });
+}
+
+// Writes the plan and its parts, and gives CI the part numbers and the key of a finished run that may be reused.
+function split(options: Options): number {
+  const planned = plan(options);
+  if (planned.mergeBase === undefined) throw new Error('no merge base');
+  clean(options);
+  writePlan(REPORT_ROOT, planned);
+  const parts = splitPlan(
+    planned,
+    (file) => statSync(join(REPO_ROOT, file)).size,
+  );
+  writeFileSync(PARTS_FILE, `${JSON.stringify(parts, null, 2)}\n`);
+  for (const { id, groups } of parts) {
+    console.log(`part ${id} of ${parts.length}`);
+    printGroups({ groups, dropped: [] });
+  }
+  const changed = gitLines([
+    '-c',
+    'core.quotePath=false',
+    'diff',
+    '--name-only',
+    '--no-renames',
+    planned.mergeBase,
+    'HEAD',
+  ]);
+  const key = reuseKey(objectsOf(changed), objectsOf(TOOL_PATHS));
+  const output = process.env.GITHUB_OUTPUT;
+  if (output !== undefined && output !== '')
+    appendFileSync(
+      output,
+      `parts=${JSON.stringify(parts.map((part) => part.id))}\nkey=${key}\n`,
+    );
+  return 0;
+}
+
+// Runs one part of a split. The verdict is left to stryker-summary.ts, which reads every part.
+function runPart(options: Options, id: number): number {
+  const part = readParts(PARTS_FILE)?.find((item) => item.id === id);
+  if (part === undefined)
+    throw new Error(`no part ${id}: run stryker-changed.ts --split first`);
+  const root = partFolder(REPORT_ROOT, id);
+  const planned: Planned = {
+    groups: part.groups,
+    dropped: [],
+    base: options.base,
+    mergeBase: undefined,
+  };
+  const run = runGroups(planned, {
+    root,
+    clear: () => rmSync(root, { recursive: true, force: true }),
+    replan: () => planned,
+  });
+  publishTimings(run.timings);
+  return run.code;
+}
+
 function main(args: readonly string[]): number {
   const options = parseOptions(args);
+  if (options.split) return split(options);
+  if (options.part !== undefined) return runPart(options, options.part);
   const first = plan(options);
   if (!options.run) return 0;
   const run = runGroups(first, {
