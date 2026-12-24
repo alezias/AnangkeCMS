@@ -331,3 +331,42 @@ export const publicMediaAnswerSchema = z.object({
 
 export type PublicMediaBody = z.infer<typeof publicMediaAnswerSchema>;
 export type PublicMediaFile = z.infer<typeof publicMediaFileSchema>;
+
+// GET /api/media/usage: each image file under the site's `src/` and `public/` folders, with the fields that name it, and
+// the documents that could not be read in full. `file` is the path from the site folder. `path` is the field's path in the
+// document's data (the frontmatter of a Markdown or MDX document). An image with no `usedBy` entry is named by no field
+// that was read.
+export const mediaUsageAnswerSchema = z.object({
+  images: z
+    .array(
+      z.object({
+        file: z.string(),
+        usedBy: z
+          .array(
+            z.object({
+              document: z.string(),
+              path: z.array(pathSegmentSchema).readonly(),
+            }),
+          )
+          .readonly(),
+      }),
+    )
+    .readonly(),
+  unread: z
+    .array(
+      z.object({
+        document: z.string(),
+        reason: z.enum([
+          'parse-error',
+          'unreadable',
+          'no-schema',
+          'unresolved-image',
+        ]),
+      }),
+    )
+    .readonly(),
+  /** False when files that differ from the commit of the bundle may hold uses that were not counted. */
+  complete: z.boolean(),
+});
+
+export type MediaUsageBody = z.infer<typeof mediaUsageAnswerSchema>;

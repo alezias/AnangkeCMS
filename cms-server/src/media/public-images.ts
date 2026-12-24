@@ -1,10 +1,10 @@
-// The listing of the image files under the site's `public/` folder (GET /api/media/public). A live walk of
-// the working copy, never a bundle field, so a pull is seen at once. The walk never follows a symlink or a junction: not
-// in the tree, not as `public/` itself, and not as a component of the requested sub-folder, each of which is checked with
-// `lstat`. A sub-folder with a `..` segment or a backslash is refused as it is written, not normalized. The output is
-// capped, the walk stops at the first eligible image after the cap (which makes `truncated` exact; each folder it visits is
-// still read and sorted in full), and a file that vanishes or changes type while the
-// walk runs is skipped.
+// The listing of the image files of the site's folders: `public/` for GET /api/media/public, and `public/` and `src/`
+// for the image usage index. A live walk of the working copy, never a bundle field, so a pull is seen at once. The walk
+// never follows a symlink or a junction: not in the tree, not as the listed folder itself, and not as a component of the
+// requested sub-folder, each of which is checked with `lstat`. A sub-folder with a `..` segment or a backslash is refused
+// as it is written, not normalized. The public listing is capped, the walk stops at the first eligible image after the
+// cap (which makes `truncated` exact; each folder it visits is still read and sorted in full), and a file that vanishes
+// or changes type while the walk runs is skipped.
 import { lstat, readdir, realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import type { PublicMediaBody } from 'cms-contract';
@@ -17,6 +17,10 @@ const STAT_CONCURRENCY = 16;
 
 /** An image extension at the end of a name, in any case. The same list as the missing-image warning (save/warnings.ts). */
 const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|avif|svg|ico)$/i;
+
+/** The same list, and TIFF, which an `image()` field of Astro also takes. */
+export const SOURCE_IMAGE_EXTENSION =
+  /\.(?:png|jpe?g|gif|webp|avif|svg|ico|tiff)$/i;
 
 /** A Windows drive prefix (`C:`), which makes a path absolute there. */
 const DRIVE_PREFIX = /^[a-z]:/i;
@@ -89,37 +93,82 @@ async function sizeOfFile(path: string): Promise<number | undefined> {
 }
 
 /**
- * The image files under `<siteFolder>/public/<folder>`, in path order, at most `cap`. Returns undefined when the listing
- * is refused: the folder is refused by `folderSegmentsOf`, `public/` or a component of the folder is a link, or the
- * real path leaves the site's `public/`. A missing `public/` or folder is an empty listing. Links inside the tree are
- * skipped.
+ * The image files under `<siteFolder>/public/<folder>`, in path order, at most `cap`, with the URL the site serves each
+ * one at. Returns undefined when the listing is refused (see `walkImages`).
  */
 export async function listPublicImages(
   siteFolder: string,
   folder = '',
   cap = PUBLIC_IMAGE_CAP,
 ): Promise<PublicMediaBody | undefined> {
+  const found = await walkImages(siteFolder, 'public', folder, cap);
+  if (found === undefined) return undefined;
+  return {
+    files: found.files.map(({ segments, size }) => ({
+      path: urlPathOf(segments),
+      size,
+    })),
+    truncated: found.truncated,
+  };
+}
+
+/**
+ * Every image file under `<siteFolder>/public/` and `<siteFolder>/src/`, as paths from the site folder, sorted. Links
+ * are not followed, so a folder that is itself a link gives nothing. `src/` also counts TIFF, which `image()` takes.
+ */
+export async function listSiteImages(siteFolder: string): Promise<string[]> {
+  const files: string[] = [];
+  for (const [top, extension] of [
+    ['public', IMAGE_EXTENSION],
+    ['src', SOURCE_IMAGE_EXTENSION],
+  ] as const) {
+    const found = await walkImages(siteFolder, top, '', Infinity, extension);
+    for (const { segments } of found?.files ?? [])
+      files.push([top, ...segments].join('/'));
+  }
+  return files.sort();
+}
+
+/** One image file: its path below the walked top folder, and its size in bytes. */
+interface FoundImage {
+  readonly segments: readonly string[];
+  readonly size: number;
+}
+
+/**
+ * The image files under `<siteFolder>/<top>/<folder>`, in path order, at most `cap`. Returns undefined when the walk
+ * is refused: the folder is refused by `folderSegmentsOf`, `<top>/` or a component of the folder is a link, or the
+ * real path leaves the site's `<top>/`. A missing `<top>/` or folder has no files. Links inside the tree are
+ * skipped.
+ */
+async function walkImages(
+  siteFolder: string,
+  top: 'public' | 'src',
+  folder: string,
+  cap: number,
+  extension = IMAGE_EXTENSION,
+): Promise<{ files: FoundImage[]; truncated: boolean } | undefined> {
   const base = folderSegmentsOf(folder);
   if (base === undefined) return undefined;
-  const publicPath = join(siteFolder, 'public');
-  const rootKind = await kindOf(publicPath);
+  const topPath = join(siteFolder, top);
+  const rootKind = await kindOf(topPath);
   if (rootKind === 'link' || rootKind === 'other') return undefined;
   if (rootKind === 'missing') return { files: [], truncated: false };
-  let start = publicPath;
+  let start = topPath;
   for (const segment of base) {
     start = join(start, segment);
     const kind = await kindOf(start);
     if (kind === 'link') return undefined;
     if (kind !== 'folder') return { files: [], truncated: false };
   }
-  // The links are refused above; this also catches a link in a folder above the site, and keeps the walk inside public/.
+  // The links are refused above; this also catches a link in a folder above the site, and keeps the walk inside
+  // the top folder.
   const site = await realFolder(siteFolder);
   const real = await realFolder(start);
   if (site === undefined || real === undefined) return undefined;
-  const publicReal = join(site, 'public');
-  if (real !== publicReal && !real.startsWith(publicReal + sep))
-    return undefined;
-  const files: { path: string; size: number }[] = [];
+  const topReal = join(site, top);
+  if (real !== topReal && !real.startsWith(topReal + sep)) return undefined;
+  const files: FoundImage[] = [];
   let truncated = false;
   const walk = async (
     directory: string,
@@ -136,7 +185,7 @@ export async function listPublicImages(
         window.map((entry) =>
           entry.isFile() &&
           !entry.name.includes('\\') &&
-          IMAGE_EXTENSION.test(entry.name)
+          extension.test(entry.name)
             ? sizeOfFile(join(directory, entry.name))
             : Promise.resolve(undefined),
         ),
@@ -155,7 +204,7 @@ export async function listPublicImages(
           truncated = true;
           return;
         }
-        files.push({ path: urlPathOf(next), size });
+        files.push({ segments: next, size });
       }
     }
   };

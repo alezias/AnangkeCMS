@@ -747,6 +747,37 @@ describe('openRepo: changedPaths', () => {
     ]);
   });
 
+  it('with a commit, lists what differs between it and cms/work, published saves included', async () => {
+    const fixture = await fixtureIn(await newRoot(), 'site');
+    const repo = repoOf(fixture);
+    const built = await repo.revParse(WORK);
+    await edit(fixture, 'notes/c.md', 'gamma\n');
+    await save(repo, ['notes/c.md'], 'save');
+    await git(fixture.state.repoDir, ['push', 'origin', `${WORK}:main`]);
+    await git(fixture.state.repoDir, ['fetch', 'origin']);
+    await expect(repo.changedPaths()).resolves.toEqual([]);
+    await expect(repo.changedPaths(built)).resolves.toEqual([
+      { path: 'notes/c.md', status: 'created' },
+    ]);
+    await expect(repo.changedPaths('0'.repeat(40))).rejects.toThrow(GitError);
+    await expect(repo.changedPaths('--output=x')).rejects.toThrow();
+  });
+
+  it('with a commit that cms/work has not reached, lists what cms/work still holds', async () => {
+    const root = await newRoot();
+    const fixture = await fixtureIn(root, 'site');
+    const repo = repoOf(fixture);
+    const other = join(root, 'other');
+    await git(root, ['clone', fixture.config.remote, other]);
+    await rm(join(other, 'site/notes/b.md'));
+    await git(other, ['commit', '--all', '--message', 'upstream delete']);
+    await git(other, ['push', 'origin', 'HEAD:main']);
+    await git(fixture.state.repoDir, ['fetch', 'origin']);
+    await expect(
+      repo.changedPaths(await repo.revParse('origin/main')),
+    ).resolves.toEqual([{ path: 'notes/b.md', status: 'created' }]);
+  });
+
   it('a changeset reader keeps the origin tip it was taken at, when origin moves on', async () => {
     const fixture = await fixtureIn(await newRoot(), 'site');
     const repo = repoOf(fixture);

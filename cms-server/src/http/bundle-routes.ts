@@ -203,9 +203,9 @@ async function documentsAnswer(
 /**
  * The documents a collection list is read from: the bundle's, less the ones the changeset deletes, then the ones the saves
  * created (the changeset's createdRecords, one per key). Without a repo there is no changeset, so the bundle's documents
- * alone.
+ * alone. Exported for GET /api/media/usage, which reads the same documents.
  */
-async function listedDocumentsOf(
+export async function listedDocumentsOf(
   bundle: Bundle,
   workingCopy: string,
   repo: ChangesetRepo | undefined,
