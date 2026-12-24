@@ -7,6 +7,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import { fieldCrumbsOf } from '../model/breadcrumbs.ts';
+import { type ClickTarget, targetsOfClick } from '../model/click-to-edit.ts';
 import { cmsAddressOf } from '../model/cms-address.ts';
 import { documentIdOf } from '../model/content-tree.ts';
 import type { DiscardUndo } from '../model/discard-undo.ts';
@@ -14,11 +15,6 @@ import type { DocumentNames } from '../model/document-names.ts';
 import type { DocumentSession } from '../model/document-session.ts';
 import type { DraftStore } from '../model/draft-store.ts';
 import { sameFieldPath } from '../model/field-map.ts';
-import {
-  type SearchableDocument,
-  type TextFieldMatch,
-  textMatchesOf,
-} from '../model/field-text-match.ts';
 import type { Origin } from '../model/landing.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { ownDocumentOf, pageTitleOf } from '../model/page-owner.ts';
@@ -47,14 +43,12 @@ import { type ListTab, SidePanel } from './side-panel.tsx';
 import { type LanguageChoice, StatusBar } from './status-bar.tsx';
 import { UndoHold } from './undo-hold.tsx';
 
-type RevealChoice = 'detect' | 'body' | 'field';
-
 type ClickResult =
   | { readonly kind: 'none'; readonly text: string }
   | {
       readonly kind: 'matches';
       readonly text: string;
-      readonly matches: readonly TextFieldMatch[];
+      readonly matches: readonly ClickTarget[];
     };
 
 /** The focused element when it is a box that writes its value on blur: a number or a date (NumberField and DateField) sends
@@ -230,9 +224,7 @@ export function App({
     restoration === undefined || restoration.ready.peek();
   /** Opens a document from a click in the preview and reveals its field; only the newest click may reveal. */
   async function openAndReveal(
-    documentKey: string,
-    path: readonly FieldSegment[],
-    reveal: RevealChoice,
+    { document: documentKey, path, caret }: ClickTarget,
     seq: number,
     origin: Origin,
   ): Promise<void> {
@@ -244,56 +236,34 @@ export function App({
     if (clickSeq.current !== seq) return;
     const open = session.current.peek();
     if (open?.key !== documentKey) return;
-    if (reveal === 'body') {
-      session.expand.revealBody(origin);
-      return;
-    }
-    if (reveal === 'field') {
-      session.expand.reveal([...path], origin);
-      return;
-    }
     const body = open.tree.body !== undefined && sameFieldPath(path, ['body']);
-    if (body) session.expand.revealBody(origin);
+    if (body) session.expand.revealBody(origin, caret);
     else session.expand.reveal([...path], origin);
   }
-  // A click in the preview: a mapped field opens its document and reveals the path; otherwise the clicked text is searched
-  // over the page's documents, and one match opens, several are listed and none says so. A new click, a new preview
-  // path and an explicit open invalidate a search still waiting for its reads.
+  // A click in the preview: one field opens its document and reveals the path, several are listed and none says so. A
+  // new click, a new preview path and an explicit open invalidate a click still waiting for its reads.
   useEffect(() => {
     if (click === undefined) return;
     const seq = ++clickSeq.current;
     setClickResult(undefined);
-    if (click.document !== undefined && click.path !== undefined) {
-      void openAndReveal(click.document, click.path, 'detect', seq, 'page');
-      return;
-    }
-    const documents = view.documents;
     void (async () => {
       if (!canOpen()) return;
-      const read = await Promise.all(
-        documents.map((key) => session.searchable(key)),
-      );
+      const targets = await targetsOfClick(click, {
+        documents: view.documents,
+        read: (key) => session.searchable(key),
+        openKey: session.current.peek()?.key,
+        ownKey: pageKey,
+      });
       if (clickSeq.current !== seq) return;
-      const found = read.filter(
-        (doc): doc is SearchableDocument => doc !== undefined,
-      );
-      const matches = textMatchesOf(found, click.text);
-      const only = matches.length === 1 ? matches[0] : undefined;
+      const only = targets.length === 1 ? targets[0] : undefined;
       if (only !== undefined) {
-        await openAndReveal(
-          only.document,
-          only.path,
-          only.body ? 'body' : 'field',
-          seq,
-          'page',
-        );
+        await openAndReveal(only, seq, 'page');
         return;
       }
-      if (clickSeq.current !== seq) return;
       setClickResult(
-        matches.length === 0
+        targets.length === 0
           ? { kind: 'none', text: click.text }
-          : { kind: 'matches', text: click.text, matches },
+          : { kind: 'matches', text: click.text, matches: targets },
       );
     })();
   }, [click]);
@@ -541,13 +511,7 @@ export function App({
                         const seq = clickSeq.current + 1;
                         clickSeq.current = seq;
                         setClickResult(undefined);
-                        void openAndReveal(
-                          match.document,
-                          match.path,
-                          match.body ? 'body' : 'field',
-                          seq,
-                          'form',
-                        );
+                        void openAndReveal(match, seq, 'form');
                       }}
                     >
                       {strings.clickMatch(

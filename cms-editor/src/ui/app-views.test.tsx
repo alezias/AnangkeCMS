@@ -577,6 +577,20 @@ describe('the click-to-edit matches', () => {
       ).toHaveLength(2),
     );
     expect(listHidden(root)).toBe(true);
+    // The open document's match comes first, and no other is dropped.
+    const listedFirst = (): string =>
+      must(root.querySelector('section.click-matches button')).textContent ??
+      '';
+    expect(listedFirst()).toContain('pages/one');
+    await openFromList(root, 'pages/two');
+    await act(async () => {
+      click.value = { ...REPEATED };
+      await settle();
+    });
+    await vi.waitFor(() => expect(listedFirst()).toContain('pages/two'));
+    expect(root.querySelectorAll('section.click-matches button')).toHaveLength(
+      2,
+    );
     expect(
       must(root.querySelector('section.click-matches')).compareDocumentPosition(
         must(backOf(root)),

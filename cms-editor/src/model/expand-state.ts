@@ -33,7 +33,12 @@ export type RevealRequest =
       readonly path: readonly FieldSegment[];
       readonly origin: Origin;
     }
-  | { readonly kind: 'body'; readonly origin: Origin };
+  | {
+      readonly kind: 'body';
+      readonly origin: Origin;
+      /** Where the caret goes in the body's text; without it the caret stays where it is. */
+      readonly caret?: number | undefined;
+    };
 
 /** The index of the row of `list` that a path is in, or undefined when the path is not inside a row of that list. */
 function rowOf(
@@ -76,7 +81,7 @@ export interface ExpandState {
   /** Opens every container above a path, and asks the form to bring the field into its band and focus its first control. */
   reveal(path: readonly FieldSegment[], origin: Origin): void;
   /** Asks the form to bring the Markdown body into its band and focus it. */
-  revealBody(origin: Origin): void;
+  revealBody(origin: Origin, caret?: number): void;
   /** What `reveal` asked for, until the form has answered. */
   readonly request: ReadonlySignal<RevealRequest | undefined>;
   /** The form answers a request: it is cleared only if no newer one has come. */
@@ -125,8 +130,8 @@ export function createExpandState(): ExpandState {
       open(path);
       request.value = { kind: 'field', path, origin };
     },
-    revealBody(origin) {
-      request.value = { kind: 'body', origin };
+    revealBody(origin, caret) {
+      request.value = { kind: 'body', origin, caret };
     },
     request,
     answered(answered) {

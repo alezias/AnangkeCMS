@@ -15,9 +15,9 @@ import {
   vi,
 } from 'vitest';
 import { en } from '../../strings/en.ts';
+import { caretBottomOf } from '../caret-line.ts';
 import type { FieldProps } from './field-props.ts';
 import {
-  caretBottomOf,
   fitGrowingAreasIn,
   GrowingArea,
   type GrowingAreaProps,

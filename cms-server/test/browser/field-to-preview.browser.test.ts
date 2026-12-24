@@ -535,12 +535,13 @@ describe('click-to-field and show in preview in the editor', () => {
         await matches.waitFor();
         const labels = await matches.locator('button').allTextContents();
         const menu = 'data:src/config/menu.json';
+        // The texts come before the addresses that hold the same word.
         expect(labels).toStrictEqual([
           `${menu}: main › Item 3 › name`,
-          `${menu}: main › Item 3 › url`,
           `${menu}: footer › Item 1 › menu › Item 1 › text`,
-          `${menu}: footer › Item 1 › menu › Item 1 › url`,
           `${menu}: footer › Item 2 › menu › Item 3 › text`,
+          `${menu}: main › Item 3 › url`,
+          `${menu}: footer › Item 1 › menu › Item 1 › url`,
           `${menu}: footer › Item 2 › menu › Item 3 › url`,
         ]);
       } finally {

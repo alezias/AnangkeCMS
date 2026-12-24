@@ -7,6 +7,7 @@ import {
   type FieldSegment,
   type FieldTree,
 } from 'cms-contract';
+import { caretInBody } from './body-caret.ts';
 import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import { getPath } from './paths.ts';
 
@@ -23,7 +24,14 @@ export interface TextFieldMatch {
   readonly document: string;
   readonly path: readonly FieldSegment[];
   readonly body: boolean;
+  /** The value is an address (of a page, a file or a mail), which a page shows less than it shows a text. */
+  readonly address: boolean;
+  /** For a body whose text was found: the place in it for the caret. */
+  readonly caret?: number;
 }
+
+/** A whole value that is an address: a web, mail or phone link, or a path. */
+const ADDRESS = /^(?:(?:https?|mailto|tel):|\.{0,2}\/|#)\S*$/i;
 
 /** Folds the whitespace and case of a text for comparison. */
 function fold(value: string): string {
@@ -44,7 +52,12 @@ function walk(
     case 'text':
     case 'markdown':
       if (typeof value === 'string' && fold(value).includes(needle))
-        matches.push({ document, path, body: false });
+        matches.push({
+          document,
+          path,
+          body: false,
+          address: ADDRESS.test(value.trim()),
+        });
       return;
     case 'list':
       if (!Array.isArray(value)) return;
@@ -89,7 +102,8 @@ function walk(
   }
 }
 
-/** The string fields of `documents` whose value equals `text` or contains it, in document and field order. */
+/** The string fields of `documents` whose value equals `text` or contains it, in document and field order. A body also
+ *  matches when its text does once the Markdown formatting is taken out. */
 export function textMatchesOf(
   documents: readonly SearchableDocument[],
   text: string,
@@ -113,8 +127,16 @@ export function textMatchesOf(
     }
     if (document.tree.body !== undefined) {
       const body = getPath(document.value, ['body']);
-      if (typeof body === 'string' && fold(body).includes(needle))
-        matches.push({ document: document.key, path: ['body'], body: true });
+      if (typeof body !== 'string') continue;
+      const caret = caretInBody(body, text);
+      if (caret !== undefined || fold(body).includes(needle))
+        matches.push({
+          document: document.key,
+          path: ['body'],
+          body: true,
+          address: false,
+          ...(caret === undefined ? {} : { caret }),
+        });
     }
   }
   return matches;
