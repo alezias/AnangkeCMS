@@ -1,5 +1,6 @@
 // The write stage of a save: the planned files are written
-// atomically, committed on cms/work, and the after-commit hooks run. A failure restores the paths from HEAD, so the
+// atomically, committed on cms/work, and the after-commit hooks run. A locked git index stops the save before the first
+// write. A later failure restores the paths from HEAD, so the
 // working copy is as it was before the save. Runs inside the repo lock.
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -26,6 +27,14 @@ export async function writeChanges(
       ...ctx.plan.map((op) => op.path),
     ]),
   ];
+  try {
+    // The files are written without git, so git must be able to write the index before any of that.
+    await ctx.tx.assertIndexWritable();
+  } catch (error) {
+    return apiError('save-failed', {
+      message: `Nothing was saved: ${messageOf(error)}`,
+    });
+  }
   try {
     await copyImages(ctx);
     for (const op of ctx.plan) await applyOp(ctx, op);
