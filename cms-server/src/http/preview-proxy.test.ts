@@ -320,10 +320,11 @@ describe('createPreviewProxy', () => {
 
   it('passes on an answer that the node gives before the body has all arrived', async () => {
     const port = await frontOf((req, res) => {
-      // The node keeps reading: one that closed here could reset the connection and lose its own answer.
+      // The node sends its whole answer but does not end it: ending would close the connection with the body still
+      // arriving, and the reset can lose the answer.
       req.resume();
       res.writeHead(413, { 'content-length': 9 });
-      res.end('too large');
+      res.write('too large');
     });
     const client = httpRequest({ port, method: 'POST', path: '/up' });
     client.on('error', () => undefined);
