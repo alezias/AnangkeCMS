@@ -1741,6 +1741,128 @@ describe('GET /api/documents?collection= with the changes of a save', () => {
   });
 });
 
+describe('GET /api/documents?collection= and the hidden flag', () => {
+  const PAGES_SCHEMA = {
+    type: 'object',
+    properties: {
+      title: { type: 'string' },
+      draft: { type: 'boolean' },
+      live: { type: 'boolean' },
+    },
+    required: ['title'],
+  };
+
+  /** The list of a `pages` collection of one JSON document, whose text is `text`, under the schema.json entry `entry`. */
+  async function listOnePage(
+    text: string,
+    entry: Record<string, unknown> = {},
+  ): Promise<{ documents: Record<string, unknown>[] }> {
+    const dir = await bundleFolder({
+      'documents.json': JSON.stringify([
+        record({ key: 'pages/one', file: 'src/one.json', format: 'json' }),
+      ]),
+      'schema.json': JSON.stringify({
+        pages: { ...entry, schema: PAGES_SCHEMA },
+      }),
+    });
+    const root = await tempWorkingCopy({ 'src/one.json': text });
+    const response = await appOver(dir, root).request(
+      '/api/documents?collection=pages',
+    );
+    return (await response.json()) as { documents: Record<string, unknown>[] };
+  }
+
+  it('adds hidden to a document whose switch is off', async () => {
+    const text = '{"title":"One","draft":true}';
+    expect(await listOnePage(text)).toEqual({
+      documents: [
+        {
+          key: 'pages/one',
+          file: 'src/one.json',
+          revision: revisionOf(text),
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'One',
+          hidden: true,
+        },
+      ],
+    });
+  });
+
+  it('leaves out hidden for a document whose switch is on', async () => {
+    const text = '{"title":"One","draft":false}';
+    expect(await listOnePage(text)).toEqual({
+      documents: [
+        {
+          key: 'pages/one',
+          file: 'src/one.json',
+          revision: revisionOf(text),
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'One',
+        },
+      ],
+    });
+  });
+
+  it('leaves out hidden for a document with no value for the field, which reads as shown', async () => {
+    const text = '{"title":"One"}';
+    expect(await listOnePage(text)).toEqual({
+      documents: [
+        {
+          key: 'pages/one',
+          file: 'src/one.json',
+          revision: revisionOf(text),
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'One',
+        },
+      ],
+    });
+  });
+
+  it('leaves out hidden for a collection where the convention is off', async () => {
+    const text = '{"title":"One","draft":true}';
+    expect(await listOnePage(text, { visibility: 'none' })).toEqual({
+      documents: [
+        {
+          key: 'pages/one',
+          file: 'src/one.json',
+          revision: revisionOf(text),
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'One',
+        },
+      ],
+    });
+  });
+
+  it('reads the field and the value that the site config names, not the convention field', async () => {
+    const text = '{"title":"One","draft":true,"live":true}';
+    expect(
+      await listOnePage(text, {
+        visibility: { field: 'live', hiddenWhen: false },
+      }),
+    ).toEqual({
+      documents: [
+        {
+          key: 'pages/one',
+          file: 'src/one.json',
+          revision: revisionOf(text),
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          title: 'One',
+        },
+      ],
+    });
+  });
+});
+
 describe('errors of the bundle routes', () => {
   it('lets an error that is not a BundleError reach the default 500, not bundle-invalid', async () => {
     const app = createTestApp({

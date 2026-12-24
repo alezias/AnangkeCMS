@@ -71,6 +71,8 @@ export const documentListItemSchema = z.object({
   buildTimeFields: z.array(z.string()).readonly().optional(),
   title: z.string(),
   error: z.literal(true).optional(),
+  /** Set only when the document's switch is off, so the site does not show it. */
+  hidden: z.literal(true).optional(),
 });
 
 export const documentListAnswerSchema = z.object({

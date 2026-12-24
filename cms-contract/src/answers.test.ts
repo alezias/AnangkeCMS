@@ -84,6 +84,7 @@ describe('answer schemas accept the bodies the routes send', () => {
             editable: true,
             buildTime: false,
             title: 'A',
+            hidden: true,
           },
           {
             key: 'posts/b',
