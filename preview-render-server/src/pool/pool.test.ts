@@ -1582,6 +1582,29 @@ describe('createRenderPool: auto', () => {
     expect(pool.mode().effective).toBe('fresh');
   });
 
+  it('finds state in a drop after an edit was undone and the count recovered', async () => {
+    // What the shared worker lists for /blog, in order: all, hidden by an edit, undone, lost to state.
+    const counts = [5, 0, 5, 0];
+    // What a fresh worker lists for the same jobs: the edit, then the undone draft.
+    const fresh = [0, 5];
+    const harness = new Harness({
+      render: (w, job) => {
+        if (job.page === '/') return Promise.resolve(replyWith(1));
+        const list = w.id === 1 ? counts : fresh;
+        return Promise.resolve(replyWith(list.shift() ?? 0));
+      },
+    });
+    const pool = poolOf(harness, 'auto');
+    for (let i = 0; i < 3; i++) {
+      await pool.render(jobFor('/blog'));
+    }
+    expect(pool.mode().effective).toBe('shared');
+    const lost = await pool.render(jobFor('/blog'));
+    expect(lost.mode).toBe('fresh');
+    expect(documentCount(lost)).toBe(5);
+    expect(pool.mode().effective).toBe('fresh');
+  });
+
   /** The shared worker lists 5 documents for /blog and then 2; every other worker does `fresh`. */
   function suspicion(fresh: () => Promise<WorkerReply>) {
     return new Harness({

@@ -4,7 +4,7 @@
 //   shared  one long-lived worker, replaced when it ends
 //   auto    shared, once a check finds that the site keeps no state between renders; fresh when it finds state, or when
 //           the check does not finish (for the rest of that editing session). State shows as a render that reads fewer
-//           documents than the first one of its page, and more in a fresh worker
+//           documents than its page did before, and more in a fresh worker
 // Per page one render runs or waits at a time, and a newer request replaces the waiting one. Every worker lifecycle step
 // (load, warm, exit) goes through one lifecycle queue, so at most one runs at a time; renders may overlap with them. The workers are behind
 // `WorkerHandle`, so the tests run the pool with fakes (worker-host.ts holds the real ones).
@@ -208,8 +208,8 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   /** Under `auto`: the check did not finish, or a fresh render did not confirm a lower count. No state was found, so
    *  `effective` is fresh for this session only. The session end clears it. */
   let checkFailed = false;
-  /** `auto`: the documents the first render of each path read. */
-  const firstDocuments = new Map<string, number>();
+  /** `auto`: the documents each path is expected to read: the most a shared render read, or what a confirmed drop left. */
+  const pageDocuments = new Map<string, number>();
   let shared: SharedWorker | null = null;
   const spares: Spare[] = [];
   /** The last worker that failed to load, and how many loads failed in a row. */
@@ -456,8 +456,8 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     void exit(entry.handle, true);
   }
 
-  /** One render in the shared worker, at most `limitMs`. Under `auto` it also compares the documents read with the path's first
-   *  render: fewer is checked in a fresh worker (confirmFewer), and the answer is then that worker's. */
+  /** One render in the shared worker, at most `limitMs`. Under `auto` it also compares the documents read with the path's
+   *  count: fewer is checked in a fresh worker (confirmFewer), and the answer is then that worker's. */
   async function renderShared(
     job: RenderJob,
     limitMs = renderTimeoutMs,
@@ -485,16 +485,16 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     if (configured !== 'auto' || effective === 'fresh') return answer;
     const count = documentCount(reply);
     if (count === undefined) return answer;
-    const first = firstDocuments.get(job.page);
-    if (first === undefined) {
-      firstDocuments.set(job.page, count);
+    const expected = pageDocuments.get(job.page);
+    // A higher count replaces a lower one, such as after an undo: a later drop is measured from it.
+    if (expected === undefined || count >= expected) {
+      pageDocuments.set(job.page, count);
       return answer;
     }
-    if (count >= first) return answer;
-    return confirmFewer(entry, job, count, first);
+    return confirmFewer(entry, job, count, expected);
   }
 
-  /** A shared render that read fewer documents than the first one of its page is only a suspicion: an edit does that too,
+  /** A shared render that read fewer documents than its page's count is only a suspicion: an edit does that too,
    *  when it hides a post or removes a reference. The same job runs once in a fresh worker, which holds nothing of earlier
    *  renders, and the answer is that one. More documents there: the site keeps state. The same or fewer: the edit is the
    *  cause, and the fresh count is the page's count from now on. */
@@ -502,9 +502,9 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     entry: SharedWorker,
     job: RenderJob,
     count: number,
-    first: number,
+    expected: number,
   ): Promise<RenderAnswer> {
-    const unconfirmed = `[preview] ${job.page} read ${count} documents after ${first} and a fresh render did not confirm it, so renders run in fresh workers`;
+    const unconfirmed = `[preview] ${job.page} read ${count} documents after ${expected} and a fresh render did not confirm it, so renders run in fresh workers`;
     const leaveUnconfirmed = (): void => {
       // While the check has not decided, it is a check that did not finish (check).
       if (effective === null) return;
@@ -532,10 +532,10 @@ export function createRenderPool(options: PoolOptions): RenderPool {
       leaveUnconfirmed();
     } else if (fresh > count) {
       switchToFresh(
-        `[preview] ${job.page} read ${count} documents after ${first}: the site keeps state between renders, so renders run in fresh workers`,
+        `[preview] ${job.page} read ${count} documents after ${expected}: the site keeps state between renders, so renders run in fresh workers`,
       );
     } else {
-      firstDocuments.set(job.page, fresh);
+      pageDocuments.set(job.page, fresh);
     }
     return answer;
   }
@@ -713,7 +713,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     effective = 'fresh';
     checkFailed = true;
     // The counts of the failed check are no baseline for a later check.
-    firstDocuments.clear();
+    pageDocuments.clear();
     if (!closed) {
       log(
         `[preview] the render isolation check did not finish, so this session renders in fresh workers: ${firstLine(error)}`,
@@ -754,7 +754,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     if (checkFailed) {
       effective = null;
       checkFailed = false;
-      firstDocuments.clear();
+      pageDocuments.clear();
     }
     log('[preview] the editing session ended: the render workers exit');
     const handles = [
