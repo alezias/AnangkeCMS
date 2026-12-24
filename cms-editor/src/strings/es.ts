@@ -18,6 +18,13 @@ export const es: Strings = {
   thisPage: 'Esta página',
   sharedGroup: 'Compartido en todo el sitio',
   sharedAlsoUsed: 'También se usan en otras páginas.',
+  placeNames: {
+    header: 'encabezado',
+    nav: 'navegación',
+    main: 'contenido',
+    aside: 'lateral',
+    footer: 'pie',
+  },
   unsavedGroup: (count) => `Cambios sin guardar (${numberOf(count, LOCALE)})`,
   savedGroup: (count) => `Guardados, sin publicar (${numberOf(count, LOCALE)})`,
   noUnsaved: 'No hay cambios sin guardar',

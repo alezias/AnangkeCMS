@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
-import { shownFieldsOf } from '../model/field-map.ts';
+import { type ShownFields, shownFieldsOf } from '../model/field-map.ts';
 import { en } from '../strings/en.ts';
 import { SidePanel } from './side-panel.tsx';
 
@@ -611,5 +611,227 @@ describe('SidePanel while the address shows no page', () => {
     expect(root.textContent).not.toContain(en.noDocuments);
     root.querySelector<HTMLButtonElement>('.no-page button')?.click();
     expect(onHomePage).toHaveBeenCalledOnce();
+  });
+});
+
+describe('SidePanel places of the shared rows', () => {
+  const NAMES: Readonly<Record<string, string>> = {
+    'data:src/config/layout.json': 'Layout',
+    'data:src/config/menu.json': 'Menu',
+    'data:src/config/social.json': 'Social',
+    'data:src/config/plain.json': 'Plain',
+  };
+  const nameOf = (key: string): string | undefined => NAMES[key];
+  const sharedKeys = Object.keys(NAMES);
+
+  /** The text of each row of the shared group, in order. */
+  function sharedRows(root: HTMLElement): (string | null)[] {
+    return [...root.querySelectorAll('.list-group-shared li button')].map(
+      (row) => row.textContent,
+    );
+  }
+
+  it('names the places after each shared row name, in the order header, navigation, main, sidebar, footer, each once', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={sharedKeys}
+        strings={en}
+        onOpen={vi.fn()}
+        nameOf={nameOf}
+        evidence={shownFieldsOf(
+          '/',
+          {
+            'data:src/config/layout.json': {
+              body: [['a'], ['b'], ['c'], ['d'], ['e']],
+              head: [],
+              landmarks: {
+                footer: [['e']],
+                aside: [['d']],
+                main: [['c']],
+                nav: [['b']],
+                header: [['a'], ['b']],
+              },
+            },
+            'data:src/config/menu.json': {
+              body: [['a']],
+              head: [],
+              landmarks: { footer: [['a']], header: [['a']] },
+            },
+            'data:src/config/social.json': {
+              body: [['a']],
+              head: [],
+              landmarks: { footer: [['a']] },
+            },
+          },
+          true,
+        )}
+      />,
+      root,
+    );
+    expect(sharedRows(root)).toStrictEqual([
+      'Layout · header, navigation, main, sidebar, footer',
+      'Menu · header, footer',
+      'Social · footer',
+      'Plain',
+    ]);
+  });
+
+  it('drops the places when the page changes or no probe has answered, and shows the places of the new page', () => {
+    const root = document.createElement('div');
+    const draw = (evidence: ShownFields | undefined) =>
+      render(
+        <SidePanel
+          documents={sharedKeys}
+          strings={en}
+          onOpen={vi.fn()}
+          nameOf={nameOf}
+          evidence={evidence}
+        />,
+        root,
+      );
+    draw(
+      shownFieldsOf(
+        '/',
+        {
+          'data:src/config/menu.json': {
+            body: [['a']],
+            head: [],
+            landmarks: { footer: [['a']], header: [['a']] },
+          },
+          'data:src/config/social.json': {
+            body: [['a']],
+            head: [],
+            landmarks: { footer: [['a']] },
+          },
+        },
+        true,
+      ),
+    );
+    expect(sharedRows(root)).toStrictEqual([
+      'Layout',
+      'Menu · header, footer',
+      'Social · footer',
+      'Plain',
+    ]);
+    draw(undefined);
+    expect(sharedRows(root)).toStrictEqual([
+      'Layout',
+      'Menu',
+      'Social',
+      'Plain',
+    ]);
+    draw(
+      shownFieldsOf(
+        '/contact',
+        {
+          'data:src/config/social.json': {
+            body: [['x']],
+            head: [],
+            landmarks: { main: [['x']] },
+          },
+        },
+        true,
+      ),
+    );
+    expect(sharedRows(root)).toStrictEqual([
+      'Layout',
+      'Menu',
+      'Social · main',
+      'Plain',
+    ]);
+  });
+
+  it('gives no place to a row of This page, even when the probe located its document', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['blog/a', 'data:src/config/menu.json']}
+        own="blog/a"
+        strings={en}
+        onOpen={vi.fn()}
+        nameOf={nameOf}
+        evidence={shownFieldsOf(
+          '/',
+          {
+            'blog/a': {
+              body: [['a']],
+              head: [],
+              landmarks: { footer: [['a']] },
+            },
+          },
+          true,
+        )}
+      />,
+      root,
+    );
+    expect(
+      [...root.querySelectorAll('#list-group-this-page ~ ul button')].map(
+        (row) => row.textContent,
+      ),
+    ).toStrictEqual(['blog/a']);
+    expect(root.querySelectorAll('.row-place')).toHaveLength(0);
+  });
+
+  it('keeps the changed mark first, then the name, then the place, whose separator is hidden from assistive technology', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['data:src/config/menu.json']}
+        dirtyDocuments={['data:src/config/menu.json']}
+        strings={en}
+        onOpen={vi.fn()}
+        nameOf={nameOf}
+        evidence={shownFieldsOf(
+          '/',
+          {
+            'data:src/config/menu.json': {
+              body: [['a']],
+              head: [],
+              landmarks: { footer: [['a']] },
+            },
+          },
+          true,
+        )}
+      />,
+      root,
+    );
+    const row = root.querySelector('li[data-key] button');
+    expect(
+      [...(row?.children ?? [])].map((child) => child.className),
+    ).toStrictEqual(['draft-dot', 'row-name', 'row-place']);
+    expect(root.querySelector('.row-name')?.textContent).toBe('Menu');
+    expect(root.querySelector('.row-place')?.textContent).toBe('· footer');
+    expect(root.querySelector('.row-sep')?.getAttribute('aria-hidden')).toBe(
+      'true',
+    );
+  });
+
+  it('keeps the path of a namesake before its places', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['data:src/config/menu.json', 'data:src/footer/menu.json']}
+        strings={en}
+        onOpen={vi.fn()}
+        nameOf={() => 'Menu'}
+        evidence={shownFieldsOf(
+          '/',
+          {
+            'data:src/config/menu.json': {
+              body: [['a']],
+              head: [],
+              landmarks: { footer: [['a']] },
+            },
+          },
+          true,
+        )}
+      />,
+      root,
+    );
+    expect(sharedRows(root)).toStrictEqual([
+      'Menu config/menu.json · footer',
+      'Menu footer/menu.json',
+    ]);
   });
 });
