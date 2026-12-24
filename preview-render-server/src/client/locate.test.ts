@@ -904,6 +904,21 @@ describe('excludeUnlocated', () => {
     ).toEqual({ exclude: { 'blog/a': [['icon']] } });
   });
 
+  it('keeps the fields of a document that is found only in the head', () => {
+    expect(
+      excluded(
+        `<head><title>xcms3x T</title></head>${PROBE}`,
+        RENDER,
+        undefined,
+        {
+          ...nowhere,
+          xcms3x: { document: 'blog/b', path: ['meta_title'], kind: 'string' },
+          xcms4x: { document: 'blog/b', path: ['title'], kind: 'string' },
+        },
+      ),
+    ).toEqual({ exclude: { 'blog/a': [['icon']] } });
+  });
+
   it('gives nothing when every field was found', () => {
     expect(
       excluded(PROBE, RENDER, undefined, { xcms1x: token(['title']) }),

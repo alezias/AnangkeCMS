@@ -335,8 +335,8 @@ function tagsOf(win: Window & typeof globalThis, html: string): string {
 
 /** The options of one more probe, when the probe's page has other elements than the render: a token changed what the
  *  page does (an icon name that is not found, for example). They add to `options` the fields whose token is in neither
- *  the body nor the head, of a document that has another field in one of them. Undefined when the two pages agree, when no field is left to exclude, or when there are more
- *  than one probe may exclude. */
+ *  the body nor the head, of a document that has another field in the body. Undefined when the two pages agree, when no
+ *  field is left to exclude, or when there are more than one probe may exclude. */
 export function excludeUnlocated(
   win: Window & typeof globalThis,
   html: { probe: string; render: string },
@@ -360,12 +360,12 @@ export function excludeUnlocated(
   }
   const exclude = new Map(Object.entries(options?.exclude ?? {}));
   let added = false;
-  // A document with no field found is one the page reads and does not show: its fields stay, so that this is still
-  // said of them.
+  // A document with no field in the body is one the page reads and does not show, also when the head names one of its
+  // fields: its fields stay, so that this is still said of them.
   const shownDocuments = new Set(
-    [...fields.values()]
-      .filter((field) => field.found)
-      .map((field) => field.token.document),
+    Object.entries(tokens)
+      .filter(([key]) => (located.get(key)?.locators.length ?? 0) > 0)
+      .map(([, token]) => token.document),
   );
   for (const { token, found } of fields.values()) {
     if (found || !shownDocuments.has(token.document)) continue;
