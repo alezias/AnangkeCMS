@@ -49,7 +49,7 @@ The CMS writes its log as JSON lines in the same terminal. The first start also 
 
 ## 4. A five-minute tour
 
-1. **Pick a page.** The preview on the right shows the sample site. Follow its links to the page you want, or stay on the homepage. On the left, the tab **On this page** lists the documents that the page reads. Choose **Homepage**.
+1. **Pick a page.** The preview on the right shows the sample site. Follow its links to the page you want, or stay on the homepage. On the left, the tab named after the page (**Home**, on the homepage) lists the documents that the page reads. Choose **Homepage**.
 2. **Edit a field.** The panel now shows the form of the document. Change the banner's title. The preview updates a moment after you stop typing, and a dot marks the field you changed. **Show in preview** under a field scrolls the page to it; the link above the form takes you back to the list.
 3. **Save.** Press **Save**. A chip above the buttons counts the documents you saved and opens the list of them. Your site's repository has not changed yet.
 4. **Publish.** Press **Publish**. Your saved changes become one commit on the `main` branch of the demo's local remote. To see it, run `git -C .dev/remote.git log --oneline`.

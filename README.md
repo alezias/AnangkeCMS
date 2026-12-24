@@ -30,7 +30,7 @@ npm run demo
 
 Then make a first edit:
 
-1. Under **On this page**, choose **Homepage**. The list holds everything the previewed page shows.
+1. On the **Home** tab, under **This page**, choose **Homepage**. The list holds everything the previewed page shows.
 2. Change the banner's title and watch the page follow.
 3. Press **Save**, then **Publish**. The demo publishes to the local git remote, so nothing leaves your machine.
 
