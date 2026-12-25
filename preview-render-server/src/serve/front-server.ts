@@ -4,6 +4,7 @@ import {
   type Server,
   type ServerResponse,
 } from 'node:http';
+import type { AddressBook } from '../book/types.ts';
 import { safeErrorLine } from '../error-line.ts';
 import { errorMessage } from '../error-message.ts';
 import { handlePoolRoute } from '../pool/front.ts';
@@ -37,6 +38,8 @@ interface FrontServerOptions {
   readonly pool?: RenderPool;
   /** The pages that reload instead of patch: their renders are marked, and their GETs answered (reload/marks.ts). */
   readonly reload?: ReloadMarks;
+  /** The answer of GET /__preview/addresses (book/address-book.ts). Served with the pool only. */
+  readonly addressBook?: () => AddressBook;
 }
 
 // Order per: the CSP header on every response, the gate, static
@@ -77,7 +80,13 @@ async function respond(
     if (serveStatic(options.clientDir, req, res, options.base)) return;
     if (
       options.pool &&
-      (await handlePoolRoute(options.pool, req, res, options.reload))
+      (await handlePoolRoute(
+        options.pool,
+        req,
+        res,
+        options.reload,
+        options.addressBook,
+      ))
     ) {
       return;
     }

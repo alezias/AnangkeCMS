@@ -5,7 +5,8 @@ import {
   bundleFolder,
   removeBundleFolders,
 } from '../../test/helpers/bundle.ts';
-import { type BundleSource, directoryBundleSource } from '../bundle/source.ts';
+import { directoryBundleSource } from '../bundle/source.ts';
+import { type BundleStore, createBundleStore } from '../bundle/store.ts';
 import { registerSiteRoutes } from './site-routes.ts';
 
 const VERSIONS = {
@@ -18,7 +19,7 @@ const VERSIONS = {
 /** An app with GET /api/site over the given deps. */
 function appWith(
   deps: Parameters<typeof registerSiteRoutes>[1],
-  bundle?: BundleSource,
+  bundle?: BundleStore,
 ): Hono {
   const app = new Hono();
   registerSiteRoutes(app, deps, bundle);
@@ -101,9 +102,10 @@ describe('GET /api/site with a bundle', () => {
 
   const pathsOver = async (changes: Record<string, string>) => {
     const dir = await bundleFolder(changes);
-    const response = await appWith(deps(), directoryBundleSource(dir)).request(
-      '/api/site',
-    );
+    const response = await appWith(
+      deps(),
+      createBundleStore(directoryBundleSource(dir)),
+    ).request('/api/site');
     expect(response.status).toBe(200);
     return ((await response.json()) as { reloadPaths: string[] }).reloadPaths;
   };

@@ -123,4 +123,30 @@ describe('createLifecycle', () => {
       'two',
     );
   });
+
+  it('runs a background step after every other one that waits', async () => {
+    const lifecycle = createLifecycle();
+    const order: string[] = [];
+    const step = (name: string) => async () => {
+      order.push(name);
+    };
+    await Promise.all([
+      lifecycle.run(step('running')),
+      lifecycle.run(step('background'), 'background'),
+      lifecycle.run(step('normal')),
+      lifecycle.run(step('urgent'), 'urgent'),
+    ]);
+    expect(order).toStrictEqual(['running', 'urgent', 'normal', 'background']);
+  });
+
+  it('is idle when no step runs or waits', async () => {
+    const lifecycle = createLifecycle();
+    expect(lifecycle.idle()).toBe(true);
+    const running = lifecycle.run(() => Promise.resolve());
+    const queued = lifecycle.run(() => Promise.resolve(), 'background');
+    expect(lifecycle.idle()).toBe(false);
+    await running;
+    await queued;
+    expect(lifecycle.idle()).toBe(true);
+  });
 });

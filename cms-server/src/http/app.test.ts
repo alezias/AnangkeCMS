@@ -11,7 +11,8 @@ import {
 import { git, makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
 import { saveRepoIn } from '../../test/helpers/repo.ts';
 import { previewSays } from '../../test/helpers/save-context.ts';
-import { type BundleSource, directoryBundleSource } from '../bundle/source.ts';
+import { directoryBundleSource } from '../bundle/source.ts';
+import { type BundleStore, createBundleStore } from '../bundle/store.ts';
 import type { Repo } from '../git/ops.ts';
 import { createWarmUp } from '../preview/preview-url.ts';
 import { createStatus } from '../preview/status.ts';
@@ -27,8 +28,8 @@ vi.mock('./overlay-routes.ts', async (importOriginal) => {
   };
 });
 
-// A bundle source with no bundle: a registered bundle route answers 503 `no-bundle`, an unregistered one 404 `not_found`.
-const noBundle: BundleSource = { current: async () => null };
+// A bundle store with no bundle: a registered bundle route answers 503 `no-bundle`, an unregistered one 404 `not_found`.
+const noBundle: BundleStore = { current: async () => null };
 const repo = {} as Repo;
 const WORKING_COPY = 'unused-working-copy';
 
@@ -76,7 +77,7 @@ describe('createApp', () => {
         remote: 'https://host/repo.git',
         siteFolder: WORKING_COPY,
         secrets: [],
-        bundle: noBundle,
+        bundle: { current: async () => null },
         status: createStatus({
           builder: 'off',
           renderMode: () => 'shared',
@@ -363,7 +364,7 @@ describe('PUT /api/changes from a rebinding Host', () => {
     const { repo: saves, state, config } = await saveRepoIn(root);
     const app = createApp({
       ...fakeAppDeps(),
-      bundle: directoryBundleSource(await bundleFolder()),
+      bundle: createBundleStore(directoryBundleSource(await bundleFolder())),
       workingCopy: state.siteFolder,
       repo: saves,
       save: {
@@ -513,7 +514,7 @@ describe('createApp: the media, publish and overlay routes', () => {
       overlay: { mediaFolder: 'src/assets/uploads', log },
     });
     expect(registerOverlayRoutes).toHaveBeenLastCalledWith(expect.anything(), {
-      source: noBundle,
+      bundles: noBundle,
       repo,
       siteFolder: WORKING_COPY,
       media: deps.media,

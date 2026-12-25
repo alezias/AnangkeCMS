@@ -248,7 +248,7 @@ A site can carry some of its settings in its own repository, in `anangke.json` b
 | `collections.<name>.body`, `.visibility` | As `body` and `visibility` of the preview site config. |
 | `collections.<name>.newEntryFormat` | `json`, `md`, `mdx` or `yaml`. |
 | `collections.<name>.shared` | `true` or `false`. Checked and written to the bundle; nothing reads it yet. |
-| `pages` | An address to the key of the document it shows, such as `{ "/about": "pages/about" }`. Checked and written to the bundle; nothing reads it yet. |
+| `pages` | An address, without the site's `base`, to the key of the document it shows, such as `{ "/about": "pages/about" }`. It wins over what the preview finds in the page's own render. Two addresses may name one document. |
 | `reload` | URL paths of pages that reload after an edit, without the site's `base`. |
 | `buildTimeFields` | Document key to a list of field paths that build code reads, as in the preview site config. The file can add fields, but never narrow a data file that the build already reads. A data file it adds must be JSON or YAML under `src/`. |
 | `uiHints` | `<collection>.<path>` to `{ label, widget, hidden }`. |

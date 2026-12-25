@@ -50,6 +50,16 @@ export function sizeSpares(
   };
 }
 
+/** Whether one more live worker fits beside the node, a live worker and the spares, as the address book's worker is. */
+export function fitsExtraWorker(
+  spares: Spares,
+  capBytes: number,
+  footprint: Footprint,
+): boolean {
+  const { baseMB, liveMB, spareMB } = footprint;
+  return (baseMB + 2 * liveMB + spares * spareMB) * MB <= capBytes;
+}
+
 /** What the memory cap reader needs of the machine. */
 export interface CapEnvironment {
   readonly platform: NodeJS.Platform;

@@ -6,8 +6,7 @@
 import { apiError } from 'cms-contract';
 import type { Hono } from 'hono';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
-import type { BundleSource } from '../bundle/source.ts';
-import { createBundleStore } from '../bundle/store.ts';
+import type { BundleStore } from '../bundle/store.ts';
 import { GitError } from '../git/exec.ts';
 import type { Repo } from '../git/ops.ts';
 import { SOURCE_IMAGE_EXTENSION } from '../media/public-images.ts';
@@ -64,11 +63,10 @@ async function documentsSinceBundle(
  */
 export function registerMediaUsageRoutes(
   app: Hono,
-  source: BundleSource,
+  store: BundleStore,
   siteFolder: string,
   repo?: Repo,
 ): void {
-  const store = createBundleStore(source);
   app.get('/api/media/usage', (c) =>
     withBundle(c, store, async (bundle) => {
       try {

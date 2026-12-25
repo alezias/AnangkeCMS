@@ -82,7 +82,7 @@ const IMAGE_EXTENSIONS = new Set([
 
 // Added only to the preview build. It:
 // - injects the render routes /__preview/render, /__preview/validate and
-//   /__preview/warm, the editor origins route /__preview/config (and, with
+//   /__preview/warm, the listing of addresses /__preview/addresses, the editor origins route /__preview/config (and, with
 //   PREVIEW_DEV=1, /__dev/memory and /__dev/astro), plus an on-demand page that keeps the site's
 //   renderers in the server bundle;
 // - wraps each region component in <div data-preview-region> on the site's
@@ -169,6 +169,11 @@ export default function previewRenderServer(
         injectRoute({
           pattern: '/__preview/warm',
           entrypoint: new URL('./warmup-route.ts', import.meta.url),
+          prerender: false,
+        });
+        injectRoute({
+          pattern: '/__preview/addresses',
+          entrypoint: new URL('./addresses-route.ts', import.meta.url),
           prerender: false,
         });
         injectRoute({

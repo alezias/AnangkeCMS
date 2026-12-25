@@ -1,6 +1,6 @@
 import { apiError } from 'cms-contract';
 import { Hono } from 'hono';
-import type { BundleSource } from '../bundle/source.ts';
+import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
 import type { DiagnosticsInput } from '../diagnostics/report.ts';
 import type { Repo } from '../git/ops.ts';
@@ -46,7 +46,7 @@ export interface AppDeps {
   // GET /api/diagnostics. Registered whenever it is given.
   readonly diagnostics?: DiagnosticsInput | undefined;
   // Optional until: the bundle routes are registered only when this and `workingCopy` are given.
-  readonly bundle?: BundleSource;
+  readonly bundle?: BundleStore;
   // The site folder of the working copy: the files of the bundle's documents are read from it.
   readonly workingCopy?: string;
   // The repo's operations: GET /api/changes reads the changes from it. Registered with `bundle` and `workingCopy`.
@@ -113,7 +113,7 @@ export function createApp(deps: AppDeps): Hono {
     deps.repo !== undefined
   )
     registerChangeRoutes(app, {
-      source: deps.bundle,
+      bundles: deps.bundle,
       repo: deps.repo,
       siteFolder: deps.workingCopy,
       media: deps.media,
@@ -126,7 +126,7 @@ export function createApp(deps: AppDeps): Hono {
     deps.overlay !== undefined
   )
     registerOverlayRoutes(app, {
-      source: deps.bundle,
+      bundles: deps.bundle,
       repo: deps.repo,
       siteFolder: deps.workingCopy,
       media: deps.media,

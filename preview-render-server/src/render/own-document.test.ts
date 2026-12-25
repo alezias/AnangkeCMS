@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createOverlayContext, runWithOverlay } from '../overlay/context.ts';
 import { proxyData } from '../overlay/data-proxy.ts';
-import { ownDocumentOf, type PageEvidence } from './own-document.ts';
+import {
+  declaredPagesOf,
+  ownDocumentOf,
+  type PageEvidence,
+} from './own-document.ts';
 
 const entry = (collection: string, id: string) => ({
   collection,
@@ -41,6 +45,7 @@ function own({
     ...named,
   ];
   return ownDocumentOf({
+    pages: new Map(),
     evidence,
     named,
     built: keys.map((key) => ({
@@ -91,6 +96,7 @@ describe('rule: the entry in the props', () => {
   it('takes nothing for an entry that is no document', () => {
     expect(
       ownDocumentOf({
+        pages: new Map(),
         evidence: {
           address: [],
           params: {},
@@ -116,6 +122,7 @@ describe('rule: the entry in the props', () => {
     ] as const;
     expect(
       ownDocumentOf({
+        pages: new Map(),
         evidence,
         named: [],
         built: undefined,
@@ -124,6 +131,7 @@ describe('rule: the entry in the props', () => {
     ).toStrictEqual({ document: 'blog/new', rule: 'props' });
     expect(
       ownDocumentOf({
+        pages: new Map(),
         evidence,
         named: [],
         built: [...built],
@@ -268,6 +276,7 @@ describe('rule: the entry in the props', () => {
       for (const props of [{ menu }, { page: menu }, menu])
         expect(
           ownDocumentOf({
+            pages: new Map(),
             evidence: {
               address: [],
               params: {},
@@ -378,5 +387,69 @@ describe('rule: a param against the collections of getStaticPaths', () => {
         built: ['blog/a'],
       }),
     ).toStrictEqual({ document: 'docs/a', rule: 'read' });
+  });
+});
+
+describe('the pages of the settings file', () => {
+  const built = ['pages/home', 'blog/a', 'data:src/menu.json'].map((key) => ({
+    key,
+    format: 'md' as const,
+    buildTime: false,
+    revision: 'r',
+  }));
+  const ownAt = (
+    pages: Record<string, string>,
+    address: string[],
+    overlay: Record<string, unknown> = {},
+    props: Record<string, unknown> = {},
+  ) =>
+    ownDocumentOf({
+      evidence: {
+        address,
+        params: { slug: 'a' },
+        props,
+        pathCollections: ['blog'],
+      },
+      pages: declaredPagesOf({ settings: { version: 1, pages }, warnings: [] }),
+      named: ['blog/a'],
+      built,
+      overlay,
+    });
+
+  it('names the document of its address over every other rule, also on a paginated page', () => {
+    const page = { data: [], currentPage: 1, lastPage: 1 };
+    expect(ownAt({ '/a': 'pages/home' }, ['a'], {}, { page })).toStrictEqual({
+      document: 'pages/home',
+      rule: 'pages',
+    });
+  });
+
+  it.each([
+    ['/', []],
+    ['/contact/', ['contact']],
+    ['/a%C3%B1o', ['a\u00f1o']],
+  ])('reads the address %s as a request does', (written, address) => {
+    expect(ownAt({ [written]: 'data:src/menu.json' }, address)).toStrictEqual({
+      document: 'data:src/menu.json',
+      rule: 'pages',
+    });
+  });
+
+  it.each([
+    ['another address', { '/b': 'pages/home' }, {}],
+    ['a name that is no document', { '/a': 'pages/gone' }, {}],
+    ['a deleted document', { '/a': 'pages/home' }, { 'pages/home': null }],
+  ])('leaves the other rules to decide for %s', (_name, pages, overlay) => {
+    expect(ownAt(pages, ['a'], overlay)).toStrictEqual({
+      document: 'blog/a',
+      rule: 'read',
+    });
+  });
+
+  it('has none without a settings file or without the key', () => {
+    expect(declaredPagesOf(undefined)).toStrictEqual(new Map());
+    expect(
+      declaredPagesOf({ settings: { version: 1 }, warnings: [] }),
+    ).toStrictEqual(new Map());
   });
 });

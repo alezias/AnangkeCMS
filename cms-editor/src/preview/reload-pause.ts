@@ -7,12 +7,12 @@
 /** The pause before a draft is sent on a page marked to reload. Longer than the default so a run of typing ends in one reload. */
 export const RELOAD_PAUSE_MS = 1000;
 
-import { withoutBase } from 'cms-contract';
+import { withoutBase, withoutTrailingSlash } from 'cms-contract';
 
 /**
  * True when the page at `path` is marked to reload: its pathname is one of the patterns. A query string is
- * ignored, as the render node ignores it when it decides whether to answer `mode: reload`. The patterns are written
- * without the site's `base`, which `path` carries.
+ * ignored, and one trailing slash of the path and of a pattern, as the render node ignores them when it decides
+ * whether to answer `mode: reload`. The patterns are written without the site's `base`, which `path` carries.
  */
 export function isMarkedPage(
   path: string,
@@ -22,5 +22,6 @@ export function isMarkedPage(
   const page = withoutBase(base, path);
   const cut = page.indexOf('?');
   const pathname = cut === -1 ? page : page.slice(0, cut);
-  return patterns.includes(pathname);
+  const asked = withoutTrailingSlash(pathname);
+  return patterns.some((pattern) => withoutTrailingSlash(pattern) === asked);
 }

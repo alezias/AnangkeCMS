@@ -8,6 +8,7 @@ import { manifest } from 'virtual:astro:manifest';
 import { renderers } from 'virtual:astro:renderers';
 import { manifestDir, pages, urlRules } from 'virtual:preview-site';
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
+import { SETTINGS_MANIFEST } from 'preview-contract';
 import { CLIENT_DATA_FILE } from '../client-data.ts';
 import type {
   BuildTimeFields,
@@ -16,8 +17,9 @@ import type {
 } from '../manifest/types.ts';
 import { validate } from '../overlay/content-shim.ts';
 import { runModuleLoad } from '../overlay/context.ts';
-import type { HandlerDeps } from './handlers.ts';
+import type { AddressDeps } from './addresses.ts';
 import { islandResolver } from './islands.ts';
+import { declaredPagesOf } from './own-document.ts';
 import type { PageModule } from './render-page.ts';
 import { renderPage } from './render-page.ts';
 import { containerSiteOptions } from './site.ts';
@@ -51,18 +53,22 @@ const getContainer = () =>
     ...containerSiteOptions(readManifest<unknown>('bundle.json')),
   }));
 
-export const deps: HandlerDeps = {
+const siteOfBuild: AddressDeps['site'] = () => ({
+  routes: readManifest<RouteRecord[]>('routes.json') ?? [],
+  rules: urlRules,
+  loadPage: (route) =>
+    runModuleLoad(() => pages[`/${route.component}`]?.()) as
+      | Promise<PageModule>
+      | undefined,
+});
+
+export const deps: AddressDeps = {
+  site: siteOfBuild,
   renderPage: async (url) => {
-    const routes = readManifest<RouteRecord[]>('routes.json') ?? [];
     const containerInstance = await getContainer();
     return renderPage(
       {
-        routes,
-        rules: urlRules,
-        loadPage: (route) =>
-          runModuleLoad(() => pages[`/${route.component}`]?.()) as
-            | Promise<PageModule>
-            | undefined,
+        ...siteOfBuild(),
         renderToString: (component, options) =>
           containerInstance.renderToString(component as never, options),
       },
@@ -71,6 +77,8 @@ export const deps: HandlerDeps = {
   },
   validate,
   builtDocuments: () => readManifest<DocumentRecord[]>('documents.json'),
+  declaredPages: () =>
+    declaredPagesOf(readManifest<unknown>(SETTINGS_MANIFEST)),
   probeSetup: () => ({
     buildTimeFields: readManifest<BuildTimeFields>('build-time.json') ?? {},
     clientRead: readManifest<string[]>(CLIENT_DATA_FILE) ?? [],

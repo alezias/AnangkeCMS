@@ -5,9 +5,9 @@
 //   auto    shared, once a check finds that the site keeps no state between renders; fresh when it finds state, or when
 //           the check does not finish (for the rest of that editing session). State shows as a render that reads fewer
 //           documents than its page did before, and more in a fresh worker
-// One render runs at a time in the node. Each page keeps one waiting render, and a newer request replaces it. Every worker lifecycle step
-// (load, warm, exit) goes through one lifecycle queue, so at most one runs at a time; renders may overlap with them. The workers are behind
-// `WorkerHandle`, so the tests run the pool with fakes (worker-host.ts holds the real ones).
+// One render of the editor runs at a time in the node (a background job may run beside it). Each page keeps one waiting
+// render, and a newer request replaces it. Every worker lifecycle step (load, warm, exit) goes through one lifecycle
+// queue, so at most one runs at a time; renders may overlap with them. The workers are behind `WorkerHandle`, so the tests run the pool with fakes (worker-host.ts holds the real ones).
 import { freemem } from 'node:os';
 import {
   emitTiming,
@@ -61,9 +61,22 @@ export interface WorkerHandle {
   readonly rss?: number | undefined;
 }
 
+/** Work that no one waits for, asked for one job at a time while the pool is quiet. `next` gives the same job until
+ *  `done` took its reply, which is undefined when the worker did not answer the job. */
+export interface BackgroundWork {
+  next(): RenderJob | undefined;
+  done(reply: WorkerReply | undefined): void;
+}
+
 export interface PoolOptions {
   readonly mode: RenderIsolation;
-  readonly createWorker: () => WorkerHandle;
+  /** A worker; with `background`, one that runs at the lowest priority. */
+  readonly createWorker: (background?: boolean) => WorkerHandle;
+  /** Runs in a worker of its own while the editing session is quiet, beside the other workers: the caller gives work only
+   *  when the memory cap has room for one more. */
+  readonly background?: BackgroundWork;
+  /** How long with no render or warm call before background work starts or goes on. Default 5 s. */
+  readonly quietMs?: number;
   /** The longest a render may run before its worker is stopped. Default 10 s. A fresh render that takes a worker whose warm-up has
    *  not completed gets `stepTimeoutMs` instead. */
   readonly renderTimeoutMs?: number;
@@ -116,6 +129,9 @@ const DEFAULT_STEP_TIMEOUT_MS = 30_000;
 const DEFAULT_SPARES = 2;
 const CLOSED_MESSAGE = 'The preview node is shutting down';
 const DEFAULT_IDLE_MS = 15 * 60_000;
+const DEFAULT_QUIET_MS = 5_000;
+/** Background jobs in a row with no answer before no more are run in the session. */
+const UNANSWERED_IN_A_ROW = 3;
 /** Warm-ups of spares that time out in a row before the pool stops starting spares for a while. */
 const WARM_TIMEOUTS_IN_A_ROW = 3;
 const DEFAULT_WARM_BACKOFF_MS = 5 * 60_000;
@@ -224,6 +240,8 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   /** A fresh render confirms a lower count with the shared worker ended for it: no new one is started meanwhile. */
   let confirmingAlone = false;
   const waiting = new Map<string, Waiting>();
+  const work = options.background;
+  const quietMs = options.quietMs ?? DEFAULT_QUIET_MS;
 
   // ---- failures ----------------------------------------------------------------------------
 
@@ -680,6 +698,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
       entry.reject(toPoolError(error));
     } finally {
       running = false;
+      awaitQuiet();
       const next = waiting.entries().next();
       if (next.done !== true) {
         waiting.delete(next.value[0]);
@@ -723,6 +742,117 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     topUp();
   }
 
+  // ---- background work ---------------------------------------------------------------------
+
+  let background: { handle: WorkerHandle; loaded: boolean } | null = null;
+  let backgroundRunning = false;
+  /** Render and warm calls so far. A background job starts only when none came for `quietMs`. */
+  let calls = 0;
+  /** Its worker did not load, or too many jobs in a row got no answer: none runs until the next session. */
+  let backgroundStopped = false;
+  /** Jobs in a row that got no answer. Each costs up to the step limit and a new worker. */
+  let unanswered = 0;
+  let quietTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Nothing of the editor's runs or waits, and no worker is being started. */
+  function quiet(): boolean {
+    return (
+      started &&
+      !running &&
+      warming === 0 &&
+      waiting.size === 0 &&
+      !(configured === 'auto' && effective === null) &&
+      lifecycle.idle()
+    );
+  }
+
+  /** Looks again after `quietMs`. */
+  function awaitQuiet(): void {
+    if (work === undefined || closed) return;
+    clearTimeout(quietTimer);
+    quietTimer = setTimeout(() => void runBackground(), quietMs);
+    quietTimer.unref?.();
+  }
+
+  function dropBackground(): void {
+    const dropped = background;
+    background = null;
+    if (dropped !== null) void exit(dropped.handle, true);
+  }
+
+  /** A render or warm call: a background worker that is still loading would be in its way, so it ends. One that is loaded
+   *  runs at the lowest priority and is left to finish its job. */
+  function giveWay(): void {
+    calls += 1;
+    if (background !== null && !background.loaded) dropBackground();
+    awaitQuiet();
+  }
+
+  /** Runs background jobs while the pool is quiet. */
+  async function runBackground(): Promise<void> {
+    if (work === undefined || closed || !started || backgroundStopped) return;
+    if (backgroundRunning || !quiet()) {
+      awaitQuiet();
+      return;
+    }
+    const job = work.next();
+    if (job === undefined) {
+      dropBackground();
+      return;
+    }
+    backgroundRunning = true;
+    const seen = calls;
+    const worker = background ?? {
+      handle: options.createWorker(true),
+      loaded: false,
+    };
+    background = worker;
+    /** A call came while the worker loaded or waited its turn: the job waits for the next quiet. */
+    let putOff = false;
+    try {
+      if (!worker.loaded) {
+        await lifecycle.run(async () => {
+          if (background !== worker) return;
+          await limited(worker.handle, worker.handle.load(), 'load');
+        }, 'background');
+        worker.loaded = true;
+      }
+      if (background === worker) {
+        putOff = calls !== seen || !quiet();
+        if (!putOff) {
+          const reply = await renderIn(worker.handle, job, stepTimeoutMs);
+          if (background === worker) {
+            unanswered = 0;
+            work.done(reply);
+          }
+        }
+      }
+    } catch (error) {
+      // A worker that was dropped on the way is no failure: its job is asked for again.
+      if (background === worker) {
+        dropBackground();
+        log(
+          `[preview] a background job of ${job.page} did not answer: ${firstLine(error)}`,
+        );
+        if (!worker.loaded) backgroundStopped = true;
+        else {
+          work.done(undefined);
+          unanswered += 1;
+          if (unanswered === UNANSWERED_IN_A_ROW) {
+            backgroundStopped = true;
+            log(
+              `[preview] ${UNANSWERED_IN_A_ROW} background jobs in a row did not answer: no more run in this editing session`,
+            );
+          }
+        }
+      }
+    } finally {
+      backgroundRunning = false;
+    }
+    if (putOff || calls !== seen || !quiet()) awaitQuiet();
+    else void runBackground();
+  }
+
   // ---- the editing session ----------------------------------------------------------------
 
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -733,6 +863,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     idleTimer = setTimeout(endSession, idleMs);
     // A pending timer must not keep the node alive.
     idleTimer.unref?.();
+    giveWay();
   }
 
   /** No call for `idleMs`: the session ends and every worker exits, so a dormant node keeps no child. A render that still runs
@@ -750,6 +881,10 @@ export function createRenderPool(options: PoolOptions): RenderPool {
       return;
     }
     started = false;
+    clearTimeout(quietTimer);
+    dropBackground();
+    backgroundStopped = false;
+    unanswered = 0;
     // The verdict of a failed check is for this session only: the next session runs the check again.
     if (checkFailed) {
       effective = null;
@@ -827,6 +962,8 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     async close() {
       closed = true;
       clearTimeout(idleTimer);
+      clearTimeout(quietTimer);
+      dropBackground();
       const handles = [
         ...spares.map((spare) => spare.handle),
         ...(shared ? [shared.handle] : []),
