@@ -132,7 +132,7 @@ describe('run() with the real parts', () => {
       };
       expect(collections.map((item) => item.name).sort()).toEqual(schemaNames);
 
-      // The built editor at / is the page at /editor/, then its hashed script, with the cache headers.
+      // The built editor at / is the page at /editor/, then its hashed scripts, with their type and cache headers.
       const page = await fetch(`${cmsOrigin}/`);
       expect(page.status).toBe(200);
       expect(page.headers.get('cache-control')).toBe('no-cache');
@@ -141,13 +141,23 @@ describe('run() with the real parts', () => {
       expect(editor.headers.get('cache-control')).toBe('no-cache');
       const html = await editor.text();
       expect(await page.text()).toBe(html);
-      const scriptPath = /src="(\/editor\/[^"]+\.js)"/.exec(html)?.[1];
+      // The classic script of the head, and the module of the editor.
+      const bootPath = /<script src="([^"]+)"><\/script>/.exec(html)?.[1];
+      expect(bootPath).toMatch(/^\/editor\/theme-boot-[\w-]+\.js$/);
+      const scriptPath = /<script type="module" src="([^"]+)"><\/script>/.exec(
+        html,
+      )?.[1];
       expect(scriptPath).toMatch(/^\/editor\/main-[\w-]+\.js$/);
-      const script = await fetch(`${cmsOrigin}${scriptPath}`);
-      expect(script.status).toBe(200);
-      expect(script.headers.get('cache-control')).toBe(
-        'public, max-age=31536000, immutable',
-      );
+      for (const file of [bootPath, scriptPath]) {
+        const script = await fetch(`${cmsOrigin}${file}`);
+        expect(script.status).toBe(200);
+        expect(script.headers.get('content-type')).toBe(
+          'text/javascript; charset=utf-8',
+        );
+        expect(script.headers.get('cache-control')).toBe(
+          'public, max-age=31536000, immutable',
+        );
+      }
       expect((await fetch(`${cmsOrigin}/editor/manifest.json`)).status).toBe(
         404,
       );
