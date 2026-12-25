@@ -5,9 +5,9 @@
 //   auto    shared, once a check finds that the site keeps no state between renders; fresh when it finds state, or when
 //           the check does not finish (for the rest of that editing session). State shows as a render that reads fewer
 //           documents than its page did before, and more in a fresh worker
-// Per page one render runs or waits at a time, and a newer request replaces the waiting one. Every worker lifecycle step
-// (load, warm, exit) goes through one lifecycle queue, so at most one runs at a time; renders may overlap with them. The workers are behind
-// `WorkerHandle`, so the tests run the pool with fakes (worker-host.ts holds the real ones).
+// One render of the editor runs at a time in the node (a background job may run beside it). Each page keeps one waiting
+// render, and a newer request replaces it. Every worker lifecycle step (load, warm, exit) goes through one lifecycle
+// queue, so at most one runs at a time; renders may overlap with them. The workers are behind `WorkerHandle`, so the tests run the pool with fakes (worker-host.ts holds the real ones).
 import { freemem } from 'node:os';
 import {
   emitTiming,

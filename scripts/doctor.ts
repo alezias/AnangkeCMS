@@ -203,7 +203,7 @@ export async function checkHost(
   }
   if (addresses.length === 0) {
     return warn(
-      `Chrome, Edge and Firefox need nothing: they map *.localhost themselves. Safari, curl and other tools may need a hosts entry in ${hostsFile(platform)}: \`127.0.0.1 ${host}\``,
+      `Chrome, Edge, Brave and Firefox need nothing: they map *.localhost themselves. Safari, curl and other tools may need a hosts entry in ${hostsFile(platform)}: \`127.0.0.1 ${host}\``,
     );
   }
   const loopback = (a: string) => a === '::1' || a.startsWith('127.');
