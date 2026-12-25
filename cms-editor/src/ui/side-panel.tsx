@@ -35,6 +35,8 @@ export interface SidePanelProps {
   readonly picker?: ComponentChildren;
   /** True while the address shows no page. */
   readonly noPage?: boolean;
+  /** The first line of the error while the page could not be rendered. */
+  readonly renderFailure?: string | undefined;
   /** Shows the home page: the button of the line that says there is no page. */
   readonly onHomePage?: () => void;
   /** The collections the page reads whole: each has a one-line note under the heading. */
@@ -141,6 +143,7 @@ export function SidePanel({
   own,
   picker,
   noPage = false,
+  renderFailure,
   onHomePage,
   wholeCollections = [],
   strings,
@@ -195,12 +198,20 @@ export function SidePanel({
     </div>
   ) : (
     <>
+      {renderFailure !== undefined && (
+        <div class="render-warning" role="status">
+          <p>{strings.pageNotRendered}</p>
+          <p>{renderFailure}</p>
+        </div>
+      )}
       {wholeCollections.map((collection) => (
         <p class="note" key={collection}>
           {strings.readsWholeCollection(collection)}
         </p>
       ))}
-      {total === 0 && <p>{strings.noDocuments}</p>}
+      {total === 0 && renderFailure === undefined && (
+        <p>{strings.noDocuments}</p>
+      )}
       {groups.thisPage.length > 0 && (
         <section class="list-group" aria-labelledby="list-group-this-page">
           <h3 id="list-group-this-page">{strings.thisPage}</h3>

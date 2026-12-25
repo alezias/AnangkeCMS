@@ -34,11 +34,29 @@ describe('POST /api/publish', () => {
     const { app, publish } = appOver();
     expect((await post(app)).status).toBe(200);
     expect(publish).toHaveBeenCalledTimes(1);
-    expect(publish).toHaveBeenCalledWith({
-      name: 'AnangkeCMS',
-      email: 'cms@localhost',
-    });
+    expect(publish).toHaveBeenCalledWith(
+      { name: 'AnangkeCMS', email: 'cms@localhost' },
+      undefined,
+    );
   });
+
+  it.each<[string, string | undefined, readonly string[] | undefined]>([
+    ['no body', undefined, undefined],
+    ['an empty object', '{}', undefined],
+    ['the reads of the pages', '{"renderFailed":["a/b","c"]}', ['a/b', 'c']],
+    ['reads that are not known', '{"renderFailed":[]}', []],
+    ['a body that is not JSON', 'x{', []],
+    ['a wrong type', '{"renderFailed":"a/b"}', []],
+    ['a key that is no text', '{"renderFailed":[1]}', []],
+    ['a body over the cap', `{"x":"${'a'.repeat(256 * 1024)}"}`, []],
+  ])(
+    'gives the publish the failed renders of %s',
+    async (_name, body, sent) => {
+      const { app, publish } = appOver();
+      await post(app, { 'content-type': 'application/json' }, body);
+      expect(publish).toHaveBeenCalledWith(expect.anything(), sent);
+    },
+  );
 
   it.each<[string, PublishAnswer]>([
     ['200', ok()],

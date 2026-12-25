@@ -1,6 +1,8 @@
 // The errors of the render pool and the answers they become. The body keeps the shape of the CMS
 // API's errors (`error` names the code, `message` says it) and adds `code`, so the editor reads either.
 
+import { safeErrorLine } from '../error-line.ts';
+
 /** `superseded`: a newer render of the page took the waiting slot. `render-timeout`: the render ran too long and its
  *  worker was stopped. `render-worker-failed`: the worker could not load the site's code or died. */
 export type PoolErrorCode =
@@ -50,7 +52,7 @@ export function errorResponse(error: PoolError): Response {
     JSON.stringify({
       error: error.code,
       code: error.code,
-      message: error.message,
+      message: safeErrorLine(error.message),
     }),
     { status: STATUS[error.code], headers },
   );

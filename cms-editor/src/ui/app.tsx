@@ -27,6 +27,7 @@ import type {
 } from '../model/document-session.ts';
 import type { DraftStore } from '../model/draft-store.ts';
 import { pathKeyOf } from '../model/expand-state.ts';
+import { failedPageOf } from '../model/failed-pages.ts';
 import { sameFieldPath } from '../model/field-map.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
@@ -477,6 +478,11 @@ export function App({
     workflow?.changesState.value === 'known' ? (changes?.length ?? 0) : 0;
   // With nothing unsaved and something saved, Publish is the next action: it is the filled button.
   const publishNext = changedKeys.length === 0 && savedCount > 0;
+  // A page that failed to render and reads a change, saved or not: said beside Save and Publish.
+  const failedPage = failedPageOf(shell.failedPages.value, [
+    ...changedKeys,
+    ...(changes?.map((change) => change.key) ?? []),
+  ]);
   const labels = {
     save: {
       idle:
@@ -753,6 +759,7 @@ export function App({
               />
             }
             noPage={view.noPage === true}
+            renderFailure={view.renderFailure}
             onHomePage={() => shell.openPage(withBase(base?.value, '/'))}
             wholeCollections={view.collections}
             strings={strings}
@@ -889,8 +896,14 @@ export function App({
               onDiscard={discardAsked}
               onUndo={undoAsked}
             />
-            {workflow.messages.value.length > 0 && (
+            {(failedPage !== undefined ||
+              workflow.messages.value.length > 0) && (
               <div class="bar-messages">
+                {failedPage !== undefined && (
+                  <p class="render-warning" role="status">
+                    {strings.renderWarning(failedPage)}
+                  </p>
+                )}
                 {workflow.messages.value.map((message, index) => (
                   <p
                     key={`${index}:${message.text}`}

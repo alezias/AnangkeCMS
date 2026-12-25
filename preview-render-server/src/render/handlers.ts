@@ -8,6 +8,7 @@ import type {
   RenderResponse,
   ValidationResponse,
 } from 'preview-protocol';
+import { safeErrorLine } from '../error-line.ts';
 import type { DocumentRecord } from '../manifest/types.ts';
 import type { ValidationError } from '../overlay/content-api.ts';
 import type { OverlayContext } from '../overlay/context.ts';
@@ -188,10 +189,10 @@ export async function handleRender(
       );
     }
     console.error(`[preview] render of "${requested}" failed:`, error);
-    return new Response(
-      `Page render failed: ${error instanceof Error ? error.message : String(error)}`,
-      { status: 500 },
-    );
+    const message = error instanceof Error ? error.message : String(error);
+    return new Response(`Page render failed: ${safeErrorLine(message)}`, {
+      status: 500,
+    });
   }
 
   const html = stripSourceScripts(page.html);

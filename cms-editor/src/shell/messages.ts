@@ -20,6 +20,11 @@ export function messageOf(body: string): string {
   return body.trim();
 }
 
+/** The first line of a failed render's error, without the node's own opening words. */
+export function errorLineOf(body: string): string {
+  return firstLine(messageOf(body).replace(/^Page render failed: /, ''));
+}
+
 /** The text the status bar shows for a failed render of `path`. A render that got no answer from the node says so, whatever
  *  the cause: the request reached nothing, or the CMS in front of the node answered without the node's body. */
 export function renderFailureText(
@@ -30,7 +35,6 @@ export function renderFailureText(
 ): string {
   if (unanswered(status, body)) return strings.previewNotAnswering;
   if (status === 504) return strings.renderTimeout;
-  const message = messageOf(body);
-  if (status === 503) return strings.renderWorkerFailed(firstLine(message));
-  return strings.renderFailed(path, message);
+  if (status === 503) return strings.renderWorkerFailed(errorLineOf(body));
+  return strings.renderFailed(path, errorLineOf(body));
 }

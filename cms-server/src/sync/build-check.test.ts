@@ -544,3 +544,57 @@ describe('decideBuild: a created document the site configures', () => {
     ).toStrictEqual({ build: false });
   });
 });
+
+describe('decideBuild under auto: a page whose last render failed', () => {
+  const touched = (key: string): Partial<BuildCheckInput> => ({
+    changeset: changeset([changed(key, 'modified', { title: 'b' })]),
+    bundled: new Map([[key, recordOf(key, 'json')]]),
+    before: new Map([[key, { title: 'a' }]]),
+  });
+
+  it.each([
+    ['the changed document', PAGE, [SITE, PAGE]],
+    ['the collection of the changed document', PAGE, ['pages']],
+    ['nothing that is known', PAGE, []],
+  ])('builds when the page read %s', (_name, key, renderFailed) => {
+    expect(decide({ ...touched(key), renderFailed })).toEqual({
+      build: true,
+      reason: 'failed-render',
+    });
+  });
+
+  it.each([
+    ['other documents', [SITE, 'authors']],
+    ['a name that only starts the same', ['page', 'pages/abou']],
+  ])('does not build when the page read %s', (_name, renderFailed) => {
+    expect(decide({ ...touched(PAGE), renderFailed })).toEqual({
+      build: false,
+    });
+  });
+
+  it('matches a data document by its key', () => {
+    expect(
+      decide({ ...touched('data:site'), renderFailed: ['data:site'] }),
+    ).toEqual({ build: true, reason: 'failed-render' });
+  });
+
+  it('does not build for an unchanged site, or under never', () => {
+    expect(decide({ renderFailed: [] })).toEqual({ build: false });
+    expect(
+      decide({ ...touched(PAGE), renderFailed: [], mode: 'never' }),
+    ).toEqual({ build: false });
+  });
+
+  it('gives an earlier reason first, and comes before unknown', () => {
+    expect(
+      decide({
+        ...touched(PAGE),
+        renderFailed: [PAGE],
+        sync: synced('code'),
+      }),
+    ).toEqual({ build: true, reason: 'upstream-code' });
+    expect(
+      decide({ ...touched(PAGE), renderFailed: [PAGE], sync: failedSync }),
+    ).toEqual({ build: true, reason: 'failed-render' });
+  });
+});

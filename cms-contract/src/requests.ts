@@ -40,6 +40,17 @@ export const saveRequestSchema = z.object(
 export type SaveRequest = z.infer<typeof saveRequestSchema>;
 
 /**
+ * The body of POST /api/publish. `renderFailed` is what the pages whose last render failed had read: document keys and
+ * collection names. It is empty for a page whose reads are not known, and absent when no render failed.
+ */
+export const publishRequestSchema = z.object({
+  renderFailed: z.array(z.string()).optional(),
+});
+
+/** The body of POST /api/publish, as the schema parses it. */
+export type PublishRequest = z.infer<typeof publishRequestSchema>;
+
+/**
  * The body of POST /api/changes/undo: the documents to take back to what is published, each with the revision of its
  * working copy as the client saw it (null for a deleted one). With `all`, every saved change goes back, and the list
  * names every changed document; it may then be empty, when only a file that holds no document changed.

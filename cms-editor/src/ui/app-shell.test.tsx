@@ -53,6 +53,7 @@ function shellOf(view: ShellView): Shell {
     report: vi.fn(),
     scrollTo: vi.fn(async () => 'yes' as const),
     renderFailed: signal<readonly string[]>([]),
+    failedPages: signal<ReadonlyMap<string, readonly string[]>>(new Map()),
     saveRefused: vi.fn(),
     saveAccepted: vi.fn(),
     buildAsked: vi.fn(),
@@ -522,5 +523,58 @@ describe('the panel width', () => {
     expect(
       root.querySelector('[role="separator"]')?.getAttribute('aria-valuenow'),
     ).toBe('416');
+  });
+});
+
+describe('a page that could not be rendered', () => {
+  const warned = async (
+    reads: readonly string[] | undefined,
+    dirty: readonly string[],
+  ) => {
+    const drafts = createDraftStore();
+    for (const key of dirty) {
+      drafts.open(key, { revision: 'r', value: 1 });
+      drafts.set(key, [], 2);
+    }
+    const shell = shellOf({ ...EMPTY, renderFailure: 'boom' });
+    const root = await mount({
+      shell: {
+        ...shell,
+        failedPages: signal(
+          new Map(reads === undefined ? [] : [['/blog', reads]]),
+        ),
+      },
+      drafts,
+      workflow: workflowWith(true),
+    });
+    return root;
+  };
+
+  it('is said in the list of the page, with the error, in place of "no documents"', async () => {
+    const root = await warned(undefined, []);
+    const note = root.querySelector('aside .render-warning');
+    expect([...(note?.children ?? [])].map((p) => p.textContent)).toEqual([
+      en.pageNotRendered,
+      'boom',
+    ]);
+    expect(root.querySelector('aside')?.textContent).not.toContain(
+      en.noDocuments,
+    );
+  });
+
+  it('warns beside Save and Publish while it reads a change', async () => {
+    const root = await warned(['blog/a'], ['blog/a']);
+    expect(root.querySelector('.save-bar .render-warning')?.textContent).toBe(
+      en.renderWarning('/blog'),
+    );
+  });
+
+  it.each([
+    ['nothing is changed', [], []],
+    ['it does not read the change', ['blog/a'], ['blog/b']],
+  ])('does not warn there while %s', async (_name, reads, dirty) => {
+    const root = await warned(reads, dirty);
+    expect(root.querySelector('.save-bar')).not.toBeNull();
+    expect(root.querySelector('.save-bar .render-warning')).toBeNull();
   });
 });

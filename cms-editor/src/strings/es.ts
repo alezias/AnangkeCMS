@@ -175,6 +175,9 @@ export const es: Strings = {
   renderTimeout:
     'El renderizado tardó demasiado y se detuvo. Recarga la vista previa para intentarlo de nuevo.',
   renderWorkerFailed: (line) => `El código del sitio no se cargó: ${line}`,
+  pageNotRendered:
+    'Esta página no funciona. Revisa tu último cambio o avisa a quien desarrolla el sitio.',
+  renderWarning: (path) => `${path} no funciona. Corrígela antes de publicar.`,
   requestFailed: (text) => `No se pudo conectar con el servidor: ${text}`,
   publicImageMissingWarning:
     'Una imagen que usa este documento no está en la carpeta pública',

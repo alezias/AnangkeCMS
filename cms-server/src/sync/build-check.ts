@@ -1,5 +1,5 @@
 // The build check of a publish: whether the candidate commit must be built before it is
-// pushed. Under `auto` the preview cannot vouch for a changeset in four cases, and each one is a reason to build; a changeset
+// pushed. Under `auto` the preview cannot vouch for a changeset in five cases, and each one is a reason to build; a changeset
 // the check cannot tell about builds too. Pure: the caller reads the changeset, the validate answer, the values at the merge
 // base and what sync reported. Nothing here takes a lock, uses a worktree, runs git or does I/O.
 import type { BuildTimeFields } from 'preview-contract';
@@ -21,6 +21,7 @@ type BuildReason =
   | 'build-time-field'
   | 'refinement-threw'
   | 'upstream-code'
+  | 'failed-render'
   | 'unknown';
 
 /** Why a check that would build is skipped: the upstream code does not build, so the candidate would not either. */
@@ -49,14 +50,19 @@ export interface BuildCheckInput {
   readonly validate: readonly FieldError[];
   /** What the sync before the publish reported. */
   readonly sync: SyncOutcome;
+  /**
+   * What the pages whose last render failed had read: document keys and collection names. Empty for a page whose reads
+   * are not known, and absent when no render failed.
+   */
+  readonly renderFailed?: readonly string[] | undefined;
   /** The site's configured build-time fields by key (the bundle's build-time.json). They apply to a created document, whose record has none. */
   readonly configured?: BuildTimeFields | undefined;
 }
 
 /**
  * Decides whether a publish builds. `always` and `never` answer at once, without reading the rest. Under `auto` the first
- * of these that applies gives the reason: an MDX body changed, a build-time field changed, a refinement threw, or code
- * changed upstream. When none applies, a changeset the check cannot tell about (a sync that failed, a broken file, a
+ * of these that applies gives the reason: an MDX body changed, a build-time field changed, a refinement threw, code
+ * changed upstream, or a page that reads a changed document failed to render. When none applies, a changeset the check cannot tell about (a sync that failed, a broken file, a
  * document that cannot be read or has no record) builds as `unknown`. Otherwise nothing is built.
  */
 export function decideBuild(input: BuildCheckInput): BuildDecision {
@@ -82,6 +88,19 @@ function withConfigured(
     : { ...record, buildTime: true, buildTimeFields: fields };
 }
 
+// Whether a page that read `reads` reads a changed document, itself or with its whole collection. A page whose reads are
+// not known may read any of them.
+function readsAChange(
+  reads: readonly string[],
+  { documents }: Changeset,
+): boolean {
+  const read = new Set(reads);
+  return documents.some(
+    ({ key }) =>
+      read.size === 0 || read.has(key) || read.has(key.split('/')[0] ?? key),
+  );
+}
+
 // The reason of an `auto` build, or undefined when the changeset needs none.
 function autoReason({
   changeset,
@@ -90,6 +109,7 @@ function autoReason({
   validate,
   sync,
   configured,
+  renderFailed,
 }: BuildCheckInput): BuildReason | undefined {
   const entries = new Map(bundled);
   for (const record of changeset.createdRecords)
@@ -133,5 +153,7 @@ function autoReason({
     return 'build-time-field';
   if (refinementKeysOf(validate).length > 0) return 'refinement-threw';
   if (sync.kind === 'synced' && sync.change === 'code') return 'upstream-code';
+  if (renderFailed !== undefined && readsAChange(renderFailed, changeset))
+    return 'failed-render';
   return unknown ? 'unknown' : undefined;
 }

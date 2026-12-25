@@ -158,6 +158,24 @@ describe('startServer', () => {
     });
   });
 
+  it('keeps a secret and a sign-in out of the answer when the handler throws', async () => {
+    process.env.WORKER_TEST_TOKEN = 'first-half\nsecond-half';
+    try {
+      const port = await startServer(
+        writeBuild(
+          "async () => { throw new Error('bad first-half\\nsecond-half at https://u@host/x'); }",
+        ),
+        'k',
+      );
+      const answer = await call(port, { [WORKER_KEY_HEADER]: 'k' });
+      expect(answer.text).toBe(
+        'Worker request failed: bad *** at https://***@host/x',
+      );
+    } finally {
+      delete process.env.WORKER_TEST_TOKEN;
+    }
+  });
+
   it('keeps the status of a response the handler already started when it then throws', async () => {
     const port = await startServer(
       writeBuild(
@@ -349,6 +367,21 @@ describe('runWorker', () => {
     expect(new TextDecoder().decode(reply.body)).toMatch(
       /^Page render failed: Invalid character in header content/,
     );
+  });
+
+  it('keeps the folders of this machine out of the text of that reply', async () => {
+    const port = new FakePort();
+    await runWorker(port, { outDir: writeBuild(ECHO) }, () => undefined);
+    port.deliver({
+      type: 'render',
+      id: 10,
+      url: `/${process.cwd()}\n`,
+      headers: {},
+      body: '',
+    });
+    const reply = await port.waitFor('reply');
+    expect(reply.status).toBe(500);
+    expect(new TextDecoder().decode(reply.body)).not.toContain(process.cwd());
   });
 
   it('answers renders in the order of their ids, each with its own', async () => {
