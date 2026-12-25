@@ -40,16 +40,16 @@ export function answerEmptyFailure(
     (method as Call).apply(res, args);
   /** The status line of a 500, held until its body shows whether there is one. */
   let held: unknown[] | undefined;
-  /** The Content-Type the answer starts with, read when its head is given: Node keeps a head's headers only when they
-   *  were set before it. */
-  let contentType: unknown;
+  /** The arguments of the answer's head. Node does not keep the headers a head gives as an object, so they are read from
+   *  here when the answer is destroyed. */
+  let head: unknown[] = [];
   const release = (): void => {
     res.writeHead = writeHead;
     res.write = write;
     res.end = end;
   };
   res.writeHead = ((...args: unknown[]) => {
-    contentType = contentTypeOf(res, args);
+    head = args;
     if (args[0] === 500) {
       held = args;
       return res;
@@ -97,12 +97,14 @@ export function answerEmptyFailure(
     ]);
   }) as ServerResponse['end'];
   // Astro destroys a streamed answer that broke off with the error, from the callback of its last write. The answer is
-  // ended with the page while the socket is open; any other destroy, such as the client going away, is the original's.
+  // ended with the page while the socket is open and sets no length or encoding that the page would not match; any other
+  // destroy, such as the client going away, is the original's.
   res.destroy = ((...args: unknown[]) => {
     const [error] = args;
     if (
       error instanceof Error &&
-      isOpenHtml(res, contentType ?? res.getHeader('content-type'))
+      isOpenHtml(res, headerOf(res, head, 'content-type')) &&
+      !isFramed(res, head)
     ) {
       res.end(page(error));
       return res;
@@ -111,16 +113,22 @@ export function answerEmptyFailure(
   }) as ServerResponse['destroy'];
 }
 
-/** The Content-Type a head sends: the one given to `writeHead`, else the one set on the answer. */
-function contentTypeOf(res: ServerResponse, head: unknown[]): unknown {
+/** The value of a header that a head gives, else the one set on the answer. `name` is in lower case. */
+function headerOf(res: ServerResponse, head: unknown[], name: string): unknown {
   const given = head.at(-1);
   const named =
     typeof given === 'object' && given !== null
-      ? Object.entries(given).find(
-          ([name]) => name.toLowerCase() === 'content-type',
-        )
+      ? Object.entries(given).find(([key]) => key.toLowerCase() === name)
       : undefined;
-  return named?.[1] ?? res.getHeader('content-type');
+  return named?.[1] ?? res.getHeader(name);
+}
+
+/** Whether the answer sets a length or an encoding, which the page appended to it would not match. */
+function isFramed(res: ServerResponse, head: unknown[]): boolean {
+  return (
+    headerOf(res, head, 'content-length') !== undefined ||
+    headerOf(res, head, 'content-encoding') !== undefined
+  );
 }
 
 /** Whether the answer has an HTML head and can still be ended, with its socket open. */

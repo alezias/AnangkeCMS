@@ -280,4 +280,91 @@ describe('answerEmptyFailure with an answer that breaks off', () => {
       expect(destroy?.mock.calls).toStrictEqual([[error]]),
     );
   });
+
+  it.each([
+    ['a Content-Length', { ...HTML, 'content-length': '100' }],
+    ['a Content-Encoding', { ...HTML, 'content-encoding': 'gzip' }],
+  ])(
+    'passes the destroy of an HTML answer with %s on to the original, which cuts the answer',
+    async (_, headers) => {
+      const error = new Error('the component failed');
+      const { got, destroy } = await cutOrEnd((_req, res) => {
+        res.writeHead(200, headers);
+        res.write('<p>part');
+        res.destroy(error);
+      });
+      expect(got).toBe('cut');
+      expect(destroy?.mock.calls).toStrictEqual([[error]]);
+    },
+  );
+
+  it('passes the destroy of an answer whose length is set on the answer itself to the original', async () => {
+    const error = new Error('the component failed');
+    const { got, destroy } = await cutOrEnd((_req, res) => {
+      res.setHeader('content-length', '100');
+      res.writeHead(200, HTML);
+      res.write('<p>part');
+      res.destroy(error);
+    });
+    expect(got).toBe('cut');
+    expect(destroy?.mock.calls).toStrictEqual([[error]]);
+  });
+
+  it('ends an answer whose Content-Type is given with another case of its name', async () => {
+    const error = new Error('the component failed');
+    const { got } = await cutOrEnd((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.write('<p>part');
+      res.destroy(error);
+    });
+    expect(got).toStrictEqual({
+      status: 200,
+      body: `<p>part${failedPageHtml(ORIGINS, 'the component failed')}`,
+    });
+  });
+
+  it('ends an answer whose Content-Type is set on the answer itself', async () => {
+    const error = new Error('the component failed');
+    const { got } = await cutOrEnd((_req, res) => {
+      res.setHeader('content-type', 'text/html; charset=utf-8');
+      res.writeHead(200);
+      res.write('<p>part');
+      res.destroy(error);
+    });
+    expect(got).toStrictEqual({
+      status: 200,
+      body: `<p>part${failedPageHtml(ORIGINS, 'the component failed')}`,
+    });
+  });
+
+  it('passes the destroy of an error that is not an Error on to the original', async () => {
+    const { got, destroy } = await cutOrEnd((_req, res) => {
+      res.writeHead(200, HTML);
+      res.write('<p>part');
+      res.destroy('the component failed');
+    });
+    expect(got).toBe('cut');
+    expect(destroy?.mock.calls).toStrictEqual([['the component failed']]);
+  });
+
+  it('passes the destroy of an answer that has ended on to the original', async () => {
+    const error = new Error('the component failed');
+    const { destroy } = await cutOrEnd((_req, res) => {
+      res.writeHead(200, HTML);
+      res.end('<p>whole');
+      res.destroy(error);
+    });
+    expect(destroy?.mock.calls).toStrictEqual([[error]]);
+  });
+
+  it('passes the destroy of an answer that is already destroyed on to the original', async () => {
+    const error = new Error('the component failed');
+    const { destroy } = await cutOrEnd((_req, res) => {
+      res.writeHead(200, HTML);
+      res.write('<p>part');
+      res.destroy();
+      res.destroy(error);
+    });
+    expect(destroy?.mock.calls).toStrictEqual([[], [error]]);
+  });
 });
