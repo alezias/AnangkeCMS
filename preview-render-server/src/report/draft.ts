@@ -43,35 +43,12 @@ function templateOf(address: string, id: string): string | undefined {
   return permalinkProblem(template) === undefined ? template : undefined;
 }
 
-/** The permalink of a collection when every one of its entries, two or more, has one address of that one form. */
-function permalinkOf(
-  facts: BundleFacts,
-  observed: Observed,
+/** The forms of the addresses found for a collection's entries: each template, how many addresses fit one, and whether
+ *  every entry has a single address. */
+function formsOf(
+  addresses: ReadonlyMap<string, string[]>,
   collection: string,
-  pairs: ReadonlyMap<string, Pair>,
-  guesses: string[],
-): string | undefined {
-  const entries = entriesOf(facts, collection);
-  if (entries.length === 0) return undefined;
-  const addresses = new Map<string, string[]>();
-  for (const { path: at, own } of observed.book.addresses) {
-    if (!own || own.rule === 'param' || !entries.includes(own.document))
-      continue;
-    const list = addresses.get(own.document) ?? [];
-    list.push(siteAddress(facts.base, at));
-    addresses.set(own.document, list);
-  }
-  const complete = isComplete(facts, observed);
-  if (addresses.size === 0) {
-    const paired = [...pairs.values()].some(({ document }) =>
-      entries.includes(document),
-    );
-    if (complete && !paired)
-      guesses.push(
-        `\`${collection}\`: none of its entries was found as a page's own document. If they have no page, set "permalink": false.`,
-      );
-    return undefined;
-  }
+): { templates: string[]; fitting: number; single: boolean } {
   const templates = new Set<string>();
   let fitting = 0;
   let single = true;
@@ -86,6 +63,52 @@ function permalinkOf(
       }
     }
   }
+  return { templates: [...templates], fitting, single };
+}
+
+const either = (templates: readonly string[]): string =>
+  templates.map((template) => `\`${template}\``).join(' or ');
+
+/** The permalink of a collection when every one of its entries, two or more, has one address of that one form. */
+function permalinkOf(
+  facts: BundleFacts,
+  observed: Observed,
+  collection: string,
+  pairs: ReadonlyMap<string, Pair>,
+  guesses: string[],
+): string | undefined {
+  const entries = entriesOf(facts, collection);
+  if (entries.length === 0) return undefined;
+  const addresses = new Map<string, string[]>();
+  // An address found by a parameter alone is a likely page, but not a certain one.
+  const byParam = new Map<string, string[]>();
+  for (const { path: at, own } of observed.book.addresses) {
+    if (!own || !entries.includes(own.document)) continue;
+    const found = own.rule === 'param' ? byParam : addresses;
+    const list = found.get(own.document) ?? [];
+    list.push(siteAddress(facts.base, at));
+    found.set(own.document, list);
+  }
+  const complete = isComplete(facts, observed);
+  if (addresses.size === 0 && byParam.size > 0) {
+    const { templates } = formsOf(byParam, collection);
+    if (templates.length > 0)
+      guesses.push(
+        `\`${collection}\`: the permalink may be ${either(templates)} (${byParam.size} of ${entries.length} entries found by a parameter alone).`,
+      );
+    return undefined;
+  }
+  if (addresses.size === 0) {
+    const paired = [...pairs.values()].some(({ document }) =>
+      entries.includes(document),
+    );
+    if (complete && !paired)
+      guesses.push(
+        `\`${collection}\`: none of its entries was found as a page's own document. If they have no page, set "permalink": false.`,
+      );
+    return undefined;
+  }
+  const { templates, fitting, single } = formsOf(addresses, collection);
   const [template] = templates;
   // Addresses that are not made from the id: the address book knows them, and no template can.
   if (template === undefined) return undefined;
@@ -93,14 +116,13 @@ function permalinkOf(
   const certain =
     complete &&
     single &&
-    templates.size === 1 &&
+    templates.length === 1 &&
     fitting === total &&
     addresses.size === entries.length &&
     entries.length > 1;
   if (certain) return template;
-  const forms = [...templates].map((form) => `\`${form}\``).join(' or ');
   guesses.push(
-    `\`${collection}\`: the permalink may be ${forms} (the address list names ${addresses.size} of ${entries.length} entries).`,
+    `\`${collection}\`: the permalink may be ${either(templates)} (the address list names ${addresses.size} of ${entries.length} entries).`,
   );
   return undefined;
 }

@@ -295,10 +295,10 @@ It also lists:
 
 - names in `anangke.json` that match nothing, among them a `pages` entry that names a missing document;
 - which entries have a page of their own, and what is not known: a route that could not be listed, a page that did not render, and routes rendered on demand;
-- pages that read no document, and fixed pages with no document of their own;
+- pages that read no document and have none of their own, and fixed pages with no document of their own;
 - the collections a sampled page reads whole, since the page's list does not show their entries;
 - sets that look like lists: an object with three or more objects in it that share a text field. It is a note, never a failure;
-- guesses, for you to decide.
+- guesses, for you to decide: among them the address form of entries that were found by a route parameter alone, which is never written to the file.
 
 **`--draft <folder>`** takes the folder of your site's `package.json` in your own checkout, never the CMS's clone. It writes `anangke.json` with a label for each collection, the permalinks that every entry of a collection shows (two entries or more), and a `pages` entry for each fixed page where the editor would pick a document as the page's own and the page asks for that document by name. Change the labels, which are made from the folder names, to the words your editors use. Guesses are not written. When the file exists, it is not changed, and the report prints what the draft would add.
 

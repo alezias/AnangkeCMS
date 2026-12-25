@@ -13,12 +13,20 @@ export interface AddressBookBuilder extends BackgroundWork {
   read(): AddressBook;
 }
 
-function jobOf(page: string, url: string): RenderJob {
+function jobOf(
+  page: string,
+  url: string,
+  kept: ReadonlySet<string> = new Set(),
+): RenderJob {
   return {
     page,
     url,
     headers: { 'content-type': 'application/json' },
-    body: '{"documents":{},"media":{}}',
+    body: JSON.stringify({
+      documents: {},
+      media: {},
+      ...(kept.size === 0 ? {} : { kept: [...kept] }),
+    }),
   };
 }
 
@@ -65,6 +73,8 @@ export function createAddressBook(
   const lists = new Map<string, ListedAddress[]>();
   const samples = new Map<string, RouteSample>();
   const sampled = new Set<string>();
+  // What the listings read whole, for the renders: the book has it even when its worker is replaced.
+  const kept = new Set<string>();
   let entries: (ListedAddress & { route: string })[] = [];
   let toRender: typeof entries = [];
   let listed = 0;
@@ -105,6 +115,7 @@ export function createAddressBook(
         : jobOf(
             entry.path,
             `/__preview/render?path=${encodeURIComponent(entry.path)}`,
+            kept,
           );
     },
 
@@ -124,6 +135,11 @@ export function createAddressBook(
             addresses.flatMap((value) => listedOf(value) ?? []),
           );
         } else failed.push(route.pattern);
+        // A bundle built before this gives no names.
+        const read = answer?.collections;
+        if (Array.isArray(read)) {
+          for (const name of read) if (typeof name === 'string') kept.add(name);
+        }
         listed += 1;
         if (listed === listing.length) plan();
         return;

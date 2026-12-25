@@ -19,6 +19,11 @@ import { isBuildTimePath, isStaticSkip } from './probe-skips.ts';
  *  rest of the values are left alone. */
 export const PROBE_TOKEN_CAP = 5000;
 
+/** The most tokens past that cap for the entries a page is likely about: the one whose id the address shows and the
+ *  ones it reads by name. Entries get their tokens in the order they are read, so in a big collection a page's own entry
+ *  may come after the cap. */
+export const PROBE_OWN_TOKEN_CAP = 500;
+
 /** The most tokens one probe allocates to JSON data files. Past it a field is named as skipped. It is a count of its own, so
  *  a large data file takes no token from the entries of the page. */
 export const PROBE_DATA_TOKEN_CAP = 2000;
@@ -58,6 +63,8 @@ export interface ProbeSetup {
   /** The last marker number an earlier render of the same request gave. A value the site kept from that render still
    *  holds its marker, which must not name another field now. */
   after?: number;
+  /** Whether the page's address shows the id of this document. */
+  shown?: (document: string) => boolean;
 }
 
 /** The state of one probe render: the tokens it allocated and the cap flag. */
@@ -74,6 +81,11 @@ export interface ProbeState {
   readonly buildTimeFields: ReadonlyMap<string, readonly string[]>;
   /** How many of the tokens stand for a field of a JSON data file. */
   dataTokens: number;
+  /** How many of the tokens were given past PROBE_TOKEN_CAP. */
+  ownTokens: number;
+  /** Documents with a value that got no token because of the cap. */
+  readonly short: Set<string>;
+  readonly shown: (document: string) => boolean;
   capped: boolean;
   /** The number before this probe's first marker: the caps count from there. */
   readonly after: number;
@@ -94,6 +106,9 @@ export function createProbe(setup: ProbeSetup = {}): ProbeState {
     ),
     buildTimeFields: new Map(Object.entries(setup.buildTimeFields ?? {})),
     dataTokens: 0,
+    ownTokens: 0,
+    short: new Set(),
+    shown: setup.shown ?? (() => false),
     capped: false,
     after: setup.after ?? 0,
     next: (setup.after ?? 0) + 1,
@@ -147,6 +162,8 @@ export interface ProbeInput {
   entry: unknown;
   format: 'json' | 'md' | 'mdx';
   document: string;
+  /** The page reads the entry by name. */
+  named?: boolean;
 }
 
 type Obj = Record<string, unknown>;
@@ -181,13 +198,20 @@ function isImageMetadata(value: unknown): value is ImageMetadata {
   );
 }
 
-/** The next id and its token, or undefined past the cap (which is then set). */
+/** The next id and its token, or undefined past the cap (which is then set). An `own` value has a few more. */
 function nextToken(
   probe: ProbeState,
+  own: boolean,
 ): { id: number; token: string } | undefined {
-  if (probe.next - probe.after - probe.dataTokens > PROBE_TOKEN_CAP) {
-    probe.capped = true;
-    return undefined;
+  if (
+    probe.next - probe.after - probe.dataTokens - probe.ownTokens >
+    PROBE_TOKEN_CAP
+  ) {
+    if (!own || probe.ownTokens >= PROBE_OWN_TOKEN_CAP) {
+      probe.capped = true;
+      return undefined;
+    }
+    probe.ownTokens += 1;
   }
   const id = probe.next;
   probe.next += 1;
@@ -197,7 +221,7 @@ function nextToken(
 /** Allocates one token for a field and records its document, path and kind. */
 function allocate(
   probe: ProbeState,
-  { document, frontmatter }: WalkTarget,
+  { document, frontmatter, own = false }: WalkTarget,
   path: FieldPath,
   kind: ProbeKind,
   list = false,
@@ -206,8 +230,11 @@ function allocate(
     addPath(probe.skipped, document, path);
     return undefined;
   }
-  const allocated = nextToken(probe);
-  if (allocated === undefined) return undefined;
+  const allocated = nextToken(probe, own);
+  if (allocated === undefined) {
+    probe.short.add(document);
+    return undefined;
+  }
   probe.entries.set(allocated.token, {
     document,
     path,
@@ -341,9 +368,13 @@ function probedMarkdown(
 
 /** The body with its token inserted into the first content line (no extra
  *  element is added). */
-function probedBody(probe: ProbeState, body: string, document: string): string {
+function probedBody(
+  probe: ProbeState,
+  body: string,
+  target: WalkTarget,
+): string {
   return probedMarkdown(body, (list) =>
-    allocate(probe, { document }, ['body'], 'markdown', list),
+    allocate(probe, target, ['body'], 'markdown', list),
   );
 }
 
@@ -352,6 +383,8 @@ interface WalkTarget {
   readonly document: string;
   /** The walk is in a Markdown frontmatter. */
   readonly frontmatter?: boolean;
+  /** The entry may take tokens past the cap. */
+  readonly own?: boolean;
   readonly leaves?: (
     node: FieldNode,
     value: string,
@@ -471,19 +504,20 @@ export function replaceEntry(
   // Token paths are draft-value paths: Markdown frontmatter sits under data,
   // while the body is its own path; other formats keep the field path.
   const dataPath: FieldPath = markdown ? ['data'] : [];
+  const own = input.named === true || probe.shown(input.document);
   const data = isObject(input.data)
     ? replaceFields(
         probe,
         branch?.fields ?? tree.fields,
         input.data,
         dataPath,
-        { document: input.document, frontmatter: markdown },
+        { document: input.document, frontmatter: markdown, own },
       )
     : input.data;
   const body =
     input.body === undefined
       ? undefined
-      : probedBody(probe, input.body, input.document);
+      : probedBody(probe, input.body, { document: input.document, own });
   return { data, body };
 }
 

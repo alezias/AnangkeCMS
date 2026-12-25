@@ -87,6 +87,27 @@ describe('parseEnvelope', () => {
     );
   });
 
+  it('carries the kept names through', () => {
+    expect(parseEnvelope({ documents: {}, kept: ['post'] })).toEqual({
+      ok: true,
+      documents: {},
+      media: {},
+      kept: ['post'],
+    });
+  });
+
+  it.each([
+    ['a string', 'post'],
+    ['an object', {}],
+    ['null', null],
+    ['a list with a number', ['post', 1]],
+    ['a list with null', [null]],
+  ])('refuses kept names that are %s', (_name, kept) => {
+    expect(message({ documents: {}, kept })).toBe(
+      '"kept" must be a list of strings',
+    );
+  });
+
   it('names the part that failed', () => {
     expect(message('text')).toMatch(/JSON object/);
     expect(message([])).toMatch(/JSON object/);

@@ -25,6 +25,8 @@ export interface Envelope {
   probe?: true | ProbeOptions;
   /** Reserved (optional) for the base-URL pass-through; not read yet. */
   base?: string;
+  /** The address book's renders only: the collections that getStaticPaths read whole while it listed the routes. */
+  kept?: string[];
 }
 
 export type EnvelopeResult =
@@ -68,12 +70,15 @@ const probeSchema = z.union(
   { error: '"probe" must be true or probe options' },
 );
 
+const KEPT = '"kept" must be a list of strings';
+
 const envelopeSchema = z.object(
   {
     documents: objectOf('"documents" must be an object'),
     media: objectOf('"media" must be an object').optional(),
     probe: probeSchema.optional(),
     base: z.string().optional(),
+    kept: z.array(z.string({ error: KEPT }), { error: KEPT }).optional(),
   },
   { error: 'Body must be a JSON object with "documents"' },
 );
@@ -110,5 +115,6 @@ export function parseEnvelope(body: unknown): EnvelopeResult {
     media: Object.fromEntries(media),
     ...(parsed.data.probe === undefined ? {} : { probe: parsed.data.probe }),
     ...(parsed.data.base === undefined ? {} : { base: parsed.data.base }),
+    ...(parsed.data.kept === undefined ? {} : { kept: parsed.data.kept }),
   };
 }

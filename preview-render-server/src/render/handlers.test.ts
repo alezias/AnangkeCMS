@@ -158,7 +158,10 @@ describe('handleRender', () => {
       limits: ['code-language:cpp', 'mdx-body'],
     });
     expect(typeof body.renderMs).toBe('number');
-    expect(deps.renderPage).toHaveBeenCalledWith(new URL('http://x/blog?x=1'));
+    expect(deps.renderPage).toHaveBeenCalledWith(
+      new URL('http://x/blog?x=1'),
+      undefined,
+    );
   });
 
   it('the page sees the overlay of its own request', async () => {

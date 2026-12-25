@@ -22,7 +22,7 @@ import type { Envelope } from './envelope.ts';
 import { parseEnvelope } from './envelope.ts';
 import { extractHead, stripSourceScripts } from './head.ts';
 import { fieldNamedBy, keptMarkers } from './marker-error.ts';
-import { ownDocumentOf } from './own-document.ts';
+import { ownDocumentOf, shownBy } from './own-document.ts';
 import type { RenderedPage } from './render-page.ts';
 import { NotFoundError } from './render-page.ts';
 
@@ -34,7 +34,7 @@ const MARKER_RETRY_WINDOW_MS = 2000;
 
 export interface HandlerDeps {
   /** Renders the page for a URL (render-page.ts bound to the site). */
-  renderPage(url: URL): Promise<RenderedPage>;
+  renderPage(url: URL, kept?: readonly string[]): Promise<RenderedPage>;
   /** Parses the overlay's documents with the site's schema (the shim's `validate`). */
   validate(context: OverlayContext): Promise<ValidationError[]>;
   /** documents.json, if the build wrote it. */
@@ -42,7 +42,7 @@ export interface HandlerDeps {
   /** The settings file's `pages` (own-document.ts, declaredPagesOf). */
   declaredPages(): ReadonlyMap<string, string>;
   /** What the build knows about the site's JSON data files, for a probe render. */
-  probeSetup(): Omit<ProbeSetup, 'json' | 'exclude' | 'after'>;
+  probeSetup(): Omit<ProbeSetup, 'json' | 'exclude' | 'after' | 'shown'>;
 }
 
 export const json = (
@@ -130,6 +130,7 @@ export async function readEnvelope(
         media: parsed.media,
         ...(parsed.probe === undefined ? {} : { probe: parsed.probe }),
         ...(parsed.base === undefined ? {} : { base: parsed.base }),
+        ...(parsed.kept === undefined ? {} : { kept: parsed.kept }),
       }
     : new Response(parsed.message, { status: 400 });
 }
@@ -197,12 +198,15 @@ export async function handleRender(
               ...marking,
               exclude: Object.fromEntries(unmarked),
               after,
+              shown: shownBy(pageUrl.pathname),
             }),
           }),
       imagePlaceholders: true,
     });
     try {
-      page = await runWithOverlay(context, () => deps.renderPage(pageUrl));
+      page = await runWithOverlay(context, () =>
+        deps.renderPage(pageUrl, envelope.kept),
+      );
       break;
     } catch (error) {
       if (error instanceof NotFoundError)

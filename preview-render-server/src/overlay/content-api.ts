@@ -15,7 +15,7 @@ import { DraftError } from './errors.ts';
 import { DATA_PREFIX, entryKey, splitKey } from './keys.ts';
 import { mediaMetadata } from './media.ts';
 import { addPlaceholder, placeholderOf } from './placeholder.ts';
-import { PROBED, replaceEntry } from './probe.ts';
+import { PROBED, PROBE_OWN_TOKEN_CAP, replaceEntry } from './probe.ts';
 import { emptyPublicImages } from './public-images.ts';
 
 /** Marks entries built from a draft; `render()` needs to tell them apart. */
@@ -312,14 +312,14 @@ export function createContentApi(deps: ContentApiDeps) {
     const key = entryKey(ref.collection, ref.id);
     context?.reads.add(key);
     // Neither getStaticPaths nor code that runs once per process is the page asking.
+    const asked = !context?.pathReads && !context?.loading;
     const byName = (entry: Loose) => {
-      if (entry !== undefined && !context?.pathReads && !context?.loading)
-        context?.named.add(key);
+      if (entry !== undefined && asked) context?.named.add(key);
       return entry;
     };
     if (!context || !hasDocument(context, key))
       return byName(
-        probed(await real.getEntry(...args), ref.collection, ref.id),
+        probed(await real.getEntry(...args), ref.collection, ref.id, asked),
       );
     const raw = context.documents[key];
     if (raw === null) return undefined;
@@ -334,6 +334,7 @@ export function createContentApi(deps: ContentApiDeps) {
         ),
         ref.collection,
         ref.id,
+        asked,
       ),
     );
   }
@@ -353,20 +354,34 @@ export function createContentApi(deps: ContentApiDeps) {
   /** One entry with its mappable values replaced for a probe render, cached per
    *  document key so a document read twice keeps the same tokens. Non-probe
    *  renders pass the entry through unchanged. */
-  function probed(entry: Loose, collection: string, id: string): Loose {
+  function probed(
+    entry: Loose,
+    collection: string,
+    id: string,
+    named = false,
+  ): Loose {
     const context = currentOverlay();
     // A key the collection lacks reads as undefined, in a probe render as in a normal one.
     // A key the collection lacks reads as undefined, in a probe render as in a normal one.
     if (!context?.probeState || entry === undefined) return entry;
     const key = entryKey(collection, id);
     const cached = context.probed.get(key);
-    if (cached !== undefined) return cached;
+    // An entry that a whole collection read left without tokens is marked again when the page then asks for it by name.
+    const again =
+      named &&
+      context.probeState.short.has(key) &&
+      context.probeState.ownTokens < PROBE_OWN_TOKEN_CAP;
+    if (cached !== undefined && !again) return cached;
+    // What this walk leaves alone is noted again, so the fields are named once.
+    context.probeState.short.delete(key);
+    context.probeState.skipped.delete(key);
     const replaced = replaceEntry(context.probeState, {
       data: entry.data,
       body: typeof entry.body === 'string' ? entry.body : undefined,
       entry: deps.schemaOf?.(collection),
       format: formatOf(entry.filePath ?? ''),
       document: key,
+      named,
     });
     const out = { ...entry, data: replaced.data, [PROBED]: true };
     if (replaced.body !== undefined) out.body = replaced.body;

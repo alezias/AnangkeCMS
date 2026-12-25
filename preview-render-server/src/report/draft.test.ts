@@ -173,14 +173,56 @@ describe('draftSettings: permalinks', () => {
     expect(draft.guesses).toStrictEqual([]);
   });
 
-  it('does not count an address found by a parameter alone', () => {
+  it('only guesses the form of addresses found by a parameter alone, also when they cover every entry', () => {
     const draft = draftSettings(
       factsOf(two),
-      observedOf([at('/tags/a', 'blog/a', 'param')]),
+      observedOf([
+        at('/blog/a', 'blog/a', 'param'),
+        at('/blog/b', 'blog/b', 'param'),
+      ]),
+    );
+    expect(draft.collections.blog).toStrictEqual({ label: 'Blog' });
+    expect(draft.guesses).toStrictEqual([
+      '`blog`: the permalink may be `/blog/{id}` (2 of 2 entries found by a parameter alone).',
+    ]);
+  });
+
+  it('names both forms of the addresses found by a parameter alone', () => {
+    const draft = draftSettings(
+      factsOf(two),
+      observedOf([
+        at('/blog/a', 'blog/a', 'param'),
+        at('/news/a', 'blog/a', 'param'),
+      ]),
     );
     expect(draft.guesses).toStrictEqual([
-      '`blog`: none of its entries was found as a page\'s own document. If they have no page, set "permalink": false.',
+      '`blog`: the permalink may be `/blog/{id}` or `/news/{id}` (1 of 2 entries found by a parameter alone).',
     ]);
+  });
+
+  it('does not say a collection has no page when a parameter found one that does not show the id', () => {
+    const draft = draftSettings(
+      factsOf(two),
+      observedOf([at('/blog/x', 'blog/a', 'param')]),
+    );
+    expect(draft.collections.blog).toStrictEqual({ label: 'Blog' });
+    expect(draft.guesses).toStrictEqual([]);
+  });
+
+  it('leaves the addresses found by a parameter alone out of a form that is certain', () => {
+    const draft = draftSettings(
+      factsOf(two),
+      observedOf([
+        at('/blog/a', 'blog/a'),
+        at('/blog/b', 'blog/b'),
+        at('/tags/a', 'blog/a', 'param'),
+      ]),
+    );
+    expect(draft.collections.blog).toStrictEqual({
+      label: 'Blog',
+      permalink: '/blog/{id}',
+    });
+    expect(draft.guesses).toStrictEqual([]);
   });
 
   it('is not sure of anything for a site with pages rendered on demand', () => {
