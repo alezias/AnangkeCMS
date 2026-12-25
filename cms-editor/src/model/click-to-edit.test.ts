@@ -3,12 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CLICK_TO_EDIT_KEY,
   type ClickContext,
+  type ClickTarget,
   type PageClick,
   readClickToEdit,
   type SettingStorage,
   targetsOfClick,
   writeClickToEdit,
 } from './click-to-edit.ts';
+import { shownFieldsOf } from './field-map.ts';
 import type { SearchableDocument } from './field-text-match.ts';
 
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -110,6 +112,7 @@ function contextOf(
     read: async (key) => documents.find((doc) => doc.key === key),
     openKey: undefined,
     ownKey: undefined,
+    likely: new Set(documents.map((doc) => doc.key)),
     ...extra,
   };
 }
@@ -147,7 +150,10 @@ describe('the order of the fields of a click', () => {
   ] as const)('orders the fields of a click on %s', async (target, order) => {
     const targets = await targetsOfClick(
       { text: 'pricing', target },
-      contextOf([menu()]),
+      // Both hold the text as a word, so neither is closer than the other.
+      contextOf([
+        json('data:menu', { address: '/pricing', name: 'Our pricing' }),
+      ]),
     );
     expect(targets.map((item) => item.path[0])).toEqual(order);
   });
@@ -177,6 +183,7 @@ describe('the order of the fields of a click', () => {
         read,
         openKey: 'pages/elsewhere',
         ownKey: undefined,
+        likely: new Set(),
       }),
     ).resolves.toEqual([]);
     expect(read.mock.calls.map(([key]) => key)).toEqual(['pages/a']);
@@ -262,5 +269,371 @@ describe('a click on a field the page names', () => {
       await expect(
         targetsOfClick(named({ offset: 0 }), contextOf(documents)),
       ).resolves.toEqual([{ document: 'blog/a', path: ['body'] }]);
+  });
+});
+
+const SEARCH_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    label: { type: 'string' },
+    price: { type: 'number' },
+  },
+};
+
+function entry(
+  key: string,
+  value: Record<string, unknown>,
+): SearchableDocument {
+  return {
+    key,
+    format: 'json',
+    value,
+    tree: fieldTree({
+      document: { format: 'json' },
+      entry: { schema: SEARCH_SCHEMA },
+      value,
+    }),
+  };
+}
+
+const places = (targets: readonly ClickTarget[]) =>
+  targets.map(({ document, path }) => `${document} ${path.join('.')}`);
+
+/** A probe answer: each document's located fields; one with none has its title allocated and not found. */
+function probe(
+  documents: Record<string, { body?: string[]; head?: string[] }>,
+  complete: boolean,
+) {
+  return shownFieldsOf(
+    '/',
+    Object.fromEntries(
+      Object.entries(documents).map(([key, found]) => [
+        key,
+        {
+          body: (found.body ?? []).map((field) => [field]),
+          head: (found.head ?? []).map((field) => [field]),
+          allocated: [['title']],
+        },
+      ]),
+    ),
+    complete,
+  );
+}
+
+function reading(documents: readonly SearchableDocument[]) {
+  return vi.fn(async (key: string) => documents.find((doc) => doc.key === key));
+}
+
+describe('how closely a field holds the clicked text', () => {
+  it('puts an exact value first, then whole words, then parts of words', async () => {
+    const targets = await targetsOfClick(
+      textClick('Art'),
+      contextOf([
+        entry('blog/part', { title: 'Artisan bread' }),
+        entry('blog/words', { title: 'Modern art, explained' }),
+        entry('blog/exact', { title: '  ART ' }),
+      ]),
+    );
+    expect(places(targets)).toEqual([
+      'blog/exact title',
+      'blog/words title',
+      'blog/part title',
+    ]);
+  });
+
+  it.each([
+    ['at the start', 'art of war'],
+    ['at the end', 'the art'],
+    ['between punctuation', '(art)'],
+    ['after a part of a word', 'cart art'],
+  ])('counts a word %s as whole', async (_, title) => {
+    const targets = await targetsOfClick(
+      textClick('art'),
+      contextOf([
+        entry('blog/part', { title: 'arts' }),
+        entry('blog/words', { title }),
+      ]),
+    );
+    expect(places(targets)).toEqual(['blog/words title', 'blog/part title']);
+  });
+
+  it('counts a body that holds the text only through its formatting as whole words', async () => {
+    const targets = await targetsOfClick(
+      textClick('bold claim'),
+      contextOf([
+        entry('blog/part', { title: 'a bold claimant' }),
+        markdown('blog/body', 'A **bold** claim.'),
+      ]),
+    );
+    expect(places(targets)).toEqual(['blog/body body', 'blog/part title']);
+  });
+
+  it('puts a field the page shows before one it does not, after the closeness', async () => {
+    const targets = await targetsOfClick(
+      textClick('sale'),
+      contextOf(
+        [
+          entry('blog/open', { title: 'Sale' }),
+          entry('blog/seen', { title: 'Sale', label: 'Summer sale' }),
+          entry('blog/words', { title: 'Big sale' }),
+        ],
+        {
+          openKey: 'blog/open',
+          shown: probe(
+            {
+              'blog/seen': { body: ['title'] },
+              'blog/words': { body: ['title'] },
+            },
+            false,
+          ),
+        },
+      ),
+    );
+    expect(places(targets)).toEqual([
+      'blog/seen title',
+      'blog/open title',
+      'blog/words title',
+      'blog/seen label',
+    ]);
+  });
+});
+
+describe('the documents a text is looked for in', () => {
+  const site = () => [
+    entry('blog/hidden', { title: 'Needle' }),
+    entry('blog/head', { title: 'Needle' }),
+    entry('blog/seen', { title: 'Needle' }),
+    entry('blog/own', { title: 'Needle' }),
+    entry('blog/unprobed', { title: 'Needle' }),
+  ];
+
+  it('after a finished check, never reads a document the page does not show, but for its own', async () => {
+    const documents = site();
+    const read = reading(documents);
+    const targets = await targetsOfClick(
+      textClick('needle'),
+      contextOf(documents, {
+        read,
+        ownKey: 'blog/own',
+        openKey: 'blog/hidden',
+        likely: new Set(['blog/hidden']),
+        shown: probe(
+          {
+            'blog/hidden': {},
+            'blog/head': { head: ['title'] },
+            'blog/seen': { body: ['title'] },
+            'blog/own': {},
+          },
+          true,
+        ),
+      }),
+    );
+    expect(read.mock.calls.map(([key]) => key)).toEqual([
+      'blog/seen',
+      'blog/own',
+      'blog/unprobed',
+    ]);
+    expect(places(targets)).toEqual([
+      'blog/seen title',
+      'blog/own title',
+      'blog/unprobed title',
+    ]);
+  });
+
+  it('without a finished check, stops at the listed, own, open and changed documents when one matches', async () => {
+    const documents = site();
+    const read = reading(documents);
+    const targets = await targetsOfClick(
+      textClick('needle'),
+      contextOf(documents, {
+        read,
+        ownKey: 'blog/own',
+        openKey: 'blog/head',
+        likely: new Set(['blog/seen', 'blog/elsewhere']),
+        shown: probe({ 'blog/hidden': {} }, false),
+      }),
+    );
+    expect(read.mock.calls.map(([key]) => key)).toEqual([
+      'blog/head',
+      'blog/seen',
+      'blog/own',
+    ]);
+    expect(places(targets)).toEqual([
+      'blog/head title',
+      'blog/own title',
+      'blog/seen title',
+    ]);
+  });
+
+  it.each([
+    [99, 'blog/other-99', 101],
+    [100, undefined, 101],
+  ])(
+    'then reads at most 100 of the others, so a match after %i is found: %s',
+    async (before, found, reads) => {
+      const documents = [
+        entry('blog/own', { title: 'Home' }),
+        ...Array.from({ length: before }, (_, index) =>
+          entry(`blog/other-${index}`, { title: 'Other' }),
+        ),
+        entry(`blog/other-${before}`, { title: 'Needle' }),
+        entry('blog/last', { title: 'Other' }),
+      ];
+      const read = reading(documents);
+      const targets = await targetsOfClick(
+        textClick('needle'),
+        contextOf(documents, {
+          read,
+          ownKey: 'blog/own',
+          likely: new Set(),
+        }),
+      );
+      expect(targets.map((target) => target.document)).toEqual(
+        found === undefined ? [] : [found],
+      );
+      expect(read).toHaveBeenCalledTimes(reads);
+    },
+  );
+
+  it('reads nothing for a click with no text', async () => {
+    const documents = site();
+    const read = reading(documents);
+    await expect(
+      targetsOfClick(textClick('  '), contextOf(documents, { read })),
+    ).resolves.toEqual([]);
+    expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe('a filled template', () => {
+  it.each([
+    ['Read {count} more', 'Read 5 more'],
+    ['Read {{ count }} more', 'read 12 more'],
+    ['Read %{count} more', 'Read 5 more'],
+    ['Read %d more', 'Read 5 more'],
+    ['Hi %s', 'Hi Ana'],
+    ['{n} items left', '3 items left'],
+    ['From {a} to {b} only', 'From May to June only'],
+    ['By {first}{last} today', 'By ab today'],
+  ])('%j is found by its fixed words in %j', async (template, text) => {
+    const targets = await targetsOfClick(
+      textClick(text),
+      contextOf([entry('blog/a', { label: template })]),
+    );
+    expect(places(targets)).toEqual(['blog/a label']);
+  });
+
+  it.each([
+    ['a placeholder left empty', 'Read {count} more', 'Read more'],
+    ['other first words', 'Read {count} more', 'Load 5 more'],
+    ['other last words', 'Read {count} more', 'Read 5 less'],
+    ['a missing middle word', 'From {a} to {b}', 'From May until June'],
+    ['fixed words that overlap', 'ab {n} ba', 'ab ba'],
+    ['nothing after the last word', '{n}: total %s', '1: total'],
+    ['no fixed word', '{a} - {b}', '1 - 2'],
+    ['no placeholder', 'Read more', 'Read 5 more'],
+    ['an address', '/blog/{id}', '/blog/5'],
+  ])('is not found with %s', async (_, template, text) => {
+    await expect(
+      targetsOfClick(
+        textClick(text),
+        contextOf([entry('blog/a', { label: template })]),
+      ),
+    ).resolves.toEqual([]);
+  });
+
+  it('is not found when two templates fit', async () => {
+    await expect(
+      targetsOfClick(
+        textClick('Read 5 more'),
+        contextOf([
+          entry('blog/a', { label: 'Read {n} more' }),
+          entry('blog/b', { label: 'Read %d more' }),
+        ]),
+      ),
+    ).resolves.toEqual([]);
+  });
+
+  it('comes after whole words and before parts of words', async () => {
+    const targets = await targetsOfClick(
+      textClick('Read 5 more'),
+      contextOf([
+        entry('blog/part', { label: 'Read 5 moreover' }),
+        entry('blog/template', { label: 'Read {n} more' }),
+      ]),
+    );
+    expect(places(targets)).toEqual(['blog/template label', 'blog/part label']);
+    const literal = await targetsOfClick(
+      textClick('Read 5 more'),
+      contextOf([
+        entry('blog/template', { label: 'Read {n} more' }),
+        entry('blog/words', { label: 'Read 5 more today' }),
+      ]),
+    );
+    expect(places(literal)).toEqual(['blog/words label']);
+  });
+});
+
+describe('a formatted number', () => {
+  const priced = (price: unknown, label?: string) =>
+    entry('shop/own', { price, ...(label !== undefined && { label }) });
+  const click = (text: string, document: SearchableDocument) =>
+    targetsOfClick(
+      textClick(text),
+      contextOf([document], { ownKey: 'shop/own' }),
+    );
+
+  it.each([
+    ['$1,299.00', 1299],
+    ['1.299,50 €', 1299.5],
+    ['US$ 12.50', 12.5],
+    ['EUR 12,50', 12.5],
+    ['1 299 SEK', 1299],
+    ["CHF 1'299", 1299],
+    ['£1,234,567', 1234567],
+    ['1.299', 1299],
+    ['1.299', 1.299],
+    ['-$5', -5],
+    ['−5 %', -5],
+    ['1,299.5', 1299.5],
+    ['40', 40],
+  ])('%j is found by the value %d', async (text, price) => {
+    expect(places(await click(text, priced(price)))).toEqual([
+      'shop/own price',
+    ]);
+  });
+
+  it('is found in a field that holds the number as text', async () => {
+    const found = await click('$1,299', priced(undefined, '1299.00'));
+    expect(places(found)).toEqual(['shop/own label']);
+  });
+
+  it.each([
+    ['another value', '$1,300', 1299],
+    ['a sentence with a number', 'Only 5 left', 5],
+    ['no digit', '$', 0],
+    ['a separator at the end', '5.', 5],
+  ])('is not found for %s', async (_, text, price) => {
+    await expect(click(text, priced(price))).resolves.toEqual([]);
+  });
+
+  it('is not found in another document, nor when two fields hold it', async () => {
+    await expect(
+      targetsOfClick(
+        textClick('$40'),
+        contextOf([entry('shop/other', { price: 40 })], {
+          ownKey: 'shop/own',
+        }),
+      ),
+    ).resolves.toEqual([]);
+    await expect(click('$40', priced(40, '40.0'))).resolves.toEqual([]);
+  });
+
+  it('comes before parts of words', async () => {
+    expect(places(await click('$49', priced(49, '$490')))).toEqual([
+      'shop/own price',
+      'shop/own label',
+    ]);
   });
 });

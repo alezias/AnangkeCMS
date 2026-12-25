@@ -1,11 +1,16 @@
 // Click to edit. First, the preview's Edit or Browse choice, kept in localStorage on the editor origin: Edit is the
 // default, a missing, unreadable or malformed value reads as Edit, and only the stored 'false' reads as Browse; a storage
 // failure on write leaves the choice in memory for this page. Then, what a click on the page leads to: the field the page
-// named, or else the fields that hold the clicked text, the best one first.
+// named, or else the fields that hold the clicked text, the best one first, in as few documents as can answer.
 import type { FieldSegment } from 'cms-contract';
+import { splitDocuments } from './document-split.ts';
+import { locatorsOf, type ShownFields } from './field-map.ts';
 import {
   bodyHolds,
+  closenessOf,
+  filledMatchesOf,
   hasWords,
+  numberMatchesOf,
   type SearchableDocument,
   type TextFieldMatch,
   textMatchesOf,
@@ -64,15 +69,24 @@ export interface ClickContext {
   readonly openKey: string | undefined;
   /** The document that is the page. */
   readonly ownKey: string | undefined;
+  /** The documents the side panel lists and the ones with changes: searched with the open and own ones, before the rest. */
+  readonly likely: ReadonlySet<string>;
+  /** The check of which fields the page shows, when it has answered. */
+  readonly shown?: ShownFields | undefined;
 }
 
-/** How early a match comes: first by its field (the text's for a click on text, the address's for one on an image), then
- *  by its document (the open one, the page's own, the page's other content, shared data). */
+/** The most other documents read when the likely ones have no match: each is a request. */
+const MOST_OTHERS = 100;
+
+/** How early a match comes among equally close ones: first by whether the page shows its field, then by its field (the
+ *  text's for a click on text, the address's for one on an image), then by its document (the open one, the page's own, the
+ *  page's other content, shared data). */
 function rankOf(
   match: TextFieldMatch,
   target: PageClick['target'],
-  { openKey, ownKey }: ClickContext,
+  { openKey, ownKey, shown }: ClickContext,
 ): number {
+  const seen = locatorsOf(shown, match.document, match.path).body ? 0 : 1;
   const field =
     target === 'other' || match.address === (target === 'image') ? 0 : 1;
   const document =
@@ -83,27 +97,86 @@ function rankOf(
         : match.document.startsWith('data:')
           ? 3
           : 2;
-  return field * 4 + document;
+  return seen * 8 + field * 4 + document;
 }
 
-/** The fields of the page's documents that hold the clicked text, the best one first. `notBody` names a document whose
- *  body is already known not to hold it. */
+/** The matches in documents already read, the best one first: an exact value, then whole words, then a template the text
+ *  fills or the number it shows, then parts of words. A template or a number counts only when it is the one match of its
+ *  kind and no field holds the text as words; a number only in the page's own document. */
+function matchesIn(
+  documents: readonly SearchableDocument[],
+  { text, target }: PageClick,
+  context: ClickContext,
+  notBody: string | undefined,
+): readonly ClickTarget[] {
+  const literal = textMatchesOf(documents, text)
+    .filter((match) => !(match.body && match.document === notBody))
+    .map((match) => {
+      const read = documents.find((doc) => doc.key === match.document);
+      const value = String(getPath(read?.value, match.path));
+      const closeness = closenessOf(value, text);
+      // Parts of words come after the templates and numbers.
+      return { match, tier: closeness === 2 ? 3 : closeness };
+    });
+  const own = documents.find((doc) => doc.key === context.ownKey);
+  const written = literal.some(({ tier }) => tier < 2)
+    ? []
+    : [
+        filledMatchesOf(documents, text),
+        own === undefined ? [] : numberMatchesOf(own, text),
+      ]
+        .filter((matches) => matches.length === 1)
+        .flatMap((matches) => matches.map((match) => ({ match, tier: 2 })));
+  return [...literal, ...written]
+    .sort(
+      (a, b) =>
+        a.tier - b.tier ||
+        rankOf(a.match, target, context) - rankOf(b.match, target, context),
+    )
+    .map(({ match: { document, path } }) => ({ document, path }));
+}
+
+async function readAll(
+  keys: readonly string[],
+  { read }: ClickContext,
+): Promise<readonly SearchableDocument[]> {
+  const documents = await Promise.all(keys.map(read));
+  return documents.filter((doc) => doc !== undefined);
+}
+
+/**
+ * The fields of the page's documents that hold the clicked text, the best one first. `notBody` names a document whose body
+ * is already known not to hold it. After a finished check of the page, a document it does not show is not read, except the
+ * page's own, which may show only what the check cannot find. Without one, the likely documents are read first, and some of
+ * the others only when those have no match.
+ */
 async function textTargetsOf(
   click: PageClick,
   context: ClickContext,
   notBody: string | undefined,
 ): Promise<readonly ClickTarget[]> {
-  const read = await Promise.all(context.documents.map(context.read));
-  return textMatchesOf(
-    read.filter((doc) => doc !== undefined),
-    click.text,
-  )
-    .filter((match) => !(match.body && match.document === notBody))
-    .sort(
-      (a, b) =>
-        rankOf(a, click.target, context) - rankOf(b, click.target, context),
-    )
-    .map(({ document, path }) => ({ document, path }));
+  if (click.text.trim() === '') return [];
+  const { documents, shown, ownKey, openKey, likely } = context;
+  if (shown?.complete === true) {
+    const { listed } = splitDocuments(
+      documents,
+      shown,
+      new Set(ownKey === undefined ? [] : [ownKey]),
+    );
+    return matchesIn(await readAll(listed, context), click, context, notBody);
+  }
+  const soon = new Set([...likely, openKey, ownKey]);
+  const first = await readAll(
+    documents.filter((key) => soon.has(key)),
+    context,
+  );
+  const found = matchesIn(first, click, context, notBody);
+  if (found.length > 0) return found;
+  const others = await readAll(
+    documents.filter((key) => !soon.has(key)).slice(0, MOST_OTHERS),
+    context,
+  );
+  return matchesIn([...first, ...others], click, context, notBody);
 }
 
 /**

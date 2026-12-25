@@ -44,6 +44,7 @@ import { sameFieldPath } from '../model/field-map.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
+import { pageGroupsOf } from '../model/page-groups.ts';
 import {
   ownDocumentOf,
   pageOwnOf,
@@ -347,11 +348,31 @@ export function App({
     forgetClick();
     void (async () => {
       if (!canOpen()) return;
+      const openKey = session.current.peek()?.key;
+      const evidence = shell.evidence.peek();
+      const listedRows = pageGroupsOf({
+        documents: view.documents,
+        dirtyDocuments: changedKeys,
+        evidence,
+        openDocument: openKey,
+        own: pageKey,
+        named: view.pageNamed,
+        elsewhere,
+        sharedCollections,
+      });
       const targets = await targetsOfClick(click, {
         documents: view.documents,
         read: (key) => session.searchable(key),
-        openKey: session.current.peek()?.key,
+        openKey,
         ownKey: pageKey,
+        likely: new Set([
+          ...listedRows.thisPage,
+          ...listedRows.shared,
+          ...listedRows.metadata,
+          ...changedKeys,
+          ...(changes?.map((change) => change.key) ?? []),
+        ]),
+        shown: evidence ?? shell.shown.peek(),
       });
       if (clickSeq.current !== seq) return;
       const [first] = targets;

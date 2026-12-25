@@ -1,5 +1,5 @@
 // The text fallback of click-to-field: the string fields of the page's documents whose value equals the clicked text or
-// contains it. Whitespace is folded and case ignored so the browser's collapsed element text finds a value written across
+// contains it, and the templates and numbers the page could have written the text from. Whitespace is folded and case ignored so the browser's collapsed element text finds a value written across
 // lines. Pure, apart from reading the paths through the safe lookup.
 import {
   branchOf,
@@ -65,68 +65,56 @@ function fold(value: string): string {
   return value.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+type Visit = (
+  node: FieldNode,
+  value: unknown,
+  path: readonly FieldSegment[],
+) => void;
+
 function walk(
   node: FieldNode,
   value: unknown,
   path: readonly FieldSegment[],
-  document: string,
-  needle: string,
-  matches: TextFieldMatch[],
+  visit: Visit,
 ): void {
   if (node.hidden) return;
   switch (node.kind) {
-    case 'string':
-    case 'text':
-    case 'markdown':
-      if (typeof value === 'string' && fold(value).includes(needle))
-        matches.push({
-          document,
-          path,
-          body: false,
-          address: isAddress(value),
-        });
-      return;
     case 'list':
       if (!Array.isArray(value)) return;
       for (let index = 0; index < value.length; index += 1)
-        walk(
-          node.item,
-          value[index],
-          [...path, index],
-          document,
-          needle,
-          matches,
-        );
+        walk(node.item, value[index], [...path, index], visit);
       return;
     case 'group':
       for (const child of node.fields) {
         if (child.key === undefined) continue;
-        walk(
-          child,
-          getPath(value, [child.key]),
-          [...path, child.key],
-          document,
-          needle,
-          matches,
-        );
+        walk(child, getPath(value, [child.key]), [...path, child.key], visit);
       }
       return;
     case 'union':
       for (const child of branchOf(node, value)?.fields ?? []) {
         if (child.key === undefined) continue;
-        walk(
-          child,
-          getPath(value, [child.key]),
-          [...path, child.key],
-          document,
-          needle,
-          matches,
-        );
+        walk(child, getPath(value, [child.key]), [...path, child.key], visit);
       }
       return;
     default:
-      return;
+      visit(node, value, path);
   }
+}
+
+/** Visits each value of a document's fields that is not a container; the body is not one of them. */
+function walkDocument(document: SearchableDocument, visit: Visit): void {
+  const markdown = isMarkdown(document.format);
+  const data = dataOf(markdown, document.value);
+  for (const field of document.tree.fields) {
+    const key = field.key === undefined ? [] : [field.key];
+    walk(field, getPath(data, key), fieldPathOf(markdown, field.key), visit);
+  }
+}
+
+function isText(node: FieldNode): boolean {
+  return (
+    node.kind === 'string' || node.kind === 'text' || node.kind === 'markdown'
+  );
 }
 
 /** The string fields of `documents` whose value equals `text` or contains it, in document and field order. A body also
@@ -139,19 +127,19 @@ export function textMatchesOf(
   if (needle === '') return [];
   const matches: TextFieldMatch[] = [];
   for (const document of documents) {
-    const markdown = isMarkdown(document.format);
-    const data = dataOf(markdown, document.value);
-    for (const field of document.tree.fields) {
-      const key = field.key === undefined ? [] : [field.key];
-      walk(
-        field,
-        getPath(data, key),
-        fieldPathOf(markdown, field.key),
-        document.key,
-        needle,
-        matches,
-      );
-    }
+    walkDocument(document, (node, value, path) => {
+      if (
+        isText(node) &&
+        typeof value === 'string' &&
+        fold(value).includes(needle)
+      )
+        matches.push({
+          document: document.key,
+          path,
+          body: false,
+          address: isAddress(value),
+        });
+    });
     if (document.tree.body !== undefined) {
       const body = getPath(document.value, ['body']);
       if (typeof body !== 'string') continue;
@@ -164,5 +152,122 @@ export function textMatchesOf(
         });
     }
   }
+  return matches;
+}
+
+const WORD_END = /[\p{L}\p{M}\p{N}]$/u;
+const WORD_START = /^[\p{L}\p{M}\p{N}]/u;
+
+/** How closely a value holds a text: 0 when it is the text, 1 when it holds it as whole words, 2 only as part of a word.
+ *  A value that does not hold it letter for letter is a body that holds it through its formatting: whole words. */
+export function closenessOf(value: string, text: string): 0 | 1 | 2 {
+  const whole = fold(value);
+  const needle = fold(text);
+  if (whole === needle) return 0;
+  let at = whole.indexOf(needle);
+  if (at < 0) return 1;
+  for (; at >= 0; at = whole.indexOf(needle, at + 1)) {
+    const cutBefore =
+      WORD_START.test(needle) && WORD_END.test(whole.slice(0, at));
+    const cutAfter =
+      WORD_END.test(needle) && WORD_START.test(whole.slice(at + needle.length));
+    if (!cutBefore && !cutAfter) return 1;
+  }
+  return 2;
+}
+
+/** A place a template fills: `{name}`, `{{name}}`, `%{name}`, `%s` or `%d`. */
+const PLACEHOLDER = /%[sd]|%?\{\{[^{}]*\}\}|%?\{[^{}]*\}/;
+const LETTER = /\p{L}/u;
+
+/** Whether a text is a template with each of its places filled: its fixed words in order, with something in each place. */
+function fills(template: string, text: string): boolean {
+  const [first = '', ...rest] = fold(template).split(PLACEHOLDER);
+  const last = rest.pop();
+  if (last === undefined || !LETTER.test([first, ...rest, last].join('')))
+    return false;
+  const needle = fold(text);
+  if (!needle.startsWith(first) || !needle.endsWith(last)) return false;
+  let end = first.length;
+  for (const part of rest) {
+    const at = needle.indexOf(part, end + 1);
+    if (at < 0) return false;
+    end = at + part.length;
+  }
+  return needle.length - last.length > end;
+}
+
+/** The string fields of `documents` whose value is a template that `text` fills. */
+export function filledMatchesOf(
+  documents: readonly SearchableDocument[],
+  text: string,
+): readonly TextFieldMatch[] {
+  const matches: TextFieldMatch[] = [];
+  for (const document of documents)
+    walkDocument(document, (node, value, path) => {
+      if (
+        isText(node) &&
+        typeof value === 'string' &&
+        !isAddress(value) &&
+        fills(value, text)
+      )
+        matches.push({
+          document: document.key,
+          path,
+          body: false,
+          address: false,
+        });
+    });
+  return matches;
+}
+
+/** A currency sign with its letters, a currency code, or a percent sign. */
+const UNIT = /(?:\b[A-Z]{1,3})?\p{Sc}|\b[A-Z]{3}\b|%/gu;
+const FORMATTED = /^-?\d(?:[\d.,'\s]*\d)?$/;
+const PLAIN = /^-?\d+(?:\.\d+)?$/;
+
+/** The values a formatted number can stand for: none when the text is not one, two when one separator before three
+ *  digits can mark thousands or decimals. */
+function numbersOf(text: string): readonly number[] {
+  const bare = text
+    .replace(UNIT, '')
+    .replace(/\u2212/g, '-')
+    .trim();
+  if (!FORMATTED.test(bare)) return [];
+  const digits = bare.replace(/['\s]/g, '');
+  const whole = Number(digits.replace(/[.,]/g, ''));
+  const last = Math.max(digits.lastIndexOf('.'), digits.lastIndexOf(','));
+  if (last < 0) return [whole];
+  const mark = digits.charAt(last);
+  if (digits.indexOf(mark) !== last) return [whole];
+  const decimal = Number(
+    `${digits.slice(0, last).replace(/[.,]/g, '')}.${digits.slice(last + 1)}`,
+  );
+  const mixed = digits.includes(mark === '.' ? ',' : '.');
+  return mixed || digits.length - last !== 4 ? [decimal] : [whole, decimal];
+}
+
+/** The fields of a document that hold the number a formatted text shows, as a number or written plainly. */
+export function numberMatchesOf(
+  document: SearchableDocument,
+  text: string,
+): readonly TextFieldMatch[] {
+  const values = numbersOf(text);
+  const matches: TextFieldMatch[] = [];
+  walkDocument(document, (node, value, path) => {
+    const held =
+      node.kind === 'number'
+        ? value
+        : isText(node) && typeof value === 'string' && PLAIN.test(value.trim())
+          ? Number(value)
+          : undefined;
+    if (typeof held === 'number' && values.includes(held))
+      matches.push({
+        document: document.key,
+        path,
+        body: false,
+        address: false,
+      });
+  });
   return matches;
 }
