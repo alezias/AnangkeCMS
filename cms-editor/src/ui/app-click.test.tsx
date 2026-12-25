@@ -804,6 +804,26 @@ describe('App click-to-field', () => {
     expect(noteOf(root)).toBeUndefined();
   });
 
+  it('notes a text in two documents and opens neither, until the link tells one', async () => {
+    const same = { format: 'json', value: { title: 'Twin' } } as const;
+    const { root, session, click, view } = mount(
+      { 'pages/one': same, 'pages/two': same },
+      ['pages/one', 'pages/two'],
+    );
+    view.value = {
+      ...view.value,
+      frameSrc: 'http://preview.test/blog?token=1',
+    };
+    await clickOn(click, textClick('Twin'));
+    await vi.waitFor(() => expect(noteOf(root)).toBe(en.severalDocuments));
+    expect(session.current.value).toBeUndefined();
+    await clickOn(click, { ...textClick('Twin'), href: '/two' });
+    await vi.waitFor(() =>
+      expect(session.current.value?.key).toBe('pages/two'),
+    );
+    expect(noteOf(root)).toBeUndefined();
+  });
+
   it('takes the note away on a press in the editor', async () => {
     const { root, click } = mount({}, []);
     await clickOn(click, textClick('Nothing here'));

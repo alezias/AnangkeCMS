@@ -1,7 +1,8 @@
 // Click to edit. First, the preview's Edit or Browse choice, kept in localStorage on the editor origin: Edit is the
 // default, a missing, unreadable or malformed value reads as Edit, and only the stored 'false' reads as Browse; a storage
 // failure on write leaves the choice in memory for this page. Then, what a click on the page leads to: the field the page
-// named, or else the fields that hold the clicked text, the best one first, in as few documents as can answer.
+// named, or else the fields that hold the clicked text, the best one first, in as few documents as can answer. When two
+// documents are equally good, it is none: the user chooses.
 import type { FieldSegment } from 'cms-contract';
 import { splitDocuments } from './document-split.ts';
 import { locatorsOf, type ShownFields } from './field-map.ts';
@@ -75,22 +76,27 @@ export interface ClickContext {
   readonly shown?: ShownFields | undefined;
   /** Called when a search leaves documents unread, so finding nothing does not say that no field holds the text. */
   readonly leftOut?: () => void;
+  /** The document whose page the clicked link points to. */
+  readonly linked?: string | undefined;
+  /** Called when several documents are equally good, so no field is given. */
+  readonly tied?: () => void;
 }
 
 /** The most other documents read when no likely one holds the exact text: each is a request. */
 const MOST_OTHERS = 100;
 
 /** How early a match comes among equally close ones: first by whether the page shows its field, then by its field (the
- *  text's for a click on text, the address's for one on an image), then by its document (the open one, the page's own, the
- *  page's other content, shared data). */
+ *  text's for a click on text, the address's for one on an image), then by whether the clicked link points to its document,
+ *  then by its document (the open one, the page's own, the page's other content, shared data). */
 function rankOf(
   match: TextFieldMatch,
   target: PageClick['target'],
-  { openKey, ownKey, shown }: ClickContext,
+  { openKey, ownKey, shown, linked }: ClickContext,
 ): number {
   const seen = locatorsOf(shown, match.document, match.path).body ? 0 : 1;
   const field =
     target === 'other' || match.address === (target === 'image') ? 0 : 1;
+  const link = match.document === linked ? 0 : 1;
   const document =
     match.document === openKey
       ? 0
@@ -99,18 +105,22 @@ function rankOf(
         : match.document.startsWith('data:')
           ? 3
           : 2;
-  return seen * 8 + field * 4 + document;
+  return seen * 16 + field * 8 + link * 4 + document;
 }
 
 /** The matches in documents already read, the best one first: an exact value, then whole words, then a template the text
  *  fills or the number it shows, then parts of words. A template or a number counts only when it is the one match of its
- *  kind and no field holds the text as words; a number only in the page's own document. */
+ *  kind and no field holds the text as words; a number only in the page's own document. There are no targets when fields of
+ *  different documents are equally good in the first place, which only the page's other content or shared data can be. */
 function matchesIn(
   documents: readonly SearchableDocument[],
   { text, target }: PageClick,
   context: ClickContext,
   notBody: string | undefined,
-): { readonly targets: readonly ClickTarget[]; readonly exact: boolean } {
+): {
+  readonly targets: readonly ClickTarget[] | undefined;
+  readonly exact: boolean;
+} {
   const literal = textMatchesOf(documents, text)
     .filter((match) => !(match.body && match.document === notBody))
     .map((match) => {
@@ -129,13 +139,23 @@ function matchesIn(
       ]
         .filter((matches) => matches.length === 1)
         .flatMap((matches) => matches.map((match) => ({ match, tier: 2 })));
-  const targets = [...literal, ...written]
-    .sort(
-      (a, b) =>
-        a.tier - b.tier ||
-        rankOf(a.match, target, context) - rankOf(b.match, target, context),
-    )
-    .map(({ match: { document, path } }) => ({ document, path }));
+  const ranked = [...literal, ...written]
+    .map(({ match, tier }) => ({
+      match,
+      tier,
+      rank: rankOf(match, target, context),
+    }))
+    .sort((a, b) => a.tier - b.tier || a.rank - b.rank);
+  const [best] = ranked;
+  const tied = ranked.some(
+    ({ match, tier, rank }) =>
+      tier === best?.tier &&
+      rank === best.rank &&
+      match.document !== best.match.document,
+  );
+  const targets = tied
+    ? undefined
+    : ranked.map(({ match: { document, path } }) => ({ document, path }));
   return { targets, exact: literal.some(({ tier }) => tier === 0) };
 }
 
@@ -148,18 +168,18 @@ async function readAll(
 }
 
 /**
- * The fields of the page's documents that hold the clicked text, the best one first. `notBody` names a document whose body
+ * The fields of the page's documents that hold the clicked text, the best one first, or undefined when documents tie. `notBody` names a document whose body
  * is already known not to hold it. After a finished check of the page, a document it does not show is not read, except the
  * page's own, which may show only what the check cannot find. Without one, the likely documents are read first, and some of
- * the others too when none of those has a field that is the text.
+ * the others too when none of those has a field that is the text. The linked document is read with the likely ones.
  */
 async function textTargetsOf(
   click: PageClick,
   context: ClickContext,
   notBody: string | undefined,
-): Promise<readonly ClickTarget[]> {
+): Promise<readonly ClickTarget[] | undefined> {
   if (click.text.trim() === '') return [];
-  const { documents, shown, ownKey, openKey, likely } = context;
+  const { documents, shown, ownKey, openKey, likely, linked } = context;
   if (shown?.complete === true) {
     const { listed } = splitDocuments(
       documents,
@@ -174,12 +194,30 @@ async function textTargetsOf(
     documents.filter((key) => soon.has(key)),
     context,
   );
-  const found = matchesIn(first, click, context, notBody);
-  if (found.exact) return found.targets;
-  const rest = documents.filter((key) => !soon.has(key));
+  const { exact } = matchesIn(first, click, context, notBody);
+  const near = [
+    ...first,
+    ...(await readAll(
+      documents.filter((key) => key === linked && !soon.has(key)),
+      context,
+    )),
+  ];
+  if (exact) return matchesIn(near, click, context, notBody).targets;
+  const rest = documents.filter((key) => !soon.has(key) && key !== linked);
   if (rest.length > MOST_OTHERS) context.leftOut?.();
   const others = await readAll(rest.slice(0, MOST_OTHERS), context);
-  return matchesIn([...first, ...others], click, context, notBody).targets;
+  return matchesIn([...near, ...others], click, context, notBody).targets;
+}
+
+/** `textTargetsOf`, with a tie told to the caller and given as no field. */
+async function searchedTargetsOf(
+  click: PageClick,
+  context: ClickContext,
+  notBody: string | undefined,
+): Promise<readonly ClickTarget[] | undefined> {
+  const targets = await textTargetsOf(click, context, notBody);
+  if (targets === undefined) context.tied?.();
+  return targets;
 }
 
 /**
@@ -193,7 +231,7 @@ export async function targetsOfClick(
 ): Promise<readonly ClickTarget[]> {
   const { document, path, text, offset } = click;
   if (document === undefined || path === undefined)
-    return textTargetsOf(click, context, undefined);
+    return (await searchedTargetsOf(click, context, undefined)) ?? [];
   const named = [{ document, path }];
   if (path.length !== 1 || path[0] !== 'body') return named;
   if (offset === undefined || !hasWords(text)) return named;
@@ -202,7 +240,8 @@ export async function targetsOfClick(
   if (read?.tree.body === undefined) return named;
   const body = getPath(read.value, ['body']);
   if (typeof body !== 'string' || bodyHolds(body, text)) return named;
-  const elsewhere = await textTargetsOf(click, context, document);
+  const elsewhere = await searchedTargetsOf(click, context, document);
+  if (elsewhere === undefined) return [];
   // The page can show what the source writes another way, so a text found nowhere is still the body's.
   return elsewhere.length > 0 ? elsewhere : named;
 }

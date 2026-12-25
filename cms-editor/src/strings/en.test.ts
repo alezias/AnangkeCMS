@@ -90,6 +90,9 @@ describe('en', () => {
     expect(en.pageNotSearched).toBe(
       'Could not find this. Look for it in the list.',
     );
+    expect(en.severalDocuments).toBe(
+      'This is in several documents. Choose one in the list.',
+    );
     expect(en.fieldPathLabel(['a', 'Item 1'])).toBe('a › Item 1');
     expect(en.valueMismatch).toBe(
       'This value does not fit the field its schema describes, so it is edited as JSON.',

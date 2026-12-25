@@ -93,6 +93,7 @@ export type PreviewEvent =
       readonly y: number;
       readonly target: ClickMessage['target'];
       readonly offset?: number;
+      readonly href?: string;
     }
   /** One of the editor's shortcuts, typed in the previewed page. */
   | { readonly kind: 'shortcut'; readonly shortcut: Shortcut }
@@ -285,6 +286,7 @@ export function createPreviewController(
       y: data.y,
       target: data.target,
       ...(data.offset === undefined ? {} : { offset: data.offset }),
+      ...(data.href === undefined ? {} : { href: data.href }),
     };
   }
 

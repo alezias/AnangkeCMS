@@ -299,6 +299,7 @@ export const es: Strings = {
   addressName: 'Dirección',
   nothingToEdit: 'No editable',
   pageNotSearched: 'No se encontró. Búscalo en la lista.',
+  severalDocuments: 'Esto está en varios documentos. Elige uno en la lista.',
   fieldPathLabel: (labels) => labels.join(' › '),
   valueMismatch:
     'Este valor no se ajusta al campo que describe su esquema, así que se edita como JSON.',
