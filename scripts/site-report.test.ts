@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -120,13 +126,18 @@ describe('spawnWorkerIn', () => {
       "import { readFileSync } from 'node:fs';\nprocess.send({ cwd: process.cwd(), note: readFileSync('note.txt', 'utf8').trim() }, () => process.disconnect());\n",
     );
     const child = spawnWorkerIn(site)(pathToFileURL(probe), [], {});
-    const messages: unknown[] = [];
-    child.on('message', (message) => messages.push(message));
+    const messages: { cwd: string; note: string }[] = [];
+    child.on('message', (message) =>
+      messages.push(message as { cwd: string; note: string }),
+    );
     // A worker that cannot read the file exits with 1, so the exit code shows why it failed.
     const code = await new Promise((resolve) => child.on('exit', resolve));
     expect(code).toBe(0);
-    expect(messages).toStrictEqual([
-      { cwd: site, note: 'Read from the site folder' },
+    // The temporary folder can be behind a link, so both paths are compared resolved.
+    expect(
+      messages.map(({ cwd, note }) => ({ cwd: realpathSync(cwd), note })),
+    ).toStrictEqual([
+      { cwd: realpathSync(site), note: 'Read from the site folder' },
     ]);
   });
 });
