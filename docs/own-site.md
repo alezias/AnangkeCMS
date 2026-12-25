@@ -279,7 +279,7 @@ npm run site:report -- --draft "../my-site"  # also draft anangke.json
 npm run site:report -- --strict              # fail on a name that matches nothing
 ```
 
-It renders up to three pages of each route, and more where only a render can tell which document a page is about. It does this in a render worker of its own, at the lowest priority: it never makes an editor's render wait in line, but it uses the memory of one more render worker. It stops after 3 jobs in a row with no answer, and says what is then not known.
+It renders up to three pages of each route, and more where only a render can tell which document a page is about. It does this in a render worker of its own, at the lowest priority: it never makes an editor's render wait in line, but it uses the memory of one more render worker. The worker runs in the site's working copy, the folder the CMS builds the site in and runs its preview in, so a page that reads a file by a relative path finds it as the build and the preview do. The working copy is the one `cms.config.ts` names, so `--bundle` needs that config too, and the CMS must have started once to make it. It stops after 3 jobs in a row with no answer, and says what is then not known.
 
 Each collection gets a level:
 
