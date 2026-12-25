@@ -93,7 +93,7 @@ describe('the help text of the schema at /editor/ on the CMS origin', () => {
         await openFromTree(page, 'fixtures-help', 'fixtures-help/welcome');
         const greeting = page.locator('input[id$="-greetingTemplate"]');
         await browserExpect(
-          greeting.locator('xpath=ancestor::div[@class="field"]/label'),
+          greeting.locator('xpath=ancestor::div[@class="field"]/div/label'),
         ).toHaveText(/^Greeting template\*?$/);
         expect(await noteOf(greeting)).toBe(
           'Keep {store} and {qty} as they are: the page replaces them with the store name and the quantity.',
@@ -102,7 +102,7 @@ describe('the help text of the schema at /editor/ on the CMS origin', () => {
         // A field with its own title and description: the title is the label.
         const headline = page.locator('input[id$="-headline"]');
         await browserExpect(
-          headline.locator('xpath=ancestor::div[@class="field"]/label'),
+          headline.locator('xpath=ancestor::div[@class="field"]/div/label'),
         ).toHaveText(/^Main heading\*?$/);
         expect(await noteOf(headline)).toBe('Shown at the top of the page.');
 
@@ -120,11 +120,13 @@ describe('the help text of the schema at /editor/ on the CMS origin', () => {
         const heroButton = rows.nth(0).locator('input[id$="-buttonLabel"]');
         const closingButton = rows.nth(1).locator('input[id$="-buttonLabel"]');
         await browserExpect(
-          heroButton.locator('xpath=ancestor::div[@class="field"]/label'),
+          heroButton.locator('xpath=ancestor::div[@class="field"]/div/label'),
         ).toHaveText(/^Hero button\*?$/);
         expect(await noteOf(heroButton)).toBe('The text on the banner button.');
         await browserExpect(
-          closingButton.locator('xpath=ancestor::div[@class="field"]/label'),
+          closingButton.locator(
+            'xpath=ancestor::div[@class="field"]/div/label',
+          ),
         ).toHaveText(/^Closing button\*?$/);
         expect(await noteOf(closingButton)).toBe(
           'The text on the last button of the page.',

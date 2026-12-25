@@ -282,7 +282,9 @@ describe('the preview map in the field rows', () => {
       .mockResolvedValueOnce('no')
       .mockResolvedValueOnce('yes');
     const { root } = await formOf('pages/one', { shown, onScrollTo });
-    const button = fieldRow(root, 'Title').querySelector('button');
+    const button = fieldRow(root, 'Title').querySelector<HTMLButtonElement>(
+      '[data-preview-action="show"]',
+    );
     if (button === null) throw new Error('no Show in preview button');
     button.click();
     await settled();
@@ -354,7 +356,9 @@ describe('the preview map in the field rows', () => {
     await settled();
     expect(onScrollTo).not.toHaveBeenCalled();
 
-    const button = fieldRow(root, 'Title').querySelector('button');
+    const button = fieldRow(root, 'Title').querySelector<HTMLButtonElement>(
+      '[data-preview-action="show"]',
+    );
     if (button === null) throw new Error('no Show in preview button');
     button.focus();
     button.click();

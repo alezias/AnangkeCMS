@@ -75,7 +75,7 @@ export function dropEmptiedCreated(
   return next;
 }
 
-function isEmptyGroup(value: unknown): boolean {
+export function isEmptyGroup(value: unknown): boolean {
   return (
     isNode(value) && !Array.isArray(value) && Object.keys(value).length === 0
   );

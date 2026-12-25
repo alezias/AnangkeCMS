@@ -1354,14 +1354,20 @@ footer .language {
   gap: 0.25rem;
 }
 
-.field > label,
 .content-create > label {
   display: grid;
   gap: 0.25rem;
 }
 
+/* The label and, after its mark, the Undo button. The room at the end is always kept, so a button that comes or goes moves
+   nothing. */
+.label-line {
+  min-width: 0;
+  padding-inline-end: 1.75rem;
+}
+
 /* A label is 14 px, medium weight and muted, so it reads as part of its own input. */
-.field > label,
+.label-line,
 .content-create > label,
 .field .label {
   font-size: 0.875rem;
@@ -1456,8 +1462,8 @@ footer select:hover {
   height: 0;
 }
 
-.required-legend.is-inline + .field .label {
-  padding-inline-end: 6.5rem;
+.required-legend.is-inline + .field .label-line {
+  padding-inline-end: 8.25rem;
 }
 
 .form .required-legend + :is(.field, details, fieldset) {
@@ -1784,12 +1790,12 @@ dialog.picker p {
   grid-row: 1;
 }
 
-.field:has(> input[type="checkbox"]) > label {
+.field:has(> input[type="checkbox"]) > .label-line {
   grid-column: 2;
   grid-row: 1;
 }
 
-.field:has(> input[type="checkbox"]) > :not(input, label) {
+.field:has(> input[type="checkbox"]) > :not(input, .label-line) {
   grid-column: 1 / -1;
 }
 
@@ -2935,4 +2941,48 @@ main[data-panel="hidden"] > .editor-pane {
   .panel-separator {
     transition: none;
   }
+}
+
+/* The Undo of a changed field or list hangs from a place with no size after the mark, so the line never grows or wraps for it.
+   Its tooltip opens above, from the button's own start. */
+.undo-slot {
+  display: inline-block;
+  position: relative;
+  vertical-align: middle;
+}
+
+.undo {
+  --tip-x: calc(50% - 0.8125rem);
+  --tip-y: calc(-50% - 1.25rem);
+  position: absolute;
+  top: -0.8125rem;
+  width: 1.625rem;
+  height: 1.625rem;
+  min-height: 0;
+}
+
+/* Redo has no dot before it: it stays where Undo was, under the pointer. */
+.undo[data-redo] {
+  margin-inline-start: 1.2rem;
+}
+
+/* In a legend the place of a fixed tooltip is worked out wrong, so the list's one hangs from its button. */
+legend .undo:is(:hover, :focus-visible)::after {
+  position: absolute;
+  inset: auto auto 100% 0;
+  translate: none;
+}
+
+/* A finger gets 44 px to press. */
+@media (pointer: coarse) {
+  .undo::before {
+    content: "" / "";
+    position: absolute;
+    inset: -0.5625rem;
+  }
+}
+
+/* A list's legend ends where its words do: it makes room for the button only while there is one. */
+.form legend:has(.undo) {
+  padding-inline-end: 2rem;
 }

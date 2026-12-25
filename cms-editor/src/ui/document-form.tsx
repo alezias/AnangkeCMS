@@ -2,7 +2,7 @@
 // "Other fields" as json. The form holds no value: it reads the draft through the session and writes back through it. A 422
 // marks the fields it names; an empty required field is marked before any round trip.
 
-import { computed } from '@preact/signals';
+import { computed, type ReadonlySignal } from '@preact/signals';
 import {
   branchOf,
   type FieldNode,
@@ -11,10 +11,17 @@ import {
   isHidden,
   isRefusedKey,
 } from 'cms-contract';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import { bodyViewOf } from '../model/body-view.ts';
 import { type DocumentSession, switchOf } from '../model/document-session.ts';
+import { sameValue } from '../model/draft-store.ts';
 import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
 import {
   type ErrorTree,
@@ -58,10 +65,16 @@ import { type Origin, pageFollows } from '../model/landing.ts';
 import { type TextShape, textShapeOf } from '../model/long-text.ts';
 import { keyOf, newBlockOf } from '../model/new-block.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
-import { type FieldPath, getPath, setPath } from '../model/paths.ts';
+import {
+  type FieldPath,
+  getPath,
+  isEmptyGroup,
+  setPath,
+} from '../model/paths.ts';
 import { hasRowBody, rowTitleOf } from '../model/row-title.ts';
 import { holdsUpload } from '../model/staged-upload.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
+import { createPlaceCheck, createRedoSlot } from '../model/undo-button.ts';
 import type { ScrollOutcome } from '../preview/controller.ts';
 import type { Strings } from '../strings/strings.ts';
 import { cardOf, pulseArrival } from './arrival-pulse.ts';
@@ -88,6 +101,7 @@ import {
   openedBlockOf,
   targetOf,
 } from './reveal-target.ts';
+import { redoHeld, type UndoSource, useUndoButton } from './undo-button.tsx';
 import { VisibilitySwitch } from './visibility-switch.tsx';
 
 export interface DocumentFormProps {
@@ -127,11 +141,13 @@ export interface DocumentFormProps {
   ) => void;
   /** The documents another tab has written while this tab holds them dirty. Without it the form shows no such notice. */
   readonly otherTab?: OtherTabEdits | undefined;
+  /** A Save is running: it ends the offer of a Redo. */
+  readonly saving?: boolean;
   /** The readable name of a document, or undefined while it is not known: the heading shows it, with the key under it. */
   readonly nameOf?: ((key: string) => string | undefined) | undefined;
 }
 
-interface FieldMapProps extends RowSource {
+interface FieldMapProps extends RowSource, UndoSource {
   /** The value at a path of the open document as it was saved, for the choices made when a field first appears. */
   readonly savedAt: (path: FieldPath) => unknown;
   /** Whether the saved document holds an upload's file anywhere (see `holdsUpload`). */
@@ -169,6 +185,7 @@ export function DocumentForm({
   hasPage = false,
   onShowPage,
   goToPage,
+  saving = false,
 }: DocumentFormProps) {
   const open = session.current.value;
   const failure = session.failure.value;
@@ -248,6 +265,13 @@ export function DocumentForm({
     generation: undefined,
     results: new Map(),
   });
+  const redo = useMemo(() => createRedoSlot(redoHeld), []);
+  useLayoutEffect(() => () => redo.end(), [redo]);
+  useLayoutEffect(() => {
+    if (saving) redo.end();
+  }, [saving]);
+  // Counts the undone changes, so each one is read out, also the same line twice.
+  const [undone, setUndone] = useState(0);
   // The panel shows the form only while a document is open, and its own line says a failed open: with none open there is nothing to draw.
   if (open === undefined) return null;
 
@@ -328,6 +352,10 @@ export function DocumentForm({
     });
   };
   const fieldMap: FieldMapProps = {
+    draft: session.value,
+    saved: session.savedValue(open.key),
+    redo,
+    undone: () => setUndone((count) => count + 1),
     savedAt: (path) => session.savedAt(open.key, path),
     savedHolds: (address) =>
       holdsUpload(session.savedValue(open.key).value, address),
@@ -568,6 +596,10 @@ export function DocumentForm({
           </fieldset>
         )}
       </div>
+      {/* Always in the form, so what is put in it is read out. */}
+      <div role="log" class="visually-hidden">
+        {undone > 0 && <p key={undone}>{strings.changeUndone}</p>}
+      </div>
       {/* At the end, where Delete is for the other documents. */}
       {open.fixed === true && <p role="note">{strings.fixedDocumentNote}</p>}
       {open.removable === true && onRemove !== undefined && (
@@ -612,6 +644,10 @@ interface FieldViewProps {
    *  the item's fields only. */
   readonly bare?: boolean;
   readonly services: FieldServices;
+  /** True while a list above is rearranged: nothing inside it has an Undo button. */
+  readonly covered?: ReadonlySignal<boolean> | undefined;
+  /** Counts the values an Undo or Redo put back above this field: a widget with a text of its own reads its value again. */
+  readonly putBack?: number;
 }
 
 /** The items of a list value: a value that is not an array has none. */
@@ -639,9 +675,17 @@ function FieldView({
   fresh = false,
   bare = false,
   services,
+  covered,
+  putBack = 0,
 }: FieldViewProps) {
   // The keys of a list's rows, each kept by the array value it belongs to. Made when the list is first shown.
   const rowKeys = useRef<RowKeys | undefined>(undefined);
+  const places = useRef<ReturnType<typeof createPlaceCheck> | undefined>(
+    undefined,
+  );
+  // Counts the values this field's own Undo and Redo put back.
+  const ownPutBack = useRef(0);
+  const putBackNow = (): number => putBack + ownPutBack.current;
   const openedRows = useRef<
     | { readonly generation: number; readonly keys: ReadonlySet<number> }
     | undefined
@@ -689,6 +733,54 @@ function FieldView({
     (node.kind === 'group' &&
       ((node.required !== true && isEmptyValue(value)) ||
         (node.nullable === true && value === null)));
+  const isBlock = node.kind === 'union' && branchOf(node, value) !== undefined;
+  // True while a list above, or this list, is rearranged. The list's own check runs only when the list changes.
+  const below = useMemo(() => {
+    if (node.kind !== 'list') return covered;
+    if (rowKeys.current === undefined) rowKeys.current = createRowKeys();
+    places.current ??= createPlaceCheck(rowKeys.current);
+    const check = places.current;
+    const { item } = node;
+    const typeOf =
+      item.kind === 'union'
+        ? (row: unknown) => branchOf(item, row)?.type
+        : undefined;
+    const current = computed(() => getPath(fieldMap.draft.value, path));
+    const saved = computed(() => getPath(fieldMap.saved.value, path));
+    return computed(
+      () =>
+        covered?.value === true ||
+        check(
+          current.value,
+          saved.value,
+          !sameValue(current.value, saved.value),
+          typeOf,
+        ),
+    );
+  }, [
+    fieldMap.documentKey,
+    fieldMap.generation,
+    pathKeyOf(path),
+    node.kind,
+    covered,
+  ]);
+  // How this field or list writes what its Undo and Redo put back; set below, by the branch that draws it.
+  const writeValue = useRef<(next: unknown) => void>(() => undefined);
+  const undo = useUndoButton({
+    source: fieldMap,
+    path,
+    none: node.kind === 'group' || isBlock,
+    covered,
+    rearranged: node.kind === 'list' ? below : undefined,
+    label: node.label,
+    disabled: disabled || refused,
+    controlId: node.kind === 'list' ? undefined : id,
+    write: (next) => {
+      ownPutBack.current += 1;
+      writeValue.current(next);
+    },
+    strings,
+  });
   // A union value that names no branch is not a block: it is edited as json, with the note that says so.
   const block = node.kind === 'union' ? branchOf(node, value) : undefined;
   const unfit =
@@ -765,6 +857,8 @@ function FieldView({
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
                 fresh={fresh}
+                covered={covered}
+                putBack={putBackNow()}
                 value={getPath(value, [key])}
                 messages={messages?.within.get(key)}
                 disabled={disabled || refused}
@@ -773,7 +867,15 @@ function FieldView({
                 strings={strings}
                 onChange={(next) => {
                   // A refused key writes nothing: setPath would throw for it, and so for any key under it.
-                  if (!refused) onChange(setPath(readStored(), [key], next));
+                  if (refused) return;
+                  const group = setPath(readStored(), [key], next);
+                  // A group that a removed value leaves empty, and that was not saved, goes with it. A list item stays.
+                  const gone =
+                    next === undefined &&
+                    typeof path.at(-1) === 'string' &&
+                    isEmptyGroup(group) &&
+                    fieldMap.savedAt(path) === undefined;
+                  onChange(gone ? undefined : group);
                 }}
                 onJsonCommit={onJsonCommit}
                 readStored={() => getPath(readStored(), [key])}
@@ -837,6 +939,14 @@ function FieldView({
       const rowKeysNow = registry.keysOf(rows);
       return { rows, rowKeysNow, at: rowKeysNow.indexOf(rowKey) };
     };
+    // Puts a whole list in place, from the list's Undo or Redo. Rows keep the keys that array had, so their state follows.
+    writeValue.current = (next) => {
+      if (Array.isArray(next)) writeRows(next, registry.keysOf(next));
+      else if (!refused) {
+        expand.moveRows(path, []);
+        onChange(next);
+      }
+    };
     // The row that is added opens, so its fields can be filled in.
     const addRow = (row: unknown) => {
       const rows = arrayOf(readStored());
@@ -874,10 +984,18 @@ function FieldView({
     const withBody = hasRowBody(node.item);
     const Row = withBody ? ListRow : InlineRow;
     return (
-      <fieldset data-path={pathKeyOf(path)} aria-describedby={describedById}>
+      <fieldset
+        data-path={pathKeyOf(path)}
+        aria-describedby={describedById}
+        aria-labelledby={`${id}-name`}
+      >
         <legend>
-          {node.label}
-          {mark}
+          {/* The list is named by these words alone, not by the button beside them. */}
+          <span id={`${id}-name`}>
+            {node.label}
+            {mark}
+          </span>
+          {undo}
         </legend>
         <FieldDescription id={idOfDescription(id)} text={node.description} />
         {note !== undefined && <p class="note">{note}</p>}
@@ -923,6 +1041,8 @@ function FieldView({
                     imageMarks={imageMarks}
                     inAbsentGroup={quiet}
                     fresh={fresh || !opened.has(rowKey)}
+                    covered={below}
+                    putBack={putBackNow()}
                     bare={withBody}
                     value={item}
                     messages={messages?.within.get(index)}
@@ -1026,6 +1146,8 @@ function FieldView({
                 imageMarks={imageMarks}
                 inAbsentGroup={quiet}
                 fresh={fresh}
+                covered={covered}
+                putBack={putBackNow()}
                 value={getPath(value, [key])}
                 messages={messages?.within.get(key)}
                 disabled={disabled || refused}
@@ -1088,7 +1210,10 @@ function FieldView({
             onJsonCommit();
           }
         : onChange;
+  writeValue.current = change;
   const props: FieldProps = {
+    undo,
+    putBack: putBackNow(),
     id,
     pathKey: pathKeyOf(path),
     previewPathKey,
