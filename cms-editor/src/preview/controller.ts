@@ -70,6 +70,12 @@ export type PreviewEvent =
     }
   /** The address the frame is on shows no page. */
   | { readonly kind: 'missing'; readonly path: string }
+  /** The page at this address threw while it was loaded. `message` is empty when the node does not know the error. */
+  | {
+      readonly kind: 'broken';
+      readonly path: string;
+      readonly message: string;
+    }
   | {
       readonly kind: 'click';
       readonly document?: string;
@@ -314,12 +320,14 @@ export function createPreviewController(
     },
     handle(data) {
       if (!isPageMessage(data)) return undefined;
-      if (data.type === 'preview:missing') {
+      if (data.type === 'preview:missing' || data.type === 'preview:failed') {
         currentPath = data.path;
         // No bridge is on this page: nothing is sent to it, and no earlier answer is current.
         announced = false;
         latest = undefined;
-        return { kind: 'missing', path: data.path };
+        return data.type === 'preview:missing'
+          ? { kind: 'missing', path: data.path }
+          : { kind: 'broken', path: data.path, message: data.message ?? '' };
       }
       if (data.type === 'preview:ready') {
         const mismatch = protocolMismatch(data);

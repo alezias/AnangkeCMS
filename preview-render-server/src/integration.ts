@@ -140,6 +140,7 @@ export default function previewRenderServer(
       // Runs once per build, before Astro resolves its config: everything the
       // preview needs is added here, nothing is written into the site.
       'astro:config:setup': async ({
+        addMiddleware,
         injectRoute,
         injectScript,
         updateConfig,
@@ -188,6 +189,11 @@ export default function previewRenderServer(
           new URL('./client/bridge.ts', import.meta.url),
         );
         injectScript('page', bridgeScript(toPosix(bridge)));
+        // Notes why a page failed to load, for the front server to tell the editor.
+        addMiddleware({
+          entrypoint: new URL('./render-error-middleware.ts', import.meta.url),
+          order: 'pre',
+        });
 
         // The import scan (kept for documents.json) says which JSON files the
         // site's code imports; the overlay turns those into proxy modules.

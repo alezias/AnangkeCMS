@@ -141,6 +141,18 @@ describe('createPreviewController', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [{ message: 'boom' }, 'boom'],
+    [{}, ''],
+  ])('reports a page that threw while loading, with %j', (extra, message) => {
+    const { post, controller } = setup();
+    expect(
+      controller.handle({ type: 'preview:failed', path: '/blog', ...extra }),
+    ).toStrictEqual({ kind: 'broken', path: '/blog', message });
+    controller.setEditClicks(true);
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('sends nothing to a page whose protocol does not match, and says so', () => {
     const { timer, post, controller } = setup();
     controller.setEnvelope({ documents: {}, media: {} });

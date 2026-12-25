@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import fs, { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -437,7 +437,12 @@ describe('the pages of site integrations in the virtual module', () => {
       options: object,
     ) => Promise<void>;
     const updateConfig = vi.fn();
-    await setup({ injectRoute: vi.fn(), injectScript: vi.fn(), updateConfig });
+    await setup({
+      addMiddleware: vi.fn(),
+      injectRoute: vi.fn(),
+      injectScript: vi.fn(),
+      updateConfig,
+    });
 
     const plugins = updateConfig.mock.calls[0]![0].vite!.plugins as Plugin[];
     const regions = plugins.find(
@@ -522,14 +527,27 @@ describe('previewRenderServer', () => {
     const injectRoute = vi.fn();
     const injectScript = vi.fn();
     const updateConfig = vi.fn();
+    const addMiddleware = vi.fn();
     const integration = previewRenderServer(site, siteAstro);
     const setup = integration.hooks['astro:config:setup'] as unknown as (
       options: object,
     ) => Promise<void>;
 
-    await setup({ injectRoute, injectScript, updateConfig });
+    await setup({
+      addMiddleware,
+      injectRoute,
+      injectScript,
+      updateConfig,
+    });
 
     expect(integration.name).toBe('preview-render-server');
+    expect(
+      addMiddleware.mock.calls.map(([added]) => [
+        added.order,
+        existsSync(added.entrypoint),
+        path.basename(fileURLToPath(added.entrypoint)),
+      ]),
+    ).toEqual([['pre', true, 'render-error-middleware.ts']]);
     expect(
       injectRoute.mock.calls.map(([route]) => [route.pattern, route.prerender]),
     ).toEqual([
@@ -969,6 +987,7 @@ const runSetup = async (target: ResolvedSiteConfig) => {
   const warn = vi.fn();
   await hooks['astro:config:setup']!({
     injectRoute,
+    addMiddleware: vi.fn(),
     injectScript,
     updateConfig,
     logger: { warn },
@@ -1574,6 +1593,7 @@ describe('previewRenderServer setup', () => {
     ).hooks as unknown as Record<string, (options: object) => unknown>;
     await hooks['astro:config:setup']!({
       injectRoute: vi.fn(),
+      addMiddleware: vi.fn(),
       injectScript: vi.fn(),
       updateConfig: vi.fn(),
       logger: { warn },

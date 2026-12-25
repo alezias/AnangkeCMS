@@ -1,0 +1,25 @@
+---
+// A page rendered on demand that fails when the request asks it to, for the tests of what a failed load says. The
+// header's value is the error it throws; "own" answers with the site's own error page instead.
+export const prerender = false;
+
+const fail = Astro.request.headers.get("x-fixture-fail");
+if (fail === "own") {
+  return new Response("<!doctype html><h1>The site's own error page</h1>", {
+    status: 500,
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
+}
+if (fail !== null) throw new Error(fail);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Load failure</title>
+  </head>
+  <body>
+    <h1>This page loaded</h1>
+  </body>
+</html>

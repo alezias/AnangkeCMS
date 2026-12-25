@@ -5,9 +5,13 @@ import {
   type ServerResponse,
 } from 'node:http';
 import type { AddressBook } from '../book/types.ts';
+import { safeErrorLine } from '../error-line.ts';
+import { errorMessage } from '../error-message.ts';
 import { handlePoolRoute } from '../pool/front.ts';
 import type { RenderPool } from '../pool/pool.ts';
 import type { ReloadMarks } from '../reload/marks.ts';
+import { RENDER_ERROR } from '../render-error.ts';
+import { answerEmptyFailure, failedPageHtml } from './failed-page.ts';
 import type { Gate } from './gate.ts';
 import { missingPageHtml } from './missing-page.ts';
 import { serveStatic } from './static.ts';
@@ -18,6 +22,7 @@ export type AdapterHandler = (
   req: IncomingMessage,
   res: ServerResponse,
   next: () => void,
+  locals?: object,
 ) => Promise<void> | void;
 
 interface FrontServerOptions {
@@ -25,7 +30,7 @@ interface FrontServerOptions {
   readonly handler: AdapterHandler;
   readonly csp: string;
   readonly gate: Gate;
-  /** The origins that may frame the preview: the 404 page tells them that the address has no page. */
+  /** The origins that may frame the preview: the 404 and 500 pages tell them that there is no page to show. */
   readonly editorOrigins?: readonly string[];
   /** The site's `base`, when it is not at the root. */
   readonly base?: string | undefined;
@@ -85,8 +90,18 @@ async function respond(
     ) {
       return;
     }
-    await options.handler(req, res, () =>
-      notFound(req, res, options.editorOrigins ?? []),
+    const editorOrigins = options.editorOrigins ?? [];
+    const locals: { [RENDER_ERROR]?: unknown } = {};
+    if (isNavigation(req)) {
+      answerEmptyFailure(res, () =>
+        failedPageHtml(editorOrigins, lineOf(locals[RENDER_ERROR])),
+      );
+    }
+    await options.handler(
+      req,
+      res,
+      () => notFound(req, res, editorOrigins),
+      locals,
     );
   } catch (error) {
     console.error(error);
@@ -100,16 +115,24 @@ async function respond(
   }
 }
 
+/** A browser loading a page, as opposed to a request for data or a file. */
+function isNavigation(req: IncomingMessage): boolean {
+  return (
+    req.method === 'GET' && req.headers.accept?.includes('text/html') === true
+  );
+}
+
+function lineOf(error: unknown): string {
+  return error === undefined ? '' : safeErrorLine(errorMessage(error));
+}
+
 function notFound(
   req: IncomingMessage,
   res: ServerResponse,
   editorOrigins: readonly string[],
 ): void {
   // A navigation gets a page that reports itself to the editor; any other request gets the plain text.
-  const page =
-    !res.headersSent &&
-    req.method === 'GET' &&
-    req.headers.accept?.includes('text/html') === true;
+  const page = !res.headersSent && isNavigation(req);
   if (page) {
     res.writeHead(404, {
       'content-type': 'text/html; charset=utf-8',
