@@ -20,6 +20,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
   return {
     renderPage: vi.fn(async () => page),
     validate: vi.fn(async () => []),
+    declaredPages: () => new Map(),
     builtDocuments: () => [
       { key: 'blog/a', format: 'md', buildTime: false, revision: 'r-blog' },
     ],

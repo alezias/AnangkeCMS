@@ -8,6 +8,7 @@ import { manifest } from 'virtual:astro:manifest';
 import { renderers } from 'virtual:astro:renderers';
 import { manifestDir, pages, urlRules } from 'virtual:preview-site';
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
+import { SETTINGS_MANIFEST } from 'preview-contract';
 import { CLIENT_DATA_FILE } from '../client-data.ts';
 import type {
   BuildTimeFields,
@@ -18,6 +19,7 @@ import { validate } from '../overlay/content-shim.ts';
 import { runModuleLoad } from '../overlay/context.ts';
 import type { AddressDeps } from './addresses.ts';
 import { islandResolver } from './islands.ts';
+import { declaredPagesOf } from './own-document.ts';
 import type { PageModule } from './render-page.ts';
 import { renderPage } from './render-page.ts';
 import { containerSiteOptions } from './site.ts';
@@ -75,6 +77,8 @@ export const deps: AddressDeps = {
   },
   validate,
   builtDocuments: () => readManifest<DocumentRecord[]>('documents.json'),
+  declaredPages: () =>
+    declaredPagesOf(readManifest<unknown>(SETTINGS_MANIFEST)),
   probeSetup: () => ({
     buildTimeFields: readManifest<BuildTimeFields>('build-time.json') ?? {},
     clientRead: readManifest<string[]>(CLIENT_DATA_FILE) ?? [],

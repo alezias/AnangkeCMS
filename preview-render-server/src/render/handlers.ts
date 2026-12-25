@@ -31,6 +31,8 @@ export interface HandlerDeps {
   validate(context: OverlayContext): Promise<ValidationError[]>;
   /** documents.json, if the build wrote it. */
   builtDocuments(): DocumentRecord[] | undefined;
+  /** The settings file's `pages` (own-document.ts, declaredPagesOf). */
+  declaredPages(): ReadonlyMap<string, string>;
   /** What the build knows about the site's JSON data files, for a probe render. */
   probeSetup(): Omit<ProbeSetup, 'json' | 'exclude'>;
 }
@@ -202,6 +204,7 @@ export async function handleRender(
   const builtDocuments = deps.builtDocuments();
   const own = ownDocumentOf({
     evidence: page.evidence,
+    pages: deps.declaredPages(),
     named: context.named,
     built: builtDocuments,
     overlay: envelope.documents,

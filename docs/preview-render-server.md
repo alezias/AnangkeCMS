@@ -427,6 +427,7 @@ and what was read while the page rendered.
 
 | `rule` | The document |
 | --- | --- |
+| `pages` | the one that `pages` of the [settings file](own-site.md#settings-the-site-keeps-itself-anangkejson) names for the address, when it exists. Also on a paginated page |
 | `props` | the collection entry that `getStaticPaths` passes, as the props or a direct value of them. With several, the one whose id matches the address |
 | `read` | an entry in `named` whose id matches a route parameter |
 | `param` | an entry of a collection that `getStaticPaths` read with `getCollection`, whose id matches a route parameter |

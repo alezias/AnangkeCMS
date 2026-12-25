@@ -60,12 +60,26 @@ async function addressesOf(
   const paths = await runWithOverlay(contextOf(envelope), () =>
     staticPathsOf(page, route, rules, new Set()),
   );
+  const built = deps.builtDocuments();
+  const pages = deps.declaredPages();
   if (paths === undefined) {
     if (route.dynamic) return [];
     const path = encodePath(routeUrl(route.pattern, {}, rules));
-    return [{ path, render: false }];
+    // No getStaticPaths and no param: only the settings file names its document.
+    const own = ownDocumentOf({
+      evidence: {
+        address: pathSegments(path, rules.base) as string[],
+        params: {},
+        props: {},
+        pathCollections: [],
+      },
+      pages,
+      named: [],
+      built,
+      overlay: envelope.documents,
+    });
+    return [{ path, ...(own === undefined ? {} : { own }), render: false }];
   }
-  const built = deps.builtDocuments();
   return paths.map(({ params: raw, props = {} }) => {
     const params = Object.fromEntries(
       Object.entries(raw).map(([name, value]) => [
@@ -74,7 +88,7 @@ async function addressesOf(
       ]),
     );
     const path = encodePath(routeUrl(route.pattern, params, rules));
-    // The props alone: the two other rules need a render of the address.
+    // The settings file and the props: the two other rules need a render of the address.
     const own = ownDocumentOf({
       evidence: {
         address: pathSegments(path, rules.base) as string[],
@@ -82,6 +96,7 @@ async function addressesOf(
         props,
         pathCollections: [],
       },
+      pages,
       named: [],
       built,
       overlay: envelope.documents,
@@ -138,9 +153,13 @@ async function shownAt(
   deps: AddressDeps,
   envelope: Envelope,
 ): Promise<Response> {
+  // Entries, and a data file only when the settings file names it for an address.
+  const declared = new Set(deps.declaredPages().values());
   const wanted = new Set(
     Object.keys(envelope.documents).filter(
-      (key) => envelope.documents[key] !== null && splitKey(key) !== undefined,
+      (key) =>
+        envelope.documents[key] !== null &&
+        (splitKey(key) !== undefined || declared.has(key)),
     ),
   );
   const forms = idForms(wanted);
@@ -169,6 +188,7 @@ async function shownAt(
       );
       const rendered = ownDocumentOf({
         evidence: page.evidence,
+        pages: deps.declaredPages(),
         named: context.named,
         built,
         overlay: envelope.documents,

@@ -129,6 +129,16 @@ describe('createAddressBook', () => {
     ]);
   });
 
+  it('keeps a document the settings file names', () => {
+    const book = createAddressBook([route('/x')]);
+    const own = { document: 'b/x', rule: 'pages' };
+    book.done(reply({ addresses: [{ path: '/x', own, render: false }] }));
+    book.done(reply({ named: [] }));
+    expect(book.read().addresses).toStrictEqual([
+      { path: '/x', own, route: '/x' },
+    ]);
+  });
+
   it('keeps the props document of a sampled address over what its render says', () => {
     const book = createAddressBook([route('/[slug]')]);
     const own = { document: 'b/x', rule: 'props' };

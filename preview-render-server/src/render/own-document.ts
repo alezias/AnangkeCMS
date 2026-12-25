@@ -1,14 +1,17 @@
 // The document a page is about, from what the render saw. The first rule that
 // finds exactly one document wins:
+//   pages: the settings file names it for this address;
 //   props: the one collection entry in the props of getStaticPaths;
 //   read:  an entry read by name while the page rendered, whose id matches a param;
 //   param: an entry of a collection getStaticPaths read whole, matching a param.
-// A paginated page is about its list, so no rule applies to it.
+// A paginated page is about its list, so only the settings file gives it one.
+import { settingsManifestSchema } from 'preview-contract';
 import { isObject, type OwnDocument } from 'preview-protocol';
 import type { DocumentRecord } from '../manifest/types.ts';
 import { isDataProxy } from '../overlay/data-proxy.ts';
 import { entryKey, splitKey } from '../overlay/keys.ts';
 import { discoveredDocuments } from './discover.ts';
+import { pathSegments } from './match-route.ts';
 
 /** What a page render knows about its address and its getStaticPaths. */
 export interface PageEvidence {
@@ -126,23 +129,43 @@ export function isPaginated(props: Record<string, unknown>): boolean {
   );
 }
 
+/** The settings file's `pages` of the build (its parsed settings.json, or undefined without one): each document by its
+ *  address, written as the segments of a request read, so a slash at the end or an escaped letter makes no difference. */
+export function declaredPagesOf(manifest: unknown): Map<string, string> {
+  if (manifest === undefined) return new Map();
+  const { pages = {} } = settingsManifestSchema.parse(manifest).settings;
+  return new Map(
+    Object.entries(pages).map(([address, document]) => [
+      (pathSegments(address, '/') ?? []).join('/'),
+      document,
+    ]),
+  );
+}
+
 export function ownDocumentOf({
   evidence: { address, params, props, pathCollections },
+  pages,
   named,
   built,
   overlay,
 }: {
   evidence: PageEvidence;
+  /** declaredPagesOf the build. */
+  pages: ReadonlyMap<string, string>;
   /** Entries read by name while the page rendered. */
   named: Iterable<string>;
   /** documents.json, if the build wrote it. */
   built: DocumentRecord[] | undefined;
   overlay: Record<string, unknown>;
 }): OwnDocument | undefined {
-  if (isPaginated(props)) return undefined;
   const builtKeys = new Set(built?.map((document) => document.key));
   const exists = (key: string) =>
     Object.hasOwn(overlay, key) ? overlay[key] !== null : builtKeys.has(key);
+  // A name that is no document is a typo or a deleted entry, so the evidence of the render decides.
+  const declared = pages.get(address.join('/'));
+  if (declared !== undefined && exists(declared))
+    return { document: declared, rule: 'pages' };
+  if (isPaginated(props)) return undefined;
   const values = paramValues(params);
 
   const inProps = propKeys(props).filter(exists);

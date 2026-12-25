@@ -7,7 +7,7 @@ import type { BackgroundWork, RenderJob } from '../pool/pool.ts';
 import { byRoute, dropParamClaims, pageRoutes } from './claims.ts';
 import type { AddressBook, ListedAddress, RouteSample } from './types.ts';
 
-const RULES = new Set<OwnDocument['rule']>(['props', 'read', 'param']);
+const RULES = new Set<OwnDocument['rule']>(['pages', 'props', 'read', 'param']);
 
 export interface AddressBookBuilder extends BackgroundWork {
   read(): AddressBook;

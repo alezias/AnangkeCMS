@@ -7,6 +7,7 @@ import { createContentApi } from '../overlay/content-api.ts';
 import { DraftError } from '../overlay/errors.ts';
 import { type AddressDeps, handleAddresses } from './addresses.ts';
 import { handleRender } from './handlers.ts';
+import { declaredPagesOf } from './own-document.ts';
 import { type PageModule, renderPage } from './render-page.ts';
 
 type Loose = any;
@@ -27,13 +28,15 @@ interface Site {
   /** Pattern to page. */
   routes: Record<string, Route>;
   base?: string;
+  /** The settings file's `pages`. */
+  pages?: Record<string, string>;
 }
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function siteOf({ content, routes, base = '/' }: Site) {
+function siteOf({ content, routes, base = '/', pages = {} }: Site) {
   const rules = { base, trailingSlash: 'ignore' as const };
   const entriesOf = (collection: string) =>
     (Object.hasOwn(content, collection) ? content[collection]! : []).map(
@@ -109,6 +112,8 @@ function siteOf({ content, routes, base = '/' }: Site) {
       ),
     validate: async () => [],
     builtDocuments: () => built,
+    declaredPages: () =>
+      declaredPagesOf({ settings: { version: 1, pages }, warnings: [] }),
     probeSetup: () => ({}),
   };
   const post = (url: string, body: string) =>
@@ -389,6 +394,57 @@ describe('the address book of the shapes of a site', () => {
       });
     },
   );
+
+  it('gives a fixed page and an entry page the document the settings file names, over their own evidence', async () => {
+    const site = siteOf({
+      content: { pages: ['contact', 'about'], blog: ['a'] },
+      routes: {
+        '/contact': {},
+        '/about-us': {},
+        '/blog/[slug]': { paths: postPaths('blog') },
+      },
+      base: '/docs',
+      pages: {
+        '/contact/': 'pages/contact',
+        '/about-us': 'pages/contact',
+        '/blog/a': 'pages/about',
+      },
+    });
+    const book = await site.book();
+    expect(book.addresses.map(({ path, own }) => [path, own])).toStrictEqual([
+      ['/docs/contact', { document: 'pages/contact', rule: 'pages' }],
+      ['/docs/about-us', { document: 'pages/contact', rule: 'pages' }],
+      ['/docs/blog/a', { document: 'pages/about', rule: 'pages' }],
+    ]);
+    expect((await site.ask({ 'pages/contact': {} })).body).toStrictEqual({
+      addresses: [
+        {
+          path: '/docs/contact',
+          own: { document: 'pages/contact', rule: 'pages' },
+        },
+        {
+          path: '/docs/about-us',
+          own: { document: 'pages/contact', rule: 'pages' },
+        },
+      ],
+    });
+  });
+
+  it('answers the address the settings file gives a drafted data file', async () => {
+    const site = siteOf({
+      content: {},
+      routes: { '/menu': {} },
+      pages: { '/menu': 'data:src/menu.json' },
+    });
+    expect((await site.ask({ 'data:src/menu.json': {} })).body).toStrictEqual({
+      addresses: [
+        {
+          path: '/menu',
+          own: { document: 'data:src/menu.json', rule: 'pages' },
+        },
+      ],
+    });
+  });
 
   it('takes the entry of the address among several in the props, also rows of one file', async () => {
     const site = siteOf({
