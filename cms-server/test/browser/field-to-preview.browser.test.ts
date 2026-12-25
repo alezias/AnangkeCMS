@@ -163,13 +163,20 @@ describe('click-to-field and show in preview in the editor', () => {
           .first();
         await title.focus();
         await waitInViewport(frame, 'article h1');
-        const titleScroll = await frame.evaluate(() => window.scrollY);
 
+        // The heading and the first paragraph share a band, so the preview is first taken away from both.
+        const awayScroll = await frame.evaluate(() => {
+          window.scrollTo({
+            top: document.documentElement.scrollHeight,
+            behavior: 'instant',
+          });
+          return window.scrollY;
+        });
         await waitForShowInPreview(page, /^Body/);
         await page.locator('#body-field').focus();
         await waitInViewport(frame, '.content p');
         const bodyScroll = await frame.evaluate(() => window.scrollY);
-        expect(bodyScroll).not.toBe(titleScroll);
+        expect(bodyScroll).not.toBe(awayScroll);
 
         await openDocument(page, AUTHOR);
         await waitForShowInPreview(page, /^Avatar/);
