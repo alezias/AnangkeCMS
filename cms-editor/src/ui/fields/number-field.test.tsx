@@ -174,6 +174,38 @@ describe('NumberField', () => {
     expect(input(root).value).toBe('4');
   });
 
+  it('keeps the text typed as negative zero is written, when the form is drawn again with a zero that reads the same', async () => {
+    const root = document.createElement('div');
+    mounted.push(root);
+    document.body.append(root);
+    await draw(root, propsOf({ value: 0 }));
+    const box = input(root);
+    box.value = '-0';
+    box.dispatchEvent(new Event('input'));
+    await draw(root, propsOf({ value: 0 }));
+    expect(input(root)).toBe(box);
+    expect(input(root).value).toBe('-0');
+    box.value = '-0.5';
+    box.dispatchEvent(new Event('input'));
+    await draw(root, propsOf({ value: -0.5 }));
+    expect(input(root).value).toBe('-0.5');
+  });
+
+  it('keeps the number a half-typed text stood for, when two inputs come before the form is drawn', async () => {
+    const root = document.createElement('div');
+    mounted.push(root);
+    document.body.append(root);
+    await draw(root, propsOf({ value: 0 }));
+    const box = input(root);
+    box.value = '5';
+    box.dispatchEvent(new Event('input'));
+    box.value = '';
+    box.dispatchEvent(new Event('input'));
+    await draw(root, propsOf({ value: 5 }));
+    expect(input(root)).toBe(box);
+    expect(input(root).value).toBe('');
+  });
+
   it('shows a number that changes from outside while the box holds typed text, and keeps typing from there', async () => {
     const root = document.createElement('div');
     mounted.push(root);

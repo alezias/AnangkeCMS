@@ -111,10 +111,9 @@ export function NumberField(props: FieldProps) {
   // over it, so the text it holds is the text it is given again. When that number moves from outside the box (a restore,
   // another tab's choice), the new number wins and the held text is let go.
   const typing = useRef<{ readonly draft: unknown } | undefined>(undefined);
-  if (
-    typing.current !== undefined &&
-    !Object.is(typing.current.draft, props.value)
-  )
+  // `!==` rather than Object.is: negative zero and zero are the same number to the draft, so a zero that reads back after a
+  // negative zero was written is not an outside change.
+  if (typing.current !== undefined && typing.current.draft !== props.value)
     typing.current = undefined;
   const shown = typeof props.value === 'number' ? String(props.value) : '';
   // A value that was put back shows, also over typed text that is no number: the box reports that as empty.
@@ -140,7 +139,12 @@ export function NumberField(props: FieldProps) {
         aria-invalid={props.error === undefined ? undefined : 'true'}
         onInput={(event) => {
           const number = numberOf(event.currentTarget.value);
-          typing.current = { draft: number ?? props.value };
+          // A text that is no number yet keeps the number the typing before it held: the form may not have been drawn since that
+          // write, so its value is stale. The value the form drew is the fallback when nothing is held.
+          const held = typing.current;
+          typing.current = {
+            draft: number ?? (held !== undefined ? held.draft : props.value),
+          };
           if (number !== undefined) props.onChange(number);
         }}
         onChange={(event) => {

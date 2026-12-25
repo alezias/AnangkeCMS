@@ -120,4 +120,27 @@ describe('Ctrl+S from a number box', () => {
       }
     });
   }, 180_000);
+
+  it('types a negative decimal over a saved zero, so the box reads -0.5', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        await openFromTree(page, cmsOrigin, 'partners', KEY);
+        const order = fieldRow(page, /^Order/).locator('input');
+        await order.focus();
+        await order.press('Control+a');
+        await page.keyboard.type('0');
+        await page.keyboard.press('ControlOrMeta+s');
+        await page.locator('.save-bar .drawer-saved .drawer-toggle').waitFor();
+        await browserExpect(order).toBeFocused();
+        await order.press('Control+a');
+        await page.keyboard.type('-0.5');
+        await browserExpect(order).toHaveValue('-0.5');
+        await browserExpect(order).toBeFocused();
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
 });
