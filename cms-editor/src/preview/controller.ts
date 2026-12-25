@@ -9,6 +9,7 @@ import {
   type EditorMessage,
   type FieldError,
   type FieldPath,
+  type HighlightMessage,
   isPageMessage,
   type Limit,
   type MediaInfo,
@@ -120,6 +121,8 @@ export interface PreviewController {
     document: string,
     path: readonly (string | number)[],
   ): number | undefined;
+  /** Marks the field in the page, or with no path clears the mark. A page that loads again is told once it is ready. */
+  highlight(document: string, path?: readonly (string | number)[]): void;
   /** Reads one message from the frame. Returns its event, or undefined for a message that is not the protocol's. */
   handle(data: unknown): PreviewEvent | undefined;
 }
@@ -152,6 +155,8 @@ export function createPreviewController(
   /** The id of the newest draft sent: a counter for this editor session. Undefined after a ready, until the next send. */
   let draftCounter = 0;
   let latest: number | undefined;
+  /** The mark the page was last asked for. */
+  let marked: HighlightMessage | undefined;
   /** The documents of the newest draft sent. */
   let sent: Envelope['documents'] = {};
   /** The id of the newest scroll request; a counter for this editor session. */
@@ -278,6 +283,16 @@ export function createPreviewController(
       });
       return requestId;
     },
+    highlight(document, path) {
+      marked = path && {
+        type: 'preview:highlight',
+        kind: 'editing',
+        document,
+        path: [...path],
+      };
+      if (announced && !mismatched)
+        post(marked ?? { type: 'preview:highlight', kind: 'none' });
+    },
     handle(data) {
       if (!isPageMessage(data)) return undefined;
       if (data.type === 'preview:missing') {
@@ -306,6 +321,7 @@ export function createPreviewController(
         pageBundle = options.bundleId?.();
         // The bridge starts with edit clicks off at each page load: send the editor's state again after every ready.
         post({ type: 'preview:edit-clicks', on: editClicks });
+        if (marked !== undefined) post(marked);
         sendLater();
         return { kind: 'ready', path: data.path };
       }

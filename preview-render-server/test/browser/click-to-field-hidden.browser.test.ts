@@ -89,6 +89,7 @@ async function started() {
     send: (message) => sent.push(message),
     currentPath: () => '/p',
     frame: 'f',
+    loadOutline: () => import('../../src/client/outline.ts'),
   });
   probe.rendered('/p', ['x/y'], { documents: { 'x/y': {} }, media: {} });
   idle.shift()?.();

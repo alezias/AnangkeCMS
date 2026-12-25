@@ -865,3 +865,52 @@ describe('resend', () => {
     ]);
   });
 });
+
+describe('createPreviewController: highlight', () => {
+  const ready = {
+    type: 'preview:ready',
+    path: '/a',
+    protocol: PROTOCOL_VERSION,
+  };
+  const editing = {
+    type: 'preview:highlight',
+    kind: 'editing',
+    document: 'blog/x',
+    path: ['title'],
+  };
+  /** The highlight messages posted so far. */
+  const posted = (post: ReturnType<typeof setup>['post']) =>
+    post.mock.calls
+      .map(([message]) => message)
+      .filter((message) => message.type === 'preview:highlight');
+
+  it('marks the field in the ready page, and clears the mark with no path', () => {
+    const { post, controller } = setup();
+    controller.handle(ready);
+    controller.highlight('blog/x', ['title']);
+    controller.highlight('blog/x');
+    expect(posted(post)).toStrictEqual([
+      editing,
+      { type: 'preview:highlight', kind: 'none' },
+    ]);
+  });
+
+  it('tells a page that loads again which field is marked, and nothing once the mark is cleared', () => {
+    const { post, controller } = setup();
+    controller.highlight('blog/x', ['title']);
+    expect(post).not.toHaveBeenCalled();
+    controller.handle(ready);
+    expect(posted(post)).toStrictEqual([editing]);
+    controller.highlight('blog/x');
+    post.mockClear();
+    controller.handle(ready);
+    expect(posted(post)).toStrictEqual([]);
+  });
+
+  it('sends nothing to a page of another protocol', () => {
+    const { post, controller } = setup();
+    controller.handle({ ...ready, protocol: PROTOCOL_VERSION + 1 });
+    controller.highlight('blog/x', ['title']);
+    expect(post).not.toHaveBeenCalled();
+  });
+});

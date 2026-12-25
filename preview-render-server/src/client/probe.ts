@@ -9,6 +9,7 @@ import {
   type FieldPath,
   isEditClicksMessage,
   isFieldPath,
+  isHighlightMessage,
   isObject,
   isPathLists,
   isProbeOptionsMessage,
@@ -44,6 +45,7 @@ import {
   showsValue,
   visibleAncestor,
 } from './locate.ts';
+import type { createOutline, Outline } from './outline.ts';
 import { blockSignature, structuralChange, valuePairs } from './structure.ts';
 
 /** How long the bridge waits on idle before a probe. Short: in the editor's frame the browser reports no idle time after
@@ -76,7 +78,7 @@ interface ProbeAnswer {
 type Shown = Extract<PageMessage, { type: 'preview:shown' }>['documents'];
 
 export interface ProbeBridge {
-  /** A message from the editor that is not a draft: edit-clicks or scroll-to. */
+  /** A message from the editor that is not a draft: edit-clicks, scroll-to or highlight. */
   handle(data: unknown): void;
   /** A render just landed; a probe may be due when the page changed. The draft
    *  is the overlay the probe re-renders with. `html` is that render's HTML:
@@ -103,6 +105,8 @@ export function startProbe(deps: {
   frame: string;
   /** The bundle the page was built from, when known: a new bundle is a new page for the probe. */
   bundleId?: string | (() => string | null);
+  /** Loads the module that draws the outline, on the first highlight that draws one. */
+  loadOutline: () => Promise<{ createOutline: typeof createOutline }>;
 }): ProbeBridge {
   const { win, send, currentPath, frame, bundleId = '' } = deps;
   const readBundleId =
@@ -647,6 +651,7 @@ export function startProbe(deps: {
       retryUsed = false;
       cancelRetry();
       settle(true);
+      mark('positions');
     };
     try {
       let reply = await ask(options, fail);
@@ -840,15 +845,24 @@ export function startProbe(deps: {
   };
 
   /** The element on the page that shows a token's field, if one can be trusted. After a change of structure the text the
-   *  field had can stand at another item, so it is not looked for while a probe is due. */
-  const elementOf = (token: string, entry: ProbeToken): Element | undefined => {
+   *  field had can stand at another item, so it is not looked for while a probe is due. A position that no longer holds is
+   *  dropped, unless `keep`: the mark looks at every render, and a render that differs for a moment must not cost the
+   *  position that a scroll or a click would use. */
+  const elementOf = (
+    token: string,
+    entry: ProbeToken,
+    keep?: boolean,
+  ): Element | undefined => {
     const field = located?.get(token);
     if (field === undefined) return undefined;
     if (!invalidatedDocuments.has(entry.document)) {
-      for (const locator of field.locators) {
+      // An image's alt that repeats a text comes after it: a title shows as its heading, not as the picture above it.
+      for (const locator of [...field.locators].sort(
+        (a, b) => Number(a.attribute === 'alt') - Number(b.attribute === 'alt'),
+      )) {
         const element = trustedElement(locator, entry);
         if (element) return element;
-        dropLocator(token, locator);
+        if (!keep) dropLocator(token, locator);
       }
     } else if (probeDue()) return undefined;
     if (
@@ -874,12 +888,18 @@ export function startProbe(deps: {
     });
   };
 
-  /** Brings a field into view and answers how it was found: the field itself, or, with `relative`, the nearest field of
-   *  the same list item or group that the page shows. A field that is only in the head moves nothing. After a structural
-   *  change the paths of a document can name other items, so no relative is used until the next probe. With `wait`, a
-   *  request that the next probe may answer better is held for it. */
-  const scrollTo = (request: ScrollRequest, wait: boolean): void => {
-    const { requestId, document, path, relative } = request;
+  /** The element that shows a field, and how it was found: the field itself, or, with `relative`, the nearest field of
+   *  the same list item or group that the page shows. `head` says that the field is in the head only. After a structural
+   *  change the paths of a document can name other items, so no relative is used until the next probe. */
+  const find = (
+    document: string,
+    path: FieldPath,
+    relative: boolean,
+    keep?: boolean,
+  ): {
+    element?: Element;
+    via?: 'self' | 'head' | 'relative' | undefined;
+  } => {
     const stale = invalidatedDocuments.has(document);
     // More than any relative can have.
     const own = path.length + 1;
@@ -890,22 +910,31 @@ export function startProbe(deps: {
         ? nearness(path, entry.path, entry.frontmatter)
         : 0;
     };
-    let element: Element | undefined;
-    let via: 'self' | 'head' | 'relative' | undefined;
+    let via: 'head' | undefined;
     for (const [token, entry] of Object.entries(tokens ?? {}).sort(
       ([, a], [, b]) => near(b) - near(a),
     )) {
       const self = near(entry) === own;
       if (near(entry) === 0 || (!self && via)) break;
-      element = elementOf(token, entry);
-      if (element) {
-        via = self ? 'self' : 'relative';
-        break;
-      }
+      const element = elementOf(token, entry, keep);
+      if (element) return { element, via: self ? 'self' : 'relative' };
       if (self && located?.get(token)?.head) via = 'head';
     }
+    return { via };
+  };
+
+  /** Brings a field into view and answers how it was found. A field that is only in the head moves nothing. With `wait`,
+   *  a request that the next probe may answer better is held for it. */
+  const scrollTo = (request: ScrollRequest, wait: boolean): void => {
+    const { requestId, document, path, relative } = request;
+    const { element, via } = find(document, path, relative);
     // Not found, or a relative was not looked for.
-    if (wait && !element && (!via || (relative && stale)) && probeDue()) {
+    if (
+      wait &&
+      !element &&
+      (!via || (relative && invalidatedDocuments.has(document))) &&
+      probeDue()
+    ) {
       hold('scroll', (dropped) => {
         if (dropped) sendScroll(requestId, 'no');
         else scrollTo(request, false);
@@ -916,6 +945,94 @@ export function startProbe(deps: {
     if (element)
       revealElement(hidden ? visibleAncestor(element) : element, win);
     sendScroll(requestId, hidden ? 'hidden' : element ? 'yes' : 'no', via);
+  };
+
+  /** The smallest element that holds every located field inside a list item or an object. */
+  const holderOf = (document: string, path: FieldPath): Element | undefined => {
+    const inside = Object.entries(tokens ?? {}).flatMap(([token, entry]) =>
+      entry.document === document &&
+      samePath(entry.path.slice(0, path.length), path)
+        ? (elementOf(token, entry, true) ?? [])
+        : [],
+    );
+    let holder = inside[0] ?? null;
+    while (holder && !inside.every((element) => holder?.contains(element)))
+      holder = holder.parentElement;
+    return holder ?? undefined;
+  };
+
+  /** The field the editor has marked, and the box that marks it: loaded on the first mark. */
+  let marked: { document: string; path: FieldPath } | undefined;
+  let outline: Outline | undefined;
+  let loading: Promise<void> | undefined;
+
+  /** Puts the box on the marked field, by the same rule as a scroll to it. */
+  const mark = (why?: 'field' | 'positions'): void => {
+    if (outline === undefined) return;
+    let element: Element | undefined;
+    if (marked !== undefined) {
+      const { document, path } = marked;
+      element =
+        find(document, path, true, true).element ?? holderOf(document, path);
+      if (element && isHidden(element)) element = visibleAncestor(element);
+      // A box around the whole page would mark nothing.
+      if (element === doc.body) element = undefined;
+    }
+    outline.show(element, why);
+  };
+
+  /** Takes in a render that landed: what it invalidates, and whether a probe is due. */
+  const landed: ProbeBridge['rendered'] = (
+    path,
+    readDocuments,
+    draft,
+    html,
+  ) => {
+    // A site can change its path without a page load, and then no reset comes.
+    if (path !== optionsPath) probeOptions = undefined;
+    renderHtml = html;
+    renderHashes = undefined;
+    const previousKey = currentKey;
+    const previous = overlay.documents;
+    const changed: string[] = [];
+    // The first render of a page has nothing to compare with: what the editor remembered for it stays.
+    let listOutdated = false;
+    for (const [key, before, after] of valuePairs(previous, draft.documents))
+      if (invalidatesDocument(key, before, after)) {
+        changed.push(key);
+        listOutdated ||= currentKey !== undefined;
+      }
+    // Such a change can turn on what a listed field shows, in its own document or in another, and a listed field has
+    // no token to be found by. The next probe looks again.
+    if (listOutdated) forgetExcluded();
+    const nextKey = `${readBundleId() ?? ''}|${path}|${[...readDocuments].sort().join(',')}`;
+    if (debug) console.info(`[preview-probe] key ${nextKey}`);
+    if (changed.length > 0) {
+      invalidateAllDocuments();
+      structuralPending = true;
+      // An in-flight probe answers for the old structure: discard it.
+      if (probing) probeSeq += 1;
+      cancelRetry();
+      retryUsed = false;
+    }
+    overlay = { documents: draft.documents, media: draft.media };
+    currentKey = nextKey;
+    currentDraftId = draft.draftId;
+    if (previousKey !== nextKey) {
+      // A new page: its probe covers every document, so a pending re-probe
+      // for the old page is moot.
+      cancelStructural();
+      cancelRetry();
+      retryUsed = false;
+      if (probing || nextKey !== lastProbedKey) probeNext();
+      return;
+    }
+    if (nextKey !== lastProbedKey && !(probing && structuralPending)) {
+      // A probe that is in flight for this page already answers for it.
+      if (!probing || probingKey !== nextKey) probeNext();
+      return;
+    }
+    if (structuralPending) scheduleStructuralReProbe();
   };
 
   return {
@@ -930,59 +1047,33 @@ export function startProbe(deps: {
         scrollTo(data, true);
         return;
       }
+      if (isHighlightMessage(data)) {
+        marked = data.kind === 'editing' ? data : undefined;
+        // Clearing a mark that was never drawn loads nothing.
+        if (marked !== undefined)
+          loading ??= deps.loadOutline().then(
+            (module) => {
+              outline = module.createOutline(win);
+            },
+            () => {
+              loading = undefined; // the next mark asks again
+            },
+          );
+        void loading?.then(() => mark('field'));
+        return;
+      }
       if (isProbeOptionsMessage(data)) {
         probeOptions = data.options;
         optionsPath = currentPath();
       }
     },
-    rendered(path, readDocuments, draft, html) {
-      // A site can change its path without a page load, and then no reset comes.
-      if (path !== optionsPath) probeOptions = undefined;
-      renderHtml = html;
-      renderHashes = undefined;
-      const previousKey = currentKey;
-      const previous = overlay.documents;
-      const changed: string[] = [];
-      // The first render of a page has nothing to compare with: what the editor remembered for it stays.
-      let listOutdated = false;
-      for (const [key, before, after] of valuePairs(previous, draft.documents))
-        if (invalidatesDocument(key, before, after)) {
-          changed.push(key);
-          listOutdated ||= currentKey !== undefined;
-        }
-      // Such a change can turn on what a listed field shows, in its own document or in another, and a listed field has
-      // no token to be found by. The next probe looks again.
-      if (listOutdated) forgetExcluded();
-      const nextKey = `${readBundleId() ?? ''}|${path}|${[...readDocuments].sort().join(',')}`;
-      if (debug) console.info(`[preview-probe] key ${nextKey}`);
-      if (changed.length > 0) {
-        invalidateAllDocuments();
-        structuralPending = true;
-        // An in-flight probe answers for the old structure: discard it.
-        if (probing) probeSeq += 1;
-        cancelRetry();
-        retryUsed = false;
-      }
-      overlay = { documents: draft.documents, media: draft.media };
-      currentKey = nextKey;
-      currentDraftId = draft.draftId;
-      if (previousKey !== nextKey) {
-        // A new page: its probe covers every document, so a pending re-probe
-        // for the old page is moot.
-        cancelStructural();
-        cancelRetry();
-        retryUsed = false;
-        if (probing || nextKey !== lastProbedKey) probeNext();
-        return;
-      }
-      if (nextKey !== lastProbedKey && !(probing && structuralPending)) {
-        // A probe that is in flight for this page already answers for it.
-        if (!probing || probingKey !== nextKey) probeNext();
-        return;
-      }
-      if (structuralPending) scheduleStructuralReProbe();
+    rendered(...render) {
+      landed(...render);
+      mark();
     },
     reset() {
+      marked = undefined;
+      mark('field');
       setEditClicks(false);
       release('scroll', true);
       probeOptions = undefined;

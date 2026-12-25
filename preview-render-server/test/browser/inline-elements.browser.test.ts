@@ -107,4 +107,28 @@ describe('inline scripts and removed elements after 10 edits', () => {
       '{"headInline":0,"bodyInline":2,"bodySrc":1,"headStyle":2,"bodyStyle":0,"headLink":9,"bodyLink":0,"islands":0}',
     );
   });
+
+  it('a mark adds no element to the page but its box, and only one that draws loads the outline', async () => {
+    preview = await openPreview('/landing/home-v2');
+    const page = preview;
+    const loaded = () =>
+      page.eval<boolean>(
+        `performance.getEntriesByType('resource').some((entry) => /\\/outline\\.[^/]*\\.js$/.test(entry.name))`,
+      );
+    await page.draft({ 'landing/home-v2': await homeWith() });
+    const start = await census(page);
+
+    page.highlight();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(await loaded()).toBe(false);
+
+    page.highlight('landing/home-v2', ['blocks', 0]);
+    await waitUntil(() =>
+      page.eval<boolean>(
+        `document.querySelector('avc-outline')?.style.display === 'block'`,
+      ),
+    );
+    expect(await loaded()).toBe(true);
+    expect(await census(page)).toBe(start);
+  });
 });

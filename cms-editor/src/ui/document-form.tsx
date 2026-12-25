@@ -117,6 +117,8 @@ export interface DocumentFormProps {
     document: string,
     path: PreviewPath,
   ) => Promise<ScrollOutcome>;
+  /** Outlines the field with the focus in the page; with no path, clears the outline. */
+  readonly onHighlight?: (document: string, path?: PreviewPath) => void;
   /** The documents another tab has written while this tab holds them dirty. Without it the form shows no such notice. */
   readonly otherTab?: OtherTabEdits | undefined;
   /** The readable name of a document, or undefined while it is not known: the heading shows it, with the key under it. */
@@ -152,6 +154,7 @@ export function DocumentForm({
   strings,
   shown,
   onScrollTo,
+  onHighlight,
   otherTab,
   nameOf,
   hasPage = false,
@@ -176,6 +179,14 @@ export function DocumentForm({
     formEl.current
       ?.querySelector<HTMLElement>('[data-document-heading]')
       ?.focus();
+  // A focused field that is removed may report no focusout: the outline in the page is cleared as the form leaves its
+  // document or goes away.
+  useLayoutEffect(
+    () => () => {
+      if (openKey !== undefined) onHighlight?.(openKey);
+    },
+    [openKey, onHighlight],
+  );
   useLayoutEffect(() => {
     if (openKey === headed.current) return;
     headed.current = openKey;
@@ -322,22 +333,25 @@ export function DocumentForm({
     onScroll: (previewPath, previewPathKey) =>
       scrollPreview(open.key, previewPath, previewPathKey, open.generation),
   };
-  /** A focus on a field the body shows scrolls the preview to it; typing keeps the focus and never scrolls. A focus that a reveal
+  /** The field row a focus is in, by its preview path; undefined for anything else in the form. */
+  const focusedPath = (target: EventTarget | null): PreviewPath | undefined => {
+    const row =
+      target instanceof Element ? target.closest<HTMLElement>('.field') : null;
+    return row !== null && formEl.current?.contains(row) === true
+      ? previewPathOf(row.getAttribute('data-preview-path'))
+      : undefined;
+  };
+  /** A focus on a field outlines it in the page, wherever it came from. A focus on a field the body shows scrolls the preview to it; typing keeps the focus and never scrolls. A focus that a reveal
    *  from the page caused does not: the page is where the user acted, and stays as it is. */
   const onFocusIn = (event: FocusEvent): void => {
-    const target = event.target;
+    const path = focusedPath(event.target);
+    onHighlight?.(open.key, path);
     if (
+      path === undefined ||
       !pageFollows(revealOrigin.current ?? 'form') ||
-      !(target instanceof Element) ||
-      formEl.current === null ||
-      !formEl.current.contains(target) ||
-      target.closest('[data-preview-action]') !== null
+      (event.target as Element).closest('[data-preview-action]') !== null
     )
       return;
-    const row = target.closest<HTMLElement>('.field');
-    if (row === null || !formEl.current.contains(row)) return;
-    const path = previewPathOf(row.getAttribute('data-preview-path'));
-    if (path === undefined) return;
     scrollPreview(open.key, path, pathKeyOf(path), open.generation);
   };
   /** The value at a path of the draft now: a write reads it, so writes made before a render build on each other. */
@@ -381,6 +395,7 @@ export function DocumentForm({
       data-document={open.key}
       ref={formEl}
       onFocusIn={onFocusIn}
+      onFocusOut={() => onHighlight?.(open.key)}
     >
       {failure !== undefined && (
         <p role="alert">{strings.documentFailed(failure)}</p>
