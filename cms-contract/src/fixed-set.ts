@@ -4,7 +4,8 @@
 
 type Node = Readonly<Record<string, unknown>>;
 
-const isObject = (value: unknown): value is Node =>
+/** A JSON object: a plain object that is not an array. `null` is not one. */
+export const isObject = (value: unknown): value is Node =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export const branchesOf = (node: Node): Node[] =>
@@ -45,16 +46,14 @@ export function setSize(
   follow: (node: Node) => Node = (same) => same,
 ): number | undefined {
   const read = (part: Node): Node => follow(unwrapped(follow(part)));
-  const parts = propertiesOf(node).map(([, part]) => read(part));
-  const [first, ...rest] = parts;
-  if (!first || parts.length < 3) return undefined;
-  if (parts.some((part) => propertiesOf(part).length === 0)) return undefined;
-  const texts = (part: Node): string[] =>
-    propertiesOf(part)
+  // A part that is not an object has no fields, so no text field is in all of them.
+  const texts = propertiesOf(node).map(([, part]) =>
+    propertiesOf(read(part))
       .filter(([, value]) => isText(read(value)))
-      .map(([name]) => name);
-  const shared = texts(first).some((name) =>
-    rest.every((part) => texts(part).includes(name)),
+      .map(([name]) => name),
   );
-  return shared ? parts.length : undefined;
+  const shared = texts[0]?.some((name) =>
+    texts.every((names) => names.includes(name)),
+  );
+  return texts.length > 2 && shared ? texts.length : undefined;
 }

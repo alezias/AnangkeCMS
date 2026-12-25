@@ -3,7 +3,7 @@
 // The entry is `unknown`, because /api/schema answers it so: every key is checked before it is used, and a shape this
 // module does not know becomes a `json` node (the fallback), never an error. Schema types are type-only imports.
 import { buildTimeReadPath, buildTimeValueAt } from './build-time-paths.ts';
-import { setSize } from './fixed-set.ts';
+import { isObject, setSize } from './fixed-set.ts';
 import { isRefusedKey } from './refused-keys.ts';
 
 /** The part of a document's record the tree reads: the format, whether the CMS writes it, and its build-time fields. The
@@ -978,11 +978,6 @@ function noteField(note: FieldNote | undefined): { readonly note?: FieldNote } {
 
 function joinPath(prefix: string, key: string): string {
   return prefix === '' ? key : `${prefix}.${key}`;
-}
-
-/** A JSON object: a plain object that is not an array. `null` is not one. */
-function isObject(value: unknown): value is Obj {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isString(value: unknown): value is string {

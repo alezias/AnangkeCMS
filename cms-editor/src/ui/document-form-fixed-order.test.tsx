@@ -82,18 +82,21 @@ describe('DocumentForm: a set that looks like a list', () => {
   it('says Fixed order in the set’s heading, and nowhere for another group', async () => {
     const root = await formOf();
     const marks = [...root.querySelectorAll('.fixed-order')];
+    expect(marks.map((mark) => mark.firstChild?.nodeName)).toStrictEqual([
+      'svg',
+      'svg',
+    ]);
     expect(marks.map((mark) => mark.textContent)).toStrictEqual([
-      'Fixed order',
-      'Fixed order',
+      `Fixed order${en.fixedOrderHint}`,
+      `Fixed order${en.fixedOrderHint}`,
     ]);
     const [heading] = marks;
     const summary = heading?.parentElement;
     expect(summary?.tagName).toBe('SUMMARY');
     expect(summary?.parentElement?.getAttribute('data-path')).toBe('["cards"]');
-    expect(heading?.getAttribute('data-tip')).toBe(
+    expect(heading?.querySelector('span')?.textContent).toBe(
       "The site decides which ones appear here and in what order. To change that, ask the site's developer.",
     );
-    expect(heading?.querySelector('svg')).not.toBeNull();
     expect(textOf(root, summary?.getAttribute('aria-describedby'))).toBe(
       en.fixedOrderHint,
     );
