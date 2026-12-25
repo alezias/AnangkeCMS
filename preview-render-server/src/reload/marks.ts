@@ -4,7 +4,7 @@
 // page (compose.ts), with no-store. The session is the preview cookie's value, hashed, so no token is kept in clear.
 import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { withoutBase } from 'cms-contract';
+import { withoutBase, withoutTrailingSlash } from 'cms-contract';
 import type { RenderResponse } from 'preview-protocol';
 import { COOKIE_NAME } from '../serve/gate.ts';
 import { composeReloadPage } from './compose.ts';
@@ -77,13 +77,14 @@ interface Entry {
 }
 
 export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
-  const marked = new Set(options.paths);
+  // One trailing slash does not tell two pages apart, in a marked path or in an asked one.
+  const marked = new Set(options.paths.map(withoutTrailingSlash));
   const now = options.now ?? Date.now;
   const keptMs = options.keptMs ?? KEPT_MS;
   const entries = new Map<string, Entry>();
   let sequence = 0;
   const isMarked = (pathname: string): boolean =>
-    marked.has(withoutBase(options.base, pathname));
+    marked.has(withoutTrailingSlash(withoutBase(options.base, pathname)));
 
   const remember = (key: string, entry: Entry): void => {
     entries.delete(key);

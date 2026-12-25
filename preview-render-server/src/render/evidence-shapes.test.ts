@@ -97,6 +97,7 @@ function siteOf({ content, pattern, paths, render }: Shape) {
             url,
           ),
         validate: async () => [],
+        declaredPages: () => new Map(),
         builtDocuments: () => built,
         probeSetup: () => ({}),
       },

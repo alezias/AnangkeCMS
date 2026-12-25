@@ -8,8 +8,8 @@ import {
   sampleWorkingCopy,
   tempWorkingCopy,
 } from '../../test/helpers/working-copy.ts';
-import type { BundleSource } from '../bundle/source.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
+import { type BundleStore, createBundleStore } from '../bundle/store.ts';
 import type { ChangesetRepo } from '../documents/changeset.ts';
 import { GitError } from '../git/exec.ts';
 import { registerOverlayRoutes } from './overlay-routes.ts';
@@ -28,14 +28,14 @@ const quietRepo: ChangesetRepo = {
 
 /** An app with GET /api/overlay over `source` and `repo`, and a media folder with no media.json. */
 async function appWith(
-  source: BundleSource,
+  bundles: BundleStore,
   siteFolder: string,
   repo: ChangesetRepo = quietRepo,
 ): Promise<Hono> {
   const media = await tempWorkingCopy({});
   const app = new Hono();
   registerOverlayRoutes(app, {
-    source,
+    bundles,
     repo,
     siteFolder,
     media: {
@@ -55,7 +55,7 @@ describe('GET /api/overlay', () => {
       'src/content/authors/ana-torres.json': '{"name":"Ana T."}\n',
     });
     const app = await appWith(
-      directoryBundleSource(FIXTURE_BUNDLE),
+      createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
       siteFolder,
     );
     const response = await app.request('/api/overlay');
@@ -86,7 +86,7 @@ describe('GET /api/overlay', () => {
         ),
     };
     const app = await appWith(
-      directoryBundleSource(FIXTURE_BUNDLE),
+      createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
       siteFolder,
       failing,
     );

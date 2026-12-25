@@ -7,8 +7,7 @@
 import { apiError, type ChangesBody } from 'cms-contract';
 import type { Context, Hono } from 'hono';
 import type { Bundle } from '../bundle/read.ts';
-import type { BundleSource } from '../bundle/source.ts';
-import { createBundleStore } from '../bundle/store.ts';
+import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
 import { changesetWithTombstones } from '../documents/changeset.ts';
 import { revisionOfDocument } from '../documents/revision.ts';
@@ -59,7 +58,7 @@ export interface SaveRouteDeps {
 
 /** What the change routes read. PUT is registered only when `save` is given. */
 export interface ChangeRouteDeps {
-  readonly source: BundleSource;
+  readonly bundles: BundleStore;
   readonly repo: Repo;
   /** The site folder of the working copy: where the files of the documents are. */
   readonly siteFolder: string;
@@ -136,7 +135,7 @@ function writeFailed(c: Context, error: unknown): Response {
 
 /** Registers GET /api/changes on `app`, and PUT /api/changes and POST /api/changes/undo when `deps.save` is given. */
 export function registerChangeRoutes(app: Hono, deps: ChangeRouteDeps): void {
-  const store = createBundleStore(deps.source);
+  const store = deps.bundles;
   app.get('/api/changes', (c) =>
     withBundle(c, store, async (bundle) => {
       try {

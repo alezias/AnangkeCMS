@@ -93,9 +93,10 @@ export interface ProbeOptions {
 /** The landmark element a field is located in. */
 export type Landmark = 'header' | 'nav' | 'main' | 'aside' | 'footer';
 
-/** How the render found the document of a page: the entry in the props of getStaticPaths, an entry read by name during
- *  the render that matches a param, or a param that matches one entry of the collections getStaticPaths read. */
-export type OwnRule = 'props' | 'read' | 'param';
+/** How the render found the document of a page: the settings file names it for the address, it is the entry in the props
+ *  of getStaticPaths, an entry read by name during the render that matches a param, or a param matches one entry of the
+ *  collections getStaticPaths read. */
+export type OwnRule = 'pages' | 'props' | 'read' | 'param';
 
 /** The rules this side knows. A render that names another rule still counts; its `own` is dropped. */
 const OWN_RULES: ReadonlySet<string> = new Set<OwnRule>([

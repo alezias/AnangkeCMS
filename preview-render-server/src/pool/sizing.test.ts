@@ -3,6 +3,7 @@ import {
   type CapEnvironment,
   FOOTPRINT,
   type Footprint,
+  fitsExtraWorker,
   readMemoryCap,
   sizeSpares,
 } from './sizing.ts';
@@ -11,6 +12,27 @@ const MB = 1024 * 1024;
 const GB = 1024 * MB;
 // base 100, live 300, spare 250: 0 spares need 400 MB, 1 needs 650, 2 need 900.
 const SIZE: Footprint = { baseMB: 100, liveMB: 300, spareMB: 250 };
+
+describe('fitsExtraWorker', () => {
+  it.each([
+    [0, 762],
+    [1, 1042],
+    [2, 1322],
+  ] as const)(
+    'needs room for a second live worker beside %i spares',
+    (spares, mb) => {
+      expect(fitsExtraWorker(spares, mb * MB, FOOTPRINT)).toBe(true);
+      expect(fitsExtraWorker(spares, mb * MB - 1, FOOTPRINT)).toBe(false);
+    },
+  );
+
+  it('gives a large machine set to one spare its room, and a small one none', () => {
+    expect(fitsExtraWorker(1, 32_768 * MB, FOOTPRINT)).toBe(true);
+    // Room for both spares, but not for the worker besides.
+    expect(sizeSpares(2, 1024 * MB, FOOTPRINT).spares).toBe(2);
+    expect(fitsExtraWorker(2, 1024 * MB, FOOTPRINT)).toBe(false);
+  });
+});
 
 describe('sizeSpares', () => {
   it.each([

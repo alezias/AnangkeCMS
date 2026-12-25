@@ -555,6 +555,7 @@ describe('previewRenderServer', () => {
       ['/__preview/render', false],
       ['/__preview/validate', false],
       ['/__preview/warm', false],
+      ['/__preview/addresses', false],
       ['/__preview/config', false],
     ]);
     expect(injectScript).toHaveBeenCalledExactlyOnceWith(
@@ -1438,11 +1439,13 @@ describe('previewRenderServer setup', () => {
       ['/__preview/render', 'render-route.ts'],
       ['/__preview/validate', 'validate-route.ts'],
       ['/__preview/warm', 'warmup-route.ts'],
+      ['/__preview/addresses', 'addresses-route.ts'],
       ['/__preview/config', 'preview-config-route.ts'],
     ]);
     for (const route of routes)
       expect(fs.existsSync(fileURLToPath(route.entrypoint))).toBe(true);
     expect(routes.map((route) => route.prerender)).toEqual([
+      false,
       false,
       false,
       false,
@@ -1464,17 +1467,18 @@ describe('previewRenderServer setup', () => {
         '/__preview/render',
         '/__preview/validate',
         '/__preview/warm',
+        '/__preview/addresses',
         '/__preview/config',
         '/__dev/memory',
         '/__dev/astro',
       ]);
-      const dev = routes[5];
+      const dev = routes[6];
       expect(dev!.prerender).toBe(false);
       expect(posix(path.relative(here, fileURLToPath(dev!.entrypoint)))).toBe(
         'dev/memory-route.ts',
       );
       expect(fs.existsSync(fileURLToPath(dev!.entrypoint))).toBe(true);
-      const astro = routes[6];
+      const astro = routes[7];
       expect(astro!.prerender).toBe(false);
       expect(posix(path.relative(here, fileURLToPath(astro!.entrypoint)))).toBe(
         'dev/astro-route.ts',

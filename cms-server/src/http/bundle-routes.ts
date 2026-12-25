@@ -20,8 +20,7 @@ import {
   BundleError,
   type DocumentEntry,
 } from '../bundle/read.ts';
-import type { BundleSource } from '../bundle/source.ts';
-import { type BundleStore, createBundleStore } from '../bundle/store.ts';
+import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
 import { type ChangesetRepo, changesetOf } from '../documents/changeset.ts';
 import { collectionOf, dataCollectionOf } from '../documents/paths.ts';
@@ -35,14 +34,12 @@ import { errorJson } from './errors.ts';
 /** Registers the bundle routes on `app`. All of them read the bundle through one store; the documents are read from `workingCopy`, the site folder of the working copy. `repo`, when given, lets `GET /api/documents` find the documents that a save created, and leaves out the ones a save deleted. `status`, when given, adds the preview status to GET /api/status. */
 export function registerBundleRoutes(
   app: Hono,
-  source: BundleSource,
+  store: BundleStore,
   workingCopy: string,
   repo?: ChangesetRepo,
   status?: StatusSource,
   collections: CmsConfig['collections'] = {},
 ): void {
-  const store = createBundleStore(source);
-
   app.get('/api/schema', (c) =>
     withBundle(c, store, (bundle) => {
       const configured = collectionsWithSettings(collections, bundle);

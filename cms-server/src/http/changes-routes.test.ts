@@ -15,6 +15,7 @@ import { git, makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
 import { saveRepoIn } from '../../test/helpers/repo.ts';
 import { fakeTx, previewSays } from '../../test/helpers/save-context.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
+import { createBundleStore } from '../bundle/store.ts';
 import { GitError } from '../git/exec.ts';
 import { LockTimeoutError } from '../git/mutex.ts';
 import type { Repo } from '../git/ops.ts';
@@ -64,7 +65,7 @@ async function get(
 ): Promise<Response> {
   const app = new Hono();
   registerChangeRoutes(app, {
-    source: directoryBundleSource(bundle),
+    bundles: createBundleStore(directoryBundleSource(bundle)),
     repo: reads,
     siteFolder,
     media: fakeAppDeps().media,
@@ -208,7 +209,9 @@ async function saveApp(
       mediaFile: join(root, 'media.json'),
       cmsOrigin: 'http://cms.localhost:4400',
     },
-    bundle: directoryBundleSource(bundle ?? (await bundleFolder())),
+    bundle: createBundleStore(
+      directoryBundleSource(bundle ?? (await bundleFolder())),
+    ),
     workingCopy: state.siteFolder,
     repo: saves,
     save: { config, preview, guard, onRebuild, gate, onCommit },
@@ -363,7 +366,7 @@ describe('PUT /api/changes', () => {
         mediaFile: join(root, 'media.json'),
         cmsOrigin: 'http://cms.localhost:4400',
       },
-      bundle: directoryBundleSource(await bundleFolder()),
+      bundle: createBundleStore(directoryBundleSource(await bundleFolder())),
       workingCopy: state.siteFolder,
       repo: saves,
       save: {
@@ -796,7 +799,7 @@ describe('PUT /api/changes', () => {
     };
     const app = new Hono();
     registerChangeRoutes(app, {
-      source: directoryBundleSource(FIXTURE_BUNDLE),
+      bundles: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
       repo: busy,
       siteFolder,
       media: fakeAppDeps().media,
@@ -843,7 +846,7 @@ describe('PUT /api/changes', () => {
     };
     const app = new Hono();
     registerChangeRoutes(app, {
-      source: directoryBundleSource(FIXTURE_BUNDLE),
+      bundles: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
       repo: failing,
       siteFolder,
       media: fakeAppDeps().media,
@@ -994,7 +997,7 @@ describe('POST /api/changes/undo', () => {
   it('answers 503 busy when the repo lock stays busy', async () => {
     const app = new Hono();
     registerChangeRoutes(app, {
-      source: directoryBundleSource(FIXTURE_BUNDLE),
+      bundles: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
       repo: {
         ...repo,
         locked: () => Promise.reject(new LockTimeoutError('publish', 30_000)),

@@ -734,3 +734,88 @@ describe('the auto check, through the routes', () => {
     expect(decided.headers.get(MODE_HEADER)).toBe('shared');
   });
 });
+
+describe('/__preview/addresses', () => {
+  const book = {
+    state: 'complete' as const,
+    addresses: [{ path: '/a', route: '/a' }],
+    routes: [],
+    failed: [],
+  };
+
+  async function serve(pool: RenderPool): Promise<string> {
+    const started = createServer((req, res) => {
+      void handlePoolRoute(pool, req, res, undefined, () => book).then(
+        (handled) => {
+          if (!handled) res.end('rest');
+        },
+      );
+    });
+    server = started;
+    await new Promise<void>((resolve) =>
+      started.listen(0, '127.0.0.1', resolve),
+    );
+    return `http://127.0.0.1:${(started.address() as AddressInfo).port}`;
+  }
+
+  it('answers GET with the book, without a worker', async () => {
+    const pool = fakePool();
+    const response = await fetch(`${await serve(pool)}/__preview/addresses`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get(MODE_HEADER)).toBe('fresh');
+    expect(await response.json()).toStrictEqual(book);
+    expect(pool.jobs).toStrictEqual([]);
+  });
+
+  it('sends POST to a worker and answers as it does', async () => {
+    const pool = fakePool();
+    const response = await fetch(`${await serve(pool)}/__preview/addresses`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: '{"documents":{}}',
+    });
+    expect(await response.json()).toStrictEqual({ ok: true });
+    expect(response.headers.get(MODE_HEADER)).toBe('fresh');
+    expect(
+      pool.jobs.map(({ page, url, body }) => ({ page, url, body })),
+    ).toStrictEqual([
+      {
+        page: '/__preview/addresses',
+        url: '/__preview/addresses',
+        body: '{"documents":{}}',
+      },
+    ]);
+  });
+
+  it('refuses a POST that is not JSON before any worker', async () => {
+    const pool = fakePool();
+    const response = await fetch(`${await serve(pool)}/__preview/addresses`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: 'x',
+    });
+    expect(response.status).toBe(404);
+    expect(pool.jobs).toStrictEqual([]);
+  });
+
+  it('leaves a GET to the adapter without a book', async () => {
+    const response = await fetch(
+      `${await start(fakePool())}/__preview/addresses`,
+    );
+    expect(await response.text()).toBe('rest');
+  });
+
+  it('answers a pool failure as its error', async () => {
+    const pool = fakePool({
+      render: () =>
+        Promise.reject(new PoolError('superseded', 'A newer one replaced it')),
+    });
+    const response = await fetch(`${await serve(pool)}/__preview/addresses`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: '{"documents":{}}',
+    });
+    expect(response.status).toBe(409);
+  });
+});

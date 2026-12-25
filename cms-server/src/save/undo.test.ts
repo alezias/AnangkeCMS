@@ -68,7 +68,7 @@ async function rigOf(options: Options = {}) {
       mediaFile: join(root, 'media.json'),
       cmsOrigin: 'http://cms.localhost:4400',
     },
-    bundle: source,
+    bundle: createBundleStore(source),
     workingCopy: siteFolder,
     repo,
     save: { config, preview: previewSays(), guard, gate },

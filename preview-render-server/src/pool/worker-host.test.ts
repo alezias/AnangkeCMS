@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import os from 'node:os';
+import os, { constants } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderJob, WorkerHandle } from './pool.ts';
@@ -377,5 +377,45 @@ describe('childFactory', () => {
   it('makes a new handle for each call', () => {
     const make = childFactory(dir);
     expect(make()).not.toBe(make());
+  });
+});
+
+describe('createChildHandle: the priority of a background worker', () => {
+  const spawned = () => ({
+    pid: 4321,
+    send: () => true,
+    kill: () => true,
+    on: () => undefined,
+  });
+
+  it.each([
+    [true, [[4321, constants.priority.PRIORITY_LOW]]],
+    [false, []],
+  ])('with background %s sets %j', (background, calls) => {
+    const set = vi.fn();
+    const handle = createChildHandle(
+      'out',
+      spawned as never,
+      undefined,
+      background,
+      set,
+    );
+    void handle.load();
+    expect(set.mock.calls).toStrictEqual(calls);
+  });
+
+  it('starts the child also when the priority is refused', () => {
+    const spawn = vi.fn(spawned);
+    const handle = createChildHandle(
+      'out',
+      spawn as never,
+      undefined,
+      true,
+      () => {
+        throw new Error('EPERM');
+      },
+    );
+    expect(() => void handle.load()).not.toThrow();
+    expect(spawn).toHaveBeenCalledOnce();
   });
 });
