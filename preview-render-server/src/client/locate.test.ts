@@ -3,13 +3,10 @@
 import { PROBE_EXCLUDE_CAP, type ProbeToken } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  blockOf,
-  blockText,
   buildLocators,
   elementHash,
   elementKey,
   excludeUnlocated,
-  firstBlock,
   hashPositions,
   isHidden,
   linkHash,
@@ -729,83 +726,6 @@ describe('nearness', () => {
       expect(nearness(path, other, true)).toBe(expected);
     },
   );
-});
-
-describe('the blocks of a body', () => {
-  const at = (id: string) => document.getElementById(id)!;
-
-  it.each([
-    ['<p id="want"><b id="from">x</b></p>'],
-    ['<h2 id="want"><a id="from">x</a></h2>'],
-    ['<ul id="want"><li id="from">x</li></ul>'],
-    ['<ol id="want"><li><em id="from">x</em></li></ol>'],
-    ['<table id="want"><tr><td id="from">x</td></tr></table>'],
-    ['<table id="want"><tr><th id="from">x</th></tr></table>'],
-    ['<ul><li><p id="want"><i id="from">x</i></p></li></ul>'],
-    ['<div><span id="want">x</span></div>'],
-  ])('starts at the top element of the first one: %s', (html) => {
-    document.body.innerHTML = html;
-    const from = document.getElementById('from') ?? at('want');
-    expect(firstBlock(from)).toBe(at('want'));
-  });
-
-  it.each([
-    ['<ul id="want"><li><p id="from">x</p></li></ul>'],
-    ['<li><ol id="want"><li><p><b id="from">x</b></p></li></ol></li>'],
-    ['<p id="want">x</p>'],
-  ])('starts at the list for a body that starts with one: %s', (html) => {
-    document.body.innerHTML = html;
-    const from = document.getElementById('from') ?? at('want');
-    expect(firstBlock(from, true)).toBe(at('want'));
-  });
-
-  it('finds the block around a click, no larger than the given element', () => {
-    document.body.innerHTML =
-      '<ul id="list"><li id="item"><b id="bold">x</b></li></ul><li id="site"><div id="body"><i id="plain">y</i></div></li>';
-    expect(blockOf(at('bold'), at('list'))).toBe(at('item'));
-    expect(blockOf(at('item'), at('item'))).toBe(at('item'));
-    expect(blockOf(at('list'), at('list'))).toBe(at('list'));
-    expect(blockOf(at('plain'), at('body'))).toBe(at('body'));
-  });
-
-  describe('the text and the position in it', () => {
-    const block = () => {
-      document.body.innerHTML =
-        '<p id="p">\n  One <b>two</b>\n  three </p><p id="other">x</p>';
-      return at('p');
-    };
-
-    it.each([
-      ['the start of the block', 0, 0, 0],
-      ['the first letter', 0, 3, 0],
-      ['inside the first text', 0, 5, 2],
-      ['after the space that ends a text', 0, 7, 4],
-      ['inside the nested element', 1, 2, 6],
-      ['after folded whitespace', 2, 3, 8],
-      ['the end of the text', 2, 8, 13],
-      ['the space after the text', 2, 9, 13],
-      ['past the end of a text that got shorter', 2, 99, 13],
-    ])('%s', (_, child, offset, expected) => {
-      const p = block();
-      const node = p.childNodes[child]!;
-      const text = node.nodeType === 3 ? node : node.firstChild!;
-      expect(blockText(p, { offsetNode: text, offset })).toEqual({
-        text: 'One two three',
-        offset: expected,
-      });
-    });
-
-    it('has no position without a caret, on an element, or in another block', () => {
-      const p = block();
-      const text = { text: 'One two three' };
-      expect(blockText(p, null)).toEqual(text);
-      expect(blockText(p, undefined)).toEqual(text);
-      expect(blockText(p, { offsetNode: p, offset: 1 })).toEqual(text);
-      expect(
-        blockText(p, { offsetNode: at('other').firstChild!, offset: 1 }),
-      ).toEqual(text);
-    });
-  });
 });
 
 describe('excludeUnlocated', () => {
