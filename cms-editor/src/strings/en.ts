@@ -363,8 +363,7 @@ export const en: Strings = {
   showPageOnSite: 'Show this page on the site',
   shownOnSite: (_page) => 'Visitors will see it once you publish.',
   hiddenOnSite: (_page) => "Visitors won't see it once you publish.",
-  alwaysShown: (page) =>
-    page ? 'The site always shows this page.' : 'The site always shows it.',
+  alwaysShown: 'The site always shows this page.',
   pageHidden: 'This page is now hidden on the site.',
   showAgain: 'Show it again',
   pageMissing: 'This page does not exist with your changes.',

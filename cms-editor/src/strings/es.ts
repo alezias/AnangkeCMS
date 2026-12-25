@@ -380,10 +380,7 @@ export const es: Strings = {
     `Los visitantes ${page ? 'la' : 'lo'} verán cuando publiques.`,
   hiddenOnSite: (page) =>
     `Los visitantes no ${page ? 'la' : 'lo'} verán cuando publiques.`,
-  alwaysShown: (page) =>
-    page
-      ? 'El sitio siempre muestra esta página.'
-      : 'El sitio siempre lo muestra.',
+  alwaysShown: 'El sitio siempre muestra esta página.',
   pageHidden: 'Esta página ahora está oculta en el sitio.',
   showAgain: 'Volver a mostrarla',
   pageMissing: 'Esta página no existe con tus cambios.',

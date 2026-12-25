@@ -418,7 +418,7 @@ export interface Strings {
   readonly showPageOnSite: string;
   readonly shownOnSite: (page: boolean) => string;
   readonly hiddenOnSite: (page: boolean) => string;
-  readonly alwaysShown: (page: boolean) => string;
+  readonly alwaysShown: string;
   /** The cover of a page that is missing because its own document is switched off, and its button. */
   readonly pageHidden: string;
   readonly showAgain: string;
