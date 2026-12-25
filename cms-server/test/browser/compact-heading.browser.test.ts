@@ -153,9 +153,9 @@ describe('the heading of the open document, and its page in the preview', () => 
         page.frameLocator('#preview').locator(`a[href$="/${POST}"]`).first(),
       );
       await formOf(page, POST).waitFor();
-      const link = page.getByRole('button', { name: 'Show in preview' });
+      const link = page.getByRole('button', { name: 'View this page' });
       const own = page.locator('.doc-key button');
-      await browserExpect(own).toHaveText('Show in preview');
+      await browserExpect(own).toHaveText('View this page');
       expect(new URL(frame().url()).pathname).toBe('/blog');
 
       await own.press('Enter');
@@ -186,13 +186,17 @@ describe('the heading of the open document, and its page in the preview', () => 
       await browserExpect(bubble).toContainText(
         "Visitors won't see it once you publish.",
       );
-      // The bubble is over the switch's row, inside the panel.
-      const [above, row, pane] = await Promise.all(
+      // The bubble is over the switch's row, inside the panel, and clear of the document's name.
+      const [above, row, pane, name] = await Promise.all(
         [
           bubble,
           page.locator('.visibility-row'),
           page.locator('.pane-scroll'),
+          page.locator('section.form h2'),
         ].map((part) => part.boundingBox()),
+      );
+      expect(above?.y ?? 0).toBeGreaterThanOrEqual(
+        (name?.y ?? 0) + (name?.height ?? 0),
       );
       expect((above?.y ?? 0) + (above?.height ?? 0)).toBeLessThanOrEqual(
         row?.y ?? 0,

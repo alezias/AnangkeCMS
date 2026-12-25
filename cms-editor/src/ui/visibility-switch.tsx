@@ -51,7 +51,7 @@ export function VisibilitySwitch({
   // The field's help text is about hiding, which a document that is always shown cannot do.
   const help = always ? undefined : description;
   const state = always
-    ? strings.alwaysShown
+    ? strings.alwaysShown(hasPage)
     : shown
       ? strings.shownOnSite(hasPage)
       : strings.hiddenOnSite(hasPage);

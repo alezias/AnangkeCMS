@@ -67,6 +67,11 @@ describe('VisibilitySwitch', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('speaks of no page for an always shown document that has none', () => {
+    const { state } = drawn({ always: true, hasPage: false });
+    expect(state).toBe('The site always shows it.');
+  });
+
   it("leaves out the field's help text for a document that is always shown", () => {
     const { root, button } = drawn({ always: true, description: 'Help' });
     expect(root.querySelector('#field-draft-help')).toBeNull();

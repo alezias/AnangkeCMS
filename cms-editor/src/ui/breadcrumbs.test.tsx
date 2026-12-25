@@ -163,7 +163,7 @@ async function mounted(key = 'post/landing') {
   roots.push(root);
   render(
     <>
-      <Breadcrumbs session={session} hasPage={true} strings={en} />
+      <Breadcrumbs session={session} strings={en} />
       <DocumentForm
         session={session}
         errors={[]}
@@ -203,7 +203,7 @@ describe('Breadcrumbs', () => {
       changed: vi.fn(),
     });
     const root = document.createElement('div');
-    render(<Breadcrumbs session={session} hasPage={true} strings={en} />, root);
+    render(<Breadcrumbs session={session} strings={en} />, root);
     expect(root.querySelector('nav')).toBeNull();
   });
 
@@ -893,10 +893,7 @@ describe('Breadcrumbs and the focus of the page', () => {
     const root = document.createElement('div');
     document.body.append(root);
     await act(async () => {
-      render(
-        <Breadcrumbs session={session} hasPage={true} strings={en} />,
-        root,
-      );
+      render(<Breadcrumbs session={session} strings={en} />, root);
     });
     await session.open('post/landing');
     await settled();
@@ -921,13 +918,10 @@ describe('Breadcrumbs and the focus of the page', () => {
     const root = document.createElement('div');
     document.body.append(root);
     await act(async () => {
-      render(<Breadcrumbs session={first} hasPage={true} strings={en} />, root);
+      render(<Breadcrumbs session={first} strings={en} />, root);
     });
     await act(async () => {
-      render(
-        <Breadcrumbs session={second} hasPage={true} strings={en} />,
-        root,
-      );
+      render(<Breadcrumbs session={second} strings={en} />, root);
     });
     const form = looseForm();
     peekFirst.mockClear();
@@ -995,7 +989,6 @@ describe('Breadcrumbs of the switch that shows a document on the site', () => {
     selector: string,
     format: 'md' | 'json',
     data: Record<string, unknown>,
-    hasPage = true,
   ) {
     const session = createDocumentSession({
       fetchImpl: async (url) =>
@@ -1023,7 +1016,7 @@ describe('Breadcrumbs of the switch that shows a document on the site', () => {
     roots.push(root);
     render(
       <>
-        <Breadcrumbs session={session} hasPage={hasPage} strings={en} />
+        <Breadcrumbs session={session} strings={en} />
         <DocumentForm
           session={session}
           errors={[]}
@@ -1041,24 +1034,14 @@ describe('Breadcrumbs of the switch that shows a document on the site', () => {
   }
 
   it.each(['md', 'json'] as const)(
-    'names the field of a %s document by the label of the switch',
+    'adds no step for the switch of a %s document',
     async (format) => {
       const steps = await crumbsOf('button[role="switch"]', format, {
         draft: false,
       });
-      expect(steps).toStrictEqual(['Show this page on the site']);
+      expect(steps).toStrictEqual([]);
     },
   );
-
-  it('uses the label of the switch of a document with no page of its own', async () => {
-    const steps = await crumbsOf(
-      'button[role="switch"]',
-      'json',
-      { draft: false },
-      false,
-    );
-    expect(steps).toStrictEqual(['Show on the site']);
-  });
 
   it('keeps the key of a field named like it inside a group', async () => {
     const steps = await crumbsOf('#field-seo-draft', 'json', {

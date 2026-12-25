@@ -2173,7 +2173,6 @@ dialog.picker p {
   overflow-wrap: anywhere;
 }
 
-/* The heading's button to the document's page, at its own width and lined up with the key over it. */
 /* The note under a shared document's key: its changes show on the other pages too. */
 .doc-shared {
   margin: 0;
@@ -2240,13 +2239,13 @@ dialog.picker p {
 
 .visibility-bubble {
   position: absolute;
-  bottom: calc(100% + 0.25rem);
+  bottom: calc(100% + 0.125rem);
   left: 0;
   z-index: 3;
   box-sizing: border-box;
   width: max-content;
   max-width: 100%;
-  padding: 0.3125rem 0.5625rem;
+  padding: 0.1875rem 0.5625rem;
   font-size: 0.8125rem;
   font-weight: 500;
   overflow-wrap: anywhere;
