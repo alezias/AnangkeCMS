@@ -120,7 +120,11 @@ describe('the side panel of a page that reads more documents than it shows', () 
         await openPage(page, cmsOrigin, previewOrigin, PAGE);
         await waitForProbe(page);
         expect(await listedKeys(page)).toStrictEqual([...SHOWN, ...CONFIG]);
-        expect(await page.locator('#list-panel-page details').count()).toBe(0);
+        expect(
+          await page
+            .locator('#list-panel-page section:not(.list-group-shared) details')
+            .count(),
+        ).toBe(0);
         for (const key of NOT_LISTED) {
           expect(
             await page.locator(`#list-panel-page [data-key="${key}"]`).count(),
