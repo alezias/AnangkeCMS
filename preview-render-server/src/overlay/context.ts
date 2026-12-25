@@ -25,6 +25,10 @@ export interface OverlayContext {
   /** What the render read, as `collection` (a whole collection),
    *  `collection/id` or `data:<path>`. */
   reads: Set<string>;
+  /** Keys of the entries that exist and that the page asked for by name while it rendered. */
+  named: Set<string>;
+  /** Set while getStaticPaths runs: takes the names of the collections it reads whole. */
+  pathReads?: Set<string>;
   /** Known gaps that applied to this render (`mdx-body`, `schema-refinement`, `image-placeholder`). */
   limits: Set<string>;
   /** Parsed drafts by document key, so one render parses each once. Only a render shows a placeholder for an empty or
@@ -55,6 +59,7 @@ export function createOverlayContext(
     documents: input.documents ?? {},
     media: input.media ?? {},
     reads: new Set(),
+    named: new Set(),
     limits: new Set(),
     parsed: new Map(),
     ...(input.probeState === undefined ? {} : { probeState: input.probeState }),
@@ -76,6 +81,15 @@ export function runModuleLoad<T>(load: () => T): T {
   return context === undefined
     ? load()
     : storage.run({ ...context, loading: true }, load);
+}
+
+/** Runs a page's getStaticPaths within the current overlay, keeping its reads apart from the render's: `pathReads` takes
+ *  the collections it reads whole, and what it asks for by name is not a read of the page. */
+export function runStaticPaths<T>(pathReads: Set<string>, paths: () => T): T {
+  const context = currentOverlay();
+  return context === undefined
+    ? paths()
+    : storage.run({ ...context, pathReads }, paths);
 }
 
 /** The overlay of the render in progress; undefined outside a preview render. */

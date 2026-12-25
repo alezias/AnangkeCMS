@@ -120,9 +120,18 @@ describe('POST /__preview/render with no overlay', () => {
     expect(rendered.documents).toContain('blog/blog-1');
     expect(rendered.documents).toContain('authors/ana-torres');
     expect(rendered.documents).toContain('data:src/config/menu.json');
+    expect(rendered.own).toEqual({ document: 'blog/blog-1', rule: 'props' });
+    expect(rendered.named).not.toContain('blog/blog-1');
     expect(rendered.limits).toEqual([]);
     expect(typeof rendered.renderMs).toBe('number');
     expect(timing).toMatch(/^paths;dur=[\d.]+, render;dur=[\d.]+$/);
+  });
+
+  it('names what the page reads by name, and takes it as its own document only when a param matches', async () => {
+    const { json } = await render('/faq');
+    const rendered = json as Rendered;
+    expect(rendered.named).toContain('faq/-index');
+    expect(rendered.own).toBeUndefined();
   });
 
   it('images go through the on-demand image endpoint, which serves them', async () => {

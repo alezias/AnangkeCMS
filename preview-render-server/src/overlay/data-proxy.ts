@@ -11,6 +11,12 @@ import { type ProbeState, replaceData } from './probe.ts';
  *  a field of theirs is not on the page. Only keys are kept, never a value. */
 const readByModules = new Set<string>();
 
+/** Every proxy made here. */
+const proxies = new WeakSet<object>();
+
+/** Whether a value is a data module's proxy, told without reading it. */
+export const isDataProxy = (value: object): boolean => proxies.has(value);
+
 const isObject = (value: unknown): value is object =>
   typeof value === 'object' && value !== null;
 
@@ -69,7 +75,7 @@ export function proxyData(key: string, file: object, pick?: string): object {
     );
     return isObject(value) ? value : built;
   };
-  return new Proxy(built, {
+  const proxy = new Proxy(built, {
     get: (_, property) => Reflect.get(current(), property),
     has: (_, property) => Reflect.has(current(), property),
     ownKeys: () => Reflect.ownKeys(current()),
@@ -80,4 +86,6 @@ export function proxyData(key: string, file: object, pick?: string): object {
       return descriptor && { ...descriptor, configurable: true };
     },
   });
+  proxies.add(proxy);
+  return proxy;
 }

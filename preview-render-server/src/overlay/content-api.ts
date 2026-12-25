@@ -255,6 +255,7 @@ export function createContentApi(deps: ContentApiDeps) {
   ) {
     const context = currentOverlay();
     context?.reads.add(collection);
+    context?.pathReads?.add(collection);
     const touched = context
       ? Object.keys(context.documents).filter(
           (key) => splitKey(key)?.collection === collection,
@@ -310,20 +311,30 @@ export function createContentApi(deps: ContentApiDeps) {
     if (!ref || ref.id === undefined) return real.getEntry(...args);
     const key = entryKey(ref.collection, ref.id);
     context?.reads.add(key);
+    // Neither getStaticPaths nor code that runs once per process is the page asking.
+    const byName = (entry: Loose) => {
+      if (entry !== undefined && !context?.pathReads && !context?.loading)
+        context?.named.add(key);
+      return entry;
+    };
     if (!context || !hasDocument(context, key))
-      return probed(await real.getEntry(...args), ref.collection, ref.id);
+      return byName(
+        probed(await real.getEntry(...args), ref.collection, ref.id),
+      );
     const raw = context.documents[key];
     if (raw === null) return undefined;
-    return probed(
-      await buildEntry(
-        context,
+    return byName(
+      probed(
+        await buildEntry(
+          context,
+          ref.collection,
+          ref.id,
+          raw,
+          await real.getEntry(ref.collection, ref.id),
+        ),
         ref.collection,
         ref.id,
-        raw,
-        await real.getEntry(ref.collection, ref.id),
       ),
-      ref.collection,
-      ref.id,
     );
   }
 

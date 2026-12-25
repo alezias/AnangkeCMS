@@ -11,6 +11,7 @@ import { NotFoundError } from './render-page.ts';
 const page = {
   html: '<html><head><title>T</title><meta name="a" content="b"></head><body>hi</body></html>',
   route: '/',
+  evidence: { address: [], params: {}, props: {}, pathCollections: [] },
   pathsMs: 1,
   renderMs: 2,
 };
