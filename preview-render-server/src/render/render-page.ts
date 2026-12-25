@@ -11,7 +11,7 @@ import { createPaginate } from './paginate.ts';
 
 type Params = Record<string, string | undefined>;
 
-interface StaticPath {
+export interface StaticPath {
   params: Record<string, string | number | undefined>;
   props?: Record<string, unknown>;
 }
@@ -58,6 +58,21 @@ export interface RenderedPage {
 
 const same = (a: unknown, b: unknown) => String(a ?? '') === String(b ?? '');
 
+/** Runs a page's getStaticPaths. Undefined for a page that has none. `pathCollections` takes the collections it reads
+ *  whole. */
+export async function staticPathsOf(
+  page: PageModule,
+  route: RouteRecord,
+  rules: UrlRules,
+  pathCollections: Set<string>,
+): Promise<StaticPath[] | undefined> {
+  const { getStaticPaths } = page;
+  if (typeof getStaticPaths !== 'function') return undefined;
+  return runStaticPaths(pathCollections, async () =>
+    getStaticPaths({ paginate: createPaginate(route, rules) }),
+  );
+}
+
 export async function renderPage(
   deps: RenderPageDeps,
   url: URL,
@@ -73,13 +88,10 @@ export async function renderPage(
 
     let props: Record<string, unknown> = {};
     const pathCollections = new Set<string>();
-    const { getStaticPaths } = page;
-    if (typeof getStaticPaths === 'function') {
-      const started = performance.now();
-      const paths = await runStaticPaths(pathCollections, async () =>
-        getStaticPaths({ paginate: createPaginate(route, deps.rules) }),
-      );
-      pathsMs += performance.now() - started;
+    const pathsStarted = performance.now();
+    const paths = await staticPathsOf(page, route, deps.rules, pathCollections);
+    if (paths !== undefined) {
+      pathsMs += performance.now() - pathsStarted;
       // A rename or a new draft shows up here: the overlay is already active.
       // routes.json lists a rest parameter as "...name"; the params object uses "name".
       const names = route.params.map((name) => name.replace(/^\.\.\./, ''));

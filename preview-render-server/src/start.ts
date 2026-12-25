@@ -9,6 +9,7 @@ import {
   reloadPathsEnvironment,
   resolveRenderIsolation,
 } from 'preview-contract';
+import { createAddressBook } from './book/address-book.ts';
 import { choosePort, parseCliOptions } from './cli-options.ts';
 import { createRenderPool } from './pool/pool.ts';
 import { FOOTPRINT, readMemoryCap, sizeSpares } from './pool/sizing.ts';
@@ -62,12 +63,13 @@ const settings = readServeSettings(process.env);
 const gate = createGate(settings.gate);
 // Reload mode: the pages that reload instead of patch, and the built HTML a reload starts from (reload/).
 const base = builtBase(site.manifestDir);
+const routes = readBuiltRoutes(site.manifestDir);
 const reload = createReloadMarks({
   base,
   paths: parseReloadPaths(process.env.PREVIEW_RELOAD_PATHS),
   builtPage: createBuiltPages({
     clientDir: path.join(site.outDir, 'client'),
-    routes: readBuiltRoutes(site.manifestDir),
+    routes,
     base,
   }),
 });
@@ -113,7 +115,10 @@ if (sizing.reason !== null) {
     `[preview] renderIsolation.spares: ${sizing.reason} (${cap.source})`,
   );
 }
+// Every address with its own document, and samples of the pages: built while the editing session is quiet.
+const addressBook = createAddressBook(routes, base);
 const pool = createRenderPool({
+  background: addressBook,
   mode: isolation.mode,
   spares: sizing.spares,
   idleMs: isolation.idleMinutes * 60_000,
@@ -129,6 +134,7 @@ const server = createFrontServer({
   gate,
   pool,
   reload,
+  addressBook: () => addressBook.read(),
 });
 server.listen(Number(process.env.PORT), process.env.HOST);
 // cms-server holds the other end of stdin, so this node ends with cms-server (stdin-exit.ts).

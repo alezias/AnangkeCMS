@@ -35,7 +35,7 @@ export interface HandlerDeps {
   probeSetup(): Omit<ProbeSetup, 'json' | 'exclude'>;
 }
 
-const json = (
+export const json = (
   body: unknown,
   status = 200,
   headers: Record<string, string> = {},
@@ -51,7 +51,7 @@ const json = (
 
 /** The error, or the first error in its `cause` chain, that is a DraftError.
  *  Astro may wrap what a page throws. */
-function findDraftError(error: unknown): DraftError | undefined {
+export function findDraftError(error: unknown): DraftError | undefined {
   for (let depth = 0; error && depth < 5; depth++) {
     if (error instanceof DraftError) return error;
     error = (error as { cause?: unknown }).cause;
@@ -93,7 +93,9 @@ async function readCappedText(request: Request): Promise<string | null> {
 }
 
 /** Reads the guard, the JSON body and the `{ documents, media }` envelope. */
-async function readEnvelope(request: Request): Promise<Response | Envelope> {
+export async function readEnvelope(
+  request: Request,
+): Promise<Response | Envelope> {
   const rejection = rejectUnlessContentType(request, /application\/json/);
   if (rejection) return rejection;
   const tooLarge = `Body must be at most ${MAX_BODY_BYTES} bytes`;
@@ -123,7 +125,7 @@ async function readEnvelope(request: Request): Promise<Response | Envelope> {
 }
 
 /** The 422 answer. Every failing field has its kind: `invalid` when the issue has none. */
-function validationFailure(errors: ValidationError[]): Response {
+export function validationFailure(errors: ValidationError[]): Response {
   return json(
     {
       message: 'Unsaved changes do not fit the schema',

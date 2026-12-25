@@ -3,7 +3,7 @@
 // are described in protocol.ts. The children die with the node: the node kills them when it ends or gets a signal, and each
 // child ends when its IPC channel closes (a node that is killed hard runs no handler).
 import { type ChildProcess, type ForkOptions, fork } from 'node:child_process';
-import { freemem } from 'node:os';
+import { constants, freemem, setPriority } from 'node:os';
 import {
   emitTiming,
   megabytes,
@@ -113,12 +113,26 @@ function traceSpawn(
   );
 }
 
+/** Gives a child the lowest priority of the OS, so it takes no processor time that another process wants. Where the OS
+ *  refuses, the child runs as it is. */
+function lowerPriority(pid: number | undefined, set: typeof setPriority): void {
+  if (pid === undefined) return;
+  try {
+    set(pid, constants.priority.PRIORITY_LOW);
+  } catch {
+    // The priority is a preference only.
+  }
+}
+
 /** A handle on a child process that will run the site build in `outDir`. With `timing` (the dev switch) the spawn line
- *  goes to it, and `importMs` and `rss` are read from the child's messages. */
+ *  goes to it, and `importMs` and `rss` are read from the child's messages. With `background` the child gets the lowest
+ *  priority. */
 export function createChildHandle(
   outDir: string,
   spawnChild: SpawnChild = forkChild,
   timing?: TimingSink,
+  background = false,
+  priority: typeof setPriority = setPriority,
 ): WorkerHandle {
   let child: ChildLike | undefined;
   let ended = false;
@@ -209,6 +223,7 @@ export function createChildHandle(
         });
         if (spawnTrace !== undefined) traceSpawn(started, spawnTrace);
         child = started;
+        if (background) lowerPriority(started.pid, priority);
         live.add(started);
         started.on('message', onMessage);
         started.on('error', (error) => failAll(new Error(firstLine(error))));
@@ -277,6 +292,7 @@ export function createChildHandle(
 export function childFactory(
   outDir: string,
   timing?: TimingSink,
-): () => WorkerHandle {
-  return () => createChildHandle(outDir, undefined, timing);
+): (background?: boolean) => WorkerHandle {
+  return (background) =>
+    createChildHandle(outDir, undefined, timing, background);
 }

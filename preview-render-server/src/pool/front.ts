@@ -2,6 +2,7 @@
 // thread's adapter, and POST /__preview/warm is answered here (under `fresh` without warming the node's own renderer).
 // Every `/__preview/` answer carries `x-avc-render-mode` once the mode is known, so cms-server can show it.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { AddressBook } from '../book/types.ts';
 import type { ReloadMarks } from '../reload/marks.ts';
 import { parseEnvelope } from '../render/envelope.ts';
 import { MAX_BODY_BYTES } from '../render/handlers.ts';
@@ -103,32 +104,70 @@ async function writeError(
   await writeResponse(res, errorResponse(error));
 }
 
-async function serveRender(
-  pool: RenderPool,
+/** The body of a request that renders, or undefined once the request has been answered: the guard, and the cap. */
+async function acceptBody(
   req: IncomingMessage,
   res: ServerResponse,
-  reload: ReloadMarks | undefined,
-): Promise<void> {
+): Promise<string | undefined> {
   const rejection = rejectUnlessContentType(
     guardRequest(req),
     /application\/json/,
   );
-  if (rejection) return writeResponse(res, rejection);
+  if (rejection) {
+    await writeResponse(res, rejection);
+    return undefined;
+  }
   const body = await readCapped(req).catch(() => undefined);
   if (body === undefined) {
-    return writeResponse(
+    await writeResponse(
       res,
       new Response('Body must be JSON', { status: 400 }),
     );
-  }
-  if (body === null) {
-    return writeResponse(
+  } else if (body === null) {
+    await writeResponse(
       res,
       new Response(`Body must be at most ${MAX_BODY_BYTES} bytes`, {
         status: 413,
       }),
     );
   }
+  return body ?? undefined;
+}
+
+/** POST /__preview/addresses: the listing runs in a render worker, as a render does. */
+async function serveAsk(
+  pool: RenderPool,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  const body = await acceptBody(req, res);
+  if (body === undefined) return;
+  try {
+    const answer = await pool.render({
+      page: '/__preview/addresses',
+      url: '/__preview/addresses',
+      headers: forwardedHeaders(req),
+      body,
+    });
+    advertise(pool, res, answer.mode);
+    res.writeHead(answer.status, {
+      ...answer.headers,
+      'content-length': answer.body.length,
+    });
+    res.end(answer.body);
+  } catch (error) {
+    await writeError(pool, res, error);
+  }
+}
+
+async function serveRender(
+  pool: RenderPool,
+  req: IncomingMessage,
+  res: ServerResponse,
+  reload: ReloadMarks | undefined,
+): Promise<void> {
+  const body = await acceptBody(req, res);
+  if (body === undefined) return;
   const url = req.url ?? '';
   const page = new URLSearchParams(url.split('?')[1] ?? '').get('path') ?? '';
   // The frame that asked, and the ticket of this request as it is accepted: a completion of an older request keeps nothing.
@@ -199,11 +238,33 @@ export async function handlePoolRoute(
   req: IncomingMessage,
   res: ServerResponse,
   reload?: ReloadMarks,
+  addressBook?: () => AddressBook,
 ): Promise<boolean> {
   const pathname = (req.url ?? '').split('?')[0];
   if (!pathname?.startsWith('/__preview/')) return false;
   if (req.method === 'POST' && pathname === '/__preview/render') {
     await serveRender(pool, req, res, reload);
+    return true;
+  }
+  if (req.method === 'POST' && pathname === '/__preview/addresses') {
+    await serveAsk(pool, req, res);
+    return true;
+  }
+  if (
+    req.method === 'GET' &&
+    pathname === '/__preview/addresses' &&
+    addressBook
+  ) {
+    advertise(pool, res);
+    await writeResponse(
+      res,
+      new Response(JSON.stringify(addressBook()), {
+        headers: {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+        },
+      }),
+    );
     return true;
   }
   if (req.method === 'POST' && pathname === '/__preview/warm') {

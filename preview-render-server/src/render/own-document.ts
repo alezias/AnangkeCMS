@@ -59,6 +59,29 @@ function matchOf(
   return undefined;
 }
 
+/** Every form of the keys' ids that an address may show. */
+export function idForms(keys: Iterable<string>): Set<string> {
+  const forms = new Set<string>();
+  for (const key of keys) {
+    const split = splitKey(key);
+    if (split === undefined) continue;
+    for (const form of FORMS) {
+      const value = form(split.id);
+      if (value !== undefined) forms.add(value);
+    }
+  }
+  return forms;
+}
+
+/** Whether a route parameter shows one of these id forms. Without one, no render of the address can find its own
+ *  document by a name or a parameter. */
+export function paramsShow(
+  params: PageEvidence['params'],
+  forms: ReadonlySet<string>,
+): boolean {
+  return paramValues(params).some((value) => forms.has(value));
+}
+
 /** Each param value, and all of them in order (`fr/about` for `[lang]/[slug]`). */
 function paramValues(params: PageEvidence['params']): string[] {
   const values = Object.values(params).filter(
@@ -91,7 +114,7 @@ function propKeys(props: Record<string, unknown>): string[] {
 }
 
 /** Whether the props hold the `page` that `paginate()` passes. */
-function isPaginated(props: Record<string, unknown>): boolean {
+export function isPaginated(props: Record<string, unknown>): boolean {
   if (isDataProxy(props)) return false;
   const { page } = props;
   return (
