@@ -1415,3 +1415,84 @@ describe('a move whose render does not patch the page', () => {
     await vi.waitFor(() => expect(drop).toHaveBeenCalledWith(7));
   });
 });
+
+describe('the editor shortcuts typed in the page', () => {
+  /** A keydown as the browser makes it for a real key press; `trusted: false` is one a site script made. */
+  function press(init: KeyboardEventInit, { trusted = true } = {}) {
+    const event = new KeyboardEvent('keydown', { cancelable: true, ...init });
+    Object.defineProperty(event, 'isTrusted', { value: trusted });
+    bridge.win.dispatchEvent(event);
+    return event;
+  }
+  const keys = () =>
+    bridge.sent().filter((message) => message.type === 'preview:key');
+
+  it.each([
+    ['s', { ctrlKey: true }],
+    ['S', { metaKey: true }],
+    ['\\', { ctrlKey: true }],
+    ['\\', { metaKey: true }],
+  ])(
+    'forwards %j with %j to the editor and stops the browser',
+    async (key, modifier) => {
+      bridge = await setup(PAGE, [EDITOR]);
+      bridge.post(
+        { type: 'preview:edit-clicks', on: false },
+        { origin: EDITOR },
+      );
+      bridge.parent.postMessage.mockClear();
+      const event = press({ key, ...modifier });
+      expect(event.defaultPrevented).toBe(true);
+      expect(bridge.parent.postMessage.mock.calls).toEqual([
+        [
+          { type: 'preview:key', key, mod: true, shift: false, alt: false },
+          EDITOR,
+        ],
+      ]);
+    },
+  );
+
+  it.each([
+    ['a letter alone', { key: 's' }],
+    ['another letter', { key: 'f', ctrlKey: true }],
+    ['both modifiers', { key: 's', ctrlKey: true, metaKey: true }],
+    ['Shift', { key: 's', ctrlKey: true, shiftKey: true }],
+    ['AltGr', { key: '\\', ctrlKey: true, altKey: true }],
+  ])('leaves %s to the page', async (_name, init) => {
+    bridge = await setup();
+    const event = press(init);
+    expect(event.defaultPrevented).toBe(false);
+    expect(keys()).toEqual([]);
+  });
+
+  it('sends nothing for an event a site script made', async () => {
+    bridge = await setup();
+    const event = press({ key: 's', ctrlKey: true }, { trusted: false });
+    expect(event.defaultPrevented).toBe(false);
+    expect(keys()).toEqual([]);
+  });
+
+  it('listens in the capture phase, so a page that stops the event cannot keep it', async () => {
+    const added = vi.spyOn(EventTarget.prototype, 'addEventListener');
+    bridge = await setup();
+    expect(added.mock.calls.filter(([type]) => type === 'keydown')).toEqual([
+      ['keydown', expect.any(Function), true],
+    ]);
+    added.mockRestore();
+  });
+
+  it('stops forwarding when it stops', async () => {
+    bridge = await setup();
+    bridge.stop?.();
+    const event = press({ key: 's', ctrlKey: true });
+    expect(event.defaultPrevented).toBe(false);
+    expect(keys()).toEqual([]);
+  });
+
+  it('takes no key when the origins cannot be read', async () => {
+    bridge = await setup(PAGE, new Error('offline'));
+    const event = press({ key: 's', ctrlKey: true });
+    expect(event.defaultPrevented).toBe(false);
+    expect(keys()).toEqual([]);
+  });
+});

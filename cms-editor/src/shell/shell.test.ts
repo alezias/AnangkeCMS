@@ -3501,6 +3501,29 @@ describe('the shell and the frame', () => {
     expect(h.shell.view.value.path).toBeUndefined();
   });
 
+  it("passes on a shortcut typed in the frame, only from the frame's window and origin, until stopped", async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const run = vi.fn();
+    const stop = h.shell.onShortcut(run);
+    const data = {
+      type: 'preview:key',
+      key: 's',
+      mod: true,
+      shift: false,
+      alt: false,
+    };
+    h.deliver({ source: {}, origin: ORIGIN, data });
+    h.deliver({ source: h.frame, origin: 'http://evil.localhost', data });
+    expect(run).not.toHaveBeenCalled();
+    h.deliver({ source: h.frame, origin: ORIGIN, data });
+    expect(run.mock.calls).toEqual([['save']]);
+    stop();
+    h.deliver({ source: h.frame, origin: ORIGIN, data });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores a message that is not the protocol', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();

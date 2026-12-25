@@ -247,6 +247,40 @@ export interface KeyMessage {
   alt: boolean;
 }
 
+/** A key press, as `preview:key` carries it. */
+export type KeyPress = Omit<KeyMessage, 'type'>;
+
+/** The part of a DOM keyboard event a key press is read from. */
+export interface PressedKey {
+  readonly key: string;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+}
+
+export function keyPressOf(event: PressedKey): KeyPress {
+  return {
+    key: event.key,
+    // One of the two alone: both together is another combination.
+    mod: event.ctrlKey !== event.metaKey,
+    shift: event.shiftKey,
+    alt: event.altKey,
+  };
+}
+
+/** The editor's shortcuts: `save` saves, `panel` hides or shows the editing panel. */
+export type Shortcut = 'save' | 'panel';
+
+/** The shortcut a key press is: Ctrl or Command with the key, no Alt (so no AltGr either) and no Shift. The editor
+ *  decides with it for its own window and for `preview:key`, and the bridge for what it forwards. */
+export function shortcutOf(press: KeyPress): Shortcut | undefined {
+  if (!press.mod || press.alt || press.shift) return undefined;
+  if (press.key === 's' || press.key === 'S') return 'save';
+  if (press.key === '\\') return 'panel';
+  return undefined;
+}
+
 /** page -> editor: the fields a probe render found, per document. */
 export interface ShownMessage {
   type: 'preview:shown';

@@ -9,6 +9,7 @@ import {
   type ClickMessage,
   type FieldError,
   isImagePlaceholderLimit,
+  type Shortcut,
   type ShownMessage,
 } from 'preview-protocol';
 import {
@@ -166,6 +167,8 @@ export interface Shell {
   readonly evidence: ReadonlySignal<ShownFields | undefined>;
   /** The last click in the preview, for click-to-field. Each click is a new object. */
   readonly click: ReadonlySignal<ClickMessage | undefined>;
+  /** Runs `run` for each of the editor's shortcuts typed in the preview. Returns the function that stops it. */
+  onShortcut(run: (shortcut: Shortcut) => void): () => void;
   /** Whether the preview is in Edit: its clicks report fields. In Browse the clicks are not reported and links navigate. */
   readonly clickToField: ReadonlySignal<boolean>;
   /** Switches the preview between Edit (true) and Browse (false) and tells the preview. */
@@ -372,6 +375,7 @@ export function createShell(deps: ShellDeps): Shell {
   let answered = false;
   /** True from a navigation to its `load` event: only that load starts the 5 s check. */
   let awaitingLoad = false;
+  const shortcutListeners = new Set<(shortcut: Shortcut) => void>();
   /** The newest refreshOverlay request. An older answer must not install, even when it arrives after a newer one. */
   let overlaySeq = 0;
   /** The overlay the shell last read; the drafts go on top of it. Undefined until the first read. */
@@ -582,6 +586,9 @@ export function createShell(deps: ShellDeps): Shell {
         click.value = { type: 'preview:click', ...clicked };
         return;
       }
+      case 'shortcut':
+        for (const run of shortcutListeners) run(event.shortcut);
+        return;
       case 'scroll-result': {
         const resolve = pendingScrolls.get(event.requestId);
         if (resolve === undefined) return;
@@ -1006,6 +1013,12 @@ export function createShell(deps: ShellDeps): Shell {
     },
     documentEdited(key) {
       if (saveErrors.delete(key)) update({ draftErrors: errorsShown() });
+    },
+    onShortcut(run) {
+      shortcutListeners.add(run);
+      return () => {
+        shortcutListeners.delete(run);
+      };
     },
     draftDiscarded(key) {
       if (saveErrors.delete(key)) update({ draftErrors: errorsShown() });

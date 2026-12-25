@@ -5,6 +5,7 @@ import { effect, type ReadonlySignal } from '@preact/signals';
 import { documentName, underBase, withBase, withoutBase } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { keyPressOf, type Shortcut, shortcutOf } from 'preview-protocol';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import { pageAddressOf } from '../model/address.ts';
 import {
@@ -40,9 +41,7 @@ import type { PublishBlock, SaveWorkflow } from '../model/save-workflow.ts';
 import {
   isApplePlatform,
   keyshortcutsOf,
-  type Shortcut,
   saveShortcutLabel,
-  shortcutOf,
 } from '../model/shortcuts.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
@@ -217,8 +216,8 @@ export function App({
     changePanel(!panelHidden);
     panelToggle.current?.focus();
   };
-  // Ctrl or Command with S saves when Save is enabled; the browser's own save dialog never opens. The listener is set once
-  // and reads the newest actions through the ref.
+  // Ctrl or Command with S saves when Save is enabled; the browser's own save dialog never opens. The same keys typed in the
+  // preview come from the shell. The listeners are set once and read the newest actions through the ref.
   const shortcutActions = useRef<Record<Shortcut, () => void>>({
     save: () => undefined,
     panel: () => undefined,
@@ -235,15 +234,21 @@ export function App({
     panel: togglePanel,
   };
   useEffect(() => {
+    const run = (shortcut: Shortcut): void =>
+      shortcutActions.current[shortcut]();
     const onKeyDown = (event: KeyboardEvent): void => {
-      const shortcut = shortcutOf(event);
+      const shortcut = shortcutOf(keyPressOf(event));
       if (shortcut === undefined) return;
       event.preventDefault();
-      shortcutActions.current[shortcut]();
+      run(shortcut);
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
+    const stopFrame = shell.onShortcut(run);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      stopFrame();
+    };
+  }, [shell]);
   const click = shell.click.value;
   const [also, setAlso] = useState<AlsoState | undefined>(undefined);
   /** The place of the last click that led to no field, while its note shows. */

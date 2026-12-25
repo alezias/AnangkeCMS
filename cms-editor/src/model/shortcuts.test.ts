@@ -3,48 +3,8 @@ import {
   isApplePlatform,
   keyshortcutsOf,
   panelShortcutLabel,
-  type ShortcutKey,
   saveShortcutLabel,
-  shortcutOf,
 } from './shortcuts.ts';
-
-function key(over: Partial<ShortcutKey>): ShortcutKey {
-  return {
-    key: 'x',
-    ctrlKey: false,
-    metaKey: false,
-    altKey: false,
-    shiftKey: false,
-    ...over,
-  };
-}
-
-describe('shortcutOf', () => {
-  it.each([
-    ['s', { ctrlKey: true }, 'save'],
-    ['S', { ctrlKey: true }, 'save'],
-    ['s', { metaKey: true }, 'save'],
-    ['\\', { ctrlKey: true }, 'panel'],
-    ['\\', { metaKey: true }, 'panel'],
-  ] as const)('reads %j with %j as %s', (name, modifiers, expected) => {
-    expect(shortcutOf(key({ key: name, ...modifiers }))).toBe(expected);
-  });
-
-  it.each([
-    ['s', {}],
-    ['\\', {}],
-    ['s', { ctrlKey: true, metaKey: true }],
-    ['s', { ctrlKey: true, altKey: true }],
-    ['s', { ctrlKey: true, shiftKey: true }],
-    ['\\', { metaKey: true, altKey: true }],
-    ['\\', { metaKey: true, shiftKey: true }],
-    ['a', { ctrlKey: true }],
-    ['/', { ctrlKey: true }],
-    ['Control', { ctrlKey: true }],
-  ] as const)('reads %j with %j as nothing', (name, modifiers) => {
-    expect(shortcutOf(key({ key: name, ...modifiers }))).toBeUndefined();
-  });
-});
 
 describe('the shortcut texts', () => {
   it.each([

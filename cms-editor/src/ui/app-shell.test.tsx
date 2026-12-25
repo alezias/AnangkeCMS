@@ -58,6 +58,7 @@ function shellOf(view: ShellView): Shell {
     buildAsked: vi.fn(),
     documentEdited: vi.fn(),
     draftDiscarded: vi.fn(),
+    onShortcut: () => () => undefined,
     highlight: vi.fn(),
     moved: vi.fn(),
     noteOpened: vi.fn(),
@@ -452,6 +453,31 @@ describe('the panel', () => {
       expect(onPanelHidden.mock.calls).toEqual([[true], [false]]);
     },
   );
+
+  it('does the same for a shortcut typed in the preview, and stops listening with the App', async () => {
+    const stop = vi.fn();
+    let typed: ((shortcut: 'save' | 'panel') => void) | undefined;
+    const shell: Shell = {
+      ...shellOf(EMPTY),
+      onShortcut: (run) => {
+        typed = run;
+        return stop;
+      },
+    };
+    const workflow = workflowWith(true);
+    const onPanelHidden = vi.fn();
+    const root = await mount({ shell, workflow, onPanelHidden });
+    await act(() => typed?.('save'));
+    expect(workflow.save).toHaveBeenCalledTimes(1);
+    await act(() => typed?.('panel'));
+    expect(onPanelHidden.mock.calls).toEqual([[true]]);
+    expect(document.activeElement).toBe(toggleOf(root));
+    await act(() => typed?.('panel'));
+    expect(onPanelHidden.mock.calls).toEqual([[true], [false]]);
+    expect(stop).not.toHaveBeenCalled();
+    await act(() => render(null, root));
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
 
   it('toggles without a listener for the choice', async () => {
     const root = await mount();
