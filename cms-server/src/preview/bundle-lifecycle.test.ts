@@ -82,6 +82,8 @@ const BASE = 'b'.repeat(40);
 const BUNDLES = path.resolve('lifecycle-test-bundles');
 // The bundle the state names before a test's trigger.
 const OLD = 'old-bundle';
+// The code hash of the server a test runs, unless the test gives a reader of its own.
+const CODE = 'code-now';
 
 type SwapAnswer = Awaited<ReturnType<Supervisor['swap']>>;
 type StartAnswer = Awaited<ReturnType<Supervisor['start']>>;
@@ -254,6 +256,7 @@ interface RigOptions {
   /** Replaces the file reader of the start-up check. Not given: the lifecycle's own reader, which reads the folder. */
   readonly readFiles?: LifecycleOptions['readFiles'];
   readonly bundlesDir?: string;
+  readonly readCodeHash?: LifecycleOptions['readCodeHash'];
   /** Holds every read of the repo until it resolves, so a test can stop the lifecycle while a read is pending. */
   readonly gate?: Promise<void>;
 }
@@ -303,12 +306,14 @@ async function rigOf(options: RigOptions = {}) {
         ? undefined
         : (options.readBundle ?? fakeReader),
     readFiles: options.readFiles,
+    readCodeHash: options.readCodeHash ?? (() => Promise.resolve(CODE)),
     newBundleId: () => {
       made += 1;
       return `b-${made}`;
     },
   });
   return {
+    repo,
     lifecycle,
     build,
     supervisor,
@@ -323,7 +328,11 @@ async function rigOf(options: RigOptions = {}) {
 }
 
 /** An entry of the state: a bundle id with the base it was built on. */
-const entry = (bundleId: string) => ({ bundleId, baseCommit: BASE });
+const entry = (bundleId: string) => ({
+  bundleId,
+  baseCommit: BASE,
+  codeHash: CODE,
+});
 
 /** A state that names `OLD` as both the served and the last good bundle. */
 const oldState = (): PreviewState => ({
@@ -1938,8 +1947,8 @@ describe('the candidate build', () => {
     ]);
     expect(rig.store.get()).toStrictEqual({
       ...oldState(),
-      current: { bundleId: 'b-1', baseCommit: UNDER_LOCK },
-      lastGood: { bundleId: 'b-1', baseCommit: UNDER_LOCK },
+      current: { bundleId: 'b-1', baseCommit: UNDER_LOCK, codeHash: CODE },
+      lastGood: { bundleId: 'b-1', baseCommit: UNDER_LOCK, codeHash: CODE },
     });
     expect(rig.build).toHaveBeenCalledTimes(1);
     expect((await rig.status.snapshot()).errors.swap).toBe(null);
@@ -2496,5 +2505,154 @@ describe('the candidate build', () => {
       [{ bundleId: 'b-3', dir: folderOf('b-3') }],
     ]);
     expect(rig.store.get().current).toStrictEqual(entry('b-3'));
+  });
+});
+
+describe('the upgrade check at start', () => {
+  /** A state whose bundle records `codeHash`, or none. */
+  const builtBy = (codeHash?: string): PreviewState => {
+    const old = {
+      bundleId: OLD,
+      baseCommit: BASE,
+      ...(codeHash === undefined ? {} : { codeHash }),
+    };
+    return { ...emptyState(), current: old, lastGood: old };
+  };
+  const reasons = (log: ReturnType<typeof spyLog>) =>
+    log.info.mock.calls
+      .filter(([message]) => message === 'A build was asked for')
+      .map(([, fields]) => fields);
+
+  it('builds nothing for a bundle this code built', async () => {
+    const rig = await rigOf({ state: builtBy(CODE) });
+    await rig.lifecycle.start();
+    expect(rig.build).not.toHaveBeenCalled();
+    expect(rig.log.warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['code-before', 'The bundle was built by other CMS code, so it is rebuilt'],
+    [
+      undefined,
+      'The bundle does not record which CMS code built it, so it is rebuilt',
+    ],
+  ])('builds once for a bundle of %s, and says why', async (built, why) => {
+    const rig = await rigOf({ state: builtBy(built) });
+    await rig.lifecycle.start();
+    expect(rig.log.warn.mock.calls).toStrictEqual([[why, { bundle: OLD }]]);
+    expect(reasons(rig.log)).toStrictEqual([{ reason: 'cms-upgrade' }]);
+    expect(rig.supervisor.start.mock.calls).toStrictEqual([
+      [{ bundleId: OLD, dir: path.join(BUNDLES, OLD) }],
+    ]);
+    expect(rig.store.get()).toStrictEqual({
+      current: entry('b-1'),
+      lastGood: entry('b-1'),
+      protocolAttempts: new Map(),
+    });
+    await rig.lifecycle.start();
+    expect(rig.build).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the old bundle when the build fails', async () => {
+    const rig = await rigOf({
+      state: builtBy('code-before'),
+      build: failedBuild('bad'),
+    });
+    await rig.lifecycle.start();
+    expect(rig.build).toHaveBeenCalledTimes(1);
+    expect(rig.supervisor.swap).not.toHaveBeenCalled();
+    expect(rig.store.set).not.toHaveBeenCalled();
+    expect((await rig.status.snapshot()).build.error).toBe('bad');
+  });
+
+  it.each([
+    ['passes', okBuild, undefined, 1],
+    ['fails', failedBuild('bad'), undefined, 0],
+    ['still mismatches', okBuild, PROTOCOL_VERSION - 1, 1],
+  ])(
+    'asks for one build when the protocol differs too and the build %s',
+    async (_name, build, rebuilt, swaps) => {
+      const versions = new Map<string, number>([[OLD, PROTOCOL_VERSION - 1]]);
+      if (rebuilt !== undefined) versions.set('b-1', rebuilt);
+      const rig = await rigOf({
+        state: builtBy('code-before'),
+        build,
+        versions,
+      });
+      await rig.lifecycle.start();
+      expect(rig.build).toHaveBeenCalledTimes(1);
+      expect(rig.supervisor.swap).toHaveBeenCalledTimes(swaps);
+      expect(reasons(rig.log)).toStrictEqual([{ reason: 'cms-upgrade' }]);
+    },
+  );
+
+  it('shows the protocol mismatch of the old bundle while the build runs', async () => {
+    const rig = await rigOf({
+      state: builtBy('code-before'),
+      build: failedBuild('bad'),
+      versions: new Map([[OLD, PROTOCOL_VERSION - 1]]),
+    });
+    await rig.lifecycle.start();
+    expect((await rig.status.snapshot()).errors.protocolMismatch).toBe(
+      mismatchOf(OLD, PROTOCOL_VERSION - 1),
+    );
+  });
+
+  it('builds nothing when another bundle was served while the old one was checked', async () => {
+    let release: (ref: null) => void = () => undefined;
+    const rig = await rigOf({
+      state: builtBy('code-before'),
+      readBundle: (manifestDir) =>
+        bundleIdOf(manifestDir) === OLD
+          ? new Promise((resolve) => {
+              release = resolve;
+            })
+          : Promise.resolve(null),
+    });
+    const starting = rig.lifecycle.start();
+    await settle();
+    await rig.lifecycle.trigger('publish');
+    const builds = rig.build.mock.calls.length;
+    release(null);
+    await starting;
+    expect(rig.build).toHaveBeenCalledTimes(builds);
+  });
+
+  it('reads the hash once', async () => {
+    const readCodeHash = vi.fn(() => Promise.resolve(CODE));
+    const rig = await rigOf({ readCodeHash });
+    await rig.lifecycle.start();
+    await rig.lifecycle.trigger('publish');
+    expect(readCodeHash).toHaveBeenCalledTimes(1);
+  });
+
+  it('records the hash of an adopted candidate', async () => {
+    const rig = await rigOf();
+    const built = await rig.lifecycle.buildCandidate(HEAD);
+    if (built.kind !== 'built') throw new Error('The candidate did not build');
+    await rig.repo.locked('publish', (tx) =>
+      rig.lifecycle.adopt(built.candidate, tx),
+    );
+    expect(rig.store.get().current).toStrictEqual(entry('b-1'));
+  });
+
+  it('with a hash that cannot be read, looks for no upgrade and records none', async () => {
+    const rig = await rigOf({
+      state: builtBy('code-before'),
+      readCodeHash: () => Promise.reject(new Error('no access')),
+    });
+    await rig.lifecycle.start();
+    expect(rig.build).not.toHaveBeenCalled();
+    expect(rig.log.warn.mock.calls).toStrictEqual([
+      [
+        'Could not hash the CMS code, so an upgrade is not looked for',
+        { error: 'no access' },
+      ],
+    ]);
+    await rig.lifecycle.trigger('publish');
+    expect(rig.store.get().current).toStrictEqual({
+      bundleId: 'b-1',
+      baseCommit: BASE,
+    });
   });
 });
