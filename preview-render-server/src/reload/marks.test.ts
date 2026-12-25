@@ -846,3 +846,32 @@ describe('createReloadMarks: a site with a base', () => {
     expect(asked).toContain('/docs/landing/home-v2');
   });
 });
+
+describe('createReloadMarks: one trailing slash', () => {
+  const marksOf = (path: string) =>
+    createReloadMarks({ paths: [path], builtPage: () => BUILT });
+
+  it.each([
+    ['/landing/home-v2', '/landing/home-v2/'],
+    ['/landing/home-v2/', '/landing/home-v2'],
+  ])('reloads for the marked path %s asked as %s', (marked, asked) => {
+    expect(
+      render(marksOf(marked), asked, '<body>x</body>', OVERLAY_DRAFT).mode,
+    ).toBe('reload');
+  });
+
+  it.each([
+    ['/landing/home-v2', '/landing/home-v2//'],
+    ['/', '/landing/'],
+  ])('does not mark %s asked as %s', (marked, asked) => {
+    expect(
+      render(marksOf(marked), asked, '<body>x</body>', OVERLAY_DRAFT).mode,
+    ).toBeUndefined();
+  });
+
+  it('keeps the root marked', () => {
+    expect(
+      render(marksOf('/'), '/', '<body>x</body>', OVERLAY_DRAFT).mode,
+    ).toBe('reload');
+  });
+});

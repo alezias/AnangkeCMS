@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { underBase, withBase, withoutBase } from './base-path.ts';
+import {
+  underBase,
+  withBase,
+  withoutBase,
+  withoutTrailingSlash,
+} from './base-path.ts';
 
 describe('underBase', () => {
   it.each([
@@ -38,5 +43,19 @@ describe('withoutBase', () => {
     [undefined, '/docs', '/docs'],
   ])('takes %s from %s', (base, path, expected) => {
     expect(withoutBase(base, path)).toBe(expected);
+  });
+});
+
+describe('withoutTrailingSlash', () => {
+  it.each([
+    ['/a/', '/a'],
+    ['/a', '/a'],
+    ['/a//', '/a/'],
+    ['/a/?q=1/', '/a?q=1/'],
+    ['/#top', '/#top'],
+    ['/', '/'],
+    ['', ''],
+  ])('writes %s as %s', (path, expected) => {
+    expect(withoutTrailingSlash(path)).toBe(expected);
   });
 });

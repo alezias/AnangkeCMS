@@ -37,6 +37,14 @@ export function underBase(base: string | undefined, path: string): string {
     : withBase(base, path);
 }
 
+/** The path (with its query and fragment) without one trailing slash of its pathname. `/` is kept. */
+export function withoutTrailingSlash(path: string): string {
+  const { pathname, rest } = partsOf(path);
+  return pathname.length > 1 && pathname.endsWith('/')
+    ? `${pathname.slice(0, -1)}${rest}`
+    : path;
+}
+
 /** A site path without `base`. One outside it is kept. */
 export function withoutBase(base: string | undefined, path: string): string {
   const prefix = prefixOf(base);
