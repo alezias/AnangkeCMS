@@ -1,7 +1,12 @@
 import type { SiteSettings } from 'preview-contract';
 import { describe, expect, it } from 'vitest';
 import type { AddressBook } from '../book/types.ts';
-import { unmatchedNames } from '../site-settings.ts';
+import { applyBodyHints } from '../schema/ui-hints.ts';
+import {
+  applySchemaSettings,
+  buildTimeFieldsWith,
+  unmatchedNames,
+} from '../site-settings.ts';
 import type { BundleFacts } from './bundle.ts';
 import type { Observed } from './observe.ts';
 import { siteReport } from './report.ts';
@@ -16,11 +21,13 @@ function factsOf({
   keys = [],
   settings,
   warnings = [],
+  onDemand = false,
 }: {
   collections?: BundleFacts['collections'];
   keys?: string[];
   settings?: SiteSettings;
   warnings?: string[];
+  onDemand?: boolean;
 }): BundleFacts {
   return {
     bundleId: 'b1',
@@ -35,7 +42,7 @@ function factsOf({
         pattern: '/live/[id]',
         type: 'page',
         dynamic: true,
-        hasStaticPaths: false,
+        hasStaticPaths: !onDemand,
       },
     ],
     settings: settings === undefined ? undefined : { settings, warnings },
@@ -60,8 +67,14 @@ function observedOf(
   };
 }
 
+const report = (
+  facts: BundleFacts,
+  observed: Observed,
+  pairs: Parameters<typeof siteReport>[2] = new Map(),
+) => siteReport(facts, observed, pairs);
+
 const collectionOf = (facts: BundleFacts, observed = observedOf()) =>
-  siteReport(facts, observed).collections[0];
+  report(facts, observed).collections[0];
 
 const NO_ENTRY =
   'no entry in anangke.json: its name and pages come from the code';
@@ -72,7 +85,7 @@ describe('siteReport: levels', () => {
   const blog = { blog: schemaOf({ title: titled('Title') }) };
 
   it('is tier 3 with no settings file, and counts the entries with a page', () => {
-    const report = siteReport(
+    const made = report(
       factsOf({ collections: blog, keys: ['blog/a', 'blog/b'] }),
       observedOf({
         addresses: [
@@ -84,8 +97,8 @@ describe('siteReport: levels', () => {
         ],
       }),
     );
-    expect(report.settings).toBe('none');
-    expect(report.collections).toStrictEqual([
+    expect(made.settings).toBe('none');
+    expect(made.collections).toStrictEqual([
       {
         name: 'blog',
         level: 3,
@@ -103,7 +116,7 @@ describe('siteReport: levels', () => {
         collections: { blog: { label: { one: 'Post', new: 'New post' } } },
       },
     });
-    expect(siteReport(facts, observedOf()).settings).toBe('read');
+    expect(report(facts, observedOf()).settings).toBe('read');
     expect(collectionOf(facts)).toMatchObject({ level: 1, missing: [] });
   });
 
@@ -174,7 +187,7 @@ describe('siteReport: levels', () => {
         collections: { blog: { label: { one: 'P', new: 'N' } } },
       },
     });
-    expect(siteReport(facts, observedOf()).collections[1]).toMatchObject({
+    expect(report(facts, observedOf()).collections[1]).toMatchObject({
       name: 'blog',
       level: 2,
       missing: [
@@ -218,10 +231,65 @@ describe('siteReport: levels', () => {
       });
     },
   );
+
+  it('is tier 3 when its visibility names no field, as the build says it', () => {
+    const settings: SiteSettings = {
+      collections: {
+        blog: {
+          label: { one: 'P', new: 'N' },
+          visibility: { field: 'titel', hiddenWhen: true },
+        },
+      },
+    };
+    const warnings: string[] = [];
+    applySchemaSettings(blog, {}, settings, warnings);
+    expect(warnings).toHaveLength(1);
+    expect(
+      collectionOf(factsOf({ collections: blog, settings, warnings })),
+    ).toMatchObject({
+      level: 3,
+      missing: ['anangke.json names something of it that is not there'],
+    });
+  });
+
+  it('does not blame a collection that a warning only offers as the nearest name', () => {
+    const facts = factsOf({
+      collections: blog,
+      settings: {
+        collections: { blog: { label: { one: 'P', new: 'N' } } },
+      },
+      warnings: [
+        'anangke.json: pages["/"] names "bolg/x", which is no document; the nearest is "blog/x"',
+      ],
+    });
+    expect(collectionOf(facts)).toMatchObject({ level: 1, missing: [] });
+  });
 });
 
 describe('siteReport: warnings', () => {
+  // Each sentence as the function that writes it says it, so a new wording cannot slip past --strict.
   it('sets apart every name that matches nothing, as the build says it', () => {
+    const schemas = { blog: schemaOf({ title: titled('Title') }) };
+    const hints: string[] = [];
+    applySchemaSettings(
+      schemas,
+      {},
+      {
+        collections: {
+          blog: { visibility: { field: 'gone', hiddenWhen: true } },
+        },
+        uiHints: { 'blog.gone': { hidden: true } },
+      },
+      hints,
+    );
+    const body: string[] = [];
+    applyBodyHints(schemas, { gone: 'shown' }, (message) => body.push(message));
+    const { warnings: buildTime } = buildTimeFieldsWith(
+      {},
+      { 'data:gone.txt': ['a'] },
+      { buildTimeFiles: [], dataModules: [] },
+      '.',
+    );
     const unmatched = [
       ...unmatchedNames(
         {
@@ -232,28 +300,28 @@ describe('siteReport: warnings', () => {
         },
         { collections: ['pages'], documents: [], routes: [] },
       ),
-      'anangke.json: ui hint "a.b" matches no field, so it is not applied',
-      'anangke.json: visibility "a" names "x", which is not a top-level boolean field, so it is not applied',
-      'anangke.json: buildTimeFields["data:x"] is ignored: it is not a JSON or YAML file under src/',
+      ...hints,
+      ...body,
+      ...buildTime,
     ];
     const others = [
       'anangke.json: unknown key colections; the nearest is "collections"',
       'anangke.json: reload "/a" is also set in the preview site config, which wins',
     ];
-    const report = siteReport(
+    const { unmatched: found, warnings } = report(
       factsOf({ settings: {}, warnings: [...others, ...unmatched] }),
       observedOf(),
     );
-    expect(unmatched).toHaveLength(8);
-    expect(report.unmatched).toStrictEqual(unmatched);
-    expect(report.warnings).toStrictEqual(others);
+    expect(unmatched).toHaveLength(9);
+    expect(found).toStrictEqual(unmatched);
+    expect(warnings).toStrictEqual(others);
   });
 });
 
 describe('siteReport: pages', () => {
   it('reads what the pages read and which have nothing or no document', () => {
-    const report = siteReport(
-      factsOf({}),
+    const made = report(
+      factsOf({ onDemand: true }),
       observedOf(
         {
           addresses: [
@@ -263,7 +331,6 @@ describe('siteReport: pages', () => {
               route: '/about',
               own: { document: 'p/a', rule: 'pages' },
             },
-            { path: '/docs/live/1', route: '/live/[id]' },
           ],
           routes: [
             {
@@ -285,24 +352,43 @@ describe('siteReport: pages', () => {
         },
       ),
     );
-    expect(report.pages).toStrictEqual({
-      listed: 3,
-      complete: true,
+    expect(made.pages).toStrictEqual({
+      listed: 2,
+      complete: false,
       unavailable: false,
       failed: [],
       notRendered: [],
       onDemand: ['/live/[id]'],
     });
-    expect(report.bundle).toStrictEqual({ id: 'b1', commit: 'abc' });
-    expect(report.readsWhole).toStrictEqual([
+    expect(made.bundle).toStrictEqual({ id: 'b1', commit: 'abc' });
+    expect(made.readsWhole).toStrictEqual([
       { path: '/', collections: ['blog', 'tags'] },
     ]);
-    expect(report.nothingToEdit).toStrictEqual(['/']);
-    expect(report.fixedWithoutDocument).toStrictEqual(['/']);
+    expect(made.nothingToEdit).toStrictEqual(['/']);
+    expect(made.fixedWithoutDocument).toStrictEqual(['/']);
+  });
+
+  it('counts the document of a paired page, and does not list the page as without one', () => {
+    const made = report(
+      factsOf({
+        collections: { p: schemaOf({}) },
+        keys: ['p/a', 'p/b'],
+      }),
+      observedOf({
+        addresses: [
+          { path: '/docs', route: '/' },
+          { path: '/docs/about', route: '/about' },
+        ],
+      }),
+      new Map([['/docs/about', { document: 'p/a', named: false }]]),
+    );
+    expect(made.collections[0]).toMatchObject({ entries: 2, withPage: 1 });
+    expect(made.fixedWithoutDocument).toStrictEqual(['/']);
+    expect(made.pages.complete).toBe(true);
   });
 
   it('names the routes not listed and the pages not rendered, with why', () => {
-    const report = siteReport(
+    const made = report(
       factsOf({}),
       observedOf(
         { failed: ['/a', '/b'] },
@@ -311,26 +397,25 @@ describe('siteReport: pages', () => {
             { target: '/a', reason: '500 boom' },
             { target: '/docs/c', reason: 'no answer in 30 s' },
           ],
+          stopped: { pages: 2 },
         },
       ),
     );
-    expect(report.pages.complete).toBe(false);
-    expect(report.pages.failed).toStrictEqual([
+    expect(made.pages.complete).toBe(false);
+    expect(made.pages.stopped).toStrictEqual({ pages: 2 });
+    expect(made.pages.failed).toStrictEqual([
       { route: '/a', reason: '500 boom' },
       { route: '/b', reason: 'the list could not be read' },
     ]);
-    expect(report.pages.notRendered).toStrictEqual([
+    expect(made.pages.notRendered).toStrictEqual([
       { path: '/c', reason: 'no answer in 30 s' },
     ]);
   });
 
   it('says when there is no address book', () => {
-    const report = siteReport(
-      factsOf({}),
-      observedOf({ state: 'unavailable' }),
-    );
-    expect(report.pages.unavailable).toBe(true);
-    expect(report.pages.complete).toBe(false);
+    const made = report(factsOf({}), observedOf({ state: 'unavailable' }));
+    expect(made.pages.unavailable).toBe(true);
+    expect(made.pages.complete).toBe(false);
   });
 });
 
@@ -347,10 +432,10 @@ describe('siteReport: sets', () => {
     ['the collection of several', ['pages/a', 'pages/b'], 'pages'],
     ['the collection of none', [], 'pages'],
   ])('names %s', (_, keys, where) => {
-    const report = siteReport(
+    const made = report(
       factsOf({ collections: { pages: cards }, keys }),
       observedOf(),
     );
-    expect(report.sets).toStrictEqual([note(where)]);
+    expect(made.sets).toStrictEqual([note(where)]);
   });
 });

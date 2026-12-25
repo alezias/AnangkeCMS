@@ -70,6 +70,7 @@ describe('onDemandRoutes', () => {
         route('/[b]', true, true),
         route('/[c]', true, false),
         route('/__x/[d]', true, false),
+        route('/_server-islands/[name]', true, false),
         { ...route('/e/[f]', true, false), type: 'endpoint' },
       ]),
     ).toStrictEqual(['/[c]']);
@@ -77,14 +78,28 @@ describe('onDemandRoutes', () => {
 });
 
 describe('isComplete', () => {
-  it('is true only with a complete book, no failed route and no problem', () => {
-    expect(isComplete(observed())).toBe(true);
-    expect(isComplete(observed({ state: 'building' }))).toBe(false);
-    expect(isComplete(observed({ state: 'unavailable' }))).toBe(false);
-    expect(isComplete(observed({ failed: ['/a'] }))).toBe(false);
-    expect(isComplete(observed({}, [{ target: '/a', reason: 'r' }]))).toBe(
+  const of = (...routes: RouteRecord[]) =>
+    ({ routes }) as unknown as BundleFacts;
+  const listed = of(route('/[a]', true, true));
+
+  it('is true only with a complete book, no failed route, no problem and a run that did not stop', () => {
+    expect(isComplete(listed, observed())).toBe(true);
+    expect(isComplete(listed, observed({ state: 'building' }))).toBe(false);
+    expect(isComplete(listed, observed({ state: 'unavailable' }))).toBe(false);
+    expect(isComplete(listed, observed({ failed: ['/a'] }))).toBe(false);
+    expect(
+      isComplete(listed, observed({}, [{ target: '/a', reason: 'r' }])),
+    ).toBe(false);
+    expect(isComplete(listed, { ...observed(), stopped: { pages: 0 } })).toBe(
       false,
     );
+  });
+
+  it('is false for a site with pages rendered on demand, whose addresses no list has', () => {
+    expect(isComplete(of(route('/[a]', true, false)), observed())).toBe(false);
+    expect(
+      isComplete(of(route('/_server-islands/[name]', true, false)), observed()),
+    ).toBe(true);
   });
 });
 

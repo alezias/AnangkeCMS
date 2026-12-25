@@ -2,6 +2,7 @@
 import type { WorkerHandle } from '../pool/pool.ts';
 import { readBundle } from './bundle.ts';
 import { draftSettings, writeDraft } from './draft.ts';
+import { type OwnDocumentRule, pairFixedPages } from './fixed-pages.ts';
 import { formatReport } from './format.ts';
 import { observe } from './observe.ts';
 import { siteReport } from './report.ts';
@@ -13,6 +14,8 @@ export interface RunOptions {
   /** Fail on a name in the settings file that matches nothing. */
   strict?: boolean | undefined;
   createWorker(): WorkerHandle;
+  /** The editor's rule for a fixed page's document. */
+  ownDocument: OwnDocumentRule;
 }
 
 export interface RunResult {
@@ -25,6 +28,7 @@ export async function runReport({
   draftFolder,
   strict = false,
   createWorker,
+  ownDocument,
 }: RunOptions): Promise<RunResult> {
   const facts = readBundle(bundleDir);
   const observed = await observe({
@@ -32,9 +36,10 @@ export async function runReport({
     base: facts.base,
     createWorker,
   });
-  const report = siteReport(facts, observed);
+  const pairs = pairFixedPages(facts, observed, ownDocument);
+  const report = siteReport(facts, observed, pairs);
   const lines = formatReport(report);
-  const draft = draftSettings(facts, observed);
+  const draft = draftSettings(facts, observed, pairs);
   if (draft.guesses.length > 0)
     lines.push(
       '',

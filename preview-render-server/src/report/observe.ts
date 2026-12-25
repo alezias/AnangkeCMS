@@ -20,9 +20,13 @@ export interface Observed {
   renders: Map<string, PageRender>;
   /** What did not answer: a route that was not listed, or a page that was not rendered. */
   problems: { target: string; reason: string }[];
+  /** Set when the run stopped because jobs went unanswered: how many pages were then not rendered. */
+  stopped?: { pages: number };
 }
 
 export const JOB_TIMEOUT_MS = 30_000;
+/** Jobs in a row with no answer before no more are run, as the pool does with the book. */
+const UNANSWERED_IN_A_ROW = 3;
 
 const stringsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item) => typeof item === 'string') : [];
@@ -110,12 +114,24 @@ export async function observe({
     }
   }
 
+  let unanswered = 0;
+  let stopped: Observed['stopped'];
   try {
     for (let job = book.next(); job; job = book.next()) {
+      const listing = job.url.startsWith(LIST_PREFIX);
+      // Once stopped, the book still takes each job as unanswered, so every route it did not list is named.
+      if (unanswered === UNANSWERED_IN_A_ROW) {
+        stopped ??= { pages: 0 };
+        if (listing) problems.push({ target: job.page, reason: 'not tried' });
+        else stopped.pages += 1;
+        book.done(undefined);
+        continue;
+      }
       const reply = await run(job);
+      unanswered = reply ? 0 : unanswered + 1;
       if (reply && reply.status !== 200) {
         problems.push({ target: job.page, reason: failureOf(reply) });
-      } else if (reply && !job.url.startsWith(LIST_PREFIX)) {
+      } else if (reply && !listing) {
         const rendered = renderOf(reply);
         if (rendered) renders.set(job.page, rendered);
       }
@@ -124,5 +140,10 @@ export async function observe({
   } finally {
     await worker?.terminate();
   }
-  return { book: book.read(), renders, problems };
+  return {
+    book: book.read(),
+    renders,
+    problems,
+    ...(stopped === undefined ? {} : { stopped }),
+  };
 }

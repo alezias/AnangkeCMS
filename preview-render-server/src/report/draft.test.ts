@@ -12,7 +12,13 @@ import { SETTINGS_SCHEMA_URL } from 'preview-contract';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AddressBook } from '../book/types.ts';
 import type { BundleFacts } from './bundle.ts';
-import { additionsTo, type Draft, draftSettings, writeDraft } from './draft.ts';
+import {
+  additionsTo,
+  type Draft,
+  draftSettings as draftWith,
+  writeDraft,
+} from './draft.ts';
+import type { Pair } from './fixed-pages.ts';
 import type { Observed } from './observe.ts';
 
 type Listed = AddressBook['addresses'][number];
@@ -64,6 +70,12 @@ function observedOf(
     problems: [],
   };
 }
+
+const draftSettings = (
+  facts: BundleFacts,
+  observed: Observed,
+  pairs: ReadonlyMap<string, Pair> = new Map(),
+) => draftWith(facts, observed, pairs);
 
 const two = ['blog/a', 'blog/b'];
 
@@ -123,7 +135,7 @@ describe('draftSettings: permalinks', () => {
     const draft = draftSettings(factsOf(keys), observedOf(addresses));
     expect(draft.collections.blog).toStrictEqual({ label: 'Blog' });
     expect(draft.guesses).toStrictEqual([
-      `\`blog\`: the permalink may be \`/blog/{id}\` (${found} entries were found at an address).`,
+      `\`blog\`: the permalink may be \`/blog/{id}\` (the address list names ${found} entries).`,
     ]);
   });
 
@@ -133,7 +145,7 @@ describe('draftSettings: permalinks', () => {
       observedOf([at('/blog/a', 'blog/a'), at('/news/b', 'blog/b')]),
     );
     expect(draft.guesses).toStrictEqual([
-      '`blog`: the permalink may be `/blog/{id}` or `/news/{id}` (2 of 2 entries were found at an address).',
+      '`blog`: the permalink may be `/blog/{id}` or `/news/{id}` (the address list names 2 of 2 entries).',
     ]);
   });
 
@@ -171,6 +183,35 @@ describe('draftSettings: permalinks', () => {
     ]);
   });
 
+  it('is not sure of anything for a site with pages rendered on demand', () => {
+    const facts = factsOf(['blog/a', 'blog/b', 'news/a'], ['blog', 'news']);
+    facts.routes.push({
+      pattern: '/live/[id]',
+      type: 'page',
+      dynamic: true,
+      hasStaticPaths: false,
+    } as unknown as BundleFacts['routes'][number]);
+    const draft = draftSettings(
+      facts,
+      observedOf([at('/blog/a', 'blog/a'), at('/blog/b', 'blog/b')]),
+    );
+    expect(draft.collections.blog).toStrictEqual({ label: 'Blog' });
+    expect(draft.guesses).toStrictEqual([
+      '`blog`: the permalink may be `/blog/{id}` (the address list names 2 of 2 entries).',
+    ]);
+  });
+
+  it('does not say a collection has no page when a fixed page is paired with an entry of it', () => {
+    const draft = draftSettings(
+      factsOf(two, ['blog'], ['/about']),
+      observedOf([at('/about', undefined, undefined, '/about')]),
+      new Map([['/about', { document: 'blog/a', named: false }]]),
+    );
+    expect(draft.guesses).toStrictEqual([
+      'pages: `/about` may be about `blog/a`.',
+    ]);
+  });
+
   it('does not say a collection has no page when that is not known, or it has no entry', () => {
     expect(
       draftSettings(factsOf(two), observedOf([], { state: 'unavailable' }))
@@ -183,44 +224,46 @@ describe('draftSettings: permalinks', () => {
 });
 
 describe('draftSettings: pages', () => {
-  const fixed = ['/', '/about', '/contact', '/team'];
+  const fixed = ['/', '/about', '/contact', '/team', '/named'];
   const facts = () => factsOf([], [], fixed);
+  /** A fixed page as the book lists it: no getStaticPaths, so no document but one the settings file names. */
+  const listed = (path: string) => at(path, undefined, undefined, path);
+  const sampled = (path: string, named: string[]) => ({
+    route: path,
+    pages: 1,
+    samples: [{ path, named }],
+  });
 
-  it('writes the fixed pages that are sure, and guesses the others', () => {
+  it('writes a paired page read by name, and guesses the others', () => {
     const draft = draftSettings(
       facts(),
       observedOf(
         [
-          at('/', 'home/a', 'props', '/'),
-          at('/about', 'pages/about', 'param', '/about'),
-          at('/contact', undefined, 'props', '/contact'),
-          at('/team', undefined, 'props', '/team'),
+          listed('/'),
+          listed('/about'),
+          listed('/contact'),
+          listed('/team'),
+          at('/named', 'pages/named', 'pages', '/named'),
           at('/blog/a', 'blog/a'),
         ],
         {
           routes: [
-            {
-              route: '/contact',
-              pages: 1,
-              samples: [
-                { path: '/contact', named: ['s/menu', 'pages/contact'] },
-              ],
-            },
-            {
-              route: '/team',
-              pages: 1,
-              samples: [
-                { path: '/team', named: ['s/menu', 'team/a', 'team/b'] },
-              ],
-            },
+            sampled('/', ['s/menu', 'home/a']),
+            sampled('/about', ['s/menu']),
+            sampled('/contact', ['s/menu', 'pages/coming-soon']),
+            sampled('/team', ['s/menu', 'team/a', 'team/b']),
           ],
         },
       ),
+      new Map([
+        ['/', { document: 'home/a', named: true }],
+        ['/about', { document: 'pages/about', named: false }],
+      ]),
     );
     expect(draft.pages).toStrictEqual({ '/': 'home/a' });
     expect(draft.guesses).toStrictEqual([
       'pages: `/about` may be about `pages/about`.',
-      'pages: `/contact` may be about `pages/contact`.',
+      'pages: `/contact` may be about `pages/coming-soon`.',
       '`s/menu` is read by name on every sampled page, so the whole site may share it ("shared": true on its collection).',
     ]);
   });
@@ -228,10 +271,8 @@ describe('draftSettings: pages', () => {
   it('leaves out an address the file cannot hold, and guesses nothing for a page that reads nothing', () => {
     const draft = draftSettings(
       factsOf([], [], ['/a//b', '/c']),
-      observedOf([
-        at('/a//b', 'pages/a', 'props', '/a//b'),
-        at('/c', undefined, 'props', '/c'),
-      ]),
+      observedOf([listed('/a//b'), listed('/c')]),
+      new Map([['/a//b', { document: 'pages/a', named: true }]]),
     );
     expect(draft).toStrictEqual({ collections: {}, pages: {}, guesses: [] });
   });
@@ -309,6 +350,7 @@ describe('writeDraft', () => {
   it('writes the file where there is none, without the guesses', () => {
     expect(writeDraft(dir, draft())).toStrictEqual([
       `Wrote ${file()}. Read it before you commit it.`,
+      'The labels are made from the folder names, so change them to the words your editors use.',
     ]);
     expect(readFileSync(file(), 'utf8')).toBe(
       `${JSON.stringify(whole, null, 2)}\n`,

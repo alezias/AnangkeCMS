@@ -2,7 +2,7 @@
 import type { CollectionReport, Level, SiteReport } from './report.ts';
 
 const LEVEL_NAMES: Record<Level, string> = {
-  1: 'tier 1, built for it',
+  1: 'tier 1, built for it; its texts on the pages were not checked',
   2: 'tier 2, described',
   3: 'tier 3, as it comes',
 };
@@ -43,6 +43,11 @@ function pageLines({ pages }: SiteReport): string[] {
       ({ path, reason }) =>
         `Not known: ${path} could not be rendered (${reason}).`,
     ),
+    ...(pages.stopped === undefined
+      ? []
+      : [
+          `Not known: the run stopped after 3 jobs in a row with no answer; pages not rendered then: ${pages.stopped.pages}.`,
+        ]),
     ...pages.onDemand.map(
       (route) =>
         `Not listed: ${route} is rendered on demand, so its pages are not known.`,

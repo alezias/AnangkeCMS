@@ -2,6 +2,7 @@
 // what is not known. The levels are those of docs/own-site.md.
 import type { BundleFacts } from './bundle.ts';
 import { entriesOf, isComplete, onDemandRoutes, siteAddress } from './facts.ts';
+import type { Pair } from './fixed-pages.ts';
 import type { Observed } from './observe.ts';
 import { schemaNotes } from './schema-notes.ts';
 
@@ -35,6 +36,8 @@ export interface SiteReport {
     failed: { route: string; reason: string }[];
     notRendered: { path: string; reason: string }[];
     onDemand: string[];
+    /** Set when the run stopped because jobs went unanswered: how many pages were then not rendered. */
+    stopped?: { pages: number };
   };
   /** Sampled pages that read whole collections. */
   readsWhole: { path: string; collections: string[] }[];
@@ -74,11 +77,16 @@ function collectionReport(
     typeof label === 'string' ||
     label?.one !== undefined ||
     label?.many !== undefined;
-  const wrong = unmatched.filter((warning) =>
-    [`collections.${name}.`, `"${name}/`, `"${name}.`].some((part) =>
-      warning.includes(part),
-    ),
-  );
+  // The nearest name a warning offers is not what it is about.
+  const wrong = unmatched.filter((warning) => {
+    const [said = ''] = warning.split('; the nearest is ');
+    return [
+      `collections.${name}.`,
+      `visibility "${name}" `,
+      `"${name}/`,
+      `"${name}.`,
+    ].some((part) => said.includes(part));
+  });
   const missing: string[] = [];
   if (!entry)
     missing.push(
@@ -133,13 +141,18 @@ function setNotes(facts: BundleFacts): string[] {
   });
 }
 
-export function siteReport(facts: BundleFacts, observed: Observed): SiteReport {
+export function siteReport(
+  facts: BundleFacts,
+  observed: Observed,
+  pairs: ReadonlyMap<string, Pair>,
+): SiteReport {
   const { book, renders, problems } = observed;
   const warnings = facts.settings?.warnings ?? [];
   const unmatched = warnings.filter((warning) => UNMATCHED.test(warning));
-  const owned = new Set(
-    book.addresses.flatMap(({ own }) => (own ? [own.document] : [])),
-  );
+  const owned = new Set([
+    ...book.addresses.flatMap(({ own }) => (own ? [own.document] : [])),
+    ...[...pairs.values()].map(({ document }) => document),
+  ]);
   const fixed = new Set(
     facts.routes
       .filter((route) => !route.dynamic)
@@ -157,7 +170,7 @@ export function siteReport(facts: BundleFacts, observed: Observed): SiteReport {
     warnings: warnings.filter((warning) => !UNMATCHED.test(warning)),
     pages: {
       listed: book.addresses.length,
-      complete: isComplete(observed),
+      complete: isComplete(facts, observed),
       unavailable: book.state === 'unavailable',
       failed: book.failed.map((route) => ({
         route,
@@ -169,6 +182,7 @@ export function siteReport(facts: BundleFacts, observed: Observed): SiteReport {
         .filter((problem) => !failed.has(problem.target))
         .map(({ target, reason }) => ({ path: address(target), reason })),
       onDemand: onDemandRoutes(facts.routes),
+      ...(observed.stopped === undefined ? {} : { stopped: observed.stopped }),
     },
     readsWhole: book.routes
       .flatMap((route) => route.samples)
@@ -182,7 +196,9 @@ export function siteReport(facts: BundleFacts, observed: Observed): SiteReport {
       .filter(([, render]) => render.documents.length === 0)
       .map(([path]) => address(path)),
     fixedWithoutDocument: book.addresses
-      .filter(({ route, own }) => fixed.has(route) && !own)
+      .filter(
+        ({ path, route, own }) => fixed.has(route) && !own && !pairs.has(path),
+      )
       .map(({ path }) => address(path)),
     sets: setNotes(facts),
   };

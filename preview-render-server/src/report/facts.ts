@@ -22,17 +22,27 @@ export function entriesOf(facts: BundleFacts, collection: string): string[] {
     .filter((key) => key.startsWith(`${collection}/`));
 }
 
-/** The dynamic page routes with no getStaticPaths: their pages are rendered on demand, so no list has them. */
+/** The dynamic page routes of the site with no getStaticPaths: their pages are rendered on demand, so no list has them.
+ *  Astro takes no page from a file that starts with "_", so a route that does, such as its server islands, is none of the
+ *  site's pages. */
 export function onDemandRoutes(routes: RouteRecord[]): string[] {
   return pageRoutes(routes)
-    .filter((route) => route.dynamic && !route.hasStaticPaths)
+    .filter(
+      ({ pattern, dynamic, hasStaticPaths }) =>
+        dynamic && !hasStaticPaths && !pattern.startsWith('/_'),
+    )
     .map((route) => route.pattern);
 }
 
-/** Whether every route was listed and every page asked for was rendered. Without it, a document that was found at no
+/** Whether every route was listed, no page is rendered on demand and every page asked for was rendered. Without it, a document that was found at no
  *  address is not known to have no page. */
-export function isComplete({ book, problems }: Observed): boolean {
+export function isComplete(
+  facts: BundleFacts,
+  { book, problems, stopped }: Observed,
+): boolean {
   return (
+    stopped === undefined &&
+    onDemandRoutes(facts.routes).length === 0 &&
     book.state === 'complete' &&
     book.failed.length === 0 &&
     problems.length === 0

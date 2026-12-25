@@ -18,6 +18,7 @@ import {
   siteAddress,
   sitewideDocuments,
 } from './facts.ts';
+import type { Pair } from './fixed-pages.ts';
 import type { Observed } from './observe.ts';
 
 interface DraftCollection {
@@ -47,6 +48,7 @@ function permalinkOf(
   facts: BundleFacts,
   observed: Observed,
   collection: string,
+  pairs: ReadonlyMap<string, Pair>,
   guesses: string[],
 ): string | undefined {
   const entries = entriesOf(facts, collection);
@@ -59,9 +61,12 @@ function permalinkOf(
     list.push(siteAddress(facts.base, at));
     addresses.set(own.document, list);
   }
-  const complete = isComplete(observed);
+  const complete = isComplete(facts, observed);
   if (addresses.size === 0) {
-    if (complete)
+    const paired = [...pairs.values()].some(({ document }) =>
+      entries.includes(document),
+    );
+    if (complete && !paired)
       guesses.push(
         `\`${collection}\`: none of its entries was found as a page's own document. If they have no page, set "permalink": false.`,
       );
@@ -95,15 +100,17 @@ function permalinkOf(
   if (certain) return template;
   const forms = [...templates].map((form) => `\`${form}\``).join(' or ');
   guesses.push(
-    `\`${collection}\`: the permalink may be ${forms} (${addresses.size} of ${entries.length} entries were found at an address).`,
+    `\`${collection}\`: the permalink may be ${forms} (the address list names ${addresses.size} of ${entries.length} entries).`,
   );
   return undefined;
 }
 
-/** The fixed pages whose own document is sure, and a guess for each of the others that reads one entry by name. */
+/** The fixed pages whose document the editor picks and the page asks for by name, and a guess for each other one the
+ *  editor picks a document for, or that reads one entry by name. */
 function fixedPages(
   facts: BundleFacts,
   observed: Observed,
+  pairs: ReadonlyMap<string, Pair>,
   sitewide: readonly string[],
   guesses: string[],
 ): Record<string, string> {
@@ -114,29 +121,36 @@ function fixedPages(
   );
   const pages: [string, string][] = [];
   for (const { path: at, route, own } of observed.book.addresses) {
-    if (!fixed.has(route)) continue;
+    // An address with a document of its own has it from the settings file, which holds it already.
+    if (!fixed.has(route) || own) continue;
     const address = siteAddress(facts.base, at);
     if (addressProblem(address) !== undefined) continue;
-    if (own && own.rule !== 'param') {
-      pages.push([address, own.document]);
+    const pair = pairs.get(at);
+    if (pair?.named) {
+      pages.push([address, pair.document]);
       continue;
     }
     const named = observed.book.routes
       .flatMap((sampled) => sampled.samples)
       .find((sample) => sample.path === at)
       ?.named.filter((key) => !sitewide.includes(key));
-    const guess = own?.document ?? (named?.length === 1 ? named[0] : undefined);
+    const guess =
+      pair?.document ?? (named?.length === 1 ? named[0] : undefined);
     if (guess !== undefined)
       guesses.push(`pages: \`${address}\` may be about \`${guess}\`.`);
   }
   return Object.fromEntries(pages);
 }
 
-export function draftSettings(facts: BundleFacts, observed: Observed): Draft {
+export function draftSettings(
+  facts: BundleFacts,
+  observed: Observed,
+  pairs: ReadonlyMap<string, Pair>,
+): Draft {
   const guesses: string[] = [];
   const collections = Object.fromEntries(
     Object.keys(facts.collections).map((name) => {
-      const permalink = permalinkOf(facts, observed, name, guesses);
+      const permalink = permalinkOf(facts, observed, name, pairs, guesses);
       const entry: DraftCollection = {
         label: collectionName(name),
         ...(permalink === undefined ? {} : { permalink }),
@@ -145,7 +159,7 @@ export function draftSettings(facts: BundleFacts, observed: Observed): Draft {
     }),
   );
   const sitewide = sitewideDocuments(observed);
-  const pages = fixedPages(facts, observed, sitewide, guesses);
+  const pages = fixedPages(facts, observed, pairs, sitewide, guesses);
   for (const document of sitewide)
     guesses.push(
       `\`${document}\` is read by name on every sampled page, so the whole site may share it ("shared": true on its collection).`,
@@ -215,7 +229,10 @@ export function writeDraft(folder: string, draft: Draft): string[] {
   parseSettings(text);
   if (!existsSync(file)) {
     writeFileSync(file, text, { flag: 'wx' });
-    return [`Wrote ${file}. Read it before you commit it.`];
+    return [
+      `Wrote ${file}. Read it before you commit it.`,
+      'The labels are made from the folder names, so change them to the words your editors use.',
+    ];
   }
   const additions = additionsTo(
     parseSettings(readFileSync(file, 'utf8')).settings,

@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -68,7 +69,12 @@ function bundle(warnings?: string[]): void {
 }
 
 const run = (options: { draftFolder?: string; strict?: boolean } = {}) =>
-  runReport({ bundleDir: dir, createWorker: worker, ...options });
+  runReport({
+    bundleDir: dir,
+    createWorker: worker,
+    ownDocument: (_, documents) => documents[0],
+    ...options,
+  });
 
 const WRONG = 'anangke.json: collections.x matches no collection';
 const HEAD = 'Site report: bundle b1';
@@ -79,12 +85,10 @@ describe('runReport', () => {
     const { lines, exitCode } = await run();
     expect(exitCode).toBe(0);
     expect(lines[0]).toBe(HEAD);
-    expect(lines.slice(-4)).toStrictEqual([
+    expect(lines.at(-1)).toBe(
       'Not checked: whether every text on a page can be found or is marked. Click through your pages to see it.',
-      '',
-      'Guesses, not written to any file',
-      '  pages: `/` may be about `blog/a`.',
-    ]);
+    );
+    expect(lines).not.toContain('Fixed pages with no document of their own');
     expect(existsSync(path.join(dir, 'site', 'anangke.json'))).toBe(false);
   });
 
@@ -92,11 +96,13 @@ describe('runReport', () => {
     bundle();
     const { lines } = await run({ draftFolder: path.join(dir, 'site') });
     const file = path.join(dir, 'site', 'anangke.json');
-    expect(lines.slice(-2)).toStrictEqual([
+    expect(lines.slice(-3, -1)).toStrictEqual([
       '',
       `Wrote ${file}. Read it before you commit it.`,
     ]);
-    expect(existsSync(file)).toBe(true);
+    expect(JSON.parse(readFileSync(file, 'utf8')).pages).toStrictEqual({
+      '/': 'blog/a',
+    });
   });
 
   it('fails under --strict on a name that matches nothing', async () => {

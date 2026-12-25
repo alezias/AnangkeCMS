@@ -279,7 +279,7 @@ npm run site:report -- --draft "../my-site"  # also draft anangke.json
 npm run site:report -- --strict              # fail on a name that matches nothing
 ```
 
-It renders up to three pages of each route, and more where only a render can tell which document a page is about. It does this in a process of its own, so it does not slow a running editor.
+It renders up to three pages of each route, and more where only a render can tell which document a page is about. It does this in a render worker of its own, at the lowest priority: it never makes an editor's render wait in line, but it uses the memory of one more render worker. It stops after 3 jobs in a row with no answer, and says what is then not known.
 
 Each collection gets a level:
 
@@ -287,7 +287,7 @@ Each collection gets a level:
 | --- | --- |
 | tier 3, as it comes | no `anangke.json`, or no label for the collection in it, or a name in the file that matches nothing of it |
 | tier 2, described | the file has a label for the collection, and names nothing of it that is missing |
-| tier 1, built for it | tier 2, and every field has a title, and no text field looks like a link written without `reference()` |
+| tier 1, built for it; its texts on the pages were not checked | tier 2, and every field has a title, and no text field looks like a link written without `reference()` |
 
 The report does not check that every text on a page can be found or is marked, so click through your pages too. A field looks like a link when it is named as another collection is (`author` and `authors`).
 
@@ -300,7 +300,7 @@ It also lists:
 - sets that look like lists: an object with three or more objects in it that share a text field. It is a note, never a failure;
 - guesses, for you to decide.
 
-**`--draft <folder>`** takes the folder of your site's `package.json` in your own checkout, never the CMS's clone. It writes `anangke.json` with a label for each collection, the permalinks that every entry of a collection shows (two entries or more), and the fixed pages whose document the site's code names. Guesses are not written. When the file exists, it is not changed, and the report prints what the draft would add.
+**`--draft <folder>`** takes the folder of your site's `package.json` in your own checkout, never the CMS's clone. It writes `anangke.json` with a label for each collection, the permalinks that every entry of a collection shows (two entries or more), and a `pages` entry for each fixed page where the editor would pick a document as the page's own and the page asks for that document by name. Change the labels, which are made from the folder names, to the words your editors use. Guesses are not written. When the file exists, it is not changed, and the report prints what the draft would add.
 
 **`--strict`** ends with an error when a name in the file matches nothing, so your site's CI can run it after a build. An unknown key stays a warning.
 

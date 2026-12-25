@@ -184,6 +184,57 @@ describe('observe', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('runs no more jobs after three in a row with no answer, and names what was left', async () => {
+    const { made, createWorker } = workers(async (job) => {
+      if (job.url.startsWith('/__preview/render')) throw new Error('crashed');
+      return reply({ addresses: [{ path: job.page, render: false }] });
+    });
+    const observed = await observe({
+      routes: ['/a', '/b', '/c', '/d', '/e'].map(route),
+      base: '/',
+      createWorker,
+    });
+    expect(made.flatMap(({ jobs }) => jobs)).toHaveLength(8);
+    expect(observed.stopped).toStrictEqual({ pages: 2 });
+    expect(observed.problems.map(({ target }) => target)).toStrictEqual([
+      '/a',
+      '/b',
+      '/c',
+    ]);
+  });
+
+  it('names the routes it did not list after it stopped', async () => {
+    const { made, createWorker } = workers(async () => {
+      throw new Error('crashed');
+    });
+    const observed = await observe({
+      routes: ['/a', '/b', '/c', '/d', '/e'].map(route),
+      base: '/',
+      createWorker,
+    });
+    expect(made).toHaveLength(3);
+    expect(observed.problems.slice(3)).toStrictEqual([
+      { target: '/d', reason: 'not tried' },
+      { target: '/e', reason: 'not tried' },
+    ]);
+    expect(observed.book.failed).toStrictEqual(['/a', '/b', '/c', '/d', '/e']);
+    expect(observed.stopped).toStrictEqual({ pages: 0 });
+  });
+
+  it('counts the jobs with no answer in a row only', async () => {
+    const { createWorker } = workers(async (job) => {
+      if (job.page === '/c') return reply('', 500);
+      throw new Error('crashed');
+    });
+    const observed = await observe({
+      routes: ['/a', '/b', '/c', '/d', '/e'].map(route),
+      base: '/',
+      createWorker,
+    });
+    expect(observed.stopped).toBeUndefined();
+    expect(observed.problems).toHaveLength(5);
+  });
+
   it('fails, and kills the worker, when the code of the site does not load', async () => {
     const { made, createWorker } = workers(
       async () => reply({}),

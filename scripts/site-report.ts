@@ -6,6 +6,7 @@ import { fork } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { ownDocumentOf } from '../cms-editor/src/model/page-owner.ts';
 import { checkDataDir } from '../cms-server/src/config/data-dir.ts';
 import { readDeployment } from '../cms-server/src/config/deployment.ts';
 import { loadConfig } from '../cms-server/src/config/load.ts';
@@ -87,7 +88,10 @@ export async function main(argv: string[], cwd: string): Promise<number> {
       bundleDir,
       draftFolder: draft,
       strict,
-      createWorker: () => createChildHandle(bundleDir, spawnWorker),
+      // At the lowest priority, so the site's renders take no processor time another process wants.
+      createWorker: () =>
+        createChildHandle(bundleDir, spawnWorker, undefined, true),
+      ownDocument: ownDocumentOf,
     });
     for (const line of lines) console.log(line);
     return exitCode;

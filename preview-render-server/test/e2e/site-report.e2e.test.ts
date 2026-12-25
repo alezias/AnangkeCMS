@@ -37,9 +37,8 @@ describe('site:report on the sample site', () => {
     const lines = run.stdout.split('\n');
     expect(lines).toContain('Settings file: none (anangke.json).');
     expect(lines).toContain(
-      '  blog: tier 3, as it comes (5 of 6 entries have a page of their own)',
+      '  blog: tier 3, as it comes (6 of 6 entries have a page of their own)',
     );
-    expect(lines).toContain('Fixed pages with no document of their own');
     expect(lines).toContain('  /blog: blog');
     expect(run.stdout).not.toContain('Not known:');
     expect(run.stdout).not.toContain('The list is not complete');
@@ -48,6 +47,16 @@ describe('site:report on the sample site', () => {
       fs.readFileSync(path.join(site, 'anangke.json'), 'utf8'),
     );
     expect(draft.warnings).toStrictEqual([]);
+    // The fixed pages whose document the editor picks by its name and the page reads by name.
+    expect(draft.settings.pages).toStrictEqual({
+      '/': 'homepage/-index',
+      '/blog': 'blog/-index',
+      '/contact': 'contact/-index',
+      '/faq': 'faq/-index',
+      '/pricing': 'pricing/-index',
+    });
+    // A paired page is not one with no document (the list has the fixture pages of this build only).
+    expect(lines).not.toContain('  /contact');
     expect(draft.settings.collections?.blog).toStrictEqual({ label: 'Blog' });
     expect(draft.settings.collections?.pages).toStrictEqual({
       label: 'Pages',
