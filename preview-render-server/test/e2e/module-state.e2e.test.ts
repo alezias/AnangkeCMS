@@ -85,7 +85,7 @@ describe('a site that keeps its posts in module state, under fresh', () => {
 });
 
 describe('a marker render that is run again on a site that keeps its posts in module state', () => {
-  it('gives the kept post no position, rather than the position of another field', async () => {
+  it('gives the kept post its own field, rather than another one', async () => {
     const response = await fetch(`${BASE}/__preview/render?path=%2Fshop`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -96,10 +96,12 @@ describe('a marker render that is run again on a site that keeps its posts in mo
       html: string;
       probe: ProbeResult;
     };
-    // The second attempt shows the post the first one kept, with the first one's marker: it names no field.
-    const kept = /<h1>[^<]*(xcms[0-9a-z]+x)<\/h1>/.exec(html)?.[1];
-    expect(kept).toBeDefined();
-    expect(Object.keys(probe.tokens)).not.toContain(kept);
+    // The second attempt shows the post the first one kept, with the first one's marker: it still names the post.
+    const kept = /<h1>[^<]*(xcms[0-9a-z]+x)<\/h1>/.exec(html)?.[1] ?? '';
+    expect(probe.tokens[kept]).toMatchObject({
+      document: POST,
+      path: ['title'],
+    });
     const heading = /<h2>[^<]*(xcms[0-9a-z]+x)<\/h2>/.exec(html)?.[1] ?? '';
     expect(probe.tokens[heading]).toMatchObject({
       path: ['shop', 'heading'],

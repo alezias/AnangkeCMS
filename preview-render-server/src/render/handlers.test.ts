@@ -1261,13 +1261,14 @@ describe('a marker render that fails on a marked value', () => {
     expect(renderPage).toHaveBeenCalledTimes(3);
   });
 
-  /** A site that reads a value once and keeps it, marker and all, then fails on `code` until it has no marker. */
-  function keeping(failOn: 'code' | 'kept') {
+  /** A site that reads a value once and keeps it, marker and all, as `keep` writes it. It fails on `code` until that has
+   *  no marker, or on the kept value from its second render on. */
+  function keeping(failOn: 'code' | 'kept', keep = (value: string) => value) {
     const file = { shop: { title: 'Home', code: 'EUR', note: 'Hello' } };
     const data = proxyData(KEY, file);
     let kept: string | undefined;
     const renderPage = vi.fn(async () => {
-      kept ??= data.shop.title;
+      kept ??= keep(data.shop.title);
       const { code, note } = data.shop;
       if (failOn === 'kept' && renderPage.mock.calls.length > 1)
         throw new Error(`bad value ${kept}`);
@@ -1279,13 +1280,40 @@ describe('a marker render that fails on a marked value', () => {
     return { deps: makeDeps({ renderPage }), renderPage };
   }
 
-  it('numbers each attempt after the one before, so a kept marker names no field', async () => {
-    const { deps } = keeping('code');
+  const field = (name: string) => ({
+    document: KEY,
+    path: ['shop', name],
+    kind: 'string',
+  });
+
+  it.each([
+    ['as it was given', (value: string) => value, 'Home xcms1x'],
+    ['in capitals', (value: string) => value.toUpperCase(), 'HOME XCMS1X'],
+  ])(
+    'gives a marker the site kept %s its field back, after numbering the next attempt past it',
+    async (_name, keep, shown) => {
+      const { deps } = keeping('code', keep);
+      const body = await (await marked(deps)).json();
+      expect(body.html).toContain(shown);
+      // The first attempt gave the markers 1 to 3, and the page shows only the first: 2 and 3 are left out.
+      expect(body.probe.tokens).toEqual({
+        xcms1x: field('title'),
+        xcms4x: field('title'),
+        xcms5x: field('note'),
+      });
+    },
+  );
+
+  it('answers a marker render that succeeds at once with its own markers and no more', async () => {
+    const { deps } = site([]);
     const body = await (await marked(deps)).json();
-    // The first attempt gave the markers 1 to 3.
-    expect(body.html).toContain('Home xcms1x');
-    expect(Object.keys(body.probe.tokens)).toEqual(['xcms4x', 'xcms5x']);
-    expect(namesOf(body.probe.tokens)).toEqual(['title', 'note']);
+    expect(body.probe).toEqual({
+      tokens: {
+        xcms1x: { document: KEY, path: ['shop', 'title'], kind: 'string' },
+        xcms2x: { document: KEY, path: ['shop', 'note'], kind: 'string' },
+      },
+      capped: false,
+    });
   });
 
   it('does not try again for an error that quotes a marker of an earlier attempt', async () => {
