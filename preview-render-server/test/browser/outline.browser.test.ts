@@ -17,16 +17,22 @@ const TOKENS: Record<string, ProbeToken> = {
   xcms1x: { document: 'x/y', path: ['title'], kind: 'string' },
   xcms2x: { document: 'x/y', path: ['lead'], kind: 'string' },
   xcms3x: { document: 'x/y', path: ['links', 0, 'address'], kind: 'link' },
+  xcms4x: { document: 'x/y', path: ['banner'], kind: 'string' },
 };
 
-const body = (title: string, lead: string, address: string) => `
-  <header>Header</header>
+const body = (
+  title: string,
+  lead: string,
+  address: string,
+  banner = 'A banner',
+) => `
+  <header><b>${banner}</b></header>
   <section><h1>${title}</h1><p>${lead}</p></section>
   <a id="social" href="${address}" style="display:inline-block;width:24px;height:24px"></a>
 `;
 
 const LIVE = body('A title', 'A lead', 'https://social.example/a');
-const PROBE_HTML = `<!DOCTYPE html><html><head><title>p</title></head><body>${body('xcms1x A title', 'xcms2x A lead', 'xcms3x')}</body></html>`;
+const PROBE_HTML = `<!DOCTYPE html><html><head><title>p</title></head><body>${body('xcms1x A title', 'xcms2x A lead', 'xcms3x', 'xcms4x A banner')}</body></html>`;
 const html = (live: string) =>
   `<!DOCTYPE html><html><head><title>p</title></head><body>${live}</body></html>`;
 
@@ -147,6 +153,16 @@ describe('the outline of the field being edited', () => {
     await vi.waitFor(() =>
       expect(getComputedStyle(select('avc-outline')).display).toBe('none'),
     );
+  });
+
+  it('surrounds a field in the fixed header, where it stays as the page scrolls', async () => {
+    const bridge = await started();
+    edit(bridge, ['banner']);
+    await surrounds('header b');
+    const at = edges(select('header b').getBoundingClientRect());
+    window.scrollTo(0, 80);
+    await surrounds('header b');
+    expect(edges(select('header b').getBoundingClientRect())).toStrictEqual(at);
   });
 
   it('surrounds the link whose address stands for a field beside it', async () => {

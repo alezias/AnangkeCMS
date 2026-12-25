@@ -179,6 +179,14 @@ export function DocumentForm({
     formEl.current
       ?.querySelector<HTMLElement>('[data-document-heading]')
       ?.focus();
+  // A focused field that is removed may report no focusout: the outline in the page is cleared as the form leaves its
+  // document or goes away.
+  useLayoutEffect(
+    () => () => {
+      if (openKey !== undefined) onHighlight?.(openKey);
+    },
+    [openKey, onHighlight],
+  );
   useLayoutEffect(() => {
     if (openKey === headed.current) return;
     headed.current = openKey;

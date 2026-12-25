@@ -649,7 +649,7 @@ export function startProbe(deps: {
       retryUsed = false;
       cancelRetry();
       settle(true);
-      mark();
+      mark('positions');
     };
     try {
       let reply = await ask(options, fail);
@@ -843,8 +843,14 @@ export function startProbe(deps: {
   };
 
   /** The element on the page that shows a token's field, if one can be trusted. After a change of structure the text the
-   *  field had can stand at another item, so it is not looked for while a probe is due. */
-  const elementOf = (token: string, entry: ProbeToken): Element | undefined => {
+   *  field had can stand at another item, so it is not looked for while a probe is due. A position that no longer holds is
+   *  dropped, unless `keep`: the mark looks at every render, and a render that differs for a moment must not cost the
+   *  position that a scroll or a click would use. */
+  const elementOf = (
+    token: string,
+    entry: ProbeToken,
+    keep?: boolean,
+  ): Element | undefined => {
     const field = located?.get(token);
     if (field === undefined) return undefined;
     if (!invalidatedDocuments.has(entry.document)) {
@@ -854,7 +860,7 @@ export function startProbe(deps: {
       )) {
         const element = trustedElement(locator, entry);
         if (element) return element;
-        dropLocator(token, locator);
+        if (!keep) dropLocator(token, locator);
       }
     } else if (probeDue()) return undefined;
     if (
@@ -887,6 +893,7 @@ export function startProbe(deps: {
     document: string,
     path: FieldPath,
     relative: boolean,
+    keep?: boolean,
   ): {
     element?: Element;
     via?: 'self' | 'head' | 'relative' | undefined;
@@ -907,7 +914,7 @@ export function startProbe(deps: {
     )) {
       const self = near(entry) === own;
       if (near(entry) === 0 || (!self && via)) break;
-      const element = elementOf(token, entry);
+      const element = elementOf(token, entry, keep);
       if (element) return { element, via: self ? 'self' : 'relative' };
       if (self && located?.get(token)?.head) via = 'head';
     }
@@ -943,7 +950,7 @@ export function startProbe(deps: {
     const inside = Object.entries(tokens ?? {}).flatMap(([token, entry]) =>
       entry.document === document &&
       samePath(entry.path.slice(0, path.length), path)
-        ? (elementOf(token, entry) ?? [])
+        ? (elementOf(token, entry, true) ?? [])
         : [],
     );
     let holder = inside[0] ?? null;
@@ -957,16 +964,19 @@ export function startProbe(deps: {
   let outline: Outline | undefined;
   let loading: Promise<void> | undefined;
 
-  /** Puts the box on the marked field, by the same rule as a scroll to it. `fresh` is for another field. */
-  const mark = (fresh?: boolean): void => {
+  /** Puts the box on the marked field, by the same rule as a scroll to it. */
+  const mark = (why?: 'field' | 'positions'): void => {
     if (outline === undefined) return;
     let element: Element | undefined;
     if (marked !== undefined) {
       const { document, path } = marked;
-      element = find(document, path, true).element ?? holderOf(document, path);
+      element =
+        find(document, path, true, true).element ?? holderOf(document, path);
       if (element && isHidden(element)) element = visibleAncestor(element);
+      // A box around the whole page would mark nothing.
+      if (element === doc.body) element = undefined;
     }
-    outline.show(element, fresh);
+    outline.show(element, why);
   };
 
   /** Takes in a render that landed: what it invalidates, and whether a probe is due. */
@@ -1040,7 +1050,7 @@ export function startProbe(deps: {
         loading ??= import('./outline.ts').then((module) => {
           outline = module.createOutline(win);
         });
-        void loading.then(() => mark(true));
+        void loading.then(() => mark('field'));
         return;
       }
       if (isProbeOptionsMessage(data)) {
@@ -1054,7 +1064,7 @@ export function startProbe(deps: {
     },
     reset() {
       marked = undefined;
-      mark(true);
+      mark('field');
       setEditClicks(false);
       release('scroll', true);
       probeOptions = undefined;

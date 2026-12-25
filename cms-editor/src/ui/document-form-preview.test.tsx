@@ -3,12 +3,16 @@
 // explicit focus only.
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
+import { type EditorMessage, PROTOCOL_VERSION } from 'preview-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import { type PreviewPath, shownFieldsOf } from '../model/field-map.ts';
-import type { ScrollOutcome } from '../preview/controller.ts';
+import {
+  createPreviewController,
+  type ScrollOutcome,
+} from '../preview/controller.ts';
 import { en } from '../strings/en.ts';
 import { DocumentForm, type DocumentFormProps } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
@@ -434,6 +438,38 @@ describe('the preview map in the field rows', () => {
     // The heading is no field.
     root.querySelector<HTMLElement>('[data-document-heading]')?.focus();
     expect(onHighlight).toHaveBeenLastCalledWith('pages/one', undefined);
+  });
+
+  it('leaves no mark when its document closes while a field has the focus, also after the page loads again', async () => {
+    const post = vi.fn<(message: EditorMessage) => void>();
+    const controller = createPreviewController({
+      post,
+      schedule: () => () => {},
+    });
+    const ready = {
+      type: 'preview:ready',
+      path: '/',
+      protocol: PROTOCOL_VERSION,
+    };
+    const { root, session } = await formOf('pages/one', {
+      onHighlight: controller.highlight,
+    });
+    controller.handle(ready);
+    fieldRow(root, 'Description').querySelector('input')?.focus();
+    expect(post).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'editing', path: ['description'] }),
+    );
+    await act(() => session.close());
+    await settled();
+    expect(post).toHaveBeenLastCalledWith({
+      type: 'preview:highlight',
+      kind: 'none',
+    });
+    post.mockClear();
+    controller.handle(ready);
+    expect(post.mock.calls.map(([message]) => message.type)).not.toContain(
+      'preview:highlight',
+    );
   });
 
   it('uses the body preview path for the Markdown body row', async () => {

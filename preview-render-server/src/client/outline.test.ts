@@ -86,18 +86,26 @@ describe('createOutline', () => {
       const { display, left, top, width, height } = drawn()?.style ?? {};
       return [display, left, top, width, height] as string[];
     };
-    const show = (next: Element | undefined, fresh?: boolean): void => {
-      outline.show(next, fresh);
+    let time = 0;
+    vi.spyOn(window.performance, 'now').mockImplementation(() => time);
+    const wait = (ms: number): void => {
+      time += ms;
+    };
+    const show = (
+      next: Element | undefined,
+      why?: 'field' | 'positions',
+    ): void => {
+      outline.show(next, why);
       const element = drawn();
       if (element) element.animate = flash;
     };
-    return { title, rect, show, drawn, geometry, flash };
+    return { title, rect, show, wait, drawn, geometry, flash };
   }
 
   it('draws one box outside the body, which takes no pointer events and leaves the body as it was', () => {
     const { title, show, drawn, geometry } = made();
     const before = document.body.outerHTML;
-    show(title, true);
+    show(title, 'field');
     expect(drawn()?.parentElement).toBe(document.documentElement);
     expect(drawn()?.style.pointerEvents).toBe('none');
     expect(drawn()?.style.position).toBe('fixed');
@@ -115,7 +123,7 @@ describe('createOutline', () => {
 
   it('follows its element on each frame, until it is cleared', () => {
     const { title, rect, show, geometry } = made();
-    show(title, true);
+    show(title, 'field');
     rect.top = 130;
     rect.bottom = 160;
     frames.at(-1)?.(0);
@@ -127,7 +135,7 @@ describe('createOutline', () => {
       '42px',
     ]);
     const asked = frames.length;
-    show(undefined, true);
+    show(undefined, 'field');
     expect(geometry()[0]).toBe('none');
     frames.at(-1)?.(0);
     expect(frames).toHaveLength(asked);
@@ -135,7 +143,7 @@ describe('createOutline', () => {
 
   it('keeps its element while no other is found, and hides once that one has left the page', () => {
     const { title, show, geometry } = made();
-    show(title, true);
+    show(title, 'field');
     show(undefined);
     expect(geometry()[0]).toBe('block');
     title.remove();
@@ -144,8 +152,8 @@ describe('createOutline', () => {
   });
 
   it('flashes when what its element shows has changed, and only then', () => {
-    const { title, show, flash } = made();
-    show(title, true);
+    const { title, show, wait, flash } = made();
+    show(title, 'field');
     show(title);
     expect(flash).not.toHaveBeenCalled();
     title.textContent = 'Another';
@@ -155,6 +163,7 @@ describe('createOutline', () => {
       duration: 1400,
       easing: 'ease-out',
     });
+    wait(1500);
     title.textContent = 'A third';
     show(undefined);
     expect(flash).toHaveBeenCalledTimes(2);
@@ -162,11 +171,11 @@ describe('createOutline', () => {
 
   it('flashes when the element that replaced it shows something else, and not for another field', () => {
     const { title, show, flash } = made();
-    show(title, true);
+    show(title, 'field');
     const other = document.createElement('p');
     other.textContent = 'Other';
     document.body.append(other);
-    show(other, true);
+    show(other, 'field');
     expect(flash).not.toHaveBeenCalled();
     const next = document.createElement('p');
     next.textContent = 'New';
@@ -175,9 +184,42 @@ describe('createOutline', () => {
     expect(flash).toHaveBeenCalledTimes(1);
   });
 
+  it('flashes once for changes that follow each other, and again after a pause', () => {
+    const { title, show, wait, flash } = made();
+    show(title, 'field');
+    const change = (after: number, text: string): void => {
+      wait(after);
+      title.textContent = text;
+      show(title);
+    };
+    change(0, 'A');
+    change(300, 'Ab');
+    change(300, 'Abc');
+    expect(flash).toHaveBeenCalledTimes(1);
+    // Long after the flash began, and not after the last change.
+    change(1400, 'Abcd');
+    expect(flash).toHaveBeenCalledTimes(1);
+    change(1500, 'Abcde');
+    expect(flash).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not flash when new positions give another element, which the next render is compared with', () => {
+    const { title, show, flash } = made();
+    show(title, 'field');
+    const own = document.createElement('p');
+    own.textContent = 'Own';
+    document.body.append(own);
+    show(own, 'positions');
+    show(own);
+    expect(flash).not.toHaveBeenCalled();
+    own.textContent = 'Changed';
+    show(own);
+    expect(flash).toHaveBeenCalledTimes(1);
+  });
+
   it('stays steady for a visitor who prefers reduced motion', () => {
     const { title, show, flash, geometry } = made(true);
-    show(title, true);
+    show(title, 'field');
     title.textContent = 'Another';
     show(title);
     expect(flash).not.toHaveBeenCalled();
@@ -193,7 +235,7 @@ describe('createOutline', () => {
       ({ left: 0, top: 0, right: 80, bottom: 50 }) as DOMRect;
     document.body.append(section);
     section.append(title);
-    show(title, true);
+    show(title, 'field');
     expect(geometry()).toStrictEqual(['block', '14px', '24px', '72px', '32px']);
   });
 });

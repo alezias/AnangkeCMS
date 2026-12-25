@@ -18,6 +18,8 @@ const STYLE =
   'all:initial;position:fixed;display:none;box-sizing:border-box;pointer-events:none;z-index:2147483647;' +
   `border:2px solid #1d5c63;border-radius:3px;box-shadow:0 0 0 ${EDGE}px #fff`;
 const FILL = 'rgb(29 92 99/.45)';
+/** Changes closer together than this are one burst, as typing is, and flash once: at its start. */
+const BURST_MS = 1500;
 const FLASH: Keyframe[] = [
   { backgroundColor: FILL },
   { backgroundColor: FILL, offset: 0.35 },
@@ -48,9 +50,10 @@ export function outlineBox(
 }
 
 export interface Outline {
-  /** Draws the box around `next`. `fresh` starts over, for another field. Without it the box keeps its element when
-   *  `next` is undefined and the element is still in the page, and flashes when what it shows is not what it showed. */
-  show(next: Element | undefined, fresh?: boolean): void;
+  /** Draws the box around `next`, after a render unless `why` says otherwise. `field` starts over, for another field.
+   *  Else the box keeps its element when `next` is undefined and the element is still in the page. A render flashes when
+   *  what the element shows is not what it showed; `positions`, new ones for the same page, never does. */
+  show(next: Element | undefined, why?: 'field' | 'positions'): void;
 }
 
 export function createOutline(win: Window & typeof globalThis): Outline {
@@ -61,6 +64,8 @@ export function createOutline(win: Window & typeof globalThis): Outline {
   /** The ancestors that cut off what overflows them. */
   let cutters: { node: Element; x: boolean; y: boolean }[] = [];
   let shown = '';
+  /** When what the element shows last changed, by the page's clock. */
+  let changedAt = -Infinity;
   let frame = 0;
 
   const cuttersOf = (target: Element): typeof cutters => {
@@ -111,10 +116,11 @@ export function createOutline(win: Window & typeof globalThis): Outline {
   };
 
   return {
-    show(next, fresh) {
-      if (fresh) {
+    show(next, why) {
+      if (why === 'field') {
         element = undefined;
         shown = '';
+        changedAt = -Infinity;
       }
       element = next ?? (element?.isConnected ? element : undefined);
       if (element !== undefined) {
@@ -122,13 +128,17 @@ export function createOutline(win: Window & typeof globalThis): Outline {
         // A navigation that swaps the document takes the box with it.
         if (!box.isConnected) doc.documentElement.append(box);
         const now = element.outerHTML;
-        // For a visitor who prefers reduced motion the line stays as it is.
-        if (
-          shown !== '' &&
-          now !== shown &&
-          !win.matchMedia('(prefers-reduced-motion: reduce)').matches
-        )
-          box.animate?.(FLASH, { duration: 1400, easing: 'ease-out' });
+        if (why !== 'positions' && shown !== '' && now !== shown) {
+          const at = win.performance.now();
+          // A flash that runs is left to finish: started again at each change, it would stay over the text being typed.
+          // For a visitor who prefers reduced motion the line stays as it is.
+          if (
+            at - changedAt >= BURST_MS &&
+            !win.matchMedia('(prefers-reduced-motion: reduce)').matches
+          )
+            box.animate?.(FLASH, { duration: 1400, easing: 'ease-out' });
+          changedAt = at;
+        }
         shown = now;
       }
       win.cancelAnimationFrame(frame);

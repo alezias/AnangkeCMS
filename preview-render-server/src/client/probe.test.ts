@@ -42,14 +42,14 @@ vi.mock('./landing.ts', () => ({
 // is tested in outline.test.ts.
 const outlined = vi.hoisted(() => ({
   made: 0,
-  calls: [] as [Element | undefined, boolean | undefined][],
+  calls: [] as [Element | undefined, 'field' | 'positions' | undefined][],
 }));
 vi.mock('./outline.ts', () => ({
   createOutline: () => {
     outlined.made += 1;
     return {
-      show: (next: Element | undefined, fresh?: boolean) => {
-        outlined.calls.push([next, fresh]);
+      show: (next: Element | undefined, why?: 'field' | 'positions') => {
+        outlined.calls.push([next, why]);
       },
     };
   },
@@ -6741,11 +6741,11 @@ describe('startProbe: the highlight', () => {
     expect(outlined.made).toBe(0);
     expect(await highlight(h, editing(['title']))).toStrictEqual([
       select('h1'),
-      true,
+      'field',
     ]);
     expect(await highlight(h, editing(['links', 0, 'name']))).toStrictEqual([
       select('b'),
-      true,
+      'field',
     ]);
     expect(outlined.made).toBe(1);
   });
@@ -6792,7 +6792,7 @@ describe('startProbe: the highlight', () => {
   ])('shows nothing for %s', async (_name, message) => {
     const h = await probed();
     await highlight(h, editing(['title']));
-    expect(await highlight(h, message)).toStrictEqual([undefined, true]);
+    expect(await highlight(h, message)).toStrictEqual([undefined, 'field']);
   });
 
   it('shows the field again after a render, as the same field', async () => {
@@ -6810,18 +6810,86 @@ describe('startProbe: the highlight', () => {
     h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
     expect(await highlight(h, editing(['title']))).toStrictEqual([
       undefined,
-      true,
+      'field',
     ]);
     h.idle();
+    // The probe's look is told from a render's: its positions can move the box, with nothing changed on the page.
     await vi.waitFor(() =>
-      expect(outlined.calls.at(-1)).toStrictEqual([select('h1'), undefined]),
+      expect(outlined.calls.at(-1)).toStrictEqual([select('h1'), 'positions']),
     );
+  });
+
+  it('shows nothing when only the whole page holds the fields of a list item', async () => {
+    outlined.calls.length = 0;
+    const h = setup();
+    h.fetch.mockResolvedValue(
+      answerWith('<b>xcms2x One</b><i>xcms3x First</i>', tokens),
+    );
+    document.body.innerHTML = '<b>One</b><i>First</i>';
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    expect(await highlight(h, editing(['links', 0]))).toStrictEqual([
+      undefined,
+      'field',
+    ]);
+    expect(await highlight(h, editing(['links', 0, 'name']))).toStrictEqual([
+      select('b'),
+      'field',
+    ]);
+  });
+
+  it('keeps the position of a marked field through a render that differs there for a moment', async () => {
+    outlined.calls.length = 0;
+    const h = setup();
+    // The text stands twice, so only the position says which element shows the field.
+    const live = '<h1>Hello</h1><p>Hello</p>';
+    const html = `<!DOCTYPE html><html><head></head><body>${live}</body></html>`;
+    h.fetch.mockResolvedValue(
+      answerWith('<h1>xcms1x Hello</h1><p>Hello</p>', tokens),
+    );
+    document.body.innerHTML = live;
+    const render = (): void =>
+      h.probe.rendered(
+        '/blog/a',
+        ['blog/a'],
+        { documents: {}, media: {} },
+        html,
+      );
+    render();
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    await highlight(h, editing(['title']));
+    select('h1').textContent = 'Not yet';
+    render();
+    // For that moment the text is found at its other place.
+    expect(outlined.calls.at(-1)).toStrictEqual([select('p'), undefined]);
+    select('h1').textContent = 'Hello';
+    render();
+    expect(outlined.calls.at(-1)).toStrictEqual([select('h1'), undefined]);
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 7,
+      document: 'blog/a',
+      path: ['title'],
+      relative: false,
+    });
+    expect(h.sent.at(-1)).toStrictEqual({
+      type: 'preview:scroll-result',
+      requestId: 7,
+      found: 'yes',
+      via: 'self',
+    });
   });
 
   it('clears the box when the page is replaced', async () => {
     const h = await probed();
     await highlight(h, editing(['title']));
     h.probe.reset();
-    expect(outlined.calls.at(-1)).toStrictEqual([undefined, true]);
+    expect(outlined.calls.at(-1)).toStrictEqual([undefined, 'field']);
   });
 });
