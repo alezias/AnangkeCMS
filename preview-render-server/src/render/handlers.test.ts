@@ -4,6 +4,7 @@ import { currentOverlay, type OverlayContext } from '../overlay/context.ts';
 import { proxyData } from '../overlay/data-proxy.ts';
 import { DraftError } from '../overlay/errors.ts';
 import { addPlaceholder } from '../overlay/placeholder.ts';
+import { replaceEntry } from '../overlay/probe.ts';
 import type { HandlerDeps } from './handlers.ts';
 import { handleRender, handleValidate, MAX_BODY_BYTES } from './handlers.ts';
 import { NotFoundError } from './render-page.ts';
@@ -1207,6 +1208,90 @@ describe('a marker render that fails on a marked value', () => {
     expect(error.mock.calls).toEqual([
       ['[preview] marker render of "/shop" failed:', thrown],
     ]);
+  });
+
+  /** A fake clock: each render of the page takes `ms`. */
+  function slow(codes: readonly string[], ms: number) {
+    const made = site(codes);
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const inner = made.renderPage.getMockImplementation() as () => Promise<
+      typeof page
+    >;
+    made.renderPage.mockImplementation(async () => {
+      now += ms;
+      const context = currentOverlay()!;
+      replaceEntry(context.probeState!, {
+        data: { title: 'Post' },
+        body: undefined,
+        entry: {
+          schema: { type: 'object', properties: { title: { type: 'string' } } },
+        },
+        format: 'json',
+        document: 'blog/a',
+      });
+      return inner();
+    });
+    return made;
+  }
+
+  it.each([
+    [1999, 2],
+    [2000, 1],
+    [2500, 1],
+  ])(
+    'after a first render of %i ms makes %i renders in all',
+    async (ms, renders) => {
+      const { deps, renderPage } = slow(['code0', 'code1', 'code2'], ms);
+      expect((await marked(deps)).status).toBe(500);
+      expect(renderPage).toHaveBeenCalledTimes(renders);
+    },
+  );
+
+  it('leaves a slow page with breaking data fields its collection positions, without data markers', async () => {
+    const { deps, renderPage } = slow(['code0', 'code1', 'code2'], 1000);
+    expect((await marked(deps)).status).toBe(500);
+    expect(renderPage).toHaveBeenCalledTimes(2);
+    const body = await (await marked(deps, { json: false })).json();
+    expect(
+      Object.values(body.probe.tokens).map(
+        (token) => (token as { document: string }).document,
+      ),
+    ).toEqual(['blog/a']);
+    expect(renderPage).toHaveBeenCalledTimes(3);
+  });
+
+  /** A site that reads a value once and keeps it, marker and all, then fails on `code` until it has no marker. */
+  function keeping(failOn: 'code' | 'kept') {
+    const file = { shop: { title: 'Home', code: 'EUR', note: 'Hello' } };
+    const data = proxyData(KEY, file);
+    let kept: string | undefined;
+    const renderPage = vi.fn(async () => {
+      kept ??= data.shop.title;
+      const { code, note } = data.shop;
+      if (failOn === 'kept' && renderPage.mock.calls.length > 1)
+        throw new Error(`bad value ${kept}`);
+      new Intl.NumberFormat('en', { style: 'currency', currency: code });
+      return { ...page, html: `<p>${kept}</p><p>${note}</p>` };
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    return { deps: makeDeps({ renderPage }), renderPage };
+  }
+
+  it('numbers each attempt after the one before, so a kept marker names no field', async () => {
+    const { deps } = keeping('code');
+    const body = await (await marked(deps)).json();
+    // The first attempt gave the markers 1 to 3.
+    expect(body.html).toContain('Home xcms1x');
+    expect(Object.keys(body.probe.tokens)).toEqual(['xcms4x', 'xcms5x']);
+    expect(namesOf(body.probe.tokens)).toEqual(['title', 'note']);
+  });
+
+  it('does not try again for an error that quotes a marker of an earlier attempt', async () => {
+    const { deps, renderPage } = keeping('kept');
+    expect((await marked(deps)).status).toBe(500);
+    expect(renderPage).toHaveBeenCalledTimes(2);
   });
 
   it('does not run a normal render again', async () => {

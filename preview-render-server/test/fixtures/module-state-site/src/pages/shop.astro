@@ -1,0 +1,22 @@
+---
+// Fails on a currency code that is none, after the posts were read and kept: a render that is run again gets the posts
+// of the attempt before.
+import shop from '../data/shop.json';
+import { allPosts } from '../lib/posts.ts';
+
+const posts = await allPosts();
+const price = new Intl.NumberFormat('en', {
+  style: 'currency',
+  currency: shop.shop.currency,
+}).format(5);
+---
+<html lang="en">
+  <head>
+    <title>Shop</title>
+  </head>
+  <body>
+    {posts.map((post) => <h1>{post.data.title}</h1>)}
+    <h2>{shop.shop.heading}</h2>
+    <p>{price}</p>
+  </body>
+</html>

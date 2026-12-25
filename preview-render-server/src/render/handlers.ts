@@ -27,6 +27,9 @@ import { NotFoundError } from './render-page.ts';
 
 /** How often a failed marker render is run again, each time without the marker of one more field. */
 const MAX_MARKER_RETRIES = 5;
+/** No marker render is run again once this long has passed since the first one began. The page asks for a marker render
+ *  with a time limit of its own, and may still ask once more without the markers of data files. */
+const MARKER_RETRY_WINDOW_MS = 2000;
 
 export interface HandlerDeps {
   /** Renders the page for a URL (render-page.ts bound to the site). */
@@ -38,7 +41,7 @@ export interface HandlerDeps {
   /** The settings file's `pages` (own-document.ts, declaredPagesOf). */
   declaredPages(): ReadonlyMap<string, string>;
   /** What the build knows about the site's JSON data files, for a probe render. */
-  probeSetup(): Omit<ProbeSetup, 'json' | 'exclude'>;
+  probeSetup(): Omit<ProbeSetup, 'json' | 'exclude' | 'after'>;
 }
 
 export const json = (
@@ -175,6 +178,8 @@ export async function handleRender(
     ),
   );
   const started = performance.now();
+  // Each attempt numbers its markers after the ones of the attempt before.
+  let after = 0;
   let context: OverlayContext;
   let page: RenderedPage;
   for (let again = 0; ; again++) {
@@ -188,6 +193,7 @@ export async function handleRender(
             probeState: createProbe({
               ...marking,
               exclude: Object.fromEntries(unmarked),
+              after,
             }),
           }),
       imagePlaceholders: true,
@@ -211,11 +217,15 @@ export async function handleRender(
         );
       }
       const kind = marking === undefined ? 'render' : 'marker render';
+      const probe = context.probeState;
       const field =
-        context.probeState === undefined || again === MAX_MARKER_RETRIES
+        probe === undefined ||
+        again === MAX_MARKER_RETRIES ||
+        performance.now() - started >= MARKER_RETRY_WINDOW_MS
           ? undefined
-          : fieldNamedBy(error, context.probeState);
-      if (field !== undefined) {
+          : fieldNamedBy(error, probe);
+      if (probe !== undefined && field !== undefined) {
+        after = probe.next - 1;
         console.warn(
           `[preview] marker render of "${requested}" failed on a field's marker; rendering again without it: ${field.document} ${JSON.stringify(field.path)}`,
         );

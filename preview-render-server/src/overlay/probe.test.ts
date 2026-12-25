@@ -1002,6 +1002,24 @@ describe('the token cap', () => {
     expect(probeResult(probe)).toEqual({ tokens: {}, capped: true });
   });
 
+  it.each([
+    [0, 'xcms1x'],
+    [PROBE_TOKEN_CAP, `xcms${(PROBE_TOKEN_CAP + 1).toString(36)}x`],
+  ])(
+    'numbers its markers after %i, and counts the cap from there',
+    (after, first) => {
+      const probe = createProbe({ after });
+      expect(readEntry(probe, { title: 'First' }, undefined).data).toEqual({
+        title: `First ${first}`,
+      });
+      probe.next = after + PROBE_TOKEN_CAP;
+      readEntry(probe, { title: 'Last' }, undefined);
+      expect(probeResult(probe).capped).toBe(false);
+      readEntry(probe, { title: 'Past' }, undefined);
+      expect(probeResult(probe).capped).toBe(true);
+    },
+  );
+
   it('does not count the tokens of data files', () => {
     const probe = createProbe();
     probe.next = PROBE_TOKEN_CAP + 1;

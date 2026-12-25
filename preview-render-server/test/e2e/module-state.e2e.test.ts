@@ -4,6 +4,7 @@
 // it, and this file says so when it is missing.
 import fs from 'node:fs';
 import path from 'node:path';
+import type { ProbeResult } from 'preview-protocol';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   type PreviewServer,
@@ -80,5 +81,32 @@ describe('a site that keeps its posts in module state, under fresh', () => {
     expect(again.status).toBe(200);
     expect(again.json.html).toContain(`<h1>${DRAFT.title}</h1>`);
     expect(again.json.html).not.toContain(SAVED_TITLE);
+  }, 60_000);
+});
+
+describe('a marker render that is run again on a site that keeps its posts in module state', () => {
+  it('gives the kept post no position, rather than the position of another field', async () => {
+    const response = await fetch(`${BASE}/__preview/render?path=%2Fshop`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ documents: {}, probe: true }),
+    });
+    expect(response.status).toBe(200);
+    const { html, probe } = (await response.json()) as {
+      html: string;
+      probe: ProbeResult;
+    };
+    // The second attempt shows the post the first one kept, with the first one's marker: it names no field.
+    const kept = /<h1>[^<]*(xcms[0-9a-z]+x)<\/h1>/.exec(html)?.[1];
+    expect(kept).toBeDefined();
+    expect(Object.keys(probe.tokens)).not.toContain(kept);
+    const heading = /<h2>[^<]*(xcms[0-9a-z]+x)<\/h2>/.exec(html)?.[1] ?? '';
+    expect(probe.tokens[heading]).toMatchObject({
+      path: ['shop', 'heading'],
+    });
+    expect(probe.skipped?.['data:src/data/shop.json']).toContainEqual([
+      'shop',
+      'currency',
+    ]);
   }, 60_000);
 });
