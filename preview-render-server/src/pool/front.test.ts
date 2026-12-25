@@ -12,6 +12,7 @@ import {
   replyWith,
   settle,
 } from '../../test/support/fake-pool-workers.ts';
+import type { AddressBook } from '../book/types.ts';
 import { createReloadMarks, type ReloadMarks } from '../reload/marks.ts';
 import { MAX_BODY_BYTES } from '../render/handlers.ts';
 import { PoolError } from './errors.ts';
@@ -817,5 +818,107 @@ describe('/__preview/addresses', () => {
       body: '{"documents":{}}',
     });
     expect(response.status).toBe(409);
+  });
+});
+
+describe('POST /__preview/render with an address book', () => {
+  const own = { document: 'blog/a', rule: 'param' as const };
+  const BOOKED =
+    '"booked":{"route":"/blog/[slug]","document":"blog/a","rule":"param"}';
+
+  const bookOf = (
+    path = '/blog/a',
+    state: AddressBook['state'] = 'complete',
+  ): AddressBook => ({
+    state,
+    addresses: [
+      { path: '/blog/b', route: '/blog/[slug]' },
+      { path, route: '/blog/[slug]', own },
+    ],
+    routes: [],
+    failed: [],
+  });
+
+  /** The body the pool was given for a render of `page`. */
+  async function bodyFor(
+    book: AddressBook,
+    page = '/blog/a',
+    body = '{"documents":{}}',
+    reload?: ReloadMarks,
+  ): Promise<string | undefined> {
+    const pool = fakePool();
+    const started = createServer((req, res) => {
+      void handlePoolRoute(pool, req, res, reload, () => book);
+    });
+    server = started;
+    await new Promise<void>((resolve) =>
+      started.listen(0, '127.0.0.1', resolve),
+    );
+    const { port } = started.address() as AddressInfo;
+    await fetch(
+      `http://127.0.0.1:${port}/__preview/render?path=${encodeURIComponent(page)}`,
+      { method: 'POST', headers: JSON_HEADERS, body },
+    );
+    return pool.jobs[0]?.body;
+  }
+
+  it('adds what the book holds for the address, with its route', async () => {
+    expect(await bodyFor(bookOf())).toBe(`{"documents":{},${BOOKED}}`);
+  });
+
+  it.each([
+    ['a slash at the end', '/blog/a', '/blog/a/'],
+    ['a query', '/blog/a', '/blog/a?x=1'],
+    ['an anchor', '/blog/a', '/blog/a#top'],
+    ['an escaped letter', '/blog/%C3%A9', '/blog/\u00e9'],
+  ])('finds the address written with %s', async (_, path, page) => {
+    expect(await bodyFor(bookOf(path), page)).toBe(
+      `{"documents":{},${BOOKED}}`,
+    );
+  });
+
+  it('stands over one the request sent', async () => {
+    const sent =
+      '{"documents":{},"booked":{"route":"/","document":"x","rule":"read"}} ';
+    const given = JSON.parse((await bodyFor(bookOf(), '/blog/a', sent)) ?? '');
+    expect(given.booked).toStrictEqual({ route: '/blog/[slug]', ...own });
+  });
+
+  it.each(['building', 'unavailable'] as const)(
+    'adds nothing while the book is %s',
+    async (state) => {
+      expect(await bodyFor(bookOf('/blog/a', state))).toBe('{"documents":{}}');
+    },
+  );
+
+  it.each([
+    ['an address the book does not list', '/blog/c'],
+    ['an address with no document', '/blog/b'],
+  ])('adds nothing for %s', async (_, page) => {
+    expect(await bodyFor(bookOf(), page)).toBe('{"documents":{}}');
+  });
+
+  it('leaves a body that is no envelope as it is', async () => {
+    expect(await bodyFor(bookOf(), '/blog/a', '{"documents":1}')).toBe(
+      '{"documents":1}',
+    );
+  });
+
+  it.each([
+    ['at', 0, true],
+    ['over', 1, false],
+  ])('keeps the body it gives %s the cap within it', async (_, over, added) => {
+    const empty = `{"documents":{},"base":"",${BOOKED}}`;
+    const base = 'a'.repeat(MAX_BODY_BYTES - empty.length + over);
+    const sent = `{"documents":{},"base":"${base}"}`;
+    const given = await bodyFor(bookOf(), '/blog/a', sent);
+    expect(given?.length).toBe(added ? MAX_BODY_BYTES : sent.length);
+  });
+
+  it('gives the reload marks the body as the request sent it', async () => {
+    const reload = createReloadMarks({ paths: [], builtPage: () => '' });
+    const mark = vi.spyOn(reload, 'mark');
+    await bodyFor(bookOf(), '/blog/a', '{"documents":{}}', reload);
+    expect(mark.mock.calls[0]?.[0].request).toBe('{"documents":{}}');
   });
 });

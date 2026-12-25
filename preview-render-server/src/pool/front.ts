@@ -4,8 +4,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressBook } from '../book/types.ts';
 import type { ReloadMarks } from '../reload/marks.ts';
-import { parseEnvelope } from '../render/envelope.ts';
+import { type EnvelopeResult, parseEnvelope } from '../render/envelope.ts';
 import { MAX_BODY_BYTES } from '../render/handlers.ts';
+import { pathSegments } from '../render/match-route.ts';
 import { rejectCrossSite, rejectUnlessContentType } from '../request-guard.ts';
 import { errorResponse, PoolError } from './errors.ts';
 import type { RenderPool } from './pool.ts';
@@ -16,15 +17,36 @@ const FRAME_HEADER = 'x-preview-frame';
 /** The warm spares the pool keeps, after the memory cap: it goes with the mode, once the mode is known. */
 export const SPARES_HEADER = 'x-avc-render-spares';
 
-/** Whether the render request body is a probe render: its validated envelope carries `probe`. A body that is not
- *  JSON, or whose envelope does not parse, is not a probe (the render route answers it 400/422, which the marks ignore). */
-function isProbeBody(body: string): boolean {
+/** The render request body's envelope, or undefined for a body that is not JSON or does not parse (the render route
+ *  answers it 400/422, which the marks ignore). */
+function envelopeOf(
+  body: string,
+): Extract<EnvelopeResult, { ok: true }> | undefined {
   try {
     const parsed = parseEnvelope(JSON.parse(body));
-    return parsed.ok && parsed.probe !== undefined;
+    return parsed.ok ? parsed : undefined;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+/** A URL path as two writings of it compare: no query, no slash at the end, escaped letters read. */
+const addressOf = (path: string): string =>
+  // Every path is under the root.
+  (pathSegments(path.split(/[?#]/, 1)[0] as string, '/') as string[]).join('/');
+
+/** The body of an envelope with what a complete address book holds for the page, for a render that finds no own
+ *  document. A book that is not complete says nothing, and neither does it about a route it could not list. It is written
+ *  as the last field of the object, so it stands over one the request sent. */
+function withBooked(body: string, page: string, book: AddressBook): string {
+  if (book.state !== 'complete') return body;
+  const address = addressOf(page);
+  const found = book.addresses.find(({ path }) => addressOf(path) === address);
+  if (found?.own === undefined) return body;
+  const booked = JSON.stringify({ route: found.route, ...found.own });
+  const added = `${body.slice(0, body.lastIndexOf('}'))},"booked":${booked}}`;
+  // The worker refuses a body over the cap.
+  return Buffer.byteLength(added) > MAX_BODY_BYTES ? body : added;
 }
 
 /** The request headers the site's render route reads: all a worker is given of the request. */
@@ -165,6 +187,7 @@ async function serveRender(
   req: IncomingMessage,
   res: ServerResponse,
   reload: ReloadMarks | undefined,
+  addressBook: (() => AddressBook) | undefined,
 ): Promise<void> {
   const body = await acceptBody(req, res);
   if (body === undefined) return;
@@ -174,7 +197,8 @@ async function serveRender(
   const frame = req.headers[FRAME_HEADER];
   const frameId = typeof frame === 'string' ? frame : '';
   // Isolation follows the validated body, not a header: a probe body without the header must still skip the marks.
-  const probe = isProbeBody(body);
+  const envelope = envelopeOf(body);
+  const probe = envelope?.probe !== undefined;
   // A probe render never touches the reload marks: its token-bearing HTML must not replace the kept render.
   const ticket = probe
     ? undefined
@@ -188,7 +212,8 @@ async function serveRender(
       page,
       url,
       headers: forwardedHeaders(req),
-      body,
+      body:
+        envelope && addressBook ? withBooked(body, page, addressBook()) : body,
     });
     // A page the site marks to reload gets its mode in the answer (reload/marks.ts); any other answer goes as it is.
     const reply = probe
@@ -243,7 +268,7 @@ export async function handlePoolRoute(
   const pathname = (req.url ?? '').split('?')[0];
   if (!pathname?.startsWith('/__preview/')) return false;
   if (req.method === 'POST' && pathname === '/__preview/render') {
-    await serveRender(pool, req, res, reload);
+    await serveRender(pool, req, res, reload, addressBook);
     return true;
   }
   if (req.method === 'POST' && pathname === '/__preview/addresses') {

@@ -453,6 +453,13 @@ route lists two addresses or more, every one of them matches an entry of that
 collection, and no other such collection does. The `documents` list of a render answer still misses the
 collection.
 
+When no rule finds one, a render takes the document that
+[the address book](#the-address-book-srcbook) holds for the address, with the
+rule the book found it by: the node's front puts it in the body it gives the
+render worker. Only a `complete` book says anything, only for the route that
+listed the address, and only while the drafts have not deleted the document. A
+paginated page takes none.
+
 Both fields are optional: a bundle built before them sends neither. The bridge
 sends both to the editor in `preview:rendered`, with the rest of the render
 answer.

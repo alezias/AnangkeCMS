@@ -108,6 +108,28 @@ describe('parseEnvelope', () => {
     );
   });
 
+  it('carries the document of the address book through', () => {
+    const booked = { route: '/[slug]', document: 'blog/a', rule: 'props' };
+    expect(parseEnvelope({ documents: {}, booked })).toStrictEqual({
+      ok: true,
+      documents: {},
+      media: {},
+      booked,
+    });
+  });
+
+  it.each([
+    ['a string', 'blog/a'],
+    ['null', null],
+    ['without a route', { document: 'blog/a', rule: 'props' }],
+    ['without a document', { route: '/', rule: 'props' }],
+    ['with a rule there is none of', { route: '/', document: 'a', rule: 'x' }],
+  ])('refuses a document of the address book that is %s', (_name, booked) => {
+    expect(message({ documents: {}, booked })).toBe(
+      '"booked" must be a route, a document and its rule',
+    );
+  });
+
   it('names the part that failed', () => {
     expect(message('text')).toMatch(/JSON object/);
     expect(message([])).toMatch(/JSON object/);
