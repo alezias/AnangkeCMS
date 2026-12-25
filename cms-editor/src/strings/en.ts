@@ -287,6 +287,7 @@ export const en: Strings = {
   alsoLabel: 'Also:',
   addressName: 'Address',
   nothingToEdit: 'Not editable',
+  pageNotSearched: 'This page could not be searched',
   fieldPathLabel: (labels) => labels.join(' › '),
   valueMismatch:
     'This value does not fit the field its schema describes, so it is edited as JSON.',

@@ -34,6 +34,8 @@ export interface ShownFields {
   readonly documents: ReadonlyMap<string, ShownDocument>;
   /** False when the probe failed, timed out or was capped: no field is marked as not shown then. */
   readonly complete: boolean;
+  /** True when the probe gave no answer at all, so the page's fields were never searched. */
+  readonly failed?: true;
 }
 
 /** A quiet note a field row shows about whether the page shows the field. */
@@ -65,7 +67,9 @@ export function shownFieldsOf(
       ),
     });
   }
-  return { path, documents: entries, complete };
+  // A probe that found nothing still completes, and a capped one names its documents.
+  const failed = !complete && entries.size === 0;
+  return { path, documents: entries, complete, ...(failed && { failed }) };
 }
 
 /** The places a document's row shows: the landmarks that hold one of its located fields, each once and in PLACE_ORDER.
@@ -92,7 +96,7 @@ export function withoutNegativeClaims(shown: ShownFields): ShownFields {
       skipped: found.skipped,
       places: found.places,
     });
-  return { path: shown.path, documents, complete: false };
+  return { ...shown, documents, complete: false };
 }
 
 /** Whether the page body and head have a locator for this field of this document. */

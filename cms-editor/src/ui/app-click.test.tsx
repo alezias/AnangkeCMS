@@ -774,6 +774,16 @@ describe('App click-to-field', () => {
   const noteOf = (root: HTMLElement) =>
     root.querySelector('[aria-live="polite"] .click-note')?.textContent;
 
+  it('says that the page could not be searched when its probe gave no answer', async () => {
+    const { root, click, shown } = mount({}, []);
+    shown.value = shownFieldsOf('/blog', {}, false);
+    await clickOn(click, textClick('Nothing here'));
+    await vi.waitFor(() => expect(noteOf(root)).toBe(en.pageNotSearched));
+    shown.value = shownFieldsOf('/blog', {}, true);
+    await clickOn(click, textClick('Nothing there'));
+    await vi.waitFor(() => expect(noteOf(root)).toBe(en.nothingToEdit));
+  });
+
   it('notes over the frame that there is nothing to edit, until the next click', async () => {
     const { root, session, click } = mount(
       {
