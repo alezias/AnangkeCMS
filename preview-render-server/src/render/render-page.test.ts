@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RouteRecord } from '../manifest/types.ts';
+import {
+  createOverlayContext,
+  currentOverlay,
+  runWithOverlay,
+} from '../overlay/context.ts';
 import type { PageModule, RenderPageDeps } from './render-page.ts';
 import { NotFoundError, renderPage } from './render-page.ts';
 
@@ -44,6 +49,26 @@ describe('renderPage', () => {
     expect(options.request.url).toBe('http://x/blog');
     expect(options.props).toEqual({});
     expect(options.partial).toBe(false);
+  });
+
+  it('hands back the address after the base, the params, the props and what getStaticPaths read whole', async () => {
+    const getStaticPaths = async () => {
+      currentOverlay()?.pathReads?.add('blog');
+      return [{ params: { slug: 'a' }, props: { n: 1 } }];
+    };
+    const { deps } = setup({ '/p/[slug]': { default: 'p', getStaticPaths } }, [
+      route('/p/[slug]', ['slug']),
+    ]);
+    deps.rules = { base: '/docs', trailingSlash: 'ignore' };
+    const result = await runWithOverlay(createOverlayContext(), () =>
+      renderPage(deps, new URL('http://x/docs/p/a/')),
+    );
+    expect(result.evidence).toStrictEqual({
+      address: ['p', 'a'],
+      params: { slug: 'a' },
+      props: { n: 1 },
+      pathCollections: ['blog'],
+    });
   });
 
   it('a dynamic page gets the props of the getStaticPaths entry with the same params', async () => {

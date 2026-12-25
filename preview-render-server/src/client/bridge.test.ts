@@ -381,6 +381,32 @@ describe('startBridge', () => {
     });
   });
 
+  it.each<[string, Partial<RenderResponse>]>([
+    ['an older bundle, without `own` and `named`', {}],
+    [
+      'a bundle with them',
+      { own: { document: 'blog/blog-1', rule: 'props' }, named: [] },
+    ],
+  ])('reports the same render for the answer of %s', async (_, extra) => {
+    bridge = await setup(PAGE, []);
+    bridge.fetch.mockResolvedValue(rendered(blocks('<p>x</p>'), extra));
+
+    bridge.post(draft());
+
+    await vi.waitFor(() =>
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
+    );
+    expect(bridge.sent().at(-1)).toStrictEqual({
+      type: 'preview:rendered',
+      path: '/blog/blog-1',
+      documents: ['blog/blog-1'],
+      collections: [],
+      limits: [],
+      placeholders: [],
+      renderMs: 4.2,
+    });
+  });
+
   it('answers the newest of two quick drafts with its id, and drops the answer to the older one', async () => {
     bridge = await setup(PAGE, []);
     let releaseFirst: (response: Response) => void = () => undefined;

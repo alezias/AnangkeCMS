@@ -1,0 +1,382 @@
+import { describe, expect, it } from 'vitest';
+import { createOverlayContext, runWithOverlay } from '../overlay/context.ts';
+import { proxyData } from '../overlay/data-proxy.ts';
+import { ownDocumentOf, type PageEvidence } from './own-document.ts';
+
+const entry = (collection: string, id: string) => ({
+  collection,
+  id,
+  data: {},
+});
+
+interface Case {
+  address?: string[];
+  params?: Record<string, string | undefined>;
+  props?: Record<string, unknown>;
+  pathCollections?: string[];
+  named?: string[];
+  built?: string[];
+  overlay?: Record<string, unknown>;
+}
+
+function own({
+  address = [],
+  params = {},
+  props = {},
+  pathCollections = [],
+  named = [],
+  built = [],
+  overlay = {},
+}: Case) {
+  const evidence: PageEvidence = {
+    address,
+    params,
+    props,
+    pathCollections,
+  };
+  const keys = [
+    ...built,
+    ...Object.values(props).flatMap((value) => keyOf(value)),
+    ...keyOf(props),
+    ...named,
+  ];
+  return ownDocumentOf({
+    evidence,
+    named,
+    built: keys.map((key) => ({
+      key,
+      format: 'md' as const,
+      buildTime: false,
+      revision: 'r',
+    })),
+    overlay,
+  });
+}
+
+function keyOf(value: unknown): string[] {
+  const found = value as { collection?: unknown; id?: unknown } | undefined;
+  return typeof found?.collection === 'string' && typeof found.id === 'string'
+    ? [`${found.collection}/${found.id}`]
+    : [];
+}
+
+describe('rule: the entry in the props', () => {
+  it.each([
+    ['the props themselves', entry('blog', 'a')],
+    ['a direct value of them', { post: entry('blog', 'a'), title: 'T' }],
+    [
+      'the same entry twice',
+      { post: entry('blog', 'a'), again: entry('blog', 'a') },
+    ],
+  ])('takes the one entry: %s', (_, props) => {
+    expect(own({ props })).toStrictEqual({
+      document: 'blog/a',
+      rule: 'props',
+    });
+  });
+
+  it.each([
+    ['one level deeper', { item: { post: entry('blog', 'a') } }],
+    ['in a list', { posts: [entry('blog', 'a')] }],
+    ['the data of an entry alone', { title: 'T', body: 'b' }],
+    ['a reference', { author: { collection: 'team', id: 'jane' } }],
+    ['no collection', { id: 'a', data: {} }],
+    ['no id', { collection: 'blog', data: {} }],
+    ['data that is no object', { collection: 'blog', id: 'a', data: 'x' }],
+    ['a null value', { post: null }],
+  ])('takes nothing: %s', (_, props) => {
+    expect(own({ props, built: ['blog/a', 'team/jane'] })).toBeUndefined();
+  });
+
+  it('takes nothing for an entry that is no document', () => {
+    expect(
+      ownDocumentOf({
+        evidence: {
+          address: [],
+          params: {},
+          props: { post: entry('blog', 'mapped') },
+          pathCollections: [],
+        },
+        named: [],
+        built: undefined,
+        overlay: {},
+      }),
+    ).toBeUndefined();
+  });
+
+  it('takes an entry that only the draft has, and not a removed one', () => {
+    const evidence: PageEvidence = {
+      address: [],
+      params: {},
+      props: { post: entry('blog', 'new') },
+      pathCollections: [],
+    };
+    const built = [
+      { key: 'blog/new', format: 'md', buildTime: false, revision: 'r' },
+    ] as const;
+    expect(
+      ownDocumentOf({
+        evidence,
+        named: [],
+        built: undefined,
+        overlay: { 'blog/new': {} },
+      }),
+    ).toStrictEqual({ document: 'blog/new', rule: 'props' });
+    expect(
+      ownDocumentOf({
+        evidence,
+        named: [],
+        built: [...built],
+        overlay: { 'blog/new': null },
+      }),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ['the whole id', ['issues', '3'], { n: '3' }, ['2', '3', '4'], '3'],
+    [
+      'the whole id over folders',
+      ['docs', 'guides', 'intro'],
+      { slug: 'guides/intro' },
+      ['intro', 'guides/intro'],
+      'guides/intro',
+    ],
+    [
+      'the whole id from several params',
+      ['fr', 'about'],
+      { lang: 'fr', slug: 'about' },
+      ['en/about', 'fr/about'],
+      'fr/about',
+    ],
+    [
+      'the whole id from a static folder of the address',
+      ['fr', 'about'],
+      { slug: 'about' },
+      ['en/about', 'fr/about'],
+      'fr/about',
+    ],
+    [
+      'the id without its language folder',
+      ['blog', 'hello'],
+      { slug: 'hello' },
+      ['en/hello', 'en/other'],
+      'en/hello',
+    ],
+    [
+      'the id without a regional language folder',
+      ['hello'],
+      { slug: 'hello' },
+      ['pt-BR/hello', 'pt-BR/other'],
+      'pt-BR/hello',
+    ],
+    [
+      'the last part of the id',
+      ['blog', 'hello'],
+      { slug: 'hello' },
+      ['2024/hello', '2024/other'],
+      '2024/hello',
+    ],
+    [
+      'the id without its language before the last part',
+      ['hello'],
+      { slug: 'hello' },
+      ['en/hello', 'news/old/hello'],
+      'en/hello',
+    ],
+  ])('with several, matches %s', (_, address, params, ids, expected) => {
+    const props = Object.fromEntries(
+      ids.map((id, index) => [`p${index}`, entry('blog', id)]),
+    );
+    expect(own({ address, params, props })).toStrictEqual({
+      document: `blog/${expected}`,
+      rule: 'props',
+    });
+  });
+
+  it.each([
+    ['two ids match alike', { slug: 'about' }, ['en/about', 'de/about']],
+    ['none matches', { slug: 'zzz' }, ['a', 'b']],
+    ['no address', { slug: undefined }, ['a', 'b']],
+  ])('with several, takes nothing when %s', (_, params, ids) => {
+    const props = Object.fromEntries(
+      ids.map((id, index) => [`p${index}`, entry('blog', id)]),
+    );
+    expect(own({ params, props })).toBeUndefined();
+  });
+
+  it('takes the id of the most folders, in whichever order they come', () => {
+    const props = {
+      a: entry('blog', 'guides/intro'),
+      b: entry('blog', 'intro'),
+    };
+    expect(
+      own({ address: ['guides', 'intro'], params: {}, props }),
+    ).toStrictEqual({ document: 'blog/guides/intro', rule: 'props' });
+  });
+
+  it.each(['api', 'e', 'en-', 'en-USA', 'xen'])(
+    'a folder named %s is no language folder',
+    (folder) => {
+      // Read as a language, it would tie with the English one.
+      const props = {
+        a: entry('blog', `${folder}/hello`),
+        b: entry('blog', 'en/hello'),
+      };
+      expect(own({ params: { slug: 'hello' }, props })).toStrictEqual({
+        document: 'blog/en/hello',
+        rule: 'props',
+      });
+    },
+  );
+
+  it('takes nothing on a paginated page, by any rule', () => {
+    const props = {
+      page: { data: [], currentPage: 2, lastPage: 3 },
+      tag: entry('tags', '2'),
+    };
+    expect(
+      own({
+        address: ['blog', '2'],
+        params: { page: '2' },
+        props,
+        named: ['blog/2'],
+        pathCollections: ['blog'],
+        built: ['blog/2'],
+      }),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ['no data', { currentPage: 1, lastPage: 1 }],
+    ['no current page', { data: [], lastPage: 1 }],
+    ['no last page', { data: [], currentPage: 1 }],
+  ])('a `page` prop with %s is not pagination', (_, page) => {
+    expect(own({ props: { page, post: entry('blog', 'a') } })).toStrictEqual({
+      document: 'blog/a',
+      rule: 'props',
+    });
+  });
+
+  it('does not read a data module passed as a prop', () => {
+    const context = createOverlayContext();
+    const menu = proxyData('data:src/menu.json', {
+      collection: 'blog',
+      id: 'a',
+      data: {},
+    });
+    runWithOverlay(context, () => {
+      for (const props of [{ menu }, { page: menu }, menu])
+        expect(
+          ownDocumentOf({
+            evidence: {
+              address: [],
+              params: {},
+              props,
+              pathCollections: [],
+            },
+            named: [],
+            built: undefined,
+            overlay: { 'blog/a': {} },
+          }),
+        ).toBeUndefined();
+    });
+    expect([...context.reads]).toStrictEqual([]);
+  });
+});
+
+describe('rule: an entry read by name', () => {
+  it.each([
+    ['the whole id', { slug: 'hello' }, 'blog/hello'],
+    ['the id without its language folder', { slug: 'hello' }, 'blog/en/hello'],
+    ['the last part of the id', { slug: 'hello' }, 'blog/2024/hello'],
+    ['several params', { lang: 'fr', slug: 'about' }, 'pages/fr/about'],
+    [
+      'the params that have a value',
+      { rest: undefined, lang: 'fr', slug: 'about' },
+      'pages/fr/about',
+    ],
+  ])('matches a param: %s', (_, params, key) => {
+    expect(own({ params, named: [key, 'settings/site'] })).toStrictEqual({
+      document: key,
+      rule: 'read',
+    });
+  });
+
+  it.each([
+    ['two match alike', { slug: 'a' }, ['blog/a', 'docs/a']],
+    ['none matches', { slug: 'a' }, ['blog/b']],
+    ['no param has a value', { rest: undefined }, ['blog/a']],
+  ])('takes nothing when %s', (_, params, named) => {
+    expect(own({ params, named })).toBeUndefined();
+  });
+
+  it('matches params, not static parts of the address', () => {
+    expect(
+      own({ address: ['blog'], params: {}, named: ['pages/blog'] }),
+    ).toBeUndefined();
+  });
+
+  it('comes after the props', () => {
+    expect(
+      own({
+        params: { slug: 'a' },
+        props: { post: entry('blog', 'b') },
+        named: ['docs/a'],
+      }),
+    ).toStrictEqual({ document: 'blog/b', rule: 'props' });
+  });
+});
+
+describe('rule: a param against the collections of getStaticPaths', () => {
+  it('takes the one entry that matches', () => {
+    expect(
+      own({
+        params: { slug: 'hello' },
+        pathCollections: ['blog'],
+        built: ['blog/hello', 'blog/other', 'docs/hello'],
+      }),
+    ).toStrictEqual({ document: 'blog/hello', rule: 'param' });
+  });
+
+  it('counts the drafts and leaves out the removed entries', () => {
+    expect(
+      own({
+        params: { slug: 'new' },
+        pathCollections: ['blog'],
+        overlay: { 'blog/new': {} },
+      }),
+    ).toStrictEqual({ document: 'blog/new', rule: 'param' });
+    expect(
+      own({
+        params: { slug: 'old' },
+        pathCollections: ['blog'],
+        built: ['blog/old'],
+        overlay: { 'blog/old': null },
+      }),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ['two collections match', ['blog', 'docs']],
+    ['the collection was not read', []],
+  ])('takes nothing when %s', (_, pathCollections) => {
+    expect(
+      own({
+        params: { slug: 'hello' },
+        pathCollections,
+        built: ['blog/hello', 'docs/hello'],
+      }),
+    ).toBeUndefined();
+  });
+
+  it('comes after the entry read by name', () => {
+    expect(
+      own({
+        params: { slug: 'a' },
+        named: ['docs/a'],
+        pathCollections: ['blog'],
+        built: ['blog/a'],
+      }),
+    ).toStrictEqual({ document: 'docs/a', rule: 'read' });
+  });
+});

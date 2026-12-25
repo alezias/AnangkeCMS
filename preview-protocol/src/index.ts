@@ -93,6 +93,16 @@ export interface ProbeOptions {
 /** The landmark element a field is located in. */
 export type Landmark = 'header' | 'nav' | 'main' | 'aside' | 'footer';
 
+/** How the render found the document of a page: the entry in the props of getStaticPaths, an entry read by name during
+ *  the render that matches a param, or a param that matches one entry of the collections getStaticPaths read. */
+export type OwnRule = 'props' | 'read' | 'param';
+
+/** The document a page is about. */
+export interface OwnDocument {
+  document: string;
+  rule: OwnRule;
+}
+
 /** 200 answer of POST /__preview/render. */
 export interface RenderResponse {
   html: string;
@@ -102,6 +112,11 @@ export interface RenderResponse {
   /** The whole-collection reads of the render (a collection name, no "/" or
    *  "data:"): the reads `documents` already expanded into their entries. */
   collections: string[];
+  /** The page's own document. Absent when no rule finds exactly one, and from a bundle built before it existed. */
+  own?: OwnDocument;
+  /** Keys of the entries read by name during the page's render; what getStaticPaths read is not in it. Absent from a
+   *  bundle built before it existed. */
+  named?: string[];
   limits: Limit[];
   /** The image placeholders of the render, once per `src`: an empty image of either kind, and an unresolved path of an
    *  `image()` field. Each limit is the bare `image-placeholder`. */

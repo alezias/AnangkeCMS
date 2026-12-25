@@ -19,6 +19,7 @@ import { discoveredDocuments } from './discover.ts';
 import type { Envelope } from './envelope.ts';
 import { parseEnvelope } from './envelope.ts';
 import { extractHead, stripSourceScripts } from './head.ts';
+import { ownDocumentOf } from './own-document.ts';
 import type { RenderedPage } from './render-page.ts';
 import { NotFoundError } from './render-page.ts';
 
@@ -195,17 +196,26 @@ export async function handleRender(
 
   const html = stripSourceScripts(page.html);
   const renderMs = Math.round((performance.now() - started) * 10) / 10;
+  const builtDocuments = deps.builtDocuments();
+  const own = ownDocumentOf({
+    evidence: page.evidence,
+    named: context.named,
+    built: builtDocuments,
+    overlay: envelope.documents,
+  });
   const body: RenderResponse = {
     html,
     head: extractHead(html),
     documents: discoveredDocuments(
       context.reads,
-      deps.builtDocuments(),
+      builtDocuments,
       envelope.documents,
     ),
     collections: [...context.reads]
       .filter((read) => !read.startsWith('data:') && !read.includes('/'))
       .sort(),
+    ...(own === undefined ? {} : { own }),
+    named: [...context.named].sort(),
     limits: [...context.limits].sort() as Limit[],
     placeholders: context.placeholders.map(({ src }) => ({ src })),
     ...(context.probeState === undefined

@@ -378,7 +378,7 @@ example `src/lib/content.ts`), or wrap the plugin's data access in such a module
 ### Request contract
 
 - **`POST /__preview/render?path=<url path>`**, body `{ documents, media }`.
-  - `200`: `{ html, head, documents, limits, renderMs }`;
+  - `200`: `{ html, head, documents, collections, own?, named?, limits, placeholders, renderMs }` ([the page's own document](#the-pages-own-document));
   - `400`: the body isn't the envelope (the message names the part);
   - `403`: a cross-site request;
   - `404`: not a JSON request, or no route matches `path`;
@@ -403,6 +403,33 @@ example `src/lib/content.ts`), or wrap the plugin's data access in such a module
   the site's modules, so the node answers it as soon as it listens.
 - **Preview builds only:** the site's normal `npm run build` is plain static,
   with no routes, no wrappers, no shim and no bridge.
+
+### The page's own document
+
+The render answer says which document the page is about, and which entries the
+page asked for by name. It keeps apart what was read inside `getStaticPaths`
+and what was read while the page rendered.
+
+- **`named`**: keys of the entries that exist and were read with `getEntry` or
+  `getEntries` during the render. Reads inside `getStaticPaths`, reads that
+  module code runs while it loads, and data files are not in it.
+- **`own`**: `{ document, rule }`, from the first rule that finds exactly one
+  document. Absent when none does.
+
+| `rule` | The document |
+| --- | --- |
+| `props` | the collection entry that `getStaticPaths` passes, as the props or a direct value of them. With several, the one whose id matches the address |
+| `read` | an entry in `named` whose id matches a route parameter |
+| `param` | an entry of a collection that `getStaticPaths` read with `getCollection`, whose id matches a route parameter |
+
+An id matches in three ways, tried in this order: the whole id, the id without
+its language folder (`en/`, `pt-BR/`), or its last part. A tie finds nothing.
+A paginated page (its props hold the `page` of `paginate()`) has no `own`.
+Fixed pages that pass and name no entry have none either; nor does a page whose
+props are only the entry's data, unless a parameter matches.
+
+Both fields are optional: a bundle built before them sends neither. The preview
+protocol is unchanged, and the bridge does not forward them.
 
 ### The front server (`src/serve/`)
 

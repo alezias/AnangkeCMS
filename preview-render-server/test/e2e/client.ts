@@ -15,6 +15,8 @@ export interface Rendered {
   html: string;
   head: { title?: string; meta: Array<Record<string, string>> };
   documents: string[];
+  own?: { document: string; rule: string };
+  named?: string[];
   limits: string[];
   renderMs: number;
 }

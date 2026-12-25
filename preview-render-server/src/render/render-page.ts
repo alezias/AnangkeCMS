@@ -3,8 +3,10 @@
 // request's overlay in place, so every read here sees the drafts. Written
 // against small interfaces so tests can hand it fakes.
 import type { RouteRecord } from '../manifest/types.ts';
+import { runStaticPaths } from '../overlay/context.ts';
 import type { UrlRules } from './match-route.ts';
-import { matchRoutes } from './match-route.ts';
+import { matchRoutes, pathSegments } from './match-route.ts';
+import type { PageEvidence } from './own-document.ts';
 import { createPaginate } from './paginate.ts';
 
 type Params = Record<string, string | undefined>;
@@ -48,6 +50,7 @@ export class NotFoundError extends Error {
 export interface RenderedPage {
   html: string;
   route: string;
+  evidence: PageEvidence;
   /** Milliseconds spent in getStaticPaths and in the render itself. */
   pathsMs: number;
   renderMs: number;
@@ -69,11 +72,13 @@ export async function renderPage(
     if (!page) continue;
 
     let props: Record<string, unknown> = {};
-    if (typeof page.getStaticPaths === 'function') {
+    const pathCollections = new Set<string>();
+    const { getStaticPaths } = page;
+    if (typeof getStaticPaths === 'function') {
       const started = performance.now();
-      const paths = await page.getStaticPaths({
-        paginate: createPaginate(route, deps.rules),
-      });
+      const paths = await runStaticPaths(pathCollections, async () =>
+        getStaticPaths({ paginate: createPaginate(route, deps.rules) }),
+      );
       pathsMs += performance.now() - started;
       // A rename or a new draft shows up here: the overlay is already active.
       // routes.json lists a rest parameter as "...name"; the params object uses "name".
@@ -95,6 +100,13 @@ export async function renderPage(
     return {
       html,
       route: route.pattern,
+      evidence: {
+        // A route matched, so the path is under the base.
+        address: pathSegments(url.pathname, deps.rules.base) as string[],
+        params,
+        props,
+        pathCollections: [...pathCollections],
+      },
       pathsMs,
       renderMs: performance.now() - started,
     };
