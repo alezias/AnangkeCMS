@@ -281,7 +281,7 @@ A click in the preview opens the field behind what was clicked. It cannot do tha
 
 The part before `#` is the document's key: its collection and its id. For a Markdown document, `#body` is the body and any other name is a field of the frontmatter.
 
-The mark of the nearest marked element comes before anything else the click would find, with one exception: a mark with no `#` part gives way to a field that the CMS finds on the clicked element or around it, inside the marked element, so a card marked with its product still opens the product's title from a click on the title. Under a link that covers a card, that is the element beneath, not the link. A mark that names nothing real is ignored, and the report lists it. A script may write or change a mark: it is read at each click.
+The mark of the nearest marked element comes before anything else the click would find, with one exception: a mark with no `#` part gives way to a field that the CMS finds on the clicked element or around it, inside the marked element, so a card marked with its product still opens the product's title from a click on the title. Under a link that covers a card, that is the element beneath, not the link. A mark that names nothing real is ignored, and the report lists it. The page cannot tell that one with no `#` part is such a mark, so a click inside it still does not reach the fields around the marked element. A script may write or change a mark: it is read at each click.
 
 A preview build sets `import.meta.env.CMS_PREVIEW`. Write marks only when it is set, so your live pages do not show the names of your files:
 
