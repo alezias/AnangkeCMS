@@ -21,6 +21,7 @@ const FIXTURE_ROUTES = [
   '/fixtures/cross-doc',
   '/fixtures/empty-string',
   '/fixtures/json-lookup',
+  '/fixtures/load-failure',
   '/fixtures/post-list',
   '/fixtures/sorted',
 ];
@@ -135,7 +136,7 @@ describe('the sample build with and without the flag, one after the other', () =
     expect(demo.log).not.toContain('matches no field');
   }, 900_000);
 
-  it('a flagged build after a demo one has the five fixture routes, the three collections and the fixture documents', () => {
+  it('a flagged build after a demo one has the six fixture routes, the three collections and the fixture documents', () => {
     const flagged = buildSample('flagged-after-demo', true);
     expect(routesOf(flagged)).toStrictEqual(FIXTURE_ROUTES);
     expect(collectionsOf(flagged)).toStrictEqual([

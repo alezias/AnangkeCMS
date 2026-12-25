@@ -73,6 +73,9 @@ export function answerEmptyFailure(
     const kept = Object.entries(
       typeof given === 'object' && given !== null ? given : {},
     ).filter(([name]) => !BODY_HEADER.test(name));
+    // Those set on the answer itself would otherwise describe the page: a length of 0 cuts it to nothing.
+    for (const name of res.getHeaderNames())
+      if (BODY_HEADER.test(name)) res.removeHeader(name);
     send(writeHead, [
       500,
       {
@@ -81,6 +84,10 @@ export function answerEmptyFailure(
         'cache-control': 'no-store',
       },
     ]);
-    return send(end, [page()]);
+    // The callback `end` may be called with runs after the page, as it would after the empty body.
+    return send(end, [
+      page(),
+      ...args.filter((arg) => typeof arg === 'function'),
+    ]);
   }) as ServerResponse['end'];
 }

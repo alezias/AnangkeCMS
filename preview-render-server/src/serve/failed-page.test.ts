@@ -114,6 +114,28 @@ describe('answerEmptyFailure', () => {
     expect(await get(answer)).toStrictEqual({ ...page, cookie: null });
   });
 
+  it('drops the body headers set on the answer before the empty 500', async () => {
+    const got = await get((res) => {
+      res.setHeader('Content-Length', '0');
+      res.setHeader('content-encoding', 'gzip');
+      res.setHeader('content-type', 'application/json');
+      res.statusCode = 500;
+      res.end();
+    });
+    expect(got).toStrictEqual({ ...page, cookie: null });
+  });
+
+  it.each([
+    ['alone', (done) => [done]],
+    ['after an empty text', (done) => ['', done]],
+    ['after an empty text and its encoding', (done) => ['', 'utf8', done]],
+  ])('runs the callback given to end %s', async (_, args) => {
+    const done = vi.fn();
+    const got = await get((res) => res.writeHead(500).end(...args(done)));
+    expect(got.body).toBe('the page');
+    await vi.waitFor(() => expect(done).toHaveBeenCalledOnce());
+  });
+
   it.each([
     [
       'a body given at the end',
