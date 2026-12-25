@@ -152,6 +152,7 @@ export async function startBridge(
           ...failure(path, response.status, text),
           ...draftIdOf(message),
         });
+        withProbe((probe) => probe.drop(message.draftId));
         return;
       }
       const rendered = JSON.parse(text) as RenderResponse;
@@ -159,6 +160,7 @@ export async function startBridge(
         // A page that reloads is never patched. A changed render loads the page again after a pause. A newer draft
         // (or a navigation, or stop) moves requestCount on, so this reload does nothing once it is out of date.
         if (rendered.mode === 'reload') {
+          withProbe((probe) => probe.drop(message.draftId));
           win.setTimeout(() => {
             if (id !== requestCount) return;
             const url = currentPath();
@@ -210,6 +212,7 @@ export async function startBridge(
         message: String(error),
         ...draftIdOf(message),
       });
+      withProbe((probe) => probe.drop(message.draftId));
     }
   }
 

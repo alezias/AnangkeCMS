@@ -119,6 +119,12 @@ export interface DocumentFormProps {
   ) => Promise<ScrollOutcome>;
   /** Outlines the field with the focus in the page; with no path, clears the outline. */
   readonly onHighlight?: (document: string, path?: PreviewPath) => void;
+  /** Tells the page that a list item of the document moved. */
+  readonly onMoved?: (
+    document: string,
+    path: PreviewPath,
+    from: PreviewPath,
+  ) => void;
   /** The documents another tab has written while this tab holds them dirty. Without it the form shows no such notice. */
   readonly otherTab?: OtherTabEdits | undefined;
   /** The readable name of a document, or undefined while it is not known: the heading shows it, with the key under it. */
@@ -134,6 +140,8 @@ interface FieldMapProps extends RowSource {
   readonly goToPage: DocumentFormProps['goToPage'];
   readonly resultOf: (previewPathKey: string) => ScrollOutcome | undefined;
   readonly onScroll: (path: PreviewPath, previewPathKey: string) => void;
+  /** The list item at `from` is at `path` now. */
+  readonly moved: (path: PreviewPath, from: PreviewPath) => void;
 }
 
 interface ScrollState {
@@ -155,6 +163,7 @@ export function DocumentForm({
   shown,
   onScrollTo,
   onHighlight,
+  onMoved,
   otherTab,
   nameOf,
   hasPage = false,
@@ -325,6 +334,7 @@ export function DocumentForm({
     shown,
     goToPage,
     documentKey: open.key,
+    moved: (path, from) => onMoved?.(open.key, path, from),
     generation: open.generation,
     changedAt: (path) => session.changedAt(open.key, path),
     titleAt: (path, item) =>
@@ -841,8 +851,13 @@ function FieldView({
     const moveBy = (rowKey: number, delta: number) => {
       const { rows, rowKeysNow, at } = storedRows(rowKey);
       const to = at + delta;
-      if (at === -1 || to < 0 || to >= rows.length) return;
-      writeRows(moveItem(rows, at, to), moveItem(rowKeysNow, at, to));
+      if (at === -1 || to < 0 || to >= rows.length) return false;
+      const written = writeRows(
+        moveItem(rows, at, to),
+        moveItem(rowKeysNow, at, to),
+      );
+      if (written) fieldMap.moved([...path, to], [...path, at]);
+      return written;
     };
     // The row with this key is removed. A row the stored value lacks writes nothing.
     const removeRow = (rowKey: number) => {

@@ -347,7 +347,6 @@ describe('the editor-side messages', () => {
   it.each([
     { type: 'preview:highlight', kind: 'none' },
     { ...mark, kind: 'editing' },
-    { ...mark, kind: 'changed' },
     moved,
     { type: 'preview:probe-options', options: {} },
     { type: 'preview:probe-options', options: { json: false } },

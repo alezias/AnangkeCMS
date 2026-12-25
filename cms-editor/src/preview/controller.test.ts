@@ -914,3 +914,59 @@ describe('createPreviewController: highlight', () => {
     expect(post).not.toHaveBeenCalled();
   });
 });
+
+describe('createPreviewController: a moved item', () => {
+  const ready = {
+    type: 'preview:ready',
+    path: '/a',
+    protocol: PROTOCOL_VERSION,
+  };
+  const sent = (post: ReturnType<typeof setup>['post']) =>
+    post.mock.calls.map(([message]) => message);
+
+  it('tells the page just before the draft that applies the move, once', () => {
+    const { post, controller, timer } = setup();
+    controller.handle(ready);
+    post.mockClear();
+    controller.moved('blog/x', ['list', 1], ['list', 0]);
+    expect(post).not.toHaveBeenCalled();
+    controller.setEnvelope({
+      documents: { 'blog/x': { data: {} } },
+      media: {},
+    });
+    timer.fire();
+    const [first, second] = sent(post);
+    expect(first).toStrictEqual({
+      type: 'preview:highlight',
+      kind: 'moved',
+      document: 'blog/x',
+      path: ['list', 1],
+      from: ['list', 0],
+      draftId: (second as { draftId: number }).draftId,
+    });
+    expect(second?.type).toBe('preview:draft');
+    post.mockClear();
+    controller.setEnvelope({
+      documents: { 'blog/x': { data: { a: 1 } } },
+      media: {},
+    });
+    timer.fire();
+    expect(sent(post).map(({ type }) => type)).toStrictEqual(['preview:draft']);
+  });
+
+  it('forgets a move when the page loads again', () => {
+    const { post, controller, timer } = setup();
+    controller.handle(ready);
+    controller.moved('blog/x', ['list', 1], ['list', 0]);
+    post.mockClear();
+    controller.handle(ready);
+    controller.setEnvelope({
+      documents: { 'blog/x': { data: {} } },
+      media: {},
+    });
+    timer.fire();
+    expect(
+      sent(post).filter(({ type }) => type === 'preview:highlight'),
+    ).toStrictEqual([]);
+  });
+});

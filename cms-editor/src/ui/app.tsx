@@ -851,6 +851,7 @@ export function App({
                     shell.scrollTo(document, path)
                   }
                   onHighlight={shell.highlight}
+                  onMoved={shell.moved}
                   previewOrigin={originOf(view.frameSrc)}
                   services={services}
                   strings={strings}

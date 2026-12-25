@@ -1,6 +1,7 @@
-// The box the bridge draws around an element of the previewed page: a teal line with a thin white edge, and a brief fill
-// when what the element shows changes. It is one element outside <body> that takes no pointer events, so the site's
-// elements stay as they are and the recorded positions do not shift. Loaded on the first highlight that draws it.
+// What the bridge draws over the previewed page: a box around an element (a teal line with a thin white edge, and a brief
+// fill when what the element shows changes), and a tint with an arrow on a block that was moved. Each is one element
+// outside <body> that takes no pointer events, so the site's elements stay as they are and the recorded positions do not
+// shift. Loaded on the first highlight that draws.
 
 /** The edges of a box in the viewport. */
 export interface Box {
@@ -14,9 +15,16 @@ export interface Box {
 const GAP = 6;
 /** The width of the white edge, which stays in the view. */
 const EDGE = 2;
-const STYLE =
-  'all:initial;position:fixed;display:none;box-sizing:border-box;pointer-events:none;z-index:2147483647;' +
-  `border:2px solid #1d5c63;border-radius:3px;box-shadow:0 0 0 ${EDGE}px #fff`;
+const LAYER =
+  'all:initial;position:fixed;display:none;box-sizing:border-box;pointer-events:none;z-index:2147483647;';
+const STYLE = `${LAYER}border:2px solid #1d5c63;border-radius:3px;box-shadow:0 0 0 ${EDGE}px #fff`;
+/** How long the tint of a moved block takes to fade. */
+const TINT_MS = 1500;
+const TINT_STYLE = `${LAYER}border-radius:5px;background:rgb(29 92 99/.4);place-items:center`;
+const ARROW =
+  'd="M12 20V4M5 11l7-7 7 7" style="fill:none;stroke-linecap:round;stroke-linejoin:round;stroke:';
+/** An arrow with a thin white edge, so that it shows on a dark block and on a picture. */
+const ARROW_SVG = `<svg viewBox="0 0 24 24" style="all:initial;width:44px;height:44px"><path ${ARROW}#fff;stroke-width:6.5"/><path ${ARROW}#1d5c63;stroke-width:3.5"/></svg>`;
 const FILL = 'rgb(29 92 99/.45)';
 /** Changes closer together than this are one burst, as typing is, and flash once: at its start. */
 const BURST_MS = 1500;
@@ -32,6 +40,7 @@ export function outlineBox(
   target: Box,
   clips: readonly Box[],
   viewWidth: number,
+  gap = GAP,
 ): Box | undefined {
   let { left, top, right, bottom } = target;
   for (const clip of clips) {
@@ -42,34 +51,73 @@ export function outlineBox(
   }
   if (right <= left || bottom <= top) return undefined;
   return {
-    left: Math.max(left - GAP, EDGE),
-    top: top - GAP,
-    right: Math.min(right + GAP, viewWidth - EDGE),
-    bottom: bottom + GAP,
+    left: Math.max(left - gap, EDGE),
+    top: top - gap,
+    right: Math.min(right + gap, viewWidth - EDGE),
+    bottom: bottom + gap,
   };
+}
+
+/** How many child indexes two places share, from the start. */
+function shared(a: readonly number[], b: readonly number[]): number {
+  let length = 0;
+  while (length < a.length && a[length] === b[length]) length++;
+  return length;
 }
 
 export interface Outline {
   /** Draws the box around `next`, after a render unless `why` says otherwise. `field` starts over, for another field.
    *  Else the box keeps its element when `next` is undefined and the element is still in the page. A render flashes when
-   *  what the element shows is not what it showed; `positions`, new ones for the same page, never does. */
+   *  what the element shows is not what it showed; `positions`, new ones for the same page, never does. An element with
+   *  no box of its own is drawn on the one inside it that has, or else on the nearest ancestor with a box. */
   show(next: Element | undefined, why?: 'field' | 'positions'): void;
+  /** The place on the page that a list item takes, by the places of its fields and of the fields of another item of the
+   *  list, each a chain of child indexes from the body: the child that holds the item's in the element the two share.
+   *  The places are the page's, so before the next probe those of an item still say where the item that moved there is.
+   *  Undefined when the items have no element of their own. */
+  itemOf(
+    own: readonly number[][],
+    other: readonly number[][],
+  ): number[] | undefined;
+  /** Tints what stands at `place`, with an arrow that points up or down, and fades both. It takes the place of a tint that
+   *  still runs. Without `up`, a tint that still runs moves to `place`. The tint stays with the place, not with the
+   *  element: a site that draws a list again can move the elements between places. Returns the element there now, when a
+   *  tint is on it: for one with no box, the one inside it that has. With no such single one, nothing is tinted. */
+  tint(place: readonly number[], up?: boolean): Element | undefined;
+  /** Removes a tint that still runs: its place is one of the page that goes. */
+  end(): void;
 }
 
-export function createOutline(win: Window & typeof globalThis): Outline {
+/** The ancestors that cut off what overflows them. */
+type Cutters = { node: Element; x: boolean; y: boolean }[];
+
+export function createOutline(
+  win: Window & typeof globalThis,
+  /** The element with a box that stands for one; `climb` also looks above it. */
+  boxOf: (element: Element, climb?: boolean) => Element | undefined,
+): Outline {
   const doc = win.document;
   const box = doc.createElement('avc-outline');
   box.style.cssText = STYLE;
   let element: Element | undefined;
-  /** The ancestors that cut off what overflows them. */
-  let cutters: { node: Element; x: boolean; y: boolean }[] = [];
+  let cutters: Cutters = [];
+  /** The tint of a moved block, while it shows. */
+  let tint:
+    | {
+        layer: HTMLElement;
+        place: readonly number[];
+        block?: Element | undefined;
+        cutters: Cutters;
+        timer: number;
+      }
+    | undefined;
   let shown = '';
   /** When what the element shows last changed, by the page's clock. */
   let changedAt = -Infinity;
   let frame = 0;
 
-  const cuttersOf = (target: Element): typeof cutters => {
-    const found: typeof cutters = [];
+  const cuttersOf = (target: Element): Cutters => {
+    const found: Cutters = [];
     for (let node = target; win.getComputedStyle(node).position !== 'fixed'; ) {
       const parent = node.parentElement;
       if (parent === null || parent === doc.body) break;
@@ -82,26 +130,46 @@ export function createOutline(win: Window & typeof globalThis): Outline {
     return found;
   };
 
-  /** Puts the box where its element is now. */
-  const place = (): void => {
+  /** Puts a layer over the visible part of an element, grown by the gap, or hides it. A tint also keeps inside the top
+   *  and the bottom of the view, so that its arrow is in sight on a tall block. */
+  const put = (
+    layer: HTMLElement,
+    target: Element | undefined,
+    clipping: Cutters,
+    gap?: number,
+  ): void => {
+    const view =
+      gap === 0
+        ? [
+            {
+              left: -Infinity,
+              right: Infinity,
+              top: 0,
+              bottom: win.innerHeight,
+            },
+          ]
+        : [];
     const at =
-      element?.isConnected === true
+      target?.isConnected === true
         ? outlineBox(
-            element.getBoundingClientRect(),
-            cutters.map(({ node, x, y }) => {
-              const rect = node.getBoundingClientRect();
-              return {
-                left: x ? rect.left : -Infinity,
-                right: x ? rect.right : Infinity,
-                top: y ? rect.top : -Infinity,
-                bottom: y ? rect.bottom : Infinity,
-              };
-            }),
+            target.getBoundingClientRect(),
+            clipping
+              .map(({ node, x, y }) => {
+                const rect = node.getBoundingClientRect();
+                return {
+                  left: x ? rect.left : -Infinity,
+                  right: x ? rect.right : Infinity,
+                  top: y ? rect.top : -Infinity,
+                  bottom: y ? rect.bottom : Infinity,
+                };
+              })
+              .concat(view),
             doc.documentElement.clientWidth || win.innerWidth,
+            gap,
           )
         : undefined;
-    const { style } = box;
-    style.display = at ? 'block' : 'none';
+    const { style } = layer;
+    style.display = at ? (gap === 0 ? 'grid' : 'block') : 'none';
     if (at === undefined) return;
     style.left = `${at.left}px`;
     style.top = `${at.top}px`;
@@ -109,10 +177,37 @@ export function createOutline(win: Window & typeof globalThis): Outline {
     style.height = `${at.bottom - at.top}px`;
   };
 
-  // Each frame, so that the box follows a scroll, a resize, a patch and the site's own moving parts alike.
+  const elementAt = (place: readonly number[]): Element | undefined => {
+    let node: Element | undefined = doc.body;
+    for (const index of place) node = node?.children[index];
+    return node;
+  };
+  const putTint = (): void => {
+    if (tint === undefined) return;
+    const at = elementAt(tint.place);
+    const block = at && boxOf(at);
+    if (block !== tint.block) {
+      tint.block = block;
+      tint.cutters = block ? cuttersOf(block) : [];
+    }
+    put(tint.layer, block, tint.cutters, 0);
+  };
+
+  // Each frame, so that the boxes follow a scroll, a resize, a patch and the site's own moving parts alike.
   const follow = (): void => {
-    place();
-    frame = element ? win.requestAnimationFrame(follow) : 0;
+    put(box, element, cutters);
+    putTint();
+    frame = element || tint ? win.requestAnimationFrame(follow) : 0;
+  };
+  const restart = (): void => {
+    win.cancelAnimationFrame(frame);
+    follow();
+  };
+  const endTint = (): void => {
+    if (tint === undefined) return;
+    win.clearTimeout(tint.timer);
+    tint.layer.remove();
+    tint = undefined;
   };
 
   return {
@@ -122,7 +217,11 @@ export function createOutline(win: Window & typeof globalThis): Outline {
         shown = '';
         changedAt = -Infinity;
       }
-      element = next ?? (element?.isConnected ? element : undefined);
+      element = next
+        ? boxOf(next, true)
+        : element?.isConnected
+          ? element
+          : undefined;
       if (element !== undefined) {
         cutters = cuttersOf(element);
         // A navigation that swaps the document takes the box with it.
@@ -141,8 +240,60 @@ export function createOutline(win: Window & typeof globalThis): Outline {
         }
         shown = now;
       }
-      win.cancelAnimationFrame(frame);
-      follow();
+      restart();
     },
+    itemOf(own, other) {
+      /** The place of the element that holds all of them. */
+      const holder = (places: readonly number[][]): number[] | undefined =>
+        places.length > 0
+          ? places.reduce((a, b) => a.slice(0, shared(a, b)))
+          : undefined;
+      const place = holder(own);
+      const sibling = holder(other);
+      if (place === undefined) return undefined;
+      let length = place.length;
+      if (sibling !== undefined) {
+        const common = shared(place, sibling);
+        // One holds the other.
+        if (common === place.length || common === sibling.length)
+          return undefined;
+        length = common + 1;
+      }
+      return length > 0 ? place.slice(0, length) : undefined;
+    },
+    tint(place, up) {
+      if (up !== undefined) {
+        endTint();
+        const layer = doc.createElement('avc-moved');
+        layer.style.cssText = TINT_STYLE;
+        layer.innerHTML = ARROW_SVG;
+        if (!up)
+          (layer.firstElementChild as SVGElement).style.transform =
+            'rotate(180deg)';
+        doc.documentElement.append(layer);
+        // For a visitor who prefers reduced motion it stays as it is, and goes at once.
+        layer.animate?.(
+          [{ opacity: 1 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }],
+          {
+            duration: TINT_MS,
+            easing: win.matchMedia('(prefers-reduced-motion: reduce)').matches
+              ? 'steps(1,end)'
+              : 'ease-out',
+            fill: 'forwards',
+          },
+        );
+        tint = {
+          layer,
+          place,
+          cutters: [],
+          timer: win.setTimeout(endTint, TINT_MS),
+        };
+      }
+      if (tint === undefined) return undefined;
+      tint.place = place;
+      restart();
+      return tint.block;
+    },
+    end: endTint,
   };
 }

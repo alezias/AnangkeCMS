@@ -1379,3 +1379,39 @@ describe('error answers', () => {
     );
   });
 });
+
+describe('a move whose render does not patch the page', () => {
+  const drop = vi.fn();
+
+  beforeEach(async () => {
+    drop.mockClear();
+    vi.resetModules();
+    vi.doMock('./probe.ts', () => ({
+      startProbe: () => ({
+        handle() {},
+        rendered() {},
+        drop,
+        reset() {},
+        changed() {},
+        stop() {},
+      }),
+    }));
+    bridge = await setup();
+  });
+  afterEach(() => {
+    vi.doUnmock('./probe.ts');
+  });
+
+  it.each([
+    ['a refused draft', () => new Response('broken', { status: 500 })],
+    ['an answer that cannot be read', () => new Response('not JSON')],
+    [
+      'a page that reloads',
+      () => rendered(blocks('<p>r</p>'), { mode: 'reload' }),
+    ],
+  ])('is dropped by %s', async (_name, answer) => {
+    bridge.fetch.mockResolvedValue(answer());
+    bridge.post({ ...draft({ 'blog/blog-1': {} }), draftId: 7 });
+    await vi.waitFor(() => expect(drop).toHaveBeenCalledWith(7));
+  });
+});

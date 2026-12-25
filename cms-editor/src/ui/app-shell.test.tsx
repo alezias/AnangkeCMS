@@ -58,6 +58,7 @@ function shellOf(view: ShellView): Shell {
     documentEdited: vi.fn(),
     draftDiscarded: vi.fn(),
     highlight: vi.fn(),
+    moved: vi.fn(),
     noteOpened: vi.fn(),
     start: () => () => undefined,
     frameLoaded: vi.fn(),

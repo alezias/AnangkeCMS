@@ -7,6 +7,7 @@ import { type ProbeBridge, startProbe } from './probe.ts';
 
 const revealed = vi.hoisted((): Element[] => []);
 vi.mock('./landing.ts', () => ({
+  boxOf: (element: Element) => element,
   revealElement: (element: Element) => {
     revealed.push(element);
   },

@@ -7,6 +7,7 @@
 import {
   type EditorMessage,
   type FieldPath,
+  type HighlightMessage,
   isEditClicksMessage,
   isFieldPath,
   isHighlightMessage,
@@ -22,7 +23,7 @@ import {
   type RenderResponse,
 } from 'preview-protocol';
 
-import { revealElement } from './landing.ts';
+import { boxOf, revealElement } from './landing.ts';
 import {
   blockOf,
   blockText,
@@ -94,6 +95,9 @@ export interface ProbeBridge {
     },
     html?: string,
   ): void;
+  /** The draft with this id gives the page nothing new to show: it failed, or the page loads again for it. A move it
+   *  carries gets no tint. */
+  drop(draftId?: number): void;
   /** A navigation replaced the page: drop the locators and the click listener. */
   reset(): void;
 }
@@ -652,6 +656,9 @@ export function startProbe(deps: {
       cancelRetry();
       settle(true);
       mark('positions');
+      // New positions put the tint right, and after them the move is done with.
+      if (move) move.probed = move.applied;
+      tintMoved();
     };
     try {
       let reply = await ask(options, fail);
@@ -942,8 +949,9 @@ export function startProbe(deps: {
       return;
     }
     const hidden = element ? isHidden(element) : via === 'head';
-    if (element)
-      revealElement(hidden ? visibleAncestor(element) : element, win);
+    const target =
+      element && boxOf(hidden ? visibleAncestor(element) : element, true);
+    if (target) revealElement(target, win);
     sendScroll(requestId, hidden ? 'hidden' : element ? 'yes' : 'no', via);
   };
 
@@ -979,6 +987,65 @@ export function startProbe(deps: {
       if (element === doc.body) element = undefined;
     }
     outline.show(element, why);
+  };
+
+  /** A list item the editor moved: its tint starts once a render with its draft, or a newer one, is applied. */
+  let move:
+    | (Extract<HighlightMessage, { kind: 'moved' }> & {
+        applied?: boolean;
+        /** A probe made after that render has answered. */
+        probed?: boolean | undefined;
+        /** The place the tint is on. */
+        place?: string;
+      })
+    | undefined;
+
+  /** For each field of a list item, the place the last probe found it at. */
+  const placesOf = (document: string, item: FieldPath): number[][] =>
+    Object.entries(tokens ?? {}).flatMap(([token, entry]) => {
+      if (
+        entry.document !== document ||
+        !samePath(entry.path.slice(0, item.length), item)
+      )
+        return [];
+      const place = located
+        ?.get(token)
+        ?.locators.find(({ attribute }) => attribute !== 'alt');
+      return place ? [place.indexes] : [];
+    });
+
+  /** Puts the tint on the moved item, and brings the item into view. */
+  const tintMoved = (): void => {
+    if (move?.applied !== true || outline === undefined) return;
+    const { document, path, from, probed, place: last } = move;
+    // The outline can load after the new positions have answered: the move is kept until both are there.
+    if (probed) move = undefined;
+    const place = outline.itemOf(
+      placesOf(document, path),
+      placesOf(document, from),
+    );
+    if (place === undefined || String(place) === last) return;
+    const element = outline.tint(
+      place,
+      last === undefined
+        ? Number(path.at(-1)) < Number(from.at(-1))
+        : undefined,
+    );
+    if (element === undefined) return;
+    if (move) move.place = String(place);
+    revealElement(element, win);
+  };
+
+  const loadOutline = (): Promise<void> => {
+    loading ??= deps.loadOutline().then(
+      (module) => {
+        outline = module.createOutline(win, boxOf);
+      },
+      () => {
+        loading = undefined; // the next mark asks again
+      },
+    );
+    return loading;
   };
 
   /** Takes in a render that landed: what it invalidates, and whether a probe is due. */
@@ -1048,18 +1115,16 @@ export function startProbe(deps: {
         return;
       }
       if (isHighlightMessage(data)) {
+        // A move has its own tint: it leaves the box of the field being edited as it is, and that box leaves it.
+        if (data.kind === 'moved') {
+          move = data;
+          void loadOutline();
+          return;
+        }
         marked = data.kind === 'editing' ? data : undefined;
         // Clearing a mark that was never drawn loads nothing.
-        if (marked !== undefined)
-          loading ??= deps.loadOutline().then(
-            (module) => {
-              outline = module.createOutline(win);
-            },
-            () => {
-              loading = undefined; // the next mark asks again
-            },
-          );
-        void loading?.then(() => mark('field'));
+        if (marked !== undefined) void loadOutline().then(() => mark('field'));
+        else void loading?.then(() => mark('field'));
         return;
       }
       if (isProbeOptionsMessage(data)) {
@@ -1070,8 +1135,19 @@ export function startProbe(deps: {
     rendered(...render) {
       landed(...render);
       mark();
+      const draftId = render[2].draftId;
+      if (move && draftId !== undefined && draftId >= move.draftId) {
+        move.applied = true;
+        void loadOutline().then(tintMoved);
+      }
+    },
+    drop(draftId) {
+      if (move && draftId !== undefined && draftId >= move.draftId)
+        move = undefined;
     },
     reset() {
+      move = undefined;
+      outline?.end();
       marked = undefined;
       mark('field');
       setEditClicks(false);

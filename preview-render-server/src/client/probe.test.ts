@@ -33,6 +33,7 @@ const revealed = vi.hoisted(() => ({
   sink: undefined as Element[] | undefined,
 }));
 vi.mock('./landing.ts', () => ({
+  boxOf: (element: Element) => element,
   revealElement: (element: Element) => {
     revealed.sink?.push(element);
   },
@@ -43,17 +44,32 @@ vi.mock('./landing.ts', () => ({
 const outlined = vi.hoisted(() => ({
   made: 0,
   calls: [] as [Element | undefined, 'field' | 'positions' | undefined][],
+  tints: [] as [string, boolean | undefined][],
+  ended: 0,
 }));
-vi.mock('./outline.ts', () => ({
-  createOutline: () => {
-    outlined.made += 1;
-    return {
-      show: (next: Element | undefined, why?: 'field' | 'positions') => {
-        outlined.calls.push([next, why]);
-      },
-    };
-  },
-}));
+vi.mock('./outline.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./outline.ts')>();
+  return {
+    createOutline: (win: Window & typeof globalThis) => {
+      outlined.made += 1;
+      return {
+        show: (next: Element | undefined, why?: 'field' | 'positions') => {
+          outlined.calls.push([next, why]);
+        },
+        itemOf: actual.createOutline(win, (element) => element).itemOf,
+        end: () => {
+          outlined.ended += 1;
+        },
+        tint: (place: readonly number[], up?: boolean) => {
+          outlined.tints.push([String(place), up]);
+          let node: Element | undefined = win.document.body;
+          for (const index of place) node = node?.children[index];
+          return node;
+        },
+      };
+    },
+  };
+});
 
 function setup({
   noIdle = false,
@@ -6907,6 +6923,122 @@ describe('startProbe: the highlight', () => {
     expect(outlined.calls).toStrictEqual([]);
     await highlight(h, editing(['title']));
     expect(loadOutline).toHaveBeenCalledTimes(2);
+  });
+
+  describe('a moved item', () => {
+    const items: Record<string, ProbeToken> = {
+      xcms1x: titleToken(['links', 0, 'name']),
+      xcms2x: titleToken(['links', 1, 'name']),
+    };
+    const list = (first: string, second: string): string =>
+      `<ul><li><b>${first}</b></li><li><b>${second}</b></li></ul>`;
+    const moved = (draftId: number) => ({
+      type: 'preview:highlight' as const,
+      kind: 'moved' as const,
+      document: 'blog/a',
+      path: ['links', 1],
+      from: ['links', 0],
+      draftId,
+    });
+    const draft = (draftId: number) => ({
+      documents: {},
+      media: {},
+      draftId,
+    });
+
+    /** A page whose probe has answered, before the move. */
+    async function listed(
+      loadOutline?: Parameters<typeof startProbe>[0]['loadOutline'],
+    ): Promise<Harness> {
+      outlined.tints.length = 0;
+      const h = setup(loadOutline ? { loadOutline } : {});
+      h.fetch.mockImplementation(async () =>
+        answerWith(list('xcms1x One', 'xcms2x Two'), items),
+      );
+      document.body.innerHTML = list('One', 'Two');
+      h.probe.rendered('/blog/a', ['blog/a'], draft(1));
+      h.idle();
+      await vi.waitFor(() =>
+        expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+      );
+      return h;
+    }
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('tints the place the item took, once a render with its draft is applied', async () => {
+      const h = await listed();
+      h.probe.handle(moved(3));
+      h.probe.rendered('/blog/a', ['blog/a'], draft(2));
+      await settle();
+      expect(outlined.tints).toStrictEqual([]);
+      h.page(list('One', 'Two'));
+      h.probe.rendered('/blog/a', ['blog/a'], draft(3));
+      await vi.waitFor(() =>
+        expect(outlined.tints).toStrictEqual([['0,1', false]]),
+      );
+    });
+
+    it('tints once the outline has loaded, when the probe answered before it', async () => {
+      let release = (): void => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const h = await listed(() => held.then(() => import('./outline.ts')));
+      h.probe.handle(moved(3));
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        ...draft(3),
+        documents: { 'blog/a': { data: { links: [] } } },
+      });
+      // The probe after a change of a list waits a moment first.
+      await vi.waitFor(
+        () => {
+          h.idle();
+          expect(h.sent.filter((m) => m.type === 'preview:shown')).toHaveLength(
+            2,
+          );
+        },
+        { timeout: 3000 },
+      );
+      expect(outlined.tints).toStrictEqual([]);
+      release();
+      await vi.waitFor(() =>
+        expect(outlined.tints).toStrictEqual([['0,1', false]]),
+      );
+    });
+
+    it('ends a running tint when the page is replaced', async () => {
+      const h = await listed();
+      h.probe.handle(moved(3));
+      h.probe.rendered('/blog/a', ['blog/a'], draft(3));
+      await vi.waitFor(() => expect(outlined.tints).toHaveLength(1));
+      const ended = outlined.ended;
+      h.probe.reset();
+      expect(outlined.ended).toBe(ended + 1);
+    });
+
+    it('drops the move when its render fails, and not for an older draft', async () => {
+      const h = await listed();
+      h.probe.handle(moved(3));
+      h.probe.drop(2);
+      h.probe.drop(undefined);
+      h.probe.rendered('/blog/a', ['blog/a'], draft(3));
+      await vi.waitFor(() => expect(outlined.tints).toHaveLength(1));
+      outlined.tints.length = 0;
+      h.probe.handle(moved(5));
+      h.probe.drop(5);
+      h.probe.rendered('/blog/a', ['blog/a'], draft(6));
+      await settle();
+      expect(outlined.tints).toStrictEqual([]);
+    });
+
+    it('forgets the move when the page is replaced', async () => {
+      const h = await listed();
+      h.probe.handle(moved(3));
+      h.probe.reset();
+      h.probe.rendered('/blog/a', ['blog/a'], draft(3));
+      await settle();
+      expect(outlined.tints).toStrictEqual([]);
+    });
   });
 
   it('clears the box when the page is replaced', async () => {
