@@ -54,16 +54,17 @@ function safeDecode(value: string): string {
   }
 }
 
-/** The URL path without `base`, as segments; undefined if outside `base`. */
+/** The URL path without `base`, as decoded segments; undefined if outside `base`. Both are compared decoded, so a base
+ *  with an accent or a space matches the escaped path a request carries. */
 export function pathSegments(
   pathname: string,
   base: string,
 ): string[] | undefined {
-  const baseSegments = base.split('/').filter(Boolean);
-  const segments = pathname.split('/').filter(Boolean);
+  const baseSegments = base.split('/').filter(Boolean).map(safeDecode);
+  const segments = pathname.split('/').filter(Boolean).map(safeDecode);
   for (let i = 0; i < baseSegments.length; i++)
     if (segments[i] !== baseSegments[i]) return undefined;
-  return segments.slice(baseSegments.length).map(safeDecode);
+  return segments.slice(baseSegments.length);
 }
 
 function matchSegments(
