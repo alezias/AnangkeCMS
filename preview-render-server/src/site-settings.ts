@@ -19,6 +19,7 @@ import {
   settingsManifestSchema,
   settingsWarning,
 } from 'preview-contract';
+import { dataFolderOf } from './manifest/documents.ts';
 import type { ProjectScan } from './manifest/import-scan.ts';
 import type { CollectionSchema } from './schema/json-schema.ts';
 import {
@@ -206,10 +207,12 @@ function isDataFile(root: string, file: string): boolean {
   if (!/^src\/.+\.(json|ya?ml)$/.test(file) || file.includes('\\'))
     return false;
   if (file.split('/').includes('..')) return false;
-  return (
-    statSync(path.join(root, file), { throwIfNoEntry: false })?.isFile() ===
-    true
-  );
+  try {
+    return statSync(path.join(root, file)).isFile();
+  } catch {
+    // Missing, or not to be looked at. The system's message holds the file's full path, which the browser must not see.
+    return false;
+  }
 }
 
 /** The build-time fields of the site config with those the file adds. */
@@ -276,14 +279,13 @@ export function unmatchedNames(
 ): string[] {
   const warnings: string[] = [];
   const documents = new Set(site.documents);
-  // A folder of data files is listed as a collection too (cms-server's data collections).
-  const collections = new Set([
-    ...site.collections,
-    ...site.documents
-      .filter((key) => key.startsWith('data:'))
-      .map((key) => path.posix.dirname(key)),
-  ]);
-  for (const name of Object.keys(settings.collections ?? {}))
+  // A folder of data files is listed as a collection too (cms-server's data collections). Only readOnly reaches it: it
+  // has no schema, loader or label of its own, and no new document.
+  const dataFolders = new Set(
+    site.documents.filter((key) => key.startsWith('data:')).map(dataFolderOf),
+  );
+  const collections = new Set([...site.collections, ...dataFolders]);
+  for (const [name, entry] of Object.entries(settings.collections ?? {})) {
     if (!collections.has(name))
       warnings.push(
         settingsWarning(
@@ -292,6 +294,15 @@ export function unmatchedNames(
           collections,
         ),
       );
+    if (dataFolders.has(name))
+      for (const key of Object.keys(entry))
+        if (key !== 'readOnly')
+          warnings.push(
+            settingsWarning(
+              `collections.${name}.${key} has no effect on a folder of data files; only readOnly works there`,
+            ),
+          );
+  }
 
   const pages = site.routes.filter((route) => route.type !== 'endpoint');
   const fixed = pages

@@ -18,6 +18,7 @@ import { newBundleId, readSiteCommit } from './bundle.ts';
 import { CLIENT_DATA_FILE } from './client-data.ts';
 import { errorMessage } from './error-message.ts';
 import {
+  dataFolderOf,
   readDataStore,
   shapeDocuments,
   withRevisions,
@@ -342,12 +343,6 @@ export default function previewRenderServer(
             `bundle.json, images.json or schema.json not written: ${errorMessage(error)}`,
           );
         }
-        // A read-only name that is no collection of the build marks nothing.
-        for (const name of site.readOnlyCollections ?? [])
-          if (!Object.hasOwn(schemaManifest ?? {}, name))
-            logger.warn(
-              `readOnlyCollections lists "${name}", which is not a collection of the build`,
-            );
         for (const name of site.fixedCollections ?? [])
           if (!Object.hasOwn(schemaManifest ?? {}, name))
             logger.warn(
@@ -376,6 +371,20 @@ export default function previewRenderServer(
             site.root,
           );
           writeManifest(site, 'documents.json', documents);
+          // A read-only name that is neither a collection nor a folder of data files marks nothing.
+          const dataFolders = new Set(
+            documents
+              .filter((document) => document.key.startsWith('data:'))
+              .map((document) => dataFolderOf(document.key)),
+          );
+          for (const name of site.readOnlyCollections ?? [])
+            if (
+              !Object.hasOwn(schemaManifest ?? {}, name) &&
+              !dataFolders.has(name)
+            )
+              logger.warn(
+                `readOnlyCollections lists "${name}", which is not a collection of the build`,
+              );
           // Every configured key, so the build check knows the fields of a document the bundle does not hold yet.
           writeManifest(site, 'build-time.json', buildTime.fields);
           writeManifest(site, CLIENT_DATA_FILE, [...clientData].sort());

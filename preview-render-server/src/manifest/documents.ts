@@ -48,6 +48,13 @@ export function readDataStore(cacheDir: string): DataStore {
   );
 }
 
+/** The folder a data document is listed under as a collection, as cms-server names it: `data:src/config`, or `data:` for a
+ *  file at the site root. */
+export function dataFolderOf(key: string): string {
+  const file = toPosix(key.slice('data:'.length));
+  return `data:${file.slice(0, Math.max(file.lastIndexOf('/'), 0))}`;
+}
+
 /** Shapes documents.json: every content entry and every JSON data
  *  module, with the build-time flags, never the settings file (the CMS does
  *  not write it). Pure: no file access. */
@@ -110,6 +117,7 @@ export function shapeDocuments({
       key,
       file,
       format: formatOf(file),
+      ...(readOnly.has(dataFolderOf(key)) ? { editable: false as const } : {}),
       ...buildTime(key, scanned.has(key)),
     });
   }

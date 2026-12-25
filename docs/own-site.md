@@ -188,7 +188,7 @@ Both go in the preview site config from step 3. The preview reads that file when
 
 If a collection holds a fixed set of files, such as the `pages` and `settings` of a site whose build breaks when one is missing or stray, list it: `fixedCollections: ['pages', 'settings']`. Editors still edit those documents. The editor offers no way to create or delete one, and the server refuses it (`fixed-collection`, 422) in a save that tries, in a save that gives a document another id through its `slug`, and in a save that changes the discriminator of a collection whose schema is a discriminated union at its root (a page's `template`).
 
-For a collection the editor should show but never change, list it in `readOnlyCollections` instead: the editor marks its documents **Read-only**, and the server refuses a save that changes or deletes one of them, or creates one. A collection in both lists is read-only.
+For a collection the editor should show but never change, list it in `readOnlyCollections` instead: the editor marks its documents **Read-only**, and the server refuses a save that changes or deletes one of them, or creates one. A collection in both lists is read-only. A folder of data files is listed the same way, such as `'data:src/config'`; the list covers the files directly in it, not those of its subfolders.
 
 A name that is no collection is dropped with a warning: `fixedCollections lists "<name>", which is not a collection of the build`. `npm run doctor` fails on such a name, and warns about a name that `readOnlyCollections` lists too (read-only already covers it) and about a fixed collection with no documents.
 
@@ -251,6 +251,8 @@ A site can carry some of its settings in its own repository, in `anangke.json` b
 | `buildTimeFields` | Document key to a list of field paths that build code reads, as in the preview site config. The file can add fields, but never narrow a data file that the build already reads. A data file it adds must be JSON or YAML under `src/`. |
 | `uiHints` | `<collection>.<path>` to `{ label, widget, hidden }`. |
 | `extraLanguages` | Code languages to load besides those of the site. |
+
+A folder of data files (`data:src/config`, or `data:` for data files at the site root) can be named under `collections` too. **Only `readOnly` works there**; any other key of such an entry is a warning. To protect data files, use `readOnly`.
 
 Where the preview site config or `cms.config.ts` has the same setting, **that one wins**, and `npm run doctor` says so. The lists (`readOnly`, `fixed`, `reload`, `extraLanguages`) are added together.
 

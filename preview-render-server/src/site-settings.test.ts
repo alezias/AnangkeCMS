@@ -287,6 +287,24 @@ describe('buildTimeFieldsWith', () => {
   });
 });
 
+describe('buildTimeFieldsWith: a data file the system cannot look at', () => {
+  // A null byte makes stat throw, with the file's full path in the message, on every system.
+  it('drops it, with no path of the machine', () => {
+    const result = buildTimeFieldsWith(
+      {},
+      { 'data:src/a\u0000.json': ['a'] },
+      { buildTimeFiles: [], dataModules: [] },
+      folder,
+    );
+    expect(result).toEqual({
+      fields: {},
+      warnings: [
+        'anangke.json: buildTimeFields["data:src/a\\u0000.json"] is ignored: it is not a JSON or YAML file under src/',
+      ],
+    });
+  });
+});
+
 describe('unmatchedNames', () => {
   const route = (pattern: string, type: RouteRecord['type'] = 'page') => ({
     pattern,
@@ -327,6 +345,47 @@ describe('unmatchedNames', () => {
         site(),
       ),
     ).toEqual([]);
+  });
+
+  it('warns for each key of a folder of data files but readOnly', () => {
+    const entry = {
+      label: 'L',
+      permalink: '/a/{id}',
+      shared: true,
+      fixed: false,
+      readOnly: true,
+      visibility: 'none' as const,
+      body: 'hidden' as const,
+      newEntryFormat: 'md' as const,
+    };
+    const warning = (folder: string, key: string) =>
+      `anangke.json: collections.${folder}.${key} has no effect on a folder of data files; only readOnly works there`;
+    expect(
+      unmatchedNames(
+        {
+          collections: {
+            'data:src/config': entry,
+            'data:': { fixed: true },
+            blog: entry,
+          },
+        },
+        {
+          ...site(),
+          documents: ['data:theme.json', 'data:src\\config\\site.json'],
+        },
+      ),
+    ).toEqual([
+      ...[
+        'label',
+        'permalink',
+        'shared',
+        'fixed',
+        'visibility',
+        'body',
+        'newEntryFormat',
+      ].map((key) => warning('data:src/config', key)),
+      warning('data:', 'fixed'),
+    ]);
   });
 
   it('warns on each name that matches nothing, with the nearest', () => {

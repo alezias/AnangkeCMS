@@ -810,6 +810,59 @@ describe('previewRenderServer hooks', () => {
     expect(read('build-time.json')).toEqual({ 'authors/ana': ['name'] });
   });
 
+  it.each([
+    ['the preview site config', 'config'],
+    ["the site's settings file", 'file'],
+  ])(
+    'makes the documents of a data folder read-only when %s says so',
+    (_name, from) => {
+      const siteRoot = path.join(tmp, `data-folder-${from}`);
+      fs.mkdirSync(path.join(siteRoot, 'src/data'), { recursive: true });
+      fs.writeFileSync(path.join(siteRoot, 'src/data/menu.json'), '{}');
+      const manifestDir = path.join(siteRoot, 'manifest');
+      fs.mkdirSync(manifestDir, { recursive: true });
+      const names = ['data:src/data', 'data:src/nope'];
+      const hooks = previewRenderServer(
+        {
+          ...hookSite,
+          root: siteRoot,
+          manifestDir,
+          buildTimeFields: { 'data:src/data/menu.json': ['*'] },
+          ...(from === 'config' ? { readOnlyCollections: names } : {}),
+        },
+        siteAstro,
+        'data-folder',
+        from === 'file'
+          ? {
+              settings: {
+                collections: Object.fromEntries(
+                  names.map((name) => [name, { readOnly: true }]),
+                ),
+              },
+              warnings: [],
+            }
+          : undefined,
+      ).hooks as unknown as Record<string, Hook>;
+      const warn = vi.fn();
+      hooks['astro:build:done']!({ logger: { warn } });
+      expect(
+        JSON.parse(
+          fs.readFileSync(path.join(manifestDir, 'documents.json'), 'utf8'),
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          key: 'data:src/data/menu.json',
+          editable: false,
+        }),
+      ]);
+      expect(warn.mock.calls.map(([message]) => message)).toEqual([
+        from === 'config'
+          ? 'readOnlyCollections lists "data:src/nope", which is not a collection of the build'
+          : 'anangke.json: collections.data:src/nope matches no collection; the nearest is "data:src/data"',
+      ]);
+    },
+  );
+
   it('reads the settings file of the site folder itself, and writes no settings.json without one', () => {
     const run = (folder: string, settingsFile?: string) => {
       const siteRoot = path.join(tmp, folder);
