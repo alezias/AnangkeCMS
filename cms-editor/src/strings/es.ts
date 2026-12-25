@@ -283,6 +283,7 @@ export const es: Strings = {
   addBodyText: 'Añadir texto al cuerpo',
   bodyNotShown: 'Esta página no muestra este texto',
   showInPreview: 'Mostrar en la vista previa',
+  viewThisPage: 'Ver esta página',
   notShownOnPage: 'No se muestra en esta página',
   usedInMetadata: 'En la información de la página, no visible',
   goToPage: 'Ir a esta página',
@@ -380,7 +381,10 @@ export const es: Strings = {
     `Los visitantes ${page ? 'la' : 'lo'} verán cuando publiques.`,
   hiddenOnSite: (page) =>
     `Los visitantes no ${page ? 'la' : 'lo'} verán cuando publiques.`,
-  alwaysShown: 'El sitio siempre muestra esta página.',
+  alwaysShown: (page) =>
+    page
+      ? 'El sitio siempre muestra esta página.'
+      : 'El sitio siempre lo muestra.',
   pageHidden: 'Esta página ahora está oculta en el sitio.',
   showAgain: 'Volver a mostrarla',
   pageMissing: 'Esta página no existe con tus cambios.',

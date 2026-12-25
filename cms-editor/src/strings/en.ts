@@ -270,6 +270,7 @@ export const en: Strings = {
   addBodyText: 'Add body text',
   bodyNotShown: 'This page does not show this text',
   showInPreview: 'Show in preview',
+  viewThisPage: 'View this page',
   notShownOnPage: 'Not shown on this page',
   usedInMetadata: "In the page's information, not visible",
   goToPage: 'Go to this page',
@@ -363,7 +364,8 @@ export const en: Strings = {
   showPageOnSite: 'Show this page on the site',
   shownOnSite: (_page) => 'Visitors will see it once you publish.',
   hiddenOnSite: (_page) => "Visitors won't see it once you publish.",
-  alwaysShown: 'The site always shows this page.',
+  alwaysShown: (page) =>
+    page ? 'The site always shows this page.' : 'The site always shows it.',
   pageHidden: 'This page is now hidden on the site.',
   showAgain: 'Show it again',
   pageMissing: 'This page does not exist with your changes.',

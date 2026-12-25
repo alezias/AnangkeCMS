@@ -163,7 +163,7 @@ describe("DocumentHeading's link to the page", () => {
     const { root, heading } = drawn();
     void heading(onShowPage);
     const link = root.querySelector<HTMLButtonElement>('.doc-key > button');
-    expect(link?.textContent).toBe(en.showInPreview);
+    expect(link?.textContent).toBe(en.viewThisPage);
     expect(link?.type).toBe('button');
     link?.click();
     expect(onShowPage).toHaveBeenCalledOnce();

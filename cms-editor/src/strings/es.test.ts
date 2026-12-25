@@ -59,6 +59,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   buildFailed: { args: ['build-line-probe'] },
   shownOnSite: { args: [true], shows: [] },
   hiddenOnSite: { args: [true], shows: [] },
+  alwaysShown: { args: [true], shows: [] },
   synced: { args: ['2026-12-06T10:05:09Z', 'UTC'], shows: ['10:05:09'] },
   syncedMinutes: { args: ['2026-12-06T10:05:09Z', 'UTC'], shows: ['10:05'] },
   syncFailed: { args: ['sync-line-probe'] },
@@ -418,7 +419,9 @@ describe('es', () => {
     expect(es.hiddenOnSite(false)).toBe(
       'Los visitantes no lo verán cuando publiques.',
     );
-    expect(es.alwaysShown).toBe('El sitio siempre muestra esta página.');
+    expect(es.alwaysShown(true)).toBe('El sitio siempre muestra esta página.');
+    expect(es.alwaysShown(false)).toBe('El sitio siempre lo muestra.');
+    expect(es.viewThisPage).toBe('Ver esta página');
   });
 
   it('has the texts of the status bar disclosures, the panel toggle, the search box and the version', () => {

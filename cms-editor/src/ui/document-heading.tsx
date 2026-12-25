@@ -41,7 +41,7 @@ export function DocumentHeading({
       <div class="doc-key">
         <p class="doc-id">{documentKey}</p>
         {onShowPage !== undefined && (
-          <PageLink onShow={onShowPage} label={strings.showInPreview} />
+          <PageLink onShow={onShowPage} label={strings.viewThisPage} />
         )}
       </div>
       {documentKey.startsWith('data:') && (

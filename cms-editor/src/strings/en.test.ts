@@ -78,6 +78,7 @@ describe('en', () => {
     expect(en.addBodyText).toBe('Add body text');
     expect(en.bodyNotShown).toBe('This page does not show this text');
     expect(en.showInPreview).toBe('Show in preview');
+    expect(en.viewThisPage).toBe('View this page');
     expect(en.notShownOnPage).toBe('Not shown on this page');
     expect(en.usedInMetadata).toBe("In the page's information, not visible");
     expect(en.goToPage).toBe('Go to this page');
@@ -266,7 +267,8 @@ describe('en', () => {
       "Visitors won't see it once you publish.",
     );
     expect(en.hiddenOnSite(false)).toBe(en.hiddenOnSite(true));
-    expect(en.alwaysShown).toBe('The site always shows this page.');
+    expect(en.alwaysShown(true)).toBe('The site always shows this page.');
+    expect(en.alwaysShown(false)).toBe('The site always shows it.');
   });
 
   it('has the texts of the status bar disclosures, the panel toggle, the search box and the version', () => {

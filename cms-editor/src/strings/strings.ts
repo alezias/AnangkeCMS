@@ -271,7 +271,6 @@ export interface Strings {
   readonly syncFailed: (line: string) => string;
   readonly isolation: (mode: string) => string;
   readonly isolationModes: Readonly<Record<IsolationLabel, string>>;
-  /** The heading of the open document's form. */
   readonly notOnThisPage: string;
   readonly closeDocument: string;
   readonly documentFailed: (text: string) => string;
@@ -292,6 +291,7 @@ export interface Strings {
   readonly bodyNotShown: string;
   /** The Show in preview button of a field row, its answers, and the marks about what the page shows. */
   readonly showInPreview: string;
+  readonly viewThisPage: string;
   readonly notShownOnPage: string;
   readonly usedInMetadata: string;
   /** The button of a field whose value is an address of another page of the site: it opens that page in the preview. */
@@ -419,7 +419,7 @@ export interface Strings {
   readonly showPageOnSite: string;
   readonly shownOnSite: (page: boolean) => string;
   readonly hiddenOnSite: (page: boolean) => string;
-  readonly alwaysShown: string;
+  readonly alwaysShown: (page: boolean) => string;
   /** The cover of a page that is missing because its own document is switched off, and its button. */
   readonly pageHidden: string;
   readonly showAgain: string;

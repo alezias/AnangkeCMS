@@ -64,7 +64,7 @@ describe('The switch that shows a document on the site', () => {
           .waitFor();
 
         await browserExpect(
-          page.getByRole('switch', { name: 'Show on the site' }),
+          page.getByRole('switch', { name: 'Show this page on the site' }),
         ).toBeChecked();
         expect(await save(page)).toBe(200);
         await browserExpect(page.getByRole('alert')).toHaveCount(0);
@@ -112,9 +112,7 @@ describe('The switch that shows a document on the site', () => {
         });
         await control.press('Space');
         await browserExpect(control).not.toBeChecked();
-        await browserExpect(
-          page.locator('nav [aria-current="location"]'),
-        ).toHaveText('Show this page on the site');
+        await browserExpect(page.locator('nav.breadcrumbs li')).toHaveCount(0);
         await browserExpect(
           page.getByText("Visitors won't see it once you publish."),
         ).toBeVisible();
