@@ -360,6 +360,7 @@ export function App({
         elsewhere,
         sharedCollections,
       });
+      let cut = false;
       const targets = await targetsOfClick(click, {
         documents: view.documents,
         read: (key) => session.searchable(key),
@@ -373,6 +374,9 @@ export function App({
           ...(changes?.map((change) => change.key) ?? []),
         ]),
         shown: evidence ?? shell.shown.peek(),
+        leftOut: () => {
+          cut = true;
+        },
       });
       if (clickSeq.current !== seq) return;
       const [first] = targets;
@@ -382,7 +386,7 @@ export function App({
           x: click.x,
           y: click.y,
           id: noteCount.current,
-          unsearched: shell.shown.peek()?.failed,
+          unsearched: cut || shell.shown.peek()?.failed,
         });
         return;
       }

@@ -661,7 +661,7 @@ describe('the click-to-edit matches', () => {
           revision: 'r-pages/two',
           value: DOCUMENTS['pages/two'],
         } as Parameters<typeof store.open>[1]);
-        store.set('pages/two', ['title'], 'Edited');
+        store.set('pages/two', ['shared'], 'Repeated');
       }),
     ).resolves.toStrictEqual(['pages/two']);
   });
@@ -680,5 +680,35 @@ describe('the click-to-edit matches', () => {
         (shell.evidence as Signal<ShownFields | undefined>).value = shown;
       }),
     ).resolves.toStrictEqual(['pages/one']);
+  });
+
+  it('says to look in the list when documents were left unread, and Not editable after a finished check', async () => {
+    const keys = Array.from({ length: 101 }, (_, index) => `pages/${index}`);
+    const { root, view, click, shell } = mount(en, (url, init) =>
+      url.includes('key=pages')
+        ? fetchImpl('/api/document?key=pages%2Fone', init)
+        : fetchImpl(url, init),
+    );
+    const noteAfterClick = async (): Promise<string | null | undefined> => {
+      await act(async () => {
+        click.value = { ...REPEATED, text: 'Nowhere' };
+        await settle();
+      });
+      await vi.waitFor(() =>
+        expect(root.querySelector('.click-notes')?.textContent).not.toBe(''),
+      );
+      return root.querySelector('.click-notes')?.textContent;
+    };
+    await act(async () => {
+      view.value = { ...VIEW, documents: keys, pageNamed: [] };
+      await settle();
+    });
+    expect(await noteAfterClick()).toBe(en.pageNotSearched);
+    (shell.evidence as Signal<ShownFields | undefined>).value = shownFieldsOf(
+      '/pages',
+      {},
+      true,
+    );
+    expect(await noteAfterClick()).toBe(en.nothingToEdit);
   });
 });

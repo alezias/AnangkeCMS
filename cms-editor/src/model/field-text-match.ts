@@ -221,8 +221,14 @@ export function filledMatchesOf(
   return matches;
 }
 
-/** A currency sign with its letters, a currency code, or a percent sign. */
-const UNIT = /(?:\b[A-Z]{1,3})?\p{Sc}|\b[A-Z]{3}\b|%/gu;
+/** The currency codes a price is commonly written with. Any three capitals would also take words such as "TOP". */
+const CODES =
+  'AED|ARS|AUD|BRL|CAD|CHF|CLP|CNY|COP|CZK|DKK|EUR|GBP|HKD|HUF|INR|JPY|KRW|MXN|NOK|NZD|PEN|PLN|SEK|SGD|USD|ZAR';
+/** A currency sign with its letters, a percent sign, or one of those codes next to a number or a sign. */
+const UNIT = new RegExp(
+  `(?:\\b[A-Z]{1,3})?\\p{Sc}|%|(?<![A-Za-z])(?:${CODES})(?=\\s*[-\\u2212\\d\\p{Sc}])|(?<=[\\d\\p{Sc}]\\s*)(?:${CODES})(?![A-Za-z])`,
+  'gu',
+);
 const FORMATTED = /^-?\d(?:[\d.,'\s]*\d)?$/;
 const PLAIN = /^-?\d+(?:\.\d+)?$/;
 

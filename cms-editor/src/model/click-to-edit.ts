@@ -73,9 +73,11 @@ export interface ClickContext {
   readonly likely: ReadonlySet<string>;
   /** The check of which fields the page shows, when it has answered. */
   readonly shown?: ShownFields | undefined;
+  /** Called when a search leaves documents unread, so finding nothing does not say that no field holds the text. */
+  readonly leftOut?: () => void;
 }
 
-/** The most other documents read when the likely ones have no match: each is a request. */
+/** The most other documents read when no likely one holds the exact text: each is a request. */
 const MOST_OTHERS = 100;
 
 /** How early a match comes among equally close ones: first by whether the page shows its field, then by its field (the
@@ -108,7 +110,7 @@ function matchesIn(
   { text, target }: PageClick,
   context: ClickContext,
   notBody: string | undefined,
-): readonly ClickTarget[] {
+): { readonly targets: readonly ClickTarget[]; readonly exact: boolean } {
   const literal = textMatchesOf(documents, text)
     .filter((match) => !(match.body && match.document === notBody))
     .map((match) => {
@@ -127,13 +129,14 @@ function matchesIn(
       ]
         .filter((matches) => matches.length === 1)
         .flatMap((matches) => matches.map((match) => ({ match, tier: 2 })));
-  return [...literal, ...written]
+  const targets = [...literal, ...written]
     .sort(
       (a, b) =>
         a.tier - b.tier ||
         rankOf(a.match, target, context) - rankOf(b.match, target, context),
     )
     .map(({ match: { document, path } }) => ({ document, path }));
+  return { targets, exact: literal.some(({ tier }) => tier === 0) };
 }
 
 async function readAll(
@@ -148,7 +151,7 @@ async function readAll(
  * The fields of the page's documents that hold the clicked text, the best one first. `notBody` names a document whose body
  * is already known not to hold it. After a finished check of the page, a document it does not show is not read, except the
  * page's own, which may show only what the check cannot find. Without one, the likely documents are read first, and some of
- * the others only when those have no match.
+ * the others too when none of those has a field that is the text.
  */
 async function textTargetsOf(
   click: PageClick,
@@ -163,7 +166,8 @@ async function textTargetsOf(
       shown,
       new Set(ownKey === undefined ? [] : [ownKey]),
     );
-    return matchesIn(await readAll(listed, context), click, context, notBody);
+    return matchesIn(await readAll(listed, context), click, context, notBody)
+      .targets;
   }
   const soon = new Set([...likely, openKey, ownKey]);
   const first = await readAll(
@@ -171,12 +175,11 @@ async function textTargetsOf(
     context,
   );
   const found = matchesIn(first, click, context, notBody);
-  if (found.length > 0) return found;
-  const others = await readAll(
-    documents.filter((key) => !soon.has(key)).slice(0, MOST_OTHERS),
-    context,
-  );
-  return matchesIn([...first, ...others], click, context, notBody);
+  if (found.exact) return found.targets;
+  const rest = documents.filter((key) => !soon.has(key));
+  if (rest.length > MOST_OTHERS) context.leftOut?.();
+  const others = await readAll(rest.slice(0, MOST_OTHERS), context);
+  return matchesIn([...first, ...others], click, context, notBody).targets;
 }
 
 /**

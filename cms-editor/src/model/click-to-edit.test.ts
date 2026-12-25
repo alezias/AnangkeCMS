@@ -637,3 +637,48 @@ describe('a formatted number', () => {
     ]);
   });
 });
+
+describe('a likely document that only holds part of the text', () => {
+  const documents = () => [
+    entry('blog/menu', { title: 'Pricing plans' }),
+    entry('blog/post', { title: 'Pricing' }),
+  ];
+
+  it('does not stop the search: the others are read and ranked with it', async () => {
+    const targets = await targetsOfClick(
+      textClick('Pricing'),
+      contextOf(documents(), { likely: new Set(['blog/menu']) }),
+    );
+    expect(places(targets)).toEqual(['blog/post title', 'blog/menu title']);
+  });
+});
+
+describe('a text with capitals beside a number', () => {
+  const click = (text: string, price: number) =>
+    targetsOfClick(
+      textClick(text),
+      contextOf([entry('shop/own', { price })], { ownKey: 'shop/own' }),
+    );
+
+  it.each([
+    ['TOP 10', 10],
+    ['NEW 2024', 2024],
+    ['2024 NEW', 2024],
+    ['XUSD 5', 5],
+    ['USDX 5', 5],
+  ])('%j is not a number', async (text, price) => {
+    await expect(click(text, price)).resolves.toEqual([]);
+  });
+
+  it.each([
+    ['USD 12.50', 12.5],
+    ['12.50 USD', 12.5],
+    ['EUR12,50', 12.5],
+    ['99SEK', 99],
+    ['$12.00 USD', 12],
+    ['USD $12', 12],
+    ['GBP -5', -5],
+  ])('%j is one, with its currency code', async (text, price) => {
+    expect(places(await click(text, price))).toEqual(['shop/own price']);
+  });
+});
