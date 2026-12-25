@@ -2600,6 +2600,17 @@ dialog.picker p {
   margin: 0;
 }
 
+/* A page that could not be rendered: in the page's list, and beside Save and Publish. */
+.render-warning {
+  padding-left: 0.5rem;
+  overflow-wrap: anywhere;
+  border-left: 3px solid var(--draft);
+}
+
+.render-warning > p {
+  margin: 0 0 0.25rem;
+}
+
 /* The groups of the page list: a small heading over the rows of each group. The shared group is set apart by space and a
    thin line, and its rows are one line each. */
 .list-group {

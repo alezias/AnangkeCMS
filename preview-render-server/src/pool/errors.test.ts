@@ -39,6 +39,18 @@ describe('errorResponse', () => {
     },
   );
 
+  it('sends one line of the message, without the secrets of the node', async () => {
+    process.env.PREVIEW_INTERNAL_SECRET = 'very-secret-value';
+    try {
+      const response = errorResponse(
+        new PoolError('render-worker-failed', 'no very-secret-value\nmore'),
+      );
+      expect((await response.json()).message).toBe('no ***');
+    } finally {
+      delete process.env.PREVIEW_INTERNAL_SECRET;
+    }
+  });
+
   it('adds Retry-After in seconds for a backing-off worker', () => {
     const response = errorResponse(
       new PoolError('render-worker-failed', 'import failed', 4),

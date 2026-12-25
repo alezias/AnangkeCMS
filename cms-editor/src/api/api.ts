@@ -272,14 +272,16 @@ export function undoChanges(
   });
 }
 
-/** `POST /api/publish`: publishes the saved changes as one commit. The route reads no body, but it needs a JSON content type. */
+/** `POST /api/publish`: publishes the saved changes as one commit. `renderFailed` is what the pages that failed to render
+ *  had read (`failedReadsOf`). */
 export function publishChanges(
   fetchImpl: FetchLike,
+  renderFailed?: readonly string[],
 ): Promise<ApiResult<PublishBody>> {
   return request(fetchImpl, '/api/publish', publishAnswerSchema, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: '{}',
+    body: JSON.stringify({ renderFailed }),
   });
 }
 

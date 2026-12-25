@@ -197,7 +197,10 @@ export function createPublish({
   buildWaitMs = BUILD_WAIT_MS,
   maxBatchBytes = MAX_BODY_BYTES,
   readChangeset = changesetOf,
-}: PublishDeps): (author: Identity) => Promise<PublishAnswer> {
+}: PublishDeps): (
+  author: Identity,
+  renderFailed?: readonly string[],
+) => Promise<PublishAnswer> {
   const buildInProgress: SaveStop = apiError('build-in-progress', {
     message: BUILD_IN_PROGRESS,
   });
@@ -268,6 +271,7 @@ export function createPublish({
     tx: RepoTx,
     sync: Synced,
     author: Identity,
+    renderFailed: readonly string[] | undefined,
   ): Promise<Decided> {
     // A save made while the lock was free can have started another rebuild: wait for none, answer instead (one wait only).
     if (builds.busy()) return { kind: 'answer', answer: buildInProgress };
@@ -277,9 +281,20 @@ export function createPublish({
     const checked = await validate(first.changeset);
     if (checked.stop !== undefined)
       return { kind: 'answer', answer: checked.stop };
-    const decision = await buildDecided(first, checked.errors, sync);
+    const decision = await buildDecided(
+      first,
+      checked.errors,
+      sync,
+      renderFailed,
+    );
     if (!decision.build)
-      return pushWithoutBuild(tx, first, decision.skipped, author);
+      return pushWithoutBuild(
+        tx,
+        first,
+        decision.skipped,
+        author,
+        renderFailed,
+      );
     return squashCandidate(tx, first, author);
   }
 
@@ -290,6 +305,7 @@ export function createPublish({
     prepared: Prepared,
     errors: readonly FieldError[],
     sync: Synced,
+    renderFailed: readonly string[] | undefined,
   ): Promise<BuildDecision> {
     if (!builderOn) return { build: false };
     // The values at the merge base are read for `auto` only: `always` and `never` do not compare them, so they read nothing.
@@ -309,6 +325,7 @@ export function createPublish({
       before,
       validate: errors,
       sync,
+      renderFailed,
       configured: prepared.bundle.buildTimeFields,
     });
   }
@@ -348,6 +365,7 @@ export function createPublish({
     first: Prepared,
     skipped: BuildSkip | undefined,
     author: Identity,
+    renderFailed: readonly string[] | undefined,
   ): Promise<Decided> {
     let prepared: Prepared = first;
     let check = skipped;
@@ -368,7 +386,12 @@ export function createPublish({
         const checked = await validate(again.changeset);
         if (checked.stop !== undefined)
           return { kind: 'answer', answer: checked.stop };
-        const decision = await buildDecided(again, checked.errors, outcome);
+        const decision = await buildDecided(
+          again,
+          checked.errors,
+          outcome,
+          renderFailed,
+        );
         if (decision.build) return squashCandidate(tx, again, author);
         check = decision.skipped;
         prepared = again;
@@ -462,7 +485,10 @@ export function createPublish({
   }
 
   // Steps 1 and 2 of the order, then step 3, and the candidate build when the build check decides one.
-  async function run(author: Identity): Promise<PublishAnswer> {
+  async function run(
+    author: Identity,
+    renderFailed: readonly string[] | undefined,
+  ): Promise<PublishAnswer> {
     const first = await repo.locked(
       'publish',
       async (
@@ -479,7 +505,7 @@ export function createPublish({
     // With the lock released: the rebuild that the sync asked for needs it.
     if (!(await builds.waitForIdle(buildWaitMs))) return buildInProgress;
     const decided = await repo.locked('publish', (tx) =>
-      publishLocked(tx, first.sync, author),
+      publishLocked(tx, first.sync, author, renderFailed),
     );
     if (decided.kind === 'answer') return decided.answer;
     return buildAndPush(decided.plan);
@@ -589,15 +615,19 @@ export function createPublish({
     return { kind: 'pushed', adoption, renamed };
   }
 
-  // `author` is the actor of the request: the author of the squash commit.
-  return async function publish(author: Identity): Promise<PublishAnswer> {
+  // `author` is the actor of the request: the author of the squash commit. `renderFailed` is what the editor says the pages
+  // whose last render failed had read (build-check.ts).
+  return async function publish(
+    author: Identity,
+    renderFailed?: readonly string[],
+  ): Promise<PublishAnswer> {
     // The click closes the gate before anything waits, so a save or a poll tick that comes from now on is refused.
     // A second click while one runs gets the 409 from `begin`, and touches neither the gate nor the status.
     const refused = gate.begin();
     if (refused !== undefined) return refused;
     status.setPublish('publishing');
     try {
-      const answer = await run(author);
+      const answer = await run(author, renderFailed);
       status.setPublish('idle');
       return answer;
     } catch (error: unknown) {

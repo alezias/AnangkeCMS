@@ -13,6 +13,7 @@ import {
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { safeErrorLine } from '../error-line.ts';
 import { timingEnabled, timingFigure } from '../timing.ts';
 import { firstLine } from './errors.ts';
 import {
@@ -142,7 +143,9 @@ function failedReply(id: number, error: unknown): Reply {
     id,
     status: 500,
     headers: { 'content-type': 'text/plain; charset=utf-8' },
-    body: new TextEncoder().encode(`Page render failed: ${firstLine(error)}`),
+    body: new TextEncoder().encode(
+      `Page render failed: ${safeErrorLine(firstLine(error))}`,
+    ),
   };
 }
 

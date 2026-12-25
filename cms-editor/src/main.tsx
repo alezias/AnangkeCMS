@@ -9,6 +9,7 @@ import { createDiscardUndo } from './model/discard-undo.ts';
 import { createDocumentNames } from './model/document-names.ts';
 import { createDocumentSession } from './model/document-session.ts';
 import { createDraftStore } from './model/draft-store.ts';
+import { failedReadsOf } from './model/failed-pages.ts';
 import { dataOf, isMarkdown } from './model/field-values.ts';
 import { createHiddenTags } from './model/hidden-tag.ts';
 import {
@@ -120,6 +121,7 @@ if (root) {
     strings,
     restored: restoration.ready,
     renderFailed: shell.renderFailed,
+    failedReads: () => failedReadsOf(shell.failedPages.peek()),
     requiredEmpty: async (key, value) => {
       const checked = await session.treeOf(key, value);
       if (checked === undefined) return undefined;

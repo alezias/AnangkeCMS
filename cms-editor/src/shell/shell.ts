@@ -22,6 +22,7 @@ import {
 } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
 import type { DraftStore } from '../model/draft-store.ts';
+import type { FailedPages } from '../model/failed-pages.ts';
 import {
   type ShownFields,
   shownFieldsOf,
@@ -41,7 +42,7 @@ import {
 import { isMarkedPage, RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
 import { createRenderRetry, unanswered } from '../preview/render-retry.ts';
 import type { Strings } from '../strings/strings.ts';
-import { renderFailureText } from './messages.ts';
+import { errorLineOf, renderFailureText } from './messages.ts';
 import { nodeTextOf, type StatusView, statusViewOf } from './status-view.ts';
 
 /** A line of the status bar's message: the last thing that happened. */
@@ -87,6 +88,8 @@ export interface ShellView {
   /** True while the newest answer for the page being viewed is a 404: the changes remove the page. The frame still shows the
    *  last page it had, and the editor covers it. It is not a render failure, so Save is not refused for it. */
   readonly pageMissing: boolean;
+  /** The first line of the error while the last render of the page in `path` failed. */
+  readonly renderFailure?: string | undefined;
   /** True while the address in `path` shows no page: the preview node has no route for it. Absent until a load says so. */
   readonly noPage?: boolean;
   readonly status: StatusView | undefined;
@@ -183,6 +186,8 @@ export interface Shell {
   ): void;
   /** The documents Save refuses while the page's newest answer is a render failure. */
   readonly renderFailed: ReadonlySignal<readonly string[]>;
+  /** The pages whose last render failed. A page leaves when it renders again or is found to be no page. */
+  readonly failedPages: ReadonlySignal<FailedPages>;
   /** Asks the page to scroll to a field. Resolves with the page's answer, or `'no'` when the request cannot be sent. */
   scrollTo(
     document: string,
@@ -328,6 +333,14 @@ export function createShell(deps: ShellDeps): Shell {
   const renderFailed = computed(() =>
     imageState.value.kind === 'error' ? imageState.value.documents : [],
   );
+  const failedPages = signal<FailedPages>(new Map());
+  /** Records the page's failed render with what it had read, or with no reads drops the page. */
+  function markPage(page: string, reads?: readonly string[]): void {
+    const next = new Map(failedPages.peek());
+    if (reads !== undefined) next.set(page, reads);
+    else if (!next.delete(page)) return;
+    failedPages.value = next;
+  }
   const update = (patch: Partial<ShellView>): void => {
     view.value = { ...view.value, ...patch };
   };
@@ -549,7 +562,9 @@ export function createShell(deps: ShellDeps): Shell {
           path: event.path,
           noPage: false,
           unanswered: false,
-          ...(otherPage ? { pageMissing: false, pageReads: [] } : {}),
+          ...(otherPage
+            ? { pageMissing: false, pageReads: [], renderFailure: undefined }
+            : {}),
           message: messageOf('ok', (texts) => texts.pageReady(event.path)),
         });
         return;
@@ -626,6 +641,7 @@ export function createShell(deps: ShellDeps): Shell {
         observeRender(true, event.draftId, key);
         latestRender = { draftId: event.draftId, key, reads: event.documents };
         renderErrors = [];
+        markPage(event.path);
         imageState.value = nextImage;
         limits = {
           placeholder: placeholders,
@@ -637,6 +653,7 @@ export function createShell(deps: ShellDeps): Shell {
           collections: event.collections,
           pageMissing: false,
           lastValid: false,
+          renderFailure: undefined,
           draftErrors: errorsShown(),
           ...limitTextsOf(strings()),
           message: messageOf('ok', renderedText, event.path),
@@ -684,12 +701,14 @@ export function createShell(deps: ShellDeps): Shell {
     renderErrors = [];
     limits = { placeholder: false, markdownPlugins: false };
     path = address;
+    markPage(address);
     update({
       path: address,
       noPage: true,
       unanswered: false,
       pageMissing: false,
       lastValid: false,
+      renderFailure: undefined,
       documents: [],
       pageReads: [],
       collections: [],
@@ -711,8 +730,10 @@ export function createShell(deps: ShellDeps): Shell {
       // refused for it. The editor covers the frame, which keeps the last page it showed.
       imageState.value = NO_IMAGE_STATE;
       renderErrors = [];
+      markPage(event.path);
       update({
         ...listed,
+        renderFailure: undefined,
         pageMissing: true,
         lastValid: false,
         draftErrors: errorsShown(),
@@ -726,8 +747,24 @@ export function createShell(deps: ShellDeps): Shell {
         ? NO_IMAGE_STATE
         : { kind: 'error', documents: failedDocumentsOfPage(), srcs: [] };
     if (event.status === 422) renderErrors = event.errors ?? [];
+    // A node that did not answer says nothing of the page. What a page that never rendered reads is not known.
+    const broken =
+      event.status !== 422 && !unanswered(event.status, event.message);
+    if (broken)
+      markPage(
+        event.path,
+        readsOfPage.length === 0
+          ? []
+          : [
+              ...new Set([
+                ...failedDocumentsOfPage(),
+                ...view.peek().collections,
+              ]),
+            ],
+      );
     update({
       ...listed,
+      ...(broken ? { renderFailure: errorLineOf(event.message) } : {}),
       pageMissing: false,
       // A refused draft: the frame keeps the last valid version, and the form marks the fields it names.
       ...(event.status === 422
@@ -942,6 +979,7 @@ export function createShell(deps: ShellDeps): Shell {
     click,
     clickToField,
     renderFailed,
+    failedPages,
     relabel() {
       if (view.peek().originOnly) return;
       const texts = strings();

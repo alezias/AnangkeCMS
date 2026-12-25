@@ -233,6 +233,7 @@ function mount(
     report: vi.fn(),
     scrollTo: vi.fn(async () => 'yes' as const),
     renderFailed: signal<readonly string[]>([]),
+    failedPages: signal<ReadonlyMap<string, readonly string[]>>(new Map()),
     saveRefused: vi.fn(),
     saveAccepted: vi.fn(),
     buildAsked: vi.fn(),

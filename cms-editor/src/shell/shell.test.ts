@@ -4781,3 +4781,82 @@ describe('the shell and a render the preview node did not answer', () => {
     expect(h.shell.renderFailed.value).toStrictEqual([]);
   });
 });
+
+describe('the shell and a page that could not be rendered', () => {
+  const broken = (
+    path: string,
+    status = 500,
+    message = 'Page render failed: boom\n at x',
+  ) => ({
+    type: 'preview:error',
+    path,
+    status,
+    message,
+  });
+
+  async function started() {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const send = (data: unknown) =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    return { h, send };
+  }
+
+  const failedOf = (h: Harness) => [...h.shell.failedPages.value];
+
+  it('keeps the first line of the error, and what the page had read, until it renders again', async () => {
+    const { h, send } = await started();
+    send(readyOf('/blog/a'));
+    send(renderedOf('/blog/a', ['blog/a', 'data:site'], ['tags']));
+    send(broken('/blog/a'));
+    expect(h.shell.view.value.renderFailure).toBe('boom');
+    expect(failedOf(h)).toEqual([['/blog/a', ['blog/a', 'data:site', 'tags']]]);
+    send(renderedOf('/blog/a', ['blog/a']));
+    expect(h.shell.view.value.renderFailure).toBeUndefined();
+    expect(failedOf(h)).toEqual([]);
+  });
+
+  it('does not know what a page read that never rendered, whatever the page before it read', async () => {
+    const { h, send } = await started();
+    send(readyOf('/'));
+    send(renderedOf('/', ['pages/home'], ['tags']));
+    send(readyOf('/blog/a'));
+    send(broken('/blog/a'));
+    expect(failedOf(h)).toEqual([['/blog/a', []]]);
+  });
+
+  it('keeps a failed page while another one renders, and shows no failure there', async () => {
+    const { h, send } = await started();
+    send(readyOf('/blog/a'));
+    send(broken('/blog/a'));
+    send(readyOf('/'));
+    expect(h.shell.view.value.renderFailure).toBeUndefined();
+    send(renderedOf('/', ['pages/home']));
+    expect(failedOf(h)).toEqual([['/blog/a', []]]);
+  });
+
+  it.each([
+    ['a refused draft', 422, 'no'],
+    ['a node that did not answer', 0, 'TypeError'],
+  ])('records nothing for %s', async (_name, status, message) => {
+    const { h, send } = await started();
+    send(readyOf('/blog/a'));
+    send(broken('/blog/a', status, message));
+    h.fireTimers();
+    expect(failedOf(h)).toEqual([]);
+    expect(h.shell.view.value.renderFailure).toBeUndefined();
+  });
+
+  it.each([
+    ['the render answers 404', broken('/blog/a', 404)],
+    ['the address shows no page', { type: 'preview:missing', path: '/blog/a' }],
+  ])('drops the page when %s', async (_name, message) => {
+    const { h, send } = await started();
+    send(readyOf('/blog/a'));
+    send(broken('/blog/a'));
+    send(message);
+    expect(failedOf(h)).toEqual([]);
+    expect(h.shell.view.value.renderFailure).toBeUndefined();
+  });
+});

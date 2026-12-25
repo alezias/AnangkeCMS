@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { en } from '../strings/en.ts';
-import { messageOf, renderFailureText } from './messages.ts';
+import { errorLineOf, messageOf, renderFailureText } from './messages.ts';
 
 describe('messageOf', () => {
   it('reads the message of a JSON answer', () => {
@@ -15,6 +15,17 @@ describe('messageOf', () => {
     expect(messageOf('{"message":5}')).toBe('{"message":5}');
     expect(messageOf('null')).toBe('null');
     expect(messageOf('"text"')).toBe('"text"');
+  });
+});
+
+describe('errorLineOf', () => {
+  it.each([
+    ['Page render failed: x is undefined\nat y', 'x is undefined'],
+    ['{"message":"\\nimport failed\\nmore"}', 'import failed'],
+    ['A Page render failed: x', 'A Page render failed: x'],
+    ['', ''],
+  ])('reads %j as %j', (body, line) => {
+    expect(errorLineOf(body)).toBe(line);
   });
 });
 
@@ -43,6 +54,12 @@ describe('renderFailureText', () => {
     expect(
       renderFailureText(en, '/blog', 503, '{"message":"TypeError: x\\nat y"}'),
     ).toBe("The site's code did not load: TypeError: x");
+  });
+
+  it('shows only the first line of the error, without the opening words of the node', () => {
+    expect(
+      renderFailureText(en, '/blog', 500, 'Page render failed: broke\n  at x'),
+    ).toBe('Could not render /blog: broke');
   });
 
   it('names the page and the message for any other failure', () => {

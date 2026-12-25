@@ -603,6 +603,21 @@ describe('saveChanges', () => {
 });
 
 describe('publishChanges', () => {
+  it.each([[['blog/a', 'tags']], [[]]])(
+    'sends what the failed pages read (%j)',
+    async (reads) => {
+      const fetchImpl = fetchAnswering(
+        Response.json({ commit: null, overwritten: [], renamed: [] }),
+      );
+      await publishChanges(fetchImpl, reads);
+      expect(fetchImpl).toHaveBeenCalledWith('/api/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ renderFailed: reads }),
+      });
+    },
+  );
+
   it('sends a POST with a JSON content type to /api/publish', async () => {
     const fetchImpl = fetchAnswering(
       Response.json({ commit: null, overwritten: [], renamed: [] }),

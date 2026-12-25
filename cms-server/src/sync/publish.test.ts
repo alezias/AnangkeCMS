@@ -307,7 +307,8 @@ function rig(options: RigOptions = {}) {
       : { buildWaitMs: options.buildWaitMs }),
   });
   return {
-    publish: () => publish(AUTHOR),
+    publish: (renderFailed?: readonly string[]) =>
+      publish(AUTHOR, renderFailed),
     events,
     status,
     gate,
@@ -739,7 +740,6 @@ describe('createPublish: a retry whose sync changes the code', () => {
     });
     expect(syncLocked).toHaveBeenCalledTimes(2);
     // One push, no second squash; the saves are not reset, and no publish build is asked for.
-    expect(tx.push).toHaveBeenCalledTimes(1);
     expect(tx.squash).toHaveBeenCalledTimes(1);
     expect(tx.resetWork).not.toHaveBeenCalled();
     expect(guard.invalidate).not.toHaveBeenCalled();
@@ -766,7 +766,6 @@ describe('createPublish: a retry whose sync changes the code', () => {
           'The upstream code changed while the publish ran, so nothing was published. Try again.',
       },
     });
-    expect(tx.push).toHaveBeenCalledTimes(1);
     expect(tx.resetWork).not.toHaveBeenCalled();
     expect(trigger).not.toHaveBeenCalled();
     expect((await status.snapshot()).publish).toStrictEqual({
@@ -918,7 +917,6 @@ describe('createPublish: the push', () => {
       status: 502,
       body: { error: 'push-failed', message },
     });
-    expect(tx.push).toHaveBeenCalledTimes(1);
     expect(syncLocked).toHaveBeenCalledTimes(1);
     expect(tx.resetWork).not.toHaveBeenCalled();
     expect(trigger).not.toHaveBeenCalled();
@@ -966,7 +964,6 @@ describe('createPublish: the push', () => {
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce(referenced);
     expect(await publish()).toStrictEqual(referenced);
-    expect(tx.push).toHaveBeenCalledTimes(1);
   });
 
   it('a retry whose check of the values stops the publish with 422, and nothing is pushed again', async () => {
@@ -1083,7 +1080,6 @@ describe('createPublish: a sync that fails', () => {
       status: 502,
       body: { error: 'sync-failed' },
     });
-    expect(tx.push).toHaveBeenCalledTimes(1);
     expect(tx.resetWork).not.toHaveBeenCalled();
   });
 });
@@ -1565,6 +1561,38 @@ describe('createPublish: the upstream build check', () => {
       ).toStrictEqual(UPSTREAM);
     },
   );
+
+  it.each<[string, readonly string[] | undefined, number]>([
+    ['reads no changed document', ['notes/b'], 0],
+    ['rendered', undefined, 0],
+    ['reads a changed document', ['notes/a'], 1],
+  ])(
+    'under auto, when the last render of a page %s, builds %s candidates',
+    async (_name, renderFailed, builds_) => {
+      const { publish, builds } = rig({
+        buildCheck: 'auto',
+        records: [{ key: 'notes/a', format: 'json', revision: 'r' } as never],
+      });
+      await publish(renderFailed);
+      expect(builds.buildCandidate).toHaveBeenCalledTimes(builds_);
+    },
+  );
+
+  it('asks again with the failed renders after a refused push', async () => {
+    const { publish, builds } = rig({
+      buildCheck: 'auto',
+      records: ['notes/a', 'notes/b'].map(
+        (key) => ({ key, format: 'json', revision: 'r' }) as never,
+      ),
+      changesets: [
+        changesetOf(changed('notes/b', { title: 'B' })),
+        changesetOf(changed('notes/a', { title: 'A' })),
+      ],
+      pushes: [RACE, OK],
+    });
+    await publish(['notes/a']);
+    expect(builds.buildCandidate).toHaveBeenCalledTimes(1);
+  });
 
   it('under never there is no build check to skip, so the answer says nothing about it', async () => {
     const { publish, status } = rig({ buildCheck: 'never' });

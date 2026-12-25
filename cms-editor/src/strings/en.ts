@@ -164,6 +164,10 @@ export const en: Strings = {
   renderTimeout:
     'The render ran too long and was stopped. Reload the preview to try again.',
   renderWorkerFailed: (line) => `The site's code did not load: ${line}`,
+  pageNotRendered:
+    "This page could not be rendered. Check your last change, or ask the site's developer.",
+  renderWarning: (path) =>
+    `${path} could not be rendered. Open it and fix it before you publish.`,
   requestFailed: (text) => `Could not reach the server: ${text}`,
   publicImageMissingWarning:
     'An image this document uses is not in the public folder',

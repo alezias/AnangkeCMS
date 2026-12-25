@@ -2518,3 +2518,33 @@ describe('save workflow: the count after an own publish, and a superseded read',
     expect(workflow.messages.value[0]?.level).toBe('error');
   });
 });
+
+describe('save workflow: a publish while a page could not be rendered', () => {
+  it.each([[['blog/a']], [undefined]])(
+    'tells the publish what the failed pages read (%j)',
+    async (reads) => {
+      const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+        init === undefined
+          ? Response.json({
+              documents: [{ key: 'blog/a', status: 'modified', value: 1 }],
+              createdRecords: [],
+              fileErrors: [],
+            })
+          : Response.json({ commit: null, overwritten: [], renamed: [] }),
+      );
+      const workflow = createSaveWorkflow({
+        store: createDraftStore(),
+        ready: signal(true),
+        fetchImpl,
+        persist: vi.fn(),
+        refresh: vi.fn(async () => undefined),
+        failedReads: () => reads,
+      });
+      await workflow.refreshChanges();
+      await vi.waitFor(() => expect(workflow.canPublish.value).toBe(true));
+      await workflow.publish();
+      const sent = fetchImpl.mock.calls.find(([url]) => url === '/api/publish');
+      expect(sent?.[1]?.body).toBe(JSON.stringify({ renderFailed: reads }));
+    },
+  );
+});

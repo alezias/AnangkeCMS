@@ -495,6 +495,26 @@ describe('handleRender: the failure answers', () => {
     );
   });
 
+  it('answers 500 with one line, without secrets and folders, and logs the whole error', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    process.env.PREVIEW_TOKEN_SECRET = 'very-secret-value';
+    const error = new Error(
+      `cannot read ${process.cwd()}/a.json with very-secret-value\n    at more`,
+    );
+    try {
+      const response = await handleRender(
+        post({ documents: {} }),
+        failingRender(error),
+      );
+      expect(await response.text()).toBe(
+        'Page render failed: cannot read ./a.json with ***',
+      );
+    } finally {
+      delete process.env.PREVIEW_TOKEN_SECRET;
+    }
+    expect(log).toHaveBeenCalledWith(expect.any(String), error);
+  });
+
   it.each([
     ['a string', 'boom', 'boom'],
     ['null', null, 'null'],

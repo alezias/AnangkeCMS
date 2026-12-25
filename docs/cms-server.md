@@ -185,7 +185,7 @@ Remote is the truth; on a conflict in the same document, the CMS change wins and
 
 ## Publish
 
-`POST /api/publish` takes no body (a JSON content type is still required) and answers `200 { commit, overwritten, renamed, buildCheckSkipped? }`, where `commit` is `null` when nothing differs from upstream, or an error of the table below.
+`POST /api/publish` takes an optional body `{ renderFailed }` (a JSON content type is required): the documents (`blog/first`) and collections (`blog`) read by the pages whose last render in the editor failed, an empty list when a page failed and what it reads is not known. A body the server cannot read counts as that empty list. It answers `200 { commit, overwritten, renamed, buildCheckSkipped? }`, where `commit` is `null` when nothing differs from upstream, or an error of the table below.
 
 ### The decision behind it
 
@@ -265,7 +265,7 @@ The preview build is a full `astro build` plus the renderer's extras, run on a g
 
 - `always`: builds every time; pushes only if the build passes.
 - `never`: pushes at once; the rebuild follows.
-- `auto` (default): builds when the preview cannot vouch for the changeset. `decideBuild` (`sync/build-check.ts`) is the only place that decides, with the reasons `mdx-body` (the preview never compiles an MDX body, D11), `build-time-field`, `refinement-threw` (validation hit a schema refinement that threw), `upstream-code` (code changed upstream since the current bundle) and `unknown`, which builds (a failed sync, a broken file, a document that cannot be read, a created document with no record in `build-time.json`).
+- `auto` (default): builds when the preview cannot vouch for the changeset. `decideBuild` (`sync/build-check.ts`) is the only place that decides, with the reasons `mdx-body` (the preview never compiles an MDX body, D11), `build-time-field`, `refinement-threw` (validation hit a schema refinement that threw), `upstream-code` (code changed upstream since the current bundle), `failed-render` (the editor says the last render of a page that reads a changed document failed) and `unknown`, which builds (a failed sync, a broken file, a document that cannot be read, a created document with no record in `build-time.json`).
 
 When a candidate passes, its bundle becomes the preview bundle, so a checked publish costs one build, not two. When it fails, nothing is pushed, the saves stay, and the answer is `424 build-failed` with the first error. When the upstream code itself does not build (`status.errors.upstreamBuildFailed`), the check is skipped under `auto` and `always`, the publish validates against the last good bundle, and the answer says `buildCheckSkipped: 'upstream-broken'`: the breakage is the developer's, and the host keeps the last good deploy.
 

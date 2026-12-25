@@ -113,6 +113,8 @@ export function createSaveWorkflow(deps: {
   readonly restored?: ReadonlySignal<boolean>;
   /** The documents of a page whose newest render failed: not saved, since the preview has no render of their value. */
   readonly renderFailed?: ReadonlySignal<readonly string[]>;
+  /** What the pages whose last render failed had read, which the publish is told. */
+  readonly failedReads?: () => readonly string[] | undefined;
   /** Whether a draft value leaves a required field empty: Save refuses it, and the form marks the field. It is given the value
    *  Save would send, so a later edit cannot change the verdict of the request. Undefined: the check could not be made. */
   readonly requiredEmpty?: (
@@ -595,7 +597,10 @@ export function createSaveWorkflow(deps: {
       publishConfirmation.end();
       publishState.value = 'running';
       try {
-        const answer = await publishChanges(deps.fetchImpl);
+        const answer = await publishChanges(
+          deps.fetchImpl,
+          deps.failedReads?.(),
+        );
         messages.value = answer.ok
           ? publishMessages(answer.body, strings())
           : publishFailureMessages(answer.failure, strings());

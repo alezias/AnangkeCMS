@@ -36,6 +36,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   pageReady: { args: ['/ready-probe'] },
   rendered: { args: ['/rendered-probe', 42] },
   renderFailed: { args: ['/failed-probe', 'render-text-probe'] },
+  renderWarning: { args: ['/warning-probe'] },
   renderWorkerFailed: { args: ['worker-line-probe'] },
   requestFailed: { args: ['request-text-probe'] },
   publishRetryDrafts: { args: ['retry-button-probe'] },

@@ -351,6 +351,21 @@ describe('runWorker', () => {
     );
   });
 
+  it('keeps the folders of this machine out of the text of that reply', async () => {
+    const port = new FakePort();
+    await runWorker(port, { outDir: writeBuild(ECHO) }, () => undefined);
+    port.deliver({
+      type: 'render',
+      id: 10,
+      url: `/${process.cwd()}\n`,
+      headers: {},
+      body: '',
+    });
+    const reply = await port.waitFor('reply');
+    expect(reply.status).toBe(500);
+    expect(new TextDecoder().decode(reply.body)).not.toContain(process.cwd());
+  });
+
   it('answers renders in the order of their ids, each with its own', async () => {
     const port = new FakePort();
     await runWorker(port, { outDir: writeBuild(ECHO) }, () => undefined);
