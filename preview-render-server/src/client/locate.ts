@@ -44,6 +44,7 @@ const ATTRIBUTES = [
   'title',
   'aria-label',
   'value',
+  'placeholder',
   'content',
 ];
 
