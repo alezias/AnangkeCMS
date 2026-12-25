@@ -6750,6 +6750,22 @@ describe('startProbe: the highlight', () => {
     expect(outlined.made).toBe(1);
   });
 
+  it('shows the text of a value that an attribute before it repeats', async () => {
+    outlined.calls.length = 0;
+    const h = setup();
+    h.fetch.mockResolvedValue(
+      answerWith('<img alt="xcms1x Hello"><h1>xcms1x Hello</h1>', tokens),
+    );
+    document.body.innerHTML = '<img alt="Hello"><h1>Hello</h1>';
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    const [element] = (await highlight(h, editing(['title']))) ?? [];
+    expect(element).toBe(select('h1'));
+  });
+
   it('shows the relative of a field that has no position of its own', async () => {
     const h = await probed();
     const [element] = (await highlight(h, editing(['links', 0, 'icon']))) ?? [];

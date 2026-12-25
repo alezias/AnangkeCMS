@@ -848,7 +848,10 @@ export function startProbe(deps: {
     const field = located?.get(token);
     if (field === undefined) return undefined;
     if (!invalidatedDocuments.has(entry.document)) {
-      for (const locator of field.locators) {
+      // An image's alt that repeats a text comes after it: a title shows as its heading, not as the picture above it.
+      for (const locator of [...field.locators].sort(
+        (a, b) => Number(a.attribute === 'alt') - Number(b.attribute === 'alt'),
+      )) {
         const element = trustedElement(locator, entry);
         if (element) return element;
         dropLocator(token, locator);
