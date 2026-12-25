@@ -24,8 +24,6 @@ import type { Strings } from '../strings/strings.ts';
 
 export interface BreadcrumbsProps {
   readonly session: DocumentSession;
-  /** The open document has a page of its own, so its switch speaks of the page. */
-  readonly hasPage: boolean;
   readonly strings: Strings;
 }
 
@@ -47,7 +45,7 @@ interface Seen {
 
 const NO_PATH: readonly FieldSegment[] = [];
 
-export function Breadcrumbs({ session, hasPage, strings }: BreadcrumbsProps) {
+export function Breadcrumbs({ session, strings }: BreadcrumbsProps) {
   const open = session.current.value;
   // The path is kept with the open it was seen in: another open (even of the same key) shows the document alone again.
   const [seen, setSeen] = useState<Seen | undefined>(undefined);
@@ -67,21 +65,20 @@ export function Breadcrumbs({ session, hasPage, strings }: BreadcrumbsProps) {
     seen !== undefined && seen.generation === open.generation
       ? seen.path
       : NO_PATH;
-  // The field drawn as the switch is named by the switch's label, not by its key.
+  // The switch sits in the form's heading, not in its body, so the focus on it adds no step.
   const onSite = switchOf(open);
-  const switchId =
-    onSite === undefined
-      ? undefined
-      : pathKeyOf(fieldPathOf(isMarkdown(open.format), onSite.rule.field));
-  const switchLabel = hasPage ? strings.showPageOnSite : strings.showOnSite;
+  const onSwitch =
+    onSite !== undefined &&
+    pathKeyOf(focused) ===
+      pathKeyOf(fieldPathOf(isMarkdown(open.format), onSite.rule.field));
   const steps: Step[] = fieldCrumbsOf(
-    focused,
+    onSwitch ? NO_PATH : focused,
     { item: strings.breadcrumbItem, emptyName: strings.breadcrumbEmptyName },
     hiddenDepthOf(open.format, focused),
   ).map(
     (crumb): Step => ({
       id: pathKeyOf(crumb.path),
-      label: pathKeyOf(crumb.path) === switchId ? switchLabel : crumb.label,
+      label: crumb.label,
       act: () => session.expand.reveal(crumb.path, 'form'),
     }),
   );

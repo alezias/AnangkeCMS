@@ -1738,6 +1738,61 @@ describe('createDocumentSession: showing a document on the site', () => {
     expect(session.dirty.value).toBe(false);
   });
 
+  it.each(['rebuildTree', 'reinstated'] as const)(
+    'reads the switch of the type a root union holds now, after %s',
+    async (step) => {
+      const branch = (kind: string, rest: Record<string, unknown>) => ({
+        type: 'object',
+        properties: { kind: { type: 'string', const: kind }, ...rest },
+        required: ['kind'],
+      });
+      const union = {
+        collections: [
+          {
+            name: 'notes',
+            schema: {
+              oneOf: [
+                branch('post', { draft: { type: 'boolean' } }),
+                branch('link', { url: { type: 'string' } }),
+              ],
+              cmsDiscriminator: 'kind',
+            },
+          },
+        ],
+      };
+      const { session } = sessionWith(
+        vi.fn<FetchLike>(async (url) =>
+          Response.json(
+            url === '/api/schema'
+              ? union
+              : {
+                  key: 'notes/a',
+                  format: 'json',
+                  editable: true,
+                  revision: 'r',
+                  buildTime: false,
+                  value: { kind: 'broken', draft: true },
+                },
+          ),
+        ),
+      );
+      const redraw = () => {
+        if (step === 'rebuildTree') session.rebuildTree?.();
+        else session.reinstated?.('notes/a');
+      };
+      await session.open('notes/a');
+      expect(session.current.value?.visibility).toBeUndefined();
+      session.write(['kind'], 'post');
+      redraw();
+      expect(session.current.value?.visibility?.field).toBe('draft');
+      expect(session.hidden.value).toBe(true);
+      session.write(['kind'], 'link');
+      redraw();
+      expect(session.current.value?.visibility).toBeUndefined();
+      expect(session.hidden.value).toBe(false);
+    },
+  );
+
   it('ignores a switch from an earlier opening', async () => {
     const { session } = shownSession({
       'blog/a': saved('blog/a', { draft: false }),

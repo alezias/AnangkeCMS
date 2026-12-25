@@ -3021,7 +3021,12 @@ describe("a document's page", () => {
   const BASE = signal<string | undefined>('/docs');
 
   /** The App on a site with a base, with `key` open and the preview as `view` says. */
-  function opened(key: string, view: Partial<ShellView>, drafts = stored(key)) {
+  function opened(
+    key: string,
+    view: Partial<ShellView>,
+    drafts = stored(key),
+    visibility?: OpenDocument['visibility'],
+  ) {
     const { shell, state } = shellWith({ ...EMPTY, ...view });
     const root = document.createElement('div');
     document.body.append(root);
@@ -3033,6 +3038,7 @@ describe("a document's page", () => {
           generation: 1,
           format: 'json',
           tree: { fields: [] },
+          ...(visibility === undefined ? {} : { visibility }),
         })}
         services={servicesStub()}
         strings={en}
@@ -3057,7 +3063,7 @@ describe("a document's page", () => {
   it('is offered while the preview is on another page, and adds the base', async () => {
     const { shell, link } = opened('blog/a', { path: '/docs/' });
     await settle();
-    expect(link()?.textContent).toBe(en.showInPreview);
+    expect(link()?.textContent).toBe(en.viewThisPage);
     link()?.click();
     expect(shell.openPage).toHaveBeenCalledExactlyOnceWith('/docs/blog/a');
   });
@@ -3087,6 +3093,26 @@ describe("a document's page", () => {
       await settle();
     });
     expect(link()).not.toBeNull();
+  });
+
+  it('has the page wording from the start on a new unsaved document', async () => {
+    const { root, link } = opened(
+      'blog/new',
+      { path: '/docs/' },
+      stored('blog/new', null),
+      {
+        field: 'draft',
+        hiddenWhen: true,
+        always: true,
+        hiddenIfMissing: false,
+        writeOnCreate: false,
+      },
+    );
+    await settle();
+    expect(root.querySelector('button[role="switch"]')?.textContent).toBe(
+      en.showPageOnSite,
+    );
+    expect(link()).toBeNull();
   });
 
   it.each([

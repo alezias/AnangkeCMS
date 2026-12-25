@@ -483,10 +483,7 @@ export function createDocumentSession(
       const doc = records.get(open.key);
       if (doc === undefined || collections === undefined) return false;
       const shown = store.entry(open.key)?.peek().value;
-      current.value = {
-        ...open,
-        tree: treeFrom(doc, collections, shown),
-      };
+      current.value = redrawn(open, doc, collections, shown);
       return true;
     },
 
@@ -525,11 +522,10 @@ export function createDocumentSession(
         // The form is drawn again from the draft, as after a discard.
         const doc = records.get(key);
         current.value = {
-          ...open,
-          generation: ++openCount,
           ...(doc === undefined || collections === undefined
-            ? {}
-            : { tree: treeFrom(doc, collections, entry.value) }),
+            ? open
+            : redrawn(open, doc, collections, entry.value)),
+          generation: ++openCount,
         };
         return;
       }
@@ -550,6 +546,19 @@ export function createDocumentSession(
     },
   };
   return session;
+}
+
+/** An open document with its tree and its switch rule read again from a value: a root union picks both by its type. */
+function redrawn(
+  open: OpenDocument,
+  doc: DocumentBody,
+  entries: ReadonlyMap<string, SchemaEntry>,
+  shown: unknown,
+): OpenDocument {
+  const { visibility: _previous, ...rest } = open;
+  const tree = treeFrom(doc, entries, shown);
+  const entry = entries.get(doc.key.split('/')[0] ?? '');
+  return { ...rest, tree, ...visibilityFor(doc, entry, tree, shown) };
 }
 
 /** The tree of a document for a value. The collection is the key's first segment; a data document's key names no collection, so

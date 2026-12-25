@@ -525,12 +525,16 @@ export function App({
   const feedback =
     actions.line === 'savedUpdating' || actions.line === 'waiting';
   const openKey = session.current.value?.key;
-  /** The page the open document's permalink names, when its collection has one. A new document has no page until it is
-   *  saved. */
-  const itsPage =
-    openKey === undefined || drafts?.entry(openKey)?.value.baseRevision === null
+  /** The page the open document's permalink names, when its collection has one. */
+  const namedPage =
+    openKey === undefined
       ? undefined
       : pagePathOfKey(permalinks?.value ?? NO_PERMALINKS, openKey);
+  // A new document has no page to go to until it is saved.
+  const itsPage =
+    openKey !== undefined && drafts?.entry(openKey)?.value.baseRevision === null
+      ? undefined
+      : namedPage;
   // The heading offers that page while the preview shows another one and can be asked for it, as the page picker.
   const pageElsewhere =
     itsPage !== undefined &&
@@ -806,11 +810,7 @@ export function App({
                   <span class="back-mark" aria-hidden="true" />
                   <span class="panel-back-name">{listLabel}</span>
                 </button>
-                <Breadcrumbs
-                  session={session}
-                  hasPage={itsPage !== undefined}
-                  strings={strings}
-                />
+                <Breadcrumbs session={session} strings={strings} />
               </div>
               <AlsoContext.Provider value={alsoLine}>
                 <DocumentForm
@@ -821,7 +821,7 @@ export function App({
                       : (key) => void workflow.remove(key)
                   }
                   errors={view.draftErrors}
-                  hasPage={itsPage !== undefined}
+                  hasPage={namedPage !== undefined}
                   onShowPage={
                     pageElsewhere === undefined
                       ? undefined
