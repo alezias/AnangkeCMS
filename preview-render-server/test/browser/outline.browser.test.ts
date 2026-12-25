@@ -8,6 +8,7 @@ import { type ProbeBridge, startProbe } from '../../src/client/probe.ts';
 const STYLE = `
   body { margin: 0; min-height: 300vh; }
   header { position: fixed; inset: 0 0 auto; height: 60px; }
+  header b { margin-left: 40px; }
   section { overflow: hidden; margin: 120px 40px; height: 160px; }
   h1, p { margin: 20px; height: 40px; }
   a { margin-left: 40px; }
