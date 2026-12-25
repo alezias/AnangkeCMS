@@ -1,7 +1,7 @@
 // What the bridge draws over the previewed page: a box around an element (a teal line with a thin white edge, and a brief
 // fill when what the element shows changes), and a tint with an arrow on a block that was moved. Each is one element
 // outside <body> that takes no pointer events, so the site's elements stay as they are and the recorded positions do not
-// shift. Loaded on the first highlight the editor asks for.
+// shift. Loaded on the first highlight that draws.
 
 /** The edges of a box in the viewport. */
 export interface Box {

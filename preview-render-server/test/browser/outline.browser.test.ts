@@ -73,6 +73,7 @@ async function started(): Promise<ProbeBridge> {
     send: (message) => sent.push(message),
     currentPath: () => '/p',
     frame: 'f',
+    loadOutline: () => import('../../src/client/outline.ts'),
   });
   probe = started;
   started.rendered(

@@ -6,6 +6,7 @@ import {
   type DraftMessage,
   type EditClicksMessage,
   type FieldPath,
+  type HighlightMessage,
   isPageMessage,
   type MediaInfo,
   type PageMessage,
@@ -48,6 +49,8 @@ export interface Preview {
   ): void;
   /** Turns edit-clicks on or off in the preview bridge. */
   editClicks(on: boolean): void;
+  /** Marks a field as the one being edited, or with no field clears the mark. */
+  highlight(document?: string, path?: FieldPath): void;
   /** Asks for a field to be scrolled to, or a relative of it; resolves with the answer. */
   scrollTo(document: string, path: FieldPath): Promise<ScrollResultMessage>;
   /** Runs an expression in the preview frame and returns its value. */
@@ -106,6 +109,13 @@ export async function openPreview(path: string): Promise<Preview> {
         type: 'preview:edit-clicks',
         on,
       };
+      iframe.contentWindow?.postMessage(message, origin);
+    },
+    highlight(document, path) {
+      const message: HighlightMessage =
+        document === undefined || path === undefined
+          ? { type: 'preview:highlight', kind: 'none' }
+          : { type: 'preview:highlight', kind: 'editing', document, path };
       iframe.contentWindow?.postMessage(message, origin);
     },
     async scrollTo(document, path) {

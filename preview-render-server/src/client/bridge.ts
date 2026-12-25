@@ -83,6 +83,9 @@ export async function startBridge(
         currentPath,
         frame,
         bundleId: () => bundleId,
+        // Imported here and not in the probe chunk: a chunk with an import of its own makes the site's bundler add
+        // preload links to the page's <head>.
+        loadOutline: () => import('./outline.ts'),
       }),
     );
     void probePromise.then(use);

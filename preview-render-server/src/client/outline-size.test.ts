@@ -1,4 +1,4 @@
-// Size budget of the chunk that draws the outline in the page. It loads on the first highlight the editor asks for.
+// Size budget of the chunk that draws the outline in the page. It loads on the first highlight that draws it.
 // Raise the budget on purpose, not to make a failing test pass.
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';

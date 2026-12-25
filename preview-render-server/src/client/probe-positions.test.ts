@@ -87,6 +87,7 @@ async function open(spec: PageSpec): Promise<ProbeBridge> {
     send: (message) => sent.push(message),
     currentPath: () => '/',
     frame: 'frame',
+    loadOutline: () => import('./outline.ts'),
   });
   probe = bridge;
   bridge.handle({ type: 'preview:edit-clicks', on: true });
