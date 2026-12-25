@@ -5,6 +5,7 @@
 
 import type {
   Limit,
+  ProbeToken,
   RenderResponse,
   ValidationResponse,
 } from 'preview-protocol';
@@ -20,7 +21,7 @@ import { discoveredDocuments } from './discover.ts';
 import type { Envelope } from './envelope.ts';
 import { parseEnvelope } from './envelope.ts';
 import { extractHead, stripSourceScripts } from './head.ts';
-import { fieldNamedBy } from './marker-error.ts';
+import { fieldNamedBy, keptMarkers } from './marker-error.ts';
 import { ownDocumentOf, shownBy } from './own-document.ts';
 import type { RenderedPage } from './render-page.ts';
 import { NotFoundError } from './render-page.ts';
@@ -180,6 +181,8 @@ export async function handleRender(
   const started = performance.now();
   // Each attempt numbers its markers after the ones of the attempt before.
   let after = 0;
+  // The markers of the attempts that failed: a site may keep a value from one of them and show it.
+  const earlier = new Map<string, ProbeToken>();
   let context: OverlayContext;
   let page: RenderedPage;
   for (let again = 0; ; again++) {
@@ -227,6 +230,7 @@ export async function handleRender(
           : fieldNamedBy(error, probe);
       if (probe !== undefined && field !== undefined) {
         after = probe.next - 1;
+        for (const [marker, entry] of probe.entries) earlier.set(marker, entry);
         console.warn(
           `[preview] marker render of "${requested}" failed on a field's marker; rendering again without it: ${field.document} ${JSON.stringify(field.path)}`,
         );
@@ -254,6 +258,10 @@ export async function handleRender(
     built: builtDocuments,
     overlay: envelope.documents,
   });
+  const probed =
+    context.probeState === undefined
+      ? undefined
+      : probeResult(context.probeState);
   const body: RenderResponse = {
     html,
     head: extractHead(html),
@@ -269,9 +277,14 @@ export async function handleRender(
     named: [...context.named].sort(),
     limits: [...context.limits].sort() as Limit[],
     placeholders: context.placeholders.map(({ src }) => ({ src })),
-    ...(context.probeState === undefined
+    ...(probed === undefined
       ? {}
-      : { probe: probeResult(context.probeState) }),
+      : {
+          probe: {
+            ...probed,
+            tokens: { ...probed.tokens, ...keptMarkers(earlier, html) },
+          },
+        }),
     renderMs,
   };
   return json(body, 200, {

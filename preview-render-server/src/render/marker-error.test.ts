@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createProbe, type ProbeState } from '../overlay/probe.ts';
-import { fieldNamedBy } from './marker-error.ts';
+import { fieldNamedBy, keptMarkers } from './marker-error.ts';
 
 const field = (name: string) => ({
   document: 'blog/a',
@@ -54,5 +54,24 @@ describe('fieldNamedBy', () => {
       field('xcms1x'),
     );
     expect(fieldNamedBy(chain(5), probeWith('xcms1x'))).toBeUndefined();
+  });
+});
+
+describe('keptMarkers', () => {
+  const earlier = new Map([
+    ['xcms1x', field('one')],
+    ['xcms1xx', field('long')],
+    ['xcms2x', field('two')],
+  ]);
+
+  it.each([
+    ['nothing', '<p>Hello</p>', {}],
+    ['a marker', '<p>a xcms2x</p>', { xcms2x: field('two') }],
+    ['one in capitals', '<p>A XCMS2X</p>', { xcms2x: field('two') }],
+    ['one in an address', '<a href="/a#xcms1x">', { xcms1x: field('one') }],
+    ['the longer of two', '<p>xcms1xx</p>', { xcms1xx: field('long') }],
+    ['a marker of no earlier render', '<p>xcms9x</p>', {}],
+  ])('finds in a page with %s', (_name, html, kept) => {
+    expect(keptMarkers(earlier, html)).toEqual(kept);
   });
 });

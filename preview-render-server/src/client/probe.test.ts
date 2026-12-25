@@ -453,6 +453,39 @@ describe('startProbe: a probe render', () => {
     });
   });
 
+  it('places a field by the one of its two markers that the page shows', async () => {
+    harness = setup();
+    const field = { document: 'blog/a', path: ['title'], kind: 'string' };
+    harness.fetch.mockResolvedValue(
+      Response.json({
+        ...probePayload(),
+        probe: {
+          // The page kept the value of an earlier render, so the marker of this one is nowhere.
+          tokens: { xcms1x: field, xcms4x: field },
+          capped: false,
+          skipped: { 'blog/a': [['title']] },
+        },
+      }),
+    );
+    harness.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    harness.idle();
+    await vi.waitFor(() =>
+      expect(harness?.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    expect(harness.sent.find((m) => m.type === 'preview:shown')).toMatchObject({
+      documents: {
+        'blog/a': { body: [['title']], head: [], allocated: [['title']] },
+      },
+      complete: true,
+    });
+    expect(
+      harness.sent.find((m) => m.type === 'preview:shown'),
+    ).not.toHaveProperty(['documents', 'blog/a', 'skipped']);
+  });
+
   it('never patches the probe HTML into the page', async () => {
     harness = setup();
     document.body.innerHTML = '<main><p>live</p></main>';
