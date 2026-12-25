@@ -42,6 +42,8 @@ export interface ContentTreeProps {
   readonly openKey?: string | undefined;
   /** The keys with a dirty draft: each row shows the amber dot. */
   readonly dirty: readonly string[];
+  /** Whether the site hides a document: its row shows "Hidden". Without it, the list item's `hidden` decides. */
+  readonly hiddenOf?: ((key: string) => boolean) | undefined;
   /** The keys with a field error (a refused save, or a file that does not parse): each row shows "Error". */
   readonly errored: readonly string[];
   /** Opens a document from its row. */
@@ -92,7 +94,7 @@ function withList(
   return next;
 }
 
-function badge(kind: string, text: string): JSX.Element {
+export function badge(kind: string, text: string): JSX.Element {
   return (
     <span class={`tree-badge is-${kind}`} data-badge={kind}>
       {text}
@@ -107,6 +109,7 @@ export function ContentTree({
   listCollection,
   openKey,
   dirty,
+  hiddenOf,
   errored,
   onOpen,
   onCreate,
@@ -280,14 +283,21 @@ export function ContentTree({
     return (
       <>
         {dirtyKeys.has(key) && <DraftDot strings={strings} />}
-        {node.label}
-        <span class="tree-key">{key}</span>
+        {node.label} <span class="tree-key">{key}</span>
         {(item.error === true || erroredKeys.has(key)) &&
           badge('error', strings.badgeError)}
         {item.editable === false && badge('read-only', strings.badgeReadOnly)}
         {item.buildTime === true && badge('build-time', strings.badgeBuildTime)}
       </>
     );
+  }
+
+  /** The "Hidden" tag of a document the site hides: at the end of its row, where the label does not cut it. */
+  function renderEnd(node: ContentNode): JSX.Element | undefined {
+    if (node.kind !== 'document') return undefined;
+    const hidden = hiddenOf?.(node.key) ?? node.item.hidden === true;
+    // The space is the gap the reader of the row's name hears after the key.
+    return hidden ? <> {badge('hidden', strings.badgeHidden)}</> : undefined;
   }
 
   function selectRow(id: string): void {
@@ -389,6 +399,7 @@ export function ContentTree({
           aria-label={strings.contentHeading}
           items={model.roots}
           renderLabel={renderLabel}
+          renderEnd={renderEnd}
           expanded={searching ? searchExpanded : expanded}
           onExpandedChange={changeExpanded}
           selectedId={selectedId}

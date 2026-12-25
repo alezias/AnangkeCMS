@@ -10,14 +10,23 @@ export interface DocumentLabelProps {
   readonly name: string | undefined;
   /** A mark that comes first on the line of the name (the key's own line when there is no name), such as the dot of a draft. */
   readonly mark?: ComponentChildren;
+  /** A tag that comes right after the key, on the key's line, with a space before it. */
+  readonly tag?: ComponentChildren;
 }
 
-export function DocumentLabel({ documentKey, name, mark }: DocumentLabelProps) {
+export function DocumentLabel({
+  documentKey,
+  name,
+  mark,
+  tag,
+}: DocumentLabelProps) {
+  const after = tag && <> {tag}</>;
   if (name === undefined || name === documentKey)
     return (
       <>
         {mark}
         {documentKey}
+        {after}
       </>
     );
   return (
@@ -26,7 +35,10 @@ export function DocumentLabel({ documentKey, name, mark }: DocumentLabelProps) {
         {mark}
         {name}
       </span>{' '}
-      <span class="doc-id">{documentKey}</span>
+      <span class="doc-id">
+        {documentKey}
+        {after}
+      </span>
     </>
   );
 }

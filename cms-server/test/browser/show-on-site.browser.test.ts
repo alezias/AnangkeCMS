@@ -1,6 +1,6 @@
 // Browser. The switch that shows a document on the site, on the sample site: a new post starts shown and is saved, and a post switched off is
-// saved and leaves the blog list of the preview. The texts are the English ones of cms-editor/src/strings/en.ts; this test
-// does not import cms-editor.
+// saved and leaves the blog list of the preview, and its row in All site content carries a "Hidden" tag. The texts are the
+// English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import { type Browser, chromium, type Page } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -120,6 +120,46 @@ describe('The switch that shows a document on the site', () => {
 
         await browserExpect(link('blog-5')).toHaveCount(0, { timeout: 30_000 });
         await browserExpect(link('blog-4')).toBeAttached();
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it('shows the Hidden tag on a post the site hides, beside its unsaved dot, and keeps the tag after the save', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin }) => {
+      const context = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        await openEditor(page, cmsOrigin);
+        await page.getByRole('tab', { name: 'All site content' }).click();
+        await page
+          .locator('[data-tree-id="collection:blog"] > .tree-row')
+          .click();
+        const row = page.locator('[data-tree-id="document:blog/blog-5"]');
+        await browserExpect(row.locator('[data-badge="hidden"]')).toHaveCount(
+          0,
+        );
+
+        await row.click();
+        const control = page.getByRole('switch', {
+          name: 'Show this page on the site',
+        });
+        await control.press('Space');
+        await browserExpect(control).not.toBeChecked();
+        await page.locator('.panel-back').click();
+        await page.getByRole('tab', { name: 'All site content' }).click();
+
+        await browserExpect(row.locator('[data-badge="hidden"]')).toHaveText(
+          'Hidden',
+        );
+        await browserExpect(row.locator('.draft-dot')).toHaveCount(1);
+
+        expect(await save(page)).toBe(200);
+        await browserExpect(row.locator('.draft-dot')).toHaveCount(0);
+        await browserExpect(row.locator('[data-badge="hidden"]')).toHaveText(
+          'Hidden',
+        );
       } finally {
         await context.close();
       }

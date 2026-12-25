@@ -10,6 +10,7 @@ import { createDocumentNames } from './model/document-names.ts';
 import { createDocumentSession } from './model/document-session.ts';
 import { createDraftStore } from './model/draft-store.ts';
 import { dataOf, isMarkdown } from './model/field-values.ts';
+import { createHiddenTags } from './model/hidden-tag.ts';
 import {
   createLocaleSwitch,
   loadLocale,
@@ -179,6 +180,13 @@ if (root) {
   const schema = createSiteSchema(() => getSchema(window.fetch.bind(window)));
   // The tree and the names of the documents read each collection through one place, so a list is asked once and its names are kept.
   const names = createDocumentNames(services.listCollection);
+  // A row's "Hidden" tag: a document with an unsaved draft is read from the draft, the others from the names.
+  const hiddenTag = createHiddenTags({
+    itemOf: names.itemOf,
+    entries: schema.entries,
+    drafts,
+  });
+  const hiddenOf = (key: string): boolean => hiddenTag(key).value;
   const contentTree = {
     readSchema: schema.load,
     listCollection: names.list,
@@ -207,6 +215,7 @@ if (root) {
         session={session}
         services={services}
         contentTree={contentTree}
+        hiddenOf={hiddenOf}
         permalinks={schema.permalinks}
         fixedPages={schema.fixedPages}
         base={schema.base}

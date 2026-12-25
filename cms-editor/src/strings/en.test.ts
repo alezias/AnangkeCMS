@@ -267,8 +267,7 @@ describe('en', () => {
       "Visitors won't see it once you publish.",
     );
     expect(en.hiddenOnSite(false)).toBe(en.hiddenOnSite(true));
-    expect(en.alwaysShown(true)).toBe('The site always shows this page.');
-    expect(en.alwaysShown(false)).toBe('The site always shows it.');
+    expect(en.alwaysShown).toBe('The site always shows this page.');
   });
 
   it('has the texts of the status bar disclosures, the panel toggle, the search box and the version', () => {

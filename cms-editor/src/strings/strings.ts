@@ -89,6 +89,7 @@ export interface Strings {
   readonly confirmDeleteAction: string;
   readonly badgeError: string;
   readonly badgeReadOnly: string;
+  readonly badgeHidden: string;
   readonly badgeBuildTime: string;
   /** The breadcrumb line above the form: its label, the page's word, and the name of a list item. */
   readonly breadcrumbLabel: string;
@@ -418,7 +419,7 @@ export interface Strings {
   readonly showPageOnSite: string;
   readonly shownOnSite: (page: boolean) => string;
   readonly hiddenOnSite: (page: boolean) => string;
-  readonly alwaysShown: (page: boolean) => string;
+  readonly alwaysShown: string;
   /** The cover of a page that is missing because its own document is switched off, and its button. */
   readonly pageHidden: string;
   readonly showAgain: string;

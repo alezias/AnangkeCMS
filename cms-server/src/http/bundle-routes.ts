@@ -8,10 +8,13 @@ import {
   type DocumentListItem,
   documentName,
   documentsQuerySchema,
+  isHidden,
   type SchemaBody,
   type StatusAnswerBody,
+  visibilityOf,
 } from 'cms-contract';
 import type { Context, Hono } from 'hono';
+import type { CollectionSchemaJson } from 'preview-contract';
 import {
   type Bundle,
   BundleError,
@@ -198,9 +201,16 @@ async function documentsAnswer(
       }),
     );
   }
+  const entry = bundle.collections.get(collection);
   const documents = await Promise.all(
     matching.map((doc) =>
-      listItem(workingCopy, doc, reads, labelOf(collections, collection).label),
+      listItem(
+        workingCopy,
+        doc,
+        reads,
+        labelOf(collections, collection).label,
+        entry,
+      ),
     ),
   );
   return c.json({ documents } satisfies { documents: DocumentListItem[] });
@@ -354,12 +364,13 @@ async function documentOf(
   return createdRecords.find((record) => record.key === key);
 }
 
-/** One list item. The revision and error come from the working copy. The title is the display name and is always set: a document with no value (unreadable, or read-only) is named by its id. A `data:` document has no schema, so its file name, made readable, is its title. */
+/** One list item. The revision and error come from the working copy. The title is the display name and is always set: a document with no value (unreadable, or read-only) is named by its id. A `data:` document has no schema, so its file name, made readable, is its title. `hidden` is set when the collection's switch takes the document off the site, read from its value; a document with no value has no flag. */
 async function listItem(
   workingCopy: string,
   document: DocumentEntry,
   reads: FileReads,
   collectionLabel: string | undefined,
+  entry: CollectionSchemaJson | undefined,
 ): Promise<DocumentListItem> {
   const { key, file, format, buildTime, buildTimeFields } = document;
   const editable = document.editable !== false;
@@ -369,11 +380,10 @@ async function listItem(
     reads,
     editable,
   );
-  const title = documentName(
-    key,
-    fieldsOf(facts?.value, format),
-    collectionLabel,
-  );
+  const data = fieldsOf(facts?.value, format);
+  const rule =
+    facts?.value === undefined ? undefined : visibilityOf(entry, data);
+  const title = documentName(key, data, collectionLabel);
   return {
     key,
     file,
@@ -384,6 +394,7 @@ async function listItem(
     buildTimeFields,
     title,
     ...(facts === null || facts.error !== undefined ? { error: true } : {}),
+    ...(rule !== undefined && isHidden(rule, data) ? { hidden: true } : {}),
   };
 }
 
