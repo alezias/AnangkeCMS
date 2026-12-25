@@ -43,6 +43,7 @@ async function buildSample(): Promise<{
   const hooks = previewRenderServer(target, resolveSiteAstro(SITE))
     .hooks as unknown as Record<string, (options: object) => unknown>;
   await hooks['astro:config:setup']!({
+    addMiddleware: vi.fn(),
     injectRoute: vi.fn(),
     injectScript: vi.fn(),
     updateConfig: vi.fn(),
@@ -185,7 +186,7 @@ describe('the test-only fixtures of the sample site', () => {
     });
   });
 
-  it('a build with SAMPLE_SITE_FIXTURES=1 has the three fixtures collections, the five fixture routes and the flag fixed in the code', async () => {
+  it('a build with SAMPLE_SITE_FIXTURES=1 has the three fixtures collections, the six fixture routes and the flag fixed in the code', async () => {
     vi.stubEnv('SAMPLE_SITE_FIXTURES', '1');
     const { schema, warnings } = await buildSample();
     expect(
@@ -199,6 +200,7 @@ describe('the test-only fixtures of the sample site', () => {
       '/fixtures/cross-doc',
       '/fixtures/empty-string',
       '/fixtures/json-lookup',
+      '/fixtures/load-failure',
       '/fixtures/post-list',
       '/fixtures/sorted',
     ]);

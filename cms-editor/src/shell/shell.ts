@@ -572,6 +572,9 @@ export function createShell(deps: ShellDeps): Shell {
       case 'missing':
         showNoPage(event.path);
         return;
+      case 'broken':
+        showBrokenPage(event.path, event.message);
+        return;
       case 'mismatch':
         answered = true;
         watch.answered();
@@ -676,8 +679,8 @@ export function createShell(deps: ShellDeps): Shell {
     }
   }
 
-  /** The frame is on an address that shows no page: the view holds nothing of the page before it. */
-  function showNoPage(address: string): void {
+  /** The frame is on a page with no bridge: nothing it sent before can be answered now. */
+  function frameAnswered(): void {
     retry.settled();
     answered = true;
     watch.answered();
@@ -686,11 +689,13 @@ export function createShell(deps: ShellDeps): Shell {
     forgetPending();
     shown.value = undefined;
     settleScrolls('no');
+  }
+
+  /** Takes the view to a page with no bridge: it holds nothing of the page before it. */
+  function leavePage(address: string): void {
     const otherPage = address !== path;
     const asked = askedForPage;
     askedForPage = false;
-    // A page the changes removed, loaded again after the site was built without it, stays as it is shown.
-    if (!otherPage && view.peek().pageMissing) return;
     if (otherPage && pageAnnounced) deps.pageChanged?.(asked);
     pageAnnounced = true;
     readsOfPage = [];
@@ -701,20 +706,50 @@ export function createShell(deps: ShellDeps): Shell {
     renderErrors = [];
     limits = { placeholder: false, markdownPlugins: false };
     path = address;
-    markPage(address);
     update({
       path: address,
-      noPage: true,
       unanswered: false,
       pageMissing: false,
       lastValid: false,
-      renderFailure: undefined,
       documents: [],
       pageReads: [],
       collections: [],
       draftErrors: errorsShown(),
       ...limitTextsOf(strings()),
+    });
+  }
+
+  /** The frame is on an address that shows no page. */
+  function showNoPage(address: string): void {
+    frameAnswered();
+    // A page the changes removed, loaded again after the site was built without it, stays as it is shown.
+    if (address === path && view.peek().pageMissing) {
+      askedForPage = false;
+      return;
+    }
+    leavePage(address);
+    markPage(address);
+    update({
+      noPage: true,
+      renderFailure: undefined,
       message: messageOf('ok', (texts) => texts.noPageAt),
+    });
+  }
+
+  /** The page threw while it was loaded: it is said as a failed render. What it reads is not known. */
+  function showBrokenPage(address: string, error: string): void {
+    frameAnswered();
+    leavePage(address);
+    markPage(address, []);
+    const line = errorLineOf(error);
+    update({
+      noPage: false,
+      renderFailure: line,
+      message: messageOf('error', (texts) =>
+        line === ''
+          ? texts.renderWarning(address)
+          : texts.renderFailed(address, line),
+      ),
     });
   }
 

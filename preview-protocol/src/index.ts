@@ -331,6 +331,9 @@ export type PageMessage =
   | { type: 'preview:ready'; path: string; protocol: number }
   /** Sent by the preview node's 404 page: the address shows no page, so no bridge will announce itself. */
   | { type: 'preview:missing'; path: string }
+  /** Sent by the preview node's 500 page: the page threw while it was loaded, so no bridge will announce itself.
+   *  `message` is the first line of the error, when it is known. Added without a protocol bump: ignored when unknown. */
+  | { type: 'preview:failed'; path: string; message?: string }
   | {
       type: 'preview:rendered';
       path: string;
@@ -474,6 +477,11 @@ export function isPageMessage(data: unknown): data is PageMessage {
     case 'preview:ready':
     case 'preview:missing':
       return typeof data.path === 'string';
+    case 'preview:failed':
+      return (
+        typeof data.path === 'string' &&
+        (data.message === undefined || typeof data.message === 'string')
+      );
     case 'preview:rendered':
       return (
         typeof data.path === 'string' &&

@@ -201,7 +201,7 @@ export function SidePanel({
       {renderFailure !== undefined && (
         <div class="render-warning" role="status">
           <p>{strings.pageNotRendered}</p>
-          <p>{renderFailure}</p>
+          {renderFailure !== '' && <p>{renderFailure}</p>}
         </div>
       )}
       {wholeCollections.map((collection) => (

@@ -8,6 +8,8 @@ import { mintPreviewToken, verifyPreviewToken } from 'preview-contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderPool } from '../pool/pool.ts';
 import { createReloadMarks, type ReloadMarks } from '../reload/marks.ts';
+import { RENDER_ERROR } from '../render-error.ts';
+import { failedPageHtml } from './failed-page.ts';
 import { type AdapterHandler, createFrontServer } from './front-server.ts';
 import { createGate, type Gate } from './gate.ts';
 import { missingPageHtml } from './missing-page.ts';
@@ -179,6 +181,43 @@ describe('createFrontServer', () => {
     expect(response.status).toBe(200);
     expect(await response.text()).toBe('from handler');
     expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it('answers a page load that fails with an empty 500 with a page that says why', async () => {
+    // As Astro answers a page that throws, with the error the middleware noted.
+    const base = await start({
+      handler: (_req, res, _next, locals) => {
+        locals[RENDER_ERROR] = new Error('boom\n    at page');
+        res.writeHead(500);
+        res.end();
+      },
+    });
+    const page = await fetch(`${base}/broken`, {
+      headers: { accept: 'text/html' },
+    });
+    expect(page.status).toBe(500);
+    expect(page.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(await page.text()).toBe(failedPageHtml([], 'boom'));
+    const data = await fetch(`${base}/broken`);
+    expect([data.status, await data.text()]).toStrictEqual([500, '']);
+    const posted = await fetch(`${base}/broken`, {
+      method: 'POST',
+      headers: { accept: 'text/html' },
+    });
+    expect([posted.status, await posted.text()]).toStrictEqual([500, '']);
+  });
+
+  it('says no error when none was noted', async () => {
+    const base = await start({
+      handler: (_req, res) => {
+        res.writeHead(500);
+        res.end();
+      },
+    });
+    const page = await fetch(`${base}/broken`, {
+      headers: { accept: 'text/html' },
+    });
+    expect(await page.text()).toBe(failedPageHtml([], ''));
   });
 
   it('answers a plain 404 when the handler calls next', async () => {
