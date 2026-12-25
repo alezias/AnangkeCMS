@@ -87,6 +87,7 @@ export const es: Strings = {
   confirmDeleteAction: 'Sí, borrar',
   badgeError: 'Error',
   badgeReadOnly: 'Solo lectura',
+  badgeHidden: 'Oculto',
   badgeBuildTime: 'Al compilar',
   breadcrumbLabel: 'Ruta de navegación',
   breadcrumbPage: 'Página',

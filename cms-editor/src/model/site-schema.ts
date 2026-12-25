@@ -17,7 +17,11 @@ export interface SiteSchema {
   readonly base: ReadonlySignal<string | undefined>;
   /** The origin of the address the live site is served at, when the site names one. */
   readonly liveOrigin: ReadonlySignal<string | undefined>;
+  /** The schema's collections by name: a document's switch reads its collection's entry. Empty until a read succeeds. */
+  readonly entries: ReadonlySignal<ReadonlyMap<string, CollectionEntry>>;
 }
+
+type CollectionEntry = SchemaBody['collections'][number];
 
 function originOfAddress(address: string | undefined): string | undefined {
   if (address === undefined || !URL.canParse(address)) return undefined;
@@ -56,10 +60,14 @@ export function createSiteSchema(
   const fixedPages = signal<readonly string[]>([]);
   const base = signal<string | undefined>(undefined);
   const liveOrigin = signal<string | undefined>(undefined);
+  const entries = signal<ReadonlyMap<string, CollectionEntry>>(new Map());
   let kept: Promise<ApiResult<SchemaBody>> | undefined;
 
   function onAnswer(answer: ApiResult<SchemaBody>): ApiResult<SchemaBody> {
     if (answer.ok) {
+      entries.value = new Map(
+        answer.body.collections.map((entry) => [entry.name, entry]),
+      );
       permalinks.value = permalinksOf(answer.body);
       fixedPages.value = answer.body.fixedPages ?? [];
       base.value = answer.body.base;
@@ -81,5 +89,6 @@ export function createSiteSchema(
     fixedPages,
     base,
     liveOrigin,
+    entries,
   };
 }

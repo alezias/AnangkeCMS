@@ -83,6 +83,7 @@ export const en: Strings = {
   confirmDeleteAction: 'Delete it',
   badgeError: 'Error',
   badgeReadOnly: 'Read-only',
+  badgeHidden: 'Hidden',
   badgeBuildTime: 'Build-time',
   breadcrumbLabel: 'Breadcrumb',
   breadcrumbPage: 'Page',

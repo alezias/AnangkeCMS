@@ -600,6 +600,69 @@ describe('SidePanel names', () => {
   });
 });
 
+describe('SidePanel: the Hidden tag', () => {
+  function must<T>(value: T | null): T {
+    if (value === null) throw new Error('not found');
+    return value;
+  }
+
+  const NAMES: Record<string, string> = {
+    'blog/a': 'Alpha',
+    'blog/b': 'Bravo',
+    'blog/c': 'Charlie',
+  };
+
+  function rowsOf(hiddenOf?: (key: string) => boolean): HTMLElement {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['blog/a', 'blog/b', 'blog/c']}
+        dirtyDocuments={['blog/a']}
+        strings={en}
+        onOpen={vi.fn()}
+        nameOf={(key) => NAMES[key]}
+        hiddenOf={hiddenOf}
+      />,
+      root,
+    );
+    return root;
+  }
+
+  it('shows the tag on the key line of each row the site hides, after the key, and on no other row', () => {
+    const root = rowsOf((key) => key !== 'blog/b');
+    const row = (key: string) =>
+      must(root.querySelector<HTMLElement>(`li[data-key="${key}"]`));
+    const tag = must(
+      row('blog/a').querySelector('.doc-id [data-badge="hidden"]'),
+    );
+    expect(tag.textContent).toBe('Hidden');
+    expect(
+      row('blog/a').querySelector('.doc-name [data-badge="hidden"]'),
+    ).toBeNull();
+    expect(row('blog/b').querySelector('[data-badge="hidden"]')).toBeNull();
+    expect(row('blog/c').querySelector('[data-badge="hidden"]')).not.toBeNull();
+  });
+
+  it('keeps the unsaved dot before the name, and reads a row as its name, its key, then the tag', () => {
+    const root = rowsOf((key) => key === 'blog/a');
+    const button = must(
+      root.querySelector<HTMLElement>('li[data-key="blog/a"] > button'),
+    );
+    const name = must(button.querySelector('.doc-name'));
+    expect(name.firstElementChild).toBe(
+      must(button.querySelector('.draft-dot')),
+    );
+    expect(name.textContent).toBe('Alpha');
+    expect(button.textContent).toBe('Alpha blog/a Hidden');
+  });
+
+  it('shows no tag when it is given no answer of the site', () => {
+    const root = rowsOf();
+    expect(root.querySelector('[data-badge="hidden"]')).toBeNull();
+    expect(root.querySelectorAll('.draft-dot')).toHaveLength(1);
+  });
+});
+
 describe('SidePanel while the address shows no page', () => {
   it('says so in place of the list, and offers the home page', () => {
     const onHomePage = vi.fn();

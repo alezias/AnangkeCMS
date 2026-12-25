@@ -218,15 +218,19 @@ describe('the forms of two sample documents at /editor/ on the CMS origin, saved
         expect((await save).status()).toBe(200);
         await page.getByText('Saved.', { exact: true }).waitFor();
 
-        // Publish: the remote's main moves to the commit the publish answers with.
+        // Publish: the remote's main moves to the commit the publish answers with. After a save the button reads "Publish"
+        // until the changes are read again, and then it names the two documents saved: the test waits for that name.
+        const publishButton = page.getByRole('button', {
+          name: 'Publish (2)',
+          exact: true,
+        });
+        await browserExpect(publishButton).toBeVisible();
         const publish = page.waitForResponse(
           (response) =>
             response.url().endsWith('/api/publish') &&
             response.request().method() === 'POST',
         );
-        await page
-          .getByRole('button', { name: 'Publish', exact: true })
-          .click();
+        await publishButton.click();
         const answer = await publish;
         expect(answer.status()).toBe(200);
         const published: { commit: string } = await answer.json();
