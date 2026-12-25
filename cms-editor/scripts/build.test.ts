@@ -203,6 +203,59 @@ describe('minifyStylesheet', () => {
     ],
     ['keeps the space that ends a hex escape', '.\\31 0 { }', '.\\31 0{}'],
     ['keeps an escaped space', '.a\\ b { }', '.a\\ b{}'],
+    ['keeps the space after an escaped colon', '.a\\: .b { }', '.a\\: .b{}'],
+    ['keeps the space after an escaped comma', '.a\\, .b { }', '.a\\, .b{}'],
+    ['keeps the space after an escaped brace', '.a\\{ .b { }', '.a\\{ .b{}'],
+    [
+      'keeps the space after an escaped semicolon',
+      '.a\\; .b { }',
+      '.a\\; .b{}',
+    ],
+    [
+      'keeps a comment between two words when no space is around it',
+      '.a/* c */.b { }',
+      '.a/* c */.b{}',
+    ],
+    [
+      'keeps a comment before a pseudo-class when no space is around it',
+      '.a/**/:hover { }',
+      '.a/**/:hover{}',
+    ],
+    [
+      'keeps a comment between two numbers when no space is around it',
+      '.a { width: 1px/**/2px }',
+      '.a{width:1px/**/2px}',
+    ],
+    [
+      'keeps a comment between a keyword and a parenthesis',
+      '@media screen and/**/(min-width: 1px) { }',
+      '@media screen and/**/(min-width:1px){}',
+    ],
+    [
+      'keeps two comments with no space between them',
+      '.a/**//**/.b { }',
+      '.a/**//**/.b{}',
+    ],
+    [
+      'drops a comment that touches a block or a declaration',
+      '.a/**/{ color: red;/**/margin: 0 }',
+      '.a{color:red;margin:0}',
+    ],
+    [
+      'drops a comment that has a space beside it, and keeps the space',
+      '.a/* c */ .b { }',
+      '.a .b{}',
+    ],
+    [
+      'drops a comment that has a space before it, and keeps the space',
+      '.a /* c */.b { }',
+      '.a .b{}',
+    ],
+    [
+      'drops a comment at the start and at the end',
+      '/* a */.a { }/* b */',
+      '.a{}',
+    ],
     [
       'keeps the spaces of an at-rule query, and drops the space before its block',
       '@media (min-width: 40rem) and (max-width: 50rem) {\n  .a { }\n}',
@@ -227,11 +280,13 @@ interface ParsedRule {
 
 /**
  * The text with its whitespace read as a CSS grammar reads it: a run of whitespace is one space, and the space beside
- * , { } ; or after a colon goes. Strings and url() are left as they are.
+ * , { } ; or after a colon goes. Strings, url() and escapes are left as they are, so an escaped `\:` is not a colon.
  */
 function canonicalSpacing(text: string): string {
   return text
-    .split(/(url\([^)]*\)|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')/i)
+    .split(
+      /(url\([^)]*\)|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\\[0-9a-f]{1,6}(?:\r\n|[ \t\r\n\f])?|\\[\s\S])/i,
+    )
     .map((part, index) =>
       index % 2 === 1
         ? part
@@ -294,6 +349,7 @@ describe('the parsed rules of the editor stylesheet', () => {
       parsedRules('.a { content: "" }'),
     );
     expect(parsedRules('.a , .b { }')).toEqual(parsedRules('.a,.b{}'));
+    expect(parsedRules('.a\\: .b { }')).not.toEqual(parsedRules('.a\\:.b { }'));
   });
 });
 

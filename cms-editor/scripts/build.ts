@@ -160,13 +160,25 @@ function copiedLength(css: string, at: number): number {
 }
 
 /**
+ * Whether a space is read between `before`, the last token written, and `after`, the first character of the next one.
+ * The sets hold single characters, so an escape such as `\:` is never one of them.
+ */
+function needsSpace(before: string, after: string): boolean {
+  return (
+    before !== '' && !NO_SPACE_AFTER.has(before) && !NO_SPACE_BEFORE.has(after)
+  );
+}
+
+/**
  * The stylesheet without its comments and indentation. Nothing else changes: the rules keep their order, and a string,
  * an escape or an unquoted url() is copied as it is. A run of whitespace becomes one space, and the space is dropped
- * only beside { } ; , or after a colon, where no grammar reads it. A space between two words, the spaces around the
- * operators of calc() and the combinators, and the space before a colon stay.
+ * only where `needsSpace` says no grammar reads it. A comment with no space beside it, between two tokens that need a
+ * space, is kept as it is, since a space would change what it separates. A space between two words, the spaces around
+ * the operators of calc() and the combinators, and the space before a colon stay.
  */
 export function minifyStylesheet(css: string): string {
   let out = '';
+  let last = '';
   let gap = false;
   let at = 0;
   while (at < css.length) {
@@ -177,19 +189,25 @@ export function minifyStylesheet(css: string): string {
       const end = css.indexOf('*/', at + 2);
       if (end === -1)
         throw new Error('The stylesheet has a comment that is not closed.');
-      gap = true;
-      at = end + 2;
+      const after = end + 2;
+      const comment = css.slice(at, after);
+      const joins =
+        !gap &&
+        after < css.length &&
+        !isSpace(css.charAt(after)) &&
+        needsSpace(last, css.charAt(after));
+      if (joins) {
+        out += comment;
+        last = comment;
+      } else {
+        gap = true;
+      }
+      at = after;
     } else {
       const token = css.slice(at, at + (copiedLength(css, at) || 1));
-      const before = out.charAt(out.length - 1);
-      if (
-        gap &&
-        before !== '' &&
-        !NO_SPACE_AFTER.has(before) &&
-        !NO_SPACE_BEFORE.has(token.charAt(0))
-      )
-        out += ' ';
+      if (gap && needsSpace(last, token.charAt(0))) out += ' ';
       out += token;
+      last = token;
       gap = false;
       at += token.length;
     }
