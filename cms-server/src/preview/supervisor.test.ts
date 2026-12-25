@@ -334,8 +334,6 @@ describe('restartDelayMs', () => {
     [3, 4_000],
     [4, 8_000],
     [5, 16_000],
-    [6, 30_000],
-    [9, 30_000],
   ])('waits %i failure(s) in a row: %i ms', (failures, ms) => {
     expect(restartDelayMs(failures)).toBe(ms);
   });

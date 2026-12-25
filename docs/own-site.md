@@ -140,11 +140,12 @@ npm run doctor
 npm start
 ```
 
-`npm run doctor` checks this machine and the config: Node, git, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages, and the collection names in the site config (`body`, `fixedCollections`) against the last build, and the collections that get the Show on the site switch with no page of their own. When a [deployment variable](configuration.md#deployment-variables-hosted-mode) is set, it also prints which ones are set and what is wrong with them. In hosted mode it checks `PORT` and 4401 in place of the config's names and ports, reads the state under `DATA_DIR`, warns that there is no sign-in yet, and warns when `DATA_DIR` holds the clone of another site name. A `WARN package versions` line names each of `vite`, `shiki`, `zod` and `unstorage` that the site's Astro and the workspace resolve at different versions. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
+`npm run doctor` checks this machine and the config: Node, git, the main checkout's packages, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages, and the collection names in the site config (`body`, `fixedCollections`) against the last build, and the collections that get the Show on the site switch with no page of their own, and the settings file (`anangke.json`) as the last build read it. When a [deployment variable](configuration.md#deployment-variables-hosted-mode) is set, it also prints which ones are set and what is wrong with them. In hosted mode it checks `PORT` and 4401 in place of the config's names and ports, reads the state under `DATA_DIR`, warns that there is no sign-in yet, and warns when `DATA_DIR` holds the clone of another site name. A `WARN package versions` line names each of `vite`, `shiki`, `zod` and `unstorage` that the site's Astro and the workspace resolve at different versions. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
 
 ```text
 ok   node
 ok   git
+ok   main packages
 ok   cms.localhost
 ok   preview.localhost
 ok   port 4400 (cms)
@@ -155,10 +156,11 @@ skip site packages: no clone yet: it is made on the first start
 skip body hints: no bundle yet: it is made on the first build
 skip fixed collections: no bundle yet: it is made on the first build
 skip hidden switch: no bundle yet: it is made on the first build
-8 ok, 0 warn, 0 fail, 4 skip
+skip site settings: no bundle yet: it is made on the first build
+9 ok, 0 warn, 0 fail, 5 skip
 ```
 
-A `WARN` does not stop the start. On Windows the two `*.localhost` names usually give one, and Chrome, Edge and Brave need nothing for them. The last four checks are skipped before the first start because there is no clone and no build yet.
+A `WARN` does not stop the start. On Windows the two `*.localhost` names usually give one, and Chrome, Edge and Brave need nothing for them. The last five checks are skipped before the first start because there is no clone and no build yet.
 
 `npm start` builds the editor, then starts the CMS. Its JSON lines include `"message":"cms started"` with the two origins. The CMS clones your site before it listens; the first build starts once it listens.
 

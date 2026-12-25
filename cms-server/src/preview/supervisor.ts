@@ -130,7 +130,6 @@ const DEFAULT_START_SCRIPT = path.resolve(
 const CONFIG_PATH = '/__preview/config';
 const MAX_FAILURES = 5;
 const STABLE_MS = 60_000;
-const MAX_DELAY_MS = 30_000;
 const READ_TIMEOUT_MS = 2_000;
 const STDERR_KEPT = 4_000;
 // The most characters of one stderr line that reach the log. The rest of the line is dropped.
@@ -140,9 +139,9 @@ const STOPPED_RESULT: StartResult = {
   error: 'The node was stopped before it was ready',
 };
 
-/** The wait before restart number `failures`: 1 s, 2 s, 4 s, 8 s, then 16 s, and 30 s at most. */
+/** The wait before restart number `failures`: 1 s, then double for each failure in a row. */
 export function restartDelayMs(failures: number): number {
-  return Math.min(MAX_DELAY_MS, 1_000 * 2 ** (failures - 1));
+  return 1_000 * 2 ** (failures - 1);
 }
 
 /** The error for a port that is already in use. It names the port, and what can be done about it. */

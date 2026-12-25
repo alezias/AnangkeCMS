@@ -242,10 +242,10 @@ export async function handleValidate(
     errors = await runWithOverlay(context, () => deps.validate(context));
   } catch (error) {
     console.error('[preview] validation failed:', error);
-    return new Response(
-      `Validation failed: ${error instanceof Error ? error.message : String(error)}`,
-      { status: 500 },
-    );
+    const message = error instanceof Error ? error.message : String(error);
+    return new Response(`Validation failed: ${safeErrorLine(message)}`, {
+      status: 500,
+    });
   }
   return errors.length === 0
     ? json({ valid: true })
