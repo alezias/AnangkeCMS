@@ -307,7 +307,12 @@ describe('the address book of the shapes of a site', () => {
       content: { post: ['en'] },
       routes: {
         '/blog/[slug]': { paths: idPaths('post') },
-        '/[lang]': { paths: async () => [{ params: { lang: 'en' } }] },
+        '/[lang]': {
+          paths: async () => [
+            { params: { lang: 'en' } },
+            { params: { lang: 'es' } },
+          ],
+        },
       },
     });
     expect((await site.render('/en')).own).toBeUndefined();
@@ -320,6 +325,31 @@ describe('the address book of the shapes of a site', () => {
   });
 
   it.each([
+    ['one collection has an entry for every address', ['en', 'es'], true],
+    ['the collection lacks one of the addresses', ['en'], false],
+  ])(
+    'takes what the listing read for a route when %s',
+    async (_, ids, found) => {
+      const site = siteOf({
+        content: { post: ids },
+        routes: {
+          '/blog/[slug]': { paths: idPaths('post') },
+          '/[lang]': {
+            paths: async () => [
+              { params: { lang: 'en' } },
+              { params: { lang: 'es' } },
+            ],
+          },
+        },
+      });
+      await site.ask({}, '/blog/[slug]');
+      expect((await site.render('/en')).own).toStrictEqual(
+        found ? { document: 'post/en', rule: 'param' } : undefined,
+      );
+    },
+  );
+
+  it.each([
     ['reads nothing', [], { document: 'post/a', rule: 'param' }],
     ['reads a collection of its own', ['tag'], undefined],
     ['is missing', undefined, undefined],
@@ -327,14 +357,14 @@ describe('the address book of the shapes of a site', () => {
     'uses what the listing read only for a page whose getStaticPaths reads nothing: it %s',
     async (_, reads, own) => {
       const site = siteOf({
-        content: { post: ['a'], tag: ['x'] },
+        content: { post: ['a', 'b'], tag: ['x'] },
         routes: {
           '/posts/[slug]': { paths: idPaths('post') },
           '/[slug]': reads
             ? {
                 paths: async (api) => {
                   for (const name of reads) await api.getCollection(name);
-                  return [{ params: { slug: 'a' } }];
+                  return [{ params: { slug: 'a' } }, { params: { slug: 'b' } }];
                 },
               }
             : {},

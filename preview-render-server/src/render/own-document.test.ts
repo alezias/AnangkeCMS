@@ -19,6 +19,7 @@ interface Case {
   params?: Record<string, string | undefined>;
   props?: Record<string, unknown>;
   pathCollections?: string[];
+  kept?: PageEvidence['kept'];
   named?: string[];
   built?: string[];
   overlay?: Record<string, unknown>;
@@ -29,6 +30,7 @@ function own({
   params = {},
   props = {},
   pathCollections = [],
+  kept,
   named = [],
   built = [],
   overlay = {},
@@ -38,6 +40,7 @@ function own({
     params,
     props,
     pathCollections,
+    ...(kept ? { kept } : {}),
   };
   const keys = [
     ...built,
@@ -65,6 +68,71 @@ function keyOf(value: unknown): string[] {
     ? [`${found.collection}/${found.id}`]
     : [];
 }
+
+describe('rule: a parameter, against a collection a route did not read itself', () => {
+  const found = (
+    routeParams: string[],
+    collections: string[],
+    built: string[],
+    overlay: Record<string, unknown> = {},
+  ) =>
+    own({
+      params: { slug: 'a' },
+      built,
+      overlay,
+      kept: {
+        collections,
+        routeParams: routeParams.map((slug) => ({ slug })),
+      },
+    });
+
+  it.each([
+    ['every address has an entry', ['a', 'b'], ['post'], ['post/a', 'post/b']],
+    [
+      'an entry is shown by the last part of its id',
+      ['a', 'b'],
+      ['post'],
+      ['post/a', 'post/en/b'],
+    ],
+    [
+      'another collection lacks an address',
+      ['a', 'b'],
+      ['tag', 'post'],
+      ['post/a', 'post/b', 'tag/a'],
+    ],
+  ])('finds the entry when %s', (_, routeParams, collections, built) => {
+    expect(found(routeParams, collections, built)).toStrictEqual({
+      document: 'post/a',
+      rule: 'param',
+    });
+  });
+
+  it.each([
+    ['an address has no entry', ['a', 'b'], ['post'], ['post/a']],
+    [
+      'two collections have an entry for every address',
+      ['a', 'b'],
+      ['post', 'tag'],
+      ['post/a', 'post/b', 'tag/a', 'tag/b'],
+    ],
+    ['the route has one address', ['a'], ['post'], ['post/a', 'post/b']],
+    [
+      'the addresses match only across two collections',
+      ['a', 'b'],
+      ['post', 'tag'],
+      ['post/a', 'tag/b'],
+    ],
+    ['no collection was read before', ['a', 'b'], [], ['post/a', 'post/b']],
+  ])('finds none when %s', (_, routeParams, collections, built) => {
+    expect(found(routeParams, collections, built)).toBeUndefined();
+  });
+
+  it('does not count a removed entry for an address', () => {
+    expect(
+      found(['a', 'b'], ['post'], ['post/a', 'post/b'], { 'post/b': null }),
+    ).toBeUndefined();
+  });
+});
 
 describe('rule: the entry in the props', () => {
   it.each([

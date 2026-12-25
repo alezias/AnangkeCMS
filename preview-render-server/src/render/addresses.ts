@@ -24,7 +24,7 @@ import {
   ownDocumentOf,
   paramsShow,
 } from './own-document.ts';
-import { type PageModule, staticPathsOf } from './render-page.ts';
+import { type PageModule, staticPathsOf, stringParams } from './render-page.ts';
 
 export interface AddressDeps extends HandlerDeps {
   /** The build's routes, its URL rules and its page modules. */
@@ -88,12 +88,7 @@ async function addressesOf(
     return [{ path, ...(own === undefined ? {} : { own }), render: false }];
   }
   return paths.map(({ params: raw, props = {} }) => {
-    const params = Object.fromEntries(
-      Object.entries(raw).map(([name, value]) => [
-        name,
-        value === undefined ? undefined : String(value),
-      ]),
-    );
+    const params = stringParams(raw);
     const path = encodePath(routeUrl(route.pattern, params, rules));
     // The settings file and the props: the two other rules need a render of the address.
     const own = ownDocumentOf({

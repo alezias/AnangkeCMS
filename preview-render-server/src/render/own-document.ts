@@ -22,6 +22,12 @@ export interface PageEvidence {
   props: Record<string, unknown>;
   /** The collections that getStaticPaths read whole. */
   pathCollections: string[];
+  /** For a page whose getStaticPaths read none: the collections that the listing of the routes read, and the params of
+   *  every address of the page's route. */
+  kept?: {
+    collections: string[];
+    routeParams: Array<Record<string, string | undefined>>;
+  };
 }
 
 /** A language folder, the first part of an id such as `en/about` or `pt-BR/about`. */
@@ -153,8 +159,23 @@ export function declaredPagesOf(manifest: unknown): Map<string, string> {
   );
 }
 
+/** The collection that stands for what a route's getStaticPaths did not read, as on a site that keeps it in a module: the
+ *  one with an entry for every address of the route, which has two or more. None, or several, decide nothing. */
+function keptCollections(
+  { collections, routeParams }: NonNullable<PageEvidence['kept']>,
+  built: DocumentRecord[] | undefined,
+  overlay: Record<string, unknown>,
+): string[] {
+  if (routeParams.length < 2) return [];
+  const fitting = collections.filter((collection) => {
+    const forms = idForms(discoveredDocuments([collection], built, overlay));
+    return routeParams.every((params) => paramsShow(params, forms));
+  });
+  return fitting.length === 1 ? fitting : [];
+}
+
 export function ownDocumentOf({
-  evidence: { address, params, props, pathCollections },
+  evidence: { address, params, props, pathCollections, kept },
   pages,
   named,
   built,
@@ -198,7 +219,11 @@ export function ownDocumentOf({
   if (read !== undefined) return { document: read, rule: 'read' };
 
   const listed = matchOf(
-    discoveredDocuments(pathCollections, built, overlay),
+    discoveredDocuments(
+      kept ? keptCollections(kept, built, overlay) : pathCollections,
+      built,
+      overlay,
+    ),
     inParams,
   );
   return listed === undefined ? undefined : { document: listed, rule: 'param' };
