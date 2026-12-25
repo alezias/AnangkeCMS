@@ -24,7 +24,7 @@ import {
   type RenderResponse,
 } from 'preview-protocol';
 
-import type { resolveClick } from './click.ts';
+import type { aimClick, resolveClick } from './click.ts';
 import { boxOf, revealElement } from './landing.ts';
 import {
   buildLocators,
@@ -111,7 +111,10 @@ export function startProbe(deps: {
   /** Loads the module that draws the outline, on the first highlight that draws one. */
   loadOutline: () => Promise<{ createOutline: typeof createOutline }>;
   /** Loads the module that says what a click stands for, when edit-clicks turns on. */
-  loadClick: () => PromiseLike<{ resolveClick: typeof resolveClick }>;
+  loadClick: () => PromiseLike<{
+    aimClick: typeof aimClick;
+    resolveClick: typeof resolveClick;
+  }>;
 }): ProbeBridge {
   const { win, send, currentPath, frame, bundleId = '' } = deps;
   const readBundleId =
@@ -707,7 +710,7 @@ export function startProbe(deps: {
     }
   };
 
-  let resolve: typeof resolveClick | undefined;
+  let clicks: Awaited<ReturnType<typeof deps.loadClick>> | undefined;
   let loadingClick: PromiseLike<void> | undefined;
   /** Moves on when edit-clicks turns off: a click that still waits for the click module is dropped. */
   let clickEpoch = 0;
@@ -715,7 +718,7 @@ export function startProbe(deps: {
   const loadClick = (): PromiseLike<void> =>
     (loadingClick ??= deps.loadClick().then(
       (module) => {
-        resolve = module.resolveClick;
+        clicks = module;
       },
       () => {
         loadingClick = undefined; // the next click asks again
@@ -724,7 +727,7 @@ export function startProbe(deps: {
 
   const fieldAt = (element: Element, caret: CaretPosition | null | undefined) =>
     tokens &&
-    resolve?.(
+    clicks?.resolveClick(
       {
         body: doc.body,
         tokens,
@@ -744,41 +747,47 @@ export function startProbe(deps: {
     if (!editClicks) return;
     const target = event.target;
     if (target === null || (target as Node).nodeType !== 1) return;
-    const element = target as Element;
     event.preventDefault();
     event.stopPropagation();
-    const text = fold(element.textContent).slice(0, 200);
-    const click = {
-      type: 'preview:click' as const,
-      text,
-      tag: element.tagName,
-      x: (event as MouseEvent).clientX,
-      y: (event as MouseEvent).clientY,
-      target: element.closest('img,picture,svg,video')
-        ? 'image'
-        : text
-          ? 'text'
-          : 'other',
-    } satisfies PageMessage;
+    const { clientX: x, clientY: y } = event as MouseEvent;
     // Read now: the page can scroll before a held click is answered.
-    const caret = doc.caretPositionFromPoint?.(click.x, click.y);
-    const reply = (field = fieldAt(element, caret)): void => {
-      send({ ...click, ...field });
-    };
+    const caret = doc.caretPositionFromPoint?.(x, y);
     const answer = (): void => {
       // Of the clicks that wait for a probe only the last counts.
       release('click', true);
+      const { element = target as Element, href } =
+        clicks?.aimClick(target as Element, x, y) ?? {};
+      const text = fold(element.textContent).slice(0, 200);
+      const click = {
+        type: 'preview:click' as const,
+        text,
+        tag: element.tagName,
+        x,
+        y,
+        target: element.closest('img,picture,svg,video')
+          ? 'image'
+          : text
+            ? 'text'
+            : 'other',
+        ...(href === undefined ? {} : { href }),
+      } satisfies PageMessage;
+      const reply = (field?: ReturnType<typeof fieldAt>): void => {
+        send({ ...click, ...field });
+      };
       const field = fieldAt(element, caret);
       // Without the click module no probe can make a click's answer better.
-      if (field === undefined && resolve && probeDue())
+      if (field === undefined && clicks && probeDue()) {
+        // Only new positions are worth a second look: the old ones have given their answer.
+        const seen = located;
         hold('click', (dropped) => {
-          if (!dropped) reply();
+          if (!dropped)
+            reply(located === seen ? undefined : fieldAt(element, caret));
         });
-      else reply(field);
+      } else reply(field);
     };
     // A click overtakes a scroll request. Now, so one that comes after this click still stands.
     release('scroll', true);
-    if (resolve) {
+    if (clicks) {
       answer();
       return;
     }

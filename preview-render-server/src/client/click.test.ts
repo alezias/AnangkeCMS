@@ -3,6 +3,7 @@
 import type { FieldPath, ProbeToken } from 'preview-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  aimClick,
   blockOf,
   blockText,
   type ClickPage,
@@ -264,5 +265,242 @@ describe('the field a click stands for', () => {
       over,
     );
     expect(resolveClick(page, at('next'), null)).toBeUndefined();
+  });
+});
+
+describe('the fields around a clicked element', () => {
+  const at = (id: string) => document.getElementById(id)!;
+  const token = (
+    name: string,
+    kind: ProbeToken['kind'] = 'string',
+  ): ProbeToken => ({
+    document: 'blog/a',
+    path: [name],
+    kind,
+  });
+
+  /** A page where each token is located on one element. */
+  const pageOf = (
+    html: string,
+    fields: Array<[ProbeToken, string, (string | undefined)?]>,
+  ): ClickPage => {
+    document.body.innerHTML = html;
+    const tokens: Record<string, ProbeToken> = {};
+    const located = new Map<string, LocatedField>();
+    const elements = new Map<Locator, Element>();
+    fields.forEach(([entry, id, attribute], index) => {
+      const locator: Locator = {
+        indexes: [],
+        tagName: at(id).tagName,
+        ...(attribute === undefined ? {} : { attribute }),
+      };
+      tokens[`t${index}`] = entry;
+      located.set(`t${index}`, { locators: [locator], head: false });
+      elements.set(locator, at(id));
+    });
+    return {
+      body: document.body,
+      tokens,
+      located,
+      invalidated: new Set<string>(),
+      at: (element) => {
+        const found = [...located].flatMap(([key, field]) =>
+          field.locators
+            .filter((locator) => elements.get(locator) === element)
+            .map((locator) => ({ token: key, locator })),
+        );
+        return found.length ? found : undefined;
+      },
+      trusted: () => true,
+      trustedElement: (locator) => elements.get(locator),
+      drop: () => {},
+    };
+  };
+  const path = (page: ClickPage, id: string) =>
+    resolveClick(page, at(id), null)?.path;
+
+  it('takes the text inside the clicked element before a field around it', () => {
+    const page = pageOf(
+      '<div id="outer"><div id="card"><h2 id="h">Title</h2></div></div>',
+      [
+        [token('link', 'link'), 'outer', 'href'],
+        [token('title'), 'h'],
+      ],
+    );
+    expect(path(page, 'card')).toEqual(['title']);
+  });
+
+  it('keeps a field of the clicked element itself before a text inside it', () => {
+    const page = pageOf('<a id="a"><span id="s">Go</span></a>', [
+      [token('link', 'link'), 'a', 'href'],
+      [token('label'), 's'],
+    ]);
+    expect(path(page, 'a')).toEqual(['link']);
+  });
+
+  it('counts one field once, however often the element shows it', () => {
+    const page = pageOf(
+      '<div id="card"><b id="one">x</b><b id="two">x</b></div>',
+      [
+        [token('title'), 'one'],
+        [token('title'), 'two'],
+      ],
+    );
+    expect(path(page, 'card')).toEqual(['title']);
+  });
+
+  it('says nothing for an element that holds several texts', () => {
+    const page = pageOf(
+      '<div id="outer"><div id="card"><b id="one">x</b><i id="two">y</i></div></div>',
+      [
+        [token('link', 'link'), 'outer', 'href'],
+        [token('title'), 'one'],
+        [token('summary'), 'two'],
+      ],
+    );
+    expect(path(page, 'card')).toBeUndefined();
+  });
+
+  it.each([
+    ['a picture', token('photo', 'image'), undefined],
+    ['an attribute', token('title'), 'alt'],
+  ])('counts no text for %s inside it', (_, entry, attribute) => {
+    const page = pageOf(
+      '<div id="outer"><div id="card"><img id="img"></div></div>',
+      [
+        [token('link', 'link'), 'outer', 'href'],
+        [entry, 'img', attribute],
+      ],
+    );
+    expect(path(page, 'card')).toEqual(['link']);
+  });
+
+  it('opens no body from around it, and counts it beside another text', () => {
+    const body = token('body', 'markdown');
+    const html =
+      '<div id="outer"><div id="wrap"><div><p id="first">x</p></div><b id="title">y</b></div></div>';
+    const only = pageOf(html, [
+      [token('link', 'link'), 'outer', 'href'],
+      [body, 'first'],
+    ]);
+    expect(path(only, 'wrap')).toEqual(['link']);
+    const both = pageOf(html, [
+      [token('link', 'link'), 'outer', 'href'],
+      [body, 'first'],
+      [token('title'), 'title'],
+    ]);
+    expect(path(both, 'wrap')).toBeUndefined();
+  });
+
+  it('counts no text of a document that changed its structure', () => {
+    const page = pageOf('<div id="card"><b id="one">x</b></div>', [
+      [token('title'), 'one'],
+    ]);
+    expect(
+      resolveClick(
+        { ...page, invalidated: new Set(['blog/a']) },
+        at('card'),
+        null,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("takes no parent's data attribute, and the element's own", () => {
+    const page = pageOf('<div id="d"><b id="b">x</b></div>', [
+      [token('data'), 'd', 'data-label'],
+    ]);
+    expect(path(page, 'b')).toBeUndefined();
+    expect(path(page, 'd')).toEqual(['data']);
+  });
+
+  it.each(['aria-label', 'title'])(
+    "takes a parent's %s only for a picture or icon in the nearest button or link",
+    (attribute) => {
+      const page = pageOf(
+        '<div id="far"><a id="a"><img id="img"><svg><path id="path"></path></svg><i id="icon"></i><b id="word">Go</b></a></div><div id="div"><img id="loose"></div>',
+        [
+          [token('near'), 'a', attribute],
+          [token('far'), 'far', attribute],
+          [token('loose'), 'div', attribute],
+        ],
+      );
+      for (const id of ['img', 'path', 'icon'])
+        expect(path(page, id)).toEqual(['near']);
+      expect(path(page, 'word')).toBeUndefined();
+      expect(path(page, 'loose')).toBeUndefined();
+      expect(path(page, 'a')).toEqual(['near']);
+      expect(path(page, 'div')).toEqual(['loose']);
+    },
+  );
+});
+
+describe('the element a click is aimed at', () => {
+  const at = (id: string) => document.getElementById(id)!;
+  const box = (left: number, top: number, right: number, bottom: number) =>
+    ({ left, top, right, bottom }) as DOMRect;
+
+  /** A card whose link covers it: the link's own box is at 0 to 10, and the hit test finds `stack` at the point. */
+  const card = (stack: string[], rects = [box(0, 0, 10, 10)]) => {
+    document.body.innerHTML =
+      '<div id="card"><img id="img"><a id="a" href="/post"><span id="cover"></span><b id="word">Read</b><img id="badge"></a></div>';
+    at('a').getClientRects = () => rects as unknown as DOMRectList;
+    document.elementsFromPoint = () => stack.map(at);
+  };
+  const aim = (id: string, x = 50, y = 50) => {
+    const { element, href } = aimClick(at(id), x, y);
+    return [element.id, href];
+  };
+
+  it.each(['a', 'cover'])(
+    'is what lies under a stretched link, hit on its %s',
+    (id) => {
+      card([id, 'a', 'img', 'card']);
+      expect(aim(id)).toEqual(['img', '/post']);
+    },
+  );
+
+  it.each([
+    ['left edge', 0, 5],
+    ['right edge', 10, 5],
+    ['top edge', 5, 0],
+    ['bottom edge', 5, 10],
+  ])("is the link on its own box's %s", (_, x, y) => {
+    card(['a', 'img']);
+    expect(aim('a', x, y)).toEqual(['a', '/post']);
+  });
+
+  it.each([
+    ['left', -1, 5],
+    ['right', 11, 5],
+    ['above', 5, -1],
+    ['below', 5, 11],
+  ])('looks beneath just %s of the box', (_, x, y) => {
+    card(['a', 'img']);
+    expect(aim('a', x, y)).toEqual(['img', '/post']);
+  });
+
+  it.each(['word', 'badge'])(
+    'keeps what the link shows outside its box: %s',
+    (id) => {
+      card([id, 'a', 'img']);
+      expect(aim(id)).toEqual([id, '/post']);
+    },
+  );
+
+  it('keeps the link when the point is not on it, as for a keyboard', () => {
+    card(['img', 'card']);
+    expect(aim('a', 0, 50)).toEqual(['a', '/post']);
+  });
+
+  it('keeps the link that has no box of its own, or nothing beneath', () => {
+    card(['a', 'img'], []);
+    expect(aim('a')).toEqual(['a', '/post']);
+    card(['a']);
+    expect(aim('a')).toEqual(['a', '/post']);
+  });
+
+  it('keeps an element outside any link, without an address', () => {
+    card(['img']);
+    expect(aimClick(at('card'), 1, 1)).toEqual({ element: at('card') });
   });
 });
