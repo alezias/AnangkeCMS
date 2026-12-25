@@ -660,7 +660,7 @@ describe('the preview toolbar', () => {
         });
         await page
           .locator('aside details summary', {
-            hasText: 'Also read by this page (not shown)',
+            hasText: 'Also read by this page',
           })
           .waitFor();
         expect(

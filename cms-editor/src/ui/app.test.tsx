@@ -36,7 +36,7 @@ import {
 } from '../model/save-workflow.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
-import { App } from './app.tsx';
+import { App, type AppProps } from './app.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 
 const EMPTY: ShellView = {
@@ -510,6 +510,9 @@ function attachedApp(
     evidence?: ShownFields;
     panelHidden?: boolean;
     onPanelHidden?: (hidden: boolean) => void;
+    props?: Partial<
+      Pick<AppProps, 'fixedPages' | 'permalinks' | 'entries' | 'contentTree'>
+    >;
   } = {},
 ) {
   const { shell, state } = shellWith(options.view ?? EMPTY, options.evidence);
@@ -531,6 +534,7 @@ function attachedApp(
         ? {}
         : { workflow: options.workflow })}
       {...(options.drafts === undefined ? {} : { drafts: options.drafts })}
+      {...options.props}
     />,
     root,
   );
@@ -1000,7 +1004,137 @@ describe('App: the side panel split', () => {
   });
 });
 
-describe('App: the note of whole collections', () => {
+/** The collections of a schema for the App's `entries`: the fields the side panel reads, by collection name. */
+function entriesOf(
+  collections: Record<
+    string,
+    { readonly label?: string; readonly shared?: boolean }
+  >,
+): NonNullable<AppProps['entries']> {
+  return signal(new Map(Object.entries(collections))) as unknown as NonNullable<
+    AppProps['entries']
+  >;
+}
+
+/** The keys of the rows under the side panel's element matching `selector`, in order. */
+function rowKeysOf(root: HTMLElement, selector: string): (string | null)[] {
+  return [...root.querySelectorAll(`${selector} li[data-key]`)].map((item) =>
+    item.getAttribute('data-key'),
+  );
+}
+
+describe('App: the site schema in the side panel', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it('lists the documents of a collection the settings file shares under the shared group', () => {
+    const { root } = attachedApp({
+      view: {
+        ...EMPTY,
+        path: '/blog',
+        documents: ['authors/ana', 'blog/a'],
+        pageNamed: ['authors/ana', 'blog/a'],
+      },
+      props: { entries: entriesOf({ authors: { shared: true } }) },
+    });
+    expect(rowKeysOf(root, '.list-group-shared')).toStrictEqual([
+      'authors/ana',
+    ]);
+    expect(
+      rowKeysOf(root, 'section[aria-labelledby="list-group-this-page"]'),
+    ).toStrictEqual(['blog/a']);
+  });
+
+  it.each([
+    [
+      'the label the schema gives it',
+      { journal: { label: 'Articles' } },
+      'Articles (13)',
+    ],
+    ['its readable name, with no label', {}, 'Journal (13)'],
+  ])('names the line of 13 entries by %s', (_name, collections, text) => {
+    const keys = Array.from(
+      { length: 13 },
+      (_, index) => `journal/entry-${index}`,
+    );
+    const { root } = attachedApp({
+      view: { ...EMPTY, path: '/blog', documents: keys, pageNamed: keys },
+      props: { entries: entriesOf(collections) },
+    });
+    expect(
+      [...root.querySelectorAll('.collection-line button')].map(
+        (button) => button.textContent,
+      ),
+    ).toStrictEqual([text]);
+  });
+
+  it("lists another fixed page's own document under the collapsed group when the page's probe shows it nowhere", () => {
+    const { root } = attachedApp({
+      view: {
+        ...EMPTY,
+        path: '/blog',
+        documents: ['pages/about'],
+        pageReads: ['pages/about'],
+      },
+      props: {
+        fixedPages: signal(['/blog', '/about']),
+        permalinks: signal(new Map([['pages', '/{id}']])),
+      },
+    });
+    expect(rowKeysOf(root, '#list-view > details')).toStrictEqual([
+      'pages/about',
+    ]);
+    expect(
+      rowKeysOf(root, 'section[aria-labelledby="list-group-this-page"]'),
+    ).toStrictEqual([]);
+  });
+
+  it('opens All site content on the collection of a line, with the search of that tree cleared', async () => {
+    const keys = Array.from(
+      { length: 13 },
+      (_, index) => `journal/entry-${index}`,
+    );
+    const { root } = attachedApp({
+      view: { ...EMPTY, path: '/blog', documents: keys, pageNamed: keys },
+      props: {
+        entries: entriesOf({ journal: { label: 'Articles' } }),
+        contentTree: {
+          readSchema: async () => ({
+            ok: true,
+            body: { collections: [{ name: 'journal' }] },
+          }),
+          listCollection: async () => listOf(...keys),
+        },
+      },
+    });
+    must(root.querySelector<HTMLButtonElement>('#list-tab-all')).click();
+    await settle();
+    const search = must(
+      root.querySelector<HTMLInputElement>('input[type="search"]'),
+    );
+    search.value = 'no document has this text';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    must(root.querySelector<HTMLButtonElement>('#list-tab-page')).click();
+    await settle();
+    must(
+      root.querySelector<HTMLButtonElement>('.collection-line button'),
+    ).click();
+    await settle();
+    expect(
+      must(root.querySelector<HTMLButtonElement>('#list-tab-all')).getAttribute(
+        'aria-selected',
+      ),
+    ).toBe('true');
+    expect(search.value).toBe('');
+    expect(
+      root.querySelector('[data-tree-id="document:journal/entry-0"]'),
+    ).not.toBeNull();
+  });
+});
+
+describe('App: the side panel has no note above its list', () => {
   afterEach(() => {
     document.body.replaceChildren();
   });
@@ -1012,8 +1146,8 @@ describe('App: the note of whole collections', () => {
     expect(notesOf(root)).toStrictEqual([]);
   });
 
-  it('shows the note of each collection the render reports as read whole, and drops it with the report', async () => {
-    const { root, state } = attachedApp({
+  it('shows no note when the render reports a collection read whole', async () => {
+    const { root } = attachedApp({
       view: {
         ...EMPTY,
         documents: ['blog/a', 'blog/b', 'news/x'],
@@ -1021,25 +1155,7 @@ describe('App: the note of whole collections', () => {
       },
     });
     await settle();
-    expect(notesOf(root)).toStrictEqual(['This page reads every blog.']);
-    state.value = { ...state.value, collections: [] };
-    await settle();
     expect(notesOf(root)).toStrictEqual([]);
-  });
-
-  it('notes each collection of the render, in the order the render reads them', async () => {
-    const { root } = attachedApp({
-      view: {
-        ...EMPTY,
-        documents: ['post/a', 'author/ana'],
-        collections: ['post', 'author'],
-      },
-    });
-    await settle();
-    expect(notesOf(root)).toStrictEqual([
-      'This page reads every post.',
-      'This page reads every author.',
-    ]);
   });
 });
 

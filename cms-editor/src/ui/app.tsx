@@ -4,7 +4,13 @@
 import { effect, type ReadonlySignal } from '@preact/signals';
 import { documentName, underBase, withBase, withoutBase } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'preact/hooks';
 import { keyPressOf, type Shortcut, shortcutOf } from 'preview-protocol';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import { pageAddressOf } from '../model/address.ts';
@@ -49,6 +55,7 @@ import {
   keyshortcutsOf,
   saveShortcutLabel,
 } from '../model/shortcuts.ts';
+import type { SiteSchema } from '../model/site-schema.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { AlsoContext, type AlsoLineValue } from './also-line.tsx';
@@ -79,6 +86,10 @@ interface AlsoState {
 export const NOTE_MS = 4000;
 
 const NO_PERMALINKS: ReadonlyMap<string, string> = new Map();
+const NO_ENTRIES: ReadonlyMap<
+  string,
+  { readonly shared?: boolean; readonly label?: string }
+> = new Map();
 
 export interface AppProps {
   readonly shell: Shell;
@@ -115,6 +126,8 @@ export interface AppProps {
   readonly permalinks?: ReadonlySignal<ReadonlyMap<string, string>>;
   /** The paths of the site's fixed pages, listed by the page picker. */
   readonly fixedPages?: ReadonlySignal<readonly string[]>;
+  /** The site's collections by name, from the schema: a collection's label names its line, and a shared one lists its documents across the site. */
+  readonly entries?: SiteSchema['entries'];
   /** The site's `base`, undefined for a site at the root. */
   readonly base?: ReadonlySignal<string | undefined>;
   /** The origin of the live site, whose pasted addresses the page picker takes. */
@@ -148,6 +161,7 @@ export function App({
   hiddenOf,
   permalinks,
   fixedPages,
+  entries,
   base,
   liveOrigin,
   otherTab,
@@ -458,15 +472,33 @@ export function App({
           view.documents,
           permalinks?.value ?? NO_PERMALINKS,
         );
+  const fixedList = fixedPages?.value;
+  const permalinkMap = permalinks?.value ?? NO_PERMALINKS;
   /** The own documents of the other fixed pages: a page may read them (a footer's home document), but they are not its own. */
-  const elsewhere = new Set(
-    (fixedPages?.value ?? [])
-      .filter((path) => path !== sitePath)
-      .map((path) =>
-        ownDocumentOf(path, view.documents, permalinks?.value ?? NO_PERMALINKS),
-      )
-      .filter((key): key is string => key !== undefined && key !== pageKey),
+  const elsewhere = useMemo(
+    () =>
+      new Set(
+        (fixedList ?? [])
+          .filter((path) => path !== sitePath)
+          .map((path) => ownDocumentOf(path, view.documents, permalinkMap))
+          .filter((key): key is string => key !== undefined && key !== pageKey),
+      ),
+    [fixedList, sitePath, view.documents, permalinkMap, pageKey],
   );
+  const schemaEntries = entries?.value;
+  /** The collections the settings file marks as shared across the site. */
+  const sharedCollections = useMemo(
+    () =>
+      new Set(
+        [...(schemaEntries ?? NO_ENTRIES)]
+          .filter(([, entry]) => entry.shared === true)
+          .map(([name]) => name),
+      ),
+    [schemaEntries],
+  );
+  /** The label the site gives a collection, so a line names it as the collection's own name does. */
+  const collectionLabelOf = (collection: string): string | undefined =>
+    schemaEntries?.get(collection)?.label;
   const pageName =
     sitePath === undefined
       ? strings.breadcrumbPage
@@ -763,6 +795,8 @@ export function App({
             own={pageKey}
             named={view.pageNamed}
             elsewhere={elsewhere}
+            sharedCollections={sharedCollections}
+            collectionLabelOf={collectionLabelOf}
             onCollection={
               contentTree === undefined ? undefined : openCollection
             }
@@ -789,7 +823,6 @@ export function App({
             noPage={view.noPage === true}
             renderFailure={view.renderFailure}
             onHomePage={() => shell.openPage(withBase(base?.value, '/'))}
-            wholeCollections={view.collections}
             strings={strings}
             nameOf={nameOf}
             hiddenOf={hiddenOf}

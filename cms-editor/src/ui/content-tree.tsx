@@ -137,12 +137,6 @@ export function ContentTree({
   const [query, setQuery] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
   const revealed = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    if (reveal === undefined || reveal.at === revealed.current) return;
-    revealed.current = reveal.at;
-    setExpanded((open) => new Set(open).add(collectionIdOf(reveal.collection)));
-    searchInput.current?.focus();
-  }, [reveal]);
   // The rows the user opened (true) or closed (false) since the query last changed. Every change of the query clears them,
   // so a query, or a return to one, starts from the default.
   const [searchChanges, setSearchChanges] =
@@ -151,6 +145,14 @@ export function ContentTree({
     setQuery(next);
     setSearchChanges(NO_CHANGES);
   }
+  useEffect(() => {
+    if (reveal === undefined || reveal.at === revealed.current) return;
+    revealed.current = reveal.at;
+    // A search of an earlier time could hide the collection, so the reveal clears it first.
+    changeQuery('');
+    setExpanded((open) => new Set(open).add(collectionIdOf(reveal.collection)));
+    searchInput.current?.focus();
+  }, [reveal]);
   const searching = query.trim() !== '';
   const collections =
     schema.kind === 'ready' ? schema.collections : NO_COLLECTIONS;

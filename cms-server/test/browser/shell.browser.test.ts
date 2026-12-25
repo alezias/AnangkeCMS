@@ -52,19 +52,22 @@ function statusLine(page: Page, text: string | RegExp) {
   return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
-/** The documents in the side panel's main list, in order: the page's group, then the shared one. */
+/** The documents of "This page" and "Shared across the site", in order: the shared group's rows are in its own list. */
 function listedDocuments(page: Page): Promise<string[]> {
   return page
-    .locator('#list-panel-page > section > ul > li')
+    .locator('#list-panel-page > section li[data-key]')
     .evaluateAll((items) =>
       items.map((item) => item.getAttribute('data-key') ?? ''),
     );
 }
 
-/** The keys of the documents in the side panel's collapsed groups (read, not shown), in the order the page read them. */
-function collapsedDocuments(page: Page): Promise<string[]> {
+/** The documents of the closed "Also read by this page" group, in the order the page read them. Its rows are attached, not visible. */
+function alsoReadDocuments(page: Page): Promise<string[]> {
   return page
-    .locator('aside details li')
+    .locator('#list-panel-page > details', {
+      has: page.locator('summary', { hasText: 'Also read by this page' }),
+    })
+    .locator('li[data-key]')
     .evaluateAll((items) =>
       items.map((item) => item.getAttribute('data-key') ?? ''),
     );
@@ -109,13 +112,11 @@ describe('the shell at /editor/ on the CMS origin', () => {
         await statusLine(page, /^Page \/blog rendered in /).waitFor({
           state: 'attached',
         });
-        // The blog page shows four posts of five (pagination 4, newest first): blog-1 is on its second page, read and not
-        // shown, so it is in the collapsed group. The main list keeps the order the page read the documents in.
+        // The blog page shows four posts of five (pagination 4, newest first). The page reads the whole collection, so blog-1,
+        // on its second page and not shown, is under "Also read by this page", which stays closed. The main list keeps the order the page read in.
         await page
-          .locator('aside details summary', {
-            hasText: 'Also read by this page (not shown)',
-          })
-          .waitFor();
+          .locator('#list-panel-page > details li[data-key="blog/blog-1"]')
+          .waitFor({ state: 'attached' });
         expect(await listedDocuments(page)).toStrictEqual([
           'blog/-index',
           'authors/ana-torres',
@@ -131,7 +132,7 @@ describe('the shell at /editor/ on the CMS origin', () => {
           'data:src/config/social.json',
           'data:src/config/theme.json',
         ]);
-        expect(await collapsedDocuments(page)).toStrictEqual(['blog/blog-1']);
+        expect(await alsoReadDocuments(page)).toStrictEqual(['blog/blog-1']);
       } finally {
         await context.close();
       }

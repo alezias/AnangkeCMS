@@ -42,6 +42,8 @@ export const schemaAnswerSchema = z.object({
         permalink: z.string().optional(),
         // The name the site config gives the collection; additive, so an answer of an older server still parses.
         label: z.string().optional(),
+        // The settings file says the whole site uses the collection's documents; additive, so an answer of an older server still parses.
+        shared: z.boolean().optional(),
       }),
     )
     .readonly(),

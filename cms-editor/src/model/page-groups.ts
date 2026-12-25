@@ -1,20 +1,22 @@
 // The groups of the side panel's document list for one page. "This page" holds the page's own entry first, then the entries it
 // reads by name while it renders; a collection with more than 12 of those folds into one line. "Shared across the site" holds
-// the data documents it shows. "Only looked through" holds the entries it reads without naming them (a whole collection's
-// read): a collection of more than 8 of them is one line. The two collapsed groups hold the documents the page reads and does
-// not show. Without the render's `named` (a bundle from before it), every entry is "This page", as it was. The page groups
-// never decide a save.
+// the data documents it shows, the documents of the collections the site shares, and another page's document the markers
+// show only in the header, navigation or footer. "Also read by this page" holds the documents the page reads and does not show,
+// and the entries it reads whole without naming them (a whole collection's read): a collection of more than 8 of them is one
+// line. "In the page's information" holds the documents only the page's head uses. Without the render's `named` (a bundle from
+// before it), every entry is "This page", as it was. The page groups never decide a save.
 // Pure: the split of the page's documents is `splitDocuments`, pinned by the own entry, the open document and the drafts.
 
 import { collectionOfKey } from 'cms-contract';
+import type { Landmark } from 'preview-protocol';
 import { splitDocuments } from './document-split.ts';
 import type { ShownFields } from './field-map.ts';
 
 /** More named entries of one collection than this fold into that collection's line under "This page". */
 export const NAMED_FOLD_ABOVE = 12;
 
-/** More entries of one collection read whole than this fold into that collection's line under "Only looked through". */
-export const LOOKED_FOLD_ABOVE = 8;
+/** More documents of one collection in "Also read by this page" than this fold into that collection's line. */
+export const ALSO_READ_FOLD_ABOVE = 8;
 
 /** A line that stands for the entries of one collection: its name and how many entries it stands for. */
 export interface CollectionLine {
@@ -30,14 +32,15 @@ export interface PageGroups {
   readonly thisPageLines: readonly CollectionLine[];
   /** The data documents the page shows. */
   readonly shared: readonly string[];
-  /** The entries the page reads without naming them, in the collections of `LOOKED_FOLD_ABOVE` entries or fewer. */
-  readonly lookedThrough: readonly string[];
-  /** The collections read without naming, with more than `LOOKED_FOLD_ABOVE` entries each, one line each. */
-  readonly lookedThroughLines: readonly CollectionLine[];
   /** The documents the page only has in its head: used in its metadata, not shown. */
   readonly metadata: readonly string[];
-  /** The documents the page reads and does not show. */
-  readonly notShown: readonly string[];
+  /** The documents the page reads and does not show, and the entries it reads whole without naming them, in the order the
+   *  page read them. The collections of more than `ALSO_READ_FOLD_ABOVE` of them are in `alsoReadLines` instead. */
+  readonly alsoRead: readonly string[];
+  /** The collections of `alsoRead` with more than `ALSO_READ_FOLD_ABOVE` documents each, one line each. */
+  readonly alsoReadLines: readonly CollectionLine[];
+  /** Every document of "Also read by this page", folded into a line or not: the number its heading shows. */
+  readonly alsoReadCount: number;
 }
 
 export interface PageGroupsInput {
@@ -56,13 +59,25 @@ export interface PageGroupsInput {
   /** The documents that are the own document of another page of the site, such as the home page a footer reads everywhere.
    *  The page reads them and does not show them. */
   readonly elsewhere?: ReadonlySet<string> | undefined;
+  /** The collections the site shares (the settings file's `shared`): their documents are shared across the site. */
+  readonly sharedCollections?: ReadonlySet<string> | undefined;
 }
 
-/** Where a document of the page goes. The probe's evidence decides the entries the page named, its own entry and the data
- *  documents. An entry the page did not name is shown only when the evidence shows it, and only looked through otherwise. */
-type Role = 'evidence' | 'unnamed' | 'elsewhere' | 'looked';
+/** Where a document of the page goes. The probe's evidence decides the entries the page named, its own entry, the data
+ *  documents and the documents of the collections the site shares. An entry the page did not name is shown only when the
+ *  evidence shows it, and only read, under "Also read by this page", otherwise. Another fixed page's own document is shown only when the markers
+ *  show it on this page. */
+type Role = 'evidence' | 'unnamed' | 'elsewhere';
+
+/** The group a document of the page is listed in. */
+type Group = 'shared' | 'thisPage' | 'metadata' | 'alsoRead';
 
 const NO_KEYS: ReadonlySet<string> = new Set();
+
+/** The landmarks a document shows in when it is shared across the site: the header, the navigation and the footer. */
+function isChrome(place: Landmark): boolean {
+  return place === 'header' || place === 'nav' || place === 'footer';
+}
 
 export function pageGroupsOf(input: PageGroupsInput): PageGroups {
   const pinned = new Set(input.dirtyDocuments);
@@ -70,16 +85,19 @@ export function pageGroupsOf(input: PageGroupsInput): PageGroups {
   if (input.own !== undefined) pinned.add(input.own);
   const named = input.named === undefined ? undefined : new Set(input.named);
   const elsewhere = input.elsewhere ?? NO_KEYS;
+  const sharedCollections = input.sharedCollections ?? NO_KEYS;
+  const isShared = (key: string): boolean =>
+    isData(key) || sharedCollections.has(collectionOfKey(key) ?? '');
   const roleOf = (key: string): Role => {
-    if (key === input.own || isData(key)) return 'evidence';
-    if (elsewhere.has(key)) return pinned.has(key) ? 'looked' : 'elsewhere';
+    if (key === input.own || isShared(key)) return 'evidence';
+    if (elsewhere.has(key)) return 'elsewhere';
     if (named === undefined || named.has(key)) return 'evidence';
     return 'unnamed';
   };
   const roles = new Map<string, Role>(
     input.documents.map((key) => [key, roleOf(key)] as const),
   );
-  // Without the probe's evidence, an entry the page did not name is not shown: it is only looked through.
+  // Without the probe's evidence, an entry the page did not name is not shown: it is only read, under "Also read by this page".
   const probed = input.documents.filter((key) => {
     const role = roles.get(key);
     return (
@@ -90,38 +108,55 @@ export function pageGroupsOf(input: PageGroupsInput): PageGroups {
   const split = splitDocuments(probed, input.evidence, pinned);
   const listed = new Set(split.listed);
   const metadata = new Set(split.metadata);
+  const probedSet = new Set(probed);
+  // Another fixed page's own document: listed only where the markers show it, else closed with the documents not shown.
+  const elsewhereGroupOf = (key: string): Group => {
+    const found =
+      input.evidence?.complete === true
+        ? input.evidence.documents.get(key)
+        : undefined;
+    if (pinned.has(key) || (found?.body.length ?? 0) > 0) {
+      const places = found?.places ?? [];
+      if (places.length === 0) return 'alsoRead';
+      return places.every(isChrome) ? 'shared' : 'thisPage';
+    }
+    return (found?.head.length ?? 0) > 0 ? 'metadata' : 'alsoRead';
+  };
+  const groupOf = (key: string): Group => {
+    const role = roles.get(key);
+    if (role === 'elsewhere') return elsewhereGroupOf(key);
+    if (!probedSet.has(key)) return 'alsoRead';
+    if (listed.has(key)) return isShared(key) ? 'shared' : 'thisPage';
+    if (metadata.has(key)) return 'metadata';
+    return 'alsoRead';
+  };
+  const groupOfKey = new Map<string, Group>(
+    input.documents.map((key) => [key, groupOf(key)] as const),
+  );
+  const keysIn = (group: Group): string[] =>
+    input.documents.filter((key) => groupOfKey.get(key) === group);
   const own = input.own;
-  const shown = split.listed.filter((key) => !isData(key));
+  const thisPageKeys = keysIn('thisPage');
   const entries =
-    own !== undefined && shown.includes(own)
-      ? [own, ...shown.filter((key) => key !== own)]
-      : shown;
+    own !== undefined && thisPageKeys.includes(own)
+      ? [own, ...thisPageKeys.filter((key) => key !== own)]
+      : thisPageKeys;
   // A bundle that sends no names keeps every entry as a row, as it did before the names were sent.
   const foldedNamed = foldOf(
     named === undefined ? [] : entries.filter((key) => key !== own),
     pinned,
     NAMED_FOLD_ABOVE,
   );
-  const looked = input.documents.filter((key) => {
-    if (roles.get(key) === 'looked') return true;
-    return (
-      roles.get(key) === 'unnamed' && !listed.has(key) && !metadata.has(key)
-    );
-  });
-  const foldedLooked = foldOf(looked, pinned, LOOKED_FOLD_ABOVE);
-  // An entry the page did not name and the probe does not show is looked through, not listed as not shown.
-  const collapsed = new Set([
-    ...split.notShown.filter((key) => roles.get(key) !== 'unnamed'),
-    ...input.documents.filter((key) => roles.get(key) === 'elsewhere'),
-  ]);
+  const alsoRead = keysIn('alsoRead');
+  const foldedAlsoRead = foldOf(alsoRead, pinned, ALSO_READ_FOLD_ABOVE);
   return {
     thisPage: entries.filter((key) => !foldedNamed.hidden.has(key)),
     thisPageLines: foldedNamed.lines,
-    shared: split.listed.filter(isData),
-    lookedThrough: looked.filter((key) => !foldedLooked.hidden.has(key)),
-    lookedThroughLines: foldedLooked.lines,
-    metadata: split.metadata,
-    notShown: input.documents.filter((key) => collapsed.has(key)),
+    shared: keysIn('shared'),
+    metadata: keysIn('metadata'),
+    alsoRead: alsoRead.filter((key) => !foldedAlsoRead.hidden.has(key)),
+    alsoReadLines: foldedAlsoRead.lines,
+    alsoReadCount: alsoRead.length,
   };
 }
 
@@ -137,10 +172,9 @@ function foldOf(
   const byCollection = new Map<string, string[]>();
   for (const key of keys) {
     const collection = collectionOfKey(key) ?? '';
-    byCollection.set(collection, [
-      ...(byCollection.get(collection) ?? []),
-      key,
-    ]);
+    const group = byCollection.get(collection);
+    if (group === undefined) byCollection.set(collection, [key]);
+    else group.push(key);
   }
   const hidden = new Set<string>();
   const lines: CollectionLine[] = [];

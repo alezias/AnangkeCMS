@@ -151,17 +151,13 @@ describe('en', () => {
     expect(en.previewTitle).toBe('Site preview');
     expect(en.documentsHeading).toBe('Documents on this page');
     expect(en.noDocuments).toBe('This page reads no documents.');
-    expect(en.readsWholeCollection('post')).toBe('This page reads every post.');
-    expect(en.readNotShownGroup(3)).toBe(
-      'Also read by this page (not shown): 3',
-    );
+    expect(en.alsoReadGroup(3)).toBe('Also read by this page: 3');
     expect(en.metadataGroup(1)).toBe("In the page's information: 1");
     expect(en.breadcrumbLabel).toBe('Breadcrumb');
     expect(en.breadcrumbPage).toBe('Page');
     expect(en.homeName).toBe('Home');
     expect(en.thisPage).toBe('This page');
-    expect(en.sharedGroup).toBe('Shared across the site');
-    expect(en.lookedThroughGroup).toBe('Only looked through');
+    expect(en.sharedGroup(11)).toBe('Shared across the site: 11');
     expect(en.collectionLine('Products', 108)).toBe('Products (108)');
     expect(en.openCollection('Products')).toBe(
       'Open Products in All site content',

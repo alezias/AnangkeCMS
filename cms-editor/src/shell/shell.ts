@@ -574,7 +574,8 @@ export function createShell(deps: ShellDeps): Shell {
             ? {
                 pageMissing: false,
                 pageReads: [],
-                pageNamed: [],
+                // Without names, the list keeps the entries it has until the render of this page answers.
+                pageNamed: undefined,
                 pageOwn: undefined,
                 renderFailure: undefined,
               }

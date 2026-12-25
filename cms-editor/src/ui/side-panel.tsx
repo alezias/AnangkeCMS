@@ -1,6 +1,6 @@
 // The side panel: the documents of the page, in groups. "This page" holds the collection entries the page shows, its own
-// first; "Shared across the site" holds the data documents it shows; two collapsed groups hold the documents it reads and
-// does not show, and only the probe's evidence decides it. A document is opened in the form by its button. With the content
+// first; "Shared across the site" holds the data documents it shows; a closed "Also read by this page" group holds the
+// documents it reads without showing them, and only the probe's evidence decides it. A document is opened in the form by its button. With the content
 // tree the panel's list view is two tabs:
 // "By page" and "All site content" (the ARIA tabs pattern, with the arrow keys). The chosen tab belongs to the caller, so it
 // outlives the document view. The first tab starts with the caller's page picker. While the address shows no page, the
@@ -22,7 +22,7 @@ export type ListTab = 'page' | 'all';
 const TABS: readonly ListTab[] = ['page', 'all'];
 
 /** The shared group starts open while it has this many rows or fewer, and closed above. */
-const SHARED_OPEN_UP_TO = 6;
+const SHARED_OPEN_UP_TO = 5;
 
 export interface SidePanelProps {
   /** The collection entries and data documents the page read. */
@@ -43,12 +43,16 @@ export interface SidePanelProps {
   readonly renderFailure?: string | undefined;
   /** Shows the home page: the button of the line that says there is no page. */
   readonly onHomePage?: () => void;
-  /** The collections the page reads whole: each has a one-line note under the heading. */
-  readonly wholeCollections?: readonly string[];
   /** The entries the page read by name while it rendered. Their rows under "This page" name their collection. */
   readonly named?: readonly string[] | undefined;
   /** The documents that are the own document of another page of the site: the page reads them, and they are not shown. */
   readonly elsewhere?: ReadonlySet<string> | undefined;
+  /** The collections the site shares: their documents are listed under "Shared across the site". */
+  readonly sharedCollections?: ReadonlySet<string> | undefined;
+  /** The label the site gives a collection, or undefined until it is known: a line names the collection with it. */
+  readonly collectionLabelOf?:
+    | ((collection: string) => string | undefined)
+    | undefined;
   /** Opens All site content with a collection's line: that collection open, and the search focused. */
   readonly onCollection?: ((collection: string) => void) | undefined;
   readonly strings: Strings;
@@ -167,9 +171,10 @@ export function SidePanel({
   noPage = false,
   renderFailure,
   onHomePage,
-  wholeCollections = [],
   named,
   elsewhere,
+  sharedCollections,
+  collectionLabelOf,
   onCollection,
   strings,
   onOpen,
@@ -189,6 +194,7 @@ export function SidePanel({
     own,
     named,
     elsewhere,
+    sharedCollections,
   });
   const namedSet = new Set(named ?? []);
   /** The readable name of the collection a document belongs to. */
@@ -197,6 +203,10 @@ export function SidePanel({
     return collection === undefined ? undefined : collectionName(collection);
   };
   const namesakes = namesakesOf(groups.shared, (key) => nameOf?.(key));
+  /** A shared row with an unsaved draft or the open document opens the group, so the row and its mark are seen. */
+  const sharedHasWork = groups.shared.some(
+    (key) => dirty.has(key) || key === openDocument,
+  );
   /** A row opens its document. A draft's row shows the mark. A named row of "This page" shows its collection. */
   const item = (key: string, shared = false, collection?: string) => (
     <DocumentRow
@@ -220,7 +230,7 @@ export function SidePanel({
   );
   /** A line for the entries of one collection: a button that opens All site content with the collection open. */
   const lineOf = ({ collection, count }: CollectionLine) => {
-    const name = collectionName(collection);
+    const name = collectionName(collection, collectionLabelOf?.(collection));
     return (
       <li key={`line:${collection}`} class="collection-line">
         <button
@@ -238,10 +248,8 @@ export function SidePanel({
     groups.thisPage.length +
     groups.thisPageLines.length +
     groups.shared.length +
-    groups.lookedThrough.length +
-    groups.lookedThroughLines.length +
     groups.metadata.length +
-    groups.notShown.length;
+    groups.alsoReadCount;
   const pageList = noPage ? (
     <div class="no-page">
       <p>{strings.noPageAt}</p>
@@ -257,11 +265,6 @@ export function SidePanel({
           {renderFailure !== '' && <p>{renderFailure}</p>}
         </div>
       )}
-      {wholeCollections.map((collection) => (
-        <p class="note" key={collection}>
-          {strings.readsWholeCollection(collection)}
-        </p>
-      ))}
       {total === 0 && renderFailure === undefined && (
         <p>{strings.noDocuments}</p>
       )}
@@ -287,15 +290,17 @@ export function SidePanel({
           class="list-group list-group-shared"
           aria-labelledby="list-group-shared"
         >
-          {/* Open while it has six rows or fewer; a longer group starts closed. */}
-          <details open={groups.shared.length <= SHARED_OPEN_UP_TO}>
+          {/* Open while it has five rows or fewer, and when one of its rows has a draft or is open; a longer group starts closed. */}
+          <details
+            open={groups.shared.length <= SHARED_OPEN_UP_TO || sharedHasWork}
+          >
             <summary>
               <h3
                 id="list-group-shared"
                 data-tip={strings.sharedAlsoUsed}
                 aria-describedby="list-group-shared-note"
               >
-                {strings.sharedGroup}
+                {strings.sharedGroup(groups.shared.length)}
               </h3>
             </summary>
             <p id="list-group-shared-note" hidden>
@@ -305,31 +310,19 @@ export function SidePanel({
           </details>
         </section>
       )}
-      {(groups.lookedThrough.length > 0 ||
-        groups.lookedThroughLines.length > 0) && (
-        <section
-          class="list-group list-group-looked"
-          aria-labelledby="list-group-looked"
-        >
-          <h3 id="list-group-looked">{strings.lookedThroughGroup}</h3>
-          <ul>
-            {groups.lookedThrough.map((key) =>
-              item(key, false, collectionOf(key)),
-            )}
-            {groups.lookedThroughLines.map(lineOf)}
-          </ul>
-        </section>
-      )}
       {groups.metadata.length > 0 && (
         <details>
           <summary>{strings.metadataGroup(groups.metadata.length)}</summary>
           <ul>{groups.metadata.map((key) => item(key))}</ul>
         </details>
       )}
-      {groups.notShown.length > 0 && (
+      {groups.alsoReadCount > 0 && (
         <details>
-          <summary>{strings.readNotShownGroup(groups.notShown.length)}</summary>
-          <ul>{groups.notShown.map((key) => item(key))}</ul>
+          <summary>{strings.alsoReadGroup(groups.alsoReadCount)}</summary>
+          <ul>
+            {groups.alsoRead.map((key) => item(key))}
+            {groups.alsoReadLines.map(lineOf)}
+          </ul>
         </details>
       )}
     </>

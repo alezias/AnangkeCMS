@@ -2,7 +2,7 @@ import type { ShownMessage } from 'preview-protocol';
 import { describe, expect, it } from 'vitest';
 import { shownFieldsOf } from './field-map.ts';
 import {
-  LOOKED_FOLD_ABOVE,
+  ALSO_READ_FOLD_ABOVE,
   NAMED_FOLD_ABOVE,
   pageGroupsOf,
 } from './page-groups.ts';
@@ -58,7 +58,7 @@ describe('pageGroupsOf', () => {
     expect(groups.thisPage).toStrictEqual(['blog/b']);
   });
 
-  it('puts a data file with no shown field in the not-shown group, not in shared', () => {
+  it('puts a data file with no shown field in "Also read by this page", not in shared', () => {
     const evidence = evidenceOf({
       'data:src/menu.json': { body: [], head: [], allocated: [['title']] },
     });
@@ -69,7 +69,7 @@ describe('pageGroupsOf', () => {
       openDocument: undefined,
       own: undefined,
     });
-    expect(groups.notShown).toStrictEqual(['data:src/menu.json']);
+    expect(groups.alsoRead).toStrictEqual(['data:src/menu.json']);
     expect(groups.shared).toStrictEqual([]);
   });
 
@@ -86,7 +86,7 @@ describe('pageGroupsOf', () => {
       own: 'homepage/index',
     });
     expect(own.thisPage).toStrictEqual(['homepage/index']);
-    expect(own.notShown).toStrictEqual(['blog/a']);
+    expect(own.alsoRead).toStrictEqual(['blog/a']);
 
     const draft = pageGroupsOf({
       documents: ['blog/a'],
@@ -96,7 +96,7 @@ describe('pageGroupsOf', () => {
       own: undefined,
     });
     expect(draft.thisPage).toStrictEqual(['blog/a']);
-    expect(draft.notShown).toStrictEqual([]);
+    expect(draft.alsoRead).toStrictEqual([]);
   });
 
   it('keeps a draft of this page in its group', () => {
@@ -146,7 +146,7 @@ describe('pageGroupsOf', () => {
       own: undefined,
     });
     expect(groups.thisPage).toStrictEqual(['blog/a']);
-    expect(groups.notShown).toStrictEqual([]);
+    expect(groups.alsoRead).toStrictEqual([]);
   });
 });
 
@@ -184,15 +184,15 @@ describe('pageGroupsOf with the names of the render', () => {
     });
     expect(groups.thisPage).toStrictEqual(['homepage/index']);
     expect(groups.thisPageLines).toStrictEqual([]);
-    expect(groups.lookedThrough).toStrictEqual(['blog/a', 'blog/b']);
-    expect(groups.lookedThroughLines).toStrictEqual([
+    expect(groups.alsoRead).toStrictEqual(['blog/a', 'blog/b']);
+    expect(groups.alsoReadLines).toStrictEqual([
       { collection: 'products', count: 120 },
     ]);
     const rows =
       groups.thisPage.length +
       groups.thisPageLines.length +
-      groups.lookedThrough.length +
-      groups.lookedThroughLines.length;
+      groups.alsoRead.length +
+      groups.alsoReadLines.length;
     expect(rows).toBeLessThan(15);
   });
 
@@ -211,8 +211,8 @@ describe('pageGroupsOf with the names of the render', () => {
       'authors/ana',
       'authors/lena',
     ]);
-    expect(groups.lookedThrough).toStrictEqual([]);
-    expect(groups.lookedThroughLines).toStrictEqual([
+    expect(groups.alsoRead).toStrictEqual([]);
+    expect(groups.alsoReadLines).toStrictEqual([
       { collection: 'blog', count: 30 },
     ]);
   });
@@ -229,7 +229,7 @@ describe('pageGroupsOf with the names of the render', () => {
     expect(groups.thisPage).toStrictEqual(['blog/about', 'blog/a']);
   });
 
-  it('does not show a home document that a footer reads on every page, and leaves it in not shown', () => {
+  it('does not show a home document that a footer reads on every page, and leaves it in "Also read by this page"', () => {
     const groups = pageGroupsOf({
       documents: ['blog/post', 'homepage/index'],
       dirtyDocuments: [],
@@ -240,11 +240,10 @@ describe('pageGroupsOf with the names of the render', () => {
       elsewhere: new Set(['homepage/index']),
     });
     expect(groups.thisPage).toStrictEqual(['blog/post']);
-    expect(groups.lookedThrough).toStrictEqual([]);
-    expect(groups.notShown).toStrictEqual(['homepage/index']);
+    expect(groups.alsoRead).toStrictEqual(['homepage/index']);
   });
 
-  it('lists a dirty home document a footer reads as a row of the looked-through group', () => {
+  it('lists a dirty home document a footer reads as a row of "Also read by this page"', () => {
     const groups = pageGroupsOf({
       documents: ['blog/post', 'homepage/index'],
       dirtyDocuments: ['homepage/index'],
@@ -254,11 +253,10 @@ describe('pageGroupsOf with the names of the render', () => {
       named: ['blog/post', 'homepage/index'],
       elsewhere: new Set(['homepage/index']),
     });
-    expect(groups.lookedThrough).toStrictEqual(['homepage/index']);
-    expect(groups.notShown).toStrictEqual([]);
+    expect(groups.alsoRead).toStrictEqual(['homepage/index']);
   });
 
-  it('shows a page of a site that declares nothing: no names, no own entry, and every entry looked through', () => {
+  it('shows a page of a site that declares nothing: no names, no own entry, and every entry read without a name', () => {
     const groups = pageGroupsOf({
       documents: ['blog/a', 'data:src/menu.json'],
       dirtyDocuments: [],
@@ -269,8 +267,69 @@ describe('pageGroupsOf with the names of the render', () => {
       elsewhere: new Set(),
     });
     expect(groups.thisPage).toStrictEqual([]);
-    expect(groups.lookedThrough).toStrictEqual(['blog/a']);
+    expect(groups.alsoRead).toStrictEqual(['blog/a']);
     expect(groups.shared).toStrictEqual(['data:src/menu.json']);
+  });
+
+  it("lists another page's document the markers show only in the header, navigation or footer as shared, and one in the body as this page", () => {
+    const evidence = evidenceOf({
+      'homepage/index': {
+        body: [['text']],
+        head: [],
+        allocated: [['text']],
+        landmarks: { footer: [['text']] },
+      },
+      'pages/contact': {
+        body: [['title']],
+        head: [],
+        allocated: [['title']],
+        landmarks: { main: [['title']] },
+      },
+    });
+    const groups = pageGroupsOf({
+      documents: ['blog/post', 'homepage/index', 'pages/contact'],
+      dirtyDocuments: [],
+      evidence,
+      openDocument: undefined,
+      own: 'blog/post',
+      named: ['blog/post', 'homepage/index', 'pages/contact'],
+      elsewhere: new Set(['homepage/index', 'pages/contact']),
+    });
+    expect(groups.shared).toStrictEqual(['homepage/index']);
+    expect(groups.thisPage).toStrictEqual(['blog/post', 'pages/contact']);
+    expect(groups.alsoRead).toStrictEqual([]);
+  });
+
+  it('keeps another page\'s document the markers do not show in "Also read by this page", even with evidence', () => {
+    const evidence = evidenceOf({
+      'homepage/index': { body: [], head: [], allocated: [['text']] },
+    });
+    const groups = pageGroupsOf({
+      documents: ['blog/post', 'homepage/index'],
+      dirtyDocuments: [],
+      evidence,
+      openDocument: undefined,
+      own: 'blog/post',
+      named: ['blog/post', 'homepage/index'],
+      elsewhere: new Set(['homepage/index']),
+    });
+    expect(groups.shared).toStrictEqual([]);
+    expect(groups.thisPage).toStrictEqual(['blog/post']);
+    expect(groups.alsoRead).toStrictEqual(['homepage/index']);
+  });
+
+  it('lists the documents of a collection the site shares under shared, named by this page or not', () => {
+    const groups = pageGroupsOf({
+      documents: ['blog/a', 'settings/site', 'settings/theme'],
+      dirtyDocuments: [],
+      evidence: undefined,
+      openDocument: undefined,
+      own: undefined,
+      named: ['blog/a', 'settings/site'],
+      sharedCollections: new Set(['settings']),
+    });
+    expect(groups.shared).toStrictEqual(['settings/site', 'settings/theme']);
+    expect(groups.thisPage).toStrictEqual(['blog/a']);
   });
 
   it("shows today's list from a bundle that sends no names: every entry is this page, the own entry first", () => {
@@ -288,8 +347,8 @@ describe('pageGroupsOf with the names of the render', () => {
       ...products,
     ]);
     expect(groups.thisPageLines).toStrictEqual([]);
-    expect(groups.lookedThrough).toStrictEqual([]);
-    expect(groups.lookedThroughLines).toStrictEqual([]);
+    expect(groups.alsoRead).toStrictEqual([]);
+    expect(groups.alsoReadLines).toStrictEqual([]);
   });
 
   it('keeps the rows of a collection of named entries up to the fold limit, and folds one more', () => {
@@ -317,28 +376,28 @@ describe('pageGroupsOf with the names of the render', () => {
     ]);
   });
 
-  it('keeps the collection of looked-through entries as rows up to the fold limit, and folds one more', () => {
+  it('keeps the entries read without a name as rows up to the fold limit, and folds one more', () => {
     const rows = pageGroupsOf({
-      documents: entriesOf('blog', LOOKED_FOLD_ABOVE),
+      documents: entriesOf('blog', ALSO_READ_FOLD_ABOVE),
       dirtyDocuments: [],
       evidence: undefined,
       openDocument: undefined,
       own: undefined,
       named: [],
     });
-    expect(rows.lookedThrough).toHaveLength(LOOKED_FOLD_ABOVE);
-    expect(rows.lookedThroughLines).toStrictEqual([]);
+    expect(rows.alsoRead).toHaveLength(ALSO_READ_FOLD_ABOVE);
+    expect(rows.alsoReadLines).toStrictEqual([]);
     const folded = pageGroupsOf({
-      documents: entriesOf('blog', LOOKED_FOLD_ABOVE + 1),
+      documents: entriesOf('blog', ALSO_READ_FOLD_ABOVE + 1),
       dirtyDocuments: [],
       evidence: undefined,
       openDocument: undefined,
       own: undefined,
       named: [],
     });
-    expect(folded.lookedThrough).toStrictEqual([]);
-    expect(folded.lookedThroughLines).toStrictEqual([
-      { collection: 'blog', count: LOOKED_FOLD_ABOVE + 1 },
+    expect(folded.alsoRead).toStrictEqual([]);
+    expect(folded.alsoReadLines).toStrictEqual([
+      { collection: 'blog', count: ALSO_READ_FOLD_ABOVE + 1 },
     ]);
   });
 
@@ -379,10 +438,9 @@ describe('pageGroupsOf with an entry the page did not name', () => {
       named: [],
     });
     expect(groups.thisPage).toStrictEqual(['blog/e0', 'blog/e1']);
-    expect(groups.lookedThrough).toStrictEqual([]);
-    expect(groups.lookedThroughLines).toStrictEqual([
+    expect(groups.alsoRead).toStrictEqual([]);
+    expect(groups.alsoReadLines).toStrictEqual([
       { collection: 'blog', count: 28 },
     ]);
-    expect(groups.notShown).toStrictEqual([]);
   });
 });

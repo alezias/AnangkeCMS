@@ -456,6 +456,22 @@ describe('startBridge', () => {
     expect(sent).not.toHaveProperty('probe');
   });
 
+  it('sends no draft id for a draft without one, even when the answer carries a draft id', async () => {
+    bridge = await setup(PAGE, []);
+    bridge.fetch.mockResolvedValue(
+      rendered(blocks('<p>x</p>'), {
+        draftId: 9,
+      } as unknown as Partial<RenderResponse>),
+    );
+
+    bridge.post(draft({ 'blog/blog-1': {} }));
+
+    await vi.waitFor(() =>
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
+    );
+    expect(bridge.sent().at(-1)).not.toHaveProperty('draftId');
+  });
+
   it('answers the newest of two quick drafts with its id, and drops the answer to the older one', async () => {
     bridge = await setup(PAGE, []);
     let releaseFirst: (response: Response) => void = () => undefined;

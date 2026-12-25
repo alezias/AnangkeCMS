@@ -250,11 +250,16 @@ describe('click-to-field and show in preview in the editor', () => {
       try {
         const page = await context.newPage();
         const frame = await openPage(page, cmsOrigin, previewOrigin, '/blog');
-        // Once the positions are known, a document the page reads and does not show is in a closed group.
+        // The page reads the whole blog collection and does not show this post: it is under "Also read by this page", which is
+        // closed, so the test opens it first.
         await page
-          .locator('#list-panel-page > details > summary')
-          .filter({ hasText: 'Also read by this page (not shown)' })
+          .locator('#list-panel-page > details > summary', {
+            hasText: 'Also read by this page',
+          })
           .click();
+        await page
+          .locator(`#list-panel-page > details li[data-key="${POST}"]`)
+          .waitFor();
         await openDocument(page, POST);
         const titleRow = fieldRowOf(page, /^Title/);
         await titleRow

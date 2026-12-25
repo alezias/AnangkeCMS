@@ -1161,4 +1161,26 @@ describe('ContentTree reveal', () => {
     expect(rowOf(root, 'document:blog/first-post')).not.toBeNull();
     expect(document.activeElement).toBe(searchOf(root));
   });
+
+  it('clears an earlier search when it reveals a collection, so the collection is not hidden by it', async () => {
+    const { root, props } = mount(
+      {},
+      { blog: [item('blog/first-post', 'First post')], faq: [] },
+    );
+    showTree(root);
+    await flush();
+    await flush();
+    const search = searchOf(root);
+    search.value = 'no document has this text';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush();
+    render(
+      <ContentTree {...props} active reveal={{ collection: 'blog', at: 1 }} />,
+      root,
+    );
+    await flush();
+    await flush();
+    expect(searchOf(root).value).toBe('');
+    expect(rowOf(root, 'document:blog/first-post')).not.toBeNull();
+  });
 });

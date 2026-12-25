@@ -4911,6 +4911,43 @@ describe('the shell and a page that could not be rendered', () => {
     expect(failedOf(h)).toEqual([]);
   });
 
+  it.each([
+    [
+      'fails to load',
+      { type: 'preview:failed', path: '/broken', message: 'boom' },
+    ],
+    ['has no page', { type: 'preview:missing', path: '/gone' }],
+  ])(
+    'clears the own document and the names of the page before one that %s',
+    async (_name, message) => {
+      const { h, send } = await started();
+      send(readyOf('/blog/a'));
+      send({
+        ...renderedOf('/blog/a', ['blog/a']),
+        own: { document: 'blog/a', rule: 'props' },
+        named: ['blog/a'],
+      });
+      expect(h.shell.view.value.pageNamed).toStrictEqual(['blog/a']);
+      send(message);
+      expect([
+        h.shell.view.value.pageOwn,
+        h.shell.view.value.pageNamed,
+      ]).toStrictEqual([undefined, []]);
+    },
+  );
+
+  it('keeps the names of the page before a load of another page until its render answers', async () => {
+    const { h, send } = await started();
+    send(readyOf('/blog/a'));
+    send({
+      ...renderedOf('/blog/a', ['blog/a', 'blog/b']),
+      named: ['blog/a', 'blog/b'],
+    });
+    send(readyOf('/blog/c'));
+    expect(h.shell.view.value.documents).toStrictEqual(['blog/a', 'blog/b']);
+    expect(h.shell.view.value.pageNamed).toBeUndefined();
+  });
+
   it('says that the page does not work when the error is not known', async () => {
     const { h, send } = await started();
     send({ type: 'preview:failed', path: '/broken' });

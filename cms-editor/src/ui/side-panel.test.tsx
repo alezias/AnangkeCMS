@@ -4,7 +4,7 @@ import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
 import { type ShownFields, shownFieldsOf } from '../model/field-map.ts';
 import { en } from '../strings/en.ts';
-import { SidePanel } from './side-panel.tsx';
+import { SidePanel, type SidePanelProps } from './side-panel.tsx';
 
 /** Lets the effects run: Preact runs an effect after a frame, so two frames pass first. */
 async function flush(): Promise<void> {
@@ -333,26 +333,7 @@ describe('SidePanel', () => {
     expect(onOpen).toHaveBeenCalledExactlyOnceWith('blog/blog-1');
   });
 
-  it('says which collection the page reads whole, one line each, first in the list', () => {
-    const root = document.createElement('div');
-    render(
-      <SidePanel
-        documents={['post/a', 'post/b', 'author/ana', 'author/bo']}
-        wholeCollections={['post', 'author']}
-        strings={en}
-        onOpen={vi.fn()}
-      />,
-      root,
-    );
-    const notes = [...root.querySelectorAll('p.note')];
-    expect(notes.map((note) => note.textContent)).toStrictEqual([
-      'This page reads every post.',
-      'This page reads every author.',
-    ]);
-    expect(root.querySelector('aside')?.firstElementChild).toBe(notes[0]);
-  });
-
-  it('has no note when the page reads no collection whole', () => {
+  it('has no note above the list, whatever the page reads', () => {
     const root = document.createElement('div');
     render(
       <SidePanel documents={['post/a']} strings={en} onOpen={vi.fn()} />,
@@ -385,7 +366,7 @@ describe('SidePanel: the documents the page does not show', () => {
 
   const READS = ['post/a', 'post/b', 'post/c', 'post/d', 'post/e'];
 
-  it('lists the shown documents, and collapses the metadata-only and the not-shown ones, closed', () => {
+  it('lists the shown documents, and collapses the metadata-only and the read-only ones into closed groups', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
@@ -403,7 +384,7 @@ describe('SidePanel: the documents the page does not show', () => {
       groups.map((group) => group.querySelector('summary')?.textContent),
     ).toStrictEqual([
       "In the page's information: 1",
-      'Also read by this page (not shown): 3',
+      'Also read by this page: 3',
     ]);
     expect(groups.map((group) => group.hasAttribute('open'))).toStrictEqual([
       false,
@@ -945,7 +926,65 @@ describe('SidePanel with the names of the render', () => {
     expect(onCollection).toHaveBeenCalledWith('products');
   });
 
-  it('lists the entries read without a name under "Only looked through", a collection of more than 8 as one line', () => {
+  it('names a line with the label the site gives its collection, and the name from its folder until the label is known', () => {
+    const root = document.createElement('div');
+    const labelOf = (collection: string) =>
+      collection === 'products' ? 'Articles' : undefined;
+    render(
+      <SidePanel
+        documents={['homepage/index', ...products]}
+        evidence={undefined}
+        own="homepage/index"
+        named={['homepage/index', ...products]}
+        collectionLabelOf={labelOf}
+        onCollection={vi.fn()}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(root.querySelector('li.collection-line > button')?.textContent).toBe(
+      en.collectionLine('Articles', 120),
+    );
+    render(
+      <SidePanel
+        documents={['homepage/index', ...products]}
+        evidence={undefined}
+        own="homepage/index"
+        named={['homepage/index', ...products]}
+        collectionLabelOf={() => undefined}
+        onCollection={vi.fn()}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(root.querySelector('li.collection-line > button')?.textContent).toBe(
+      productsLine,
+    );
+  });
+
+  it('lists a collection the site shares under "Shared across the site", named or not', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['blog/a', 'settings/site']}
+        evidence={undefined}
+        own={undefined}
+        named={['blog/a']}
+        sharedCollections={new Set(['settings'])}
+        onOpen={vi.fn()}
+        strings={en}
+      />,
+      root,
+    );
+    expect(listedUnder(root, 'list-group-shared')).toStrictEqual([
+      'settings/site',
+    ]);
+    expect(listedUnder(root, 'list-group-this-page')).toStrictEqual(['blog/a']);
+  });
+
+  it('lists the entries read without a name in one closed group, a collection of more than 8 as one line without its name on the rows', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
@@ -959,19 +998,22 @@ describe('SidePanel with the names of the render', () => {
       />,
       root,
     );
-    expect(root.querySelector('#list-group-looked')?.textContent).toBe(
-      en.lookedThroughGroup,
+    const groups = root.querySelectorAll('details');
+    expect(groups).toHaveLength(1);
+    const group = groups[0];
+    expect(group?.querySelector('summary')?.textContent).toBe(
+      en.alsoReadGroup(2 + products.length),
     );
-    expect(listedUnder(root, 'list-group-looked')).toStrictEqual([
+    expect(group?.hasAttribute('open')).toBe(false);
+    expect(keysIn(group?.querySelector('ul'))).toStrictEqual([
       'blog/a',
       'blog/b',
       null,
     ]);
     expect(
-      root.querySelector(
-        'section[aria-labelledby="list-group-looked"] li.collection-line > button',
-      )?.textContent,
+      group?.querySelector('li.collection-line > button')?.textContent,
     ).toBe(productsLine);
+    expect(group?.querySelectorAll('.row-collection')).toHaveLength(0);
   });
 
   it('shows the names of the render without a line when a collection has 12 named entries or fewer', () => {
@@ -1013,10 +1055,10 @@ describe('SidePanel with the names of the render', () => {
     expect(names).toStrictEqual([collectionName('blog')]);
   });
 
-  it('opens the shared group up to six rows and starts it closed above six', () => {
+  it('opens the shared group with five rows or fewer, starts it closed above five, and counts its rows in the heading', () => {
     const data = (count: number) =>
       Array.from({ length: count }, (_, at) => `data:src/d${at}.json`);
-    const open = (count: number) => {
+    const shared = (count: number) => {
       const root = document.createElement('div');
       render(
         <SidePanel
@@ -1027,12 +1069,43 @@ describe('SidePanel with the names of the render', () => {
         />,
         root,
       );
+      return root.querySelector('section.list-group-shared');
+    };
+    const five = shared(5);
+    expect(five?.querySelector('details')?.hasAttribute('open')).toBe(true);
+    expect(five?.querySelector('h3')?.textContent).toBe(
+      'Shared across the site: 5',
+    );
+    const six = shared(6);
+    expect(six?.querySelector('details')?.hasAttribute('open')).toBe(false);
+    expect(six?.querySelector('h3')?.textContent).toBe(
+      'Shared across the site: 6',
+    );
+  });
+
+  it('opens a longer shared group when one of its rows has a draft or is the open document', () => {
+    const data = Array.from({ length: 7 }, (_, at) => `data:src/d${at}.json`);
+    const openWith = (
+      props: Pick<SidePanelProps, 'dirtyDocuments' | 'openDocument'>,
+    ) => {
+      const root = document.createElement('div');
+      render(
+        <SidePanel
+          documents={data}
+          evidence={undefined}
+          strings={en}
+          onOpen={vi.fn()}
+          {...props}
+        />,
+        root,
+      );
       return root
         .querySelector('section.list-group-shared details')
         ?.hasAttribute('open');
     };
-    expect(open(6)).toBe(true);
-    expect(open(7)).toBe(false);
+    expect(openWith({})).toBe(false);
+    expect(openWith({ dirtyDocuments: data.slice(3, 4) })).toBe(true);
+    expect(openWith({ openDocument: data[5] })).toBe(true);
   });
 
   it('does not list the own document of another page, which the page reads and does not show', () => {
