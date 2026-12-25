@@ -1283,7 +1283,12 @@ describe('App', () => {
         { level: 'ok' as const, text: 'Saved.' },
       ]),
       changes: signal([
-        { key: 'blog/a', status: 'created' as const, baseRevision: null },
+        {
+          key: 'blog/a',
+          status: 'created' as const,
+          baseRevision: null,
+          revision: 'rev',
+        },
       ]),
       changesState: signal('known' as const),
     };
@@ -1314,7 +1319,8 @@ describe('App', () => {
       root.querySelector('.bar-messages [role="status"]')?.textContent,
     ).toBe('Saved.');
     const drawer = await openDrawer(root, 'saved');
-    expect(drawer.querySelector('li')?.textContent).toBe('blog/auno');
+    expect(drawer.querySelector('li .drawer-open')?.textContent).toBe('blog/a');
+    expect(drawer.querySelector('li .drawer-tag')?.textContent).toBe('uno');
     persister.dispose();
   });
 
@@ -1516,7 +1522,12 @@ describe('App', () => {
       ...base,
       messages: signal([{ level: 'error' as const, text: 'Not saved' }]),
       changes: signal<readonly ChangedDocument[]>([
-        { key: 'blog/a', status: 'modified', baseRevision: 'r' },
+        {
+          key: 'blog/a',
+          status: 'modified',
+          baseRevision: 'r',
+          revision: 'rev',
+        },
       ]),
       changesState: signal('known' as const),
       conflicts: signal([{ key: 'blog/a', revision: 'r', value: {} }]),
@@ -2810,14 +2821,31 @@ describe('App with readable names', () => {
       namesOf({ 'blog/a': 'First post' }),
       EMPTY,
       signal<readonly ChangedDocument[]>([
-        { key: 'blog/a', status: 'modified', baseRevision: 'r' },
-        { key: 'blog/b', status: 'created', baseRevision: null },
+        {
+          key: 'blog/a',
+          status: 'modified',
+          baseRevision: 'r',
+          revision: 'rev',
+        },
+        {
+          key: 'blog/b',
+          status: 'created',
+          baseRevision: null,
+          revision: 'rev',
+        },
       ]),
     );
     const drawer = await openDrawer(root, 'saved');
     expect(
-      [...drawer.querySelectorAll('li')].map((item) => item.textContent),
-    ).toStrictEqual(['First post blog/a', `blog/b${en.changeStates.created}`]);
+      [...drawer.querySelectorAll('li .drawer-open')].map(
+        (item) => item.textContent,
+      ),
+    ).toStrictEqual(['First post blog/a', 'blog/b']);
+    expect(
+      [...drawer.querySelectorAll('li .drawer-tag')].map(
+        (item) => item.textContent,
+      ),
+    ).toStrictEqual([en.changeStates.created]);
   });
 
   it('asks for the names of the page, the saved changes, and nothing twice', async () => {
@@ -2826,7 +2854,12 @@ describe('App with readable names', () => {
       names,
       { ...EMPTY, documents: ['blog/a'] },
       signal<readonly ChangedDocument[]>([
-        { key: 'faq/q', status: 'created', baseRevision: null },
+        {
+          key: 'faq/q',
+          status: 'created',
+          baseRevision: null,
+          revision: 'rev',
+        },
       ]),
     );
     await settle();
@@ -2843,7 +2876,12 @@ describe('App with readable names', () => {
     expect(names.refresh).not.toHaveBeenCalled();
     await act(() => {
       changes.value = [
-        { key: 'blog/a', status: 'modified', baseRevision: 'r' },
+        {
+          key: 'blog/a',
+          status: 'modified',
+          baseRevision: 'r',
+          revision: 'rev',
+        },
       ];
     });
     expect(names.refresh).toHaveBeenCalledTimes(1);
@@ -2873,6 +2911,7 @@ describe('App: Save and Publish over the two drawers', () => {
           key: `blog/s${index}`,
           status: 'modified' as const,
           baseRevision: 'r',
+          revision: 'rev',
         })),
       ),
       changesState: signal(state),

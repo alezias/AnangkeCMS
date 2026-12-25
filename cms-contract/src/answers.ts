@@ -229,6 +229,8 @@ export const changedDocumentSchema = z.object({
   key: z.string(),
   status: z.enum(['created', 'modified', 'deleted']),
   baseRevision: z.string().nullable(),
+  /** The revision in the working copy now, null when deleted: what an undo is sent with. */
+  revision: z.string().nullable(),
   value: z.unknown().optional(),
   overwritten: z.string().optional(),
   error: documentErrorSchema.optional(),

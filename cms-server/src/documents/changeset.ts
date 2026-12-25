@@ -157,6 +157,11 @@ export interface ChangesetWithTombstones {
   readonly tombstones: readonly DocumentEntry[];
   /** The changed files of each document, by key. A key has two when a file of another name took its file's place. */
   readonly sources: ReadonlyMap<string, readonly ChangeSource[]>;
+  /**
+   * The working copy's files as this changeset read them, by path. A revision taken from these reads is the revision of the
+   * values above; a file read again could hold a save that came after them.
+   */
+  readonly reads: FileReads;
 }
 
 /** `changesetOf`, with the tombstones of the save and the sources of its documents. The re-apply and the undo read them. */
@@ -205,6 +210,7 @@ export async function changesetWithTombstones({
     },
     tombstones,
     sources,
+    reads: env.reads,
   };
 }
 

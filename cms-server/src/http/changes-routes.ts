@@ -6,15 +6,18 @@
 // back to the published version, with the checks and the answers of a write.
 import { apiError, type ChangesBody } from 'cms-contract';
 import type { Context, Hono } from 'hono';
+import type { Bundle } from '../bundle/read.ts';
 import type { BundleSource } from '../bundle/source.ts';
 import { createBundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
-import { changesetOf } from '../documents/changeset.ts';
+import { changesetWithTombstones } from '../documents/changeset.ts';
+import { revisionOfDocument } from '../documents/revision.ts';
 import { GitError } from '../git/exec.ts';
 import type { Repo } from '../git/ops.ts';
 import { type Logger, logger } from '../log.ts';
 import { parseSaveBody, parseUndoBody } from '../save/body.ts';
 import { busyStop } from '../save/busy.ts';
+import { visibleDocuments } from '../save/conflicts.ts';
 import type {
   AfterCommitHook,
   DeleteGuard,
@@ -64,6 +67,36 @@ export interface ChangeRouteDeps {
   readonly save?: SaveRouteDeps | undefined;
 }
 
+// The changes of GET /api/changes, each with the revision its working copy has now (null when deleted). The undo checks the
+// revisions a client sends with the same rule (`revisionOfDocument` of the same record), so a list sent back unchanged passes.
+// The revisions come from the reads the changeset made, so each one is the revision of the value beside it.
+async function changesBodyOf(
+  bundle: Bundle,
+  siteFolder: string,
+  repo: Repo,
+): Promise<ChangesBody> {
+  const { changeset, reads } = await changesetWithTombstones({
+    bundle,
+    repo,
+    siteFolder,
+  });
+  const known = visibleDocuments(bundle, changeset.createdRecords);
+  const documents: ChangesBody['documents'][number][] = [];
+  for (const document of changeset.documents) {
+    const record = known.get(document.key);
+    const facts =
+      record === undefined
+        ? null
+        : await revisionOfDocument(siteFolder, record, reads, false);
+    documents.push({ ...document, revision: facts?.revision ?? null });
+  }
+  return {
+    documents,
+    createdRecords: changeset.createdRecords,
+    fileErrors: changeset.fileErrors,
+  };
+}
+
 // A git failure while the changes are read: 500 `changes-unavailable`, as GET /api/documents?key= answers it. Other errors are not caught here.
 // Exported for GET /api/overlay, which reads the changes the same way.
 export function changesUnavailable(c: Context, error: unknown): Response {
@@ -107,11 +140,7 @@ export function registerChangeRoutes(app: Hono, deps: ChangeRouteDeps): void {
   app.get('/api/changes', (c) =>
     withBundle(c, store, async (bundle) => {
       try {
-        const body: ChangesBody = await changesetOf({
-          bundle,
-          repo: deps.repo,
-          siteFolder: deps.siteFolder,
-        });
+        const body = await changesBodyOf(bundle, deps.siteFolder, deps.repo);
         return c.json(body);
       } catch (error: unknown) {
         return changesUnavailable(c, error);

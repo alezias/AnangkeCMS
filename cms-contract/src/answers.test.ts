@@ -120,7 +120,13 @@ describe('answer schemas accept the bodies the routes send', () => {
       changesAnswerSchema,
       {
         documents: [
-          { key: 'posts/a', status: 'modified', baseRevision: 'r1', value: {} },
+          {
+            key: 'posts/a',
+            status: 'modified',
+            baseRevision: 'r1',
+            revision: 'r2',
+            value: {},
+          },
         ],
         createdRecords: [
           { key: 'posts/b', format: 'json', buildTime: false, revision: 'r2' },
@@ -573,7 +579,14 @@ describe('answer schemas take every value of their enums and literals', () => {
     'takes the changed-document status %s',
     (status) => {
       const body = {
-        documents: [{ key: 'posts/a', status, baseRevision: null }],
+        documents: [
+          {
+            key: 'posts/a',
+            status,
+            baseRevision: null,
+            revision: status === 'deleted' ? null : 'r1',
+          },
+        ],
         createdRecords: [],
         fileErrors: [],
       };

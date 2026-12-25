@@ -480,6 +480,70 @@ describe('run with the deployment variables', () => {
     );
   });
 
+  describe('and a git credential', () => {
+    const TOKEN = 'made-up-token-0123456789';
+    const config = {
+      ...configOf(),
+      remote: 'https://git.example.com/a/site.git',
+    };
+
+    it('gives the repo a git that carries it, and the problem report its secret', async () => {
+      const h = harness({ config });
+      const running = await run(
+        ['cms.config.ts'],
+        { ...HOSTED_ENV, GIT_TOKEN: TOKEN },
+        h.deps,
+      );
+      await running.stop();
+      expect(h.deps.ensureRepo).toHaveBeenCalledWith(
+        expect.objectContaining({ exec: expect.any(Function) }),
+      );
+      expect(h.deps.startServer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          diagnostics: expect.objectContaining({
+            secrets: expect.arrayContaining([TOKEN]),
+          }),
+        }),
+        expect.anything(),
+        expect.anything(),
+      );
+      const logged = JSON.stringify([
+        h.log.info.mock.calls,
+        h.log.warn.mock.calls,
+        h.log.error.mock.calls,
+      ]);
+      expect(logged).not.toContain(TOKEN);
+    });
+
+    it('does not start on a credential that does not fit the remote, with the other problems', async () => {
+      const h = harness();
+      const message = await failureOf(
+        { ...HOSTED_ENV, GIT_TOKEN: TOKEN, PORT: '4401' },
+        h.deps,
+      );
+      expect(message).toBe(
+        [
+          'PORT must not be 4401: the preview node listens there',
+          'GIT_TOKEN needs a remote that starts with https://',
+        ].join('\n'),
+      );
+      expectNothingTouched(h.deps);
+    });
+
+    it('ignores the variables outside hosted mode, and names them only', async () => {
+      const h = harness();
+      const running = await run([], { GIT_TOKEN: TOKEN }, h.deps);
+      await running.stop();
+      expect(h.log.warn.mock.calls).toContainEqual([
+        expect.stringContaining('ignored'),
+        { variables: ['GIT_TOKEN'] },
+      ]);
+      expect(h.deps.ensureRepo).toHaveBeenCalledWith(
+        expect.not.objectContaining({ exec: expect.anything() }),
+      );
+    });
+  });
+
   it('checks DATA_DIR on the file system by default', () => {
     expect(realDeps.checkDataDir(resolve('no-such-folder'))).toBe('missing');
   });

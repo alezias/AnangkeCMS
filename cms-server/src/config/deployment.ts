@@ -62,6 +62,9 @@ const HOSTED_ONLY = [
   'SITE_ID',
   'DATA_DIR',
   'PORT',
+  'GIT_SSH_KEY',
+  'GIT_TOKEN',
+  'GIT_KNOWN_HOSTS',
 ] as const;
 
 /** Every variable that can move a start away from what its config file says. */

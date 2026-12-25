@@ -92,6 +92,14 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   askDiscardAll: { args: [54] },
   publishWithCount: { args: [55] },
   productVersion: { args: ['9.8.7-probe'] },
+  undoNamed: { args: ['undo-name-probe'] },
+  askUndoChanged: { args: ['undo-changed-probe'] },
+  askUndoNew: { args: ['undo-new-probe'] },
+  askUndoDeleted: { args: ['undo-deleted-probe'] },
+  askUndoAll: { args: [56] },
+  undoUnreadable: { args: ['undo-unreadable-probe'] },
+  referencedByUndo: { args: ['blog/undo-probe', ['blog/r9', 'blog/r10']] },
+  referencedByDeletedUndo: { args: ['blog/undo-probe', 'authors/undo-probe'] },
 };
 
 /** The parts each probe's result must show: its own list, or every text and number of its arguments. */
@@ -292,6 +300,55 @@ describe('es', () => {
     expect(es.sharedAlsoUsed).toBe('También se usan en otras páginas.');
   });
 
+  it('has the texts of the undo questions and their lines, exactly', () => {
+    expect(es.undoNamed('Menú')).toBe('Deshacer: Menú');
+    expect(es.undoAll).toBe('Deshacer todo');
+    expect(es.askUndoChanged('Menú')).toBe(
+      '¿Deshacer los cambios guardados de Menú? Volverá la versión publicada. Esto no se podrá revertir.',
+    );
+    expect(es.askUndoNew('Menú')).toBe(
+      '¿Deshacer el documento nuevo Menú? Se borrará. Esto no se podrá revertir.',
+    );
+    expect(es.askUndoDeleted('Menú')).toBe(
+      '¿Deshacer el borrado de Menú? Volverá la versión publicada.',
+    );
+    expect(es.askUndoAll(1)).toBe(
+      '¿Deshacer los cambios guardados de 1 documento? Volverá su versión publicada. Esto no se podrá revertir.',
+    );
+    expect(es.askUndoAll(12345)).toBe(
+      '¿Deshacer los cambios guardados de 12.345 documentos? Volverán sus versiones publicadas. Esto no se podrá revertir.',
+    );
+    expect(es.undoUnsavedLostOne).toBe(
+      'Sus cambios sin guardar también se perderán.',
+    );
+    expect(es.undoUnsavedLostMany).toBe(
+      'Sus cambios sin guardar también se perderán.',
+    );
+    expect(es.undoneLine).toBe('Cambios guardados deshechos.');
+  });
+
+  it('has the texts of the refused undos, exactly', () => {
+    expect(es.undoNotDone).toBe('No se deshizo nada. Inténtalo de nuevo.');
+    expect(es.undoUnconfirmed).toBe(
+      'No pudimos confirmar si se deshizo. Revisa la lista.',
+    );
+    expect(es.undoStale).toBe(
+      'La lista no estaba al día. Revísala e inténtalo de nuevo.',
+    );
+    expect(es.undoDuringPublish).toBe(
+      'Hay una publicación en curso. Inténtalo cuando termine.',
+    );
+    expect(es.undoUnreadable('Menu')).toBe(
+      'Menu no se puede deshacer por separado. Usa «Deshacer todo».',
+    );
+    expect(es.referencedByUndo('authors/ana', ['blog/a', 'blog/b'])).toBe(
+      'authors/ana se usa en blog/a, blog/b. Quita esas referencias y vuelve a deshacer.',
+    );
+    expect(es.referencedByDeletedUndo('blog/a', 'authors/ana')).toBe(
+      'blog/a usa authors/ana, que se borró. Deshaz primero ese borrado.',
+    );
+  });
+
   it('formats the render time and the sync time with its own tag', () => {
     expect(es.rendered('/blog', 12345)).toBe(
       'Página /blog renderizada en 12.345 ms',
@@ -345,7 +402,7 @@ describe('es', () => {
     );
   });
 
-  it('names the language select and "Open its page"', () => {
+  it('names the language select and the switch, with what its states mean', () => {
     expect(es.languageLabel).toBe('Idioma');
     expect(es.showOnSite).toBe('Mostrar en el sitio');
     expect(es.showPageOnSite).toBe('Mostrar esta página en el sitio');

@@ -300,6 +300,7 @@ describe('changesetOf: documents with a file of their own', () => {
         fileErrors: [],
       },
       sources: new Map([['blog/post-b', [{ path: BLOG_B }]]]),
+      reads: expect.any(Map),
       tombstones: [
         {
           key: 'blog/post-b',
