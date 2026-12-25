@@ -1,7 +1,8 @@
 // The click-to-field probe bridge. It schedules a probe render on idle after a
 // page changes, builds the locators from the probe's answer, answers the
 // editor's scroll-to and edit-clicks messages, and sends preview:click for a
-// click while edit-clicks is on, with the crosshair pointer shown then. Loaded
+// click while edit-clicks is on, with the crosshair pointer shown then. What a
+// click stands for is click.ts's part, loaded when edit-clicks turns on. Loaded
 // lazily from bridge.ts, so its locate code (locate.ts) stays out of the bridge
 // entry's size budget.
 import {
@@ -23,15 +24,13 @@ import {
   type RenderResponse,
 } from 'preview-protocol';
 
+import type { resolveClick } from './click.ts';
 import { boxOf, revealElement } from './landing.ts';
 import {
-  blockOf,
-  blockText,
   buildLocators,
   elementHash,
   elementKey,
   excludeUnlocated,
-  firstBlock,
   fold,
   hashPositions,
   indexesOf,
@@ -111,6 +110,8 @@ export function startProbe(deps: {
   bundleId?: string | (() => string | null);
   /** Loads the module that draws the outline, on the first highlight that draws one. */
   loadOutline: () => Promise<{ createOutline: typeof createOutline }>;
+  /** Loads the module that says what a click stands for, when edit-clicks turns on. */
+  loadClick: () => PromiseLike<{ resolveClick: typeof resolveClick }>;
 }): ProbeBridge {
   const { win, send, currentPath, frame, bundleId = '' } = deps;
   const readBundleId =
@@ -706,77 +707,38 @@ export function startProbe(deps: {
     }
   };
 
-  const isBody = ({ kind, path }: ProbeToken): boolean =>
-    kind === 'markdown' && samePath(path, ['body']);
+  let resolve: typeof resolveClick | undefined;
+  let loadingClick: PromiseLike<void> | undefined;
+  /** Moves on when edit-clicks turns off: a click that still waits for the click module is dropped. */
+  let clickEpoch = 0;
 
-  /** The first block of each body on the page, and the body. */
-  const bodyStarts = (): Map<Element, ProbeToken> => {
-    const starts = new Map<Element, ProbeToken>();
-    for (const [token, entry] of Object.entries(tokens ?? {})) {
-      if (!isBody(entry) || invalidatedDocuments.has(entry.document)) continue;
-      for (const locator of located?.get(token)?.locators ?? []) {
-        const element = trustedElement(locator, entry);
-        if (element && locator.attribute === undefined)
-          starts.set(firstBlock(element, entry.list), entry);
-      }
-    }
-    return starts;
-  };
+  const loadClick = (): PromiseLike<void> =>
+    (loadingClick ??= deps.loadClick().then(
+      (module) => {
+        resolve = module.resolveClick;
+      },
+      () => {
+        loadingClick = undefined; // the next click asks again
+      },
+    ));
 
-  /** The body that `node` is a block of: the nearest one that starts at it or before it in the same container. What
-   *  comes before the first block is the site's own (a title, a date), and so is an element that Markdown never renders
-   *  as a block. */
-  const bodyOfBlock = (
-    node: Element,
-    starts: Map<Element, ProbeToken>,
-  ): ProbeToken | undefined => {
-    let block: Element | null = node.matches(
-      'a, button, form, header, nav, main, footer',
-    )
-      ? null
-      : node;
-    while (block && !starts.has(block)) block = block.previousElementSibling;
-    return block ? starts.get(block) : undefined;
-  };
-
-  /** The field a click's element maps to, if any, and for a click on a body
-   *  the block that was clicked. A locator whose element no longer shows the
-   *  field's current value is dropped, and the click falls back to its text. */
-  const fieldForElement = (
-    element: Element,
-  ): { entry: ProbeToken; block?: Element } | undefined => {
-    if (tokens === undefined) return undefined;
-    const starts = bodyStarts();
-    let node: Element | null = element;
-    while (node && node !== doc.body) {
-      const candidates = byLocator.get(
-        elementKey(node.tagName, indexesOf(doc.body, node)),
-      );
-      if (candidates !== undefined) {
-        // A link has a text and an address on one element: the text is what the user sees and clicks.
-        for (const { token, locator } of [...candidates].sort(
-          (a, b) =>
-            Number(!!a.locator.attribute) - Number(!!b.locator.attribute),
-        )) {
-          const entry = tokens[token];
-          if (entry && trusted(node, locator, entry))
-            return isBody(entry) && locator.attribute === undefined
-              ? { entry, block: blockOf(element, firstBlock(node, entry.list)) }
-              : { entry };
-          dropLocator(token, locator);
-        }
-        return undefined;
-      }
-      const entry = bodyOfBlock(node, starts);
-      if (entry !== undefined) return { entry, block: blockOf(element, node) };
-      // The space between two blocks belongs to their container.
-      if (node === element)
-        for (const [start, entry] of starts)
-          if (start.parentElement === node) return { entry };
-      node = node.parentElement;
-    }
-    return undefined;
-  };
+  const fieldAt = (element: Element, caret: CaretPosition | null | undefined) =>
+    tokens &&
+    resolve?.(
+      {
+        body: doc.body,
+        tokens,
+        located,
+        invalidated: invalidatedDocuments,
+        at: (node) =>
+          byLocator.get(elementKey(node.tagName, indexesOf(doc.body, node))),
+        trusted,
+        trustedElement,
+        drop: dropLocator,
+      },
+      element,
+      caret,
+    );
 
   const onClick = (event: Event): void => {
     if (!editClicks) return;
@@ -800,23 +762,31 @@ export function startProbe(deps: {
     } satisfies PageMessage;
     // Read now: the page can scroll before a held click is answered.
     const caret = doc.caretPositionFromPoint?.(click.x, click.y);
-    const answer = (resolved = fieldForElement(element)): void => {
-      const { entry, block } = resolved ?? {};
-      send({
-        ...click,
-        ...(entry && { document: entry.document, path: entry.path }),
-        ...(block && blockText(block, caret)),
-      });
+    const reply = (field = fieldAt(element, caret)): void => {
+      send({ ...click, ...field });
     };
-    // Of the clicks that wait for a probe only the last counts, and a click overtakes a scroll request.
-    release('click', true);
+    const answer = (): void => {
+      // Of the clicks that wait for a probe only the last counts.
+      release('click', true);
+      const field = fieldAt(element, caret);
+      // Without the click module no probe can make a click's answer better.
+      if (field === undefined && resolve && probeDue())
+        hold('click', (dropped) => {
+          if (!dropped) reply();
+        });
+      else reply(field);
+    };
+    // A click overtakes a scroll request. Now, so one that comes after this click still stands.
     release('scroll', true);
-    const resolved = fieldForElement(element);
-    if (resolved === undefined && probeDue())
-      hold('click', (dropped) => {
-        if (!dropped) answer();
-      });
-    else answer(resolved);
+    if (resolve) {
+      answer();
+      return;
+    }
+    const epoch = clickEpoch;
+    const path = currentPath();
+    void loadClick().then(() => {
+      if (epoch === clickEpoch && path === currentPath()) answer();
+    });
   };
 
   // The crosshair is a constructed sheet among the page's adopted sheets, so it reaches the light DOM and leaves
@@ -840,12 +810,14 @@ export function startProbe(deps: {
       doc.addEventListener('click', onClick, true);
       editClicks = true;
       setPickerPointer(true);
+      void loadClick();
       // Edit is on from the start of every page, before its first render, and that render schedules the page's probe:
       // a probe here too would render the page twice on the server.
       if (currentKey !== undefined) schedule();
     } else {
       doc.removeEventListener('click', onClick, true);
       editClicks = false;
+      clickEpoch += 1;
       release('click', true);
       setPickerPointer(false);
     }
