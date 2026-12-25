@@ -57,8 +57,8 @@ iframe. We skip all of that.
   `.cms/<site>/bundles/<bundleId>/`.
 - **Manifests:** the files in the bundle's `manifest/` folder, written at build
   time: `bundle.json`, `documents.json`, `schema.json`, `routes.json`,
-  `images.json`, `build-time.json`, `client-data.json` and `code-languages.json`
-  (see "The bundle").
+  `images.json`, `build-time.json`, `client-data.json`, `code-languages.json` and
+  `settings.json` (the last only when the site has `anangke.json`) (see "The bundle").
 
 ## The two phases
 
@@ -176,7 +176,7 @@ stages media.
   config or an argument of the inline script. The node reads them from
   `PREVIEW_EDITOR_ORIGINS` (a list of bare http(s) origins, separated by spaces
   or commas) on each request to `GET /__preview/config`, which answers
-  `{ editorOrigins, bundleId, protocolVersion }` with `Cache-Control: no-store`.
+  `{ editorOrigins, bundleId, protocolVersion, reloadPaths }` with `Cache-Control: no-store`.
   The bridge fetches it before its first `ready`, attaches its listeners first,
   and fails closed: if the fetch fails or the JSON is invalid it logs once and
   answers nobody. The same list builds the CSP `frame-ancestors`, so the header
@@ -191,7 +191,7 @@ stages media.
      same innerHTML as the live one?   yes → leave it
                                        no  → morph it into the live region
    head: set document.title, update changed <meta>
-   outside regions: hash <body> with regions blanked out;
+   outside regions: the markup of <body> with regions blanked out;
      changed → morph the whole <body>
    finish entrance animations
 ```
@@ -214,8 +214,8 @@ editor and the render route's answers all use it.
 | page → editor | `{ type: 'preview:missing', path }` sent by the node's own 404 page: the address has no page, so no bridge announces itself. A browser's `GET` that no file and no route answers gets this page, which is empty inside a frame and shows `Not Found` outside one; any other request gets the text `Not Found` |
 | page → editor | `{ type: 'preview:failed', path, message? }` sent by the node's own 500 page: the page threw while it was loaded, so no bridge announces itself. A browser's `GET` whose answer is a 500 with no body (what Astro answers when a page rendered on demand throws and the site has no 500 page) gets this page, which is empty inside a frame and shows `Internal Server Error` outside one. A 500 with a body, such as the site's own error page, and any other request go out as they are. `message` is the first line of the error, passed through `safeErrorLine`; a middleware that the integration adds to the preview build (`render-error-middleware.ts`) notes the error for the front server, and there is no `message` when the error did not pass through it. Added within protocol 4: an editor that does not know it ignores it |
 | editor → page | `{ type: 'preview:draft', protocol, documents, media, draftId? }` |
-| page → editor | `{ type: 'preview:rendered', path, documents, limits, renderMs }` |
-| page → editor | `{ type: 'preview:error', path, status, message, errors? }` |
+| page → editor | `{ type: 'preview:rendered', path, documents, limits, renderMs, placeholders?, collections?, draftId? }` |
+| page → editor | `{ type: 'preview:error', path, status, message, errors?, draftId? }` |
 | editor → page | `{ type: 'preview:edit-clicks', on }` turns click to field on and off (off at each page load) |
 | page → editor | `{ type: 'preview:click', document?, path?, text, tag, x, y, target, offset? }` a click on an element, with the field it maps to when known. `x` and `y` are the point in the frame's viewport, `target` is `text`, `image` or `other`, and `offset` is the character position in `text`. `text` is the clicked element's text, cut at 200 characters, or for a click on a block of a body the whole text of that block |
 | editor → page | `{ type: 'preview:scroll-to', requestId, document, path, relative }` scrolls a field into view (Show in preview). `relative` says whether the page may show a relative of a field with no position of its own |
@@ -289,7 +289,7 @@ A page that cannot be rendered answers `500`, `503` or `504` with the first line
 the error, which the editor shows. The line passes `safeErrorLine` (`error-line.ts`)
 where it leaves the node: values of environment variables that look like secrets,
 secret query values and what follows `Bearer` are replaced, the sign-in part of an
-address is left out, folders of the server are cut from paths, and the line is capped
+address is replaced by `***`, folders of the server are cut from paths, and the line is capped
 at 300 characters. Known limit: an unquoted path with a space,
 outside the site, temporary and home folders, keeps what follows the space. The log
 keeps the whole error.
@@ -395,7 +395,7 @@ example `src/lib/content.ts`), or wrap the plugin's data access in such a module
   - `413`: the body is over the cap (4 MiB, D16), checked before parsing;
   - `422`: the overlay doesn't fit a schema (field paths in `errors`);
   - `500`: a render error, with the message for the editor.
-- **`POST /__preview/validate`**: the same body, no render. `200` or `422`.
+- **`POST /__preview/validate`**: the same body, no render. `200` or `422`, with the refusals of render for the body (`400`, `403`, `404`, `413`) and `500` when the check throws.
 - **`POST /__preview/warm`**: loads the Markdown pipeline and the code
   languages ahead of the first render (about 700 ms, +100 MB), on a site
   whose collections may hold Markdown or MDX bodies. Only that pipeline loads the
@@ -406,7 +406,7 @@ example `src/lib/content.ts`), or wrap the plugin's data access in such a module
 - **Why cross-site requests can't get in:** another origin can't send a JSON or
   image body without a CORS preflight, and these routes never answer one. The
   `Sec-Fetch-Site` check refuses the rest.
-- **`GET /__preview/config`**: `{ editorOrigins, bundleId, protocolVersion }`
+- **`GET /__preview/config`**: `{ editorOrigins, bundleId, protocolVersion, reloadPaths }`
   (see "The live preview loop"); `500` with the reason when
   `PREVIEW_EDITOR_ORIGINS` or `bundle.json` is invalid. It loads only the build
   facts (`virtual:preview-static`: the manifest folder and the URL rules), none of
@@ -458,7 +458,7 @@ runs the adapter in `mode: 'middleware'` and a small Node server fronts it
    Path=/; Max-Age=43200` (12 h). Any other request needs a valid
    `__Host-preview` cookie, or it gets `401`.
 3. **Static files** from the bundle's `client/` (`static.ts`).
-4. **The render pool** (`src/pool/`): `POST /__preview/render` runs in a child process, and `POST /__preview/warm` is answered here. Modes `fresh` (a use-once child per render, two warm spares loaded and warmed one at a time), `shared` (one long-lived child) and `auto` (shared, once a check of the home page twice finds that it keeps no state; `fresh` when the check or a later render finds state, or when the check does not finish: that last `fresh` lasts for the editing session, and the next session checks again), from the site config's `renderIsolation` (`'auto'`, or `{ mode, spares, idleMinutes }` with 0, 1 or 2 spares; the pool lowers the spares when the memory cap, cgroup or total RAM, cannot hold them). Per page one render runs and one waits (newest wins: the older answers `409 superseded`); a render over 10 s kills its child (`504 render-timeout`), except a fresh render that takes a worker whose warm-up has not completed (loading, loaded, warming or cold), which has the 30 s step limit, as do the check's renders and loads. A load or a warm-up over 30 s ends its step and kills the child, unless a render took the child: then the warm-up is abandoned and the render's own limit applies. When the warm-ups of 3 spares in a row time out, the pool starts no spare for 5 minutes and logs it once, and renders start a child of their own; any other warm-up outcome starts the count again. A child that fails to load backs off 1, 2, 4 s up to 30 s (`503 render-worker-failed`, `Retry-After`). Worst case, a fresh render that takes a spare still loading waits up to 30 s for the load and then up to 30 s for the render (a lifecycle step already running comes first, and the load's own limit starts only when the load does). Under `auto`, a shared render that reads fewer documents than its path's count (the most a shared render of it read, or what a confirmed drop left) is only a suspicion, since an edit does that too (hiding a post, removing a reference). The same request is rendered once in a fresh child, and the answer is that render's (`x-avc-render-mode: fresh`), so no page with lost documents is shown. More documents there: the site keeps state, and the pool stays in `fresh`. The same or fewer: the edit is the cause, the pool stays in `shared` with its child, and the fresh count is the path's count from then on, so the next render is not checked again. A fresh render that fails, times out or has no document list also leaves `fresh`, for the editing session only, since no state was found: the next session checks again (during the home page check: a check that did not finish). The second child takes its memory for that one render; with fewer than 2 spares (the memory cap or the config) there is no room for it, so the shared child ends first and the next render starts a new one. The error body is `{ error, code, message }`. Every `/__preview/` answer carries `x-avc-render-mode: fresh|shared` once the mode is known; under `auto` before the check decides, the answers carry no mode header. The workers run only while an editing session is active: a warm or render call starts it (and the spares). Under `auto` a warm call answers once the shared child is warm, and the check runs on: renders wait for its verdict, validate does not. The session lasts while the check runs, and `idleMinutes` (default 15) with no call ends it and every worker exits, so a dormant node keeps no child. The children die with the node (it kills them on exit and on signals; each child ends when its IPC channel closes).
+4. **The render pool** (`src/pool/`): `POST /__preview/render` runs in a child process, and `POST /__preview/warm` is answered here. Modes `fresh` (a use-once child per render, two warm spares loaded and warmed one at a time), `shared` (one long-lived child) and `auto` (shared, once a check of the home page twice finds that it keeps no state; `fresh` when the check or a later render finds state, or when the check does not finish: that last `fresh` lasts for the editing session, and the next session checks again), from the site config's `renderIsolation` (`'auto'`, or `{ mode, spares, idleMinutes }` with 0, 1 or 2 spares; the pool lowers the spares when the memory cap, cgroup or total RAM, cannot hold them). Per page one render runs and one waits (newest wins: the older answers `409 superseded`); a render over 10 s kills its child (`504 render-timeout`), except a fresh render that takes a worker whose warm-up has not completed (loading, loaded, warming or cold), which has the 30 s step limit, as do the check's renders and loads. A load or a warm-up over 30 s ends its step and kills the child, unless a render took the child: then the warm-up is abandoned and the render's own limit applies. When the warm-ups of 3 spares in a row time out, the pool starts no spare for 5 minutes and logs it once, and renders start a child of their own; any other warm-up outcome starts the count again. A child that fails to load backs off 1, 2, 4 s up to 30 s (`503 render-worker-failed`, `Retry-After`). Worst case, a fresh render that takes a spare still loading waits up to 30 s for the load and then up to 30 s for the render (a lifecycle step already running comes first, and the load's own limit starts only when the load does). Under `auto`, a shared render that reads fewer documents than its path's count (the most a shared render of it read, or what a confirmed drop left) is only a suspicion, since an edit does that too (hiding a post, removing a reference). The same request is rendered once in a fresh child, and the answer is that render's (`x-avc-render-mode: fresh`), so no page with lost documents is shown. More documents there: the site keeps state, and the pool stays in `fresh`. The same or fewer: the edit is the cause, the pool stays in `shared` with its child, and the fresh count is the path's count from then on, so the next render is not checked again. A fresh render that fails, times out or has no document list also switches the session to `fresh`, for the editing session only: the next session checks again (during the home page check: a check that did not finish). The second child takes its memory for that one render; with fewer than 2 spares (the memory cap or the config) there is no room for it, so the shared child ends first and the next render starts a new one. The error body is `{ error, code, message }`. Every `/__preview/` answer carries `x-avc-render-mode: fresh|shared` and `x-avc-render-spares` once the mode is known; under `auto` before the check decides, the answers carry no mode header. The workers run only while an editing session is active: a warm or render call starts it (and the spares). Under `auto` a warm call answers once the shared child is warm, and the check runs on: renders wait for its verdict, validate does not. The session lasts while the check runs, and `idleMinutes` (default 15) with no call ends it and every worker exits, so a dormant node keeps no child. The children die with the node (it kills them on exit and on signals; each child ends when its IPC channel closes).
 5. **The adapter's handler:** pages, `/_image`, the other `/__preview/*` routes.
 
 The gate is on whenever `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` are
@@ -498,8 +498,7 @@ What a preview build writes, and what `cms-server` and the node read:
 - `bundleId` is a fresh UUID per build (or `--bundle-id`), `siteCommit` is
   `git rev-parse HEAD` of the site folder (null outside a git checkout), and
   `astroVersion` is the Astro the build ran with.
-- `site` is the `site` of the Astro config, written only when it is set
- . `src/render/site.ts` gives it to `AstroContainer.create` through
+- `site` is the `site` of the Astro config, written only when it is set. `src/render/site.ts` gives it to `AstroContainer.create` through
   `astroConfig`, so layouts that read `Astro.site` render. Without it, behaviour
   is as before. A `cms-server` older than this field refuses a bundle that has
   it; both ship from this repo, so the protocol version did not change.
@@ -634,7 +633,7 @@ its render goes to the frame without a `mode`, and the frame patches it, as for 
 is lost there, so a widget may not start until the next build.
 
 For a marked page the render route answers with `mode`: `reload` when the frame must load the page again, `same`
-when it already shows this overlay. The node keeps the newest render per preview session and path for 30 seconds
+when it already shows this overlay. The node keeps the newest render per preview session, frame and path for 30 seconds
 (`src/reload/marks.ts`). The frame's GET of the page gets that render composed with the built page: the built
 `<head>`, the render's `<body>` and the built page's own body scripts (`src/reload/compose.ts`), with
 `Cache-Control: no-store`. A path with no built page uses a built page of its route (`src/reload/built.ts`).

@@ -51,7 +51,7 @@ npm run build:sample   # preview build of sample-site (--dev adds /__dev/memory;
 npm run start:sample   # http://localhost:4401, no gate (PREVIEW_INSECURE=1): local only
 npm run typecheck
 npm test               # unit tests
-npm run coverage       # unit tests + coverage report, with floors
+(cd .. && npm run coverage)   # root script: unit tests + coverage report, with floors
 npm run test:e2e       # builds into .build/e2e-*, real server, HTTP checks and budgets
 npm run test:browser   # Chromium browser tests (the iframe, the bridge, hydration)
 ```
