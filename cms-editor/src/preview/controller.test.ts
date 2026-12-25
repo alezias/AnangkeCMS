@@ -548,14 +548,18 @@ describe('createPreviewController', () => {
     expect(
       controller.handle({ type: 'preview:click', ...unlocated }),
     ).toStrictEqual({ kind: 'click', ...unlocated });
+    const typed = { type: 'preview:key', mod: true, shift: false, alt: false };
+    expect(controller.handle({ ...typed, key: 's' })).toStrictEqual({
+      kind: 'shortcut',
+      shortcut: 'save',
+    });
+    expect(controller.handle({ ...typed, key: '\\' })).toStrictEqual({
+      kind: 'shortcut',
+      shortcut: 'panel',
+    });
+    expect(controller.handle({ ...typed, key: 'a' })).toBeUndefined();
     expect(
-      controller.handle({
-        type: 'preview:key',
-        key: 's',
-        mod: true,
-        shift: false,
-        alt: false,
-      }),
+      controller.handle({ ...typed, key: 's', shift: true }),
     ).toBeUndefined();
     expect(
       controller.handle({

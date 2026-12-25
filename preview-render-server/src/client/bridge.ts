@@ -9,10 +9,12 @@
 import {
   type DraftMessage,
   isDraftMessage,
+  keyPressOf,
   type PageMessage,
   PROTOCOL_VERSION,
   protocolMismatch,
   type RenderResponse,
+  shortcutOf,
   type ValidationResponse,
 } from 'preview-protocol';
 import { createPatcher } from './patch.ts';
@@ -251,6 +253,15 @@ export async function startBridge(
     else readiesOwed++;
   };
 
+  // Keys typed in the page never reach the editor's window. Only its shortcuts are taken from the page, and only for a
+  // real key press, never for an event a site script made.
+  const onKeyDown = (event: KeyboardEvent) => {
+    const press = keyPressOf(event);
+    if (!event.isTrusted || !shortcutOf(press)) return;
+    event.preventDefault();
+    send({ type: 'preview:key', ...press });
+  };
+
   // Listen before the origins are read, so a navigation during that read (the
   // first load's astro:page-load) is not missed.
   win.addEventListener('message', onMessage);
@@ -259,6 +270,7 @@ export async function startBridge(
     requestCount++; // a reload still pending is out of date
     win.removeEventListener('message', onMessage);
     doc.removeEventListener('astro:page-load', onNavigated);
+    win.removeEventListener('keydown', onKeyDown, true);
   };
   const config = await import('./config.ts').then((module) =>
     module.fetchConfig(fetchImpl),
@@ -270,6 +282,8 @@ export async function startBridge(
   bundleId = config.bundleId ?? '';
   for (const origin of config.editorOrigins) allowed.add(origin);
   configured = true;
+  // In the capture phase, so a page that stops the event cannot keep it from the editor.
+  win.addEventListener('keydown', onKeyDown, true);
   // One `ready` for the start, and one for each navigation before this point.
   for (let owed = 0; owed <= readiesOwed; owed++) announce();
   return stop;

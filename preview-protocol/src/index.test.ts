@@ -8,9 +8,11 @@ import {
   isProbeOptions,
   isProbeOptionsMessage,
   isScrollToMessage,
+  keyPressOf,
   PROBE_EXCLUDE_CAP,
   PROTOCOL_VERSION,
   protocolMismatch,
+  shortcutOf,
 } from './index.ts';
 
 describe('the image placeholder limit', () => {
@@ -659,4 +661,71 @@ describe('protocol version', () => {
       `protocol mismatch: this side speaks ${PROTOCOL_VERSION}, the other sent ${sent}; rebuild the preview bundle or update the editor`,
     );
   });
+});
+
+describe('keyPressOf', () => {
+  it.each([
+    [false, false, false],
+    [true, false, true],
+    [false, true, true],
+    [true, true, false],
+  ])('reads Ctrl %s and Command %s as mod %s', (ctrlKey, metaKey, mod) => {
+    expect(
+      keyPressOf({
+        key: 's',
+        ctrlKey,
+        metaKey,
+        altKey: false,
+        shiftKey: false,
+      }),
+    ).toStrictEqual({ key: 's', mod, shift: false, alt: false });
+  });
+
+  it.each([
+    [true, false],
+    [false, true],
+  ])('keeps Shift %s and Alt %s apart', (shiftKey, altKey) => {
+    expect(
+      keyPressOf({
+        key: '\\',
+        ctrlKey: true,
+        metaKey: false,
+        altKey,
+        shiftKey,
+      }),
+    ).toStrictEqual({ key: '\\', mod: true, shift: shiftKey, alt: altKey });
+  });
+});
+
+describe('shortcutOf', () => {
+  const press = (key: string) => ({
+    key,
+    mod: true,
+    shift: false,
+    alt: false,
+  });
+
+  it.each([
+    ['s', 'save'],
+    ['S', 'save'],
+    ['\\', 'panel'],
+  ])('reads %j with Ctrl or Command as %s', (key, expected) => {
+    expect(shortcutOf(press(key))).toBe(expected);
+  });
+
+  it.each(['a', '/', '|', 'ss', '', 'Control', 'constructor', '__proto__'])(
+    'reads %j with Ctrl or Command as nothing',
+    (key) => {
+      expect(shortcutOf(press(key))).toBeUndefined();
+    },
+  );
+
+  it.each(['s', '\\'])(
+    'reads %j as nothing without the modifier, and with Shift or Alt (AltGr)',
+    (key) => {
+      expect(shortcutOf({ ...press(key), mod: false })).toBeUndefined();
+      expect(shortcutOf({ ...press(key), shift: true })).toBeUndefined();
+      expect(shortcutOf({ ...press(key), alt: true })).toBeUndefined();
+    },
+  );
 });

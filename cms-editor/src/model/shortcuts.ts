@@ -1,22 +1,5 @@
-// The editor's keyboard shortcuts: Ctrl or Command with S saves, with a backslash hides or shows the panel.
-// Pure: a key event goes in, the shortcut it is (if any) comes out.
-
-export type Shortcut = 'save' | 'panel';
-
-/** The part of a keyboard event the shortcuts read. */
-export type ShortcutKey = Pick<
-  KeyboardEvent,
-  'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'
->;
-
-/** The shortcut a key event is: Ctrl or Command alone with the key, no Alt and no Shift. */
-export function shortcutOf(event: ShortcutKey): Shortcut | undefined {
-  if (event.ctrlKey === event.metaKey || event.altKey || event.shiftKey)
-    return undefined;
-  if (event.key === 's' || event.key === 'S') return 'save';
-  if (event.key === '\\') return 'panel';
-  return undefined;
-}
+// How the editor's keyboard shortcuts show: Ctrl or Command with S saves, with a backslash hides or shows the panel.
+// Which key press is which is decided in preview-protocol, since the bridge reads the keys typed in the previewed page.
 
 /** Whether the platform is an Apple one, where the shortcuts show as Command. */
 export function isApplePlatform(platform: string): boolean {

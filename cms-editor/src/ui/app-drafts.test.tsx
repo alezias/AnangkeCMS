@@ -64,6 +64,7 @@ function shellOf(view: ShellView) {
     buildAsked: vi.fn(),
     documentEdited: vi.fn(),
     draftDiscarded: vi.fn(),
+    onShortcut: () => () => undefined,
     highlight: vi.fn(),
     moved: vi.fn(),
     noteOpened: vi.fn(),

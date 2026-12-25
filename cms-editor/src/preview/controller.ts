@@ -17,7 +17,9 @@ import {
   type ProbeOptions,
   protocolMismatch,
   type ScrollResultMessage,
+  type Shortcut,
   type ShownMessage,
+  shortcutOf,
 } from 'preview-protocol';
 
 /** The pause after the last change, before the overlay is sent. */
@@ -79,6 +81,8 @@ export type PreviewEvent =
       readonly target: ClickMessage['target'];
       readonly offset?: number;
     }
+  /** One of the editor's shortcuts, typed in the previewed page. */
+  | { readonly kind: 'shortcut'; readonly shortcut: Shortcut }
   | {
       readonly kind: 'scroll-result';
       readonly requestId: number;
@@ -352,8 +356,10 @@ export function createPreviewController(
           found: data.found,
         };
       }
-      // No shortcut is handled yet.
-      if (data.type === 'preview:key') return undefined;
+      if (data.type === 'preview:key') {
+        const shortcut = shortcutOf(data);
+        return shortcut && { kind: 'shortcut', shortcut };
+      }
       if (data.type === 'preview:shown') {
         // Only a complete probe says that the page needs no options: a failed one leaves the record as it is.
         if (data.options !== undefined)
