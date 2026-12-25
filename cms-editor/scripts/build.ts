@@ -22,17 +22,21 @@ import {
 import { buildThroughCache } from '../../scripts/lib/build-cache.ts';
 import { editorBundleKey } from '../../scripts/lib/bundle-keys.ts';
 
-/** What dist/manifest.json holds: the entry script, the stylesheets to link, and every file that may be served. */
+/** What dist/manifest.json holds: the entry script, the stylesheets to link, the script of the page's head, and every
+ *  file that may be served. */
 export interface EditorManifest {
   readonly entry: string;
   readonly css: readonly string[];
   readonly files: readonly string[];
+  /** The script the page runs in its head, before the first draw. */
+  readonly boot?: string;
 }
 
 export const PACKAGE_DIR = new URL('../', import.meta.url);
 const ENTRY = fileURLToPath(new URL('src/main.tsx', PACKAGE_DIR));
 export const DEFAULT_OUT_DIR = fileURLToPath(new URL('dist/', PACKAGE_DIR));
 const STYLESHEET = fileURLToPath(new URL('src/ui/shell.css', PACKAGE_DIR));
+const BOOT_SCRIPT = fileURLToPath(new URL('src/theme-boot.js', PACKAGE_DIR));
 
 /** The manifest of one bundle. Throws when the bundle has no entry chunk. */
 export function manifestFrom(
@@ -43,10 +47,12 @@ export function manifestFrom(
   );
   if (!entry) throw new Error('rolldown produced no entry chunk');
   const files = output.map((item) => item.fileName).sort();
+  const boot = files.find((name) => name.startsWith('theme-boot-'));
   return {
     entry: entry.fileName,
     css: files.filter((name) => name.endsWith('.css')),
     files,
+    ...(boot === undefined ? {} : { boot }),
   };
 }
 
@@ -215,6 +221,24 @@ export function minifyStylesheet(css: string): string {
   return out;
 }
 
+/** A content-hashed file name of the output. */
+function hashedName(stem: string, source: string, extension: string): string {
+  const hash = createHash('sha256').update(source).digest('hex').slice(0, 8);
+  return `${stem}-${hash}.${extension}`;
+}
+
+/** The script of the page's head is a classic script of its own, not part of the module bundle: it is copied as it is. */
+function bootScriptPlugin(): Plugin {
+  return {
+    name: 'editor-boot-script',
+    async generateBundle() {
+      const source = await readFile(BOOT_SCRIPT, 'utf8');
+      const fileName = hashedName('theme-boot', source, 'js');
+      this.emitFile({ type: 'asset', fileName, source });
+    },
+  };
+}
+
 /**
  * rolldown does not bundle CSS, so the stylesheet is copied into the output as a content-hashed file (manifest.css lists
  * it). The copy is `minifyStylesheet` of the source, which keeps its comments; the hash is of the copy.
@@ -224,11 +248,8 @@ function stylesheetPlugin(): Plugin {
     name: 'editor-stylesheet',
     async generateBundle() {
       const source = minifyStylesheet(await readFile(STYLESHEET, 'utf8'));
-      const hash = createHash('sha256')
-        .update(source)
-        .digest('hex')
-        .slice(0, 8);
-      this.emitFile({ type: 'asset', fileName: `shell-${hash}.css`, source });
+      const fileName = hashedName('shell', source, 'css');
+      this.emitFile({ type: 'asset', fileName, source });
     },
   };
 }
@@ -251,7 +272,7 @@ function options(dir: string, version: string) {
     transform: { define: { __PRODUCT_VERSION__: JSON.stringify(version) } },
     platform: 'browser' as const,
     logLevel: 'warn' as const,
-    plugins: [stylesheetPlugin(), manifestPlugin(dir)],
+    plugins: [stylesheetPlugin(), bootScriptPlugin(), manifestPlugin(dir)],
     output: {
       dir,
       format: 'esm' as const,

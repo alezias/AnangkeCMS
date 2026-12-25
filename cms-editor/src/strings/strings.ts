@@ -421,6 +421,9 @@ export interface Strings {
   readonly contentSearchPlaceholder: string;
   /** The panel's footer: the product and its version (the argument). */
   readonly productVersion: (version: string) => string;
+  /** The names of the status bar's theme button: the theme a press changes to. */
+  readonly darkMode: string;
+  readonly lightMode: string;
   /** The label of the status bar's language select. The languages themselves are named in their own language (locales.ts). */
   readonly languageLabel: string;
   /** The status bar's message when the texts of a chosen language did not load: the editor stays in the language shown. */

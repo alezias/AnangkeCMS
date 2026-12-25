@@ -18,6 +18,8 @@ const DRAWN: Record<IconName, { rects: number; paths: number; start: string }> =
     plus: { rects: 0, paths: 1, start: 'M12 5' },
     undo: { rects: 0, paths: 1, start: 'M9 14' },
     redo: { rects: 0, paths: 1, start: 'M15 14' },
+    moon: { rects: 0, paths: 1, start: 'M20 14' },
+    sun: { rects: 0, paths: 1, start: 'M12 8' },
   };
 
 function svgOf(name: IconName, className?: string): SVGSVGElement {

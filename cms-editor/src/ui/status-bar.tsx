@@ -2,8 +2,10 @@
 // Each part is a text from the status view, and a part the server did not report is left out. The render mode and the last
 // good message (the render line) sit in a "Details" disclosure, and the link that downloads the diagnostics sits in a "?"
 // disclosure, after the notice that says what the file holds, so the notice is read before the download. It also holds the
-// select of the editor's language.
+// product and its version, the select of the editor's language and the button for light or dark.
+import type { ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
+import type { Theme } from '../model/theme.ts';
 import type { ShellMessage, ShellView } from '../shell/shell.ts';
 import {
   isLocale,
@@ -11,6 +13,7 @@ import {
   type Locale,
   localeNames,
 } from '../strings/locales.ts';
+import { Icon } from './icons.tsx';
 
 /** The route that answers the diagnostics file (cms-server) and the name the browser saves it under. */
 const DIAGNOSTICS_PATH = '/api/diagnostics';
@@ -24,8 +27,37 @@ export interface StatusBarProps {
   /** The accessible name of the "?" disclosure that holds them, and the text of the "Details" disclosure. */
   readonly reportDisclosureLabel: string;
   readonly detailsLabel: string;
+  /** The product and its version (strings.productVersion). */
+  readonly product?: string | undefined;
+  /** The light or dark button. Without it the bar shows none. */
+  readonly theme?: ThemeChoice | undefined;
   /** The language select. Without it the bar shows none. */
   readonly language?: LanguageChoice;
+}
+
+/** The light or dark button: the theme shown, the action that changes it, and its two names (strings.darkMode and
+ *  strings.lightMode), each the name of the theme a press changes to. */
+interface ThemeChoice {
+  readonly current: ReadonlySignal<Theme>;
+  readonly toggle: () => void;
+  readonly darkLabel: string;
+  readonly lightLabel: string;
+}
+
+function ThemeButton({ current, toggle, darkLabel, lightLabel }: ThemeChoice) {
+  const dark = current.value === 'dark';
+  const label = dark ? lightLabel : darkLabel;
+  return (
+    <button
+      type="button"
+      class="theme-toggle"
+      aria-label={label}
+      title={label}
+      onClick={toggle}
+    >
+      <Icon name={dark ? 'sun' : 'moon'} />
+    </button>
+  );
 }
 
 /** The language select: its label (strings.languageLabel), the language shown, and the action that changes it. */
@@ -111,6 +143,8 @@ export function StatusBar({
   reportDisclosureLabel,
   detailsLabel,
   language,
+  product,
+  theme,
 }: StatusBarProps) {
   const { status, message } = view;
   // The Details hold what the bar leaves out: the full sync time, the builds turned off, and the render mode.
@@ -142,7 +176,13 @@ export function StatusBar({
           {message?.level === 'ok' && shownMessage(message)}
         </Disclosure>
       )}
+      {product !== undefined && (
+        <span class="product-line">
+          <span>{product}</span>
+        </span>
+      )}
       {language !== undefined && <LanguageSelect {...language} />}
+      {theme !== undefined && <ThemeButton {...theme} />}
       <Disclosure
         className="report-problem"
         summary="?"
