@@ -199,13 +199,16 @@ describe('a component of such a page that throws while the page renders', () => 
             await browserExpect(
               page.locator('aside .list-group'),
             ).not.toHaveCount(0);
-            // The page's renders fail while the navigation does: the node renders it with the same error, which the
-            // navigation's header cannot reach (a render forwards only the host, the content type and the fetch site).
+            // The component's page renders fail while the navigation does: the node renders it with the same error, which
+            // the navigation's header cannot reach (a render forwards only the host, the content type and the fetch site).
+            // Only that page's renders are answered so: a render of the page before, which the editor may still send after
+            // the save, must not fail, or the editor names that page instead.
             let failing = true;
             await context.route(
               (url) =>
                 url.origin === previewOrigin &&
-                url.pathname === '/__preview/render',
+                url.pathname === '/__preview/render' &&
+                url.searchParams.get('path') === COMPONENT,
               (route) =>
                 failing
                   ? route.fulfill({
