@@ -544,7 +544,7 @@ export async function run(
       bundle: source,
       status,
     },
-    bundle: source,
+    bundle: bundles,
     // The repo's site folder (repoDir joined with the config's siteDir): where the bundle's document files are.
     workingCopy: repo.siteFolder,
     repo: openedRepo,

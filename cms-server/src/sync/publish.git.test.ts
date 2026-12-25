@@ -231,7 +231,7 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
   const app = createTestApp({
     ...fakeAppDeps(),
     media,
-    bundle: source,
+    bundle: bundles,
     workingCopy: state.siteFolder,
     repo: observed,
     save: {

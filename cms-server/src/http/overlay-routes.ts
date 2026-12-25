@@ -4,8 +4,7 @@
 // routes do. Hono only here; the overlay itself is in documents/overlay.ts.
 import type { OverlayBody } from 'cms-contract';
 import type { Hono } from 'hono';
-import type { BundleSource } from '../bundle/source.ts';
-import { createBundleStore } from '../bundle/store.ts';
+import type { BundleStore } from '../bundle/store.ts';
 import type { ChangesetRepo } from '../documents/changeset.ts';
 import { overlayOf } from '../documents/overlay.ts';
 import { type Logger, logger } from '../log.ts';
@@ -15,7 +14,7 @@ import { changesUnavailable } from './changes-routes.ts';
 
 /** What GET /api/overlay reads: the bundle, the repo and the working copy, the media files, and the site's image folder. */
 export interface OverlayRouteDeps {
-  readonly source: BundleSource;
+  readonly bundles: BundleStore;
   readonly repo: ChangesetRepo;
   /** The site folder of the working copy. */
   readonly siteFolder: string;
@@ -27,7 +26,7 @@ export interface OverlayRouteDeps {
 
 /** Registers GET /api/overlay on `app`. */
 export function registerOverlayRoutes(app: Hono, deps: OverlayRouteDeps): void {
-  const store = createBundleStore(deps.source);
+  const store = deps.bundles;
   const log = deps.log ?? logger;
   app.get('/api/overlay', (c) =>
     withBundle(c, store, async (bundle) => {

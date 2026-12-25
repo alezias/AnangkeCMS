@@ -20,6 +20,7 @@ import {
   tempWorkingCopy,
 } from '../../test/helpers/working-copy.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
+import { createBundleStore } from '../bundle/store.ts';
 import { GitError } from '../git/exec.ts';
 import type { Repo } from '../git/ops.ts';
 import type { ChangedPath } from '../git/sync.ts';
@@ -38,7 +39,7 @@ afterEach(async () => {
 const appOver = (dir: string, root: string = sample) =>
   createTestApp({
     ...fakeAppDeps(),
-    bundle: directoryBundleSource(dir),
+    bundle: createBundleStore(directoryBundleSource(dir)),
     workingCopy: root,
   });
 
@@ -110,7 +111,7 @@ describe('GET /api/status with the preview status', () => {
   it('adds the status beside the bundle key', async () => {
     const app = createTestApp({
       ...fakeAppDeps(),
-      bundle: directoryBundleSource(FIXTURE_BUNDLE),
+      bundle: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
       workingCopy: sample,
       status: { snapshot: () => Promise.resolve(SNAPSHOT) },
     });
@@ -131,7 +132,7 @@ describe('GET /api/status with the preview status', () => {
     const dir = await bundleFolder({ 'bundle.json': null });
     const app = createTestApp({
       ...fakeAppDeps(),
-      bundle: directoryBundleSource(dir),
+      bundle: createBundleStore(directoryBundleSource(dir)),
       workingCopy: sample,
       status: { snapshot: () => Promise.resolve(SNAPSHOT) },
     });
@@ -146,7 +147,7 @@ describe('GET /api/schema', () => {
   it('names the format a collection creates when the site config names one, and no format for the others', async () => {
     const app = createTestApp({
       ...fakeAppDeps(),
-      bundle: directoryBundleSource(FIXTURE_BUNDLE),
+      bundle: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
       workingCopy: sample,
       collections: { blog: { newEntryFormat: 'json' } },
     });
@@ -163,7 +164,7 @@ describe('GET /api/schema', () => {
   it('names the permalink of a collection when the site config names one, and none for the others', async () => {
     const app = createTestApp({
       ...fakeAppDeps(),
-      bundle: directoryBundleSource(FIXTURE_BUNDLE),
+      bundle: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
       workingCopy: sample,
       collections: { blog: { permalink: '/blog/{id}' } },
     });
@@ -180,7 +181,7 @@ describe('GET /api/schema', () => {
   it('names the label of a collection when the site config names one, and none for the others', async () => {
     const app = createTestApp({
       ...fakeAppDeps(),
-      bundle: directoryBundleSource(FIXTURE_BUNDLE),
+      bundle: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
       workingCopy: sample,
       collections: { blog: { label: 'Articles' } },
     });
@@ -198,7 +199,7 @@ describe('GET /api/schema', () => {
   it('does not read a label from the prototype of the config for a collection it does not name', async () => {
     const app = createTestApp({
       ...fakeAppDeps(),
-      bundle: directoryBundleSource(FIXTURE_BUNDLE),
+      bundle: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
       workingCopy: sample,
       collections: Object.create({ blog: { label: 'Inherited' } }),
     });
@@ -228,7 +229,7 @@ describe('GET /api/schema', () => {
     });
     const app = createTestApp({
       ...fakeAppDeps(),
-      bundle: directoryBundleSource(dir),
+      bundle: createBundleStore(directoryBundleSource(dir)),
       workingCopy: sample,
       collections: { blog: { label: 'Articles' } },
     });
@@ -1013,7 +1014,7 @@ describe('GET /api/documents?key=', () => {
     };
     const app = createTestApp({
       ...fakeAppDeps(),
-      bundle: directoryBundleSource(FIXTURE_BUNDLE),
+      bundle: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
       workingCopy: root,
       repo,
     });
@@ -1056,7 +1057,7 @@ describe('GET /api/documents?key=', () => {
     };
     const app = createTestApp({
       ...fakeAppDeps(),
-      bundle: directoryBundleSource(FIXTURE_BUNDLE),
+      bundle: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
       workingCopy: root,
       repo,
     });
@@ -1089,7 +1090,7 @@ describe('GET /api/documents?key=', () => {
       };
       const app = createTestApp({
         ...fakeAppDeps(),
-        bundle: directoryBundleSource(FIXTURE_BUNDLE),
+        bundle: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
         workingCopy: root,
         repo,
       });
@@ -1417,7 +1418,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
     ) => {
       const app = createTestApp({
         ...fakeAppDeps(),
-        bundle: directoryBundleSource(dir),
+        bundle: createBundleStore(directoryBundleSource(dir)),
         workingCopy: root,
         collections,
       });
@@ -1576,7 +1577,7 @@ describe('GET /api/documents?collection= with the changes of a save', () => {
   const appWithRepo = (dir: string, root: string, repo: Repo) =>
     createTestApp({
       ...fakeAppDeps(),
-      bundle: directoryBundleSource(dir),
+      bundle: createBundleStore(directoryBundleSource(dir)),
       workingCopy: root,
       repo,
     });

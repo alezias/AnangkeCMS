@@ -4,8 +4,7 @@
 import type { RenderIsolationBody, SiteBody, VersionsBody } from 'cms-contract';
 import type { Hono } from 'hono';
 import { BundleError } from '../bundle/read.ts';
-import type { BundleSource } from '../bundle/source.ts';
-import { type BundleStore, createBundleStore } from '../bundle/store.ts';
+import type { BundleStore } from '../bundle/store.ts';
 
 /** What GET /api/site answers: the site's name, the preview origin, the render isolation settings, the versions read at
  *  start (site/versions.ts) and the pages the site marks to reload (site/reload-pages.ts). */
@@ -32,10 +31,8 @@ async function markedByBundle(store: BundleStore): Promise<readonly string[]> {
 export function registerSiteRoutes(
   app: Hono,
   deps: SiteRouteDeps,
-  bundle?: BundleSource,
+  store?: BundleStore,
 ): void {
-  const store = bundle === undefined ? undefined : createBundleStore(bundle);
-
   app.get('/api/site', async (c) => {
     const marked = store === undefined ? [] : await markedByBundle(store);
     return c.json({

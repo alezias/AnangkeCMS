@@ -10,6 +10,7 @@ import {
 } from '../../test/helpers/bundle.ts';
 import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
+import { createBundleStore } from '../bundle/store.ts';
 import { GitError } from '../git/exec.ts';
 import type { Repo } from '../git/ops.ts';
 import { createApp } from './app.ts';
@@ -60,7 +61,9 @@ function repoOf(changes: Changes, since: Changes = changes): Repo {
 function appOf(more: { repo?: Repo; bundle?: string } = {}) {
   return createTestApp({
     ...fakeAppDeps(),
-    bundle: directoryBundleSource(more.bundle ?? FIXTURE_BUNDLE),
+    bundle: createBundleStore(
+      directoryBundleSource(more.bundle ?? FIXTURE_BUNDLE),
+    ),
     workingCopy: site,
     ...(more.repo === undefined ? {} : { repo: more.repo }),
   });
@@ -181,7 +184,7 @@ describe('GET /api/media/usage', () => {
   it('refuses a Host that is not this CMS, as the other read routes do', async () => {
     const app = createApp({
       ...fakeAppDeps(),
-      bundle: directoryBundleSource(FIXTURE_BUNDLE),
+      bundle: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
       workingCopy: site,
     });
     for (const headers of [{ host: 'evil.example' }, {}]) {
