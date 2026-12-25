@@ -194,8 +194,7 @@ function listOf(root: HTMLElement, label: string): HTMLFieldSetElement {
   return list;
 }
 
-/** Types into a control the way the browser does: its value, then an input event (a number field commits on change), and lets
- *  Preact draw. */
+/** Types into a control the way the browser does: its value, then an event (an input event by default), and lets Preact draw. */
 async function typeInto(
   control: Element | null,
   text: string,

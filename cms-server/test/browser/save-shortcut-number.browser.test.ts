@@ -1,6 +1,6 @@
-// Browser. Ctrl+S in a number box saves the number typed in it, not the number it held before: the box writes its value when it
-// loses the focus, so the shortcut blurs it first. The focus is back in the box once the save is done, and the server then
-// holds the typed number. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor
+// Browser. Ctrl+S in a number box saves the number typed in it, not the number it held before: a partly typed number is written
+// when the box loses the focus, so the shortcut blurs the box first. The focus is back in the box once the save is done, and
+// the server then holds the typed number. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor
 // (a cms-server test never does).
 import {
   type Browser,
@@ -94,6 +94,50 @@ describe('Ctrl+S from a number box', () => {
         await browserExpect(order).toBeFocused();
         await browserExpect(order).toHaveValue('42');
         expect(await savedOrder(page, KEY)).toBe(42);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('writes a complete number as it is typed, so the field shows its change before the box loses the focus', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        await openFromTree(page, cmsOrigin, 'partners', KEY);
+        const order = fieldRow(page, /^Order/).locator('input');
+        await order.focus();
+        await order.press('Control+a');
+        await page.keyboard.type('42');
+        // The Undo button of a field shows once its draft holds a change; the box still has the focus.
+        await browserExpect(
+          fieldRow(page, /^Order/).locator('button.undo'),
+        ).toBeVisible();
+        await browserExpect(order).toBeFocused();
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('types a negative decimal over a saved zero, so the box reads -0.5', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        await openFromTree(page, cmsOrigin, 'partners', KEY);
+        const order = fieldRow(page, /^Order/).locator('input');
+        await order.focus();
+        await order.press('Control+a');
+        await page.keyboard.type('0');
+        await page.keyboard.press('ControlOrMeta+s');
+        await page.locator('.save-bar .drawer-saved .drawer-toggle').waitFor();
+        await browserExpect(order).toBeFocused();
+        await order.press('Control+a');
+        await page.keyboard.type('-0.5');
+        await browserExpect(order).toHaveValue('-0.5');
+        await browserExpect(order).toBeFocused();
       } finally {
         await context.close();
       }

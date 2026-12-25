@@ -282,12 +282,12 @@ describe('Ctrl or Command with S', () => {
 describe('Ctrl or Command with S from a box that writes on blur', () => {
   it.each([
     {
-      kind: 'a number',
+      kind: 'a cleared number',
       type: 'number',
       widget: (props: FieldProps) => <NumberField {...props} />,
       field: { value: 3 },
-      typed: '42',
-      written: 42,
+      typed: '',
+      written: '',
     },
     {
       kind: 'a date',
@@ -306,7 +306,7 @@ describe('Ctrl or Command with S from a box that writes on blur', () => {
       written: '2026-01-15T10:30:00Z',
     },
   ])(
-    'writes $kind as it is typed before Save, and keeps the focus in the box',
+    'writes $kind before Save, and keeps the focus in the box',
     async ({ type, widget, field, typed, written }) => {
       const log: string[] = [];
       const workflow = workflowWith(false);

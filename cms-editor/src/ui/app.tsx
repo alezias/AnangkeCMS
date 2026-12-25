@@ -224,8 +224,8 @@ export function App({
   });
   shortcutActions.current = {
     save: () => {
-      // A focused number or date box writes its value only when it loses the focus. It is blurred first, so Save reads the value,
-      // and the focus goes back to it once Save is queued.
+      // A focused number box holding a partly typed number, or a date box, writes its value only when it loses the focus. It is
+      // blurred first, so Save reads the value, and the focus goes back to it once Save is queued.
       const box = blurCommitOf(document.activeElement);
       box?.blur();
       if (workflow?.canSave.peek()) void workflow.save();
