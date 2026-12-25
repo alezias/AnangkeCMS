@@ -499,6 +499,7 @@ describe('the click-to-field page messages', () => {
       y: -1,
       target: 'image',
       offset: 0,
+      href: '/blog#top',
     },
     {
       type: 'preview:scroll-result',
@@ -593,6 +594,8 @@ describe('the click-to-field page messages', () => {
     [{ ...click, offset: 1.5 }],
     [{ ...click, offset: '1' }],
     [{ ...click, offset: -1 }],
+    [{ ...click, href: 1 }],
+    [{ ...click, href: null }],
     [{ type: 'preview:scroll-result', requestId: 3, found: 'yes', via: 'x' }],
     [{ ...key, key: 1 }],
     [{ ...key, mod: undefined }],

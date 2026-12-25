@@ -1,5 +1,5 @@
-// What a click in the preview stands for: the field located at the clicked element or around it, and for a click in a
-// Markdown body the block that was clicked. probe.ts loads it lazily, when edit-clicks turns on, as a chunk of its own,
+// What a click in the preview stands for: the element it is aimed at, the field located at that element, inside it or
+// around it, and for a click in a Markdown body the block that was clicked. probe.ts loads it lazily, when edit-clicks turns on, as a chunk of its own,
 // so the probe chunk stays within its size budget. It takes only types from other modules: a chunk with an import of its
 // own makes the site's bundler add preload links to the page's <head>.
 import type { FieldPath, ProbeToken } from 'preview-protocol';
@@ -78,6 +78,43 @@ export function blockText(
   return { text, offset: Math.min(offset, text.length) };
 }
 
+/** Whether the element is part of a picture, or has no text to show: an icon, or an overlay. */
+const isPicture = (element: Element): boolean =>
+  element.closest('img, picture, svg, video') !== null ||
+  !fold(element.textContent);
+
+/** The element a click is aimed at, and the address of the link the click is on. A link can take the clicks of a whole
+ *  card, with a pseudo-element or an empty child stretched over it: then the element under that cover is the one the
+ *  person clicked. */
+export function aimClick(
+  target: Element,
+  x: number,
+  y: number,
+): { element: Element; href?: string } {
+  const link = target.closest('a[href]');
+  if (!link) return { element: target };
+  const href = link.getAttribute('href') as string;
+  const boxes = Array.from(link.getClientRects());
+  if (
+    boxes.length &&
+    !boxes.some(
+      (box) =>
+        x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
+    ) &&
+    (target === link ||
+      (!fold(target.textContent) &&
+        !target.closest('img, picture, svg, video')))
+  ) {
+    const stack = link.ownerDocument.elementsFromPoint?.(x, y) ?? [];
+    // A click made with the keyboard has a point that is not on the link: it stays the link's.
+    const beneath =
+      stack.some((item) => link.contains(item)) &&
+      stack.find((item) => !link.contains(item));
+    if (beneath) return { element: beneath, href };
+  }
+  return { element: target, href };
+}
+
 const isBody = ({ kind, path }: ProbeToken): boolean =>
   kind === 'markdown' && path.length === 1 && path[0] === 'body';
 
@@ -111,6 +148,35 @@ function bodyOfBlock(
   return block ? starts.get(block) : undefined;
 }
 
+/** Whether a field located on `node`, the clicked element or one around it, counts for the click. Around it, data
+ *  attributes say nothing of what was clicked, and a label or a title only names a picture inside its button or link. */
+function counts(
+  { attribute = '' }: Locator,
+  node: Element,
+  element: Element,
+): boolean {
+  if (node === element) return true;
+  if (attribute === 'aria-label' || attribute === 'title')
+    return isPicture(element) && !!element.closest('a, button')?.contains(node);
+  return !attribute.startsWith('data-');
+}
+
+/** The fields whose text stands inside an element, each once. */
+function textsInside(page: ClickPage, element: Element): ProbeToken[] {
+  const texts = new Map<string, ProbeToken>();
+  for (const [token, entry] of Object.entries(page.tokens)) {
+    if (entry.kind === 'image' || page.invalidated.has(entry.document))
+      continue;
+    for (const locator of page.located?.get(token)?.locators ?? []) {
+      if (locator.attribute !== undefined) continue;
+      const found = page.trustedElement(locator, entry);
+      if (found && element.contains(found))
+        texts.set(JSON.stringify([entry.document, entry.path]), entry);
+    }
+  }
+  return [...texts.values()];
+}
+
 /** The field a click's element maps to, if any. A locator whose element no longer shows the field's current value is
  *  dropped, and the click falls back to its text. */
 export function resolveClick(
@@ -126,10 +192,13 @@ export function resolveClick(
   });
   let node: Element | null = element;
   while (node && node !== page.body) {
-    const candidates = page.at(node);
-    if (candidates !== undefined) {
+    const at = node;
+    const candidates = page
+      .at(node)
+      ?.filter(({ locator }) => counts(locator, at, element));
+    if (candidates?.length) {
       // A link has a text and an address on one element: the text is what the user sees and clicks.
-      for (const { token, locator } of [...candidates].sort(
+      for (const { token, locator } of candidates.sort(
         (a, b) => Number(!!a.locator.attribute) - Number(!!b.locator.attribute),
       )) {
         const entry = page.tokens[token];
@@ -146,10 +215,18 @@ export function resolveClick(
     }
     const entry = bodyOfBlock(node, starts);
     if (entry !== undefined) return field(entry, blockOf(element, node));
-    // The space between two blocks belongs to their container.
-    if (node === element)
+    if (node === element) {
+      // The space between two blocks belongs to their container.
       for (const [start, entry] of starts)
         if (start.parentElement === node) return field(entry);
+      // What the element holds comes before what is around it. Of several texts none is the clicked one.
+      const [text, other] = page.body.contains(node)
+        ? textsInside(page, node)
+        : [];
+      if (other) return undefined;
+      // A body alone is left to the rule of its blocks.
+      if (text && !isBody(text)) return field(text);
+    }
     node = node.parentElement;
   }
   return undefined;

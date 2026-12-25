@@ -1186,7 +1186,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     h.sent
       .filter((m) => m.type === 'preview:click')
       // Where and what was clicked has its own tests.
-      .map(({ x: _x, y: _y, target: _target, ...rest }) => rest);
+      .map(({ x: _x, y: _y, target: _target, href: _href, ...rest }) => rest);
 
   const click = (element: Element): void => {
     element.dispatchEvent(
@@ -1846,7 +1846,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
   it('finds the nearest ancestor with a locator and reports the clicked element text and tag', async () => {
     const answer = () =>
       Response.json({
-        html: '<html><head></head><body><a title="xcms1x Label"><span>Inner text</span></a></body></html>',
+        html: '<html><head></head><body><p>xcms1x<span>Inner text</span></p></body></html>',
         head: { meta: [] },
         documents: ['blog/a'],
         collections: [],
@@ -1865,7 +1865,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         },
       });
     const h = await armed({ 'blog/a': { title: 'Inner text' } }, answer);
-    h.page('<a title="Inner text"><span>Inner text</span></a>');
+    h.page('<p><span>Inner text</span></p>');
     click(document.querySelector('span')!);
     expect(clicksOf(h)).toEqual([
       {
@@ -7251,5 +7251,105 @@ describe('a click while the click module loads', () => {
     await settle();
     // Loaded this time: the click waits for the probe.
     expect(tags(h)).toEqual(['H1', 'P']);
+  });
+});
+
+describe('a click is looked up once', () => {
+  const CAPTION = '<a href="/a.png"><span>Caption</span></a>';
+  const answer = () =>
+    Response.json({
+      ...probePayload(),
+      html: '<html><head></head><body><a href="/a.png#xcms1x"><span>Caption xcms2x</span></a></body></html>',
+      probe: {
+        tokens: {
+          xcms1x: { document: 'blog/a', path: ['photo'], kind: 'image' },
+          xcms2x: { document: 'blog/a', path: ['caption'], kind: 'string' },
+        },
+        capped: false,
+      },
+    });
+  const probed = async () => {
+    const h = setup();
+    h.fetch.mockImplementation(async () => answer());
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.page(CAPTION);
+    h.idle();
+    await new Promise((done) => setTimeout(done));
+    return h;
+  };
+  const click = () => document.querySelector('span')!.click();
+  const last = (h: Harness) =>
+    h.sent.filter((message) => message.type === 'preview:click').at(-1);
+
+  it('opens no field around the element whose position no longer holds', async () => {
+    const h = await probed();
+    h.page(CAPTION.replace('Caption', 'Other'));
+    click();
+    expect(last(h)).toMatchObject({ text: 'Other' });
+    expect(last(h)).not.toHaveProperty('document');
+  });
+
+  it('says nothing for a held click whose probe brings no new positions', async () => {
+    const h = await probed();
+    h.fetch.mockImplementation(
+      async () => new Response('busy', { status: 503 }),
+    );
+    // Another page key: a probe is due, and the positions still stand.
+    h.probe.rendered('/blog/a', ['blog/a', 'blog/b'], {
+      documents: {},
+      media: {},
+    });
+    h.page(CAPTION.replace('Caption', 'Other'));
+    click();
+    expect(last(h)).toBeUndefined();
+    h.idle();
+    await new Promise((done) => setTimeout(done));
+    expect(last(h)).toMatchObject({ text: 'Other' });
+    expect(last(h)).not.toHaveProperty('document');
+  });
+});
+
+describe('what a click message says besides the field', () => {
+  const click = (selector: string) => {
+    const h = setup();
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    document.body.innerHTML =
+      '<a href="/about#team"><b>About</b></a><p>Plain</p>';
+    document.querySelector<HTMLElement>(selector)!.click();
+    return h.sent.at(-1);
+  };
+
+  it('carries the address of the nearest link as the page wrote it', () => {
+    expect(click('b')).toMatchObject({ href: '/about#team' });
+  });
+
+  it('carries no address outside a link', () => {
+    expect(click('p')).not.toHaveProperty('href');
+  });
+});
+
+describe('a placeholder', () => {
+  it.each([
+    ['input', '<input placeholder="Your name">'],
+    ['textarea', '<textarea placeholder="Your name"></textarea>'],
+  ])('of an %s is found', async (tag, html) => {
+    const h = setup();
+    h.fetch.mockImplementation(async () =>
+      Response.json({
+        ...probePayload(),
+        html: `<html><head></head><body>${html.replace('name', 'name xcms1x')}</body></html>`,
+      }),
+    );
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.page(html);
+    h.idle();
+    await new Promise((done) => setTimeout(done));
+    document.querySelector<HTMLElement>(tag)!.click();
+    expect(h.sent.at(-1)).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
   });
 });

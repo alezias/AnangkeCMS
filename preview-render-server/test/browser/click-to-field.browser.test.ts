@@ -81,6 +81,72 @@ const bodyPaths = (
 ): FieldPath[] | undefined => shown.documents[document]?.body;
 
 describe('click-to-field', () => {
+  /** A card whose link covers it, at the top left of the page: with a pseudo-element, or with an empty child. */
+  const CARDS = `
+    <style>
+      .card { position: relative; z-index: 9999; background: white; width: 300px; height: 200px; margin: 0; }
+      .card img { display: block; width: 300px; height: 100px; }
+      .card p { margin: 0; height: 40px; }
+      .card h3 { margin: 0; height: 40px; }
+      .pseudo a::after, .child a span { content: ''; position: absolute; inset: 0; }
+    </style>
+    <div class="card KIND">
+      <img alt="Cover"><p>Excerpt</p><h3><a href="/post">Heading</a></h3>
+    </div>`;
+
+  it.each([
+    ['pseudo', ''],
+    ['child', '<span></span>'],
+  ])(
+    'aims a click through a link stretched by its %s at what lies under it',
+    async (kind, cover) => {
+      preview = await openPreview('/contact');
+      preview.editClicks(true);
+      preview.post({});
+      await firstShown(preview);
+      const card = CARDS.replace('KIND', kind).replace(
+        'Heading',
+        `Heading${cover}`,
+      );
+      await preview.eval(
+        `document.body.insertAdjacentHTML('afterbegin', ${JSON.stringify(card)})`,
+      );
+      /** A click at the middle of an element, on whatever the browser finds there. */
+      const clickOver = async (selector: string) => {
+        const before = preview!.messages.length;
+        await preview!.eval(`(() => {
+          scrollTo(0, 0);
+          const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+          const x = box.left + box.width / 2, y = box.top + box.height / 2;
+          document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+        })()`);
+        let found: ClickMessage | undefined;
+        await waitUntil(async () => {
+          found = preview!.messages
+            .slice(before)
+            .find((m): m is ClickMessage => m.type === 'preview:click');
+          return found !== undefined;
+        });
+        return found!;
+      };
+
+      expect(await clickOver('.card img')).toMatchObject({
+        tag: 'IMG',
+        target: 'image',
+        href: '/post',
+      });
+      expect(await clickOver('.card p')).toMatchObject({
+        tag: 'P',
+        text: 'Excerpt',
+        href: '/post',
+      });
+      // The link's own words are the link's, also under its cover.
+      const own = await clickOver('.card a');
+      expect(['A', 'SPAN']).toContain(own.tag);
+      expect(own.href).toBe('/post');
+    },
+  );
+
   /** Opens the contact page and keeps what each probe of it asks for. With `options`, the page is told them first,
    *  as the editor does after a page load. */
   const probeContact = async (options?: ProbeOptions) => {
