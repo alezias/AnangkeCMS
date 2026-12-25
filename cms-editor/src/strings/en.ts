@@ -15,6 +15,9 @@ export const en: Strings = {
   thisPage: 'This page',
   sharedGroup: 'Shared across the site',
   sharedAlsoUsed: 'Also used on other pages.',
+  lookedThroughGroup: 'Only looked through',
+  collectionLine: (collection, count) => `${collection} (${count})`,
+  openCollection: (collection) => `Open ${collection} in All site content`,
   placeNames: {
     header: 'header',
     nav: 'navigation',

@@ -1148,3 +1148,17 @@ describe('ContentTree collection names', () => {
     expect(rowOf(root, 'document:blog/first-post')).toBeNull();
   });
 });
+
+describe('ContentTree reveal', () => {
+  it('opens the collection it is revealed with and focuses the search', async () => {
+    const { root } = mount(
+      { reveal: { collection: 'blog', at: 1 } },
+      { blog: [item('blog/first-post', 'First post')], faq: [] },
+    );
+    showTree(root);
+    await flush();
+    await flush();
+    expect(rowOf(root, 'document:blog/first-post')).not.toBeNull();
+    expect(document.activeElement).toBe(searchOf(root));
+  });
+});

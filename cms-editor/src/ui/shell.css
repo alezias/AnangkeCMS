@@ -2632,19 +2632,19 @@ dialog.picker p {
   border-top: 1px solid var(--rule);
 }
 
-.list-group-shared > ul > li > button:first-child {
+.list-group-shared ul > li > button:first-child {
   display: flex;
   align-items: baseline;
   justify-content: flex-start;
   min-height: 1.875rem;
 }
 
-.list-group-shared > ul {
+.list-group-shared ul {
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 
-.list-group-shared > ul > li {
+.list-group-shared ul > li {
   min-width: 0;
 }
 
@@ -2678,13 +2678,62 @@ dialog.picker p {
 
 /* The heading's tooltip is placed where its box starts, above the heading so it covers no row, and not after its text: a flex box
    puts the start of the tooltip at the heading's edge. */
-.list-group-shared > h3 {
+.list-group-shared > details > summary > h3 {
   display: flex;
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
   --tip-y: calc(-100% - 0.25rem);
 }
 
-.list-group-shared > ul > li > button:is(:hover, :focus-visible) .row-place {
+/* The shared group opens and closes from its heading: the arrow after the heading says which. */
+.list-group-shared > details > summary {
+  display: flex;
+  align-items: baseline;
+  list-style: none;
+  cursor: pointer;
+}
+
+.list-group-shared > details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.list-group-shared > details > summary > h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.list-group-shared > details > summary::after {
+  content: "\25b8";
+  margin-inline: 0.35em;
+  color: var(--ink-muted);
+}
+
+.list-group-shared > details[open] > summary::after {
+  content: "\25be";
+}
+
+.list-group-shared ul > li > button:is(:hover, :focus-visible) .row-place {
   opacity: 1;
+}
+
+/* A collection's line stands for its entries: its button opens All site content on the collection. */
+.collection-line > button {
+  display: block;
+  width: 100%;
+  min-height: 1.875rem;
+  text-align: start;
+  color: var(--ink-muted);
+}
+
+.row-collection {
+  color: var(--ink-muted);
+}
+
+.row-collection::before {
+  content: "\b7\a0";
 }
 
 @media (hover: none) {

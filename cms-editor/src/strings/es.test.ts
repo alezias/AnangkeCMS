@@ -22,6 +22,8 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   readsWholeCollection: { args: ['col-probe'] },
   readNotShownGroup: { args: [37] },
   metadataGroup: { args: [38] },
+  collectionLine: { args: ['col-line-probe', 41] },
+  openCollection: { args: ['col-open-probe'] },
   unsavedGroup: { args: [44] },
   contentLoadFailed: { args: ['col-load-probe'] },
   backToList: { args: ['tab-probe'] },
@@ -262,6 +264,11 @@ describe('es', () => {
     expect(es.homeName).toBe('Inicio');
     expect(es.thisPage).toBe('Esta página');
     expect(es.sharedGroup).toBe('Compartido en todo el sitio');
+    expect(es.lookedThroughGroup).toBe('Solo consultados');
+    expect(es.collectionLine('Productos', 108)).toBe('Productos (108)');
+    expect(es.openCollection('Productos')).toBe(
+      'Abrir Productos en Todo el contenido',
+    );
     expect(es.placeNames).toStrictEqual({
       header: 'encabezado',
       nav: 'navegación',

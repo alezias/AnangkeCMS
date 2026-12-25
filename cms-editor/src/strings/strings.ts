@@ -23,6 +23,12 @@ export interface Strings {
   readonly sharedGroup: string;
   /** The note under the shared group's heading. */
   readonly sharedAlsoUsed: string;
+  /** The side panel's group of the entries the page reads without naming them. */
+  readonly lookedThroughGroup: string;
+  /** The line that stands for a collection's entries in the side panel, with their count. */
+  readonly collectionLine: (collection: string, count: number) => string;
+  /** The title of a collection line's button: it opens All site content with the collection open. */
+  readonly openCollection: (collection: string) => string;
   /** The name of each landmark element, as a row's place says it ("Menu · header, footer"). */
   readonly placeNames: Readonly<Record<Landmark, string>>;
   /** The line of the drawer of every document with a draft, on any page, with their count. */

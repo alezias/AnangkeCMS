@@ -15,8 +15,10 @@ const BUNDLE = inject('bundleDir');
 /** Reads every post of the blog collection and shows the titles of two of them (blog-1 and blog-2). */
 const PAGE = '/fixtures/post-list';
 const SHOWN = ['blog/blog-1', 'blog/blog-2'];
-/** The rest of the collection, read and not shown, in the order the page read them. */
-const NOT_SHOWN = ['blog/-index', 'blog/blog-3', 'blog/blog-4', 'blog/blog-5'];
+/** The entries the page reads whole and does not name, and the probe does not show: "Only looked through", in read order. */
+const LOOKED = ['blog/blog-3', 'blog/blog-4', 'blog/blog-5'];
+/** The collection's index, the own document of another page of the site: "Also read by this page (not shown)". */
+const NOT_SHOWN = ['blog/-index'];
 /** The configuration documents the layout reads: the page shows them, or the probe left some of their values alone, so they stay in the list. */
 const CONFIG = [
   'data:src/config/config.json',
@@ -91,7 +93,16 @@ async function openPage(
 }
 
 /** A row of the side panel's main list: the page's group or the shared one. */
-const LIST_ROW = '#list-panel-page > section > ul > li';
+const LIST_ROW = '#list-panel-page > section :is(ul, details > ul) > li';
+
+/** Waits for the probe's answer, which moves the entries the page shows into "This page". */
+function waitForProbe(page: Page) {
+  return page
+    .locator(
+      `section[aria-labelledby="list-group-this-page"] li[data-key="${SHOWN[0]}"]`,
+    )
+    .waitFor();
+}
 
 /** The keys of the documents in the side panel's main list, in order. */
 function listedKeys(page: Page): Promise<string[]> {
@@ -124,8 +135,13 @@ describe('the side panel of a page that reads more documents than it shows', () 
       try {
         const page = await context.newPage();
         await openPage(page, cmsOrigin, previewOrigin, PAGE);
+        await waitForProbe(page);
         const group = await groupOf(page, 'Also read by this page (not shown)');
-        expect(await listedKeys(page)).toStrictEqual([...SHOWN, ...CONFIG]);
+        expect(await listedKeys(page)).toStrictEqual([
+          ...SHOWN,
+          ...CONFIG,
+          ...LOOKED,
+        ]);
         expect(group).toStrictEqual({
           summary: `Also read by this page (not shown): ${NOT_SHOWN.length}`,
           open: false,
@@ -161,6 +177,7 @@ describe('the side panel of a page that reads more documents than it shows', () 
       try {
         const page = await context.newPage();
         const frame = await openPage(page, cmsOrigin, previewOrigin, PAGE);
+        await waitForProbe(page);
         await groupOf(page, 'Also read by this page (not shown)');
         await page
           .locator(`${LIST_ROW}[data-key="${SHOWN[0]}"] > button`)
@@ -170,7 +187,11 @@ describe('the side panel of a page that reads more documents than it shows', () 
           .waitFor();
         await fieldOf(page, /^Title/).fill('Typed title');
         await frame.getByText('Typed title').first().waitFor();
-        expect(await listedKeys(page)).toStrictEqual([...SHOWN, ...CONFIG]);
+        expect(await listedKeys(page)).toStrictEqual([
+          ...SHOWN,
+          ...CONFIG,
+          ...LOOKED,
+        ]);
         // Back shows the list again, with the typed title kept as a draft.
         await page.locator('.panel-back').click();
         expect(
@@ -183,20 +204,21 @@ describe('the side panel of a page that reads more documents than it shows', () 
           })
           .click();
         await page
-          .locator(`aside details li[data-key="${NOT_SHOWN[1]}"] > button`)
+          .locator(`aside details li[data-key="${NOT_SHOWN[0]}"] > button`)
           .click();
         await page
-          .locator(`section.form[data-document="${NOT_SHOWN[1]}"]`)
+          .locator(`section.form[data-document="${NOT_SHOWN[0]}"]`)
           .waitFor();
         // The open document hides the list, so its row is looked for in the page, not on screen.
         await page
-          .locator(`${LIST_ROW}[data-key="${NOT_SHOWN[1]}"]`)
+          .locator(`${LIST_ROW}[data-key="${NOT_SHOWN[0]}"]`)
           .waitFor({ state: 'attached' });
         expect(await listedKeys(page)).toStrictEqual([
           SHOWN[0],
           SHOWN[1],
-          NOT_SHOWN[1],
           ...CONFIG,
+          NOT_SHOWN[0],
+          ...LOOKED,
         ]);
       } finally {
         await context.close();

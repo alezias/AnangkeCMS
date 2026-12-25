@@ -161,6 +161,11 @@ describe('en', () => {
     expect(en.homeName).toBe('Home');
     expect(en.thisPage).toBe('This page');
     expect(en.sharedGroup).toBe('Shared across the site');
+    expect(en.lookedThroughGroup).toBe('Only looked through');
+    expect(en.collectionLine('Products', 108)).toBe('Products (108)');
+    expect(en.openCollection('Products')).toBe(
+      'Open Products in All site content',
+    );
     expect(en.placeNames).toStrictEqual({
       header: 'header',
       nav: 'navigation',

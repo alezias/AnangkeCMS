@@ -32,7 +32,12 @@ import { sameFieldPath } from '../model/field-map.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
-import { ownDocumentOf, pageTitleOf, samePage } from '../model/page-owner.ts';
+import {
+  ownDocumentOf,
+  pageOwnOf,
+  pageTitleOf,
+  samePage,
+} from '../model/page-owner.ts';
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
 import { pagePathOfKey } from '../model/permalink.ts';
 import type { DraftPersister } from '../model/persist.ts';
@@ -49,7 +54,7 @@ import type { Strings } from '../strings/strings.ts';
 import { AlsoContext, type AlsoLineValue } from './also-line.tsx';
 import { blurCommitOf } from './blur-commit.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
-import type { ContentTreeProps } from './content-tree.tsx';
+import type { ContentReveal, ContentTreeProps } from './content-tree.tsx';
 import { DocumentForm } from './document-form.tsx';
 import { Drawers } from './drawers.tsx';
 import type { FieldServices } from './fields/field-props.ts';
@@ -181,6 +186,14 @@ export function App({
   const tab = chosen.at === closedByPage ? chosen.tab : 'page';
   const setTab = (next: ListTab): void =>
     setChosen({ tab: next, at: session.closedByPage.peek() });
+  // A line of the list opens All site content on its collection. Each line click is a new reveal, so a repeat click reveals again.
+  const [reveal, setReveal] = useState<ContentReveal | undefined>(undefined);
+  const revealCount = useRef(0);
+  const openCollection = (collection: string): void => {
+    revealCount.current += 1;
+    setTab('all');
+    setReveal({ collection, at: revealCount.current });
+  };
   const listTab = contentTree === undefined ? 'page' : tab;
   const formOpen = session.current.value !== undefined;
   // The key of the document a list row opened, and whether the focus was in the document view when it closed. When the view
@@ -439,11 +452,21 @@ export function App({
   const pageKey =
     sitePath === undefined
       ? undefined
-      : ownDocumentOf(
+      : pageOwnOf(
+          view.pageOwn,
           sitePath,
           view.documents,
           permalinks?.value ?? NO_PERMALINKS,
         );
+  /** The own documents of the other fixed pages: a page may read them (a footer's home document), but they are not its own. */
+  const elsewhere = new Set(
+    (fixedPages?.value ?? [])
+      .filter((path) => path !== sitePath)
+      .map((path) =>
+        ownDocumentOf(path, view.documents, permalinks?.value ?? NO_PERMALINKS),
+      )
+      .filter((key): key is string => key !== undefined && key !== pageKey),
+  );
   const pageName =
     sitePath === undefined
       ? strings.breadcrumbPage
@@ -738,6 +761,11 @@ export function App({
             evidence={shell.evidence.value}
             openDocument={session.current.value?.key}
             own={pageKey}
+            named={view.pageNamed}
+            elsewhere={elsewhere}
+            onCollection={
+              contentTree === undefined ? undefined : openCollection
+            }
             picker={
               <PagePicker
                 name={pageName}
@@ -792,6 +820,7 @@ export function App({
                       }
                     },
                     openCount: () => session.openCount(),
+                    reveal,
                     // A new document waits for the draft restoration, as an open does: its key may hold a stored draft not yet restored.
                     onCreate: (key, title, type) => {
                       if (

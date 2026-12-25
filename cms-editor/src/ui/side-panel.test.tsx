@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { collectionName } from 'cms-contract';
 import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
 import { type ShownFields, shownFieldsOf } from '../model/field-map.ts';
@@ -511,7 +512,7 @@ describe('SidePanel: the documents the page does not show', () => {
     expect(listedUnder(root, 'list-group-shared')).toStrictEqual([
       'data:src/x.json',
     ]);
-    expect(keysIn(root.querySelector('aside details ul'))).toStrictEqual([
+    expect(keysIn(root.querySelector('aside > details ul'))).toStrictEqual([
       'post/a',
       'post/d',
     ]);
@@ -907,5 +908,154 @@ describe('SidePanel places of the shared rows', () => {
       'Menu config/menu.json · footer',
       'Menu footer/menu.json',
     ]);
+  });
+});
+
+describe('SidePanel with the names of the render', () => {
+  const products = Array.from(
+    { length: 120 },
+    (_, at) => `products/item-${at}`,
+  );
+  const productsLine = en.collectionLine(collectionName('products'), 120);
+
+  it('folds the named entries of a collection of 120 into a line that opens All site content on it', () => {
+    const onCollection = vi.fn();
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['homepage/index', ...products]}
+        evidence={undefined}
+        own="homepage/index"
+        named={['homepage/index', ...products]}
+        onCollection={onCollection}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(listedUnder(root, 'list-group-this-page')).toStrictEqual([
+      'homepage/index',
+      null,
+    ]);
+    const line = root.querySelector<HTMLButtonElement>(
+      'li.collection-line > button',
+    );
+    expect(line?.textContent).toBe(productsLine);
+    line?.click();
+    expect(onCollection).toHaveBeenCalledWith('products');
+  });
+
+  it('lists the entries read without a name under "Only looked through", a collection of more than 8 as one line', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['homepage/index', 'blog/a', 'blog/b', ...products]}
+        evidence={undefined}
+        own="homepage/index"
+        named={['homepage/index']}
+        onCollection={vi.fn()}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(root.querySelector('#list-group-looked')?.textContent).toBe(
+      en.lookedThroughGroup,
+    );
+    expect(listedUnder(root, 'list-group-looked')).toStrictEqual([
+      'blog/a',
+      'blog/b',
+      null,
+    ]);
+    expect(
+      root.querySelector(
+        'section[aria-labelledby="list-group-looked"] li.collection-line > button',
+      )?.textContent,
+    ).toBe(productsLine);
+  });
+
+  it('shows the names of the render without a line when a collection has 12 named entries or fewer', () => {
+    const twelve = products.slice(0, 12);
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={twelve}
+        evidence={undefined}
+        own={undefined}
+        named={twelve}
+        onCollection={vi.fn()}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(listedUnder(root, 'list-group-this-page')).toStrictEqual(twelve);
+    expect(root.querySelectorAll('li.collection-line')).toHaveLength(0);
+  });
+
+  it('names the collection of a named row of "This page", but not the own entry', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['blog/a', 'blog/b']}
+        evidence={undefined}
+        own="blog/a"
+        named={['blog/a', 'blog/b']}
+        onCollection={vi.fn()}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    const names = [...root.querySelectorAll('.row-collection')].map(
+      (node) => node.textContent,
+    );
+    expect(names).toStrictEqual([collectionName('blog')]);
+  });
+
+  it('opens the shared group up to six rows and starts it closed above six', () => {
+    const data = (count: number) =>
+      Array.from({ length: count }, (_, at) => `data:src/d${at}.json`);
+    const open = (count: number) => {
+      const root = document.createElement('div');
+      render(
+        <SidePanel
+          documents={data(count)}
+          evidence={undefined}
+          strings={en}
+          onOpen={vi.fn()}
+        />,
+        root,
+      );
+      return root
+        .querySelector('section.list-group-shared details')
+        ?.hasAttribute('open');
+    };
+    expect(open(6)).toBe(true);
+    expect(open(7)).toBe(false);
+  });
+
+  it('does not list the own document of another page, which the page reads and does not show', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['blog/post', 'homepage/index']}
+        evidence={undefined}
+        own="blog/post"
+        named={['blog/post', 'homepage/index']}
+        elsewhere={new Set(['homepage/index'])}
+        onCollection={vi.fn()}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(listedUnder(root, 'list-group-this-page')).toStrictEqual([
+      'blog/post',
+    ]);
+    expect(root.querySelectorAll('aside > details')).toHaveLength(1);
+    expect(
+      root.querySelector('aside > details li')?.getAttribute('data-key'),
+    ).toBe('homepage/index');
   });
 });

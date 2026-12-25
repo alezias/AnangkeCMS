@@ -28,6 +28,12 @@ import { ContentCreate } from './content-create.tsx';
 import { DraftDot } from './draft-mark.tsx';
 import { TreeView } from './tree/tree-view.tsx';
 
+/** A reveal of one collection: the tree opens it and focuses the search. `at` changes with each reveal, so the same one can repeat. */
+export interface ContentReveal {
+  readonly collection: string;
+  readonly at: number;
+}
+
 export interface ContentTreeProps {
   readonly strings: Strings;
   /** True while the tab that holds the tree is shown: the schema is read the first time it is. */
@@ -59,6 +65,8 @@ export interface ContentTreeProps {
   readonly changes?: readonly ChangedDocument[] | undefined;
   /** How many documents have been opened so far (the session's count): a new document's submission it supersedes is dropped. */
   readonly openCount?: () => number;
+  /** Opens a collection's row and focuses the search, each time a new reveal arrives. */
+  readonly reveal?: ContentReveal | undefined;
 }
 
 type SchemaState =
@@ -115,6 +123,7 @@ export function ContentTree({
   onCreate,
   changes,
   openCount,
+  reveal,
   reloadCollection = listCollection,
 }: ContentTreeProps) {
   const [creating, setCreating] = useState(false);
@@ -126,6 +135,14 @@ export function ContentTree({
     () => new Set(),
   );
   const [query, setQuery] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
+  const revealed = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (reveal === undefined || reveal.at === revealed.current) return;
+    revealed.current = reveal.at;
+    setExpanded((open) => new Set(open).add(collectionIdOf(reveal.collection)));
+    searchInput.current?.focus();
+  }, [reveal]);
   // The rows the user opened (true) or closed (false) since the query last changed. Every change of the query clears them,
   // so a query, or a return to one, starts from the default.
   const [searchChanges, setSearchChanges] =
@@ -323,6 +340,7 @@ export function ContentTree({
               <path d="M10 10l4.5 4.5" />
             </svg>
             <input
+              ref={searchInput}
               type="search"
               value={query}
               placeholder={strings.contentSearchPlaceholder}

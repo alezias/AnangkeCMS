@@ -6,10 +6,11 @@
 // outlives the document view. The first tab starts with the caller's page picker. While the address shows no page, the
 // page's list gives way to a line that says so and a button to the home page.
 
+import { collectionName, collectionOfKey } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
 import { documentPathOf, namesakesOf } from '../model/document-path.ts';
 import { placesOf, type ShownFields } from '../model/field-map.ts';
-import { pageGroupsOf } from '../model/page-groups.ts';
+import { type CollectionLine, pageGroupsOf } from '../model/page-groups.ts';
 import type { Strings } from '../strings/strings.ts';
 import { badge, ContentTree, type ContentTreeProps } from './content-tree.tsx';
 import { DocumentLabel } from './document-label.tsx';
@@ -19,6 +20,9 @@ import { DraftDot } from './draft-mark.tsx';
 export type ListTab = 'page' | 'all';
 
 const TABS: readonly ListTab[] = ['page', 'all'];
+
+/** The shared group starts open while it has this many rows or fewer, and closed above. */
+const SHARED_OPEN_UP_TO = 6;
 
 export interface SidePanelProps {
   /** The collection entries and data documents the page read. */
@@ -41,6 +45,12 @@ export interface SidePanelProps {
   readonly onHomePage?: () => void;
   /** The collections the page reads whole: each has a one-line note under the heading. */
   readonly wholeCollections?: readonly string[];
+  /** The entries the page read by name while it rendered. Their rows under "This page" name their collection. */
+  readonly named?: readonly string[] | undefined;
+  /** The documents that are the own document of another page of the site: the page reads them, and they are not shown. */
+  readonly elsewhere?: ReadonlySet<string> | undefined;
+  /** Opens All site content with a collection's line: that collection open, and the search focused. */
+  readonly onCollection?: ((collection: string) => void) | undefined;
   readonly strings: Strings;
   /** Opens a document in the form. */
   readonly onOpen: (key: string) => void;
@@ -75,6 +85,8 @@ interface DocumentRowProps {
   readonly showPath?: boolean;
   /** The names of the places a one-line row shows, in order. Empty for none. */
   readonly places?: readonly string[];
+  /** The readable name of the row's collection, shown after its key on a row of "This page" that names it. */
+  readonly collection?: string | undefined;
 }
 
 /** One document of a list: its button opens it. */
@@ -89,6 +101,7 @@ function DocumentRow({
   oneLine = false,
   showPath = false,
   places = [],
+  collection,
 }: DocumentRowProps) {
   const mark = dirty ? <DraftDot strings={strings} /> : undefined;
   const tag = hidden ? badge('hidden', strings.badgeHidden) : undefined;
@@ -127,7 +140,16 @@ function DocumentRow({
             documentKey={documentKey}
             name={name}
             mark={mark}
-            tag={tag}
+            tag={
+              collection === undefined ? (
+                tag
+              ) : (
+                <>
+                  {tag}
+                  <span class="row-collection">{collection}</span>
+                </>
+              )
+            }
           />
         )}
       </button>
@@ -146,6 +168,9 @@ export function SidePanel({
   renderFailure,
   onHomePage,
   wholeCollections = [],
+  named,
+  elsewhere,
+  onCollection,
   strings,
   onOpen,
   nameOf,
@@ -162,12 +187,21 @@ export function SidePanel({
     evidence,
     openDocument,
     own,
+    named,
+    elsewhere,
   });
+  const namedSet = new Set(named ?? []);
+  /** The readable name of the collection a document belongs to. */
+  const collectionOf = (key: string): string | undefined => {
+    const collection = collectionOfKey(key);
+    return collection === undefined ? undefined : collectionName(collection);
+  };
   const namesakes = namesakesOf(groups.shared, (key) => nameOf?.(key));
-  /** A row opens its document. A draft's row shows the mark. */
-  const item = (key: string, shared = false) => (
+  /** A row opens its document. A draft's row shows the mark. A named row of "This page" shows its collection. */
+  const item = (key: string, shared = false, collection?: string) => (
     <DocumentRow
       key={key}
+      collection={collection}
       oneLine={shared}
       showPath={shared && namesakes.has(key)}
       places={
@@ -184,9 +218,28 @@ export function SidePanel({
       onOpen={onOpen}
     />
   );
+  /** A line for the entries of one collection: a button that opens All site content with the collection open. */
+  const lineOf = ({ collection, count }: CollectionLine) => {
+    const name = collectionName(collection);
+    return (
+      <li key={`line:${collection}`} class="collection-line">
+        <button
+          type="button"
+          title={strings.openCollection(name)}
+          disabled={onCollection === undefined}
+          onClick={() => onCollection?.(collection)}
+        >
+          {strings.collectionLine(name, count)}
+        </button>
+      </li>
+    );
+  };
   const total =
     groups.thisPage.length +
+    groups.thisPageLines.length +
     groups.shared.length +
+    groups.lookedThrough.length +
+    groups.lookedThroughLines.length +
     groups.metadata.length +
     groups.notShown.length;
   const pageList = noPage ? (
@@ -212,10 +265,21 @@ export function SidePanel({
       {total === 0 && renderFailure === undefined && (
         <p>{strings.noDocuments}</p>
       )}
-      {groups.thisPage.length > 0 && (
+      {(groups.thisPage.length > 0 || groups.thisPageLines.length > 0) && (
         <section class="list-group" aria-labelledby="list-group-this-page">
           <h3 id="list-group-this-page">{strings.thisPage}</h3>
-          <ul>{groups.thisPage.map((key) => item(key))}</ul>
+          <ul>
+            {groups.thisPage.map((key) =>
+              item(
+                key,
+                false,
+                key !== own && namedSet.has(key)
+                  ? collectionOf(key)
+                  : undefined,
+              ),
+            )}
+            {groups.thisPageLines.map(lineOf)}
+          </ul>
         </section>
       )}
       {groups.shared.length > 0 && (
@@ -223,17 +287,37 @@ export function SidePanel({
           class="list-group list-group-shared"
           aria-labelledby="list-group-shared"
         >
-          <h3
-            id="list-group-shared"
-            data-tip={strings.sharedAlsoUsed}
-            aria-describedby="list-group-shared-note"
-          >
-            {strings.sharedGroup}
-          </h3>
-          <p id="list-group-shared-note" hidden>
-            {strings.sharedAlsoUsed}
-          </p>
-          <ul>{groups.shared.map((key) => item(key, true))}</ul>
+          {/* Open while it has six rows or fewer; a longer group starts closed. */}
+          <details open={groups.shared.length <= SHARED_OPEN_UP_TO}>
+            <summary>
+              <h3
+                id="list-group-shared"
+                data-tip={strings.sharedAlsoUsed}
+                aria-describedby="list-group-shared-note"
+              >
+                {strings.sharedGroup}
+              </h3>
+            </summary>
+            <p id="list-group-shared-note" hidden>
+              {strings.sharedAlsoUsed}
+            </p>
+            <ul>{groups.shared.map((key) => item(key, true))}</ul>
+          </details>
+        </section>
+      )}
+      {(groups.lookedThrough.length > 0 ||
+        groups.lookedThroughLines.length > 0) && (
+        <section
+          class="list-group list-group-looked"
+          aria-labelledby="list-group-looked"
+        >
+          <h3 id="list-group-looked">{strings.lookedThroughGroup}</h3>
+          <ul>
+            {groups.lookedThrough.map((key) =>
+              item(key, false, collectionOf(key)),
+            )}
+            {groups.lookedThroughLines.map(lineOf)}
+          </ul>
         </section>
       )}
       {groups.metadata.length > 0 && (

@@ -18,6 +18,9 @@ export const es: Strings = {
   thisPage: 'Esta página',
   sharedGroup: 'Compartido en todo el sitio',
   sharedAlsoUsed: 'También se usan en otras páginas.',
+  lookedThroughGroup: 'Solo consultados',
+  collectionLine: (collection, count) => `${collection} (${count})`,
+  openCollection: (collection) => `Abrir ${collection} en Todo el contenido`,
   placeNames: {
     header: 'encabezado',
     nav: 'navegación',
