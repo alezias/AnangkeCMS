@@ -315,3 +315,33 @@ describe('contentTreeOf', () => {
     ]);
   });
 });
+
+describe('contentTreeOf over 1,000 documents', () => {
+  const documents = (): DocumentListItem[] =>
+    Array.from({ length: 1000 }, (_, index) => {
+      const n = String(index + 1).padStart(3, '0');
+      return item(`blog/generated/post-${n}`, `Generated post ${n}`);
+    });
+
+  it('shows every document with no query: one folder, then 1,000 rows under it', () => {
+    const lists = new Map<string, ListState>([['blog', ready(...documents())]]);
+    const model = contentTreeOf(['blog'], lists, '', TEXTS);
+    expect(model.documents).toBe(1000);
+    // The collection, its one folder, and the 1,000 documents.
+    expect(model.nodes.size).toBe(1002);
+    expect(model.nodes.has(documentIdOf('blog/generated/post-500'))).toBe(true);
+  });
+
+  it('finds the documents whose title holds the query, with their folder open', () => {
+    const lists = new Map<string, ListState>([['blog', ready(...documents())]]);
+    // "post 1": the titles 100 to 199 and 1000 (the numbers are padded to three digits).
+    const found = contentTreeOf(['blog'], lists, 'post 1', TEXTS);
+    expect(found.documents).toBe(101);
+    expect(found.nodes.has(documentIdOf('blog/generated/post-1000'))).toBe(
+      true,
+    );
+    expect(found.nodes.has(documentIdOf('blog/generated/post-200'))).toBe(
+      false,
+    );
+  });
+});
