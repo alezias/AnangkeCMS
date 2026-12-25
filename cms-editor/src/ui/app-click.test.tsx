@@ -20,6 +20,7 @@ import type { FieldServices } from './fields/field-props.ts';
 const VIEW: ShellView = {
   originOnly: false,
   frameSrc: undefined,
+  frameLoads: 0,
   frameText: undefined,
   unanswered: false,
   path: '/blog',

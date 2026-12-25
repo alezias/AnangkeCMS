@@ -150,6 +150,16 @@ export function Frame({
     setSettings(next);
     preview.onChange(next);
   };
+  // Preact writes `src` only when the URL changes. An answer that carries the URL the frame already has (two asked within one
+  // second get the same token) is written here, since the frame may have moved to another page since.
+  const frame = useRef<HTMLIFrameElement>(null);
+  const given = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const again = given.current === view.frameSrc;
+    given.current = view.frameSrc;
+    if (again && frame.current !== null && view.frameSrc !== undefined)
+      frame.current.src = view.frameSrc;
+  }, [view.frameSrc, view.frameLoads]);
   // The pane's scroll area: its size, from a ResizeObserver, decides the scale. Hiding the panel and resizing the window both
   // change it, so the frame refits with no other trigger.
   const stage = useRef<HTMLDivElement>(null);
@@ -283,6 +293,7 @@ export function Frame({
         >
           <iframe
             id="preview"
+            ref={frame}
             title={strings.previewTitle}
             src={view.frameSrc}
             // Under the cover nobody sees the page, so Tab must not enter it.

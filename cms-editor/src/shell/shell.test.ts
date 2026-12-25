@@ -388,6 +388,7 @@ describe('the shell and the node', () => {
     expect(h.shell.view.value).toStrictEqual({
       originOnly: false,
       frameSrc: undefined,
+      frameLoads: 0,
       frameText: 'The preview opens when the preview node is ready.',
       unanswered: false,
       path: undefined,
@@ -4264,6 +4265,17 @@ describe('the shell and a page change', () => {
     send(ready('/'));
     send(ready('/about'));
     expect(pageChanged.mock.calls).toStrictEqual([[false]]);
+  });
+
+  it('counts each applied URL answer, also one with the URL the frame has, as a reload within one second gets', async () => {
+    const { h, send } = await started();
+    send(ready('/'));
+    const before = h.shell.view.value;
+    h.shell.reload();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.frameLoads).toBe(before.frameLoads + 1),
+    );
+    expect(h.shell.view.value.frameSrc).toBe(before.frameSrc);
   });
 
   it('shows a page only when the frame is neither on it nor on its way to it', async () => {

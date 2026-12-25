@@ -59,6 +59,8 @@ export interface ShellView {
   readonly cmsOrigin?: string | undefined;
   /** The URL of the frame, or undefined until the node is ready and the URL is asked for. */
   readonly frameSrc: string | undefined;
+  /** How many URL answers have been applied to the frame. Two of them can carry the same URL, and each one loads it. */
+  readonly frameLoads: number;
   /** Why the frame is not loaded (the node's state), or undefined when it is ready. */
   readonly frameText: string | undefined;
   /** True after the frame's first load found no `preview:ready` within 5 s. */
@@ -238,6 +240,7 @@ export function createShell(deps: ShellDeps): Shell {
   const initial: ShellView = {
     originOnly: false,
     frameSrc: undefined,
+    frameLoads: 0,
     frameText: strings().frameWaiting,
     unanswered: false,
     path: undefined,
@@ -857,7 +860,11 @@ export function createShell(deps: ShellDeps): Shell {
     askedForPage = asked;
     askedPath = target;
     frameBundleId = request.bundleId;
-    update({ unanswered: false, frameSrc: answer.body.url });
+    update({
+      unanswered: false,
+      frameSrc: answer.body.url,
+      frameLoads: view.value.frameLoads + 1,
+    });
     return 'applied';
   }
 
