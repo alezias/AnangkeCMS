@@ -34,7 +34,7 @@ const MARKER_RETRY_WINDOW_MS = 2000;
 
 export interface HandlerDeps {
   /** Renders the page for a URL (render-page.ts bound to the site). */
-  renderPage(url: URL): Promise<RenderedPage>;
+  renderPage(url: URL, kept?: readonly string[]): Promise<RenderedPage>;
   /** Parses the overlay's documents with the site's schema (the shim's `validate`). */
   validate(context: OverlayContext): Promise<ValidationError[]>;
   /** documents.json, if the build wrote it. */
@@ -130,6 +130,7 @@ export async function readEnvelope(
         media: parsed.media,
         ...(parsed.probe === undefined ? {} : { probe: parsed.probe }),
         ...(parsed.base === undefined ? {} : { base: parsed.base }),
+        ...(parsed.kept === undefined ? {} : { kept: parsed.kept }),
       }
     : new Response(parsed.message, { status: 400 });
 }
@@ -203,7 +204,9 @@ export async function handleRender(
       imagePlaceholders: true,
     });
     try {
-      page = await runWithOverlay(context, () => deps.renderPage(pageUrl));
+      page = await runWithOverlay(context, () =>
+        deps.renderPage(pageUrl, envelope.kept),
+      );
       break;
     } catch (error) {
       if (error instanceof NotFoundError)

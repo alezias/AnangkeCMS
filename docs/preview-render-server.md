@@ -444,9 +444,9 @@ props are only the entry's data, unless a parameter matches.
 A site that keeps the result of `getCollection` in a variable of a module is
 seen reading it once only. For a page whose `getStaticPaths` lists addresses and
 reads nothing, `param` uses a collection that was read while the address book
-listed the routes in the same worker only when the route lists two addresses or
-more, every one of them matches an entry of that collection, and no other such
-collection does. The `documents` list of a render answer still misses the
+listed the routes, whose names the book sends with its renders, only when the
+route lists two addresses or more, every one of them matches an entry of that
+collection, and no other such collection does. The `documents` list of a render answer still misses the
 collection.
 
 Both fields are optional: a bundle built before them sends neither. The preview

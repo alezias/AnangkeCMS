@@ -105,15 +105,13 @@ function siteOf({
       revision: 'r',
     })),
   );
-  const readByPaths = new Set<string>();
   const deps: AddressDeps = {
-    site: () => ({ routes: records, rules, loadPage, readByPaths }),
-    renderPage: (url) =>
+    site: () => ({ routes: records, rules, loadPage }),
+    renderPage: (url, kept) =>
       renderPage(
         {
           routes: records,
           rules,
-          readByPaths,
           loadPage,
           renderToString: async (pattern, options) => {
             await routes[pattern as string]!.render?.(
@@ -125,6 +123,7 @@ function siteOf({
           },
         },
         url,
+        kept,
       ),
     validate: async () => [],
     builtDocuments: () => built,
@@ -142,12 +141,16 @@ function siteOf({
   return {
     deps,
     records,
-    /** POST /__preview/render of a path, with these probe options. */
-    async render(path: string, probe?: true) {
+    /** POST /__preview/render of a path, with these probe options and kept names. */
+    async render(path: string, probe?: true, kept?: string[]) {
       const response = await handleRender(
         post(
           `/__preview/render?path=${encodeURIComponent(path)}`,
-          JSON.stringify({ documents: {}, ...(probe ? { probe } : {}) }),
+          JSON.stringify({
+            documents: {},
+            ...(probe ? { probe } : {}),
+            ...(kept ? { kept } : {}),
+          }),
         ),
         deps,
       );
@@ -302,6 +305,23 @@ describe('the address book of the shapes of a site', () => {
     );
   });
 
+  it('finds a later post of a worker that never listed only when the names are sent', async () => {
+    const site = siteOf({
+      content: { post: ['a', 'b'] },
+      routes: cachedPosts(),
+    });
+    // The first page reads the posts, and the site keeps them.
+    expect((await site.render('/a')).own).toStrictEqual({
+      document: 'post/a',
+      rule: 'param',
+    });
+    expect((await site.render('/b')).own).toBeUndefined();
+    expect((await site.render('/b', undefined, ['post'])).own).toStrictEqual({
+      document: 'post/b',
+      rule: 'param',
+    });
+  });
+
   it('gives a page the same document before and after another page was rendered, and after new drafts were placed', async () => {
     const site = siteOf({
       content: { post: ['en'] },
@@ -327,34 +347,32 @@ describe('the address book of the shapes of a site', () => {
   it.each([
     ['one collection has an entry for every address', ['en', 'es'], true],
     ['the collection lacks one of the addresses', ['en'], false],
-  ])(
-    'takes what the listing read for a route when %s',
-    async (_, ids, found) => {
-      const site = siteOf({
-        content: { post: ids },
-        routes: {
-          '/blog/[slug]': { paths: idPaths('post') },
-          '/[lang]': {
-            paths: async () => [
-              { params: { lang: 'en' } },
-              { params: { lang: 'es' } },
-            ],
-          },
+  ])('takes what a listing read for a route when %s', async (_, ids, found) => {
+    const site = siteOf({
+      content: { post: ids },
+      routes: {
+        '/blog/[slug]': { paths: idPaths('post') },
+        '/[lang]': {
+          paths: async () => [
+            { params: { lang: 'en' } },
+            { params: { lang: 'es' } },
+          ],
         },
-      });
-      await site.ask({}, '/blog/[slug]');
-      expect((await site.render('/en')).own).toStrictEqual(
-        found ? { document: 'post/en', rule: 'param' } : undefined,
-      );
-    },
-  );
+      },
+    });
+    const listed = await site.ask({}, '/blog/[slug]');
+    expect(listed.body.collections).toStrictEqual(['post']);
+    expect(
+      (await site.render('/en', undefined, listed.body.collections)).own,
+    ).toStrictEqual(found ? { document: 'post/en', rule: 'param' } : undefined);
+  });
 
   it.each([
     ['reads nothing', [], { document: 'post/a', rule: 'param' }],
     ['reads a collection of its own', ['tag'], undefined],
     ['is missing', undefined, undefined],
   ])(
-    'uses what the listing read only for a page whose getStaticPaths reads nothing: it %s',
+    'uses the names sent only for a page whose getStaticPaths reads nothing: it %s',
     async (_, reads, own) => {
       const site = siteOf({
         content: { post: ['a', 'b'], tag: ['x'] },
@@ -370,8 +388,9 @@ describe('the address book of the shapes of a site', () => {
             : {},
         },
       });
-      await site.ask({}, '/posts/[slug]');
-      expect((await site.render('/a')).own).toStrictEqual(own);
+      expect((await site.render('/a', undefined, ['post'])).own).toStrictEqual(
+        own,
+      );
     },
   );
 
@@ -801,6 +820,7 @@ describe('POST /__preview/addresses for drafts', () => {
     expect(answer.body).toBe('Listing failed: no paths');
     expect((await broken.ask({}, '/none')).body).toStrictEqual({
       addresses: [],
+      collections: [],
     });
   });
 
@@ -838,7 +858,7 @@ describe('POST /__preview/addresses when something fails or is missing', () => {
     for (const route of ['/gone', '/search/[term]'])
       expect(await site.ask({}, route)).toStrictEqual({
         status: 200,
-        body: { addresses: [] },
+        body: { addresses: [], collections: [] },
       });
   });
 
@@ -853,6 +873,7 @@ describe('POST /__preview/addresses when something fails or is missing', () => {
     });
     expect((await site.ask({}, '/docs/[...rest]')).body).toStrictEqual({
       addresses: [{ path: '/docs', render: false }],
+      collections: [],
     });
   });
 
@@ -861,6 +882,7 @@ describe('POST /__preview/addresses when something fails or is missing', () => {
     site.deps.builtDocuments = () => undefined;
     expect((await site.ask({}, '/about')).body).toStrictEqual({
       addresses: [{ path: '/about', render: false }],
+      collections: [],
     });
   });
 

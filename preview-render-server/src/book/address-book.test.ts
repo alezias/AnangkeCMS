@@ -48,6 +48,8 @@ describe('createAddressBook', () => {
     });
     book.done(reply({ addresses: [{ path: '/a', render: false }] }));
     expect(book.next()?.url).toBe('/__preview/render?path=%2Fa');
+    // A listing answer with no names, as of a bundle built before them, sends none.
+    expect(book.next()?.body).toBe('{"documents":{},"media":{}}');
     expect(book.read().state).toBe('building');
     book.done(reply({ named: ['b/c', 3] }));
     expect(book.next()).toBeUndefined();
@@ -59,6 +61,29 @@ describe('createAddressBook', () => {
       ],
       failed: [],
     });
+  });
+
+  it('sends what the listings read whole with each render, once each', () => {
+    const book = createAddressBook([route('/a'), route('/b')]);
+    const bare = '{"documents":{},"media":{}}';
+    book.done(
+      reply({
+        addresses: [{ path: '/a', render: true }],
+        collections: ['post', 3, 'tag'],
+      }),
+    );
+    // A listing is sent no names.
+    expect(book.next()?.body).toBe(bare);
+    book.done(
+      reply({
+        addresses: [{ path: '/b', render: true }],
+        collections: ['post'],
+      }),
+    );
+    const sent = '{"documents":{},"media":{},"kept":["post","tag"]}';
+    expect(book.next()?.body).toBe(sent);
+    book.done(reply({}));
+    expect(book.next()?.body).toBe(sent);
   });
 
   it('is unavailable with a bundle that has no route that lists addresses', () => {

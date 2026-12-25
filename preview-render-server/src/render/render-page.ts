@@ -26,8 +26,6 @@ export interface PageModule {
 export interface RenderPageDeps {
   routes: RouteRecord[];
   rules: UrlRules;
-  /** The collections that getStaticPaths read whole while the address book listed the routes in this process. */
-  readByPaths?: ReadonlySet<string>;
   /** The page's module, or undefined if the build has none for this route. */
   loadPage(route: RouteRecord): Promise<PageModule> | undefined;
   renderToString(
@@ -84,9 +82,11 @@ export async function staticPathsOf(
   );
 }
 
+/** `kept` names the collections that stand for what getStaticPaths does not read on this render. */
 export async function renderPage(
   deps: RenderPageDeps,
   url: URL,
+  kept?: readonly string[],
 ): Promise<RenderedPage> {
   let pathsMs = 0;
   for (const { route, params } of matchRoutes(
@@ -131,12 +131,10 @@ export async function renderPage(
         pathCollections: [...pathCollections],
         // A site that keeps a collection in a variable of a module reads it once, so a later getStaticPaths reads
         // nothing.
-        ...(paths !== undefined &&
-        pathCollections.size === 0 &&
-        deps.readByPaths
+        ...(paths !== undefined && pathCollections.size === 0 && kept
           ? {
               kept: {
-                collections: [...deps.readByPaths],
+                collections: [...kept],
                 routeParams: paths.map((path) => stringParams(path.params)),
               },
             }

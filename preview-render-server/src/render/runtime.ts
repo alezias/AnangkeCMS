@@ -53,11 +53,7 @@ const getContainer = () =>
     ...containerSiteOptions(readManifest<unknown>('bundle.json')),
   }));
 
-// For the life of the process, as what the site's modules keep is.
-const readByPaths = new Set<string>();
-
 const siteOfBuild: AddressDeps['site'] = () => ({
-  readByPaths,
   routes: readManifest<RouteRecord[]>('routes.json') ?? [],
   rules: urlRules,
   loadPage: (route) =>
@@ -68,7 +64,7 @@ const siteOfBuild: AddressDeps['site'] = () => ({
 
 export const deps: AddressDeps = {
   site: siteOfBuild,
-  renderPage: async (url) => {
+  renderPage: async (url, kept) => {
     const containerInstance = await getContainer();
     return renderPage(
       {
@@ -77,6 +73,7 @@ export const deps: AddressDeps = {
           containerInstance.renderToString(component as never, options),
       },
       url,
+      kept,
     );
   },
   validate,

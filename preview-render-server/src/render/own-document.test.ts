@@ -127,6 +127,16 @@ describe('rule: a parameter, against a collection a route did not read itself', 
     expect(found(routeParams, collections, built)).toBeUndefined();
   });
 
+  it('takes a name sent twice once, and nothing from a name that is no collection', () => {
+    const built = ['post/a', 'post/b', 'data:src/data/a.json'];
+    expect(found(['a', 'b'], ['post', 'post', 'nothing'], built)).toStrictEqual(
+      { document: 'post/a', rule: 'param' },
+    );
+    expect(
+      found(['a', 'a'], ['post/a', 'data:src/data/a.json'], built),
+    ).toBeUndefined();
+  });
+
   it('does not count a removed entry for an address', () => {
     expect(
       found(['a', 'b'], ['post'], ['post/a', 'post/b'], { 'post/b': null }),

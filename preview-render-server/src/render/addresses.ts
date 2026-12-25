@@ -31,8 +31,6 @@ export interface AddressDeps extends HandlerDeps {
   site(): {
     routes: RouteRecord[];
     rules: UrlRules;
-    /** RenderPageDeps reads it; the listing of a route fills it. */
-    readByPaths?: Set<string>;
     loadPage(route: RouteRecord): Promise<PageModule> | undefined;
   };
 }
@@ -134,19 +132,13 @@ async function listRoute(
     ...(deps.builtDocuments() ?? []).map((document) => document.key),
     ...Object.keys(envelope.documents),
   ];
+  // The book sends these with its renders: a site may not read them again (see own-document.ts).
+  const read = new Set<string>();
   try {
-    return json({
-      addresses: route
-        ? await addressesOf(
-            route,
-            deps,
-            envelope,
-            idForms(keys),
-            // The address book lists every route before it renders in the same worker.
-            deps.site().readByPaths,
-          )
-        : [],
-    });
+    const addresses = route
+      ? await addressesOf(route, deps, envelope, idForms(keys), read)
+      : [];
+    return json({ addresses, collections: [...read] });
   } catch (error) {
     console.error(`[preview] addresses of "${pattern}" failed:`, error);
     return new Response(

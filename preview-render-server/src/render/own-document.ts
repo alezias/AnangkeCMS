@@ -167,8 +167,13 @@ function keptCollections(
   overlay: Record<string, unknown>,
 ): string[] {
   if (routeParams.length < 2) return [];
-  const fitting = collections.filter((collection) => {
-    const forms = idForms(discoveredDocuments([collection], built, overlay));
+  // The names come with a request: one that is no collection, such as a document's key, has no entries.
+  const fitting = [...new Set(collections)].filter((collection) => {
+    const forms = idForms(
+      discoveredDocuments([collection], built, overlay).filter(
+        (key) => splitKey(key)?.collection === collection,
+      ),
+    );
     return routeParams.every((params) => paramsShow(params, forms));
   });
   return fitting.length === 1 ? fitting : [];
