@@ -211,7 +211,11 @@ describe('DocumentForm: the help text of a field', () => {
     const children = [...(row?.children ?? [])].map(
       (child) => child.className || child.tagName,
     );
-    expect(children).toStrictEqual(['LABEL', 'field-description', 'INPUT']);
+    expect(children).toStrictEqual([
+      'label-line',
+      'field-description',
+      'INPUT',
+    ]);
     expect(row?.querySelector('.field-description')?.tagName).toBe('P');
   });
 

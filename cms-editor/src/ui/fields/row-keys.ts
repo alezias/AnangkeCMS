@@ -7,6 +7,8 @@
 export interface RowKeys {
   /** The key of each row of `rows`: those recorded for this array, or new keys when it has none (or not one for each row). */
   keysOf(rows: readonly unknown[]): readonly number[];
+  /** The keys recorded for this array, without making any. */
+  recordedFor(rows: readonly unknown[]): readonly number[] | undefined;
   /** A key no row has had: for a row added to a list. */
   fresh(): number;
   /** Records the keys of an array that a write is about to store, so the render after the write finds them. */
@@ -26,6 +28,9 @@ export function createRowKeys(): RowKeys {
       return created;
     },
     fresh,
+    recordedFor(rows) {
+      return known.get(rows);
+    },
     record(rows, keys) {
       known.set(rows, keys);
     },

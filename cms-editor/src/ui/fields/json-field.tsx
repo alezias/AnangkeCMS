@@ -1,7 +1,7 @@
 // The json fallback of one field: a small text area holding the field's value as json. A text that
 // parses is written at once; a text that does not parse keeps the last valid value in the draft and shows the parser's
 // message under the field.
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import { jsonTextOf, parseJsonText } from '../../model/field-values.ts';
 import { describedByOf, FieldFrame, requiredAttr } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
@@ -9,6 +9,12 @@ import type { FieldProps } from './field-props.ts';
 export function JsonField(props: FieldProps) {
   const [text, setText] = useState(() => jsonTextOf(props.value));
   const [parseError, setParseError] = useState<string | undefined>(undefined);
+  // A value that was put back shows, also over a text that does not parse.
+  useLayoutEffect(() => {
+    if (!props.putBack) return;
+    setText(jsonTextOf(props.value));
+    setParseError(undefined);
+  }, [props.putBack]);
   const error = parseError ?? props.error;
   return (
     <FieldFrame {...props} error={error}>

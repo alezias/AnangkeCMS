@@ -47,6 +47,7 @@ export function FieldFrame({
   label,
   description,
   mark,
+  undo,
   required,
   pathKey,
   previewPathKey,
@@ -65,17 +66,21 @@ export function FieldFrame({
       data-preview-path={previewPathKey}
       data-invalid={error === undefined ? undefined : 'true'}
     >
-      <label htmlFor={id}>
-        <span class="label">
-          {label}
-          {required && (
-            <span class="required" aria-hidden="true">
-              *
-            </span>
-          )}
-          {mark}
-        </span>
-      </label>
+      {/* The button is beside the label, not inside it: the field keeps its name, and a press does not focus the control. */}
+      <div class="label-line">
+        <label htmlFor={id}>
+          <span class="label">
+            {label}
+            {required && (
+              <span class="required" aria-hidden="true">
+                *
+              </span>
+            )}
+            {mark}
+          </span>
+        </label>
+        {undo}
+      </div>
       <FieldDescription id={idOfDescription(id)} text={description} />
       {children}
       {preview?.mark === 'not-shown' && (

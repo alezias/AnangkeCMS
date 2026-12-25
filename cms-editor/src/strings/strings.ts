@@ -109,6 +109,14 @@ export interface Strings {
   readonly saveWithCount: (count: number) => string;
   /** The text read out for the amber dot on a changed field, container or document. */
   readonly changedMark: string;
+  /** The hover texts of the button on a changed field and on a rearranged list, and of the button it turns into. */
+  readonly undoThisChange: string;
+  readonly undoListChanges: string;
+  readonly redo: string;
+  /** The names of those buttons for a screen reader: the field's or list's label is the argument. */
+  readonly undoChangeIn: (label: string) => string;
+  /** Read out once when a change is undone. */
+  readonly changeUndone: string;
   /** The button on the cover of a removed page: it discards the open document's changes, and the live line offers the undo. */
   readonly discardChanges: string;
   readonly discardedLine: string;

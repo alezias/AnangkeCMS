@@ -291,7 +291,7 @@ function sameKeys(a: readonly string[], b: readonly string[]): boolean {
 
 /** Structural equality of two JSON-like values: arrays by position, objects by their own keys in any order. A staging
  *  address equals the saved path of its file, since both are the same image (see staged-upload.ts). */
-function sameValue(a: unknown, b: unknown): boolean {
+export function sameValue(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a === 'string' && typeof b === 'string')
     return namesUpload(a, b) || namesUpload(b, a);

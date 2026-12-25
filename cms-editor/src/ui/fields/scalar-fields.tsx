@@ -1,7 +1,7 @@
 // The widgets of the scalar kinds: one line of text, a text area, Markdown, an enum's select, a number, a
 // boolean and a date in the form its value has (the public image widget has its own file). Each writes through `onChange`.
 // An empty value is null for a nullable field and the empty text for the others.
-import { useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { dateInputOf, dateValueOf } from '../../model/date-value.ts';
 import { describedByOf, FieldFrame, requiredAttr } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
@@ -109,6 +109,12 @@ export function NumberField(props: FieldProps) {
   )
     typing.current = undefined;
   const shown = typeof props.value === 'number' ? String(props.value) : '';
+  // A value that was put back shows, also over typed text that is no number: the box reports that as empty.
+  useLayoutEffect(() => {
+    if (!props.putBack || input.current === null) return;
+    typing.current = undefined;
+    input.current.value = shown;
+  }, [props.putBack]);
   return (
     <FieldFrame {...props}>
       <input
@@ -182,9 +188,15 @@ export function CheckboxField(props: FieldProps) {
  *  partly typed date-time is not a change yet). */
 export function DateField(props: FieldProps) {
   const { type, input } = dateInputOf(props.value, props.dateTime);
+  const box = useRef<HTMLInputElement>(null);
+  // A value that was put back shows, also over a partly typed date: the box reports that as empty.
+  useLayoutEffect(() => {
+    if (props.putBack && box.current !== null) box.current.value = input;
+  }, [props.putBack]);
   return (
     <FieldFrame {...props}>
       <input
+        ref={box}
         id={props.id}
         type={type}
         value={input}

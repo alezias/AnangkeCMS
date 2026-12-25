@@ -66,6 +66,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   documentFailed: { args: ['document-text-probe'] },
   fieldPathLabel: { args: [['label-a-probe', 'label-b-probe']] },
   invalidJson: { args: ['json-text-probe'] },
+  undoChangeIn: { args: ['label-probe'] },
   moveUpItem: { args: [43] },
   moveDownItem: { args: [44] },
   removeItemAt: { args: [45] },

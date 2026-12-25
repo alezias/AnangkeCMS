@@ -619,9 +619,9 @@ describe('DocumentForm: the widgets of a document', () => {
   });
   it('renders one widget per visible field, in the schema order, with the value of the draft', async () => {
     const { root } = await formOf('blog/a');
-    const labels = [...root.querySelectorAll('.field > label > .label')].map(
-      (label) => label.firstChild?.textContent,
-    );
+    const labels = [
+      ...root.querySelectorAll('.field > .label-line > label > .label'),
+    ].map((label) => label.firstChild?.textContent);
     expect(labels).toStrictEqual([
       'Title',
       'Description',

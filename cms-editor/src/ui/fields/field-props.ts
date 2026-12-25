@@ -53,6 +53,10 @@ export interface FieldProps {
   readonly description?: string | undefined;
   /** The mark after the label that says the field is changed; drawn by its own component, not with the field. */
   readonly mark?: ComponentChildren;
+  /** The button that undoes the field's change, beside the label. Drawn by its own component, as the mark is. */
+  readonly undo?: ComponentChildren;
+  /** Counts the values an Undo or Redo put back: a widget with a text of its own reads the value again when it moves. */
+  readonly putBack?: number;
   /** The field's value in the draft; undefined when the document has none. */
   readonly value: unknown;
   readonly required: boolean;

@@ -118,7 +118,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 117906 B, budget 119400 B), because the browser downloads the
+    budget (measured 120066 B, budget 121600 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -127,6 +127,10 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     hidden switch, the place labels and the undo of saved changes. After the last
     of the bar and panel changes, the moved block and the reload of a repeated
     preview address, it was set to the measured size plus about 1500 B: 119400 B.
+    It was raised to 121600 B, the measured size plus about 1500 B, for the Undo
+    button of each changed field and list: about 2200 B, for the rule that says which button shows and how long a Redo
+    lasts, the button and its place beside each kind of field, its icons, styles
+    and words in both languages.
     A raise is made on purpose, in the pull request
     that needs it, and is recorded here with its reason.
   - *Render latency* (e2e, `test/e2e/budgets.e2e.test.ts`): after

@@ -826,6 +826,7 @@ export function App({
                       : (key) => void workflow.remove(key)
                   }
                   errors={view.draftErrors}
+                  saving={workflow?.saveState.value === 'running'}
                   hasPage={namedPage !== undefined}
                   onShowPage={
                     pageElsewhere === undefined
