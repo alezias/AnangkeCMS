@@ -2,8 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AstroIntegration } from 'astro';
-import type { BundleJson, ImageRecord } from 'preview-contract';
-import { revisionOf, SCHEMA_VERSION } from 'preview-contract';
+import type {
+  BundleJson,
+  ImageRecord,
+  SettingsManifest,
+} from 'preview-contract';
+import {
+  revisionOf,
+  SCHEMA_VERSION,
+  SETTINGS_MANIFEST,
+} from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
 import type { Plugin } from 'vite';
 import { newBundleId, readSiteCommit } from './bundle.ts';
@@ -42,6 +50,13 @@ import {
   applyVisibility,
 } from './schema/ui-hints.ts';
 import { linkSiteAstro, type SiteAstro } from './site-astro.ts';
+import {
+  applySchemaSettings,
+  buildTimeFieldsWith,
+  readSiteSettings,
+  unmatchedNames,
+  withSiteLists,
+} from './site-settings.ts';
 import type { ResolvedSiteConfig } from './types.ts';
 
 export const VIRTUAL_ID = 'virtual:preview-site';
@@ -83,11 +98,19 @@ const IMAGE_EXTENSIONS = new Set([
 // `siteAstro` is the Astro the site resolves (site-astro.ts). Its package is linked into the bundle, so the render
 // runs the copy the build ran, and its version goes into bundle.json.
 // `bundleId` goes into bundle.json; build.ts passes one (--bundle-id or fresh).
+// `siteSettings` is the site's settings file (site-settings.ts): its settings are added to those of `site`, which win,
+// and go to settings.json with their warnings.
 export default function previewRenderServer(
   site: ResolvedSiteConfig,
   siteAstro: SiteAstro,
   bundleId: string = newBundleId(),
+  siteSettings: SettingsManifest | undefined = readSiteSettings(site.root),
 ): AstroIntegration {
+  const lists = withSiteLists(site, siteSettings?.settings);
+  const settingsWarnings = [
+    ...(siteSettings?.warnings ?? []),
+    ...lists.warnings,
+  ];
   const contentConfig = findContentConfig(site.root);
   // Filled in by astro:config:setup, used when the build is done.
   let scan: ProjectScan = { buildTimeFiles: [], dataModules: [] };
@@ -108,7 +131,7 @@ export default function previewRenderServer(
   // Whether a collection may hold Markdown or MDX bodies, known once the content config is loaded.
   let markdownBodies = false;
   // The collections the CMS treats as read-only: the site's list, plus fixed ones whose ids the CMS cannot check.
-  let readOnlyNames: string[] = [...new Set(site.readOnlyCollections)];
+  let readOnlyNames: string[] = lists.readOnlyCollections;
 
   return {
     name: 'preview-render-server',
@@ -234,18 +257,18 @@ export default function previewRenderServer(
           );
           const unchecked = customIdFixedCollections(
             collections,
-            site.fixedCollections,
-            site.readOnlyCollections,
+            lists.fixedCollections,
+            lists.readOnlyCollections,
           );
           for (const name of unchecked)
             logger.warn(
               `The collection "${name}" is fixed, but its ids come from a custom id function, so the CMS cannot check that an edit keeps them. It is read-only.`,
             );
-          readOnlyNames = [...new Set(site.readOnlyCollections), ...unchecked];
+          readOnlyNames = [...lists.readOnlyCollections, ...unchecked];
           schemaManifest = shapeSchemas(
             collections,
             readOnlyNames,
-            site.fixedCollections,
+            lists.fixedCollections,
           );
           markdownBodies = hasMarkdownBodies(collections);
         }
@@ -267,6 +290,13 @@ export default function previewRenderServer(
           site.visibility ?? {},
           (message) => logger.warn(message),
         );
+        if (siteSettings !== undefined)
+          schemaManifest = applySchemaSettings(
+            schemaManifest,
+            site,
+            siteSettings.settings,
+            settingsWarnings,
+          );
       },
       // Clears the output of the previous build.
       // The link goes in after the clear-out, which removes everything in outDir, and before the build, so the
@@ -328,14 +358,18 @@ export default function previewRenderServer(
         }
         try {
           const store = readDataStore(cacheDir);
+          const buildTime = buildTimeFieldsWith(
+            site.buildTimeFields,
+            siteSettings?.settings.buildTimeFields,
+            scan,
+            site.root,
+          );
           const documents = withRevisions(
             shapeDocuments({
               store,
               loaderKinds,
               scan,
-              ...(site.buildTimeFields === undefined
-                ? {}
-                : { buildTimeFields: site.buildTimeFields }),
+              buildTimeFields: buildTime.fields,
               readOnlyCollections: readOnlyNames,
             }),
             store,
@@ -343,11 +377,27 @@ export default function previewRenderServer(
           );
           writeManifest(site, 'documents.json', documents);
           // Every configured key, so the build check knows the fields of a document the bundle does not hold yet.
-          writeManifest(site, 'build-time.json', site.buildTimeFields ?? {});
+          writeManifest(site, 'build-time.json', buildTime.fields);
           writeManifest(site, CLIENT_DATA_FILE, [...clientData].sort());
           writeManifest(site, LANGUAGES_FILE, {
-            languages: collectLanguages(site.root, store, site.extraLanguages),
+            languages: collectLanguages(site.root, store, lists.extraLanguages),
           });
+          if (siteSettings !== undefined) {
+            const warnings = [
+              ...settingsWarnings,
+              ...buildTime.warnings,
+              ...unmatchedNames(siteSettings.settings, {
+                collections: Object.keys(schemaManifest ?? {}),
+                documents: documents.map((document) => document.key),
+                routes: routesManifest ?? [],
+              }),
+            ];
+            for (const warning of warnings) logger.warn(warning);
+            writeManifest(site, SETTINGS_MANIFEST, {
+              settings: siteSettings.settings,
+              warnings,
+            } satisfies SettingsManifest);
+          }
         } catch (error) {
           // Without documents.json the bundle is invalid, so the build fails here and names the cause.
           throw new Error(`documents.json not written: ${errorMessage(error)}`);

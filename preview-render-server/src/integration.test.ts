@@ -747,6 +747,90 @@ describe('previewRenderServer hooks', () => {
     ]);
   });
 
+  it("adds the site's settings file to the site config, and writes it with its warnings to settings.json", () => {
+    const cacheDir = path.join(tmp, 'settings-cache');
+    fs.mkdirSync(cacheDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(cacheDir, 'data-store.json'),
+      stringify(
+        new Map([
+          [
+            'authors',
+            new Map([
+              ['ana', { id: 'ana', filePath: 'src/content/authors/ana.json' }],
+            ]),
+          ],
+        ]),
+      ),
+    );
+    const settings = {
+      collections: { authors: { readOnly: true }, team: { fixed: true } },
+      buildTimeFields: { 'authors/ana': ['name'] },
+      extraLanguages: ['zig'],
+    };
+    const target = {
+      ...hookSite,
+      manifestDir: path.join(tmp, '.build/settings-manifest'),
+      extraLanguages: ['zig'],
+    };
+    const read = (name: string) =>
+      JSON.parse(
+        fs.readFileSync(path.join(target.manifestDir, name), 'utf8'),
+      ) as unknown;
+    const hooks = previewRenderServer(target, siteAstro, 'settings-bundle', {
+      settings,
+      warnings: ['anangke.json: from the read'],
+    }).hooks as unknown as Record<string, Hook>;
+    hooks['astro:config:done']!({
+      config: {
+        cacheDir: new URL(`file:///${posix(cacheDir)}/`),
+        base: '/',
+        trailingSlash: 'ignore',
+      },
+    });
+    const warn = vi.fn();
+    fs.mkdirSync(target.manifestDir, { recursive: true });
+    hooks['astro:build:done']!({ logger: { warn } });
+    const warnings = [
+      'anangke.json: from the read',
+      'anangke.json: extraLanguages "zig" is also set in the preview site config, which wins',
+      'anangke.json: collections.authors matches no collection',
+      'anangke.json: collections.team matches no collection',
+    ];
+    expect(read('settings.json')).toEqual({ settings, warnings });
+    expect(warn.mock.calls.map(([message]) => message)).toEqual(warnings);
+    expect(read('documents.json')).toEqual([
+      expect.objectContaining({
+        key: 'authors/ana',
+        editable: false,
+        buildTime: true,
+        buildTimeFields: ['name'],
+      }),
+    ]);
+    expect(read('build-time.json')).toEqual({ 'authors/ana': ['name'] });
+  });
+
+  it('reads the settings file of the site folder itself, and writes no settings.json without one', () => {
+    const run = (folder: string, settingsFile?: string) => {
+      const siteRoot = path.join(tmp, folder);
+      fs.mkdirSync(siteRoot, { recursive: true });
+      if (settingsFile !== undefined)
+        fs.writeFileSync(path.join(siteRoot, 'anangke.json'), settingsFile);
+      const manifestDir = path.join(siteRoot, 'manifest');
+      fs.mkdirSync(manifestDir, { recursive: true });
+      hooksOf({ ...hookSite, root: siteRoot, manifestDir })[
+        'astro:build:done'
+      ]!({ logger: { warn: vi.fn() } });
+      return path.join(manifestDir, 'settings.json');
+    };
+    const written = run('own-settings', '{"version":1,"reload":[]}');
+    expect(JSON.parse(fs.readFileSync(written, 'utf8'))).toEqual({
+      settings: { reload: [] },
+      warnings: [],
+    });
+    expect(fs.existsSync(run('no-settings'))).toBe(false);
+  });
+
   it('fails the build when the manifests cannot be written, and names the cause', () => {
     const blocked = path.join(tmp, 'blocked');
     fs.writeFileSync(blocked, '');
@@ -1407,6 +1491,48 @@ describe('previewRenderServer setup', () => {
     expect(
       hook(plugins[0]!, 'load').call({}, RESOLVED_STATIC_ID) as string,
     ).toContain('export const markdownBodies = true;');
+  });
+
+  it("puts the settings file's collection settings into the schema pass", async () => {
+    const out = outputs();
+    const warn = vi.fn();
+    const hooks = previewRenderServer(
+      {
+        ...site,
+        ...out,
+        root: path.join(fixtures, 'flags-site'),
+        regions: {},
+      },
+      siteAstro,
+      'settings-schema',
+      {
+        settings: {
+          collections: {
+            fixtures: { fixed: true },
+            people: { fixed: true, body: 'hidden' },
+          },
+        },
+        warnings: [],
+      },
+    ).hooks as unknown as Record<string, (options: object) => unknown>;
+    await hooks['astro:config:setup']!({
+      injectRoute: vi.fn(),
+      injectScript: vi.fn(),
+      updateConfig: vi.fn(),
+      logger: { warn },
+    });
+    hooks['astro:build:done']!({ logger: { warn } });
+    const schema = JSON.parse(
+      fs.readFileSync(path.join(out.manifestDir, 'schema.json'), 'utf8'),
+    ) as Record<string, Record<string, unknown>>;
+    expect(schema.fixtures!.fixed).toBe(true);
+    expect(schema.people).toMatchObject({
+      readOnly: true,
+      body: 'hidden',
+    });
+    expect(warn.mock.calls.map(([message]) => message)).toContain(
+      'The collection "people" is fixed, but its ids come from a custom id function, so the CMS cannot check that an edit keeps them. It is read-only.',
+    );
   });
 
   it('writes schema.json for a collection that has no loader', async () => {

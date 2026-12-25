@@ -298,6 +298,32 @@ describe('shapeDocuments: data modules and build-time flags', () => {
   });
 });
 
+describe('shapeDocuments: the settings file', () => {
+  it('is not a document, however the build comes by it', () => {
+    const shaped = shapeDocuments({
+      store: new Map([
+        [
+          'pages',
+          new Map([
+            ['settings', { id: 'settings', filePath: 'anangke.json' }],
+            ['other', { id: 'other', filePath: 'src/content/anangke.json' }],
+          ]),
+        ],
+      ]),
+      loaderKinds: {},
+      scan: {
+        buildTimeFiles: ['anangke.json'],
+        dataModules: ['anangke.json', 'src/anangke.json'],
+      },
+      buildTimeFields: { 'data:anangke.json': ['version'] },
+    });
+    expect(shaped.map((d) => d.key)).toEqual([
+      'pages/other',
+      'data:src/anangke.json',
+    ]);
+  });
+});
+
 describe('readDataStore', () => {
   it('is empty for a site without content collections', () => {
     expect(readDataStore(path.join(os.tmpdir(), 'no-such-site')).size).toBe(0);

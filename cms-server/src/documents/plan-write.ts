@@ -2,7 +2,7 @@
 // delete of a document by its key, or a create of `collection/id`. The planner reads the working copy only through
 // `ctx.readText` and returns one file operation per path. It writes nothing: joins the paths to the repo root.
 import { posix } from 'node:path';
-import type { CollectionSchemaJson } from 'preview-contract';
+import { type CollectionSchemaJson, SETTINGS_FILE } from 'preview-contract';
 import type { DocumentEntry } from '../bundle/read.ts';
 import { codecFor } from '../codecs/by-format.ts';
 import { changeEntry, type EntryChange } from '../codecs/file-entries.ts';
@@ -108,11 +108,24 @@ export async function planWrite(
     keys.add(key);
     if (change.op === 'create') await planCreate(change, key, ctx, running);
     else await planExisting(change, ctx, running);
+    // Checked on what the change wrote, so no kind of change and no loader can name it.
+    if ([...running.keys()].some(isSettingsFile))
+      throw new WritePlanError(
+        'read-only',
+        key,
+        `"${SETTINGS_FILE}" is the site's settings file, which the CMS never writes`,
+        { file: SETTINGS_FILE },
+      );
   }
   return [...running].map(
     ([path, text]): FileOp =>
       text === null ? { op: 'delete', path } : { op: 'write', path, text },
   );
+}
+
+/** True for a path naming the settings file at the site root, in any case: some file systems ignore it. */
+function isSettingsFile(path: string): boolean {
+  return posix.normalize(path).toLowerCase() === SETTINGS_FILE;
 }
 
 /** Plans an update or a delete of a document the bundle holds. */

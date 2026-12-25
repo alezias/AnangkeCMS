@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type * as AstroModule from 'astro';
+import { SettingsError, type SettingsManifest } from 'preview-contract';
 import { newBundleId } from './bundle.ts';
 import { parseCliOptions } from './cli-options.ts';
 import previewRenderServer from './integration.ts';
@@ -16,6 +17,7 @@ import {
   SiteAstroError,
 } from './site-astro.ts';
 import { assertOutDirIsSafe, loadSiteConfig } from './site-config.ts';
+import { readSiteSettings } from './site-settings.ts';
 
 // --dev (or PREVIEW_DEV=1) adds the dev-only routes /__dev/memory and /__dev/astro.
 // --root and --out override the site config's root and output folder (see
@@ -31,6 +33,16 @@ const site = await loadSiteConfig(options.configPath, undefined, {
 });
 // Refuses an output folder the build would clear, before anything is deleted.
 assertOutDirIsSafe(site);
+
+// The site's settings file is checked before anything is built, so a mistake in it stops here and names the key.
+let siteSettings: SettingsManifest | undefined;
+try {
+  siteSettings = readSiteSettings(site.root);
+} catch (error) {
+  if (!(error instanceof SettingsError)) throw error;
+  console.error(`${error.name}: ${error.message}`);
+  process.exit(1);
+}
 
 // The site's own Astro builds the site, never this workspace's copy. A site with no Astro in reach, or one outside the
 // supported range, stops here with the reason, before anything is built.
@@ -65,7 +77,12 @@ await astro.build({
   outDir: site.outDir,
   adapter: node({ mode: 'middleware' }),
   integrations: [
-    previewRenderServer(site, siteAstro, options.bundleId ?? newBundleId()),
+    previewRenderServer(
+      site,
+      siteAstro,
+      options.bundleId ?? newBundleId(),
+      siteSettings,
+    ),
   ],
 });
 

@@ -23,6 +23,7 @@ import {
 import { createGate } from './serve/gate.ts';
 import { parseEditorOrigins, readServeSettings } from './serve/settings.ts';
 import { loadSiteConfig } from './site-config.ts';
+import { reloadEnvironmentWith } from './site-settings.ts';
 import { exitWhenStdinCloses } from './stdin-exit.ts';
 import {
   emitTiming,
@@ -49,6 +50,11 @@ process.env.HOST ??= 'localhost';
 // cms-server sets PREVIEW_RELOAD_PATHS from the same site config. A standalone start takes the config's own list when
 // the variable is absent; a variable that is set (even empty, for no marked pages) wins.
 process.env.PREVIEW_RELOAD_PATHS ??= reloadPathsEnvironment(site.reload ?? []);
+// The pages the site's own settings file marks come with the bundle, and are added to them.
+process.env.PREVIEW_RELOAD_PATHS = reloadEnvironmentWith(
+  process.env.PREVIEW_RELOAD_PATHS,
+  site.manifestDir,
+);
 process.env.PORT = choosePort(options.port, process.env.PORT, site.port);
 
 // Refuses to start before the build is loaded when the environment is not safe.

@@ -103,6 +103,7 @@ bundles/<id>/
    ├─ images.json           every image under src/: its path and a hash of its bytes (D12)
    ├─ client-data.json      the JSON data files that client scripts import
    ├─ build-time.json       the fields that build code reads, per file (read by the `auto` build check)
+   ├─ settings.json         what the site's anangke.json says, and the build's warnings (only when the site has it)
    └─ code-languages.json   the code languages Shiki loads
 ```
 
@@ -374,6 +375,8 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 | `internal_error` | 500 | | An error no route caught (`server.ts`) |
 
 ## Configuration and secrets
+
+The site's own settings file (`anangke.json`, see [own-site](own-site.md#settings-the-site-keeps-itself-anangkejson)) reaches the server only through the bundle's `settings.json`. `site/settings.ts` adds its labels, permalinks and new-document formats under the config's `collections`, field by field, for the schema and document lists and for saves. `GET /api/site` adds its `reload` paths to the configured ones; the editor reads that list once, when it starts. A save never writes the file.
 
 The fields of `cms.config.ts` (`site`, `remote`, `branch`, `siteDir`, `previewSiteConfig`, `origins`, `publish.buildCheck`, `media.folder`, `syncIntervalSeconds`, `collections`, `git.author`) are in [configuration](configuration.md), checked against `config/schema.ts`. The preview token secret and the internal secret come from the environment (64 hex digits each) or are created once in `.cms/<site>/secrets.json`. Git credentials stay with the machine; the server stores none. The [deployment variables](configuration.md#deployment-variables-hosted-mode) are read and checked in `config/deployment.ts`; either public URL turns on hosted mode.
 

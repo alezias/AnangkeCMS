@@ -69,6 +69,8 @@ A start with a problem in the variables or in the config stops and lists every p
 
 Outside hosted mode, `SITE_REPO`, `SITE_BRANCH`, `SITE_ID`, `DATA_DIR`, `PORT`, `GIT_SSH_KEY`, `GIT_TOKEN` and `GIT_KNOWN_HOSTS` are ignored, and one start line names the ones that are set. `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` work the same in both modes (section 4). No start message and no doctor line prints a secret or the value of `SITE_REPO`.
 
+A site can also keep some settings in its own repository, in [`anangke.json`](own-site.md#settings-the-site-keeps-itself-anangkejson). Where both set the same thing, this file and the preview site config win. The site's file cannot set any other field of this table than `collections`.
+
 ## 2. Git access
 
 The server runs git without prompts (`GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, an empty `GIT_ASKPASS`). Unless one of the two variables below is set, sign-in must already work on the machine:

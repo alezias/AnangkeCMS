@@ -10,6 +10,7 @@ import { writeFileAtomic } from '../fs/atomic.ts';
 import type { Repo, RepoTx } from '../git/ops.ts';
 import type { Identity } from '../git/repo.ts';
 import type { Logger } from '../log.ts';
+import { collectionsWithSettings } from '../site/settings.ts';
 import type { PublishGate } from '../sync/publish-gate.ts';
 import type { SaveChange } from './body.ts';
 import { checkRevisions } from './conflicts.ts';
@@ -109,7 +110,14 @@ export async function saveChanges(
         repo: await repo.changesetReader(),
         tx,
         author: input.author,
-        config: input.config,
+        // What the bundle's settings file adds, under what cms.config.ts says: the format of a new document.
+        config: {
+          ...input.config,
+          collections: collectionsWithSettings(
+            input.config.collections,
+            bundle,
+          ),
+        },
         preview: input.preview,
         media: input.media,
         log: input.log,
