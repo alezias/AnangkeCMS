@@ -71,6 +71,20 @@ describe('decodeState and encodeState', () => {
     ).toStrictEqual(emptyState());
   });
 
+  it('reads an entry without a codeHash, as an earlier CMS wrote it, and one with it', () => {
+    const old = { bundleId: 'b-1', baseCommit: BASE };
+    const named = { ...old, codeHash: 'abc' };
+    expect(
+      decodeState(
+        JSON.stringify({ current: old, lastGood: named, protocolAttempts: {} }),
+      ),
+    ).toStrictEqual({
+      current: old,
+      lastGood: named,
+      protocolAttempts: new Map(),
+    });
+  });
+
   it.each([
     ['text that is not JSON', '{'],
     ['JSON that is not an object', 'null'],
@@ -82,6 +96,10 @@ describe('decodeState and encodeState', () => {
     [
       'a bundle entry with no baseCommit',
       '{"current":{"bundleId":"x"},"lastGood":null,"protocolAttempts":{}}',
+    ],
+    [
+      'a bundle entry with an empty codeHash',
+      '{"current":{"bundleId":"x","baseCommit":"y","codeHash":""},"lastGood":null,"protocolAttempts":{}}',
     ],
     [
       'a negative attempt count',

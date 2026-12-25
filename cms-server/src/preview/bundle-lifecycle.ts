@@ -5,7 +5,8 @@
 // compares its bundle.json with PROTOCOL_VERSION and SCHEMA_VERSION: the first mismatch of a chain rebuilds once, and the
 // new bundle carries the count, so a mismatch on it is only reported. A count holds for one pair of those versions, so an
 // upgrade rebuilds once again. A commit whose build failed is not built again by the same lifecycle:
-// a restart is the retry.
+// a restart is the retry. Each entry records the hash of the CMS code that built it; a start on another hash, or on an entry
+// without one, builds once while the old bundle serves.
 import { join } from 'node:path';
 import { SCHEMA_VERSION } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
@@ -25,6 +26,7 @@ import {
   createBuildRunner,
 } from './build-runner.ts';
 import { removeBundle } from './bundles.ts';
+import { codeHashOf } from './code-hash.ts';
 import type { BundleEntry, StateStore } from './state.ts';
 import type { Status } from './status.ts';
 import type { Supervisor } from './supervisor.ts';
@@ -36,7 +38,8 @@ export type TriggerReason =
   | 'protocol-mismatch'
   | 'sync-code'
   | 'publish'
-  | 'invalid-bundle';
+  | 'invalid-bundle'
+  | 'cms-upgrade';
 
 /** How a trigger ended. `swap-failed` says whether the supervisor rolled back to the bundle it served before. */
 type TriggerOutcome =
@@ -103,13 +106,18 @@ export interface LifecycleOptions {
    * that is missing or invalid is not counted here: the protocol check reports it. Default: the bundle reader.
    */
   readonly readFiles?: ((manifestDir: string) => Promise<void>) | undefined;
+  /** The hash of the CMS code a build compiles in, read once. Default: that of this workspace (code-hash.ts). */
+  readonly readCodeHash?: (() => Promise<string>) | undefined;
   /** The id of each new bundle, as the build runner takes it. Default: a random UUID. */
   readonly newBundleId?: (() => string) | undefined;
 }
 
 /** The lifecycle: the start-up, the triggers, and the stop. */
 export interface BundleLifecycle {
-  /** Start-up: starts the node on the current bundle and checks it, or builds the first bundle when there is none. */
+  /**
+   * Start-up: starts the node on the current bundle and checks it, or builds the first bundle when there is none. A bundle
+   * that other CMS code built is built again.
+   */
   start(): Promise<void>;
   /**
    * Builds `cms/work` HEAD for `reason`, then serves it. Resolves with how it ended; it does not reject. A `sync-code` names
@@ -165,7 +173,15 @@ export function createBundleLifecycle(
     readBundle = (manifestDir) => directoryBundleSource(manifestDir).current(),
     readFiles = readFilesOf,
     newBundleId,
+    readCodeHash = () => codeHashOf(),
   } = options;
+  // Read once, and not waited for here. A hash that cannot be read is not recorded, and no upgrade is looked for.
+  const codeHash = readCodeHash().catch((error: unknown) => {
+    log.warn('Could not hash the CMS code, so an upgrade is not looked for', {
+      error: messageOf(error),
+    });
+    return undefined;
+  });
   let stopped = false;
   // The base each commit was read with, under the lock, by the trigger that asked for it.
   const baseOfCommit = new Map<string, string>();
@@ -239,7 +255,7 @@ export function createBundleLifecycle(
     ...(newBundleId === undefined ? {} : { newBundleId }),
   });
 
-  /** Start-up: a node on the current bundle, checked for protocol; or the first build when the state names none. */
+  /** Start-up: a node on the current bundle, checked for an upgrade and for protocol; or the first build when the state names none. */
   async function start(): Promise<void> {
     const current = state.get().current;
     if (current === null) {
@@ -269,7 +285,42 @@ export function createBundleLifecycle(
       await runBuild('invalid-bundle', undefined);
       return;
     }
+    if (await checkUpgrade(current)) return;
     await checkProtocol(current);
+  }
+
+  /**
+   * Builds once when other CMS code built the served bundle, or none is recorded; true when it did. A protocol mismatch
+   * of that bundle is shown meanwhile and asks for no second build: the new bundle takes its count.
+   */
+  async function checkUpgrade(entry: BundleEntry): Promise<boolean> {
+    const running = await codeHash;
+    if (running === undefined || entry.codeHash === running) return false;
+    const problem = await protocolProblem(entry.bundleId);
+    // A bundle served meanwhile was built by this code.
+    if (state.get().current?.bundleId !== entry.bundleId) return true;
+    status.setProtocolMismatch(problem);
+    log.warn(
+      entry.codeHash === undefined
+        ? 'The bundle does not record which CMS code built it, so it is rebuilt'
+        : 'The bundle was built by other CMS code, so it is rebuilt',
+      { bundle: entry.bundleId },
+    );
+    await runBuild('cms-upgrade', problem === null ? undefined : 1);
+    return true;
+  }
+
+  /** The state's entry of a bundle this lifecycle built. */
+  async function entryOf(
+    bundleId: string,
+    baseCommit: string,
+  ): Promise<BundleEntry> {
+    const hash = await codeHash;
+    return {
+      bundleId,
+      baseCommit,
+      ...(hash === undefined ? {} : { codeHash: hash }),
+    };
   }
 
   /** A trigger: builds `cms/work` HEAD for `reason`, then serves it. */
@@ -423,7 +474,6 @@ export function createBundleLifecycle(
     }
     // stop() may have come while the build ran. The check is repeated where the swap starts, after any earlier swap has settled.
     if (stopped) return { kind: 'stopped' };
-    const entry: BundleEntry = { bundleId, baseCommit: base };
     const swap = await swapOnto(bundleId, dir);
     if (swap.kind === 'stopped') return { kind: 'stopped' };
     if (swap.kind === 'failed')
@@ -432,6 +482,7 @@ export function createBundleLifecycle(
         error: swap.error,
         rolledBack: swap.rolledBack,
       };
+    const entry = await entryOf(bundleId, base);
     // The largest count any caller sharing this serve asked for, read when the state is written (after the swap).
     const attempts = new Map(state.get().protocolAttempts);
     const merged = inheritedOf.get(bundleId);
@@ -639,10 +690,7 @@ export function createBundleLifecycle(
       return false;
     }
     if (stopped) return false;
-    const entry: BundleEntry = {
-      bundleId: candidate.bundleId,
-      baseCommit: base,
-    };
+    const entry = await entryOf(candidate.bundleId, base);
     const swap = await swapOnto(candidate.bundleId, candidate.dir);
     if (swap.kind !== 'ok') return false;
     // Only a candidate that passed its build and was pushed reaches here: it sits on the origin tip it was pushed on, so the
