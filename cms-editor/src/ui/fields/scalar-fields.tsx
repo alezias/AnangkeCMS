@@ -96,16 +96,24 @@ export function SelectField(props: FieldProps) {
   );
 }
 
+/** The number a typed text is, or undefined for the empty text and for a text that is no finite number. */
+function numberOf(text: string): number | undefined {
+  if (text === '') return undefined;
+  const number = Number(text);
+  return Number.isFinite(number) ? number : undefined;
+}
+
 export function NumberField(props: FieldProps) {
   const input = useRef<HTMLInputElement>(null);
-  // The box holds text typed since its last change event, such as a number and its decimal point before the digits that follow.
-  // Another draw of the form, caused by a change elsewhere, must not put the draft's number over it, so the text it holds is the
-  // text it is given again. It keeps the draft's number as it was when the typing began: when that number moves from outside
-  // the box (a restore, another tab's choice), the new number wins and the held text is let go.
-  const typing = useRef<{ readonly began: unknown } | undefined>(undefined);
+  // The box holds text typed since its last change event. A complete number is written as it is typed, and a partly typed one
+  // ("-", "1.", "1e") waits for the change event, so the draft keeps the number it had. The held text stands for the draft's
+  // number as the last typing left it. Another draw of the form, caused by a change elsewhere, must not put the draft's number
+  // over it, so the text it holds is the text it is given again. When that number moves from outside the box (a restore,
+  // another tab's choice), the new number wins and the held text is let go.
+  const typing = useRef<{ readonly draft: unknown } | undefined>(undefined);
   if (
     typing.current !== undefined &&
-    !Object.is(typing.current.began, props.value)
+    !Object.is(typing.current.draft, props.value)
   )
     typing.current = undefined;
   const shown = typeof props.value === 'number' ? String(props.value) : '';
@@ -130,8 +138,10 @@ export function NumberField(props: FieldProps) {
         }
         disabled={props.disabled}
         aria-invalid={props.error === undefined ? undefined : 'true'}
-        onInput={() => {
-          typing.current ??= { began: props.value };
+        onInput={(event) => {
+          const number = numberOf(event.currentTarget.value);
+          typing.current = { draft: number ?? props.value };
+          if (number !== undefined) props.onChange(number);
         }}
         onChange={(event) => {
           typing.current = undefined;

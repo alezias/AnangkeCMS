@@ -79,6 +79,29 @@ describe('NumberField', () => {
     expect(onChange).toHaveBeenLastCalledWith('');
   });
 
+  it('writes a complete number as it is typed, before the change event', async () => {
+    const onChange = vi.fn();
+    const box = await mount(propsOf({ onChange }));
+    box.value = '4.5';
+    box.dispatchEvent(new Event('input'));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(4.5);
+  });
+
+  it('waits for the change event for an empty or half-typed text', async () => {
+    const onChange = vi.fn();
+    const box = await mount(propsOf({ onChange }));
+    for (const text of ['', '-', '1e', '1e400']) {
+      box.value = text;
+      box.dispatchEvent(new Event('input'));
+    }
+    expect(onChange).not.toHaveBeenCalled();
+    box.value = '';
+    box.dispatchEvent(new Event('change'));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith('');
+  });
+
   it('writes null for a cleared box of a nullable field', async () => {
     const onChange = vi.fn();
     const box = await mount(propsOf({ onChange, nullable: true }));
@@ -97,9 +120,35 @@ describe('NumberField', () => {
     // The browser reports "1" for the text "1."; a stand-in text shows the draw leaving the text alone.
     box.value = '1.5';
     box.dispatchEvent(new Event('input'));
-    await draw(root, { ...props });
+    await draw(root, { ...props, value: 1.5 });
     expect(input(root).value).toBe('1.5');
     expect(input(root)).toBe(box);
+  });
+
+  it('keeps the text typed as a complete number is written, when the form is drawn again with that number', async () => {
+    const root = document.createElement('div');
+    mounted.push(root);
+    document.body.append(root);
+    await draw(root, propsOf({ value: 3 }));
+    const box = input(root);
+    box.value = '1.50';
+    box.dispatchEvent(new Event('input'));
+    await draw(root, propsOf({ value: 1.5 }));
+    expect(input(root)).toBe(box);
+    expect(input(root).value).toBe('1.50');
+  });
+
+  it('keeps an empty box that waits for the change event when the form is drawn again with the number it stood for', async () => {
+    const root = document.createElement('div');
+    mounted.push(root);
+    document.body.append(root);
+    await draw(root, propsOf({ value: 3 }));
+    const box = input(root);
+    box.value = '';
+    box.dispatchEvent(new Event('input'));
+    await draw(root, propsOf({ value: 3 }));
+    expect(input(root)).toBe(box);
+    expect(input(root).value).toBe('');
   });
 
   it('puts the draft number in the box again once the text is committed, and when the draft changes elsewhere', async () => {
@@ -138,11 +187,11 @@ describe('NumberField', () => {
     // The new text is typed over again: it is held against the number that is now the draft's.
     input(root).value = '8.5';
     input(root).dispatchEvent(new Event('input'));
-    await draw(root, propsOf({ value: 8 }));
+    await draw(root, propsOf({ value: 8.5 }));
     expect(input(root).value).toBe('8.5');
   });
 
-  it('keeps the text typed after the number the typing began with, however often the form is drawn', async () => {
+  it('keeps the text typed however often the form is drawn with the number the last typing wrote', async () => {
     const root = document.createElement('div');
     mounted.push(root);
     document.body.append(root);
@@ -152,8 +201,8 @@ describe('NumberField', () => {
     box.dispatchEvent(new Event('input'));
     box.value = '3.05';
     box.dispatchEvent(new Event('input'));
-    await draw(root, propsOf({ value: 3 }));
-    await draw(root, propsOf({ value: 3 }));
+    await draw(root, propsOf({ value: 3.05 }));
+    await draw(root, propsOf({ value: 3.05 }));
     expect(input(root).value).toBe('3.05');
   });
 });
