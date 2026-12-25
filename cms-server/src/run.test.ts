@@ -35,6 +35,7 @@ import type { Logger } from './log.ts';
 import type { BuildCommitOptions, Builder } from './preview/build-commit.ts';
 import type { BuildJob, BuildResult } from './preview/build-runner.ts';
 import { missingPackages } from './preview/missing-packages.ts';
+import { codeHashOf } from './preview/code-hash.ts';
 import { encodeState } from './preview/state.ts';
 import type { Supervisor, SupervisorOptions } from './preview/supervisor.ts';
 import type { SweepOptions } from './preview/sweep.ts';
@@ -726,7 +727,11 @@ describe('run', () => {
       await writeFile(
         join(siteDir, 'state.json'),
         encodeState({
-          current: { bundleId: 'broken', baseCommit: 'a'.repeat(40) },
+          current: {
+            bundleId: 'broken',
+            baseCommit: 'a'.repeat(40),
+            codeHash: await codeHashOf(),
+          },
           lastGood: null,
           protocolAttempts: new Map(),
         }),
@@ -1316,6 +1321,7 @@ describe('run: sync and publish on a real clone', () => {
         baseCommit: (
           await git(clone.state.repoDir, ['rev-parse', 'origin/main'])
         ).trim(),
+        codeHash: await codeHashOf(),
       };
       await writeFile(
         join(siteDir, 'state.json'),

@@ -44,6 +44,7 @@ const ATTRIBUTES = [
   'title',
   'aria-label',
   'value',
+  'placeholder',
   'content',
 ];
 
@@ -450,43 +451,4 @@ export function nearness(
   return typeof path[depth] === 'string' && depth > (frontmatter ? 1 : 0)
     ? depth
     : 0;
-}
-
-/** The elements that hold the text of one Markdown block. */
-const TEXT_BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, th, td, pre';
-
-/** The top element of a rendered body's first block, from the element that shows its text: the list of an item, the table
- *  of a cell, or the block itself. With `list`, the body starts with a list, whose items can hold paragraphs. The
- *  element's parent is the body's container. */
-export function firstBlock(element: Element, list?: boolean): Element {
-  const block = element.closest(list ? 'li' : TEXT_BLOCKS) ?? element;
-  return (
-    (block.matches('li, th, td') && block.closest('ul, ol, table')) || block
-  );
-}
-
-/** The Markdown block around a clicked element, no larger than `within`. */
-export function blockOf(element: Element, within: Element): Element {
-  const block = element.closest(TEXT_BLOCKS);
-  return block !== null && within.contains(block) ? block : within;
-}
-
-/** A block's text with whitespace folded, and the position of `caret` in it when the block holds it. */
-export function blockText(
-  block: Element,
-  caret: Pick<CaretPosition, 'offsetNode' | 'offset'> | null | undefined,
-): { text: string; offset?: number } {
-  const text = fold(block.textContent);
-  const node = caret?.offsetNode;
-  if (node?.nodeType !== TEXT_NODE || !block.contains(node)) return { text };
-  const before = block.ownerDocument.createRange();
-  before.setStart(block, 0);
-  // A render between the click and its answer can have made the text shorter.
-  before.setEnd(
-    node,
-    Math.min(caret?.offset ?? 0, node.nodeValue?.length ?? 0),
-  );
-  // The mark keeps a space at the end from being cut off.
-  const offset = fold(`${before}|`).length - 1;
-  return { text, offset: Math.min(offset, text.length) };
 }

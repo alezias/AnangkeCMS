@@ -6,6 +6,7 @@ import {
   type ProbeToken,
 } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as clickModule from './click.ts';
 import type { ProbeBridge } from './probe.ts';
 import { startProbe } from './probe.ts';
 
@@ -71,16 +72,25 @@ vi.mock('./outline.ts', async (importOriginal) => {
   };
 });
 
+/** A module that is already there: its loader calls back at once, so a click is answered in the tick it is made. What a
+ *  click does while the module still loads has its own tests. */
+const loaded = <Module>(module: Module): PromiseLike<Module> => ({
+  // biome-ignore lint/suspicious/noThenProperty: a stand-in for a promise that has already answered
+  then: (done) => Promise.resolve(done?.(module) as never),
+});
+
 function setup({
   noIdle = false,
   bundleId = () => null,
   currentPath = () => '/blog/a',
   loadOutline = () => import('./outline.ts'),
+  loadClick = () => loaded(clickModule),
 }: {
   noIdle?: boolean;
   bundleId?: () => string | null;
   currentPath?: () => string;
   loadOutline?: Parameters<typeof startProbe>[0]['loadOutline'];
+  loadClick?: Parameters<typeof startProbe>[0]['loadClick'];
 } = {}): Harness {
   const idleCallbacks: IdleCall[] = [];
   const win = window as Window & typeof globalThis;
@@ -108,6 +118,7 @@ function setup({
     frame: '0123456789abcdef0123456789abcdef',
     bundleId,
     loadOutline,
+    loadClick,
   });
   probes.push(probe);
   const announce = probe.rendered.bind(probe);
@@ -1175,7 +1186,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     h.sent
       .filter((m) => m.type === 'preview:click')
       // Where and what was clicked has its own tests.
-      .map(({ x: _x, y: _y, target: _target, ...rest }) => rest);
+      .map(({ x: _x, y: _y, target: _target, href: _href, ...rest }) => rest);
 
   const click = (element: Element): void => {
     element.dispatchEvent(
@@ -1835,7 +1846,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
   it('finds the nearest ancestor with a locator and reports the clicked element text and tag', async () => {
     const answer = () =>
       Response.json({
-        html: '<html><head></head><body><a title="xcms1x Label"><span>Inner text</span></a></body></html>',
+        html: '<html><head></head><body><p>xcms1x<span>Inner text</span></p></body></html>',
         head: { meta: [] },
         documents: ['blog/a'],
         collections: [],
@@ -1854,7 +1865,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         },
       });
     const h = await armed({ 'blog/a': { title: 'Inner text' } }, answer);
-    h.page('<a title="Inner text"><span>Inner text</span></a>');
+    h.page('<p><span>Inner text</span></p>');
     click(document.querySelector('span')!);
     expect(clicksOf(h)).toEqual([
       {
@@ -7079,5 +7090,266 @@ describe('startProbe: the highlight', () => {
     await highlight(h, editing(['title']));
     h.probe.reset();
     expect(outlined.calls.at(-1)).toStrictEqual([undefined, 'field']);
+  });
+});
+
+describe('a click while the click module loads', () => {
+  const EDIT = { type: 'preview:edit-clicks', on: true };
+  const OFF = { type: 'preview:edit-clicks', on: false };
+
+  /** A loader whose module arrives, or fails, when the test says so. */
+  const gate = () => {
+    let open = (): void => {};
+    let fail = (): void => {};
+    const loader = vi.fn(
+      () =>
+        new Promise<typeof clickModule>((done, failed) => {
+          open = () => done(clickModule);
+          fail = () => failed(new Error('not loaded'));
+        }),
+    );
+    return { loader, open: () => open(), fail: () => fail() };
+  };
+  const settle = () => new Promise((done) => setTimeout(done));
+
+  const click = (id: string): void => {
+    document.getElementById(id)?.click();
+  };
+  const clicks = (h: Harness) =>
+    h.sent.filter((message) => message.type === 'preview:click');
+  const tags = (h: Harness) => clicks(h).map((message) => message.tag);
+
+  const start = (
+    loader: ReturnType<typeof gate>['loader'],
+    currentPath?: () => string,
+  ) => {
+    const h = setup({
+      loadClick: loader,
+      ...(currentPath && { currentPath }),
+    });
+    document.body.innerHTML = '<h1 id="h">Hello</h1><p id="p">Text</p>';
+    h.probe.handle(EDIT);
+    return h;
+  };
+
+  it('loads the module when edit-clicks turns on, not before', () => {
+    const { loader } = gate();
+    const h = setup({ loadClick: loader });
+    expect(loader).not.toHaveBeenCalled();
+    h.probe.handle(EDIT);
+    expect(loader).toHaveBeenCalledOnce();
+  });
+
+  it('answers each click once, in order, when the module arrives', async () => {
+    const module = gate();
+    const h = start(module.loader);
+    click('h');
+    click('p');
+    expect(clicks(h)).toEqual([]);
+    module.open();
+    await settle();
+    expect(tags(h)).toEqual(['H1', 'P']);
+    click('h');
+    expect(tags(h)).toEqual(['H1', 'P', 'H1']);
+    expect(module.loader).toHaveBeenCalledOnce();
+  });
+
+  it('answers with the field once the module is there', async () => {
+    const module = gate();
+    const h = start(module.loader);
+    h.fetch.mockResolvedValue(probeAnswer());
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.page('<h1 id="h">Hello</h1>');
+    h.idle();
+    await settle();
+    click('h');
+    module.open();
+    await settle();
+    expect(clicks(h)).toMatchObject([{ document: 'blog/a', path: ['title'] }]);
+  });
+
+  it('holds a click for the running probe and keeps only the last one', async () => {
+    const module = gate();
+    const h = start(module.loader);
+    let respond = (_: Response): void => {};
+    h.fetch.mockReturnValue(
+      new Promise((done) => {
+        respond = done;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.page('<h1 id="h"><span id="p">Hello</span></h1>');
+    h.idle();
+    click('p');
+    click('h');
+    module.open();
+    await settle();
+    expect(clicks(h)).toEqual([]);
+    respond(probeAnswer());
+    await settle();
+    expect(clicks(h)).toMatchObject([{ tag: 'H1', path: ['title'] }]);
+  });
+
+  it('does not drop a scroll request that comes after the click', async () => {
+    const module = gate();
+    const h = start(module.loader);
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    click('h');
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 1,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    module.open();
+    await settle();
+    // Both wait for the probe: the click did not overtake the later request.
+    expect(h.sent.map(({ type }) => type)).toEqual([]);
+  });
+
+  it('drops a waiting click when edit-clicks turns off, also if it turns on again', async () => {
+    const module = gate();
+    const h = start(module.loader);
+    click('h');
+    h.probe.handle(OFF);
+    h.probe.handle(EDIT);
+    click('p');
+    module.open();
+    await settle();
+    expect(tags(h)).toEqual(['P']);
+  });
+
+  it('drops a waiting click whose page is gone', async () => {
+    const module = gate();
+    let path = '/blog/a';
+    const h = start(module.loader, () => path);
+    click('h');
+    path = '/blog/b';
+    module.open();
+    await settle();
+    expect(clicks(h)).toEqual([]);
+  });
+
+  it('answers as not found when the module fails to load, and asks again', async () => {
+    const module = gate();
+    const h = start(module.loader);
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    click('h');
+    click('p');
+    module.fail();
+    await settle();
+    // A probe is due, and the clicks do not wait for it: without the module it cannot make their answers better.
+    expect(clicks(h)).toEqual([
+      expect.not.objectContaining({ document: expect.anything() }),
+      expect.not.objectContaining({ document: expect.anything() }),
+    ]);
+    expect(tags(h)).toEqual(['H1', 'P']);
+    expect(module.loader).toHaveBeenCalledOnce();
+    click('h');
+    expect(module.loader).toHaveBeenCalledTimes(2);
+    module.open();
+    await settle();
+    // Loaded this time: the click waits for the probe.
+    expect(tags(h)).toEqual(['H1', 'P']);
+  });
+});
+
+describe('a click is looked up once', () => {
+  const CAPTION = '<a href="/a.png"><span>Caption</span></a>';
+  const answer = () =>
+    Response.json({
+      ...probePayload(),
+      html: '<html><head></head><body><a href="/a.png#xcms1x"><span>Caption xcms2x</span></a></body></html>',
+      probe: {
+        tokens: {
+          xcms1x: { document: 'blog/a', path: ['photo'], kind: 'image' },
+          xcms2x: { document: 'blog/a', path: ['caption'], kind: 'string' },
+        },
+        capped: false,
+      },
+    });
+  const probed = async () => {
+    const h = setup();
+    h.fetch.mockImplementation(async () => answer());
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.page(CAPTION);
+    h.idle();
+    await new Promise((done) => setTimeout(done));
+    return h;
+  };
+  const click = () => document.querySelector('span')!.click();
+  const last = (h: Harness) =>
+    h.sent.filter((message) => message.type === 'preview:click').at(-1);
+
+  it('opens no field around the element whose position no longer holds', async () => {
+    const h = await probed();
+    h.page(CAPTION.replace('Caption', 'Other'));
+    click();
+    expect(last(h)).toMatchObject({ text: 'Other' });
+    expect(last(h)).not.toHaveProperty('document');
+  });
+
+  it('says nothing for a held click whose probe brings no new positions', async () => {
+    const h = await probed();
+    h.fetch.mockImplementation(
+      async () => new Response('busy', { status: 503 }),
+    );
+    // Another page key: a probe is due, and the positions still stand.
+    h.probe.rendered('/blog/a', ['blog/a', 'blog/b'], {
+      documents: {},
+      media: {},
+    });
+    h.page(CAPTION.replace('Caption', 'Other'));
+    click();
+    expect(last(h)).toBeUndefined();
+    h.idle();
+    await new Promise((done) => setTimeout(done));
+    expect(last(h)).toMatchObject({ text: 'Other' });
+    expect(last(h)).not.toHaveProperty('document');
+  });
+});
+
+describe('what a click message says besides the field', () => {
+  const click = (selector: string) => {
+    const h = setup();
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    document.body.innerHTML =
+      '<a href="/about#team"><b>About</b></a><p>Plain</p>';
+    document.querySelector<HTMLElement>(selector)!.click();
+    return h.sent.at(-1);
+  };
+
+  it('carries the address of the nearest link as the page wrote it', () => {
+    expect(click('b')).toMatchObject({ href: '/about#team' });
+  });
+
+  it('carries no address outside a link', () => {
+    expect(click('p')).not.toHaveProperty('href');
+  });
+});
+
+describe('a placeholder', () => {
+  it.each([
+    ['input', '<input placeholder="Your name">'],
+    ['textarea', '<textarea placeholder="Your name"></textarea>'],
+  ])('of an %s is found', async (tag, html) => {
+    const h = setup();
+    h.fetch.mockImplementation(async () =>
+      Response.json({
+        ...probePayload(),
+        html: `<html><head></head><body>${html.replace('name', 'name xcms1x')}</body></html>`,
+      }),
+    );
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.page(html);
+    h.idle();
+    await new Promise((done) => setTimeout(done));
+    document.querySelector<HTMLElement>(tag)!.click();
+    expect(h.sent.at(-1)).toMatchObject({
+      document: 'blog/a',
+      path: ['title'],
+    });
   });
 });

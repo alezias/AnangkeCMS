@@ -1,0 +1,506 @@
+// @vitest-environment happy-dom
+
+import type { FieldPath, ProbeToken } from 'preview-protocol';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  aimClick,
+  blockOf,
+  blockText,
+  type ClickPage,
+  firstBlock,
+  resolveClick,
+} from './click.ts';
+import type { LocatedField, Locator } from './locate.ts';
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('the blocks of a body', () => {
+  const at = (id: string) => document.getElementById(id)!;
+
+  it.each([
+    ['<p id="want"><b id="from">x</b></p>'],
+    ['<h2 id="want"><a id="from">x</a></h2>'],
+    ['<ul id="want"><li id="from">x</li></ul>'],
+    ['<ol id="want"><li><em id="from">x</em></li></ol>'],
+    ['<table id="want"><tr><td id="from">x</td></tr></table>'],
+    ['<table id="want"><tr><th id="from">x</th></tr></table>'],
+    ['<ul><li><p id="want"><i id="from">x</i></p></li></ul>'],
+    ['<div><span id="want">x</span></div>'],
+  ])('starts at the top element of the first one: %s', (html) => {
+    document.body.innerHTML = html;
+    const from = document.getElementById('from') ?? at('want');
+    expect(firstBlock(from)).toBe(at('want'));
+  });
+
+  it.each([
+    ['<ul id="want"><li><p id="from">x</p></li></ul>'],
+    ['<li><ol id="want"><li><p><b id="from">x</b></p></li></ol></li>'],
+    ['<p id="want">x</p>'],
+  ])('starts at the list for a body that starts with one: %s', (html) => {
+    document.body.innerHTML = html;
+    const from = document.getElementById('from') ?? at('want');
+    expect(firstBlock(from, true)).toBe(at('want'));
+  });
+
+  it('finds the block around a click, no larger than the given element', () => {
+    document.body.innerHTML =
+      '<ul id="list"><li id="item"><b id="bold">x</b></li></ul><li id="site"><div id="body"><i id="plain">y</i></div></li>';
+    expect(blockOf(at('bold'), at('list'))).toBe(at('item'));
+    expect(blockOf(at('item'), at('item'))).toBe(at('item'));
+    expect(blockOf(at('list'), at('list'))).toBe(at('list'));
+    expect(blockOf(at('plain'), at('body'))).toBe(at('body'));
+  });
+
+  describe('the text and the position in it', () => {
+    const block = () => {
+      document.body.innerHTML =
+        '<p id="p">\n  One <b>two</b>\n  three </p><p id="other">x</p>';
+      return at('p');
+    };
+
+    it.each([
+      ['the start of the block', 0, 0, 0],
+      ['the first letter', 0, 3, 0],
+      ['inside the first text', 0, 5, 2],
+      ['after the space that ends a text', 0, 7, 4],
+      ['inside the nested element', 1, 2, 6],
+      ['after folded whitespace', 2, 3, 8],
+      ['the end of the text', 2, 8, 13],
+      ['the space after the text', 2, 9, 13],
+      ['past the end of a text that got shorter', 2, 99, 13],
+    ])('%s', (_, child, offset, expected) => {
+      const p = block();
+      const node = p.childNodes[child]!;
+      const text = node.nodeType === 3 ? node : node.firstChild!;
+      expect(blockText(p, { offsetNode: text, offset })).toEqual({
+        text: 'One two three',
+        offset: expected,
+      });
+    });
+
+    it('has no position without a caret, on an element, or in another block', () => {
+      const p = block();
+      const text = { text: 'One two three' };
+      expect(blockText(p, null)).toEqual(text);
+      expect(blockText(p, undefined)).toEqual(text);
+      expect(blockText(p, { offsetNode: p, offset: 1 })).toEqual(text);
+      expect(
+        blockText(p, { offsetNode: at('other').firstChild!, offset: 1 }),
+      ).toEqual(text);
+    });
+  });
+});
+
+describe('the field a click stands for', () => {
+  const at = (id: string) => document.getElementById(id)!;
+  const token = (
+    path: FieldPath,
+    kind: ProbeToken['kind'] = 'string',
+    more: Partial<ProbeToken> = {},
+  ): ProbeToken => ({ document: 'blog/a', path, kind, ...more });
+  const body = () => token(['body'], 'markdown');
+
+  /** A page where each token is located on one element, given by id. */
+  const pageOf = (
+    html: string,
+    fields: Record<string, [ProbeToken, string, string?]>,
+    over: Partial<ClickPage> = {},
+  ) => {
+    document.body.innerHTML = html;
+    const tokens: Record<string, ProbeToken> = {};
+    const located = new Map<string, LocatedField>();
+    const candidates = new Map<
+      Element,
+      Array<{ token: string; locator: Locator }>
+    >();
+    for (const [key, [entry, id, attribute]] of Object.entries(fields)) {
+      const element = at(id);
+      const locator: Locator = {
+        indexes: [],
+        tagName: element.tagName,
+        ...(attribute === undefined ? {} : { attribute }),
+      };
+      tokens[key] = entry;
+      located.set(key, { locators: [locator], head: false });
+      candidates.set(element, [
+        ...(candidates.get(element) ?? []),
+        { token: key, locator },
+      ]);
+    }
+    const elementAt = (locator: Locator): Element | undefined =>
+      [...candidates].find(([, list]) =>
+        list.some((item) => item.locator === locator),
+      )?.[0];
+    const page: ClickPage = {
+      body: document.body,
+      tokens,
+      located,
+      invalidated: new Set<string>(),
+      at: (element: Element) => candidates.get(element),
+      trustedElement: (locator: Locator) => elementAt(locator),
+      trusted: () => true,
+      drop: () => {},
+      ...over,
+    };
+    const trusted = vi.fn(page.trusted);
+    const drop = vi.fn(page.drop);
+    return { ...page, trusted, drop };
+  };
+
+  it('names the field of the clicked element or of the nearest one around it', () => {
+    const page = pageOf('<div id="t"><b id="in">x</b></div>', {
+      one: [token(['title']), 't'],
+    });
+    const found = { document: 'blog/a', path: ['title'] };
+    expect(resolveClick(page, at('t'), null)).toEqual(found);
+    expect(resolveClick(page, at('in'), null)).toEqual(found);
+    expect(page.trusted.mock.calls[1]?.[0]).toBe(at('t'));
+  });
+
+  it('finds nothing on the body itself, outside every position', () => {
+    const page = pageOf('<p id="p">x</p><p id="t">y</p>', {
+      one: [token(['title']), 't'],
+    });
+    expect(resolveClick(page, at('p'), null)).toBeUndefined();
+    expect(resolveClick(page, document.body, null)).toBeUndefined();
+  });
+
+  it('takes the text of an element before its address', () => {
+    const page = pageOf('<a id="a">x</a>', {
+      address: [token(['link'], 'link'), 'a', 'href'],
+      label: [token(['label']), 'a'],
+    });
+    expect(resolveClick(page, at('a'), null)?.path).toEqual(['label']);
+  });
+
+  it('drops a position that no longer holds and takes the next one there', () => {
+    const page = pageOf('<div id="t">x</div>', {
+      one: [token(['old']), 't'],
+      two: [token(['new']), 't'],
+    });
+    page.trusted.mockReturnValueOnce(false);
+    expect(resolveClick(page, at('t'), null)?.path).toEqual(['new']);
+    expect(page.drop.mock.calls.map(([key]) => key)).toEqual(['one']);
+  });
+
+  it('stops at a position of which nothing holds, so no element around it answers', () => {
+    const page = pageOf('<div id="outer"><i id="t">x</i></div>', {
+      one: [token(['inner']), 't'],
+      two: [token(['outer']), 'outer'],
+    });
+    page.trusted.mockReturnValueOnce(false);
+    expect(resolveClick(page, at('t'), null)).toBeUndefined();
+    expect(page.drop.mock.calls.map(([key]) => key)).toEqual(['one']);
+  });
+
+  it('drops a position whose token is not known', () => {
+    const page = pageOf('<div id="t">x</div>', {
+      one: [token(['title']), 't'],
+    });
+    delete page.tokens.one;
+    expect(resolveClick(page, at('t'), null)).toBeUndefined();
+    expect(page.drop.mock.calls.map(([key]) => key)).toEqual(['one']);
+  });
+
+  const article =
+    '<article id="c"><h1 id="h">T</h1><p id="first">One</p><ul><li id="li">Two</li></ul><a id="a">site</a></article>';
+
+  it('names the body and the clicked block, from the position of its text', () => {
+    const page = pageOf(article, { one: [body(), 'first'] });
+    expect(
+      resolveClick(page, at('first'), {
+        offsetNode: at('first').firstChild!,
+        offset: 2,
+      }),
+    ).toEqual({ document: 'blog/a', path: ['body'], text: 'One', offset: 2 });
+    expect(resolveClick(page, at('li'), null)).toEqual({
+      document: 'blog/a',
+      path: ['body'],
+      text: 'Two',
+    });
+    // The space between blocks belongs to their container.
+    expect(resolveClick(page, at('c'), null)).toEqual({
+      document: 'blog/a',
+      path: ['body'],
+    });
+    expect(resolveClick(page, at('h'), null)).toBeUndefined();
+    expect(resolveClick(page, at('a'), null)).toBeUndefined();
+  });
+
+  it('says nothing of a block for the address of an element in a body', () => {
+    const page = pageOf('<div><p id="p">x</p></div>', {
+      one: [body(), 'p', 'title'],
+    });
+    expect(resolveClick(page, at('p'), null)).toEqual({
+      document: 'blog/a',
+      path: ['body'],
+    });
+  });
+
+  it.each([
+    ['a field named body that is no Markdown', token(['body'])],
+    ['Markdown in another field', token(['summary'], 'markdown')],
+    ['Markdown deeper than the body', token(['body', 0], 'markdown')],
+  ])('takes no blocks after %s', (_, entry) => {
+    const page = pageOf('<p id="first">One</p><p id="next">Two</p>', {
+      one: [entry, 'first'],
+    });
+    expect(resolveClick(page, at('next'), null)).toBeUndefined();
+    expect(resolveClick(page, at('first'), null)).toEqual({
+      document: 'blog/a',
+      path: entry.path,
+    });
+  });
+
+  it.each([
+    ['its document is invalidated', { invalidated: new Set(['blog/a']) }],
+    ['its position is not trusted', { trustedElement: () => undefined }],
+    ['nothing was located', { located: undefined }],
+  ])('takes no blocks of a body when %s', (_, over) => {
+    const page = pageOf(
+      '<p id="first">One</p><p id="next">Two</p>',
+      { one: [body(), 'first'] },
+      over,
+    );
+    expect(resolveClick(page, at('next'), null)).toBeUndefined();
+  });
+});
+
+describe('the fields around a clicked element', () => {
+  const at = (id: string) => document.getElementById(id)!;
+  const token = (
+    name: string,
+    kind: ProbeToken['kind'] = 'string',
+  ): ProbeToken => ({
+    document: 'blog/a',
+    path: [name],
+    kind,
+  });
+
+  /** A page where each token is located on one element. */
+  const pageOf = (
+    html: string,
+    fields: Array<[ProbeToken, string, (string | undefined)?]>,
+  ): ClickPage => {
+    document.body.innerHTML = html;
+    const tokens: Record<string, ProbeToken> = {};
+    const located = new Map<string, LocatedField>();
+    const elements = new Map<Locator, Element>();
+    fields.forEach(([entry, id, attribute], index) => {
+      const locator: Locator = {
+        indexes: [],
+        tagName: at(id).tagName,
+        ...(attribute === undefined ? {} : { attribute }),
+      };
+      tokens[`t${index}`] = entry;
+      located.set(`t${index}`, { locators: [locator], head: false });
+      elements.set(locator, at(id));
+    });
+    return {
+      body: document.body,
+      tokens,
+      located,
+      invalidated: new Set<string>(),
+      at: (element) => {
+        const found = [...located].flatMap(([key, field]) =>
+          field.locators
+            .filter((locator) => elements.get(locator) === element)
+            .map((locator) => ({ token: key, locator })),
+        );
+        return found.length ? found : undefined;
+      },
+      trusted: () => true,
+      trustedElement: (locator) => elements.get(locator),
+      drop: () => {},
+    };
+  };
+  const path = (page: ClickPage, id: string) =>
+    resolveClick(page, at(id), null)?.path;
+
+  it('takes the text inside the clicked element before a field around it', () => {
+    const page = pageOf(
+      '<div id="outer"><div id="card"><h2 id="h">Title</h2></div></div>',
+      [
+        [token('link', 'link'), 'outer', 'href'],
+        [token('title'), 'h'],
+      ],
+    );
+    expect(path(page, 'card')).toEqual(['title']);
+  });
+
+  it('keeps a field of the clicked element itself before a text inside it', () => {
+    const page = pageOf('<a id="a"><span id="s">Go</span></a>', [
+      [token('link', 'link'), 'a', 'href'],
+      [token('label'), 's'],
+    ]);
+    expect(path(page, 'a')).toEqual(['link']);
+  });
+
+  it('counts one field once, however often the element shows it', () => {
+    const page = pageOf(
+      '<div id="card"><b id="one">x</b><b id="two">x</b></div>',
+      [
+        [token('title'), 'one'],
+        [token('title'), 'two'],
+      ],
+    );
+    expect(path(page, 'card')).toEqual(['title']);
+  });
+
+  it('says nothing for an element that holds several texts', () => {
+    const page = pageOf(
+      '<div id="outer"><div id="card"><b id="one">x</b><i id="two">y</i></div></div>',
+      [
+        [token('link', 'link'), 'outer', 'href'],
+        [token('title'), 'one'],
+        [token('summary'), 'two'],
+      ],
+    );
+    expect(path(page, 'card')).toBeUndefined();
+  });
+
+  it.each([
+    ['a picture', token('photo', 'image'), undefined],
+    ['an attribute', token('title'), 'alt'],
+  ])('counts no text for %s inside it', (_, entry, attribute) => {
+    const page = pageOf(
+      '<div id="outer"><div id="card"><img id="img"></div></div>',
+      [
+        [token('link', 'link'), 'outer', 'href'],
+        [entry, 'img', attribute],
+      ],
+    );
+    expect(path(page, 'card')).toEqual(['link']);
+  });
+
+  it('opens no body from around it, and counts it beside another text', () => {
+    const body = token('body', 'markdown');
+    const html =
+      '<div id="outer"><div id="wrap"><div><p id="first">x</p></div><b id="title">y</b></div></div>';
+    const only = pageOf(html, [
+      [token('link', 'link'), 'outer', 'href'],
+      [body, 'first'],
+    ]);
+    expect(path(only, 'wrap')).toEqual(['link']);
+    const both = pageOf(html, [
+      [token('link', 'link'), 'outer', 'href'],
+      [body, 'first'],
+      [token('title'), 'title'],
+    ]);
+    expect(path(both, 'wrap')).toBeUndefined();
+  });
+
+  it('counts no text of a document that changed its structure', () => {
+    const page = pageOf('<div id="card"><b id="one">x</b></div>', [
+      [token('title'), 'one'],
+    ]);
+    expect(
+      resolveClick(
+        { ...page, invalidated: new Set(['blog/a']) },
+        at('card'),
+        null,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("takes no parent's data attribute, and the element's own", () => {
+    const page = pageOf('<div id="d"><b id="b">x</b></div>', [
+      [token('data'), 'd', 'data-label'],
+    ]);
+    expect(path(page, 'b')).toBeUndefined();
+    expect(path(page, 'd')).toEqual(['data']);
+  });
+
+  it.each(['aria-label', 'title'])(
+    "takes a parent's %s only for a picture or icon in the nearest button or link",
+    (attribute) => {
+      const page = pageOf(
+        '<div id="far"><a id="a"><img id="img"><svg><path id="path"></path></svg><i id="icon"></i><b id="word">Go</b></a></div><div id="div"><img id="loose"></div>',
+        [
+          [token('near'), 'a', attribute],
+          [token('far'), 'far', attribute],
+          [token('loose'), 'div', attribute],
+        ],
+      );
+      for (const id of ['img', 'path', 'icon'])
+        expect(path(page, id)).toEqual(['near']);
+      expect(path(page, 'word')).toBeUndefined();
+      expect(path(page, 'loose')).toBeUndefined();
+      expect(path(page, 'a')).toEqual(['near']);
+      expect(path(page, 'div')).toEqual(['loose']);
+    },
+  );
+});
+
+describe('the element a click is aimed at', () => {
+  const at = (id: string) => document.getElementById(id)!;
+  const box = (left: number, top: number, right: number, bottom: number) =>
+    ({ left, top, right, bottom }) as DOMRect;
+
+  /** A card whose link covers it: the link's own box is at 0 to 10, and the hit test finds `stack` at the point. */
+  const card = (stack: string[], rects = [box(0, 0, 10, 10)]) => {
+    document.body.innerHTML =
+      '<div id="card"><img id="img"><a id="a" href="/post"><span id="cover"></span><b id="word">Read</b><img id="badge"></a></div>';
+    at('a').getClientRects = () => rects as unknown as DOMRectList;
+    document.elementsFromPoint = () => stack.map(at);
+  };
+  const aim = (id: string, x = 50, y = 50) => {
+    const { element, href } = aimClick(at(id), x, y);
+    return [element.id, href];
+  };
+
+  it.each(['a', 'cover'])(
+    'is what lies under a stretched link, hit on its %s',
+    (id) => {
+      card([id, 'a', 'img', 'card']);
+      expect(aim(id)).toEqual(['img', '/post']);
+    },
+  );
+
+  it.each([
+    ['left edge', 0, 5],
+    ['right edge', 10, 5],
+    ['top edge', 5, 0],
+    ['bottom edge', 5, 10],
+  ])("is the link on its own box's %s", (_, x, y) => {
+    card(['a', 'img']);
+    expect(aim('a', x, y)).toEqual(['a', '/post']);
+  });
+
+  it.each([
+    ['left', -1, 5],
+    ['right', 11, 5],
+    ['above', 5, -1],
+    ['below', 5, 11],
+  ])('looks beneath just %s of the box', (_, x, y) => {
+    card(['a', 'img']);
+    expect(aim('a', x, y)).toEqual(['img', '/post']);
+  });
+
+  it.each(['word', 'badge'])(
+    'keeps what the link shows outside its box: %s',
+    (id) => {
+      card([id, 'a', 'img']);
+      expect(aim(id)).toEqual([id, '/post']);
+    },
+  );
+
+  it('keeps the link when the point is not on it, as for a keyboard', () => {
+    card(['img', 'card']);
+    expect(aim('a', 0, 50)).toEqual(['a', '/post']);
+  });
+
+  it('keeps the link that has no box of its own, or nothing beneath', () => {
+    card(['a', 'img'], []);
+    expect(aim('a')).toEqual(['a', '/post']);
+    card(['a']);
+    expect(aim('a')).toEqual(['a', '/post']);
+  });
+
+  it('keeps an element outside any link, without an address', () => {
+    card(['img']);
+    expect(aimClick(at('card'), 1, 1)).toEqual({ element: at('card') });
+  });
+});

@@ -46,7 +46,7 @@ export async function astroVersionOf(
 }
 
 /** The `version` of a package.json, or null when the file has none as a string. The file is parsed, so its value is checked. */
-async function versionField(file: string): Promise<string | null> {
+export async function versionField(file: string): Promise<string | null> {
   const parsed: unknown = JSON.parse(await readFile(file, 'utf8'));
   if (typeof parsed !== 'object' || parsed === null) return null;
   const version: unknown = Reflect.get(parsed, 'version');

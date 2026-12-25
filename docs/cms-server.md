@@ -75,7 +75,7 @@ Rules the dependency checker enforces: only `http/` imports `hono`; only `git/` 
 
 1. Read and validate `cms.config.ts`. An unknown key is an error.
 2. Clone the remote into `.cms/<site>/repo/` (or reuse it), check out `cms/work`, and check that `astro` resolves from the clone (`dependencies-missing` otherwise: the config must be inside the workspace, see "How a site gets its packages" in [configuration](configuration.md)).
-3. Read `state.json`. If it names a bundle, check that its files are valid; a missing or invalid bundle logs a warning and asks for a build with the reason `invalid-bundle`. With no bundle at all the reason is `first-start`.
+3. Read `state.json`. If it names a bundle, check that its files are valid; a missing or invalid bundle logs a warning and asks for a build with the reason `invalid-bundle`. With no bundle at all the reason is `first-start`. A bundle that other CMS code built is built again (the upgrade check below).
 4. Start the preview node on the served bundle and wait until `GET /__preview/config` answers. `--bundle <folder>` serves a built folder instead and turns the builder off.
 5. Listen. The log line `cms started` carries both ports.
 
@@ -84,7 +84,8 @@ The node is a child process (`start.ts --out <bundle>`) with a scrubbed environm
 - **Crashes:** the supervisor restarts the node after 1 s, 2 s, 4 s and 8 s, each wait twice the last; after 5 failures in a row `GET /api/status` shows the node as `failed` with the error. A failure counter resets once a node has stayed up.
 - **Output:** each stderr line of the node reaches the CMS log at `warn` level, cut at 1000 characters, with both preview secrets replaced by `***`.
 - **Swap:** the preview origin never changes. A build writes to a new folder while the old node serves. When it passes, the old node stops and the new one starts on the same port (a cold start of about a quarter of a second, plus about a second for the first render). If the swap fails, the failed bundle stays out of `state.json`, the supervisor returns to the bundle it served before when it can, and `status.errors.swap` carries the error.
-- **Protocol check:** after each build and at start, `bundle.json`'s `protocolVersion` is compared with the server's. A mismatch asks for one build per bundle id and pair of server versions (protocol and schema), so an upgrade rebuilds once again; the reason is `protocol-mismatch`, and if the new bundle still mismatches, `status.errors.protocolMismatch` shows it.
+- **Upgrade check:** each bundle entry of `state.json` records a hash of the CMS code that built it: the version in the root `package.json`, the source of `preview-render-server`, `preview-protocol`, `preview-contract` and `cms-contract` (without tests), and `package-lock.json`. Line endings and file times do not count. At start, a missing or different hash asks for one build with the reason `cms-upgrade` and logs why; the old bundle serves meanwhile, and stays if the build fails (a restart tries again). The start does not wait for the build.
+- **Protocol check:** after each build and at start, `bundle.json`'s `protocolVersion` is compared with the server's. A mismatch asks for one build per bundle id and pair of server versions (protocol and schema), so an upgrade rebuilds once again; the reason is `protocol-mismatch`, and if the new bundle still mismatches, `status.errors.protocolMismatch` shows it. When the upgrade check also fails at start, there is one build, with the reason `cms-upgrade`.
 - **Old bundles:** each build collects the folders it no longer needs. It keeps the two newest complete bundles, the served one and `lastGood`, and removes older ones, builds that did not finish, and their `-regions` folders. The start-up sweep removes what a crash leaves: build worktrees (`worktrees/build-<id>`), bundle folders with no `bundle.json`, and temporary index files.
 
 ### The bundle
@@ -257,6 +258,7 @@ The preview build is a full `astro build` plus the renderer's extras, run on a g
 | --- | --- |
 | `first-start` | The site has no bundle yet |
 | `invalid-bundle` | The bundle named in `state.json` is missing or invalid |
+| `cms-upgrade` | At start, the bundle was built by other CMS code, or `state.json` does not record by which |
 | `protocol-mismatch` | The bundle's protocol version differs from the server's (once per bundle id) |
 | `sync-code` | A sync saw `origin` move outside content paths (code: markup, CSS, schemas, a new or renamed file, an image, the lockfile). Content-only means every changed path is a modification of the file of a current, non-build-time document |
 | `save-rebuild` | A save or an undo changed a build-time field or removed a document that has one, or an undo brought back a document the bundle does not hold |
