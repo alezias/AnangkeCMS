@@ -869,13 +869,17 @@ function FieldView({
                   // A refused key writes nothing: setPath would throw for it, and so for any key under it.
                   if (refused) return;
                   const group = setPath(readStored(), [key], next);
-                  // A group that a removed value leaves empty, and that was not saved, goes with it. A list item stays.
+                  // A group that a removed value leaves empty goes back to how it was saved: absent, or null. A list item
+                  // that was not saved stays.
+                  if (next !== undefined || !isEmptyGroup(group)) {
+                    onChange(group);
+                    return;
+                  }
+                  const saved = fieldMap.savedAt(path);
                   const gone =
-                    next === undefined &&
-                    typeof path.at(-1) === 'string' &&
-                    isEmptyGroup(group) &&
-                    fieldMap.savedAt(path) === undefined;
-                  onChange(gone ? undefined : group);
+                    saved === null ||
+                    (saved === undefined && typeof path.at(-1) === 'string');
+                  onChange(gone ? saved : group);
                 }}
                 onJsonCommit={onJsonCommit}
                 readStored={() => getPath(readStored(), [key])}

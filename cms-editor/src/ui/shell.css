@@ -1366,6 +1366,11 @@ footer .language {
   padding-inline-end: 1.75rem;
 }
 
+/* The changed dot is a little taller than its line: without this the fields below would move as it comes and goes. */
+.label-line .draft-dot {
+  margin-block: -0.125rem;
+}
+
 /* A label is 14 px, medium weight and muted, so it reads as part of its own input. */
 .label-line,
 .content-create > label,

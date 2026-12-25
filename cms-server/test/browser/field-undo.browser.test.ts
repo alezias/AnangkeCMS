@@ -82,13 +82,6 @@ async function settledPlaces(page: Page): Promise<number[]> {
   return last;
 }
 
-/** How far the form is from where it stood. The changed mark makes its label a fraction of a pixel taller. */
-async function movedFrom(page: Page, before: readonly number[]) {
-  const now = await placesOf(page);
-  expect(now).toHaveLength(before.length);
-  return Math.max(...now.map((at, i) => Math.abs(at - (before[i] ?? 0))));
-}
-
 describe('the Undo button, on the sample site', () => {
   it('puts a title back in the form and in the page, gives it again with Redo, and moves nothing when it appears', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
@@ -119,7 +112,7 @@ describe('the Undo button, on the sample site', () => {
         await browserExpect(heading).toHaveText(edited);
         await browserExpect(buttons).toHaveCount(1);
         await browserExpect(drawer).toHaveCount(1);
-        expect(await movedFrom(page, before)).toBeLessThan(1);
+        expect(await placesOf(page)).toStrictEqual(before);
 
         await page
           .getByRole('button', { name: 'Undo the change in Title' })
@@ -131,13 +124,39 @@ describe('the Undo button, on the sample site', () => {
           name: 'Redo: Title',
         });
         await browserExpect(redo).toBeFocused();
-        expect(await movedFrom(page, before)).toBeLessThan(1);
+        expect(await placesOf(page)).toStrictEqual(before);
 
         await redo.click();
         await browserExpect(title).toHaveValue(edited);
         await browserExpect(heading).toHaveText(edited);
         await browserExpect(drawer).toHaveCount(1);
         expect(errors).toStrictEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('leaves the saved value and offers Redo after a double click', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browser?.newContext({
+        viewport: { width: 1400, height: 900 },
+      });
+      if (context === undefined) throw new Error('Chromium did not start');
+      try {
+        const page = await context.newPage();
+        await opened(page, cmsOrigin, previewOrigin, 'blog/blog-1');
+        const title = page.getByRole('textbox', { name: /^Title/ }).first();
+        const saved = await title.inputValue();
+        await title.fill(`${saved} now`);
+
+        await page
+          .getByRole('button', { name: 'Undo the change in Title' })
+          .dblclick();
+        await browserExpect(
+          page.getByRole('button', { name: 'Redo: Title' }),
+        ).toBeVisible();
+        await browserExpect(title).toHaveValue(saved);
       } finally {
         await context.close();
       }

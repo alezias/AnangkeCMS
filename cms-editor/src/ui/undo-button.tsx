@@ -108,7 +108,10 @@ function UndoButton({
           disabled={disabled}
           aria-label={name}
           data-tip={tip}
-          onClick={(event) => press(event.currentTarget)}
+          // The second press of a double click lands on the Redo the first one put there.
+          onClick={(event) => {
+            if (event.detail <= 1) press(event.currentTarget);
+          }}
           onPointerLeave={() => redo.release(owner)}
           onBlur={() => redo.release(owner)}
         >

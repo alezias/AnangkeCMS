@@ -43,6 +43,23 @@ const SCHEMA = {
       type: 'object',
       properties: { name: { type: 'string' }, role: { type: 'string' } },
     },
+    seo: {
+      anyOf: [
+        {
+          type: 'object',
+          properties: {
+            keyword: { type: 'string' },
+            social: {
+              anyOf: [
+                { type: 'object', properties: { handle: { type: 'string' } } },
+                { type: 'null' },
+              ],
+            },
+          },
+        },
+        { type: 'null' },
+      ],
+    },
     rows: {
       type: 'array',
       items: {
@@ -352,6 +369,32 @@ describe('the Undo of a field', () => {
     expect(store.dirtyKeys()).toEqual([]);
   });
 
+  it.each([
+    ['a child of a group saved as null', null, 'keyword', null],
+    ['a group inside a group saved as null', null, 'handle', null],
+    [
+      'a group saved as null inside another group',
+      { keyword: 'k', social: null },
+      'handle',
+      { keyword: 'k', social: null },
+    ],
+  ])(
+    'puts the null back after the only edit of %s, and Redo gives the edit again',
+    async (_case, seo, label, saved) => {
+      const { root, draft, store } = await formOf({
+        value: { ...VALUE, seo },
+      });
+      await enter(control(root, label), 'typed');
+      const edited = draft().seo;
+      await press(buttonIn(field(root, label)));
+      expect(draft().seo).toStrictEqual(saved);
+      expect(store.dirtyKeys()).toEqual([]);
+      await press(buttonIn(field(root, label)));
+      expect(draft().seo).toStrictEqual(edited);
+      expect(control(root, label).value).toBe('typed');
+    },
+  );
+
   it('has none on a group, and none in a document never saved', async () => {
     const { root } = await formOf();
     await enter(control(root, 'name'), 'Bob');
@@ -560,6 +603,16 @@ describe('the Redo', () => {
     await press(button);
     expect(title(root)).toBe(button);
     expect(document.activeElement).toBe(button);
+  });
+
+  it('is not pressed by the second press of a double click', async () => {
+    const { root } = await undone();
+    await act(() => {
+      title(root)?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, detail: 2 }),
+      );
+    });
+    expect(undoNames(root)).toEqual(['Redo: Title']);
   });
 
   it('ends at the next edit of the field, also one taken back', async () => {
