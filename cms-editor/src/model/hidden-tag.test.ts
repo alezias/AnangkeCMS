@@ -108,6 +108,42 @@ describe('createHiddenTags', () => {
     expect(tagOf('homepage').value).toBe(false);
   });
 
+  it('reads a missing value as hidden when the schema default hides, and as shown otherwise', () => {
+    const withDefault: Entry = {
+      name: 'posts',
+      schema: {
+        type: 'object',
+        properties: { draft: { type: 'boolean', default: true } },
+        required: [],
+      },
+    };
+    const { drafts, tagOf } = setup([itemOf('posts/a')], [withDefault]);
+    drafts.open('posts/a', { revision: 'r1', value: { title: 'A' } });
+    const tag = tagOf('posts/a');
+    expect(tag.value).toBe(false);
+    drafts.set('posts/a', ['title'], 'B');
+    expect(tag.value).toBe(true);
+  });
+
+  it('shows no tag for an always-shown collection, even with the hiding value stored', () => {
+    const always: Entry = {
+      name: 'posts',
+      visibility: 'always',
+      schema: {
+        type: 'object',
+        properties: { draft: { type: 'boolean' } },
+        required: [],
+      },
+    };
+    const { drafts, tagOf } = setup([itemOf('posts/a')], [always]);
+    drafts.open('posts/a', { revision: 'r1', value: { draft: true } });
+    const tag = tagOf('posts/a');
+    expect(tag.value).toBe(false);
+    drafts.set('posts/a', ['draft'], false);
+    drafts.set('posts/a', ['draft'], true);
+    expect(tag.value).toBe(false);
+  });
+
   it('gives the same signal for the same key, so a row keeps one', () => {
     const { tagOf } = setup([]);
     expect(tagOf('posts/a')).toBe(tagOf('posts/a'));

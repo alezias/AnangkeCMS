@@ -606,6 +606,12 @@ describe('SidePanel: the Hidden tag', () => {
     return value;
   }
 
+  const NAMES: Record<string, string> = {
+    'blog/a': 'Alpha',
+    'blog/b': 'Bravo',
+    'blog/c': 'Charlie',
+  };
+
   function rowsOf(hiddenOf?: (key: string) => boolean): HTMLElement {
     const root = document.createElement('div');
     render(
@@ -614,6 +620,7 @@ describe('SidePanel: the Hidden tag', () => {
         dirtyDocuments={['blog/a']}
         strings={en}
         onOpen={vi.fn()}
+        nameOf={(key) => NAMES[key]}
         hiddenOf={hiddenOf}
       />,
       root,
@@ -621,19 +628,32 @@ describe('SidePanel: the Hidden tag', () => {
     return root;
   }
 
-  it('shows the tag on each row the site hides, after the unsaved dot, and on no other row', () => {
+  it('shows the tag on the key line of each row the site hides, after the key, and on no other row', () => {
     const root = rowsOf((key) => key !== 'blog/b');
     const row = (key: string) =>
       must(root.querySelector<HTMLElement>(`li[data-key="${key}"]`));
-    const tag = must(row('blog/a').querySelector('[data-badge="hidden"]'));
+    const tag = must(
+      row('blog/a').querySelector('.doc-id [data-badge="hidden"]'),
+    );
     expect(tag.textContent).toBe('Hidden');
     expect(
-      must(row('blog/a').querySelector('.draft-dot')).compareDocumentPosition(
-        tag,
-      ) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+      row('blog/a').querySelector('.doc-name [data-badge="hidden"]'),
+    ).toBeNull();
     expect(row('blog/b').querySelector('[data-badge="hidden"]')).toBeNull();
     expect(row('blog/c').querySelector('[data-badge="hidden"]')).not.toBeNull();
+  });
+
+  it('keeps the unsaved dot before the name, and reads a row as its name, its key, then the tag', () => {
+    const root = rowsOf((key) => key === 'blog/a');
+    const button = must(
+      root.querySelector<HTMLElement>('li[data-key="blog/a"] > button'),
+    );
+    const name = must(button.querySelector('.doc-name'));
+    expect(name.firstElementChild).toBe(
+      must(button.querySelector('.draft-dot')),
+    );
+    expect(name.textContent).toBe('Alpha');
+    expect(button.textContent).toBe('Alpha blog/a Hidden');
   });
 
   it('shows no tag when it is given no answer of the site', () => {

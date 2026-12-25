@@ -283,16 +283,21 @@ export function ContentTree({
     return (
       <>
         {dirtyKeys.has(key) && <DraftDot strings={strings} />}
-        {(hiddenOf?.(key) ?? item.hidden === true) &&
-          badge('hidden', strings.badgeHidden)}
-        {node.label}
-        <span class="tree-key">{key}</span>
+        {node.label} <span class="tree-key">{key}</span>
         {(item.error === true || erroredKeys.has(key)) &&
           badge('error', strings.badgeError)}
         {item.editable === false && badge('read-only', strings.badgeReadOnly)}
         {item.buildTime === true && badge('build-time', strings.badgeBuildTime)}
       </>
     );
+  }
+
+  /** The "Hidden" tag of a document the site hides: at the end of its row, where the label does not cut it. */
+  function renderEnd(node: ContentNode): JSX.Element | undefined {
+    if (node.kind !== 'document') return undefined;
+    const hidden = hiddenOf?.(node.key) ?? node.item.hidden === true;
+    // The space is the gap the reader of the row's name hears after the key.
+    return hidden ? <> {badge('hidden', strings.badgeHidden)}</> : undefined;
   }
 
   function selectRow(id: string): void {
@@ -394,6 +399,7 @@ export function ContentTree({
           aria-label={strings.contentHeading}
           items={model.roots}
           renderLabel={renderLabel}
+          renderEnd={renderEnd}
           expanded={searching ? searchExpanded : expanded}
           onExpandedChange={changeExpanded}
           selectedId={selectedId}

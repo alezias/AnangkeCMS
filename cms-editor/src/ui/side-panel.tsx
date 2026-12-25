@@ -63,7 +63,7 @@ interface DocumentRowProps {
   readonly current: boolean;
   /** A row of a document with a draft shows the mark. */
   readonly dirty: boolean;
-  /** A row of a document the site hides shows the "Hidden" tag, after the mark. */
+  /** A row of a document the site hides shows the "Hidden" tag, on its key's line. */
   readonly hidden: boolean;
   readonly name: string | undefined;
   readonly strings: Strings;
@@ -88,12 +88,8 @@ function DocumentRow({
   showPath = false,
   places = [],
 }: DocumentRowProps) {
-  const mark = (
-    <>
-      {dirty && <DraftDot strings={strings} />}
-      {hidden && badge('hidden', strings.badgeHidden)}
-    </>
-  );
+  const mark = dirty ? <DraftDot strings={strings} /> : undefined;
+  const tag = hidden ? badge('hidden', strings.badgeHidden) : undefined;
   return (
     <li data-key={documentKey}>
       <button
@@ -111,6 +107,7 @@ function DocumentRow({
                 <span class="row-path">{documentPathOf(documentKey)}</span>
               </>
             )}
+            {tag && <> {tag}</>}
             {places.length > 0 && (
               <>
                 {' '}
@@ -124,7 +121,12 @@ function DocumentRow({
             )}
           </>
         ) : (
-          <DocumentLabel documentKey={documentKey} name={name} mark={mark} />
+          <DocumentLabel
+            documentKey={documentKey}
+            name={name}
+            mark={mark}
+            tag={tag}
+          />
         )}
       </button>
     </li>

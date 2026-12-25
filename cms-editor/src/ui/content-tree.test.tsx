@@ -192,7 +192,7 @@ describe('ContentTree', () => {
     expect(bravo.querySelector('[data-badge="read-only"]')).toBeNull();
   });
 
-  it('shows the Hidden tag after the unsaved dot of a document the site hides, and on no other row', async () => {
+  it('shows the Hidden tag at the end of the row of a document the site hides, after its unsaved dot, and on no other row', async () => {
     const { root } = mount(
       { dirty: ['blog/a'], hiddenOf: (key) => key === 'blog/a' },
       {
@@ -209,12 +209,18 @@ describe('ContentTree', () => {
     must(rowOf(root, 'collection:blog')).click();
     await flush();
     const alpha = must(rowOf(root, 'document:blog/a'));
-    const tag = must(alpha.querySelector('[data-badge="hidden"]'));
+    const tag = must(alpha.querySelector('.tree-end [data-badge="hidden"]'));
     expect(tag.textContent).toBe('Hidden');
     expect(
       must(alpha.querySelector('.draft-dot')).compareDocumentPosition(tag) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    // The label is what gets cut; the tag is outside it.
+    expect(alpha.querySelector('.tree-label [data-badge="hidden"]')).toBeNull();
+    // A row reads as its name, its key, then the tag.
+    expect(must(alpha.querySelector('.tree-row')).textContent).toBe(
+      'Alpha blog/a Hidden',
+    );
     expect(
       rowOf(root, 'document:blog/b')?.querySelector('[data-badge="hidden"]'),
     ).toBeNull();
