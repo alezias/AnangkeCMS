@@ -238,7 +238,7 @@ The options of `preview:probe-options` are `{ json?: false, exclude? }`: `json: 
 
 Protocol 4 is fixed at the first release that ships it (`v0.1.0`): after that tag, any change to a message's shape or to what a path means needs a version bump. A preview bundle built before a protocol change must be rebuilt; the editor refuses a mismatch instead of guessing.
 
-A **probe render** is a second render in which the overlay replaces each field it hands to the page by a short token, so the bridge can find the element that shows each field. That is how Show in preview and click to field locate a field without the site's markup knowing about the CMS. The fields of collections are capped at 5,000 tokens (`complete: false` when the cap is reached); JSON data files have a limit of their own.
+A **probe render** is a second render in which the overlay replaces each field it hands to the page by a short token, so the bridge can find the element that shows each field. That is how Show in preview and click to field locate a field without the site's markup knowing about the CMS. The fields of collections are capped at 5,000 tokens (`complete: false` when the cap is reached); JSON data files have a limit of their own. Entries get tokens in the order they are read, so two kinds of entry have up to 500 more past the cap: the one whose id the address shows, and the ones the page reads by name. The other entries past the cap have no positions, which is a known limit.
 
 The strings of JSON data files (a menu, the site settings) get a token too, with the paths of the inferred field tree and a limit of 2,000 tokens of their own, which does not set `complete: false` when it is passed. The probe leaves alone, and names in `skipped`, the values that are not texts of the page: image paths, numbers and sizes, hex colors, the fields of `buildTimeFields`, and the fields past the limit. It also names every field of a file whose values can reach the page without the probe: a file that a client script imports (`client-data.json`), or that a site module read while it loaded. The texts at the root of a file are named as well, because a named import (`import { title } from './site.json'`) reads them as plain values that the overlay does not see. Whether the page shows a skipped field is unknown unless it was located, so the editor never says that the page does not show it.
 
@@ -433,7 +433,7 @@ and what was read while the page rendered.
 | `pages` | the one that `pages` of the [settings file](own-site.md#settings-the-site-keeps-itself-anangkejson) names for the address, when it exists. Also on a paginated page |
 | `props` | the collection entry that `getStaticPaths` passes, as the props or a direct value of them. With several, the one whose id matches the address |
 | `read` | an entry in `named` whose id matches a route parameter |
-| `param` | an entry of a collection that `getStaticPaths` read with `getCollection`, whose id matches a route parameter |
+| `param` | an entry of a collection that `getStaticPaths` read with `getCollection`, whose id matches a route parameter. When the page's `getStaticPaths` reads none, the collections that earlier calls read in the same worker |
 
 An id matches in three ways, tried in this order: the whole id, the id without
 its language folder (`en/`, `pt-BR/`), or its last part. A tie finds nothing.
@@ -442,8 +442,11 @@ Fixed pages that pass and name no entry have none either; nor does a page whose
 props are only the entry's data, unless a parameter matches.
 
 A site that keeps the result of `getCollection` in a variable of a module is
-seen reading it on the first render only, so `param` finds nothing on later
-ones. The `documents` list of a render answer has the same gap.
+seen reading it once only. For `param`, each worker remembers what every
+`getStaticPaths` it ran has read, and uses that for a page whose own
+`getStaticPaths` reads nothing. The address book lists every route before it
+renders, so its worker knows them all; a new render worker knows only what it
+has run. The `documents` list of a render answer still misses the collection.
 
 Both fields are optional: a bundle built before them sends neither. The preview
 protocol is unchanged, and the bridge does not forward them.

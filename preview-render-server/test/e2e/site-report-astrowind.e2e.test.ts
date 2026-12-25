@@ -45,7 +45,11 @@ describe.skipIf(!NAMED)('site:report on AstroWind', () => {
     const lines = run.stdout.split('\n');
     expect(lines).toContain('Settings file: none (anangke.json).');
     expect(lines).toContain(
-      '  post: tier 3, as it comes (0 of 7 entries have a page of their own)',
+      '  post: tier 3, as it comes (7 of 7 entries have a page of their own)',
+    );
+    // Its posts are kept in a module, so their pages were found by the parameter alone.
+    expect(lines).toContain(
+      '  `post`: the permalink may be `/{id}` (7 of 7 entries found by a parameter alone).',
     );
     expect(lines).toContain('  38 addresses listed.');
     expect(run.stdout).not.toContain('Not known:');
