@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { normalizePagePath, ownDocumentOf, pageTitleOf } from './page-owner.ts';
+import {
+  normalizePagePath,
+  ownDocumentOf,
+  pageOwnOf,
+  pageTitleOf,
+} from './page-owner.ts';
 
 describe('normalizePagePath', () => {
   it('reads an empty path as the home page and drops trailing slashes', () => {
@@ -331,5 +336,43 @@ describe('pageTitleOf', () => {
       '/blog/other',
     );
     expect(pageTitleOf('/nothing', undefined, nameOf, 'Home')).toBe('/nothing');
+  });
+});
+
+describe('pageOwnOf', () => {
+  const permalinks = new Map([['products', '/producto/{id}']]);
+
+  it('is the document the render named, before the name rules', () => {
+    expect(
+      pageOwnOf(
+        { document: 'products/x', rule: 'props' },
+        '/producto/x',
+        ['products/x', 'products/y'],
+        permalinks,
+      ),
+    ).toBe('products/x');
+    expect(
+      pageOwnOf(
+        { document: 'products/y', rule: 'param' },
+        '/producto/x',
+        ['products/x', 'products/y'],
+        permalinks,
+      ),
+    ).toBe('products/y');
+  });
+
+  it('reads a renamed address through the permalink when the render named none', () => {
+    expect(
+      pageOwnOf(undefined, '/producto/x', ['products/x'], permalinks),
+    ).toBe('products/x');
+    expect(ownDocumentOf('/producto/x', ['products/x'], permalinks)).toBe(
+      'products/x',
+    );
+  });
+
+  it('is undefined when the render named none and no rule finds one', () => {
+    expect(pageOwnOf(undefined, '/about', ['products/x'], permalinks)).toBe(
+      undefined,
+    );
   });
 });

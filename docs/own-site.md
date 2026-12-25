@@ -247,8 +247,8 @@ A site can carry some of its settings in its own repository, in `anangke.json` b
 | `collections.<name>.readOnly`, `.fixed` | `true` adds the collection to `readOnlyCollections` or `fixedCollections`. `false` does not take it out of the site config's list. |
 | `collections.<name>.body`, `.visibility` | As `body` and `visibility` of the preview site config. |
 | `collections.<name>.newEntryFormat` | `json`, `md`, `mdx` or `yaml`. |
-| `collections.<name>.shared` | `true` or `false`. Checked and written to the bundle; nothing reads it yet. |
-| `pages` | An address, without the site's `base`, to the key of the document it shows, such as `{ "/about": "pages/about" }`. It wins over what the preview finds in the page's own render. Two addresses may name one document. |
+| `collections.<name>.shared` | `true` or `false`. `true` says the whole site uses the collection's documents: the editor lists them under **Shared across the site**. |
+| `pages` | An address, without the site's `base`, to the key of the document it shows, such as `{ "/about": "pages/about" }`. It wins over what the preview finds in the page's own render. Two addresses may name one document. The editor does not list that document as shared by its collection: it shows under **Shared across the site** only where the header, navigation or footer shows it. |
 | `reload` | URL paths of pages that reload after an edit, without the site's `base`. |
 | `buildTimeFields` | Document key to a list of field paths that build code reads, as in the preview site config. The file can add fields, but never narrow a data file that the build already reads. A data file it adds must be JSON or YAML under `src/`. |
 | `uiHints` | `<collection>.<path>` to `{ label, widget, hidden }`. |

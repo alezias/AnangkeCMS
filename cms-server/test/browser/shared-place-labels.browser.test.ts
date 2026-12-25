@@ -45,8 +45,21 @@ function statusLine(page: Page, text: RegExp) {
 /** The button of a row of the shared group. */
 function sharedRow(page: Page, key: string) {
   return page.locator(
-    `.list-group-shared > ul > li[data-key="${key}"] > button`,
+    `.list-group-shared > details > ul > li[data-key="${key}"] > button`,
   );
+}
+
+/** Opens the shared group. A group of more than five rows starts closed, so its rows are not laid out until it is opened. */
+async function openShared(page: Page): Promise<void> {
+  const group = page.locator('.list-group-shared > details');
+  await group.waitFor({ state: 'attached' });
+  if (
+    !(await group.evaluate(
+      (element) => element instanceof HTMLDetailsElement && element.open,
+    ))
+  )
+    await page.locator('.list-group-shared > details > summary').click();
+  await browserExpect(group).toHaveAttribute('open', '');
 }
 
 /** What a row shows: its place's opacity, and where its name sits in the row, with the row's height. */
@@ -86,6 +99,7 @@ describe('the shared group of the side panel names the places of its documents',
         await statusLine(page, /^Page \/ rendered in /).waitFor({
           state: 'attached',
         });
+        await openShared(page);
         const row = sharedRow(page, SOCIAL);
         await row.waitFor();
         expect(
@@ -128,6 +142,7 @@ describe('the shared group of the side panel names the places of its documents',
         await statusLine(page, /^Page \/ rendered in /).waitFor({
           state: 'attached',
         });
+        await openShared(page);
         const row = sharedRow(page, SOCIAL);
         await row.waitFor();
         // The place arrives after the row, with the page's render.
@@ -176,6 +191,7 @@ describe('the shared group of the side panel names the places of its documents',
         expect(
           await page.evaluate(() => matchMedia('(hover: none)').matches),
         ).toBe(true);
+        await openShared(page);
         const row = sharedRow(page, SOCIAL);
         await row.waitFor();
         await row.locator('.row-place').waitFor();
@@ -217,7 +233,7 @@ describe('the shared group of the side panel names the places of its documents',
           'Also used on other pages.',
         );
         await browserExpect(heading).toHaveAccessibleName(
-          'Shared across the site',
+          'Shared across the site: 4',
         );
       } finally {
         await context.close();

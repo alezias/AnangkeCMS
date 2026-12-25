@@ -2,9 +2,21 @@
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
 import { effect, type ReadonlySignal } from '@preact/signals';
-import { documentName, underBase, withBase, withoutBase } from 'cms-contract';
+import {
+  collectionOfKey,
+  documentName,
+  underBase,
+  withBase,
+  withoutBase,
+} from 'cms-contract';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'preact/hooks';
 import { keyPressOf, type Shortcut, shortcutOf } from 'preview-protocol';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import { pageAddressOf } from '../model/address.ts';
@@ -32,7 +44,12 @@ import { sameFieldPath } from '../model/field-map.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
-import { ownDocumentOf, pageTitleOf, samePage } from '../model/page-owner.ts';
+import {
+  ownDocumentOf,
+  pageOwnOf,
+  pageTitleOf,
+  samePage,
+} from '../model/page-owner.ts';
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
 import { pagePathOfKey } from '../model/permalink.ts';
 import type { DraftPersister } from '../model/persist.ts';
@@ -44,12 +61,13 @@ import {
   keyshortcutsOf,
   saveShortcutLabel,
 } from '../model/shortcuts.ts';
+import type { SiteSchema } from '../model/site-schema.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { AlsoContext, type AlsoLineValue } from './also-line.tsx';
 import { blurCommitOf } from './blur-commit.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
-import type { ContentTreeProps } from './content-tree.tsx';
+import type { ContentReveal, ContentTreeProps } from './content-tree.tsx';
 import { DocumentForm } from './document-form.tsx';
 import { Drawers } from './drawers.tsx';
 import type { FieldServices } from './fields/field-props.ts';
@@ -74,6 +92,11 @@ interface AlsoState {
 export const NOTE_MS = 4000;
 
 const NO_PERMALINKS: ReadonlyMap<string, string> = new Map();
+const NO_PAGE_DOCUMENTS: ReadonlyMap<string, string> = new Map();
+const NO_ENTRIES: ReadonlyMap<
+  string,
+  { readonly shared?: boolean; readonly label?: string }
+> = new Map();
 
 export interface AppProps {
   readonly shell: Shell;
@@ -110,6 +133,10 @@ export interface AppProps {
   readonly permalinks?: ReadonlySignal<ReadonlyMap<string, string>>;
   /** The paths of the site's fixed pages, listed by the page picker. */
   readonly fixedPages?: ReadonlySignal<readonly string[]>;
+  /** The document the settings file's `pages` names for each address, by address without the base. */
+  readonly pageDocuments?: ReadonlySignal<ReadonlyMap<string, string>>;
+  /** The site's collections by name, from the schema: a collection's label names its line, and a shared one lists its documents across the site. */
+  readonly entries?: SiteSchema['entries'];
   /** The site's `base`, undefined for a site at the root. */
   readonly base?: ReadonlySignal<string | undefined>;
   /** The origin of the live site, whose pasted addresses the page picker takes. */
@@ -143,6 +170,8 @@ export function App({
   hiddenOf,
   permalinks,
   fixedPages,
+  pageDocuments,
+  entries,
   base,
   liveOrigin,
   otherTab,
@@ -181,6 +210,14 @@ export function App({
   const tab = chosen.at === closedByPage ? chosen.tab : 'page';
   const setTab = (next: ListTab): void =>
     setChosen({ tab: next, at: session.closedByPage.peek() });
+  // A line of the list opens All site content on its collection. Each line click is a new reveal, so a repeat click reveals again.
+  const [reveal, setReveal] = useState<ContentReveal | undefined>(undefined);
+  const revealCount = useRef(0);
+  const openCollection = (collection: string): void => {
+    revealCount.current += 1;
+    setTab('all');
+    setReveal({ collection, at: revealCount.current });
+  };
   const listTab = contentTree === undefined ? 'page' : tab;
   const formOpen = session.current.value !== undefined;
   // The key of the document a list row opened, and whether the focus was in the document view when it closed. When the view
@@ -444,11 +481,62 @@ export function App({
   const pageKey =
     sitePath === undefined
       ? undefined
-      : ownDocumentOf(
+      : pageOwnOf(
+          view.pageOwn,
           sitePath,
           view.documents,
           permalinks?.value ?? NO_PERMALINKS,
         );
+  const fixedList = fixedPages?.value;
+  const namedPages = pageDocuments?.value ?? NO_PAGE_DOCUMENTS;
+  const permalinkMap = permalinks?.value ?? NO_PERMALINKS;
+  const schemaEntries = entries?.value;
+  /** The collections the settings file marks as shared across the site. */
+  const sharedCollections = useMemo(
+    () =>
+      new Set(
+        [...(schemaEntries ?? NO_ENTRIES)]
+          .filter(([, entry]) => entry.shared === true)
+          .map(([name]) => name),
+      ),
+    [schemaEntries],
+  );
+  /** The own documents of the other pages: the fixed pages' (a page may read a footer's home document), and the documents the settings file's pages name for the other addresses. A page may read them, but they are not its own. */
+  const elsewhere = useMemo(() => {
+    const named = [...namedPages]
+      .filter(([path]) => sitePath === undefined || !samePage(path, sitePath))
+      .map(([, key]) => key);
+    // What the settings file says wins over a guess from the names: a fixed page the file names gets no guess, and a guess of
+    // a collection the site shares stays out, so the collection lists the document as shared.
+    const guessed = (fixedList ?? [])
+      .filter(
+        (path) =>
+          path !== sitePath &&
+          ![...namedPages.keys()].some((address) => samePage(address, path)),
+      )
+      .map((path) => ownDocumentOf(path, view.documents, permalinkMap))
+      .filter(
+        (key): key is string =>
+          key !== undefined &&
+          !sharedCollections.has(collectionOfKey(key) ?? ''),
+      );
+    return new Set(
+      [...guessed, ...named].filter(
+        (key): key is string => key !== undefined && key !== pageKey,
+      ),
+    );
+  }, [
+    fixedList,
+    namedPages,
+    sharedCollections,
+    sitePath,
+    view.documents,
+    permalinkMap,
+    pageKey,
+  ]);
+  /** The label the site gives a collection, so a line names it as the collection's own name does. */
+  const collectionLabelOf = (collection: string): string | undefined =>
+    schemaEntries?.get(collection)?.label;
   const pageName =
     sitePath === undefined
       ? strings.breadcrumbPage
@@ -743,6 +831,13 @@ export function App({
             evidence={shell.evidence.value}
             openDocument={session.current.value?.key}
             own={pageKey}
+            named={view.pageNamed}
+            elsewhere={elsewhere}
+            sharedCollections={sharedCollections}
+            collectionLabelOf={collectionLabelOf}
+            onCollection={
+              contentTree === undefined ? undefined : openCollection
+            }
             picker={
               <PagePicker
                 name={pageName}
@@ -766,7 +861,6 @@ export function App({
             noPage={view.noPage === true}
             renderFailure={view.renderFailure}
             onHomePage={() => shell.openPage(withBase(base?.value, '/'))}
-            wholeCollections={view.collections}
             strings={strings}
             nameOf={nameOf}
             hiddenOf={hiddenOf}
@@ -797,6 +891,7 @@ export function App({
                       }
                     },
                     openCount: () => session.openCount(),
+                    reveal,
                     // A new document waits for the draft restoration, as an open does: its key may hold a stored draft not yet restored.
                     onCreate: (key, title, type) => {
                       if (

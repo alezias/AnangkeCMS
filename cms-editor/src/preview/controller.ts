@@ -10,9 +10,11 @@ import {
   type FieldError,
   type FieldPath,
   type HighlightMessage,
+  isOwnRule,
   isPageMessage,
   type Limit,
   type MediaInfo,
+  type OwnDocument,
   PROTOCOL_VERSION,
   type ProbeOptions,
   protocolMismatch,
@@ -47,6 +49,11 @@ export type PreviewEvent =
       /** The `src` of each image placeholder of the render (`""` for an empty image). Empty for a bundle that names none. */
       readonly placeholders: readonly string[];
       readonly renderMs: number;
+      /** The page's own document, as the render named it: absent when no rule finds one, and when its rule is one this
+       *  editor does not know (the name rules then decide). */
+      readonly own?: OwnDocument;
+      /** The entries the page read by name while it rendered. Absent from a bundle built before the render sent them. */
+      readonly named?: readonly string[];
       /** Whether the answer is to the newest draft. An answer to an older one changes nothing in the shell. */
       readonly current: boolean;
       /** The draft this render answers. Absent for a render without a draft. */
@@ -393,6 +400,10 @@ export function createPreviewController(
           limits: data.limits,
           placeholders: (data.placeholders ?? []).map((item) => item.src),
           renderMs: data.renderMs,
+          ...(data.own !== undefined && isOwnRule(data.own.rule)
+            ? { own: data.own }
+            : {}),
+          ...(data.named === undefined ? {} : { named: data.named }),
           current,
           ...(data.draftId === undefined ? {} : { draftId: data.draftId }),
         };

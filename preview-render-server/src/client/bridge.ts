@@ -191,15 +191,22 @@ export async function startBridge(
             renderMs: rendered.renderMs,
           });
       }
+      // Everything of the answer but the page's markup, its head, its mode, the probe's tokens and a draft id of its own.
+      // The type, the path and the draft id of the message come last, so no field of the answer can replace them, and a
+      // draft without an id sends none.
+      const {
+        html: _html,
+        head: _head,
+        mode: _mode,
+        probe: _probe,
+        draftId: _draftId,
+        ...answer
+      } = rendered as RenderResponse & { readonly draftId?: unknown };
       send({
+        ...answer,
         type: 'preview:rendered',
         path,
-        documents: rendered.documents,
         ...draftIdOf(message),
-        limits: rendered.limits,
-        placeholders: rendered.placeholders,
-        collections: rendered.collections,
-        renderMs: rendered.renderMs,
       });
       withProbe((probe) =>
         probe.rendered(path, rendered.documents, message, rendered.html),

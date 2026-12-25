@@ -247,6 +247,63 @@ describe('GET /api/schema', () => {
     expect(named('authors')).not.toHaveProperty('permalink');
   });
 
+  it('marks the collections the settings file says the whole site uses, and no other', async () => {
+    const dir = await bundleFolder({
+      'settings.json': JSON.stringify({
+        settings: {
+          collections: {
+            blog: { shared: true },
+            authors: { label: 'Writers' },
+          },
+        },
+        warnings: [],
+      }),
+    });
+    const app = createTestApp({
+      ...fakeAppDeps(),
+      bundle: createBundleStore(directoryBundleSource(dir)),
+      workingCopy: sample,
+    });
+    const body = (await (await app.request('/api/schema')).json()) as {
+      collections: Array<{ name: string; shared?: boolean }>;
+    };
+    const shared = new Map(
+      body.collections.map((entry) => [entry.name, entry.shared]),
+    );
+    expect(shared.get('blog')).toBe(true);
+    expect(shared.get('authors')).toBeUndefined();
+    expect(schemaAnswerSchema.safeParse(body).success).toBe(true);
+  });
+
+  it('answers the pages of the settings file, and none when it names no pages', async () => {
+    const dir = await bundleFolder({
+      'settings.json': JSON.stringify({
+        settings: { pages: { '/about': 'pages/about' } },
+        warnings: [],
+      }),
+    });
+    const app = createTestApp({
+      ...fakeAppDeps(),
+      bundle: createBundleStore(directoryBundleSource(dir)),
+      workingCopy: sample,
+    });
+    const body = (await (await app.request('/api/schema')).json()) as {
+      pages?: Record<string, string>;
+    };
+    expect(body.pages).toStrictEqual({ '/about': 'pages/about' });
+    expect(schemaAnswerSchema.safeParse(body).success).toBe(true);
+    const bareDir = await bundleFolder({
+      'settings.json': JSON.stringify({ settings: {}, warnings: [] }),
+    });
+    const bare = createTestApp({
+      ...fakeAppDeps(),
+      bundle: createBundleStore(directoryBundleSource(bareDir)),
+      workingCopy: sample,
+    });
+    const none = (await (await bare.request('/api/schema')).json()) as object;
+    expect(none).not.toHaveProperty('pages');
+  });
+
   it("names a list's index document by the label of the settings file", async () => {
     const dir = await bundleFolder({
       'settings.json': JSON.stringify({

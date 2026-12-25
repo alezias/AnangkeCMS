@@ -59,6 +59,13 @@ describe('priming', () => {
       limits: [],
       placeholders: [],
       collections: expect.any(Array),
+      own: { document: 'landing/home-v2', rule: 'props' },
+      named: [
+        'testimonials/t-ana',
+        'testimonials/t-kofi',
+        'testimonials/t-lena',
+        'testimonials/t-marco',
+      ],
       renderMs: expect.any(Number),
     });
     expect(count(preview, 'preview:rendered')).toBe(1);

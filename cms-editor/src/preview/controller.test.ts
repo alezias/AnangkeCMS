@@ -278,6 +278,51 @@ describe('createPreviewController', () => {
     });
   });
 
+  it('reads the own document and the named entries of a render, and drops an own document whose rule it does not know', () => {
+    const { controller } = setup();
+    const base = {
+      type: 'preview:rendered' as const,
+      path: '/producto/x',
+      documents: ['products/x', 'products/y'],
+      limits: [],
+      renderMs: 3,
+      named: ['products/x', 'products/y'],
+    };
+    expect(
+      controller.handle({
+        ...base,
+        own: { document: 'products/x', rule: 'props' },
+      }),
+    ).toStrictEqual({
+      kind: 'rendered',
+      path: '/producto/x',
+      documents: ['products/x', 'products/y'],
+      collections: [],
+      limits: [],
+      placeholders: [],
+      renderMs: 3,
+      own: { document: 'products/x', rule: 'props' },
+      named: ['products/x', 'products/y'],
+      current: true,
+    });
+    expect(
+      controller.handle({
+        ...base,
+        own: { document: 'products/x', rule: 'later' },
+      }),
+    ).toStrictEqual({
+      kind: 'rendered',
+      path: '/producto/x',
+      documents: ['products/x', 'products/y'],
+      collections: [],
+      limits: [],
+      placeholders: [],
+      renderMs: 3,
+      named: ['products/x', 'products/y'],
+      current: true,
+    });
+  });
+
   it('reads the collections a render read whole, and none from a bundle that names none', () => {
     const { controller } = setup();
     expect(

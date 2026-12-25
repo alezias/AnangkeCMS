@@ -11,18 +11,18 @@ export interface Strings {
   readonly previewTitle: string;
   readonly documentsHeading: string;
   readonly noDocuments: string;
-  /** The note under the side panel's heading when the page reads every document of a collection. */
-  readonly readsWholeCollection: (collection: string) => string;
-  /** The summary of the collapsed group of documents the page reads but does not show, with their count. */
-  readonly readNotShownGroup: (count: number) => string;
   /** The summary of the collapsed group of documents the page uses only in its metadata, with their count. */
   readonly metadataGroup: (count: number) => string;
   /** The first group of the side panel: the collection entries the page shows, its own first. */
   readonly thisPage: string;
   /** The side panel's group of the data documents the page shows, which other pages use too. */
-  readonly sharedGroup: string;
+  readonly sharedGroup: (count: number) => string;
   /** The note under the shared group's heading. */
   readonly sharedAlsoUsed: string;
+  /** The line that stands for a collection's entries in the side panel, with their count. */
+  readonly collectionLine: (collection: string, count: number) => string;
+  /** The title of a collection line's button: it opens All site content with the collection open. */
+  readonly openCollection: (collection: string) => string;
   /** The name of each landmark element, as a row's place says it ("Menu · header, footer"). */
   readonly placeNames: Readonly<Record<Landmark, string>>;
   /** The line of the drawer of every document with a draft, on any page, with their count. */

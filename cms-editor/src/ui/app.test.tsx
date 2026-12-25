@@ -36,7 +36,7 @@ import {
 } from '../model/save-workflow.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
-import { App } from './app.tsx';
+import { App, type AppProps } from './app.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 
 const EMPTY: ShellView = {
@@ -510,6 +510,16 @@ function attachedApp(
     evidence?: ShownFields;
     panelHidden?: boolean;
     onPanelHidden?: (hidden: boolean) => void;
+    props?: Partial<
+      Pick<
+        AppProps,
+        | 'fixedPages'
+        | 'pageDocuments'
+        | 'permalinks'
+        | 'entries'
+        | 'contentTree'
+      >
+    >;
   } = {},
 ) {
   const { shell, state } = shellWith(options.view ?? EMPTY, options.evidence);
@@ -531,6 +541,7 @@ function attachedApp(
         ? {}
         : { workflow: options.workflow })}
       {...(options.drafts === undefined ? {} : { drafts: options.drafts })}
+      {...options.props}
     />,
     root,
   );
@@ -1000,7 +1011,225 @@ describe('App: the side panel split', () => {
   });
 });
 
-describe('App: the note of whole collections', () => {
+/** The collections of a schema for the App's `entries`: the fields the side panel reads, by collection name. */
+function entriesOf(
+  collections: Record<
+    string,
+    { readonly label?: string; readonly shared?: boolean }
+  >,
+): NonNullable<AppProps['entries']> {
+  return signal(new Map(Object.entries(collections))) as unknown as NonNullable<
+    AppProps['entries']
+  >;
+}
+
+/** The keys of the rows under the side panel's element matching `selector`, in order. */
+function rowKeysOf(root: HTMLElement, selector: string): (string | null)[] {
+  return [...root.querySelectorAll(`${selector} li[data-key]`)].map((item) =>
+    item.getAttribute('data-key'),
+  );
+}
+
+describe('App: the site schema in the side panel', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it('lists the documents of a collection the settings file shares under the shared group', () => {
+    const { root } = attachedApp({
+      view: {
+        ...EMPTY,
+        path: '/blog',
+        documents: ['authors/ana', 'blog/a'],
+        pageNamed: ['authors/ana', 'blog/a'],
+      },
+      props: {
+        entries: entriesOf({
+          authors: { shared: true },
+          blog: { shared: false },
+        }),
+      },
+    });
+    expect(rowKeysOf(root, '.list-group-shared')).toStrictEqual([
+      'authors/ana',
+    ]);
+    expect(
+      rowKeysOf(root, 'section[aria-labelledby="list-group-this-page"]'),
+    ).toStrictEqual(['blog/a']);
+  });
+
+  it("does not list a document the settings file's pages name for another address as shared by its collection", () => {
+    const { root } = attachedApp({
+      view: {
+        ...EMPTY,
+        path: '/blog',
+        documents: ['authors/ana', 'blog/a'],
+        pageNamed: ['authors/ana', 'blog/a'],
+      },
+      props: {
+        entries: entriesOf({ authors: { shared: true } }),
+        pageDocuments: signal(new Map([['/about', 'authors/ana']])),
+      },
+    });
+    expect(root.querySelector('[data-key="authors/ana"]')).toBeNull();
+    expect(
+      rowKeysOf(root, 'section[aria-labelledby="list-group-this-page"]'),
+    ).toStrictEqual(['blog/a']);
+  });
+
+  it('gives an address the settings file names no guess from the names: its document is a row of this page', () => {
+    const { root } = attachedApp({
+      view: {
+        ...EMPTY,
+        path: '/blog',
+        documents: ['pages/about', 'pages/legal'],
+        pageNamed: ['pages/about', 'pages/legal'],
+      },
+      props: {
+        fixedPages: signal(['/blog', '/about']),
+        permalinks: signal(new Map([['pages', '/{id}']])),
+        pageDocuments: signal(new Map([['/about', 'pages/legal']])),
+      },
+    });
+    expect(
+      rowKeysOf(root, 'section[aria-labelledby="list-group-this-page"]'),
+    ).toStrictEqual(['pages/about']);
+    expect(root.querySelector('[data-key="pages/legal"]')).toBeNull();
+  });
+
+  it('lists a guessed document of a collection the site shares as shared, when the probe has not answered', () => {
+    const { root } = attachedApp({
+      view: {
+        ...EMPTY,
+        path: '/blog',
+        documents: ['settings/contact', 'blog/a'],
+        pageNamed: ['settings/contact', 'blog/a'],
+      },
+      props: {
+        entries: entriesOf({ settings: { shared: true } }),
+        fixedPages: signal(['/blog', '/contact']),
+        permalinks: signal(new Map([['settings', '/{id}']])),
+      },
+    });
+    expect(rowKeysOf(root, '.list-group-shared')).toStrictEqual([
+      'settings/contact',
+    ]);
+  });
+
+  it.each([
+    [
+      'the label the schema gives it',
+      { journal: { label: 'Articles' } },
+      'Articles (13)',
+    ],
+    ['its readable name, with no label', {}, 'Journal (13)'],
+  ])('names the line of 13 entries by %s', (_name, collections, text) => {
+    const keys = Array.from(
+      { length: 13 },
+      (_, index) => `journal/entry-${index}`,
+    );
+    const { root } = attachedApp({
+      view: { ...EMPTY, path: '/blog', documents: keys, pageNamed: keys },
+      props: { entries: entriesOf(collections) },
+    });
+    expect(
+      [...root.querySelectorAll('.collection-line button')].map(
+        (button) => button.textContent,
+      ),
+    ).toStrictEqual([text]);
+  });
+
+  it("does not list another fixed page's own document, which the page reads and does not show", () => {
+    const { root } = attachedApp({
+      view: {
+        ...EMPTY,
+        path: '/blog',
+        documents: ['pages/about'],
+        pageReads: ['pages/about'],
+      },
+      props: {
+        fixedPages: signal(['/blog', '/about']),
+        permalinks: signal(new Map([['pages', '/{id}']])),
+      },
+    });
+    expect(root.querySelector('[data-key="pages/about"]')).toBeNull();
+    expect(root.querySelector('#list-view details')).toBeNull();
+  });
+
+  it('draws one line for the collection the page reads without names, until the probe answers', () => {
+    const keys = Array.from(
+      { length: 13 },
+      (_, index) => `journal/entry-${index}`,
+    );
+    const { root } = attachedApp({
+      view: { ...EMPTY, path: '/blog', documents: keys, pageNamed: [] },
+      props: { entries: entriesOf({ journal: { label: 'Articles' } }) },
+    });
+    expect(root.querySelectorAll('li[data-key]')).toHaveLength(0);
+    expect(
+      [...root.querySelectorAll('.collection-line button')].map(
+        (button) => button.textContent,
+      ),
+    ).toStrictEqual(['Articles (13)']);
+  });
+
+  it('opens All site content on the collection of a line, with the search of that tree cleared', async () => {
+    const keys = Array.from(
+      { length: 13 },
+      (_, index) => `journal/entry-${index}`,
+    );
+    const { root } = attachedApp({
+      view: { ...EMPTY, path: '/blog', documents: keys, pageNamed: keys },
+      props: {
+        entries: entriesOf({ journal: { label: 'Articles' } }),
+        contentTree: {
+          readSchema: async () => ({
+            ok: true,
+            body: { collections: [{ name: 'journal' }] },
+          }),
+          listCollection: async () => listOf(...keys),
+        },
+      },
+    });
+    must(root.querySelector<HTMLButtonElement>('#list-tab-all')).click();
+    await settle();
+    const search = must(
+      root.querySelector<HTMLInputElement>('input[type="search"]'),
+    );
+    search.value = 'no document has this text';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    must(root.querySelector<HTMLButtonElement>('#list-tab-page')).click();
+    await settle();
+    must(
+      root.querySelector<HTMLButtonElement>('.collection-line button'),
+    ).click();
+    await settle();
+    expect(
+      must(root.querySelector<HTMLButtonElement>('#list-tab-all')).getAttribute(
+        'aria-selected',
+      ),
+    ).toBe('true');
+    expect(search.value).toBe('');
+    expect(
+      root.querySelector('[data-tree-id="document:journal/entry-0"]'),
+    ).not.toBeNull();
+
+    // A repeat click on the line reveals the collection again, with the search cleared again.
+    search.value = 'typed again';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    must(root.querySelector<HTMLButtonElement>('#list-tab-page')).click();
+    await settle();
+    must(
+      root.querySelector<HTMLButtonElement>('.collection-line button'),
+    ).click();
+    await settle();
+    expect(search.value).toBe('');
+  });
+});
+
+describe('App: the side panel has no note above its list', () => {
   afterEach(() => {
     document.body.replaceChildren();
   });
@@ -1012,8 +1241,8 @@ describe('App: the note of whole collections', () => {
     expect(notesOf(root)).toStrictEqual([]);
   });
 
-  it('shows the note of each collection the render reports as read whole, and drops it with the report', async () => {
-    const { root, state } = attachedApp({
+  it('shows no note when the render reports a collection read whole', async () => {
+    const { root } = attachedApp({
       view: {
         ...EMPTY,
         documents: ['blog/a', 'blog/b', 'news/x'],
@@ -1021,25 +1250,7 @@ describe('App: the note of whole collections', () => {
       },
     });
     await settle();
-    expect(notesOf(root)).toStrictEqual(['This page reads every blog.']);
-    state.value = { ...state.value, collections: [] };
-    await settle();
     expect(notesOf(root)).toStrictEqual([]);
-  });
-
-  it('notes each collection of the render, in the order the render reads them', async () => {
-    const { root } = attachedApp({
-      view: {
-        ...EMPTY,
-        documents: ['post/a', 'author/ana'],
-        collections: ['post', 'author'],
-      },
-    });
-    await settle();
-    expect(notesOf(root)).toStrictEqual([
-      'This page reads every post.',
-      'This page reads every author.',
-    ]);
   });
 });
 

@@ -395,6 +395,7 @@ describe('the shell and the node', () => {
       documents: [],
       pageReads: [],
       collections: [],
+      pageNamed: [],
       lastValid: false,
       draftErrors: [],
       placeholder: undefined,
@@ -583,6 +584,40 @@ describe('the shell and the node', () => {
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     h.shell.relabel();
     expect(h.shell.view.value.frameText).toBeUndefined();
+  });
+
+  it('keeps the own document and the names of the newest render, and none from a render that sent no names', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/producto/x',
+        documents: ['products/x', 'products/y'],
+        limits: [],
+        renderMs: 1,
+        own: { document: 'products/x', rule: 'props' },
+        named: ['products/x', 'products/y'],
+      },
+    });
+    expect(h.shell.view.value.pageOwn).toStrictEqual({
+      document: 'products/x',
+      rule: 'props',
+    });
+    expect(h.shell.view.value.pageNamed).toStrictEqual([
+      'products/x',
+      'products/y',
+    ]);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: renderedOf('/producto/x', ['products/x']),
+    });
+    expect(h.shell.view.value.pageOwn).toBeUndefined();
+    expect(h.shell.view.value.pageNamed).toBeUndefined();
   });
 
   it('writes the last render message and the image and Markdown notes again in the language shown now, at relabel', async () => {
@@ -4874,6 +4909,43 @@ describe('the shell and a page that could not be rendered', () => {
     send(renderedOf('/broken', ['blog/a']));
     expect(h.shell.view.value.renderFailure).toBeUndefined();
     expect(failedOf(h)).toEqual([]);
+  });
+
+  it.each([
+    [
+      'fails to load',
+      { type: 'preview:failed', path: '/broken', message: 'boom' },
+    ],
+    ['has no page', { type: 'preview:missing', path: '/gone' }],
+  ])(
+    'clears the own document and the names of the page before one that %s',
+    async (_name, message) => {
+      const { h, send } = await started();
+      send(readyOf('/blog/a'));
+      send({
+        ...renderedOf('/blog/a', ['blog/a']),
+        own: { document: 'blog/a', rule: 'props' },
+        named: ['blog/a'],
+      });
+      expect(h.shell.view.value.pageNamed).toStrictEqual(['blog/a']);
+      send(message);
+      expect([
+        h.shell.view.value.pageOwn,
+        h.shell.view.value.pageNamed,
+      ]).toStrictEqual([undefined, []]);
+    },
+  );
+
+  it('keeps the names of the page before a load of another page until its render answers', async () => {
+    const { h, send } = await started();
+    send(readyOf('/blog/a'));
+    send({
+      ...renderedOf('/blog/a', ['blog/a', 'blog/b']),
+      named: ['blog/a', 'blog/b'],
+    });
+    send(readyOf('/blog/c'));
+    expect(h.shell.view.value.documents).toStrictEqual(['blog/a', 'blog/b']);
+    expect(h.shell.view.value.pageNamed).toBeUndefined();
   });
 
   it('says that the page does not work when the error is not known', async () => {

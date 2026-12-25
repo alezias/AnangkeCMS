@@ -80,6 +80,14 @@ describe('createSiteSchema', () => {
     await listed.load();
     expect(listed.fixedPages.value).toStrictEqual(['/', '/faq']);
     expect(listed.base.value).toBe('/docs');
+    const named = createSiteSchema(async () => ({
+      ok: true,
+      body: { ...BODY, pages: { '/about': 'pages/about' } },
+    }));
+    await named.load();
+    expect(named.pageDocuments.value).toStrictEqual(
+      new Map([['/about', 'pages/about']]),
+    );
     expect(listed.liveOrigin.value).toBe('https://example.com');
     // A permalink is written without the base, so one that starts with its text is kept whole.
     expect(permalinksOf({ ...BODY, base: '/blog' }).get('posts')).toBe(
@@ -119,10 +127,11 @@ describe('the signals of createSiteSchema', () => {
     const signals = () => [
       schema.permalinks.value,
       schema.fixedPages.value,
+      schema.pageDocuments.value,
       schema.base.value,
       schema.liveOrigin.value,
     ];
-    const empty = [new Map(), [], undefined, undefined];
+    const empty = [new Map(), [], new Map(), undefined, undefined];
     expect(signals()).toStrictEqual(empty);
     await schema.load();
     expect(signals()).toStrictEqual(empty);
