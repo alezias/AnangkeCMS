@@ -1121,6 +1121,36 @@ describe('the token cap', () => {
     expect(past.data).toEqual({ title: 'Past' });
     expect(probeResult(probe).capped).toBe(true);
   });
+
+  it('marks the entries of a 1,000-entry collection until the cap, and none after it', () => {
+    const fields = ['title', 'description', 'author', 'tags', 'date', 'note'];
+    const properties = Object.fromEntries(
+      fields.map((field) => [field, { type: 'string' }]),
+    );
+    const probe = createProbe();
+    for (let i = 1; i <= 1000; i++) {
+      const data = Object.fromEntries(
+        fields.map((field) => [field, `${field} ${i}`]),
+      );
+      replaceEntry(probe, {
+        data,
+        body: undefined,
+        entry: { schema: { type: 'object', properties } },
+        format: 'json',
+        document: `blog/post-${i}`,
+      });
+    }
+    const answer = probeResult(probe);
+    // 6 fields a post: 833 posts take 4,998 tokens, and the next post's first two fill the cap.
+    expect(answer.capped).toBe(true);
+    expect(Object.keys(answer.tokens)).toHaveLength(PROBE_TOKEN_CAP);
+    const documents = Object.values(answer.tokens).map(
+      (token) => token.document,
+    );
+    expect(new Set(documents).size).toBe(834);
+    expect(documents.filter((key) => key === 'blog/post-834')).toHaveLength(2);
+    expect(documents).not.toContain('blog/post-835');
+  });
 });
 
 describe('excluded fields', () => {
