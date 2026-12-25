@@ -1975,10 +1975,6 @@ dialog.picker p {
   font-weight: 400;
 }
 
-.tree-end > .tree-badge.is-hidden {
-  margin-inline: 0.375rem;
-}
-
 /* On a key's line the space before the tag is its gap, and the key's own size and line height stay. */
 .doc-id > .tree-badge.is-hidden {
   margin: 0;
