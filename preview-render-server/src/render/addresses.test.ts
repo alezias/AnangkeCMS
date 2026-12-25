@@ -291,7 +291,7 @@ describe('the address book of the shapes of a site', () => {
     );
   });
 
-  it('lists the fixed pages, and not the pages rendered on demand or the error page', async () => {
+  it('lists the fixed pages, and not the dynamic pages rendered on demand or the error page', async () => {
     const site = siteOf({
       content: { parts: ['hero'] },
       routes: {
@@ -511,6 +511,28 @@ describe('the address book of the shapes of a site', () => {
     ]);
   });
 
+  it('lists a route under a base that a request escapes, with its own document only', async () => {
+    const site = siteOf({
+      content: { pages: ['home', 'about'] },
+      routes: { '/': {}, '/about': {}, '/team': {} },
+      base: '/año 1',
+      pages: { '/': 'pages/home', '/about': 'pages/about' },
+    });
+    const listed = async (route: string) =>
+      (await site.ask({}, route)).body.addresses;
+    expect(await listed('/about')).toStrictEqual([
+      {
+        path: '/a%C3%B1o%201/about',
+        own: { document: 'pages/about', rule: 'pages' },
+        render: false,
+      },
+    ]);
+    // Not the home page's: an address under the base is not the address '/'.
+    expect(await listed('/team')).toStrictEqual([
+      { path: '/a%C3%B1o%201/team', render: false },
+    ]);
+  });
+
   it('keeps the routes it can list when the paths of one throw', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const site = siteOf({
@@ -527,6 +549,7 @@ describe('the address book of the shapes of a site', () => {
     const book = await site.book();
     expect(book.state).toBe('complete');
     expect(book.addresses).toStrictEqual([{ path: '/about', route: '/about' }]);
+    expect(book.failed).toStrictEqual(['/bad/[slug]']);
   });
 });
 

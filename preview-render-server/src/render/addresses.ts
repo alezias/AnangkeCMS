@@ -62,13 +62,16 @@ async function addressesOf(
   );
   const built = deps.builtDocuments();
   const pages = deps.declaredPages();
+  // The base is written as the path is, so one that a request escapes is still found in it.
+  const addressOf = (path: string): string[] =>
+    pathSegments(path, encodePath(rules.base)) ?? [];
   if (paths === undefined) {
     if (route.dynamic) return [];
     const path = encodePath(routeUrl(route.pattern, {}, rules));
     // No getStaticPaths and no param: only the settings file names its document.
     const own = ownDocumentOf({
       evidence: {
-        address: pathSegments(path, rules.base) as string[],
+        address: addressOf(path),
         params: {},
         props: {},
         pathCollections: [],
@@ -91,7 +94,7 @@ async function addressesOf(
     // The settings file and the props: the two other rules need a render of the address.
     const own = ownDocumentOf({
       evidence: {
-        address: pathSegments(path, rules.base) as string[],
+        address: addressOf(path),
         params,
         props,
         pathCollections: [],
