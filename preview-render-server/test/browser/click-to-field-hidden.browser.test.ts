@@ -90,6 +90,7 @@ async function started() {
     currentPath: () => '/p',
     frame: 'f',
     loadOutline: () => import('../../src/client/outline.ts'),
+    loadClick: () => import('../../src/client/click.ts'),
   });
   probe.rendered('/p', ['x/y'], { documents: { 'x/y': {} }, media: {} });
   idle.shift()?.();

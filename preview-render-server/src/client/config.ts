@@ -1,5 +1,9 @@
-// The preview's config answer: the editor origins the bridge accepts and the bundle id the preview node
-// reports for its bundle. Loaded as a separate chunk from bridge.ts so the bridge entry stays within its size budget.
+// What the bridge takes up once, at its start: the preview's config answer (the editor origins the bridge accepts and
+// the bundle id the preview node reports for its bundle), and then the forwarding of the editor's shortcuts. Loaded as a
+// separate chunk from bridge.ts so the bridge entry stays within its size budget. It takes only types from other modules:
+// a chunk with an import of its own can make the site's bundler add preload links to the page's <head>.
+import type { keyPressOf, PageMessage, shortcutOf } from 'preview-protocol';
+
 export interface BridgeConfig {
   readonly editorOrigins: string[];
   readonly bundleId: string | null;
@@ -62,4 +66,23 @@ function isExactOrigin(text: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Sends the editor its own shortcuts when they are typed in the page, whose keys never reach the editor's window. Only
+ *  a real key press is taken from the page, never an event a site script made. Returns a function that stops it. */
+export function forwardKeys(
+  win: Window,
+  send: (message: PageMessage) => void,
+  pressOf: typeof keyPressOf,
+  isShortcut: typeof shortcutOf,
+): () => void {
+  const onKeyDown = (event: KeyboardEvent) => {
+    const press = pressOf(event);
+    if (!event.isTrusted || !isShortcut(press)) return;
+    event.preventDefault();
+    send({ type: 'preview:key', ...press });
+  };
+  // In the capture phase, so a page that stops the event cannot keep it from the editor.
+  win.addEventListener('keydown', onKeyDown, true);
+  return () => win.removeEventListener('keydown', onKeyDown, true);
 }

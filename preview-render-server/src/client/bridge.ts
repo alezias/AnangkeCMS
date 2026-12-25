@@ -85,9 +85,10 @@ export async function startBridge(
         currentPath,
         frame,
         bundleId: () => bundleId,
-        // Imported here and not in the probe chunk: a chunk with an import of its own makes the site's bundler add
-        // preload links to the page's <head>.
+        // The probe's own lazy modules are imported here and not in the probe chunk: a chunk with an import of its own
+        // makes the site's bundler add preload links to the page's <head>.
         loadOutline: () => import('./outline.ts'),
+        loadClick: () => import('./click.ts'),
       }),
     );
     void probePromise.then(use);
@@ -253,28 +254,19 @@ export async function startBridge(
     else readiesOwed++;
   };
 
-  // Keys typed in the page never reach the editor's window. Only its shortcuts are taken from the page, and only for a
-  // real key press, never for an event a site script made.
-  const onKeyDown = (event: KeyboardEvent) => {
-    const press = keyPressOf(event);
-    if (!event.isTrusted || !shortcutOf(press)) return;
-    event.preventDefault();
-    send({ type: 'preview:key', ...press });
-  };
-
   // Listen before the origins are read, so a navigation during that read (the
   // first load's astro:page-load) is not missed.
   win.addEventListener('message', onMessage);
   doc.addEventListener('astro:page-load', onNavigated);
+  let stopKeys: (() => void) | undefined;
   const stop = () => {
     requestCount++; // a reload still pending is out of date
     win.removeEventListener('message', onMessage);
     doc.removeEventListener('astro:page-load', onNavigated);
-    win.removeEventListener('keydown', onKeyDown, true);
+    stopKeys?.();
   };
-  const config = await import('./config.ts').then((module) =>
-    module.fetchConfig(fetchImpl),
-  );
+  const { fetchConfig, forwardKeys } = await import('./config.ts');
+  const config = await fetchConfig(fetchImpl);
   if (config === null) {
     stop();
     return null;
@@ -282,8 +274,7 @@ export async function startBridge(
   bundleId = config.bundleId ?? '';
   for (const origin of config.editorOrigins) allowed.add(origin);
   configured = true;
-  // In the capture phase, so a page that stops the event cannot keep it from the editor.
-  win.addEventListener('keydown', onKeyDown, true);
+  stopKeys = forwardKeys(win, send, keyPressOf, shortcutOf);
   // One `ready` for the start, and one for each navigation before this point.
   for (let owed = 0; owed <= readiesOwed; owed++) announce();
   return stop;

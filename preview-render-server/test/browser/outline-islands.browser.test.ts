@@ -83,6 +83,7 @@ async function started() {
     currentPath: () => '/p',
     frame: 'f',
     loadOutline: () => import('../../src/client/outline.ts'),
+    loadClick: () => import('../../src/client/click.ts'),
   });
   probe = bridge;
   const render = (draftId: number): void =>

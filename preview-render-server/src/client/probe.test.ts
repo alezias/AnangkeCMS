@@ -6,6 +6,7 @@ import {
   type ProbeToken,
 } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as clickModule from './click.ts';
 import type { ProbeBridge } from './probe.ts';
 import { startProbe } from './probe.ts';
 
@@ -71,16 +72,25 @@ vi.mock('./outline.ts', async (importOriginal) => {
   };
 });
 
+/** A module that is already there: its loader calls back at once, so a click is answered in the tick it is made. What a
+ *  click does while the module still loads has its own tests. */
+const loaded = <Module>(module: Module): PromiseLike<Module> => ({
+  // biome-ignore lint/suspicious/noThenProperty: a stand-in for a promise that has already answered
+  then: (done) => Promise.resolve(done?.(module) as never),
+});
+
 function setup({
   noIdle = false,
   bundleId = () => null,
   currentPath = () => '/blog/a',
   loadOutline = () => import('./outline.ts'),
+  loadClick = () => loaded(clickModule),
 }: {
   noIdle?: boolean;
   bundleId?: () => string | null;
   currentPath?: () => string;
   loadOutline?: Parameters<typeof startProbe>[0]['loadOutline'];
+  loadClick?: Parameters<typeof startProbe>[0]['loadClick'];
 } = {}): Harness {
   const idleCallbacks: IdleCall[] = [];
   const win = window as Window & typeof globalThis;
@@ -108,6 +118,7 @@ function setup({
     frame: '0123456789abcdef0123456789abcdef',
     bundleId,
     loadOutline,
+    loadClick,
   });
   probes.push(probe);
   const announce = probe.rendered.bind(probe);
@@ -7079,5 +7090,166 @@ describe('startProbe: the highlight', () => {
     await highlight(h, editing(['title']));
     h.probe.reset();
     expect(outlined.calls.at(-1)).toStrictEqual([undefined, 'field']);
+  });
+});
+
+describe('a click while the click module loads', () => {
+  const EDIT = { type: 'preview:edit-clicks', on: true };
+  const OFF = { type: 'preview:edit-clicks', on: false };
+
+  /** A loader whose module arrives, or fails, when the test says so. */
+  const gate = () => {
+    let open = (): void => {};
+    let fail = (): void => {};
+    const loader = vi.fn(
+      () =>
+        new Promise<typeof clickModule>((done, failed) => {
+          open = () => done(clickModule);
+          fail = () => failed(new Error('not loaded'));
+        }),
+    );
+    return { loader, open: () => open(), fail: () => fail() };
+  };
+  const settle = () => new Promise((done) => setTimeout(done));
+
+  const click = (id: string): void => {
+    document.getElementById(id)?.click();
+  };
+  const clicks = (h: Harness) =>
+    h.sent.filter((message) => message.type === 'preview:click');
+  const tags = (h: Harness) => clicks(h).map((message) => message.tag);
+
+  const start = (
+    loader: ReturnType<typeof gate>['loader'],
+    currentPath?: () => string,
+  ) => {
+    const h = setup({
+      loadClick: loader,
+      ...(currentPath && { currentPath }),
+    });
+    document.body.innerHTML = '<h1 id="h">Hello</h1><p id="p">Text</p>';
+    h.probe.handle(EDIT);
+    return h;
+  };
+
+  it('loads the module when edit-clicks turns on, not before', () => {
+    const { loader } = gate();
+    const h = setup({ loadClick: loader });
+    expect(loader).not.toHaveBeenCalled();
+    h.probe.handle(EDIT);
+    expect(loader).toHaveBeenCalledOnce();
+  });
+
+  it('answers each click once, in order, when the module arrives', async () => {
+    const module = gate();
+    const h = start(module.loader);
+    click('h');
+    click('p');
+    expect(clicks(h)).toEqual([]);
+    module.open();
+    await settle();
+    expect(tags(h)).toEqual(['H1', 'P']);
+    click('h');
+    expect(tags(h)).toEqual(['H1', 'P', 'H1']);
+    expect(module.loader).toHaveBeenCalledOnce();
+  });
+
+  it('answers with the field once the module is there', async () => {
+    const module = gate();
+    const h = start(module.loader);
+    h.fetch.mockResolvedValue(probeAnswer());
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.page('<h1 id="h">Hello</h1>');
+    h.idle();
+    await settle();
+    click('h');
+    module.open();
+    await settle();
+    expect(clicks(h)).toMatchObject([{ document: 'blog/a', path: ['title'] }]);
+  });
+
+  it('holds a click for the running probe and keeps only the last one', async () => {
+    const module = gate();
+    const h = start(module.loader);
+    let respond = (_: Response): void => {};
+    h.fetch.mockReturnValue(
+      new Promise((done) => {
+        respond = done;
+      }),
+    );
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.page('<h1 id="h"><span id="p">Hello</span></h1>');
+    h.idle();
+    click('p');
+    click('h');
+    module.open();
+    await settle();
+    expect(clicks(h)).toEqual([]);
+    respond(probeAnswer());
+    await settle();
+    expect(clicks(h)).toMatchObject([{ tag: 'H1', path: ['title'] }]);
+  });
+
+  it('does not drop a scroll request that comes after the click', async () => {
+    const module = gate();
+    const h = start(module.loader);
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    click('h');
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 1,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    module.open();
+    await settle();
+    // Both wait for the probe: the click did not overtake the later request.
+    expect(h.sent.map(({ type }) => type)).toEqual([]);
+  });
+
+  it('drops a waiting click when edit-clicks turns off, also if it turns on again', async () => {
+    const module = gate();
+    const h = start(module.loader);
+    click('h');
+    h.probe.handle(OFF);
+    h.probe.handle(EDIT);
+    click('p');
+    module.open();
+    await settle();
+    expect(tags(h)).toEqual(['P']);
+  });
+
+  it('drops a waiting click whose page is gone', async () => {
+    const module = gate();
+    let path = '/blog/a';
+    const h = start(module.loader, () => path);
+    click('h');
+    path = '/blog/b';
+    module.open();
+    await settle();
+    expect(clicks(h)).toEqual([]);
+  });
+
+  it('answers as not found when the module fails to load, and asks again', async () => {
+    const module = gate();
+    const h = start(module.loader);
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    click('h');
+    click('p');
+    module.fail();
+    await settle();
+    // A probe is due, and the clicks do not wait for it: without the module it cannot make their answers better.
+    expect(clicks(h)).toEqual([
+      expect.not.objectContaining({ document: expect.anything() }),
+      expect.not.objectContaining({ document: expect.anything() }),
+    ]);
+    expect(tags(h)).toEqual(['H1', 'P']);
+    expect(module.loader).toHaveBeenCalledOnce();
+    click('h');
+    expect(module.loader).toHaveBeenCalledTimes(2);
+    module.open();
+    await settle();
+    // Loaded this time: the click waits for the probe.
+    expect(tags(h)).toEqual(['H1', 'P']);
   });
 });

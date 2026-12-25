@@ -74,6 +74,7 @@ async function started(): Promise<ProbeBridge> {
     currentPath: () => '/p',
     frame: 'f',
     loadOutline: () => import('../../src/client/outline.ts'),
+    loadClick: () => import('../../src/client/click.ts'),
   });
   probe = started;
   started.rendered(
