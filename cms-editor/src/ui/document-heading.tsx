@@ -1,10 +1,12 @@
-// The heading of the open document: "Editing <name>", with the document's key under it in small muted type, and, for a
-// document with a page, a button to that page. The first two lines are
-// there from the first draw, so the form below never moves when a name arrives: the key is known when the document opens, and
-// the name is read from the document's own fields until the collection's names come, which only change its text. It is a
-// component of its own so that a name arriving (which changes what `nameOf` answers) draws the heading again and nothing
-// else: the form below it is not drawn again, so a field being typed in keeps its text.
+// The heading of the open document: its name, with its key under it in small muted type, and, for a document with a page the
+// preview is not on, a link at the end of the key's line that shows it. The name and the key's line are there from the first
+// draw, so the form below never moves when a name arrives: the key is known when the document opens, and the name is read
+// from the document's own fields until the collection's names come, which only change its text. It is a component of its own
+// so that a name arriving (which changes what `nameOf` answers) draws the heading again and nothing else: the form below it
+// is not drawn again, so a field being typed in keeps its text.
 import { documentName } from 'cms-contract';
+import type { ComponentChildren } from 'preact';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { Strings } from '../strings/strings.ts';
 
 export interface DocumentHeadingProps {
@@ -14,37 +16,65 @@ export interface DocumentHeadingProps {
   /** The data of the document as it was opened, which names it until `nameOf` knows its name (its title, else its id made
    *  readable). Without it the id alone names the document. */
   readonly fields?: unknown;
-  /** Shows the document's page. Absent for a document with no page of its own. */
-  readonly onOpenPage?: (() => void) | undefined;
+  /** Shows the document's page in the preview. Absent for a document with no page of its own, while the preview is on
+   *  that page, and while it cannot be asked for one. */
+  readonly onShowPage?: (() => void) | undefined;
   readonly strings: Strings;
+  /** What the heading ends with: the switch that shows the document on the site. */
+  readonly children?: ComponentChildren;
 }
 
 export function DocumentHeading({
   documentKey,
   nameOf,
   fields,
-  onOpenPage,
+  onShowPage,
   strings,
+  children,
 }: DocumentHeadingProps) {
   const name = nameOf?.(documentKey) ?? documentName(documentKey, fields);
   return (
     <>
       <h2 tabIndex={-1} data-document-heading>
-        {strings.editingDocument(name)}
+        {name}
       </h2>
-      <p class="doc-id">{documentKey}</p>
+      <div class="doc-key">
+        <p class="doc-id">{documentKey}</p>
+        {onShowPage !== undefined && (
+          <PageLink onShow={onShowPage} label={strings.viewThisPage} />
+        )}
+      </div>
       {documentKey.startsWith('data:') && (
         <p class="doc-shared">{strings.sharedDocumentNote}</p>
       )}
-      {onOpenPage !== undefined && (
-        <button
-          type="button"
-          class="btn-text doc-open-page"
-          onClick={onOpenPage}
-        >
-          {strings.openItsPage}
-        </button>
-      )}
+      {children}
     </>
+  );
+}
+
+/** The link to the document's page. The preview that shows that page takes it away: the focus on it goes to the name. */
+function PageLink({
+  onShow,
+  label,
+}: {
+  readonly onShow: () => void;
+  readonly label: string;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const link = button.current;
+    // Runs while the link is still in the page, so it can still tell whether it has the focus.
+    return () => {
+      if (link === null || document.activeElement !== link) return;
+      link
+        .closest('section')
+        ?.querySelector<HTMLElement>('[data-document-heading]')
+        ?.focus();
+    };
+  }, []);
+  return (
+    <button type="button" class="doc-page-link" ref={button} onClick={onShow}>
+      {label}
+    </button>
   );
 }

@@ -28,6 +28,7 @@ import {
 } from '../model/field-map.ts';
 import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
+import { samePage } from '../model/page-owner.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
 import {
   createPreviewController,
@@ -206,6 +207,9 @@ export interface Shell {
   reload(): void;
   /** Loads a path of the site in the frame, as a link click would: the page's own load resets what belongs to the old page. */
   openPage(path: string): void;
+  /** `openPage`, unless the frame is on that page, or already on its way to it: the newest page asked for is the one
+   *  that loads. */
+  showPage(path: string): void;
 }
 
 /** The real timer: `setTimeout`, cancelled with `clearTimeout`. */
@@ -254,6 +258,8 @@ export function createShell(deps: ShellDeps): Shell {
   let pageAnnounced = false;
   /** True when the URL the frame was last pointed at is one `openPage` asked for, until a page announces itself. */
   let askedForPage = false;
+  /** The page last asked for, while `askedForPage` holds. */
+  let askedPath = '';
   /** The image state of the page the frame is on, from its newest answer. */
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
   /** The fields the page's last probe located; undefined before the first answer of the current page. */
@@ -351,8 +357,10 @@ export function createShell(deps: ShellDeps): Shell {
   let frameBundleId: string | undefined;
   /** The newest openPreview request. An older answer must not apply after it or after the node stops being ready. */
   let previewSeq = 0;
-  /** The openPreview request still waiting for its URL, with the bundle it was made for. */
-  let pendingPreview: { readonly bundleId: string | undefined } | undefined;
+  /** The openPreview request still waiting for its URL, with its page and the bundle it was made for. */
+  let pendingPreview:
+    | { readonly bundleId: string | undefined; readonly target: string }
+    | undefined;
   /** True from the frame's navigation to its first `preview:ready` of that navigation. */
   let answered = false;
   /** True from a navigation to its `load` event: only that load starts the 5 s check. */
@@ -813,7 +821,7 @@ export function createShell(deps: ShellDeps): Shell {
     asked = false,
   ): Promise<'applied' | 'failed' | 'stale'> {
     const seq = ++previewSeq;
-    const request = { bundleId: nodeBundleId };
+    const request = { bundleId: nodeBundleId, target };
     pendingPreview = request;
     await refreshOverlay();
     if (seq !== previewSeq) return 'stale';
@@ -843,6 +851,7 @@ export function createShell(deps: ShellDeps): Shell {
     awaitingLoad = true;
     watch.answered();
     askedForPage = asked;
+    askedPath = target;
     frameBundleId = request.bundleId;
     update({ unanswered: false, frameSrc: answer.body.url });
     return 'applied';
@@ -1020,6 +1029,13 @@ export function createShell(deps: ShellDeps): Shell {
     },
     openPage(target) {
       if (!nodeReady || view.value.originOnly) return;
+      void openPreview(target, true);
+    },
+    showPage(target) {
+      const heading =
+        pendingPreview?.target ?? (askedForPage ? askedPath : path);
+      if (!nodeReady || view.value.originOnly || samePage(heading, target))
+        return;
       void openPreview(target, true);
     },
   };

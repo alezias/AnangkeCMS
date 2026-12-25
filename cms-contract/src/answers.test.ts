@@ -841,3 +841,21 @@ describe('mediaUsageAnswerSchema', () => {
     expect(mediaUsageAnswerSchema.safeParse(value).success).toBe(false);
   });
 });
+
+describe("the collections' visibility", () => {
+  it.each(['always', 'none', { field: 'live', hiddenWhen: false }])(
+    'takes %j',
+    (visibility) => {
+      const body = { collections: [{ name: 'posts', visibility }] };
+      expect(schemaAnswerSchema.parse(body)).toEqual(body);
+    },
+  );
+
+  it.each(['maybe', { field: 'live' }, { hiddenWhen: true }])(
+    'refuses %j',
+    (visibility) => {
+      const body = { collections: [{ name: 'posts', visibility }] };
+      expect(schemaAnswerSchema.safeParse(body).success).toBe(false);
+    },
+  );
+});

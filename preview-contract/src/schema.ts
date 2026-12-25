@@ -33,6 +33,14 @@ export const collectionSchemaJson = z.strictObject({
   /** Whether the page shows the collection's Markdown body, as the site config's `body` says. Additive: a bundle
    *  built before it has none. */
   body: z.enum(['shown', 'hidden']).optional(),
+  /** What the site config's `visibility` says about showing the collection's documents. Additive too. */
+  visibility: z
+    .union([
+      z.literal('always'),
+      z.literal('none'),
+      z.strictObject({ field: z.string(), hiddenWhen: z.boolean() }),
+    ])
+    .optional(),
 });
 
 /** One collection of schema.json, as the parsed value gives it. */

@@ -1135,9 +1135,7 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
     expect(root.querySelector('section > p[role="alert"]')?.textContent).toBe(
       'Could not open the document: Unknown document',
     );
-    expect(root.querySelector('h2')?.textContent).toBe(
-      en.editingDocument('Hello'),
-    );
+    expect(root.querySelector('h2')?.textContent).toBe('Hello');
   });
 
   describe('the heading names the document', () => {
@@ -1162,27 +1160,27 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
       );
       return {
         heading: root.querySelector('h2')?.textContent,
-        id: root.querySelector('.form > .doc-id')?.textContent,
+        id: root.querySelector('.form .doc-id')?.textContent,
       };
     }
 
     it('shows the readable name with the key under it', async () => {
       expect(await headingOf(() => 'First post')).toStrictEqual({
-        heading: 'Editing First post',
+        heading: 'First post',
         id: 'blog/a',
       });
     });
 
     it('names the document from its own title, with the key under it, while the name is not known', async () => {
       expect(await headingOf(() => undefined)).toStrictEqual({
-        heading: 'Editing Hello',
+        heading: 'Hello',
         id: 'blog/a',
       });
     });
 
     it('keeps the key line when the name is the key', async () => {
       expect(await headingOf((key) => key)).toStrictEqual({
-        heading: 'Editing blog/a',
+        heading: 'blog/a',
         id: 'blog/a',
       });
     });
@@ -1215,7 +1213,7 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
       await act(() => {
         known.value = 'First post';
       });
-      expect(root.querySelector('h2')?.textContent).toBe('Editing First post');
+      expect(root.querySelector('h2')?.textContent).toBe('First post');
       expect(input.value).toBe('typed, not committed yet');
     });
 
@@ -1245,7 +1243,7 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
 
     it('names the document from its own title when it is given no names', async () => {
       expect(await headingOf()).toStrictEqual({
-        heading: 'Editing Hello',
+        heading: 'Hello',
         id: 'blog/a',
       });
     });
@@ -1271,17 +1269,17 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
         root,
       );
       const heading = root.querySelector('h2');
-      const id = root.querySelector('.form > .doc-id');
+      const id = root.querySelector('.form .doc-id');
       await act(() => {
         session.write(['title'], 'Typed over');
       });
-      expect(heading?.textContent).toBe('Editing Hello');
+      expect(heading?.textContent).toBe('Hello');
       await act(() => {
         known.value = 'First post';
       });
       expect(root.querySelector('h2')).toBe(heading);
-      expect(root.querySelector('.form > .doc-id')).toBe(id);
-      expect(heading?.textContent).toBe('Editing First post');
+      expect(root.querySelector('.form .doc-id')).toBe(id);
+      expect(heading?.textContent).toBe('First post');
     });
 
     it('names the document again from its own title when another document opens', async () => {
@@ -1302,20 +1300,18 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
         />,
         root,
       );
-      expect(root.querySelector('h2')?.textContent).toBe('Editing Hello');
+      expect(root.querySelector('h2')?.textContent).toBe('Hello');
       await act(async () => {
         await session.open('blog/md');
       });
       // A Markdown document is named by the title of its front matter.
-      expect(root.querySelector('h2')?.textContent).toBe('Editing T');
-      expect(root.querySelector('.form > .doc-id')?.textContent).toBe(
-        'blog/md',
-      );
+      expect(root.querySelector('h2')?.textContent).toBe('T');
+      expect(root.querySelector('.form .doc-id')?.textContent).toBe('blog/md');
       await act(async () => {
         await session.open('blog/empty');
       });
       // A document with no text in it is named by its id made readable.
-      expect(root.querySelector('h2')?.textContent).toBe('Editing Empty');
+      expect(root.querySelector('h2')?.textContent).toBe('Empty');
     });
   });
 
@@ -2616,4 +2612,147 @@ describe('DocumentForm: delete', () => {
     await settled();
     expect(buttonNamed(root, en.deleteDocument)).toBeUndefined();
   });
+});
+
+describe('DocumentForm: the switch that shows a document on the site', () => {
+  const properties = {
+    title: { type: 'string' },
+    draft: { type: 'boolean', description: 'Help' },
+    seo: { type: 'object', properties: { draft: { type: 'boolean' } } },
+  };
+
+  async function drawn(
+    value: Record<string, unknown>,
+    extra: Record<string, unknown> = {},
+    errors: readonly FieldError[] = [],
+    required: string[] = [],
+  ) {
+    const changed = vi.fn();
+    const session = createDocumentSession({
+      fetchImpl: async (url) =>
+        Response.json(
+          url === '/api/schema'
+            ? {
+                collections: [
+                  {
+                    name: 'blog',
+                    schema: { type: 'object', properties, required },
+                    ...extra,
+                  },
+                ],
+              }
+            : {
+                key: 'blog/a',
+                format: 'json',
+                editable: true,
+                revision: 'r',
+                buildTime: false,
+                value,
+              },
+        ),
+      store: createDraftStore(),
+      changed,
+    });
+    await session.open('blog/a');
+    const root = document.createElement('div');
+    render(
+      <DocumentForm
+        session={session}
+        errors={errors}
+        previewOrigin={undefined}
+        services={servicesStub()}
+        strings={en}
+      />,
+      root,
+    );
+    const button = root.querySelector<HTMLButtonElement>(
+      'button[role="switch"]',
+    );
+    return { root, button, session, changed };
+  }
+
+  it('draws the field as the switch of the heading, and leaves a nested draft in the form', async () => {
+    const { root, button, changed } = await drawn({ seo: {} });
+    expect(button?.id).toBe('field-draft');
+    expect(button?.getAttribute('aria-checked')).toBe('true');
+    expect(root.querySelector('#field-draft-help')?.textContent).toBe('Help');
+    expect(root.querySelector('.field #field-draft')).toBeNull();
+    expect(root.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('writes the field when pressed', async () => {
+    const { button, session } = await drawn({ draft: false });
+    button?.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(session.value.value).toEqual({ draft: true });
+    expect(button?.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('is on and locked for a document of a fixed collection', async () => {
+    const { button } = await drawn({ draft: true }, { fixed: true });
+    expect(button?.getAttribute('aria-checked')).toBe('true');
+    expect(button?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('draws no switch when the convention is off, and keeps the field', async () => {
+    const { root, button } = await drawn({}, { visibility: 'none' });
+    expect(button).toBeNull();
+    expect(root.querySelector('.field #field-draft')).not.toBeNull();
+  });
+
+  it('keeps a value that is no boolean in the form, with no switch', async () => {
+    const { root, button } = await drawn({ draft: 'yes' });
+    expect(button).toBeNull();
+    expect(root.querySelector('textarea.json')).not.toBeNull();
+  });
+
+  it('shows the error of the field under the switch', async () => {
+    const { root } = await drawn({ draft: false }, {}, [
+      { key: 'blog/a', path: ['draft'], message: 'Refused' },
+    ]);
+    expect(root.querySelector('.visibility [role="alert"]')?.textContent).toBe(
+      'Refused',
+    );
+  });
+
+  it('says a required field with no value is required', async () => {
+    const { root } = await drawn({}, {}, [], ['draft']);
+    expect(root.querySelector('.visibility [role="alert"]')?.textContent).toBe(
+      en.requiredField,
+    );
+  });
+
+  it.each([
+    ['a text', { type: 'string' }, 'x', 'required-legend is-inline'],
+    [
+      'a group',
+      { type: 'object', properties: { a: { type: 'string' } } },
+      {},
+      'required-legend',
+    ],
+    [
+      'a list',
+      { type: 'array', items: { type: 'string' } },
+      [],
+      'required-legend',
+    ],
+  ])(
+    'puts "* Required" on the label line of a first field that is %s, or over it',
+    async (_name, first, value, className) => {
+      const { root } = await drawn(
+        { first: value, title: 'T' },
+        {
+          schema: {
+            type: 'object',
+            properties: { first, title: { type: 'string' } },
+            required: ['first', 'title'],
+          },
+        },
+      );
+      expect(root.querySelector('.form p[class^="required"]')?.className).toBe(
+        className,
+      );
+    },
+  );
 });

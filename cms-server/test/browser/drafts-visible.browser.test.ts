@@ -133,16 +133,13 @@ describe('visible drafts, on the sample site', () => {
 
         const title = fieldRow(page, /^Title/).locator('input');
         const original = await title.inputValue();
-        const trail = () =>
-          page.evaluate(() => ({
-            list: document
-              .querySelector('nav.breadcrumbs ol')
-              ?.getBoundingClientRect().height,
-            nav: document
-              .querySelector('nav.breadcrumbs')
-              ?.getBoundingClientRect().height,
-          }));
-        const before = await trail();
+        const topLine = () =>
+          page.evaluate(
+            () =>
+              document.querySelector('.form-top')?.getBoundingClientRect()
+                .height,
+          );
+        const before = await topLine();
         await title.fill(`${original}!`);
         const mark = fieldRow(page, /^Title/).locator('label .draft-dot');
         await browserExpect(mark).toHaveCount(1);
@@ -168,12 +165,12 @@ describe('visible drafts, on the sample site', () => {
           { timeout: 10_000 },
         );
 
-        // The marks and the focus moving over the form and the buttons never change the height of the breadcrumb trail.
+        // The marks and the focus moving over the form and the buttons never change the height of the form's top line.
         await page.keyboard.press('Tab');
         await page.keyboard.press('Shift+Tab');
         await save.focus();
         await title.focus();
-        expect(await trail()).toEqual(before);
+        expect(await topLine()).toEqual(before);
 
         // Typed back: no dot, no count, and no draft in the page's storage (after the pause that would have written it).
         await title.fill(original);

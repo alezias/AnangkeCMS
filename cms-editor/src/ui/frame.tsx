@@ -93,6 +93,8 @@ export interface OpenDocumentControl {
   readonly offersDiscard: boolean;
   readonly busy: boolean;
   readonly discard: () => void;
+  /** Set while the open document is hidden and its own page is the missing one: shows the document again. */
+  readonly showAgain?: (() => void) | undefined;
 }
 
 const NO_PREVIEW_CONTROL: PreviewControl = {
@@ -308,27 +310,46 @@ export function Frame({
           </div>
           {view.pageMissing && (
             <PreviewCover>
-              <p role="status">{strings.pageMissing}</p>
-              <p>
-                {openDocument.offersDiscard
-                  ? strings.pageMissingDiscard
-                  : strings.pageMissingUndo}
+              <p role="status">
+                {openDocument.showAgain === undefined
+                  ? strings.pageMissing
+                  : strings.pageHidden}
               </p>
+              {openDocument.showAgain === undefined && (
+                <p>
+                  {openDocument.offersDiscard
+                    ? strings.pageMissingDiscard
+                    : strings.pageMissingUndo}
+                </p>
+              )}
               <div class="preview-cover-actions">
-                {openDocument.offersDiscard && (
+                {openDocument.showAgain !== undefined && (
                   <button
                     type="button"
                     class="btn-cta btn-outlined cover-action"
-                    aria-disabled={openDocument.busy}
                     onClick={() => {
-                      if (openDocument.busy) return;
                       coverUsed.current = true;
-                      openDocument.discard();
+                      openDocument.showAgain?.();
                     }}
                   >
-                    {strings.discardChanges}
+                    {strings.showAgain}
                   </button>
                 )}
+                {openDocument.showAgain === undefined &&
+                  openDocument.offersDiscard && (
+                    <button
+                      type="button"
+                      class="btn-cta btn-outlined cover-action"
+                      aria-disabled={openDocument.busy}
+                      onClick={() => {
+                        if (openDocument.busy) return;
+                        coverUsed.current = true;
+                        openDocument.discard();
+                      }}
+                    >
+                      {strings.discardChanges}
+                    </button>
+                  )}
                 <button
                   type="button"
                   class="btn-text cover-action"

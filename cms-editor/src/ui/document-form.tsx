@@ -8,12 +8,13 @@ import {
   type FieldNode,
   type FieldSegment,
   type FieldTree,
+  isHidden,
   isRefusedKey,
 } from 'cms-contract';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import { bodyViewOf } from '../model/body-view.ts';
-import type { DocumentSession } from '../model/document-session.ts';
+import { type DocumentSession, switchOf } from '../model/document-session.ts';
 import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
 import {
   type ErrorTree,
@@ -87,6 +88,7 @@ import {
   openedBlockOf,
   targetOf,
 } from './reveal-target.ts';
+import { VisibilitySwitch } from './visibility-switch.tsx';
 
 export interface DocumentFormProps {
   readonly session: DocumentSession;
@@ -94,8 +96,10 @@ export interface DocumentFormProps {
   readonly onRemove?: ((key: string) => void) | undefined;
   /** The fields the last refused draft names (the shell's `draftErrors`). */
   readonly errors: readonly FieldError[];
-  /** Shows the open document's page. Absent for a document with no page of its own. */
-  readonly onOpenPage?: (() => void) | undefined;
+  /** The open document has a page of its own, so its switch speaks of the page. */
+  readonly hasPage?: boolean;
+  /** Shows that page in the preview. Absent while there is nothing to show: see the heading. */
+  readonly onShowPage?: (() => void) | undefined;
   /** For a text field's value: what opens the page the value names, or undefined when it names none. Without it the form
    *  offers no Go to this page button. */
   readonly goToPage?: ((text: string) => (() => void) | undefined) | undefined;
@@ -150,7 +154,8 @@ export function DocumentForm({
   onScrollTo,
   otherTab,
   nameOf,
-  onOpenPage,
+  hasPage = false,
+  onShowPage,
   goToPage,
 }: DocumentFormProps) {
   const open = session.current.value;
@@ -349,6 +354,22 @@ export function DocumentForm({
         ),
       );
 
+  // The switch of the heading, and the body of the form without the field it takes.
+  const onSite = switchOf(open);
+  const visibility = onSite?.rule;
+  const lifted = onSite?.lifted;
+  const bodyFields = tree.fields.filter(
+    (node) => !node.hidden && node !== lifted,
+  );
+  // The star's meaning ends the first field's label line. A group's line is its frame's, so there it has a line of its own.
+  const first = bodyFields[0]?.kind;
+  const legendClass =
+    first === undefined ||
+    first === 'group' ||
+    first === 'list' ||
+    first === 'union'
+      ? 'required-legend'
+      : 'required-legend is-inline';
   // The 422 message above the form: the document's own, and any that no top-level field takes.
   const topMessage = whole
     ? undefined
@@ -368,9 +389,33 @@ export function DocumentForm({
         documentKey={open.key}
         nameOf={nameOf}
         fields={openedData.current?.data}
-        onOpenPage={onOpenPage}
+        onShowPage={onShowPage}
         strings={strings}
-      />
+      >
+        {visibility !== undefined && (
+          <VisibilitySwitch
+            key={open.key}
+            id={idOf(visibility.field)}
+            path={fieldPathOf(markdown, visibility.field)}
+            source={fieldMap}
+            shown={!isHidden(visibility, dataOf(markdown, value))}
+            hasPage={hasPage}
+            always={visibility.always}
+            disabled={disabled}
+            description={lifted?.description}
+            error={
+              messageOf(errorTree.within.get(visibility.field), []) ??
+              (!visibility.always &&
+              lifted?.required === true &&
+              isMissingRequired(lifted, valueAt(visibility.field))
+                ? strings.requiredField
+                : undefined)
+            }
+            strings={strings}
+            onChange={(shown) => session.setShown(shown, open.generation)}
+          />
+        )}
+      </DocumentHeading>
       {session.offPage.value && (
         <div class="off-page">
           <h3>{strings.notOnThisPage}</h3>
@@ -387,7 +432,6 @@ export function DocumentForm({
         <p role="alert">{strings.documentUnreadable(open.unreadable)}</p>
       )}
       {readOnly !== undefined && <p role="note">{readOnly}</p>}
-      {open.fixed === true && <p role="note">{strings.fixedDocumentNote}</p>}
       {buildNote !== undefined && <p role="note">{buildNote}</p>}
       {rootNote !== undefined && <p role="note">{rootNote}</p>}
       {topMessage !== undefined && <p role="alert">{topMessage}</p>}
@@ -402,41 +446,39 @@ export function DocumentForm({
         }
       >
         <FieldDescription id={ROOT_DESCRIPTION_ID} text={tree.description} />
-        {hasRequiredField(tree) && (
-          <p class="required-legend">{strings.requiredLegend}</p>
+        {hasRequiredField({ ...tree, fields: bodyFields }) && (
+          <p class={legendClass}>{strings.requiredLegend}</p>
         )}
-        {tree.fields
-          .filter((node) => !node.hidden)
-          .map((node) => (
-            <FieldView
-              key={node.path}
-              id={idOf(node.path)}
-              path={fieldPathOf(markdown, node.key)}
-              fieldMap={fieldMap}
-              expand={expand}
-              node={node}
-              imageMarks={marks}
-              value={valueAt(node.key)}
-              messages={
-                node.key === undefined
-                  ? errorTree
-                  : errorTree.within.get(node.key)
-              }
-              disabled={disabled}
-              previewOrigin={previewOrigin}
-              services={services}
-              strings={strings}
-              onChange={(next) =>
-                session.write(
-                  fieldPathOf(markdown, node.key),
-                  next,
-                  open.generation,
-                )
-              }
-              onJsonCommit={rebuildTree}
-              readStored={storedAt(fieldPathOf(markdown, node.key))}
-            />
-          ))}
+        {bodyFields.map((node) => (
+          <FieldView
+            key={node.path}
+            id={idOf(node.path)}
+            path={fieldPathOf(markdown, node.key)}
+            fieldMap={fieldMap}
+            expand={expand}
+            node={node}
+            imageMarks={marks}
+            value={valueAt(node.key)}
+            messages={
+              node.key === undefined
+                ? errorTree
+                : errorTree.within.get(node.key)
+            }
+            disabled={disabled}
+            previewOrigin={previewOrigin}
+            services={services}
+            strings={strings}
+            onChange={(next) =>
+              session.write(
+                fieldPathOf(markdown, node.key),
+                next,
+                open.generation,
+              )
+            }
+            onJsonCommit={rebuildTree}
+            readStored={storedAt(fieldPathOf(markdown, node.key))}
+          />
+        ))}
         {tree.body !== undefined && (
           <BodyGate
             view={bodyViewOf(tree.bodyHint, getPath(value, ['body']))}
@@ -501,6 +543,8 @@ export function DocumentForm({
           </fieldset>
         )}
       </div>
+      {/* At the end, where Delete is for the other documents. */}
+      {open.fixed === true && <p role="note">{strings.fixedDocumentNote}</p>}
       {open.removable === true && onRemove !== undefined && (
         <DocumentDelete
           key={open.key}

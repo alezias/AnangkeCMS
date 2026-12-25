@@ -4266,6 +4266,31 @@ describe('the shell and a page change', () => {
     expect(pageChanged.mock.calls).toStrictEqual([[false]]);
   });
 
+  it('shows a page only when the frame is neither on it nor on its way to it', async () => {
+    const { h, send } = await started();
+    send(ready('/blog/a'));
+    h.shell.showPage('/blog/a/');
+    await settle();
+    expect(urlCalls(h)).toHaveLength(1);
+    h.shell.showPage('/blog/b');
+    h.shell.showPage('/blog/b');
+    await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(2));
+    await settle();
+    h.shell.showPage('/blog/b');
+    await settle();
+    expect(urlCalls(h)).toHaveLength(2);
+  });
+
+  it('loads the newest page asked for, also when it is the one the frame is still on', async () => {
+    const { h, send } = await started();
+    send(ready('/blog/a'));
+    h.shell.showPage('/blog/b');
+    h.shell.showPage('/blog/a');
+    await vi.waitFor(() =>
+      expect(urlCalls(h).at(-1)).toContain(encodeURIComponent('/blog/a')),
+    );
+  });
+
   it('reports no render for a failed one, but the page change it came with', async () => {
     const { pageRendered, pageChanged, send } = await started();
     send({ type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION });

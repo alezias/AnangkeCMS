@@ -270,8 +270,6 @@ export interface Strings {
   readonly syncFailed: (line: string) => string;
   readonly isolation: (mode: string) => string;
   readonly isolationModes: Readonly<Record<IsolationLabel, string>>;
-  /** The heading of the open document's form. */
-  readonly editingDocument: (key: string) => string;
   readonly notOnThisPage: string;
   readonly closeDocument: string;
   readonly documentFailed: (text: string) => string;
@@ -292,6 +290,7 @@ export interface Strings {
   readonly bodyNotShown: string;
   /** The Show in preview button of a field row, its answers, and the marks about what the page shows. */
   readonly showInPreview: string;
+  readonly viewThisPage: string;
   readonly notShownOnPage: string;
   readonly usedInMetadata: string;
   /** The button of a field whose value is an address of another page of the site: it opens that page in the preview. */
@@ -409,13 +408,20 @@ export interface Strings {
   readonly contentSearchPlaceholder: string;
   /** The panel's footer: the product and its version (the argument). */
   readonly productVersion: (version: string) => string;
-  /** A document row's button that loads the document's page in the preview, and its accessible name (the row's key is the argument). */
-  readonly openItsPage: string;
-  readonly openItsPageOf: (key: string) => string;
   /** The label of the status bar's language select. The languages themselves are named in their own language (locales.ts). */
   readonly languageLabel: string;
   /** The status bar's message when the texts of a chosen language did not load: the editor stays in the language shown. */
   readonly languageLoadFailed: string;
+  /** The switch that shows a document on the site, and the line under it: on, off, and for a page that cannot be hidden. */
+  readonly showOnSite: string;
+  /** The same switch for a document with a page of its own, and below, what each state means: `page` says it has one. */
+  readonly showPageOnSite: string;
+  readonly shownOnSite: (page: boolean) => string;
+  readonly hiddenOnSite: (page: boolean) => string;
+  readonly alwaysShown: string;
+  /** The cover of a page that is missing because its own document is switched off, and its button. */
+  readonly pageHidden: string;
+  readonly showAgain: string;
   /** The editor's cover over the preview while the page being viewed answers 404 with the changes. */
   readonly pageMissing: string;
   /** The cover's help when the open document has changes of its own: discarding them brings the page back. */

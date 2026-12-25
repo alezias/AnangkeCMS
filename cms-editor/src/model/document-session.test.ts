@@ -1,7 +1,11 @@
 import { signal } from '@preact/signals';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
-import { createDocumentSession } from './document-session.ts';
+import {
+  createDocumentSession,
+  type OpenDocument,
+  switchOf,
+} from './document-session.ts';
 import { createDraftStore } from './draft-store.ts';
 import { createSaveWorkflow } from './save-workflow.ts';
 
@@ -1657,5 +1661,216 @@ describe('createDocumentSession.create: a collection whose root is a union', () 
     await session.create('pages/tally', 'Tally', 'other');
     expect(session.current.value).toBeUndefined();
     expect(store.entries().size).toBe(0);
+  });
+});
+
+describe('createDocumentSession: showing a document on the site', () => {
+  const schema = {
+    collections: [
+      {
+        name: 'blog',
+        loader: { kind: 'glob', pattern: '**/*.md' },
+        schema: {
+          type: 'object',
+          required: ['draft'],
+          properties: {
+            title: { type: 'string' },
+            draft: { type: 'boolean' },
+          },
+        },
+      },
+      {
+        name: 'pages',
+        fixed: true,
+        schema: {
+          type: 'object',
+          properties: { draft: { type: 'boolean' } },
+        },
+      },
+    ],
+  };
+  const saved = (key: string, data: Record<string, unknown>) => ({
+    key,
+    format: 'md',
+    editable: true,
+    revision: 'r',
+    buildTime: false,
+    value: { data, body: '' },
+  });
+
+  function shownSession(documents: Record<string, unknown>) {
+    return sessionWith(
+      vi.fn<FetchLike>(async (url) =>
+        Response.json(
+          url === '/api/schema'
+            ? schema
+            : documents[decodeURIComponent(url.split('key=')[1] ?? '')],
+        ),
+      ),
+    );
+  }
+
+  it('reads a missing value as shown, and opening writes nothing', async () => {
+    const { session, changed } = shownSession({
+      'blog/a': saved('blog/a', { title: 'A' }),
+    });
+    await session.open('blog/a');
+    expect(session.current.value?.visibility?.field).toBe('draft');
+    expect(session.hidden.value).toBe(false);
+    expect(session.dirty.value).toBe(false);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('writes the field when the document is hidden and shown again', async () => {
+    const { session, store } = shownSession({
+      'blog/a': saved('blog/a', { draft: false }),
+    });
+    await session.open('blog/a');
+    session.setShown(false);
+    expect(session.hidden.value).toBe(true);
+    expect(store.entry('blog/a')?.peek().value).toEqual({
+      data: { draft: true },
+      body: '',
+    });
+    expect(session.dirty.value).toBe(true);
+    session.setShown(true);
+    expect(session.hidden.value).toBe(false);
+    expect(session.dirty.value).toBe(false);
+  });
+
+  it.each(['rebuildTree', 'reinstated'] as const)(
+    'reads the switch of the type a root union holds now, after %s',
+    async (step) => {
+      const branch = (kind: string, rest: Record<string, unknown>) => ({
+        type: 'object',
+        properties: { kind: { type: 'string', const: kind }, ...rest },
+        required: ['kind'],
+      });
+      const union = {
+        collections: [
+          {
+            name: 'notes',
+            schema: {
+              oneOf: [
+                branch('post', { draft: { type: 'boolean' } }),
+                branch('link', { url: { type: 'string' } }),
+              ],
+              cmsDiscriminator: 'kind',
+            },
+          },
+        ],
+      };
+      const { session } = sessionWith(
+        vi.fn<FetchLike>(async (url) =>
+          Response.json(
+            url === '/api/schema'
+              ? union
+              : {
+                  key: 'notes/a',
+                  format: 'json',
+                  editable: true,
+                  revision: 'r',
+                  buildTime: false,
+                  value: { kind: 'broken', draft: true },
+                },
+          ),
+        ),
+      );
+      const redraw = () => {
+        if (step === 'rebuildTree') session.rebuildTree?.();
+        else session.reinstated?.('notes/a');
+      };
+      await session.open('notes/a');
+      expect(session.current.value?.visibility).toBeUndefined();
+      session.write(['kind'], 'post');
+      redraw();
+      expect(session.current.value?.visibility?.field).toBe('draft');
+      expect(session.hidden.value).toBe(true);
+      session.write(['kind'], 'link');
+      redraw();
+      expect(session.current.value?.visibility).toBeUndefined();
+      expect(session.hidden.value).toBe(false);
+    },
+  );
+
+  it('ignores a switch from an earlier opening', async () => {
+    const { session } = shownSession({
+      'blog/a': saved('blog/a', { draft: false }),
+    });
+    await session.open('blog/a');
+    session.setShown(false, (session.current.value?.generation ?? 0) - 1);
+    expect(session.hidden.value).toBe(false);
+  });
+
+  it('never writes a document that is always shown', async () => {
+    const { session } = shownSession({
+      'pages/home': saved('pages/home', { draft: true }),
+    });
+    await session.open('pages/home');
+    expect(session.current.value?.visibility?.always).toBe(true);
+    session.setShown(false);
+    expect(session.hidden.value).toBe(false);
+    expect(session.dirty.value).toBe(false);
+  });
+
+  it('gives a read-only document no switch', async () => {
+    const { session } = shownSession({
+      'blog/a': { ...saved('blog/a', { draft: true }), editable: false },
+    });
+    await session.open('blog/a');
+    expect(session.current.value?.visibility).toBeUndefined();
+    session.setShown(true);
+    expect(session.hidden.value).toBe(false);
+  });
+
+  it('creates a shown document with the field its schema requires', async () => {
+    const { session, store } = shownSession({});
+    await session.create('blog/new', 'New');
+    expect(store.entry('blog/new')?.peek().value).toEqual({
+      data: { title: 'New', draft: false },
+      body: '',
+    });
+    expect(session.current.value?.visibility?.field).toBe('draft');
+    expect(session.hidden.value).toBe(false);
+  });
+});
+
+describe('switchOf', () => {
+  const rule = {
+    field: 'draft',
+    hiddenWhen: true,
+    always: false,
+    hiddenIfMissing: false,
+    writeOnCreate: false,
+  };
+  const openWith = (
+    kind: 'boolean' | 'json',
+    visibility: OpenDocument['visibility'],
+  ): OpenDocument => ({
+    key: 'blog/a',
+    generation: 1,
+    format: 'json',
+    tree: {
+      fields: [{ kind, path: 'draft', key: 'draft', label: 'Draft' } as never],
+    },
+    ...(visibility === undefined ? {} : { visibility }),
+  });
+
+  it('takes the boolean field out of the body', () => {
+    const open = openWith('boolean', rule);
+    expect(switchOf(open)).toEqual({ rule, lifted: open.tree.fields[0] });
+  });
+
+  it('is not drawn for a value that is no boolean, or without a rule', () => {
+    expect(switchOf(openWith('json', rule))).toBeUndefined();
+    expect(switchOf(openWith('boolean', undefined))).toBeUndefined();
+  });
+
+  it('is drawn for a document that is always shown, and leaves the json in the body', () => {
+    const always = { ...rule, always: true };
+    expect(switchOf(openWith('json', always))).toEqual({
+      rule: always,
+      lifted: undefined,
+    });
   });
 });

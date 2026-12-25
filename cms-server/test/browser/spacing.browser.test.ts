@@ -224,12 +224,18 @@ describe('the room of the bars and of the new document form, on the sample site'
           const place = await form.evaluate((element) => {
             const box = (item: Element) => item.getBoundingClientRect();
             const labels = [...element.querySelectorAll(':scope > label')];
-            const id = element.querySelector('.content-create-id');
+            // The fields, the line about the fixed collections and the id line, in the order they are in.
+            const above12 = [
+              ...element.querySelectorAll(
+                ':scope > label, :scope > .content-create-fixed, :scope > .content-create-id',
+              ),
+            ];
             const buttons = [
               ...element.querySelectorAll('.content-create-actions > button'),
             ];
-            if (id === null) throw new Error('no id line');
-            const blocks = [...labels, id, buttons[0]].filter(
+            if (element.querySelector('.content-create-id') === null)
+              throw new Error('no id line');
+            const blocks = [...above12, buttons[0]].filter(
               (item): item is Element => item !== undefined,
             );
             const gaps: number[] = [];
@@ -254,11 +260,15 @@ describe('the room of the bars and of the new document form, on the sample site'
                 };
               }),
               labels: labels.length,
+              fixedLines: above12.filter((item) =>
+                item.matches('.content-create-fixed'),
+              ).length,
             };
           });
           const rounded = place.gaps.map((gap) => Math.round(gap * 10) / 10);
           expect(place.labels).toBeGreaterThanOrEqual(2);
-          // Between the fields and the id line: 12 px each; then the id line to the button pair: 12 px and 4 px more.
+          expect(place.fixedLines).toBe(1);
+          // Between the fields, the fixed line and the id line: 12 px each; then the id line to the button pair: 12 px and 4 px more.
           expect(rounded.slice(0, -1).every((gap) => gap === 12)).toBe(true);
           expect(rounded.at(-1)).toBe(16);
           expect(Math.round(place.pairGap * 10) / 10).toBe(12);

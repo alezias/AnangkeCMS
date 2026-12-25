@@ -9,6 +9,7 @@ import {
   mediaInfoSchema,
   pathSegmentSchema,
   renamedDocumentSchema,
+  visibilitySchema,
 } from './shapes.ts';
 
 // GET /api/schema: the collections of the bundle, each with its name beside its schema.json entry, and the
@@ -33,6 +34,8 @@ export const schemaAnswerSchema = z.object({
         fixed: z.boolean().optional(),
         // Whether the page shows the Markdown body; additive, so an answer of an older server still parses.
         body: z.enum(['shown', 'hidden']).optional(),
+        // The site config's say on the switch that hides a document; additive.
+        visibility: visibilitySchema.optional(),
         // The format a new document of this collection is written in, when the site config names one; additive.
         newEntryFormat: z.enum(['json', 'md', 'mdx', 'yaml']).optional(),
         // The page of a document, as a path with `{id}` for the document id, when the site config names one; additive.

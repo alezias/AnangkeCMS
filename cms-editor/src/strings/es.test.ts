@@ -57,11 +57,12 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   publishRenamed: { args: ['blog/rename-probe', 'from-probe', 'to-probe'] },
   publishBuildFailed: { args: ['build-message-probe', 'first-error-probe'] },
   buildFailed: { args: ['build-line-probe'] },
+  shownOnSite: { args: [true], shows: [] },
+  hiddenOnSite: { args: [true], shows: [] },
   synced: { args: ['2026-12-06T10:05:09Z', 'UTC'], shows: ['10:05:09'] },
   syncedMinutes: { args: ['2026-12-06T10:05:09Z', 'UTC'], shows: ['10:05'] },
   syncFailed: { args: ['sync-line-probe'] },
   isolation: { args: ['mode-probe'] },
-  editingDocument: { args: ['blog/editing-probe'] },
   documentFailed: { args: ['document-text-probe'] },
   fieldPathLabel: { args: [['label-a-probe', 'label-b-probe']] },
   invalidJson: { args: ['json-text-probe'] },
@@ -84,7 +85,6 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   pendingImage: { args: ['pending-probe.png'] },
   imageUploadFailed: { args: ['upload-text-probe'] },
   choicesFailed: { args: ['choices-text-probe'] },
-  openItsPageOf: { args: ['blog/open-probe'] },
   saveWithCount: { args: [51] },
   savedGroup: { args: [53] },
   discardNamed: { args: ['discard-name-probe'] },
@@ -402,10 +402,24 @@ describe('es', () => {
     );
   });
 
-  it('names the language select and "Open its page"', () => {
+  it('names the language select and the switch, with what its states mean', () => {
     expect(es.languageLabel).toBe('Idioma');
-    expect(es.openItsPage).toBe('Abrir su página');
-    expect(es.openItsPageOf('blog/a')).toBe('Abrir su página: blog/a');
+    expect(es.showOnSite).toBe('Mostrar en el sitio');
+    expect(es.showPageOnSite).toBe('Mostrar esta página en el sitio');
+    expect(es.shownOnSite(true)).toBe(
+      'Los visitantes la verán cuando publiques.',
+    );
+    expect(es.shownOnSite(false)).toBe(
+      'Los visitantes lo verán cuando publiques.',
+    );
+    expect(es.hiddenOnSite(true)).toBe(
+      'Los visitantes no la verán cuando publiques.',
+    );
+    expect(es.hiddenOnSite(false)).toBe(
+      'Los visitantes no lo verán cuando publiques.',
+    );
+    expect(es.alwaysShown).toBe('El sitio siempre muestra esta página.');
+    expect(es.viewThisPage).toBe('Ver esta página');
   });
 
   it('has the texts of the status bar disclosures, the panel toggle, the search box and the version', () => {

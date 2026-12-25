@@ -38,6 +38,7 @@ import {
   checkSiteBody,
   checkSiteFixedCollections,
   checkSitePackages,
+  checkSiteVisibility,
   DEFAULT_PORTS,
   type DoctorEffects,
   hostsOf,
@@ -1274,6 +1275,62 @@ describe('main', () => {
       'git ls-remote https://example.com/site.git failed.',
     );
     expect(lines.join('\n')).not.toContain('hunter2');
+  });
+});
+
+describe('checkSiteVisibility', () => {
+  const field = '{"type":"object","properties":{"draft":{"type":"boolean"}}}';
+
+  async function check(
+    schema: string | undefined,
+    collections: Record<string, { permalink?: string }> = {},
+  ) {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-visibility-'));
+    try {
+      if (schema !== undefined) {
+        writeBundle(root, 'demo', 'b1', schema);
+        writeState(root, 'demo', 'b1');
+      }
+      return await checkSiteVisibility(join(root, 'cms.config.ts'), {
+        site: 'demo',
+        collections,
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  const entry = (extra = '', schema = field) =>
+    `{"loader":{"kind":"glob","pattern":"*.md"},"schema":${schema}${extra}}`;
+
+  it('warns naming each collection with the field, no entry and no permalink', async () => {
+    expect(
+      await check(`{"notes":${entry()},"cards":${entry()}}`, { cards: {} }),
+    ).toEqual({
+      level: 'warn',
+      fix: `The editor offers "Show on the site" for notes, cards, by the draft field, and no permalink gives these documents a page of their own. Check that the site's pages leave out a document with draft: true; if they do not, set visibility to 'none' or 'always' for the collection in the site config.`,
+    });
+  });
+
+  it('passes a collection with a permalink, a config entry, a fixed mark, no field or read-only', async () => {
+    const noField = '{"type":"object","properties":{}}';
+    expect(
+      await check(
+        `{"posts":${entry()},"named":${entry(',"visibility":{"field":"draft","hiddenWhen":true}')},"off":${entry(',"visibility":"none"')},"kept":${entry(',"fixed":true')},"plain":${entry('', noField)},"locked":${entry(',"readOnly":true')}}`,
+        { posts: { permalink: '/posts/{id}' } },
+      ),
+    ).toEqual({ level: 'ok' });
+  });
+
+  it('skips when there is no bundle yet', async () => {
+    expect(await check(undefined)).toEqual({
+      level: 'skip',
+      reason: 'no bundle yet: it is made on the first build',
+    });
+  });
+
+  it('fails when the schema.json cannot be read', async () => {
+    expect((await check('not json')).level).toBe('fail');
   });
 });
 

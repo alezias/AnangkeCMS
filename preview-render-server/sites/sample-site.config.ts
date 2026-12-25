@@ -47,6 +47,9 @@ export default {
   // and offers none to add.
   body: { homepage: 'hidden' },
 
+  // Pages the site builds from one file each: none can be added, removed or hidden.
+  fixedCollections: ['faq', 'contact', 'pricing'],
+
   // Pages whose scripts build their DOM (the carousels of the landing page). The preview reloads them after an edit
   // instead of patching the page, so every script runs as on a normal load.
   reload: ['/landing/home-v2'],

@@ -7,6 +7,8 @@ import {
   rootUnionOf,
   type SchemaBody,
   type UnionNode,
+  visibilityOf,
+  visibilityValue,
 } from 'cms-contract';
 import { isMarkdown } from './field-values.ts';
 import { newBlockOf } from './new-block.ts';
@@ -140,19 +142,28 @@ export function rootTypesOf(entry: SchemaEntry): readonly string[] {
  * type (`type`): its discriminator and required fields, plus `title` when that branch has a `title` field. Otherwise it
  * is `title` when the collection's schema has a `title` field, and nothing else. A Markdown document keeps its fields
  * under `data`, with an empty body. Undefined when the root is a union and `type` names none of its branches.
+ *
+ * The field that hides a document (`entry` says which) takes the value that shows it when the schema requires the field
+ * and gives no default.
  */
 export function newValueOf(
   format: DocumentFormat,
   title: string,
   schema: Record<string, unknown> | undefined,
   type?: string,
+  entry?: Pick<SchemaEntry, 'visibility' | 'fixed' | 'readOnly'>,
 ): Record<string, unknown> | undefined {
   const root = rootUnionOf({ schema });
-  const fields =
+  const own =
     root === undefined
       ? titledFields(schema, title)
       : unionFieldsOf(root, type, title);
-  if (fields === undefined) return undefined;
+  if (own === undefined) return undefined;
+  const rule = visibilityOf({ ...entry, schema }, own);
+  const fields =
+    rule?.writeOnCreate === true
+      ? { ...own, [rule.field]: visibilityValue(rule, true) }
+      : own;
   return isMarkdown(format) ? { data: fields, body: '' } : fields;
 }
 

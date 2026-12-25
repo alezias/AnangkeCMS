@@ -68,6 +68,7 @@ function mount(
     frameLoaded: vi.fn(),
     reload: vi.fn(),
     openPage: vi.fn(),
+    showPage: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     uploadImage: vi.fn(),
@@ -800,5 +801,35 @@ describe('Frame, the cover of a page the changes remove', () => {
     draw({ ...MISSING, pageMissing: false });
     expect(root.querySelector('.preview-cover')).toBeNull();
     expect(document.activeElement).toBe(field);
+  });
+});
+
+describe('Frame, the cover of a page whose document is switched off', () => {
+  const MISSING: ShellView = { ...EMPTY, pageMissing: true };
+
+  it('says the page is hidden and offers to show it again, with no Discard', () => {
+    const showAgain = vi.fn();
+    const discard = vi.fn();
+    const { root } = mount(MISSING, {
+      openDocument: {
+        offersDiscard: true,
+        busy: false,
+        discard,
+        showAgain,
+      },
+    });
+    const cover = root.querySelector('.preview-cover');
+    expect(
+      [...(cover?.querySelectorAll('p') ?? [])].map((p) => p.textContent),
+    ).toEqual(['This page is now hidden on the site.']);
+    expect(cover?.querySelector('[role="status"]')?.textContent).toBe(
+      en.pageHidden,
+    );
+    expect(
+      [...(cover?.querySelectorAll('button') ?? [])].map((b) => b.textContent),
+    ).toEqual(['Show it again', en.goHomePage]);
+    buttonNamed(root, en.showAgain).click();
+    expect(showAgain).toHaveBeenCalledOnce();
+    expect(discard).not.toHaveBeenCalled();
   });
 });

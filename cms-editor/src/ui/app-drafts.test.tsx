@@ -68,6 +68,7 @@ function shellOf(view: ShellView) {
     frameLoaded: vi.fn(),
     reload: vi.fn(),
     openPage: vi.fn(),
+    showPage: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     uploadImage: vi.fn(),
@@ -98,6 +99,8 @@ function sessionOf(store: DraftStore, open?: string) {
       return key !== undefined && store.entry(key)?.value.dirty === true;
     }),
     removing: signal(false),
+    hidden: signal(false),
+    setShown: vi.fn(),
     changedAt: () => signal(false),
     openCount: () => 0,
     open: vi.fn(async () => undefined),

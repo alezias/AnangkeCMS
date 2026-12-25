@@ -30,7 +30,7 @@ import { sameFieldPath } from '../model/field-map.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
-import { ownDocumentOf, pageTitleOf } from '../model/page-owner.ts';
+import { ownDocumentOf, pageTitleOf, samePage } from '../model/page-owner.ts';
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
 import { pagePathOfKey } from '../model/permalink.ts';
 import type { DraftPersister } from '../model/persist.ts';
@@ -525,18 +525,39 @@ export function App({
   const feedback =
     actions.line === 'savedUpdating' || actions.line === 'waiting';
   const openKey = session.current.value?.key;
-  /** The page the open document's permalink names, when its collection has one. A new document has no page until it is
-   *  saved. */
-  const itsPage =
-    openKey === undefined || drafts?.entry(openKey)?.value.baseRevision === null
+  /** The page the open document's permalink names, when its collection has one. */
+  const namedPage =
+    openKey === undefined
       ? undefined
       : pagePathOfKey(permalinks?.value ?? NO_PERMALINKS, openKey);
-  // The cover of a removed page offers Discard changes only when the page reads the open document: discarding a document the
-  // page does not read cannot bring the page back.
+  // A new document has no page to go to until it is saved.
+  const itsPage =
+    openKey !== undefined && drafts?.entry(openKey)?.value.baseRevision === null
+      ? undefined
+      : namedPage;
+  // The heading offers that page while the preview shows another one and can be asked for it, as the page picker.
+  const pageElsewhere =
+    itsPage !== undefined &&
+    sitePath !== undefined &&
+    view.frameText === undefined &&
+    !samePage(sitePath, itsPage)
+      ? itsPage
+      : undefined;
+  // The cover of a removed page offers Discard changes only when discarding can bring the page back: the page reads the open
+  // document, and that document is the page's own or a data file. Another entry the page only lists would lose its edit for
+  // nothing. A page with no document of its own offers it for any document it reads.
   const coverOffersDiscard =
     openKey !== undefined &&
     session.dirty.value &&
-    view.pageReads.includes(openKey);
+    view.pageReads.includes(openKey) &&
+    (pageKey === undefined ||
+      openKey === pageKey ||
+      openKey.startsWith('data:'));
+  // The open document's own page is missing because the document is switched off: the cover offers to show it again.
+  const showAgain =
+    openKey !== undefined && openKey === pageKey && session.hidden.value
+      ? () => session.setShown(true)
+      : undefined;
   // The one notice under the buttons, for the next action. The others are kept in the page, hidden, for the buttons' descriptions.
   const notice = saveNoticeOf({
     error:
@@ -744,11 +765,16 @@ export function App({
                         invalidateSearch();
                         openedFrom.current = key;
                         void session.open(key, { pinned: true });
+                        // The preview follows: a document opened from the tree shows its page, when it has one.
+                        const page = pagePathOfKey(
+                          permalinks?.value ?? NO_PERMALINKS,
+                          key,
+                        );
+                        if (page !== undefined)
+                          shell.showPage(withBase(base?.value, page));
                       }
                     },
                     openCount: () => session.openCount(),
-                    onOpenPage: (path) =>
-                      shell.openPage(withBase(base?.value, path)),
                     // A new document waits for the draft restoration, as an open does: its key may hold a stored draft not yet restored.
                     onCreate: (key, title, type) => {
                       if (
@@ -773,25 +799,19 @@ export function App({
           )}
           {formOpen && (
             <>
-              <button
-                type="button"
-                class="panel-back btn-text"
-                aria-label={strings.backToList(listLabel)}
-                onClick={() => session.close()}
-              >
-                <span class="back-mark" aria-hidden="true" />
-                {listLabel}
-              </button>
-              <Breadcrumbs
-                session={session}
-                pageName={pageName}
-                onPageList={() => {
-                  setTab('page');
-                  session.close();
-                }}
-                strings={strings}
-                nameOf={nameOf}
-              />
+              <div class="form-top">
+                <button
+                  type="button"
+                  class="panel-back btn-text"
+                  aria-label={strings.backToList(listLabel)}
+                  title={listLabel}
+                  onClick={() => session.close()}
+                >
+                  <span class="back-mark" aria-hidden="true" />
+                  <span class="panel-back-name">{listLabel}</span>
+                </button>
+                <Breadcrumbs session={session} strings={strings} />
+              </div>
               <AlsoContext.Provider value={alsoLine}>
                 <DocumentForm
                   session={session}
@@ -801,10 +821,12 @@ export function App({
                       : (key) => void workflow.remove(key)
                   }
                   errors={view.draftErrors}
-                  onOpenPage={
-                    itsPage === undefined
+                  hasPage={namedPage !== undefined}
+                  onShowPage={
+                    pageElsewhere === undefined
                       ? undefined
-                      : () => shell.openPage(withBase(base?.value, itsPage))
+                      : () =>
+                          shell.openPage(withBase(base?.value, pageElsewhere))
                   }
                   goToPage={(text) => {
                     const address = pageAddressOf(text, {
@@ -983,6 +1005,7 @@ export function App({
         note={note}
         openDocument={{
           offersDiscard: coverOffersDiscard,
+          showAgain,
           busy: workflow?.busy.value === true,
           discard: () => {
             if (openKey === undefined) return;

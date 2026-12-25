@@ -70,6 +70,11 @@ describe('the form of a document in a fixed collection', () => {
     ).toStrictEqual([en.fixedDocumentNote]);
     expect(root.querySelector('.form-delete')).toBeNull();
     const field = root.querySelector('input[type="text"]');
+    // The note is at the end, where Delete is for the other documents.
+    const note = root.querySelector('p[role="note"]');
+    expect(note === null ? 0 : field?.compareDocumentPosition(note)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect((field as HTMLInputElement).disabled).toBe(false);
   });
 

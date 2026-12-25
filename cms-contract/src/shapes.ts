@@ -80,3 +80,12 @@ export const planRefusalFieldsSchema = z.object({
   line: z.number().optional(),
   column: z.number().optional(),
 });
+
+/** What a site config says about showing a collection's documents: always shown, no switch, or the field that hides one
+ *  and the value that does (schema.json's `visibility`, mirrored from preview-contract). */
+export const visibilitySchema = z.union([
+  z.literal('always'),
+  z.literal('none'),
+  z.strictObject({ field: z.string(), hiddenWhen: z.boolean() }),
+]);
+export type Visibility = z.infer<typeof visibilitySchema>;
