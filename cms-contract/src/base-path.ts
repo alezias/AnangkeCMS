@@ -15,9 +15,27 @@ function partsOf(path: string): { pathname: string; rest: string } {
     : { pathname: path.slice(0, at), rest: path.slice(at) };
 }
 
-/** True when `pathname` is the folder `prefix` or lies in it. */
-function isUnder(pathname: string, prefix: string): boolean {
-  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+/** A segment decoded, or as written when its escapes are malformed. */
+function decodedOf(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/** The part of `pathname` after the folder `prefix`: `''` for the folder itself, undefined when the path is not in it.
+ *  The segments are compared decoded, so a request's escaped path is in a folder whose name has an accent or a space. */
+function afterFolder(pathname: string, prefix: string): string | undefined {
+  const folder = prefix.split('/').filter((segment) => segment !== '');
+  const segments = pathname.split('/');
+  if (segments[0] !== '') return undefined;
+  const inside = folder.every(
+    (name, i) => decodedOf(segments[i + 1] ?? '') === decodedOf(name),
+  );
+  if (!inside) return undefined;
+  const rest = segments.slice(folder.length + 1);
+  return rest.length === 0 ? '' : `/${rest.join('/')}`;
 }
 
 /** A path written without `base`, such as a route or a permalink, as the address the site serves: the base is always
@@ -32,7 +50,8 @@ export function withBase(base: string | undefined, path: string): string {
 /** A path a person typed, which may be written either way: one already under `base` is kept. */
 export function underBase(base: string | undefined, path: string): string {
   const prefix = prefixOf(base);
-  return prefix !== '' && isUnder(partsOf(path).pathname, prefix)
+  return prefix !== '' &&
+    afterFolder(partsOf(path).pathname, prefix) !== undefined
     ? path
     : withBase(base, path);
 }
@@ -49,6 +68,7 @@ export function withoutTrailingSlash(path: string): string {
 export function withoutBase(base: string | undefined, path: string): string {
   const prefix = prefixOf(base);
   const { pathname, rest } = partsOf(path);
-  if (prefix === '' || !isUnder(pathname, prefix)) return path;
-  return `${pathname.slice(prefix.length) || '/'}${rest}`;
+  const inside = prefix === '' ? undefined : afterFolder(pathname, prefix);
+  if (inside === undefined) return path;
+  return `${inside || '/'}${rest}`;
 }

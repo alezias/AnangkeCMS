@@ -98,6 +98,17 @@ describe('pathSegments', () => {
     expect(pathSegments('/docs/a/b', '/docs/')).toEqual(['a', 'b']);
     expect(pathSegments('/other/a', '/docs')).toBeUndefined();
   });
+
+  it('compares the base decoded, so a base with an accent or a space matches the escaped path', () => {
+    expect(pathSegments('/caf%C3%A9/a', '/café')).toEqual(['a']);
+    expect(pathSegments('/my%20site/a%2Fb', '/my site')).toEqual(['a/b']);
+    expect(pathSegments('/caf%C3%A9ier/a', '/café')).toBeUndefined();
+  });
+
+  it('does not throw on a malformed escape, in the path or in the base', () => {
+    expect(pathSegments('/%E0%A4%A/a', '/')).toEqual(['%E0%A4%A', 'a']);
+    expect(pathSegments('/caf%C3%A9/%E0%A4%A', '/café')).toEqual(['%E0%A4%A']);
+  });
 });
 
 describe('routeUrl', () => {

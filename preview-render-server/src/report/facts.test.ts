@@ -46,6 +46,9 @@ describe('siteAddress', () => {
     ['/docs', '/docs/a', '/a'],
     ['/', '/caf%C3%A9', '/café'],
     ['/', '/100%', '/100%'],
+    ['/café', '/caf%C3%A9/a', '/a'],
+    ['/my site', '/my%20site/a%20b', '/a b'],
+    ['/docs', '/docs/%E0%A4%A', '/%E0%A4%A'],
   ])('writes the address under %s of %s as %s', (base, path, address) => {
     expect(siteAddress(base, path)).toBe(address);
   });
