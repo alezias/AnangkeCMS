@@ -1,0 +1,24 @@
+---
+// A page rendered on demand whose component throws while the page renders, for the tests of a component that fails. The
+// headers say what it does: `x-fixture-fail` is the error text (no header, no failure), `x-fixture-child` says when the
+// component throws ("later", after an await, or at once), and `x-fixture-before` puts content before the component.
+import Failing from "../fixture-components/Failing.astro";
+
+export const prerender = false;
+
+const line = Astro.request.headers.get("x-fixture-fail");
+const mode = Astro.request.headers.get("x-fixture-child") === "later" ? "later" : "now";
+const before = Astro.request.headers.has("x-fixture-before");
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Component failure</title>
+  </head>
+  <body>
+    {before && <h1>This page loaded</h1>}
+    <Failing mode={mode} line={line} />
+  </body>
+</html>

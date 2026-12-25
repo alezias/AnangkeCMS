@@ -4,6 +4,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { writeResponse } from 'astro/app/node';
 import { mintPreviewToken, verifyPreviewToken } from 'preview-contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderPool } from '../pool/pool.ts';
@@ -218,6 +219,37 @@ describe('createFrontServer', () => {
       headers: { accept: 'text/html' },
     });
     expect(await page.text()).toBe(failedPageHtml([], ''));
+  });
+
+  it('ends a page that breaks off while it streams with the page that says why', async () => {
+    // As Astro streams a page whose component throws: the text, then the error from its own destroy.
+    const base = await start({
+      handler: (req, res, next) => {
+        if (req.url !== '/broken') return next();
+        const body = new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('<p>part'));
+          },
+          async pull() {
+            await new Promise((done) => setTimeout(done, 5));
+            throw new Error('the component failed');
+          },
+        });
+        void writeResponse(
+          new Response(body, {
+            headers: { 'content-type': 'text/html; charset=utf-8' },
+          }),
+          res,
+        );
+      },
+    });
+    const page = await fetch(`${base}/broken`, {
+      headers: { accept: 'text/html' },
+    });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toBe(
+      `<p>partInternal server error${failedPageHtml([], 'the component failed')}`,
+    );
   });
 
   it('answers a plain 404 when the handler calls next', async () => {
