@@ -142,11 +142,9 @@ describe('run() with the real parts', () => {
       const html = await editor.text();
       expect(await page.text()).toBe(html);
       // The classic script of the head, and the module of the editor.
-      const bootPath = /<script src="([^"]+)"><\/script>/.exec(html)?.[1];
+      const bootPath = /<script src="([^"]+)">/.exec(html)?.[1];
       expect(bootPath).toMatch(/^\/editor\/theme-boot-[\w-]+\.js$/);
-      const scriptPath = /<script type="module" src="([^"]+)"><\/script>/.exec(
-        html,
-      )?.[1];
+      const scriptPath = /<script type="module" src="([^"]+)">/.exec(html)?.[1];
       expect(scriptPath).toMatch(/^\/editor\/main-[\w-]+\.js$/);
       for (const file of [bootPath, scriptPath]) {
         const script = await fetch(`${cmsOrigin}${file}`);
