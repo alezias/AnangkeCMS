@@ -1,6 +1,6 @@
 // The box the bridge draws around an element of the previewed page: a teal line with a thin white edge, and a brief fill
 // when what the element shows changes. It is one element outside <body> that takes no pointer events, so the site's
-// elements stay as they are and the recorded positions do not shift. Loaded on the first highlight the editor asks for.
+// elements stay as they are and the recorded positions do not shift. Loaded on the first highlight that draws it.
 
 /** The edges of a box in the viewport. */
 export interface Box {

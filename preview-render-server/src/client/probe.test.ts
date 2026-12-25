@@ -59,10 +59,12 @@ function setup({
   noIdle = false,
   bundleId = () => null,
   currentPath = () => '/blog/a',
+  loadOutline = () => import('./outline.ts'),
 }: {
   noIdle?: boolean;
   bundleId?: () => string | null;
   currentPath?: () => string;
+  loadOutline?: Parameters<typeof startProbe>[0]['loadOutline'];
 } = {}): Harness {
   const idleCallbacks: IdleCall[] = [];
   const win = window as Window & typeof globalThis;
@@ -89,6 +91,7 @@ function setup({
     currentPath,
     frame: '0123456789abcdef0123456789abcdef',
     bundleId,
+    loadOutline,
   });
   probes.push(probe);
   const announce = probe.rendered.bind(probe);
@@ -6884,6 +6887,26 @@ describe('startProbe: the highlight', () => {
       found: 'yes',
       via: 'self',
     });
+  });
+
+  it('loads nothing to clear a mark that was never drawn', async () => {
+    const loadOutline = vi.fn(() => import('./outline.ts'));
+    const h = setup({ loadOutline });
+    h.probe.handle({ type: 'preview:highlight', kind: 'none' });
+    expect(loadOutline).not.toHaveBeenCalled();
+  });
+
+  it('asks for the outline again after a load that failed', async () => {
+    outlined.calls.length = 0;
+    const loadOutline = vi
+      .fn(() => import('./outline.ts'))
+      .mockRejectedValueOnce(new Error('the chunk did not load'));
+    const h = setup({ loadOutline });
+    h.probe.handle({ type: 'preview:highlight', ...editing(['title']) });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(outlined.calls).toStrictEqual([]);
+    await highlight(h, editing(['title']));
+    expect(loadOutline).toHaveBeenCalledTimes(2);
   });
 
   it('clears the box when the page is replaced', async () => {

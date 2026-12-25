@@ -45,7 +45,7 @@ import {
   showsValue,
   visibleAncestor,
 } from './locate.ts';
-import type { Outline } from './outline.ts';
+import type { createOutline, Outline } from './outline.ts';
 import { blockSignature, structuralChange, valuePairs } from './structure.ts';
 
 /** How long the bridge waits on idle before a probe. Short: in the editor's frame the browser reports no idle time after
@@ -105,6 +105,8 @@ export function startProbe(deps: {
   frame: string;
   /** The bundle the page was built from, when known: a new bundle is a new page for the probe. */
   bundleId?: string | (() => string | null);
+  /** Loads the module that draws the outline, on the first highlight that draws one. */
+  loadOutline: () => Promise<{ createOutline: typeof createOutline }>;
 }): ProbeBridge {
   const { win, send, currentPath, frame, bundleId = '' } = deps;
   const readBundleId =
@@ -1047,10 +1049,17 @@ export function startProbe(deps: {
       }
       if (isHighlightMessage(data)) {
         marked = data.kind === 'editing' ? data : undefined;
-        loading ??= import('./outline.ts').then((module) => {
-          outline = module.createOutline(win);
-        });
-        void loading.then(() => mark('field'));
+        // Clearing a mark that was never drawn loads nothing.
+        if (marked !== undefined)
+          loading ??= deps.loadOutline().then(
+            (module) => {
+              outline = module.createOutline(win);
+            },
+            () => {
+              loading = undefined; // the next mark asks again
+            },
+          );
+        void loading?.then(() => mark('field'));
         return;
       }
       if (isProbeOptionsMessage(data)) {
