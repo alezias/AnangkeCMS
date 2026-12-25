@@ -45,6 +45,7 @@
   "coverageAnalysis": "perTest",
   "ignoreStatic": true,
   "concurrency": 4,
+  "ignorePatterns_comment": "docs/ is left out but for the published settings schema, which a preview-contract test reads.",
   "ignorePatterns": [
     "**/node_modules",
     "**/.build",
@@ -52,7 +53,8 @@
     "**/coverage",
     "**/.stryker-tmp",
     "sample-site",
-    "docs",
+    "docs/*",
+    "!docs/anangke.schema.json",
     "internal",
     "reports"
   ],
