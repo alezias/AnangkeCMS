@@ -3,6 +3,7 @@
 // The entry is `unknown`, because /api/schema answers it so: every key is checked before it is used, and a shape this
 // module does not know becomes a `json` node (the fallback), never an error. Schema types are type-only imports.
 import { buildTimeReadPath, buildTimeValueAt } from './build-time-paths.ts';
+import { setSize } from './fixed-set.ts';
 import { isRefusedKey } from './refused-keys.ts';
 
 /** The part of a document's record the tree reads: the format, whether the CMS writes it, and its build-time fields. The
@@ -81,8 +82,18 @@ export type FieldNode = FieldBase &
     | { readonly kind: 'date'; readonly dateTime?: true }
     | { readonly kind: 'enum'; readonly options: readonly string[] }
     | { readonly kind: 'reference'; readonly collection: string }
-    | { readonly kind: 'list'; readonly item: FieldNode }
-    | { readonly kind: 'group'; readonly fields: readonly FieldNode[] }
+    | {
+        readonly kind: 'list';
+        readonly item: FieldNode;
+        /** The schema allows one length only: items are swapped and reordered, never added or removed. */
+        readonly fixedLength?: true;
+      }
+    | {
+        readonly kind: 'group';
+        readonly fields: readonly FieldNode[];
+        /** The group looks like a list, and the schema names each part, so its order is the site's. */
+        readonly fixedOrder?: true;
+      }
     | {
         readonly kind: 'union';
         readonly discriminator: string;
@@ -520,6 +531,10 @@ function shapeOfType(
         ? {
             ...base,
             kind: 'list',
+            ...(typeof target.minItems === 'number' &&
+            target.minItems === target.maxItems
+              ? { fixedLength: true }
+              : {}),
             // The items are not checked one by one: a list's value is checked as an array, the items are not.
             item: buildNode(
               target.items,
@@ -547,6 +562,12 @@ function shapeOfType(
               at,
               requiredOf(target),
             ),
+            // The root of a document is not a set, as in the site's report.
+            ...(base.path !== '' &&
+            setSize(target, (node) => resolve(node, ctx.root) ?? node) !==
+              undefined
+              ? { fixedOrder: true }
+              : {}),
           }
         : jsonOf(base, target);
     default:
