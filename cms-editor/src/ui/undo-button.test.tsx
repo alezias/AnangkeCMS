@@ -133,7 +133,16 @@ const mounted: HTMLElement[] = [];
 async function formOf({ value = VALUE, stored, editable = true }: Setup = {}) {
   const fetchImpl: FetchLike = async (url) =>
     url === '/api/schema'
-      ? Response.json({ collections: [{ name: 'blog', schema: SCHEMA }] })
+      ? Response.json({
+          collections: [
+            {
+              name: 'blog',
+              schema: SCHEMA,
+              // A new document can be made in the collection.
+              loader: { kind: 'glob', pattern: '**/*.json' },
+            },
+          ],
+        })
       : Response.json({
           key: 'blog/a',
           format: 'json',
@@ -655,5 +664,142 @@ describe('the Redo', () => {
     await press(title(root));
     await act(() => session.open('blog/a'));
     expect(title(root)).toBeNull();
+  });
+});
+
+describe('where the focus goes', () => {
+  async function savingStarts(
+    button: () => HTMLButtonElement | null,
+    setSaving: (on: boolean) => Promise<void>,
+  ) {
+    button()?.focus();
+    await setSaving(true);
+    expect(button()).toBeNull();
+  }
+
+  it('stays where it is when a button it is not on goes', async () => {
+    const { root } = await formOf();
+    await enter(control(root, 'title'), 'New');
+    control(root, 'about').focus();
+    await enter(control(root, 'title'), 'Hello');
+    expect(buttonIn(field(root, 'title'))).toBeNull();
+    expect(document.activeElement).toBe(control(root, 'about'));
+  });
+
+  it("goes to a list's first control when the list's button goes", async () => {
+    const { root, setSaving } = await formOf();
+    await press(rowButton(root, '["tags"]', 0, 'down'));
+    await press(listButton(root, '["tags"]'));
+    await savingStarts(() => listButton(root, '["tags"]'), setSaving);
+    expect(document.activeElement).toBe(
+      list(root, '["tags"]').querySelector('input'),
+    );
+  });
+
+  // A value that does not fit its field is shown as json; putting the saved number back draws a number field instead.
+  const unfit = { baseRevision: 'r1', value: { ...VALUE, count: 'two' } };
+
+  it('stays on the button of a field that is drawn anew', async () => {
+    const { root } = await formOf({ stored: unfit });
+    const before = buttonIn(field(root, 'count'));
+    before?.focus();
+    await press(before);
+    expect(control(root, 'count').type).toBe('number');
+    const after = buttonIn(field(root, 'count'));
+    expect(after).not.toBe(before);
+    expect(after?.getAttribute('aria-label')).toBe('Redo: Count');
+    expect(document.activeElement).toBe(after);
+  });
+
+  it('is not taken by a field that is drawn anew if its button did not have it', async () => {
+    const { root } = await formOf({ stored: unfit });
+    // Nothing has the focus, as after a press that does not take it.
+    (document.activeElement as HTMLElement | null)?.blur();
+    await press(buttonIn(field(root, 'count')));
+    expect(buttonIn(field(root, 'count'))?.getAttribute('aria-label')).toBe(
+      'Redo: Count',
+    );
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('the states of the button', () => {
+  it('marks Redo, and only Redo', async () => {
+    const { root } = await formOf();
+    const button = () => buttonIn(field(root, 'title'));
+    await enter(control(root, 'title'), 'New');
+    expect(button()?.hasAttribute('data-redo')).toBe(false);
+    await press(button());
+    expect(button()?.getAttribute('data-redo')).toBe('true');
+    await press(button());
+    expect(button()?.hasAttribute('data-redo')).toBe(false);
+  });
+
+  it('takes the first press of a mouse', async () => {
+    const { root, draft } = await formOf();
+    await enter(control(root, 'title'), 'New');
+    await act(() => {
+      buttonIn(field(root, 'title'))?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, detail: 1 }),
+      );
+    });
+    expect(draft().title).toBe('Hello');
+  });
+
+  it('keeps Redo while the pointer is on it, and ends it when the pointer leaves', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { root } = await formOf();
+    const button = () => buttonIn(field(root, 'title'));
+    await enter(control(root, 'title'), 'New');
+    await press(button());
+    // happy-dom has no pointer, so the lookup for a held Redo is answered for it.
+    const hovered = vi
+      .spyOn(document, 'querySelector')
+      .mockReturnValue(button());
+    await act(() => {
+      vi.advanceTimersByTime(REDO_MS * 2);
+    });
+    expect(button()).not.toBeNull();
+    hovered.mockRestore();
+    await act(() => {
+      button()?.dispatchEvent(new PointerEvent('pointerleave'));
+    });
+    expect(button()).toBeNull();
+  });
+
+  it('ends a Redo for good when a list above is rearranged', async () => {
+    const { root, draft } = await formOf();
+    await enter(control(root, 'heading'), 'New');
+    await press(buttonIn(field(root, 'heading')));
+    await press(
+      list(root, '["rows"]').querySelector<HTMLButtonElement>(
+        ':scope > button',
+      ),
+    );
+    expect(buttonIn(field(root, 'heading'))).toBeNull();
+    const added = list(root, '["rows"]').querySelectorAll(
+      ':scope > .list-rows > .list-row',
+    )[2];
+    await press(added?.querySelector<HTMLButtonElement>('.row-remove') ?? null);
+    expect(draft().rows).toStrictEqual(VALUE.rows);
+    expect(buttonIn(field(root, 'heading'))).toBeNull();
+  });
+
+  it('offers no Redo and says nothing when the write is not taken', async () => {
+    const { root, session, draft } = await formOf();
+    await enter(control(root, 'title'), 'New');
+    vi.spyOn(session, 'write').mockReturnValue(false);
+    await press(buttonIn(field(root, 'title')));
+    expect(draft().title).toBe('New');
+    expect(undoNames(root)).toEqual(['Undo the change in Title']);
+    expect(root.querySelector('[role="log"]')?.textContent).toBe('');
+  });
+
+  it('is on no field of a new document', async () => {
+    const { root, session } = await formOf();
+    await act(() => session.create('blog/new', 'Fresh'));
+    expect(control(root, 'title').value).toBe('Fresh');
+    await enter(control(root, 'title'), 'Fresher');
+    expect(undoNames(root)).toEqual([]);
   });
 });
