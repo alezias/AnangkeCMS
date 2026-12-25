@@ -1963,12 +1963,12 @@ dialog.picker p {
   vertical-align: middle;
 }
 
-/* The "Hidden" tag: quiet, in the muted text colour, inside a light divider line, with a small gap on each side. It has no fill,
-   no pointer and no hover style of its own. On a row's end and on a key's line it takes the line's own size, so the row keeps
-   its height. */
+/* The "Hidden" tag: quiet, in the muted text colour, inside a line of the edge colour at 45%, with a small gap on each side. It
+   has no fill, no pointer and no hover style of its own. On a row's end and on a key's line it takes the line's own size, so
+   the row keeps its height. */
 .tree-badge.is-hidden {
   margin-inline: 0.375rem;
-  border-color: var(--rule);
+  border-color: color-mix(in srgb, var(--edge) 45%, transparent);
   background: none;
   color: var(--ink-muted);
   cursor: default;
