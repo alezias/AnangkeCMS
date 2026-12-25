@@ -64,7 +64,7 @@ describe('The switch that shows a document on the site', () => {
           .waitFor();
 
         await browserExpect(
-          page.getByRole('switch', { name: 'Show on the site' }),
+          page.getByRole('switch', { name: 'Show this page on the site' }),
         ).toBeChecked();
         expect(await save(page)).toBe(200);
         await browserExpect(page.getByRole('alert')).toHaveCount(0);
