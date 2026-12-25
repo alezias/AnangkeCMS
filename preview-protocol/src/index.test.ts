@@ -4,6 +4,7 @@ import {
   isEditClicksMessage,
   isEditorMessage,
   isImagePlaceholderLimit,
+  isOwnRule,
   isPageMessage,
   isProbeOptions,
   isProbeOptionsMessage,
@@ -58,6 +59,27 @@ describe('isDraftMessage', () => {
     ['media as a string', { type: 'preview:draft', documents: {}, media: 'x' }],
   ])('rejects %s', (_, data) => {
     expect(isDraftMessage(data)).toBe(false);
+  });
+});
+
+describe('isOwnRule', () => {
+  it.each(['props', 'read', 'param'])('knows %s', (rule) => {
+    expect(isOwnRule(rule)).toBe(true);
+  });
+
+  it.each([
+    'Props',
+    'param ',
+    '',
+    'later-rule',
+    'constructor',
+    'toString',
+    '__proto__',
+    undefined,
+    null,
+    7,
+  ])('does not know %j', (rule) => {
+    expect(isOwnRule(rule)).toBe(false);
   });
 });
 
@@ -164,6 +186,46 @@ describe('isPageMessage', () => {
         renderMs: 1,
       }),
     ).toBe(true);
+  });
+
+  it('accepts a render with its own document and the entries it read by name, and a rule this side does not know', () => {
+    const base = {
+      type: 'preview:rendered',
+      path: '/producto/x',
+      documents: ['products/x'],
+      limits: [],
+      renderMs: 1,
+    };
+    for (const extra of [
+      {},
+      { own: { document: 'products/x', rule: 'props' }, named: [] },
+      { own: { document: 'products/x', rule: 'read' }, named: ['a/b'] },
+      { own: { document: 'products/x', rule: 'later-rule' } },
+    ])
+      expect(isPageMessage({ ...base, ...extra })).toBe(true);
+  });
+
+  it.each([
+    ['own as null', { own: null }],
+    ['own without a document', { own: { rule: 'props' } }],
+    [
+      'own whose document is not a string',
+      { own: { document: 3, rule: 'props' } },
+    ],
+    ['own without a rule', { own: { document: 'products/x' } }],
+    ['named as a string', { named: 'products/x' }],
+    ['named with a key that is not a string', { named: ['products/x', 1] }],
+  ])('rejects a render with %s', (_, extra) => {
+    expect(
+      isPageMessage({
+        type: 'preview:rendered',
+        path: '/producto/x',
+        documents: [],
+        limits: [],
+        renderMs: 1,
+        ...extra,
+      }),
+    ).toBe(false);
   });
 
   it.each([

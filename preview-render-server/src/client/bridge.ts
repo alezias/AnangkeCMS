@@ -191,15 +191,20 @@ export async function startBridge(
             renderMs: rendered.renderMs,
           });
       }
+      // Everything of the answer but the page's markup, its head, its mode and the probe's tokens. The type, the path and the
+      // draft id come last, so no field of the answer can replace them.
+      const {
+        html: _html,
+        head: _head,
+        mode: _mode,
+        probe: _probe,
+        ...answer
+      } = rendered;
       send({
+        ...answer,
         type: 'preview:rendered',
         path,
-        documents: rendered.documents,
         ...draftIdOf(message),
-        limits: rendered.limits,
-        placeholders: rendered.placeholders,
-        collections: rendered.collections,
-        renderMs: rendered.renderMs,
       });
       withProbe((probe) =>
         probe.rendered(path, rendered.documents, message, rendered.html),
