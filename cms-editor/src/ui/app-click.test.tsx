@@ -238,6 +238,7 @@ function mount(
     documentEdited: vi.fn(),
     draftDiscarded: vi.fn(),
     highlight: vi.fn(),
+    moved: vi.fn(),
     noteOpened,
     start: () => () => undefined,
     frameLoaded: vi.fn(),

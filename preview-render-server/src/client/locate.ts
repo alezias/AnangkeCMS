@@ -399,6 +399,8 @@ function isElementHidden(element: Element): boolean {
   if (html.hidden === true) return true;
   const style = element.ownerDocument?.defaultView?.getComputedStyle(element);
   if (style?.display === 'none' || style?.visibility === 'hidden') return true;
+  // It has no box of its own, and what it holds has: Astro wraps each island in one.
+  if (style?.display === 'contents') return false;
   if (html.getClientRects().length === 0) return true;
   const box = html.getBoundingClientRect();
   return box.width === 0 && box.height === 0;

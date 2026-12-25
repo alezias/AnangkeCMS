@@ -179,7 +179,7 @@ export interface ScrollToMessage {
  *  smallest element that holds all its located fields. */
 export type HighlightMessage = { type: 'preview:highlight' } & (
   | { kind: 'none' }
-  | { kind: 'editing' | 'changed'; document: string; path: FieldPath }
+  | { kind: 'editing'; document: string; path: FieldPath }
   | {
       kind: 'moved';
       document: string;
@@ -390,7 +390,6 @@ export function isHighlightMessage(data: unknown): data is HighlightMessage {
     typeof data.document === 'string' &&
     isFieldPath(data.path) &&
     (data.kind === 'editing' ||
-      data.kind === 'changed' ||
       (data.kind === 'moved' &&
         isFieldPath(data.from) &&
         typeof data.draftId === 'number'))

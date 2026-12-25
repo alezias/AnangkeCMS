@@ -6,13 +6,14 @@
 import type { ReadonlySignal } from '@preact/signals';
 import type { FieldNode, FieldSegment } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
-import { useMemo } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
 import { idOfRowBody } from '../model/field-ids.ts';
 import type { FieldPath } from '../model/paths.ts';
 import type { Strings } from '../strings/strings.ts';
 import { type MarkSource, useChangedMark } from './draft-mark.tsx';
 import { Icon } from './icons.tsx';
+import { scrollerOf } from './reveal-target.ts';
 
 /** What a row needs of the form besides the dot's source: the title of the item at a path, as a signal of the draft, so a
  *  keystroke draws again the one text and not the row. */
@@ -76,6 +77,28 @@ function RowButtons({
   ListRowProps,
   'strings' | 'index' | 'count' | 'disabled' | 'onMove' | 'onRemove'
 >) {
+  // The button that was pressed to move the row, and where it was.
+  const pressed = useRef<{ button: HTMLElement; top: number } | undefined>(
+    undefined,
+  );
+  // Once the row is drawn at its new place, the form scrolls by as far as the row went, so the button stays under the
+  // pointer, and the focus stays on it. At an end of the list it goes to the other arrow.
+  useLayoutEffect(() => {
+    const at = pressed.current;
+    if (at === undefined) return;
+    pressed.current = undefined;
+    const { button } = at;
+    scrollerOf(button).scrollTop += button.getBoundingClientRect().top - at.top;
+    const next = (button as HTMLButtonElement).disabled
+      ? (button.previousElementSibling ?? button.nextElementSibling)
+      : button;
+    (next as HTMLElement).focus({ preventScroll: true });
+  }, [index]);
+  const move = (event: Event, delta: number) => {
+    const button = event.currentTarget as HTMLElement;
+    pressed.current = { button, top: button.getBoundingClientRect().top };
+    onMove(delta);
+  };
   return (
     <div class="row-actions">
       <button
@@ -84,7 +107,7 @@ function RowButtons({
         disabled={disabled || index === 0}
         aria-label={strings.moveUpItem(index + 1)}
         data-tip={strings.moveUpItem(index + 1)}
-        onClick={() => onMove(-1)}
+        onClick={(event) => move(event, -1)}
       >
         <Icon name="up" />
         <span class="visually-hidden">{strings.moveUp}</span>
@@ -95,7 +118,7 @@ function RowButtons({
         disabled={disabled || index === count - 1}
         aria-label={strings.moveDownItem(index + 1)}
         data-tip={strings.moveDownItem(index + 1)}
-        onClick={() => onMove(1)}
+        onClick={(event) => move(event, 1)}
       >
         <Icon name="down" />
         <span class="visually-hidden">{strings.moveDown}</span>

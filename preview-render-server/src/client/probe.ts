@@ -7,6 +7,7 @@
 import {
   type EditorMessage,
   type FieldPath,
+  type HighlightMessage,
   isEditClicksMessage,
   isFieldPath,
   isHighlightMessage,
@@ -94,6 +95,9 @@ export interface ProbeBridge {
     },
     html?: string,
   ): void;
+  /** The draft with this id gives the page nothing new to show: it failed, or the page loads again for it. A move it
+   *  carries gets no tint. */
+  drop(draftId?: number): void;
   /** A navigation replaced the page: drop the locators and the click listener. */
   reset(): void;
 }
@@ -650,6 +654,9 @@ export function startProbe(deps: {
       cancelRetry();
       settle(true);
       mark('positions');
+      // New positions put the tint right, and after them the move is done with.
+      tintMoved();
+      if (move?.applied) move = undefined;
     };
     try {
       let reply = await ask(options, fail);
@@ -979,6 +986,56 @@ export function startProbe(deps: {
     outline.show(element, why);
   };
 
+  /** A list item the editor moved: its tint starts once a render with its draft, or a newer one, is applied. */
+  let move:
+    | (Extract<HighlightMessage, { kind: 'moved' }> & {
+        applied?: boolean;
+        /** The place the tint is on. */
+        place?: string;
+      })
+    | undefined;
+
+  /** For each field of a list item, the place the last probe found it at. */
+  const placesOf = (document: string, item: FieldPath): number[][] =>
+    Object.entries(tokens ?? {}).flatMap(([token, entry]) => {
+      if (
+        entry.document !== document ||
+        !samePath(entry.path.slice(0, item.length), item)
+      )
+        return [];
+      const place = located
+        ?.get(token)
+        ?.locators.find(({ attribute }) => attribute !== 'alt');
+      return place ? [place.indexes] : [];
+    });
+
+  /** Puts the tint on the moved item, and brings the item into view. */
+  const tintMoved = (): void => {
+    if (move?.applied !== true || outline === undefined) return;
+    const { document, path, from } = move;
+    const place = outline.itemOf(
+      placesOf(document, path),
+      placesOf(document, from),
+    );
+    if (place === undefined || String(place) === move.place) return;
+    const element = outline.tint(
+      place,
+      move.place === undefined
+        ? Number(path.at(-1)) < Number(from.at(-1))
+        : undefined,
+    );
+    if (element === undefined) return;
+    move.place = String(place);
+    revealElement(element, win);
+  };
+
+  const loadOutline = (): Promise<void> => {
+    loading ??= import('./outline.ts').then((module) => {
+      outline = module.createOutline(win);
+    });
+    return loading;
+  };
+
   /** Takes in a render that landed: what it invalidates, and whether a probe is due. */
   const landed: ProbeBridge['rendered'] = (
     path,
@@ -1046,11 +1103,14 @@ export function startProbe(deps: {
         return;
       }
       if (isHighlightMessage(data)) {
+        // A move has its own tint: it leaves the box of the field being edited as it is, and that box leaves it.
+        if (data.kind === 'moved') {
+          move = data;
+          void loadOutline();
+          return;
+        }
         marked = data.kind === 'editing' ? data : undefined;
-        loading ??= import('./outline.ts').then((module) => {
-          outline = module.createOutline(win);
-        });
-        void loading.then(() => mark('field'));
+        void loadOutline().then(() => mark('field'));
         return;
       }
       if (isProbeOptionsMessage(data)) {
@@ -1061,8 +1121,18 @@ export function startProbe(deps: {
     rendered(...render) {
       landed(...render);
       mark();
+      const draftId = render[2].draftId;
+      if (move && draftId !== undefined && draftId >= move.draftId) {
+        move.applied = true;
+        void loadOutline().then(tintMoved);
+      }
+    },
+    drop(draftId) {
+      if (move && draftId !== undefined && draftId >= move.draftId)
+        move = undefined;
     },
     reset() {
+      move = undefined;
       marked = undefined;
       mark('field');
       setEditClicks(false);

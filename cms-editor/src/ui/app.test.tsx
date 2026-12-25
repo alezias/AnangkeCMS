@@ -81,6 +81,7 @@ function shellWith(view: ShellView, evidence?: ShownFields) {
     documentEdited: vi.fn(),
     draftDiscarded: vi.fn(),
     highlight: vi.fn(),
+    moved: vi.fn(),
     noteOpened: vi.fn(),
     start: () => () => undefined,
     frameLoaded: vi.fn(),
