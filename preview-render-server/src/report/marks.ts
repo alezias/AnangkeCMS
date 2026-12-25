@@ -6,6 +6,7 @@ import {
   MARK_NONE,
   markPathOf,
   parseMark,
+  rootUnionOf,
 } from 'cms-contract';
 import type { BundleFacts } from './bundle.ts';
 
@@ -48,24 +49,29 @@ function namedIn(facts: BundleFacts): (mark: string) => boolean {
   const documents = new Map(
     facts.documents.map((record) => [record.key, record]),
   );
-  const trees = new Map<string, FieldTree>();
+  const trees = new Map<string, readonly FieldTree[]>();
   return (mark) => {
     if (mark === MARK_NONE) return true;
     const parsed = parseMark(mark);
     const record = parsed && documents.get(parsed.document);
     if (!parsed || !record) return false;
-    let tree = trees.get(record.key);
-    if (tree === undefined) {
+    let possible = trees.get(record.key);
+    if (possible === undefined) {
       const collection = record.key.split('/')[0] ?? '';
-      tree = fieldTree({
-        document: record,
-        entry: Object.hasOwn(facts.collections, collection)
-          ? facts.collections[collection]
-          : undefined,
-      });
-      trees.set(record.key, tree);
+      const entry = Object.hasOwn(facts.collections, collection)
+        ? facts.collections[collection]
+        : undefined;
+      const tree = fieldTree({ document: record, entry });
+      // With no value, a root of several types is one field of unknown shape: each type is looked at instead.
+      possible = rootUnionOf(entry)?.branches.map((branch) => ({
+        ...tree,
+        fields: branch.fields,
+      })) ?? [tree];
+      trees.set(record.key, possible);
     }
-    return markPathOf(parsed.steps, tree, undefined, false) !== undefined;
+    return possible.some(
+      (tree) => markPathOf(parsed.steps, tree, undefined, false) !== undefined,
+    );
   };
 }
 

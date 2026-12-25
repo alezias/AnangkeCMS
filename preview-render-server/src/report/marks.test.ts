@@ -85,6 +85,37 @@ describe('the marks that name nothing', () => {
     ).toStrictEqual([]);
   });
 
+  it('looks at each type of a collection whose documents are of several types', () => {
+    const type = (name: string, field: string) => ({
+      type: 'object',
+      properties: { type: { const: name }, [field]: { type: 'string' } },
+    });
+    const several = {
+      documents: [{ key: 'posts/a', format: 'md' }],
+      collections: {
+        posts: {
+          schema: {
+            cmsDiscriminator: 'type',
+            oneOf: [type('note', 'text'), type('link', 'url')],
+          },
+        },
+      },
+    } as unknown as BundleFacts;
+    const marks = [
+      'posts/a',
+      'posts/a#type',
+      'posts/a#text',
+      'posts/a#url',
+      'posts/a#body',
+      'posts/a#doesNotExist',
+    ];
+    expect(
+      unnamedMarks(several, new Map([['/p', { marks }]])).map(
+        ({ mark }) => mark,
+      ),
+    ).toStrictEqual(['posts/a#doesNotExist']);
+  });
+
   it('names the others, each with the first page it is on', () => {
     expect(
       unnamedMarks(

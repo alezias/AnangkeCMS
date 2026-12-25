@@ -37,6 +37,12 @@ describe('the value of a mark', () => {
     expect(parseMark(value)).toBeUndefined();
   });
 
+  // A pattern that lets an id hold `[` scans a value like this one again from each of its brackets.
+  it('turns down a long hostile value', () => {
+    expect(parseMark(`a/b#x${'[id='.repeat(100_000)}`)).toBeUndefined();
+    expect(parseMark('a/b#a[id=[x]')).toBeUndefined();
+  });
+
   it('reads a second mark from its start, after one that failed', () => {
     parseMark('a/b#one.two]');
     expect(parseMark('a/b#x')?.steps).toEqual(['x']);
@@ -140,6 +146,35 @@ describe('the path a mark names in a document', () => {
     expect(find('a/b#extra.anything[id=1]')).toEqual(['extra', 'anything', 0]);
     expect(find('a/b#cost')).toBeUndefined();
     expect(find('a/b#blocks[0].neck')).toBeUndefined();
+  });
+
+  it('tries every type of block that holds a key, without values', () => {
+    const shared = object({
+      blocks: {
+        type: 'array',
+        items: {
+          cmsDiscriminator: 'type',
+          oneOf: [
+            object({ type: { const: 'a' }, items: string }),
+            object({
+              type: { const: 'b' },
+              items: { type: 'array', items: object({ name: string }) },
+            }),
+          ],
+        },
+      },
+    });
+    const of = tree('json', { schema: shared }, undefined);
+    const find = (mark: string) => pathOf(mark, of, undefined, false);
+    expect(find('a/b#blocks[0].items')).toEqual(['blocks', 0, 'items']);
+    expect(find('a/b#blocks[0].items[0].name')).toEqual([
+      'blocks',
+      0,
+      'items',
+      0,
+      'name',
+    ]);
+    expect(find('a/b#blocks[0].items[0].cost')).toBeUndefined();
   });
 
   it('looks only at the value of a document with no schema', () => {

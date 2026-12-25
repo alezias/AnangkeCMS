@@ -326,6 +326,36 @@ describe('the fields around a clicked element', () => {
   const path = (page: ClickPage, id: string) =>
     resolveClick(page, at(id), null)?.path;
 
+  it('gives way to a mark of a whole document, except for a field below the marked element', () => {
+    const page = pageOf(
+      '<div id="outer"><div id="card" data-cms="products/a"><h2 id="h">Big <em id="em">title</em></h2><div id="pad"><p id="p">Text</p></div><span id="price">18.00</span></div></div>',
+      [
+        [token('above'), 'outer'],
+        [token('itself', 'link'), 'card', 'href'],
+        [token('title'), 'h'],
+        [token('text'), 'p'],
+      ],
+    );
+    expect(path(page, 'h')).toEqual(['title']);
+    expect(path(page, 'em')).toEqual(['title']);
+    // The padding, and a text the site formats: no field above the card is taken for them.
+    expect(path(page, 'card')).toBeUndefined();
+    expect(path(page, 'price')).toBeUndefined();
+    // The one text inside the clicked element is no field on it or around it.
+    expect(path(page, 'pad')).toBeUndefined();
+  });
+
+  it.each(['products/a#price', 'none'])(
+    'looks past a mark of %s as past no mark',
+    (mark) => {
+      const page = pageOf(
+        `<div id="outer"><div data-cms="${mark}"><span id="s">18</span></div></div>`,
+        [[token('above'), 'outer']],
+      );
+      expect(path(page, 's')).toEqual(['above']);
+    },
+  );
+
   it('takes the text inside the clicked element before a field around it', () => {
     const page = pageOf(
       '<div id="outer"><div id="card"><h2 id="h">Title</h2></div></div>',

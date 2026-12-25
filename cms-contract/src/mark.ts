@@ -21,7 +21,7 @@ export interface Mark {
 }
 
 /** A key, after a dot except for the first one, or an index or an id in brackets. */
-const STEP = /(?:^|\.)([^.[\]]+)|\[(?:(\d+)|id=([^\]]+))\]/y;
+const STEP = /(?:^|\.)([^.[\]]+)|\[(?:(\d+)|id=([^[\]]+))\]/y;
 
 /** The steps of a mark's path, or undefined when it is not one. It starts with a key. */
 function stepsOf(path: string): MarkStep[] | undefined {
@@ -85,6 +85,26 @@ function fieldsOf(
   return node.branches.flatMap((branch) => branch.fields);
 }
 
+/** The nodes one step leads to from a node: none when the step names nothing there. */
+function under(
+  node: FieldNode,
+  step: MarkStep,
+  segment: FieldSegment,
+  value: unknown,
+  known: boolean,
+): readonly FieldNode[] {
+  if (node.kind === 'json') {
+    // Its shape is not known: only the value says what is in it. An id was already looked for there.
+    if (typeof step === 'object') return [node];
+    const there = !known || childOf(value, segment) !== undefined;
+    return there && !isRefusedKey(String(segment)) ? [node] : [];
+  }
+  if (typeof step === 'string')
+    return fieldsOf(node, value, known).filter((field) => field.key === step);
+  const there = !known || indexIn(value, Number(segment)) !== undefined;
+  return node.kind === 'list' && there ? [node.item] : [];
+}
+
 /** The draft path of a mark's steps in a document, or undefined when they name nothing there. `data` is the document's
  *  data (the frontmatter of a Markdown document). With `known` false there are no values to look at, so a list item and
  *  what a field of no known shape holds are taken as there. */
@@ -99,36 +119,28 @@ export function markPathOf(
     return ['body'];
   // A document with no usable schema has one node for the whole file.
   const [only] = tree.fields;
-  let node: FieldNode | undefined =
-    tree.fields.length === 1 && only?.key === undefined ? only : undefined;
+  // The nodes the steps so far lead to, or undefined at the root. Without values, several types of block can hold one
+  // key with another kind each, so every one is followed.
+  let nodes: readonly FieldNode[] | undefined =
+    tree.fields.length === 1 && only?.key === undefined && only
+      ? [only]
+      : undefined;
   let value = data;
   const path: FieldSegment[] = [];
   for (const step of steps) {
-    let segment: FieldSegment;
-    if (node?.kind === 'json') {
-      // Its shape is not known: only the value says what is in it.
-      if (typeof step === 'object') {
-        const index = known ? indexIn(value, step) : 0;
-        if (index === undefined) return undefined;
-        segment = index;
-      } else {
-        if (isRefusedKey(String(step))) return undefined;
-        if (known && childOf(value, step) === undefined) return undefined;
-        segment = step;
-      }
-    } else if (typeof step === 'string') {
-      const fields = node ? fieldsOf(node, value, known) : tree.fields;
-      const next = fields.find((field) => field.key === step);
-      if (next === undefined) return undefined;
-      node = next;
-      segment = step;
-    } else {
-      if (node?.kind !== 'list') return undefined;
-      const index = known ? indexIn(value, step) : 0;
-      if (index === undefined) return undefined;
-      node = node.item;
-      segment = index;
-    }
+    const segment =
+      typeof step === 'string'
+        ? step
+        : !known
+          ? 0
+          : typeof step === 'number'
+            ? step
+            : indexIn(value, step);
+    if (segment === undefined) return undefined;
+    nodes = nodes
+      ? nodes.flatMap((node) => under(node, step, segment, value, known))
+      : tree.fields.filter((field) => field.key === step);
+    if (nodes.length === 0) return undefined;
     path.push(segment);
     value = childOf(value, segment);
   }

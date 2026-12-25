@@ -814,12 +814,22 @@ describe('App click-to-field', () => {
       );
     });
 
+    it('gives way from a mark of a document to the field the page named', async () => {
+      const { click } = mount(pages, ['pages/one']);
+      await clickOn(click, marked('pages/one'));
+      await vi.waitFor(() =>
+        expect(document.activeElement?.id).toBe('field-title'),
+      );
+    });
+
     it('opens a marked document at its top, with no field reached', async () => {
       const { root, session, click, noteOpened } = mount(pages, ['pages/one']);
       const pane = root.querySelector<HTMLElement>('.pane-scroll');
       if (pane === null) throw new Error('no pane');
       pane.scrollTop = 300;
-      await clickOn(click, marked('pages/one'));
+      // The page named no field below the marked element.
+      const { document: _, path: __, ...unnamed } = marked('pages/one');
+      await clickOn(click, unnamed);
       await vi.waitFor(() => expect(pane.scrollTop).toBe(0));
       expect(session.current.value?.key).toBe('pages/one');
       expect(noteOpened).toHaveBeenCalledExactlyOnceWith('pages/one');

@@ -374,7 +374,7 @@ export function App({
         showNote(click, { calculated: true });
         return;
       }
-      const marked =
+      const named =
         click.mark === undefined
           ? undefined
           : // The page wrote the key: only a document the page read, or one the CMS lists, is asked for.
@@ -384,6 +384,11 @@ export function App({
                 : undefined,
             );
       if (clickSeq.current !== seq) return;
+      // A mark of a whole document gives way to a field the page located below the marked element.
+      const marked =
+        named?.path.length === 0 && click.path !== undefined
+          ? undefined
+          : named;
       if (marked !== undefined && marked.path.length === 0) {
         await openAtTop(marked.document, seq);
         return;

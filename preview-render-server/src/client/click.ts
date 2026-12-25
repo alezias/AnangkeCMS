@@ -157,6 +157,13 @@ export function aimClick(
   };
 }
 
+/** The nearest marked element around one, when its mark names a document and no field of it. */
+function markedDocument(element: Element): Element | null {
+  const marked = element.closest('[data-cms]');
+  const mark = marked?.getAttribute('data-cms');
+  return mark && mark !== 'none' && !mark.includes('#') ? marked : null;
+}
+
 const isBody = ({ kind, path }: ProbeToken): boolean =>
   kind === 'markdown' && path.length === 1 && path[0] === 'body';
 
@@ -220,7 +227,8 @@ function textsInside(page: ClickPage, element: Element): ProbeToken[] {
 }
 
 /** The field a click's element maps to, if any. A locator whose element no longer shows the field's current value is
- *  dropped, and the click falls back to its text. */
+ *  dropped, and the click falls back to its text. Inside an element marked with a whole document, only a field located
+ *  below the marked element counts: the mark stands before any other. */
 export function resolveClick(
   page: ClickPage,
   element: Element,
@@ -232,8 +240,9 @@ export function resolveClick(
     path: entry.path,
     ...(block && blockText(block, caret)),
   });
+  const marked = markedDocument(element);
   let node: Element | null = element;
-  while (node && node !== page.body) {
+  while (node && node !== page.body && node !== marked) {
     const at = node;
     const candidates = page
       .at(node)
@@ -262,9 +271,8 @@ export function resolveClick(
       for (const [start, entry] of starts)
         if (start.parentElement === node) return field(entry);
       // What the element holds comes before what is around it. Of several texts none is the clicked one.
-      const [text, other] = page.body.contains(node)
-        ? textsInside(page, node)
-        : [];
+      const [text, other] =
+        !marked && page.body.contains(node) ? textsInside(page, node) : [];
       if (other) return undefined;
       // A body alone is left to the rule of its blocks.
       if (text && !isBody(text)) return field(text);
