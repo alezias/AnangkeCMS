@@ -511,7 +511,14 @@ function attachedApp(
     panelHidden?: boolean;
     onPanelHidden?: (hidden: boolean) => void;
     props?: Partial<
-      Pick<AppProps, 'fixedPages' | 'permalinks' | 'entries' | 'contentTree'>
+      Pick<
+        AppProps,
+        | 'fixedPages'
+        | 'pageDocuments'
+        | 'permalinks'
+        | 'entries'
+        | 'contentTree'
+      >
     >;
   } = {},
 ) {
@@ -1046,6 +1053,25 @@ describe('App: the site schema in the side panel', () => {
     expect(rowKeysOf(root, '.list-group-shared')).toStrictEqual([
       'authors/ana',
     ]);
+    expect(
+      rowKeysOf(root, 'section[aria-labelledby="list-group-this-page"]'),
+    ).toStrictEqual(['blog/a']);
+  });
+
+  it("does not list a document the settings file's pages name for another address as shared by its collection", () => {
+    const { root } = attachedApp({
+      view: {
+        ...EMPTY,
+        path: '/blog',
+        documents: ['authors/ana', 'blog/a'],
+        pageNamed: ['authors/ana', 'blog/a'],
+      },
+      props: {
+        entries: entriesOf({ authors: { shared: true } }),
+        pageDocuments: signal(new Map([['/about', 'authors/ana']])),
+      },
+    });
+    expect(root.querySelector('[data-key="authors/ana"]')).toBeNull();
     expect(
       rowKeysOf(root, 'section[aria-labelledby="list-group-this-page"]'),
     ).toStrictEqual(['blog/a']);

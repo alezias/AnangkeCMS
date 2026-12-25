@@ -1,13 +1,11 @@
 // Builds the address book and samples the pages, one job at a time, whenever the pool finds the time (pool/pool.ts,
 // `background`). First every page route is listed; then the addresses that need a render, and up to three pages of each
 // route, are rendered. The node serves one bundle, so the book is built once.
-import { isObject, type OwnDocument } from 'preview-protocol';
+import { isObject, isOwnRule, type OwnDocument } from 'preview-protocol';
 import type { RouteRecord } from '../manifest/types.ts';
 import type { BackgroundWork, RenderJob } from '../pool/pool.ts';
 import { byRoute, dropParamClaims, pageRoutes } from './claims.ts';
 import type { AddressBook, ListedAddress, RouteSample } from './types.ts';
-
-const RULES = new Set<OwnDocument['rule']>(['pages', 'props', 'read', 'param']);
 
 export interface AddressBookBuilder extends BackgroundWork {
   read(): AddressBook;
@@ -33,8 +31,8 @@ function jsonOf(body: Uint8Array): Record<string, unknown> | undefined {
 
 function ownOf(value: unknown): OwnDocument | undefined {
   if (!isObject(value) || typeof value.document !== 'string') return undefined;
-  const rule = value.rule as OwnDocument['rule'];
-  return RULES.has(rule) ? { document: value.document, rule } : undefined;
+  const { rule } = value;
+  return isOwnRule(rule) ? { document: value.document, rule } : undefined;
 }
 
 function listedOf(value: unknown): ListedAddress | undefined {

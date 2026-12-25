@@ -1,7 +1,7 @@
 // The site's schema, read when the editor starts and shared by the All site content tree and the page's name. A successful
 // answer is kept; a failure is not, so the next call reads again (the tree's "Try again" reads it again this way). The
-// permalinks of its collections, the site's fixed pages, its base and the origin of its live address are in signals,
-// empty until a read succeeds.
+// permalinks of its collections, the site's fixed pages, the documents its settings file's pages name, its base and the origin of
+// its live address are in signals, empty until a read succeeds.
 import { effect, type ReadonlySignal, signal } from '@preact/signals';
 import type { SchemaBody } from 'cms-contract';
 import type { ApiResult } from '../api/api.ts';
@@ -13,6 +13,8 @@ export interface SiteSchema {
   readonly permalinks: ReadonlySignal<ReadonlyMap<string, string>>;
   /** The paths of the site's pages with no parameter. */
   readonly fixedPages: ReadonlySignal<readonly string[]>;
+  /** The document the settings file's `pages` names for each address, by address without the base. */
+  readonly pageDocuments: ReadonlySignal<ReadonlyMap<string, string>>;
   /** The site's `base`, undefined for a site at the root. */
   readonly base: ReadonlySignal<string | undefined>;
   /** The origin of the address the live site is served at, when the site names one. */
@@ -58,6 +60,7 @@ export function createSiteSchema(
 ): SiteSchema {
   const permalinks = signal<ReadonlyMap<string, string>>(new Map());
   const fixedPages = signal<readonly string[]>([]);
+  const pageDocuments = signal<ReadonlyMap<string, string>>(new Map());
   const base = signal<string | undefined>(undefined);
   const liveOrigin = signal<string | undefined>(undefined);
   const entries = signal<ReadonlyMap<string, CollectionEntry>>(new Map());
@@ -70,6 +73,7 @@ export function createSiteSchema(
       );
       permalinks.value = permalinksOf(answer.body);
       fixedPages.value = answer.body.fixedPages ?? [];
+      pageDocuments.value = new Map(Object.entries(answer.body.pages ?? {}));
       base.value = answer.body.base;
       liveOrigin.value = originOfAddress(answer.body.siteUrl);
     } else kept = undefined;
@@ -87,6 +91,7 @@ export function createSiteSchema(
     },
     permalinks,
     fixedPages,
+    pageDocuments,
     base,
     liveOrigin,
     entries,

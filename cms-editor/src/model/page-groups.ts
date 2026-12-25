@@ -47,8 +47,9 @@ export interface PageGroupsInput {
   readonly own: string | undefined;
   /** The entries the page read by name while it rendered. Undefined from a bundle built before the render sent them. */
   readonly named?: readonly string[] | undefined;
-  /** The documents that are the own document of another page of the site, such as the home page a footer reads everywhere.
-   *  The page reads them and does not show them. */
+  /** The documents that are the own document of another page of the site: a fixed page's, such as the home page a footer reads
+   *  everywhere, or one the settings file's pages name for another address. The page reads them and does not show them, and a
+   *  collection the site shares does not list them. */
   readonly elsewhere?: ReadonlySet<string> | undefined;
   /** The collections the site shares (the settings file's `shared`): their documents are shared across the site. */
   readonly sharedCollections?: ReadonlySet<string> | undefined;
@@ -56,7 +57,7 @@ export interface PageGroupsInput {
 
 /** Where a document of the page is decided. The probe's evidence decides the entries the page named, its own entry, the data
  *  documents and the documents of the collections the site shares. An entry the page did not name is decided by the evidence
- *  too, once the probe is complete. Another fixed page's own document is shown only when the markers show it on this page. */
+ *  too, once the probe is complete. Another page's own document is shown only when the markers show it on this page. */
 type Role = 'evidence' | 'unnamed' | 'elsewhere';
 
 /** The group a document of the page is listed in. A document in no group is not listed. */
@@ -81,8 +82,10 @@ export function pageGroupsOf(input: PageGroupsInput): PageGroups {
   const isShared = (key: string): boolean =>
     isData(key) || sharedCollections.has(collectionOfKey(key) ?? '');
   const roleOf = (key: string): Role => {
-    if (key === input.own || isShared(key)) return 'evidence';
+    if (key === input.own) return 'evidence';
+    // Another page's own document is placed by the markers alone, even in a collection the site shares.
     if (elsewhere.has(key)) return 'elsewhere';
+    if (isShared(key)) return 'evidence';
     if (named === undefined || named.has(key)) return 'evidence';
     return 'unnamed';
   };

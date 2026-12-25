@@ -331,6 +331,35 @@ describe('pageGroupsOf with the names of the render', () => {
     expect(groups.thisPage).toStrictEqual(['blog/a']);
   });
 
+  it('places a document a settings page names by the markers, not by the collection the site shares', () => {
+    const evidence = evidenceOf({
+      'settings/site': {
+        body: [['text']],
+        head: [],
+        allocated: [['text']],
+        landmarks: { footer: [['text']] },
+      },
+      'settings/menu': {
+        body: [['title']],
+        head: [],
+        allocated: [['title']],
+        landmarks: { main: [['title']] },
+      },
+    });
+    const groups = pageGroupsOf({
+      documents: ['blog/post', 'settings/site', 'settings/menu'],
+      dirtyDocuments: [],
+      evidence,
+      openDocument: undefined,
+      own: 'blog/post',
+      named: ['blog/post', 'settings/site', 'settings/menu'],
+      elsewhere: new Set(['settings/site', 'settings/menu']),
+      sharedCollections: new Set(['settings']),
+    });
+    expect(groups.shared).toStrictEqual(['settings/site']);
+    expect(groups.thisPage).toStrictEqual(['blog/post', 'settings/menu']);
+  });
+
   it("shows today's list from a bundle that sends no names: every entry is this page, the own entry first", () => {
     const products = entriesOf('products', 120);
     const groups = pageGroupsOf({

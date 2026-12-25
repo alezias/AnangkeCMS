@@ -86,6 +86,7 @@ interface AlsoState {
 export const NOTE_MS = 4000;
 
 const NO_PERMALINKS: ReadonlyMap<string, string> = new Map();
+const NO_PAGE_DOCUMENTS: ReadonlyMap<string, string> = new Map();
 const NO_ENTRIES: ReadonlyMap<
   string,
   { readonly shared?: boolean; readonly label?: string }
@@ -126,6 +127,8 @@ export interface AppProps {
   readonly permalinks?: ReadonlySignal<ReadonlyMap<string, string>>;
   /** The paths of the site's fixed pages, listed by the page picker. */
   readonly fixedPages?: ReadonlySignal<readonly string[]>;
+  /** The document the settings file's `pages` names for each address, by address without the base. */
+  readonly pageDocuments?: ReadonlySignal<ReadonlyMap<string, string>>;
   /** The site's collections by name, from the schema: a collection's label names its line, and a shared one lists its documents across the site. */
   readonly entries?: SiteSchema['entries'];
   /** The site's `base`, undefined for a site at the root. */
@@ -161,6 +164,7 @@ export function App({
   hiddenOf,
   permalinks,
   fixedPages,
+  pageDocuments,
   entries,
   base,
   liveOrigin,
@@ -473,18 +477,22 @@ export function App({
           permalinks?.value ?? NO_PERMALINKS,
         );
   const fixedList = fixedPages?.value;
+  const namedPages = pageDocuments?.value ?? NO_PAGE_DOCUMENTS;
   const permalinkMap = permalinks?.value ?? NO_PERMALINKS;
-  /** The own documents of the other fixed pages: a page may read them (a footer's home document), but they are not its own. */
-  const elsewhere = useMemo(
-    () =>
-      new Set(
-        (fixedList ?? [])
-          .filter((path) => path !== sitePath)
-          .map((path) => ownDocumentOf(path, view.documents, permalinkMap))
-          .filter((key): key is string => key !== undefined && key !== pageKey),
+  /** The own documents of the other pages: the fixed pages' (a page may read a footer's home document), and the documents the settings file's pages name for the other addresses. A page may read them, but they are not its own. */
+  const elsewhere = useMemo(() => {
+    const fixed = (fixedList ?? [])
+      .filter((path) => path !== sitePath)
+      .map((path) => ownDocumentOf(path, view.documents, permalinkMap));
+    const named = [...namedPages]
+      .filter(([path]) => sitePath === undefined || !samePage(path, sitePath))
+      .map(([, key]) => key);
+    return new Set(
+      [...fixed, ...named].filter(
+        (key): key is string => key !== undefined && key !== pageKey,
       ),
-    [fixedList, sitePath, view.documents, permalinkMap, pageKey],
-  );
+    );
+  }, [fixedList, namedPages, sitePath, view.documents, permalinkMap, pageKey]);
   const schemaEntries = entries?.value;
   /** The collections the settings file marks as shared across the site. */
   const sharedCollections = useMemo(

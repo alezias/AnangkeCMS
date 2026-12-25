@@ -63,7 +63,7 @@ describe('isDraftMessage', () => {
 });
 
 describe('isOwnRule', () => {
-  it.each(['props', 'read', 'param'])('knows %s', (rule) => {
+  it.each(['pages', 'props', 'read', 'param'])('knows %s', (rule) => {
     expect(isOwnRule(rule)).toBe(true);
   });
 

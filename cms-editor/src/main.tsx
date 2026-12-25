@@ -220,6 +220,7 @@ if (root) {
         hiddenOf={hiddenOf}
         permalinks={schema.permalinks}
         fixedPages={schema.fixedPages}
+        pageDocuments={schema.pageDocuments}
         entries={schema.entries}
         base={schema.base}
         liveOrigin={schema.liveOrigin}

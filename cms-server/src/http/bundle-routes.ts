@@ -54,6 +54,7 @@ export function registerBundleRoutes(
         })),
         dataCollections: dataCollectionsOf(bundle),
         fixedPages: fixedPagesOf(bundle.routes),
+        ...pagesOf(bundle),
         ...(bundle.identity.site === undefined
           ? {}
           : { siteUrl: bundle.identity.site }),
@@ -157,6 +158,14 @@ function sharedOf(
   return Object.hasOwn(entries, name) && entries[name]?.shared === true
     ? { shared: true }
     : {};
+}
+
+/** The settings file's `pages`, as a part of the schema answer. Empty when the settings file names none. */
+function pagesOf(bundle: Pick<Bundle, 'settings'>): {
+  readonly pages?: Readonly<Record<string, string>>;
+} {
+  const pages = bundle.settings?.settings.pages;
+  return pages === undefined ? {} : { pages };
 }
 
 /** GET /api/documents: `key` (one document) wins over `collection`, which lists a collection. */

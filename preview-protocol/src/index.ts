@@ -100,6 +100,7 @@ export type OwnRule = 'pages' | 'props' | 'read' | 'param';
 
 /** The rules this side knows. A render that names another rule still counts; its `own` is dropped. */
 const OWN_RULES: ReadonlySet<string> = new Set<OwnRule>([
+  'pages',
   'props',
   'read',
   'param',
