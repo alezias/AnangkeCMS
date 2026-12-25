@@ -295,6 +295,7 @@ export async function run(
     editorOrigin: config.origins.cms,
     secrets,
     siteConfig: resolve(configDir, config.previewSiteConfig),
+    siteFolder: repo.siteFolder,
     reloadPaths,
     // In hosted mode the node's port is not a setting, so the message for a taken port must not offer one.
     fixedPort: hosted !== undefined,
