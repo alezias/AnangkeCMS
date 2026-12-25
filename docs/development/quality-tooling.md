@@ -118,14 +118,16 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 116939 B, budget 118000 B), because the browser downloads the
+    budget (measured 117906 B, budget 119400 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
     the room left is for the bar and panel changes planned next; it is lowered
     again after the last of them. It was raised from 112000 B to 118000 B for the
-    hidden switch, the place labels and the undo of saved changes, and is lowered
-    to the measured size plus about 1500 B after the last of them. A raise is made on purpose, in the pull request
+    hidden switch, the place labels and the undo of saved changes. After the last
+    of the bar and panel changes, the moved block and the reload of a repeated
+    preview address, it was set to the measured size plus about 1500 B: 119400 B.
+    A raise is made on purpose, in the pull request
     that needs it, and is recorded here with its reason.
   - *Render latency* (e2e, `test/e2e/budgets.e2e.test.ts`): after
     warmup, median render under 30 ms and p95 under 50 ms, for an HTML page and

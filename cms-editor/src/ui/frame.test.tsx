@@ -19,6 +19,7 @@ import {
 const EMPTY: ShellView = {
   originOnly: false,
   frameSrc: undefined,
+  frameLoads: 0,
   frameText: undefined,
   unanswered: false,
   path: undefined,
@@ -118,6 +119,28 @@ describe('Frame', () => {
     expect(iframe?.getAttribute('src')).toBe('http://preview.localhost/');
     iframe?.dispatchEvent(new Event('load'));
     expect(shell.frameLoaded).toHaveBeenCalledOnce();
+  });
+
+  it('loads the URL again for a new answer that repeats it, and once for a new URL, in the same iframe', () => {
+    const writes = vi.spyOn(HTMLIFrameElement.prototype, 'src', 'set');
+    const first = 'http://preview.localhost/?preview_token=t1';
+    const second = 'http://preview.localhost/?preview_token=t2';
+    const loaded = { ...EMPTY, frameSrc: first, frameLoads: 1 };
+    const { root, draw } = mount(loaded);
+    const iframe = root.querySelector('iframe');
+    expect(writes.mock.calls).toEqual([[first]]);
+
+    // A change of the view with no new answer writes nothing.
+    draw({ ...loaded, path: '/blog' });
+    expect(writes.mock.calls).toEqual([[first]]);
+
+    draw({ ...loaded, frameLoads: 2 });
+    expect(writes.mock.calls).toEqual([[first], [first]]);
+
+    draw({ ...loaded, frameSrc: second, frameLoads: 3 });
+    expect(writes.mock.calls).toEqual([[first], [first], [second]]);
+    expect(root.querySelector('iframe')).toBe(iframe);
+    writes.mockRestore();
   });
 
   it('covers the page area with a status layer while the page is missing, and keeps focus out of the frame under it', () => {
