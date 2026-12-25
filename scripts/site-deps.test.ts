@@ -13,6 +13,7 @@ import {
   installArgsOf,
   installedVersionOf,
   isLocalSpec,
+  isRegistrySpec,
   npmOf,
   optionsOf,
   planOf,
@@ -95,6 +96,115 @@ describe('sitePackagesOf', () => {
   });
 });
 
+describe('runSiteDeps keeps an installed package from its own source', () => {
+  it.each([
+    ['a git repository', 'github:a/b'],
+    ['a tarball URL', 'https://example.com/t.tgz'],
+    ['an alias', 'npm:other@^1.0.0'],
+  ])(
+    'installs %s from the spec the site gives, not from the registry by its version',
+    (_label, spec) => {
+      const folder = resolve('source-site');
+      const npm = vi.fn(() => 0);
+      const print = vi.fn();
+      const text = JSON.stringify({ dependencies: { g: spec, b: '^2' } });
+      const deps = {
+        ...siteWith(folder, text),
+        installedVersion: (name: string) =>
+          name === 'g' ? '1.0.0' : undefined,
+        npm,
+        print,
+      };
+      expect(runSiteDeps([folder], deps)).toBe(0);
+      expect(npm.mock.calls).toStrictEqual([
+        [['install', '--no-save', `g@${spec}`, 'b@^2']],
+      ]);
+      expect(print.mock.calls.at(0)).toStrictEqual([
+        `Installing 1 package(s) the workspace lacks, in one npm install --no-save: b@^2. Keeping 1 installed package(s): g@${spec}`,
+      ]);
+    },
+  );
+
+  it('keeps an installed package at its version when the site gives a registry tag', () => {
+    const folder = resolve('tag-site');
+    const npm = vi.fn(() => 0);
+    const text = JSON.stringify({ dependencies: { t: 'latest', b: '^2' } });
+    const deps = {
+      ...siteWith(folder, text),
+      installedVersion: (name: string) => (name === 't' ? '1.0.0' : undefined),
+      npm,
+      print: () => {},
+    };
+    expect(runSiteDeps([folder], deps)).toBe(0);
+    expect(npm.mock.calls).toStrictEqual([
+      [['install', '--no-save', 't@1.0.0', 'b@^2']],
+    ]);
+  });
+
+  it('refuses an installed devDependency with a local path when something lacks, and installs nothing', () => {
+    const folder = resolve('local-kept-site');
+    const npm = vi.fn(() => 0);
+    const print = vi.fn();
+    const text = JSON.stringify({
+      dependencies: { a: '^1' },
+      devDependencies: { d: 'file:../d' },
+    });
+    const deps = {
+      ...siteWith(folder, text),
+      installedVersion: (name: string) => (name === 'd' ? '1.0.0' : undefined),
+      npm,
+      print,
+    };
+    expect(runSiteDeps([folder], deps)).toBe(1);
+    expect(npm).not.toHaveBeenCalled();
+    expect(print.mock.calls).toStrictEqual([
+      [
+        'These packages name a local path, which npm would resolve from the repo root: d@file:../d. Install them by hand.',
+      ],
+    ]);
+  });
+
+  it('says nothing is missing when the only installed package with a local path is a devDependency', () => {
+    const folder = resolve('local-nothing-site');
+    const npm = vi.fn(() => 0);
+    const print = vi.fn();
+    const text = JSON.stringify({
+      dependencies: { a: '^1' },
+      devDependencies: { d: 'file:../d' },
+    });
+    const deps = { ...siteWith(folder, text), npm, print };
+    expect(runSiteDeps([folder], deps)).toBe(0);
+    expect(npm).not.toHaveBeenCalled();
+    expect(print.mock.calls).toStrictEqual([
+      [
+        `All 1 packages of ${folder} resolve from the workspace. Nothing to install.`,
+      ],
+    ]);
+  });
+});
+
+describe('isRegistrySpec', () => {
+  it.each(['^1.2.3', '~6.0.3', '1.0.0', '>=1 <2', 'latest', '*'])(
+    'treats the range or tag %s as a registry spec',
+    (spec) => {
+      expect(isRegistrySpec(spec)).toBe(true);
+    },
+  );
+
+  it.each([
+    'github:a/b',
+    'git+https://example.com/a/b.git',
+    'git@github.com:u/r.git',
+    'owner/repo',
+    'https://example.com/t.tgz',
+    'npm:other@^1.0.0',
+    'file:../x',
+    'x.tgz',
+  ])('does not treat %s as a registry spec', (spec) => {
+    expect(isRegistrySpec(spec)).toBe(false);
+  });
+});
+
 describe('selectedOf', () => {
   it('selects the dependencies, and the devDependencies only with includeDev', () => {
     const packages: SitePackage[] = [
@@ -152,6 +262,20 @@ describe('planOf', () => {
         { name: 'c', spec: '3.1.0' },
         { name: 'd', spec: '^4' },
       ],
+    });
+  });
+
+  it('names an installed package whose spec is not a registry range by that spec', () => {
+    expect(
+      planOf(
+        [{ name: 'g', spec: 'github:a/b', dev: false }],
+        false,
+        () => '1.0.0',
+      ),
+    ).toStrictEqual({
+      lacking: [],
+      kept: [{ name: 'g', spec: 'github:a/b' }],
+      install: [{ name: 'g', spec: 'github:a/b' }],
     });
   });
 
@@ -250,7 +374,7 @@ describe('runSiteDeps', () => {
     ]);
     expect(print.mock.calls).toStrictEqual([
       [
-        'Installing 1 package(s) the workspace lacks, in one npm install --no-save: b@^2. Keeping 1 installed package(s) at their version: a@1.5.0',
+        'Installing 1 package(s) the workspace lacks, in one npm install --no-save: b@^2. Keeping 1 installed package(s): a@1.5.0',
       ],
       [
         'Installed 1 package(s). npm ci removes them: run this command again after an npm ci.',
@@ -306,7 +430,7 @@ describe('runSiteDeps', () => {
       [['install', '--no-save', 'a@^1', 'd@3.0.0']],
     ]);
     expect(print.mock.calls.at(0)).toStrictEqual([
-      'Installing 1 package(s) the workspace lacks, in one npm install --no-save: a@^1. Keeping 1 installed package(s) at their version: d@3.0.0',
+      'Installing 1 package(s) the workspace lacks, in one npm install --no-save: a@^1. Keeping 1 installed package(s): d@3.0.0',
     ]);
   });
 

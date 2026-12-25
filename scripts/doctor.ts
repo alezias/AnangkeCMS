@@ -362,20 +362,31 @@ export function checkPush(
   }
 }
 
-/** 7. Every package the site's package.json names resolves from the workspace (the rule). */
+/**
+ * 7. Every package the site's dependencies name resolves from the workspace (the rule). A missing devDependency is only a
+ * warning: `site:deps` installs those with `--dev`, and the build needs them only sometimes.
+ */
 export function checkSitePackages(
   packageJson: { dependencies?: object; devDependencies?: object },
   resolvesPackage: (name: string) => boolean,
 ): CheckResult {
-  const names = [
-    ...Object.keys(packageJson.dependencies ?? {}),
-    ...Object.keys(packageJson.devDependencies ?? {}),
-  ];
-  const missing = names.filter((name) => !resolvesPackage(name));
-  return missing.length === 0
+  const missingIn = (table: object | undefined): string[] =>
+    Object.keys(table ?? {}).filter((name) => !resolvesPackage(name));
+  const missing = missingIn(packageJson.dependencies);
+  const missingDev = missingIn(packageJson.devDependencies);
+  if (missing.length > 0) {
+    const devPart =
+      missingDev.length > 0
+        ? ` The devDependencies ${missingDev.join(', ')} are missing too: add --dev to npm run site:deps -- <site folder> if the build needs them.`
+        : '';
+    return fail(
+      `The site's clone cannot resolve ${missing.length} package(s) the site names in dependencies: ${missing.join(', ')}. Install them with npm run site:deps -- <site folder>.${devPart}`,
+    );
+  }
+  return missingDev.length === 0
     ? OK
-    : fail(
-        `The site's clone cannot resolve ${missing.length} package(s) the site names: ${missing.join(', ')}. Install them with npm run site:deps -- <site folder>.`,
+    : warn(
+        `The site's clone cannot resolve ${missingDev.length} devDependencies package(s): ${missingDev.join(', ')}. Add --dev to npm run site:deps -- <site folder> if the build needs them.`,
       );
 }
 

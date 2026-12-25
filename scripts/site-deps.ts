@@ -1,7 +1,8 @@
 // `npm run site:deps -- <site folder> [--dev]`: installs in one command the packages that a site names in its
 // dependencies (and with --dev its devDependencies) and the workspace lacks. The workspace holds the packages a site
 // imports, so the install runs at the repo root with --no-save: it leaves package.json alone, and `npm ci` removes
-// the packages it added. The command names every package the workspace already has at its version, so npm keeps them.
+// the packages it added. The command names every package the workspace already has, so npm keeps them: at its version
+// for a registry range or tag, at the site's own spec for a git repository, a tarball, an alias or a local path.
 // Relative paths are read from the repo root, where npm runs.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -43,6 +44,19 @@ export function isLocalSpec(spec: string): boolean {
   if (SHORTHAND_SPEC.test(spec)) return false;
   if (/[\\/]/.test(spec)) return true;
   return BARE_TARBALL_SPEC.test(spec);
+}
+
+/**
+ * True when the spec is a registry range or tag (`^1.2.3`, `1.0.0`, `>=1 <2`, `latest`): not a local path, a remote, a
+ * hosted git repository or an alias. Only such a spec may be replaced by the version the workspace has.
+ */
+export function isRegistrySpec(spec: string): boolean {
+  return (
+    !isLocalSpec(spec) &&
+    !SCHEME_SPEC.test(spec) &&
+    !SCP_SPEC.test(spec) &&
+    !SHORTHAND_SPEC.test(spec)
+  );
 }
 
 /** A package a site names: its name, the version range (or other spec) the site gives it, and whether only devDependencies name it. */
@@ -111,9 +125,13 @@ type NamedSpec = Pick<SitePackage, 'name' | 'spec'>;
 export interface InstallPlan {
   /** The selected packages the workspace lacks. They are installed at the spec the site gives. */
   readonly lacking: SitePackage[];
-  /** The packages the workspace has, each at the version it has. The install keeps them at that version. */
+  /**
+   * The packages the workspace has. Each keeps the version it has when the site gives a registry range or tag; otherwise
+   * (a git repository, a tarball, an alias, a local path) it keeps the site's own spec, so npm never asks the registry
+   * for a package of that name.
+   */
   readonly kept: NamedSpec[];
-  /** Every package of the one install, in the site's order: the kept ones at their version, the lacking ones at their spec. */
+  /** Every package of the one install, in the site's order: the kept ones as above, the lacking ones at their spec. */
   readonly install: NamedSpec[];
 }
 
@@ -132,8 +150,9 @@ export function planOf(
   for (const pkg of packages) {
     const version = installedVersion(pkg.name);
     if (version !== undefined) {
-      kept.push({ name: pkg.name, spec: version });
-      install.push({ name: pkg.name, spec: version });
+      const spec = isRegistrySpec(pkg.spec) ? version : pkg.spec;
+      kept.push({ name: pkg.name, spec });
+      install.push({ name: pkg.name, spec });
     } else if (includeDev || !pkg.dev) {
       lacking.push(pkg);
       install.push({ name: pkg.name, spec: pkg.spec });
@@ -216,6 +235,11 @@ function listOf(packages: readonly NamedSpec[]): string {
   return packages.map(({ name, spec }) => `${name}@${spec}`).join(', ');
 }
 
+/** The refusal for packages whose spec is a local path: npm would resolve it from the repo root, so the command installs nothing. */
+function localRefusalOf(packages: readonly NamedSpec[]): string {
+  return `These packages name a local path, which npm would resolve from the repo root: ${listOf(packages)}. Install them by hand.`;
+}
+
 /** Runs the command and returns its exit code: 0 when every selected package is installed, or after one install that worked. */
 export function runSiteDeps(
   argv: readonly string[],
@@ -244,9 +268,7 @@ export function runSiteDeps(
   const selected = selectedOf(packages, includeDev);
   const local = selected.filter((pkg) => isLocalSpec(pkg.spec));
   if (local.length > 0) {
-    deps.print(
-      `These packages name a local path, which npm would resolve from the repo root: ${listOf(local)}. Install them by hand.`,
-    );
+    deps.print(localRefusalOf(local));
     return 1;
   }
   const plan = planOf(packages, includeDev, deps.installedVersion);
@@ -256,9 +278,16 @@ export function runSiteDeps(
     );
     return 0;
   }
+  const installedLocal = plan.install.filter((entry) =>
+    isLocalSpec(entry.spec),
+  );
+  if (installedLocal.length > 0) {
+    deps.print(localRefusalOf(installedLocal));
+    return 1;
+  }
   const keeping =
     plan.kept.length > 0
-      ? `. Keeping ${plan.kept.length} installed package(s) at their version: ${listOf(plan.kept)}`
+      ? `. Keeping ${plan.kept.length} installed package(s): ${listOf(plan.kept)}`
       : '';
   deps.print(
     `Installing ${plan.lacking.length} package(s) the workspace lacks, in one npm install --no-save: ${listOf(plan.lacking)}${keeping}`,

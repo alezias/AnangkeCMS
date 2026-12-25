@@ -408,10 +408,23 @@ describe('checkSitePackages', () => {
   it('passes when every package resolves', () => {
     expect(checkSitePackages(pkg, () => true)).toEqual({ level: 'ok' });
   });
-  it('fails naming the missing packages', () => {
-    const result = checkSitePackages(pkg, (name) => name !== 'b');
-    expect(result).toMatchObject({ level: 'fail' });
-    expect(JSON.stringify(result)).toContain('b');
+  it('fails naming a missing dependency, and says how to install it', () => {
+    expect(checkSitePackages(pkg, (name) => name !== 'a')).toEqual({
+      level: 'fail',
+      fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: a. Install them with npm run site:deps -- <site folder>.",
+    });
+  });
+  it('warns naming a missing devDependency, and says to add --dev when the build needs it', () => {
+    expect(checkSitePackages(pkg, (name) => name !== 'b')).toEqual({
+      level: 'warn',
+      fix: "The site's clone cannot resolve 1 devDependencies package(s): b. Add --dev to npm run site:deps -- <site folder> if the build needs them.",
+    });
+  });
+  it('fails on a missing dependency, and names the missing devDependencies too', () => {
+    expect(checkSitePackages(pkg, () => false)).toEqual({
+      level: 'fail',
+      fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: a. Install them with npm run site:deps -- <site folder>. The devDependencies b are missing too: add --dev to npm run site:deps -- <site folder> if the build needs them.",
+    });
   });
 });
 
@@ -482,7 +495,7 @@ describe('checkSitePackages on a site clone', () => {
         ),
       ).toEqual({
         level: 'fail',
-        fix: "The site's clone cannot resolve 1 package(s) the site names: absent. Install them with npm run site:deps -- <site folder>.",
+        fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: absent. Install them with npm run site:deps -- <site folder>.",
       });
     } finally {
       rmSync(clone, { recursive: true, force: true });

@@ -261,11 +261,11 @@ The page's tab lists the documents that the previewed page reads. A document the
 AstroWind is an Astro template with a `post` collection loaded by a glob from `src/data/post`. The site sits at the root of its repository, so `siteDir` is not set.
 
 1. Clone the repository you will edit (`OWNER/REPO`, an AstroWind checkout) into a folder next to this repository, for example `../astrowind`.
-2. From the root of this repository, install the packages. The CMS reads the site's `package.json` from the folder you name; the site itself stays uninstalled.
+2. From the root of this repository, install the packages. The CMS reads the site's `package.json` from the folder you name; the site itself stays uninstalled. AstroWind's build uses its `devDependencies`, so pass `--dev`.
 
    ```sh
    npm ci
-   npm run site:deps -- "../astrowind"
+   npm run site:deps -- "../astrowind" --dev
    ```
 
 3. Create `preview-render-server/sites/astrowind.config.ts` with the file from step 3.
