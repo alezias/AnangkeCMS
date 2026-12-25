@@ -1,6 +1,21 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { boxOf } from './landing.ts';
 import { type Box, createOutline, outlineBox } from './outline.ts';
+
+/** happy-dom has no layout: every element has a box, but for one whose own style says it has none, and a template. */
+const withLayout = (): void => {
+  vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (
+    this: Element,
+  ) {
+    const { display } = (this as HTMLElement).style;
+    const none =
+      display === 'contents' ||
+      display === 'none' ||
+      this.tagName === 'TEMPLATE';
+    return (none ? [] : [{}]) as unknown as DOMRectList;
+  });
+};
 
 const box = (
   left: number,
@@ -63,6 +78,7 @@ describe('createOutline', () => {
 
   /** An outline over one element whose rectangle the test sets, with the frames and the flashes recorded. */
   function made(reduced = false) {
+    withLayout();
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) =>
       frames.push(frame),
     );
@@ -78,7 +94,7 @@ describe('createOutline', () => {
     const title = document.querySelector('h1') as Element;
     const rect = { left: 20, top: 30, right: 120, bottom: 60 };
     title.getBoundingClientRect = () => ({ ...rect }) as DOMRect;
-    const outline = createOutline(window as Window & typeof globalThis);
+    const outline = createOutline(window as Window & typeof globalThis, boxOf);
     const flash = vi.fn();
     const drawn = (): HTMLElement | null =>
       document.querySelector<HTMLElement>('avc-outline');
@@ -252,6 +268,7 @@ describe('the item of a list and its tint', () => {
   });
 
   function made(reduced = false) {
+    withLayout();
     vi.useFakeTimers();
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) =>
       frames.push(frame),
@@ -276,7 +293,7 @@ describe('the item of a list and its tint', () => {
     Element.prototype.animate = animate;
     document.body.innerHTML =
       '<ul><li data-top="10">One</li><li data-top="100">Two</li></ul>';
-    const outline = createOutline(window as Window & typeof globalThis);
+    const outline = createOutline(window as Window & typeof globalThis, boxOf);
     const layers = (): HTMLElement[] => [
       ...document.querySelectorAll<HTMLElement>('avc-moved'),
     ];
@@ -352,6 +369,59 @@ describe('the item of a list and its tint', () => {
     expect(animate).toHaveBeenCalledTimes(1);
     list.append(one);
     expect(outline.tint([0, 1])).toBe(one);
+  });
+
+  /** The second item of the list is a wrapper with no box around `inner`. */
+  const wrapped = (inner: string): Element => {
+    const item = document.querySelectorAll('li')[1] as Element;
+    item.outerHTML = `<div style="display:contents">${inner}</div>`;
+    return document.querySelector('ul')?.children[1] as Element;
+  };
+
+  it('tints the one element with a box inside a wrapper with none, however deep, and returns it', () => {
+    const { outline, layers } = made();
+    wrapped(
+      '<template></template><div style="display:contents"><li data-top="100">Two</li></div>',
+    );
+    const inner = document.querySelector('[data-top="100"]');
+    expect(outline.tint([0, 1], false)).toBe(inner);
+    expect([layers()[0]?.style.display, layers()[0]?.style.top]).toStrictEqual([
+      'grid',
+      '100px',
+    ]);
+  });
+
+  it('tints nothing for a wrapper with two elements with a box', () => {
+    const { outline, layers } = made();
+    wrapped('<b>One</b><i>Two</i>');
+    expect(outline.tint([0, 1], false)).toBeUndefined();
+    expect(layers()[0]?.style.display).toBe('none');
+  });
+
+  it('draws the outline on the element inside a wrapper, or else on what holds the wrapper', () => {
+    const { outline } = made();
+    const drawn = () =>
+      document.querySelector<HTMLElement>('avc-outline')?.style;
+    outline.show(wrapped('<li data-top="100">Two</li>'), 'field');
+    expect([drawn()?.display, drawn()?.top]).toStrictEqual(['block', '94px']);
+    const list = document.querySelector('ul') as Element;
+    list.setAttribute('data-top', '40');
+    list.lastElementChild!.innerHTML = '<b>One</b><i>Two</i>';
+    outline.show(list.lastElementChild!, 'field');
+    expect([drawn()?.display, drawn()?.top]).toStrictEqual(['block', '34px']);
+    document.body.innerHTML =
+      '<div style="display:contents"><b>One</b><i>Two</i></div>';
+    outline.show(document.body.firstElementChild!, 'field');
+    expect(drawn()?.display).toBe('none');
+    document.querySelector('avc-outline')?.remove();
+  });
+
+  it('removes a running tint when it is ended', () => {
+    const { outline, layers } = made();
+    outline.tint([0, 1], false);
+    outline.end();
+    expect(layers()).toStrictEqual([]);
+    expect(outline.tint([0, 1])).toBeUndefined();
   });
 
   it('starts no tint to move once the last one is gone', () => {

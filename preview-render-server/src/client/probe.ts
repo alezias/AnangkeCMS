@@ -23,7 +23,7 @@ import {
   type RenderResponse,
 } from 'preview-protocol';
 
-import { revealElement } from './landing.ts';
+import { boxOf, revealElement } from './landing.ts';
 import {
   blockOf,
   blockText,
@@ -657,8 +657,8 @@ export function startProbe(deps: {
       settle(true);
       mark('positions');
       // New positions put the tint right, and after them the move is done with.
+      if (move) move.probed = move.applied;
       tintMoved();
-      if (move?.applied) move = undefined;
     };
     try {
       let reply = await ask(options, fail);
@@ -949,8 +949,9 @@ export function startProbe(deps: {
       return;
     }
     const hidden = element ? isHidden(element) : via === 'head';
-    if (element)
-      revealElement(hidden ? visibleAncestor(element) : element, win);
+    const target =
+      element && boxOf(hidden ? visibleAncestor(element) : element, true);
+    if (target) revealElement(target, win);
     sendScroll(requestId, hidden ? 'hidden' : element ? 'yes' : 'no', via);
   };
 
@@ -992,6 +993,8 @@ export function startProbe(deps: {
   let move:
     | (Extract<HighlightMessage, { kind: 'moved' }> & {
         applied?: boolean;
+        /** A probe made after that render has answered. */
+        probed?: boolean | undefined;
         /** The place the tint is on. */
         place?: string;
       })
@@ -1014,27 +1017,29 @@ export function startProbe(deps: {
   /** Puts the tint on the moved item, and brings the item into view. */
   const tintMoved = (): void => {
     if (move?.applied !== true || outline === undefined) return;
-    const { document, path, from } = move;
+    const { document, path, from, probed, place: last } = move;
+    // The outline can load after the new positions have answered: the move is kept until both are there.
+    if (probed) move = undefined;
     const place = outline.itemOf(
       placesOf(document, path),
       placesOf(document, from),
     );
-    if (place === undefined || String(place) === move.place) return;
+    if (place === undefined || String(place) === last) return;
     const element = outline.tint(
       place,
-      move.place === undefined
+      last === undefined
         ? Number(path.at(-1)) < Number(from.at(-1))
         : undefined,
     );
     if (element === undefined) return;
-    move.place = String(place);
+    if (move) move.place = String(place);
     revealElement(element, win);
   };
 
   const loadOutline = (): Promise<void> => {
     loading ??= deps.loadOutline().then(
       (module) => {
-        outline = module.createOutline(win);
+        outline = module.createOutline(win, boxOf);
       },
       () => {
         loading = undefined; // the next mark asks again
@@ -1142,6 +1147,7 @@ export function startProbe(deps: {
     },
     reset() {
       move = undefined;
+      outline?.end();
       marked = undefined;
       mark('field');
       setEditClicks(false);

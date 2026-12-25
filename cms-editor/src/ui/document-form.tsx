@@ -851,9 +851,13 @@ function FieldView({
     const moveBy = (rowKey: number, delta: number) => {
       const { rows, rowKeysNow, at } = storedRows(rowKey);
       const to = at + delta;
-      if (at === -1 || to < 0 || to >= rows.length) return;
-      if (writeRows(moveItem(rows, at, to), moveItem(rowKeysNow, at, to)))
-        fieldMap.moved([...path, to], [...path, at]);
+      if (at === -1 || to < 0 || to >= rows.length) return false;
+      const written = writeRows(
+        moveItem(rows, at, to),
+        moveItem(rowKeysNow, at, to),
+      );
+      if (written) fieldMap.moved([...path, to], [...path, at]);
+      return written;
     };
     // The row with this key is removed. A row the stored value lacks writes nothing.
     const removeRow = (rowKey: number) => {

@@ -59,7 +59,8 @@ export interface ListRowProps {
   readonly describedBy?: string | undefined;
   /** Whether the row's buttons cannot be used: the document or the list is read-only. */
   readonly disabled: boolean;
-  readonly onMove: (delta: number) => void;
+  /** Moves the row. False when nothing was written. */
+  readonly onMove: (delta: number) => boolean;
   readonly onRemove: () => void;
   /** The row's fields. */
   readonly children: ComponentChildren;
@@ -97,7 +98,8 @@ function RowButtons({
   const move = (event: Event, delta: number) => {
     const button = event.currentTarget as HTMLElement;
     pressed.current = { button, top: button.getBoundingClientRect().top };
-    onMove(delta);
+    // A row that did not move leaves nothing to follow at a later move from elsewhere.
+    if (!onMove(delta)) pressed.current = undefined;
   };
   return (
     <div class="row-actions">

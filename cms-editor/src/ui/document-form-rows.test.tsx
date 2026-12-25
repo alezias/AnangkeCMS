@@ -13,6 +13,7 @@ import { es } from '../strings/es.ts';
 import type { Strings } from '../strings/strings.ts';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
+import { InlineRow, type ListRowProps } from './list-row.tsx';
 
 const SERVICES: FieldServices = {
   uploadImage: () => Promise.reject(new Error('not used')),
@@ -514,6 +515,36 @@ describe('the button that moved a row', () => {
       });
       expect(document.activeElement).toBe(button('Move item 3 up'));
     } finally {
+      root.remove();
+    }
+  });
+});
+
+describe('a move that wrote nothing', () => {
+  it('takes neither the focus nor the scroll when the row moves later', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    const row = (index: number) => (
+      <InlineRow
+        {...({} as ListRowProps)}
+        strings={en}
+        path={['tags', 0]}
+        index={index}
+        count={4}
+        disabled={false}
+        onMove={() => false}
+        onRemove={() => {}}
+      />
+    );
+    try {
+      await act(() => render(row(1), root));
+      await act(() => {
+        root.querySelector<HTMLButtonElement>('.row-down')?.click();
+      });
+      await act(() => render(row(2), root));
+      expect(document.activeElement).toBe(document.body);
+    } finally {
+      render(null, root);
       root.remove();
     }
   });

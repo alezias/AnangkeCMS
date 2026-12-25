@@ -68,7 +68,8 @@ function shared(a: readonly number[], b: readonly number[]): number {
 export interface Outline {
   /** Draws the box around `next`, after a render unless `why` says otherwise. `field` starts over, for another field.
    *  Else the box keeps its element when `next` is undefined and the element is still in the page. A render flashes when
-   *  what the element shows is not what it showed; `positions`, new ones for the same page, never does. */
+   *  what the element shows is not what it showed; `positions`, new ones for the same page, never does. An element with
+   *  no box of its own is drawn on the one inside it that has, or else on the nearest ancestor with a box. */
   show(next: Element | undefined, why?: 'field' | 'positions'): void;
   /** The place on the page that a list item takes, by the places of its fields and of the fields of another item of the
    *  list, each a chain of child indexes from the body: the child that holds the item's in the element the two share.
@@ -81,14 +82,20 @@ export interface Outline {
   /** Tints what stands at `place`, with an arrow that points up or down, and fades both. It takes the place of a tint that
    *  still runs. Without `up`, a tint that still runs moves to `place`. The tint stays with the place, not with the
    *  element: a site that draws a list again can move the elements between places. Returns the element there now, when a
-   *  tint is on it. */
+   *  tint is on it: for one with no box, the one inside it that has. With no such single one, nothing is tinted. */
   tint(place: readonly number[], up?: boolean): Element | undefined;
+  /** Removes a tint that still runs: its place is one of the page that goes. */
+  end(): void;
 }
 
 /** The ancestors that cut off what overflows them. */
 type Cutters = { node: Element; x: boolean; y: boolean }[];
 
-export function createOutline(win: Window & typeof globalThis): Outline {
+export function createOutline(
+  win: Window & typeof globalThis,
+  /** The element with a box that stands for one; `climb` also looks above it. */
+  boxOf: (element: Element, climb?: boolean) => Element | undefined,
+): Outline {
   const doc = win.document;
   const box = doc.createElement('avc-outline');
   box.style.cssText = STYLE;
@@ -177,7 +184,8 @@ export function createOutline(win: Window & typeof globalThis): Outline {
   };
   const putTint = (): void => {
     if (tint === undefined) return;
-    const block = elementAt(tint.place);
+    const at = elementAt(tint.place);
+    const block = at && boxOf(at);
     if (block !== tint.block) {
       tint.block = block;
       tint.cutters = block ? cuttersOf(block) : [];
@@ -209,7 +217,11 @@ export function createOutline(win: Window & typeof globalThis): Outline {
         shown = '';
         changedAt = -Infinity;
       }
-      element = next ?? (element?.isConnected ? element : undefined);
+      element = next
+        ? boxOf(next, true)
+        : element?.isConnected
+          ? element
+          : undefined;
       if (element !== undefined) {
         cutters = cuttersOf(element);
         // A navigation that swaps the document takes the box with it.
@@ -282,5 +294,6 @@ export function createOutline(win: Window & typeof globalThis): Outline {
       restart();
       return tint.block;
     },
+    end: endTint,
   };
 }

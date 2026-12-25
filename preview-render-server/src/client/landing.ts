@@ -146,6 +146,25 @@ function innerBox(scroller: Element): Extent & Span {
   };
 }
 
+/** The elements with a box that stand for `element`: itself, or, for one with none, such as the `display: contents`
+ *  wrapper of an island, those inside it. */
+const boxed = (element: Element): Element[] =>
+  element.getClientRects().length
+    ? [element]
+    : Array.from(element.children).flatMap(boxed);
+
+/** The one element with a box that stands for `element`, if there is one. With `climb`, an element that has none is
+ *  stood in for by the nearest ancestor that has, never the body. */
+export function boxOf(element: Element, climb?: boolean): Element | undefined {
+  let node: Element | null = element;
+  while (node && node !== element.ownerDocument.body) {
+    const [first, second] = boxed(node);
+    if (first && !second) return first;
+    node = climb ? node.parentElement : null;
+  }
+  return undefined;
+}
+
 /** Brings an element into view: each scroll container around it moves it into the band of its visible height (and the least
  *  horizontal distance), innermost first and the page last. A container that is still leaves an element in its view. Each
  *  container's scroll moves the element by what the container really moved, so the next container sees where the element is. A
