@@ -17,7 +17,7 @@ const EDGE = 2;
 const STYLE =
   'all:initial;position:fixed;display:none;box-sizing:border-box;pointer-events:none;z-index:2147483647;' +
   `border:2px solid #1d5c63;border-radius:3px;box-shadow:0 0 0 ${EDGE}px #fff`;
-const FILL = 'rgb(29 93 99/.45)';
+const FILL = 'rgb(29 92 99/.45)';
 const FLASH: Keyframe[] = [
   { backgroundColor: FILL },
   { backgroundColor: FILL, offset: 0.35 },
