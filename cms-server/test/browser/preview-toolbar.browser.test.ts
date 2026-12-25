@@ -659,10 +659,8 @@ describe('the preview toolbar', () => {
           state: 'attached',
         });
         await page
-          .locator('aside details summary', {
-            hasText: 'Also read by this page (not shown)',
-          })
-          .waitFor();
+          .locator('aside li[data-key="blog/blog-2"]')
+          .waitFor({ state: 'attached' });
         expect(
           await frameOf(page, previewOrigin).evaluate(() => window.scrollY),
         ).toBe(0);

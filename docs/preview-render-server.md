@@ -214,7 +214,7 @@ editor and the render route's answers all use it.
 | page → editor | `{ type: 'preview:missing', path }` sent by the node's own 404 page: the address has no page, so no bridge announces itself. A browser's `GET` that no file and no route answers gets this page, which is empty inside a frame and shows `Not Found` outside one; any other request gets the text `Not Found` |
 | page → editor | `{ type: 'preview:failed', path, message? }` sent by the node's own 500 page: the page threw while it was loaded, so no bridge announces itself. A browser's `GET` whose answer is a 500 with no body (what Astro answers when a page rendered on demand throws and the site has no 500 page) gets this page, which is empty inside a frame and shows `Internal Server Error` outside one. A streamed answer that breaks off with an error (a component of such a page that throws while the page streams) is ended with this page while its socket is open and it sets no Content-Length or Content-Encoding, after the text it had already written, which stays in front of it. Any other error, or one that is not an Error, is passed on to the socket as it is. A 500 with a body, such as the site's own error page, and any other request go out as they are. `message` is the first line of the error, passed through `safeErrorLine`; a middleware that the integration adds to the preview build (`render-error-middleware.ts`) notes the error for the front server, and there is no `message` when the error did not pass through it. Added within protocol 4: an editor that does not know it ignores it |
 | editor → page | `{ type: 'preview:draft', protocol, documents, media, draftId? }` |
-| page → editor | `{ type: 'preview:rendered', path, documents, limits, renderMs, placeholders?, collections?, draftId? }` |
+| page → editor | `{ type: 'preview:rendered', path, documents, limits, renderMs, placeholders?, collections?, draftId?, own?, named? }`. `own` is the page's own document, `{ document, rule }`, when a rule finds exactly one; `named` lists the entries read by name during the render (what `getStaticPaths` read is not in it). `own` and `named` are absent from a bundle built before them |
 | page → editor | `{ type: 'preview:error', path, status, message, errors?, draftId? }` |
 | editor → page | `{ type: 'preview:edit-clicks', on }` turns click to field on and off (off at each page load) |
 | page → editor | `{ type: 'preview:click', document?, path?, text, tag, x, y, target, offset? }` a click on an element, with the field it maps to when known. `x` and `y` are the point in the frame's viewport, `target` is `text`, `image` or `other`, and `offset` is the character position in `text`. `text` is the clicked element's text, cut at 200 characters, or for a click on a block of a body the whole text of that block |
@@ -449,8 +449,9 @@ route lists two addresses or more, every one of them matches an entry of that
 collection, and no other such collection does. The `documents` list of a render answer still misses the
 collection.
 
-Both fields are optional: a bundle built before them sends neither. The preview
-protocol is unchanged, and the bridge does not forward them.
+Both fields are optional: a bundle built before them sends neither. The bridge
+sends both to the editor in `preview:rendered`, with the rest of the render
+answer.
 
 ### The address book (`src/book/`)
 

@@ -306,6 +306,21 @@ describe('the schema-less data collections', () => {
     expect(schemaAnswerSchema.parse(without)).toEqual(without);
   });
 
+  it('takes a schema answer with the settings pages, and one without', () => {
+    const withPages = {
+      collections: [{ name: 'pages', schema: {} }],
+      pages: { '/about': 'pages/about' },
+    };
+    expect(schemaAnswerSchema.parse(withPages)).toEqual(withPages);
+    const without = { collections: [{ name: 'pages', schema: {} }] };
+    expect(schemaAnswerSchema.parse(without)).toEqual(without);
+  });
+
+  it('refuses a settings page whose document is not a string', () => {
+    const body = { collections: [], pages: { '/about': 3 } };
+    expect(schemaAnswerSchema.safeParse(body).success).toBe(false);
+  });
+
   it('refuses a fixed page that is not a string', () => {
     const body = { collections: [], fixedPages: [3] };
     expect(schemaAnswerSchema.safeParse(body).success).toBe(false);

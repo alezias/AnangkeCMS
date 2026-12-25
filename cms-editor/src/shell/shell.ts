@@ -9,6 +9,7 @@ import {
   type ClickMessage,
   type FieldError,
   isImagePlaceholderLimit,
+  type OwnDocument,
   type Shortcut,
   type ShownMessage,
 } from 'preview-protocol';
@@ -76,6 +77,12 @@ export interface ShellView {
   readonly pageReads: readonly string[];
   /** The collections the last render of the page read whole, in the order it read them. */
   readonly collections: readonly string[];
+  /** The page's own document, as its newest successful render named it. Undefined when the render named none, and once the
+   *  frame moves to a page that has not rendered. */
+  readonly pageOwn?: OwnDocument | undefined;
+  /** The entries the newest successful render of the page read by name. Empty when it has not rendered. Undefined from a
+   *  render that sent no names: the list then takes every entry as named, as it did before the names were sent. */
+  readonly pageNamed?: readonly string[] | undefined;
   /** True after a render refused a draft (422): the frame shows the last valid version until a render succeeds. */
   readonly lastValid: boolean;
   /** The fields the last refused draft names. Empty once a render succeeds. */
@@ -255,6 +262,7 @@ export function createShell(deps: ShellDeps): Shell {
     documents: [],
     pageReads: [],
     collections: [],
+    pageNamed: [],
     lastValid: false,
     draftErrors: [],
     placeholder: undefined,
@@ -563,7 +571,14 @@ export function createShell(deps: ShellDeps): Shell {
           noPage: false,
           unanswered: false,
           ...(otherPage
-            ? { pageMissing: false, pageReads: [], renderFailure: undefined }
+            ? {
+                pageMissing: false,
+                pageReads: [],
+                // Without names, the list keeps the entries it has until the render of this page answers.
+                pageNamed: undefined,
+                pageOwn: undefined,
+                renderFailure: undefined,
+              }
             : {}),
           message: messageOf('ok', (texts) => texts.pageReady(event.path)),
         });
@@ -654,6 +669,8 @@ export function createShell(deps: ShellDeps): Shell {
           documents: event.documents,
           pageReads: event.documents,
           collections: event.collections,
+          pageOwn: event.own,
+          pageNamed: event.named,
           pageMissing: false,
           lastValid: false,
           renderFailure: undefined,
@@ -714,6 +731,8 @@ export function createShell(deps: ShellDeps): Shell {
       documents: [],
       pageReads: [],
       collections: [],
+      pageNamed: [],
+      pageOwn: undefined,
       draftErrors: errorsShown(),
       ...limitTextsOf(strings()),
     });
@@ -758,7 +777,12 @@ export function createShell(deps: ShellDeps): Shell {
     // A page that has not rendered since the address changed still lists the entries of the page before it.
     const listed =
       view.peek().pageReads.length === 0
-        ? { documents: [], collections: [] }
+        ? {
+            documents: [],
+            collections: [],
+            pageNamed: [],
+            pageOwn: undefined,
+          }
         : {};
     if (event.status === 404) {
       // The changes remove the page being viewed: that is the page's own state, not a failed render, so Save is not

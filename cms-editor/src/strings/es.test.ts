@@ -19,9 +19,10 @@ interface Probe<K extends FunctionKey> {
 /** A probe for every function member, with arguments of its real kinds. Each text and number is one no other probe uses, so
  *  a result that drops an argument, or shows another, is caught. TypeScript refuses a member without a probe. */
 const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
-  readsWholeCollection: { args: ['col-probe'] },
-  readNotShownGroup: { args: [37] },
+  sharedGroup: { args: [39] },
   metadataGroup: { args: [38] },
+  collectionLine: { args: ['col-line-probe', 41] },
+  openCollection: { args: ['col-open-probe'] },
   unsavedGroup: { args: [44] },
   contentLoadFailed: { args: ['col-load-probe'] },
   backToList: { args: ['tab-probe'] },
@@ -261,7 +262,11 @@ describe('es', () => {
   it('has the texts of the page name, the page groups and the shared-document note, exactly', () => {
     expect(es.homeName).toBe('Inicio');
     expect(es.thisPage).toBe('Esta página');
-    expect(es.sharedGroup).toBe('Compartido en todo el sitio');
+    expect(es.sharedGroup(11)).toBe('Compartido en todo el sitio: 11');
+    expect(es.collectionLine('Productos', 108)).toBe('Productos (108)');
+    expect(es.openCollection('Productos')).toBe(
+      'Abrir Productos en Todo el contenido',
+    );
     expect(es.placeNames).toStrictEqual({
       header: 'encabezado',
       nav: 'navegación',
@@ -375,9 +380,6 @@ describe('es', () => {
   });
 
   it('puts a name passed in after a fixed noun and a colon', () => {
-    expect(es.readsWholeCollection('post')).toBe(
-      'Esta página lee todos los documentos de la colección: post.',
-    );
     expect(es.contentLoadFailed('post')).toBe(
       'No se pudieron cargar los documentos de la colección: post.',
     );

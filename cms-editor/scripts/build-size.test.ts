@@ -14,7 +14,7 @@ import { buildEditor } from './build.ts';
 
 /** Informational: the gzipped size of the editor build on the head that last changed it, when the budget was set.
  *  The assertion below checks the budget only, never this value. */
-const MEASURED_GZIP_BYTES = 111245;
+const MEASURED_GZIP_BYTES = 113182;
 const BUDGET_GZIP_BYTES = 115245;
 
 /** Builds the editor into a new folder and returns the summed gzipped size of its JS and CSS files. */

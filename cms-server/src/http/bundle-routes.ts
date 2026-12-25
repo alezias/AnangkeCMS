@@ -50,9 +50,11 @@ export function registerBundleRoutes(
           ...newEntryFormatOf(configured, name),
           ...permalinkOf(configured, name),
           ...labelOf(configured, name),
+          ...sharedOf(bundle, name),
         })),
         dataCollections: dataCollectionsOf(bundle),
         fixedPages: fixedPagesOf(bundle.routes),
+        ...pagesOf(bundle),
         ...(bundle.identity.site === undefined
           ? {}
           : { siteUrl: bundle.identity.site }),
@@ -145,6 +147,25 @@ function labelOf(
     ? collections[name]?.label
     : undefined;
   return label === undefined ? {} : { label };
+}
+
+/** Whether the settings file says the whole site uses a collection's documents, as a part of its schema entry. Empty when it does not. */
+function sharedOf(
+  bundle: Pick<Bundle, 'settings'>,
+  name: string,
+): { readonly shared?: true } {
+  const entries = bundle.settings?.settings.collections ?? {};
+  return Object.hasOwn(entries, name) && entries[name]?.shared === true
+    ? { shared: true }
+    : {};
+}
+
+/** The settings file's `pages`, as a part of the schema answer. Empty when the settings file names none. */
+function pagesOf(bundle: Pick<Bundle, 'settings'>): {
+  readonly pages?: Readonly<Record<string, string>>;
+} {
+  const pages = bundle.settings?.settings.pages;
+  return pages === undefined ? {} : { pages };
 }
 
 /** GET /api/documents: `key` (one document) wins over `collection`, which lists a collection. */

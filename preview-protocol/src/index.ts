@@ -98,6 +98,19 @@ export type Landmark = 'header' | 'nav' | 'main' | 'aside' | 'footer';
  *  collections getStaticPaths read. */
 export type OwnRule = 'pages' | 'props' | 'read' | 'param';
 
+/** The rules this side knows. A render that names another rule still counts; its `own` is dropped. */
+const OWN_RULES: ReadonlySet<string> = new Set<OwnRule>([
+  'pages',
+  'props',
+  'read',
+  'param',
+]);
+
+/** Whether a rule of a render's `own` is one this side knows. */
+export function isOwnRule(value: unknown): value is OwnRule {
+  return typeof value === 'string' && OWN_RULES.has(value);
+}
+
 /** The document a page is about. */
 export interface OwnDocument {
   document: string;
@@ -349,6 +362,10 @@ export type PageMessage =
       /** The whole-collection reads of the render (a collection name, without "/" or "data:"). The editor lists them. */
       collections?: string[];
       renderMs: number;
+      /** The page's own document, as the render found it. Absent when no rule finds one, and from a bundle built before it existed. */
+      own?: OwnDocument;
+      /** The entries the page read by name while it rendered. Absent from a bundle built before it existed. */
+      named?: string[];
     }
   | {
       type: 'preview:error';
@@ -502,6 +519,14 @@ export function isPageMessage(data: unknown): data is PageMessage {
         (data.collections === undefined ||
           (Array.isArray(data.collections) &&
             data.collections.every((name) => typeof name === 'string'))) &&
+        // Optional and additive too. A rule this side does not know is not refused here: the editor drops `own` for it.
+        (data.own === undefined ||
+          (isObject(data.own) &&
+            typeof data.own.document === 'string' &&
+            typeof data.own.rule === 'string')) &&
+        (data.named === undefined ||
+          (Array.isArray(data.named) &&
+            data.named.every((key) => typeof key === 'string'))) &&
         typeof data.renderMs === 'number'
       );
     case 'preview:error':
