@@ -71,7 +71,7 @@ jobs:
         run: |
           git clone --quiet https://github.com/onwidget/astrowind.git .measure/astrowind
           git -C .measure/astrowind checkout --quiet "$REF"
-          npm run site:deps -- .measure/astrowind
+          npm run site:deps -- .measure/astrowind --dev
           cat > .measure/astrowind.config.ts <<'CONFIG'
           export default { root: './astrowind', regions: {}, port: 4471, renderIsolation: 'fresh' };
           CONFIG
