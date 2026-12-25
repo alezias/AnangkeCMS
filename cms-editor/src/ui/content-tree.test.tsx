@@ -1184,3 +1184,28 @@ describe('ContentTree reveal', () => {
     expect(rowOf(root, 'document:blog/first-post')).not.toBeNull();
   });
 });
+
+describe('ContentTree: collections of the same name', () => {
+  it('shows the folder of a data folder in grey on its row, and nothing on the other', async () => {
+    const schema: ApiResult<SchemaBody> = {
+      ok: true,
+      body: {
+        collections: [{ name: 'settings' }],
+        dataCollections: ['data:src/data/settings'],
+      },
+    };
+    const { root } = mount({ readSchema: async () => schema });
+    showTree(root);
+    await flush();
+    const labelOf = (name: string) =>
+      must(rowOf(root, `collection:${name}`)).querySelector('.tree-row');
+    expect(
+      labelOf('data:src/data/settings')?.querySelector('.tree-key')
+        ?.textContent,
+    ).toBe('src/data/settings');
+    expect(labelOf('data:src/data/settings')?.textContent).toBe(
+      'Settings src/data/settings',
+    );
+    expect(labelOf('settings')?.textContent).toBe('Settings');
+  });
+});

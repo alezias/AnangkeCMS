@@ -375,6 +375,8 @@ export const en: Strings = {
   panelSeparator: 'Resize panel',
   contentSearchPlaceholder: 'Search pages and entries',
   productVersion: (version) => `AnangkeCMS ${version}`,
+  darkMode: 'Dark mode',
+  lightMode: 'Light mode',
   reportProblemHint:
     'Downloads the setup of this CMS and the first line of each error. Read the file before you attach it to an issue: issues in this repo are public.',
   languageLabel: 'Language',

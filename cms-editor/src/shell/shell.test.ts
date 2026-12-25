@@ -4852,6 +4852,28 @@ describe('the shell and a page that could not be rendered', () => {
     expect(failedOf(h)).toEqual([]);
   });
 
+  it('leaves the message when a failing page loads again, until its render answers', async () => {
+    const { h, send } = await started();
+    send(readyOf('/blog/a'));
+    send(broken('/blog/a'));
+    const failed = h.shell.view.value.message;
+    expect(failed?.level).toBe('error');
+    send(readyOf('/blog/a'));
+    expect(h.shell.view.value.message).toEqual(failed);
+    send(renderedOf('/blog/a', ['blog/a']));
+    expect(h.shell.view.value.message?.level).toBe('ok');
+    expect(h.shell.view.value.message?.text).toContain('/blog/a');
+    expect(h.shell.view.value.renderFailure).toBeUndefined();
+  });
+
+  it('says another page is ready while the page before it was failing', async () => {
+    const { h, send } = await started();
+    send(readyOf('/blog/a'));
+    send(broken('/blog/a'));
+    send(readyOf('/blog/b'));
+    expect(h.shell.view.value.message?.text).toBe(en.pageReady('/blog/b'));
+  });
+
   it('does not know what a page read that never rendered, whatever the page before it read', async () => {
     const { h, send } = await started();
     send(readyOf('/'));

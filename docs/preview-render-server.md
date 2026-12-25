@@ -128,7 +128,9 @@ A bundle does not run by itself: `src/start.ts` (flags `--out`, `--port`, see
 starts it as a child process and keeps a pipe open to its stdin; the node exits
 when that pipe closes, so it leaves with `cms-server` even when the parent is
 killed (`src/stdin-exit.ts`; Windows never delivers `SIGTERM` to a killed
-process).
+process). `cms-server` starts it in the site folder; a start by hand keeps the
+folder it is run from, so a site that reads files by a relative path then needs
+its own folder.
 
 The preview node never writes to the site and keeps no unsaved changes (D4). The media
 upload route, the only run-time writer, was removed; the CMS server

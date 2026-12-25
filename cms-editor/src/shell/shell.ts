@@ -565,7 +565,10 @@ export function createShell(deps: ShellDeps): Shell {
         // Each page answers the overlay again (the page flow): fetch it fresh, not the cached copy.
         void refreshOverlay();
         // A page the changes removed stays removed across a load of the same page, until its next answer; another page is
-        // not the one that was removed.
+        // not the one that was removed. A load of a page that is failing leaves the bar's message: the render's answer
+        // says whether it still fails.
+        const stillFailing =
+          !otherPage && view.peek().renderFailure !== undefined;
         update({
           path: event.path,
           noPage: false,
@@ -580,7 +583,13 @@ export function createShell(deps: ShellDeps): Shell {
                 renderFailure: undefined,
               }
             : {}),
-          message: messageOf('ok', (texts) => texts.pageReady(event.path)),
+          ...(stillFailing
+            ? {}
+            : {
+                message: messageOf('ok', (texts) =>
+                  texts.pageReady(event.path),
+                ),
+              }),
         });
         return;
       }

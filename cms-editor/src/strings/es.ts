@@ -388,6 +388,8 @@ export const es: Strings = {
   panelSeparator: 'Cambiar el ancho del panel',
   contentSearchPlaceholder: 'Buscar páginas e items',
   productVersion: (version) => `AnangkeCMS ${version}`,
+  darkMode: 'Modo oscuro',
+  lightMode: 'Modo claro',
   reportProblemHint:
     'Descarga la configuración de este CMS y la primera línea de cada error. Lee el archivo antes de adjuntarlo a una incidencia: las incidencias de este repositorio son públicas.',
   languageLabel: 'Idioma',

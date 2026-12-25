@@ -2,53 +2,40 @@
 :root {
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
-  /* The colours, light first. Text pairs keep 4.5:1 and the edges of controls, focus rings and the disabled outline keep
+  /* The colours, each as light-dark(light, dark), so the root's color-scheme picks the theme. Text pairs keep 4.5:1 and the edges of controls, focus rings and the disabled outline keep
      3:1 in both themes. --rule is for dividers and card edges only: a control's own edge is --edge. */
-  --ink: #1f2a2c;
-  --ink-muted: #5b6a6d;
-  --surface: #f6f8f8;
-  --field: #fff;
-  --rule: #dde3e3;
-  --edge: #707f82;
+  --ink: light-dark(#1f2a2c, #e3eaea);
+  --ink-muted: light-dark(#5b6a6d, #9aaaad);
+  --surface: light-dark(#f6f8f8, #161c1d);
+  --field: light-dark(#fff, #1e2627);
+  --rule: light-dark(#dde3e3, #2c3637);
+  --edge: light-dark(#707f82, #7b8b8e);
   /* One accent, for the everyday action, the focus ring and the current item. */
-  --accent: #1d5c63;
-  --on-accent: #fff;
-  /* Unsaved change. A shade darker than the dark theme's, so amber text keeps 4.5:1 on a light surface. */
-  --draft: #8f5a00;
-  --saved: #2f6f4f;
-  --danger: #b00020;
-  --on-danger: #fff;
+  --accent: light-dark(#1d5c63, #7cc4cc);
+  --on-accent: light-dark(#fff, #0f1e20);
+  /* Unsaved change. The light one is a shade darker than the dark one, so amber text keeps 4.5:1 on a light surface. */
+  --draft: light-dark(#8f5a00, #e3a33a);
+  --saved: light-dark(#2f6f4f, #7cc79f);
+  --danger: light-dark(#b00020, #ff8a8a);
+  --on-danger: light-dark(#fff, #1a0a0c);
   /* The tonal button, for secondary actions: text on the fill keeps 4.5:1, the accent icon of a toggle that is on 3:1. */
-  --tonal: #dceaeb;
-  --on-tonal: #0f3a3f;
+  --tonal: light-dark(#dceaeb, #263c3f);
+  --on-tonal: light-dark(#0f3a3f, #cfe9ec);
   /* A switch's track, on and off, keeps 3:1 against the panel, and its knob. */
-  --switch-on: #16845a;
-  --switch-off: #7f8c8f;
-  --switch-knob: #fff;
+  --switch-on: light-dark(#16845a, #45b885);
+  --switch-off: light-dark(#7f8c8f, #6c7a7d);
+  --switch-knob: light-dark(#fff, #10191a);
   /* The focus ring needs 3:1 against the page and against a card: the accent does in both themes. */
   --focus: var(--accent);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #e3eaea;
-    --ink-muted: #9aaaad;
-    --surface: #161c1d;
-    --field: #1e2627;
-    --rule: #2c3637;
-    --edge: #7b8b8e;
-    --accent: #7cc4cc;
-    --on-accent: #0f1e20;
-    --draft: #e3a33a;
-    --saved: #7cc79f;
-    --danger: #ff8a8a;
-    --on-danger: #1a0a0c;
-    --tonal: #263c3f;
-    --on-tonal: #cfe9ec;
-    --switch-on: #45b885;
-    --switch-off: #6c7a7d;
-    --switch-knob: #10191a;
-  }
+/* The theme the user chose (model/theme.ts). Without one the root follows the system. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 body {
@@ -140,13 +127,17 @@ main {
 /* The two drawers, the messages of the last action, Save and Publish, and the line under them stay at the bottom of the
    panel, under the scroll area. The bar is lifted off the list by the field colour and an accent edge. */
 section.save-bar {
-  --drawer-line: 2.125rem;
+  --drawer-line: 2.25rem;
   min-height: 0;
   box-sizing: border-box;
   max-height: 70cqh;
-  gap: 0;
   background: var(--field);
   border-top: 2px solid var(--accent);
+}
+
+/* Its parts meet: each draws its own edge and keeps its own room. The attribute outweighs the rule of named sections. */
+section.save-bar[aria-label] {
+  gap: 0;
 }
 
 .save-bar p {
@@ -180,6 +171,14 @@ section.save-bar {
 
 .drawer-saved > .drawer-line {
   grid-row: 3;
+  position: relative;
+}
+
+/* The line between the two drawers is drawn over the second one, so it adds nothing to its height. */
+.drawer-saved > .drawer-line::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
   border-top: 1px solid var(--rule);
 }
 
@@ -209,6 +208,7 @@ section.save-bar {
 
 .drawer-toggle,
 .drawer-note {
+  box-sizing: border-box;
   display: flex;
   flex: 1 1 auto;
   align-items: center;
@@ -448,7 +448,7 @@ button.drawer-open {
   min-width: 0;
   min-height: 0;
   max-height: 5rem;
-  padding: 0.375rem 1rem 0;
+  padding: 0.375rem 1rem;
   overflow-y: auto;
   border-top: 1px solid var(--rule);
 }
@@ -799,6 +799,9 @@ button > svg {
 }
 
 .preview-stage iframe {
+  /* The previewed site keeps the system's theme: a browser can hand the frame's color-scheme to the page inside, and this
+     one does not follow the editor's choice. */
+  color-scheme: light dark;
   position: absolute;
   top: 0;
   left: 0;
@@ -1115,6 +1118,62 @@ footer p[data-level="error"]::before {
 
 footer p[data-level="ok"] {
   margin: 0;
+}
+
+/* The product and its version, in the middle of the room the other parts leave. It takes none of its own (a basis of
+   zero), so it never makes them wrap, and it shows whole or not at all: beside an empty first item as tall as the line, a
+   text that does not fit goes to a second line, which is cut off. */
+footer .product-line {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  justify-content: center;
+  /* Not by baseline: the empty item would give it, and lift the text. */
+  align-self: center;
+  min-width: 0;
+  height: 1.4em;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+footer .product-line::before {
+  content: "";
+  height: 100%;
+}
+
+/* The light and dark button: quiet, beside the "?". */
+footer .theme-toggle {
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  box-sizing: border-box;
+  width: 1.75rem;
+  height: 1.75rem;
+  min-height: 0;
+  margin-inline-end: -0.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+footer .theme-toggle:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--ink);
+}
+
+footer .theme-toggle svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+@media (pointer: coarse) {
+  footer .theme-toggle {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
 }
 
 /* The language select: at the end of the bar, its label and select wrapping apart rather than widening it. */
@@ -2881,13 +2940,6 @@ main[data-panel="hidden"] {
 
 main[data-panel="hidden"] > .editor-pane {
   display: none;
-}
-
-/* The product and its version, in small muted text at the end of the panel. */
-.panel-version {
-  margin: 0;
-  font-size: 0.75rem;
-  color: var(--ink-muted);
 }
 
 /* The search box: an icon at the start of the field, and room for it in the text. */

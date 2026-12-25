@@ -31,6 +31,12 @@ const SHAPES = {
   lock: () => <path d="M5 11h14v9H5zM8 11V7a4 4 0 0 1 8 0v4" />,
   undo: () => <path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />,
   redo: () => <path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" />,
+  moon: () => (
+    <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />
+  ),
+  sun: () => (
+    <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5" />
+  ),
 } as const satisfies Record<string, () => JSX.Element>;
 
 export type IconName = keyof typeof SHAPES;
