@@ -68,7 +68,13 @@ function bundle(warnings?: string[]): void {
   if (warnings) write('settings.json', { settings: {}, warnings });
 }
 
-const run = (options: { draftFolder?: string; strict?: boolean } = {}) =>
+const run = (
+  options: {
+    draftFolder?: string;
+    strict?: boolean;
+    ownDocument?: () => string | undefined;
+  } = {},
+) =>
   runReport({
     bundleDir: dir,
     createWorker: worker,
@@ -90,6 +96,28 @@ describe('runReport', () => {
     );
     expect(lines).not.toContain('Fixed pages with no document of their own');
     expect(existsSync(path.join(dir, 'site', 'anangke.json'))).toBe(false);
+  });
+
+  it('ends with the guesses, each on its own indented line', async () => {
+    bundle();
+    // With no match by the editor's rule, the one entry read by name is only a guess.
+    const { lines } = await run({ ownDocument: () => undefined });
+    expect(lines.slice(-3)).toStrictEqual([
+      '',
+      'Guesses, not written to any file',
+      '  pages: `/` may be about `blog/a`.',
+    ]);
+  });
+
+  it('has no guesses section when there is no guess', async () => {
+    bundle();
+    const { lines } = await run();
+    expect(lines).not.toContain('Guesses, not written to any file');
+  });
+
+  it('is not strict unless asked', async () => {
+    bundle([WRONG]);
+    expect((await run()).exitCode).toBe(0);
   });
 
   it('writes the draft into the folder given', async () => {

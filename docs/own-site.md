@@ -289,7 +289,7 @@ Each collection gets a level:
 | tier 2, described | the file has a label for the collection, and names nothing of it that is missing |
 | tier 1, built for it; its texts on the pages were not checked | tier 2, and every field has a title, and no text field looks like a link written without `reference()` |
 
-The report does not check that every text on a page can be found or is marked, so click through your pages too. A field looks like a link when it is named as another collection is (`author` and `authors`).
+The report does not check that every text on a page can be found or is marked, so click through your pages too. A field looks like a link when it is named as another collection is (`author` and `authors`). The report takes only the last bundle from `cms.config.ts`, not its collection settings, so a permalink set there can make the editor pair a fixed page with a different document than the report does.
 
 It also lists:
 
