@@ -1,6 +1,6 @@
 // The side panel: the documents of the page, in groups. "This page" holds the collection entries the page shows, its own
-// first; "Shared across the site" holds the data documents it shows; a closed "Also read by this page" group holds the
-// documents it reads without showing them, and only the probe's evidence decides it. A document is opened in the form by its button. With the content
+// first, and a line for each collection it reads without naming its entries until the probe shows which it shows; "Shared
+// across the site" holds the data documents it shows. A document is opened in the form by its button. With the content
 // tree the panel's list view is two tabs:
 // "By page" and "All site content" (the ARIA tabs pattern, with the arrow keys). The chosen tab belongs to the caller, so it
 // outlives the document view. The first tab starts with the caller's page picker. While the address shows no page, the
@@ -248,8 +248,7 @@ export function SidePanel({
     groups.thisPage.length +
     groups.thisPageLines.length +
     groups.shared.length +
-    groups.metadata.length +
-    groups.alsoReadCount;
+    groups.metadata.length;
   const pageList = noPage ? (
     <div class="no-page">
       <p>{strings.noPageAt}</p>
@@ -314,15 +313,6 @@ export function SidePanel({
         <details>
           <summary>{strings.metadataGroup(groups.metadata.length)}</summary>
           <ul>{groups.metadata.map((key) => item(key))}</ul>
-        </details>
-      )}
-      {groups.alsoReadCount > 0 && (
-        <details>
-          <summary>{strings.alsoReadGroup(groups.alsoReadCount)}</summary>
-          <ul>
-            {groups.alsoRead.map((key) => item(key))}
-            {groups.alsoReadLines.map(lineOf)}
-          </ul>
         </details>
       )}
     </>

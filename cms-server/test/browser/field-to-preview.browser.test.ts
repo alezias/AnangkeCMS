@@ -250,17 +250,14 @@ describe('click-to-field and show in preview in the editor', () => {
       try {
         const page = await context.newPage();
         const frame = await openPage(page, cmsOrigin, previewOrigin, '/blog');
-        // The page reads the whole blog collection and does not show this post: it is under "Also read by this page", which is
-        // closed, so the test opens it first.
+        // The page reads the whole blog collection and does not show this post, so the post is not in "By page": the test
+        // opens it from All site content.
+        await page.locator('#list-tab-all').click();
         await page
-          .locator('#list-panel-page > details > summary', {
-            hasText: 'Also read by this page',
-          })
+          .locator('[data-tree-id="collection:blog"] > .tree-row')
           .click();
-        await page
-          .locator(`#list-panel-page > details li[data-key="${POST}"]`)
-          .waitFor();
-        await openDocument(page, POST);
+        await page.locator(`[data-tree-id="document:${POST}"]`).click();
+        await page.locator(`section.form[data-document="${POST}"]`).waitFor();
         const titleRow = fieldRowOf(page, /^Title/);
         await titleRow
           .locator('.field-mark')

@@ -9,7 +9,6 @@ export const en: Strings = {
   previewTitle: 'Site preview',
   documentsHeading: 'Documents on this page',
   noDocuments: 'This page reads no documents.',
-  alsoReadGroup: (count) => `Also read by this page: ${count}`,
   metadataGroup: (count) => `In the page's information: ${count}`,
   thisPage: 'This page',
   sharedGroup: (count) => `Shared across the site: ${count}`,

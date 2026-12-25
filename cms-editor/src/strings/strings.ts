@@ -11,8 +11,6 @@ export interface Strings {
   readonly previewTitle: string;
   readonly documentsHeading: string;
   readonly noDocuments: string;
-  /** The summary of the collapsed group of the documents the page reads without showing them, with their count. */
-  readonly alsoReadGroup: (count: number) => string;
   /** The summary of the collapsed group of documents the page uses only in its metadata, with their count. */
   readonly metadataGroup: (count: number) => string;
   /** The first group of the side panel: the collection entries the page shows, its own first. */

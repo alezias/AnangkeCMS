@@ -366,7 +366,7 @@ describe('SidePanel: the documents the page does not show', () => {
 
   const READS = ['post/a', 'post/b', 'post/c', 'post/d', 'post/e'];
 
-  it('lists the shown documents, and collapses the metadata-only and the read-only ones into closed groups', () => {
+  it('lists the shown documents, puts the head-only one in a closed group, and leaves out the rest', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
@@ -382,20 +382,14 @@ describe('SidePanel: the documents the page does not show', () => {
     const groups = [...root.querySelectorAll('aside > details')];
     expect(
       groups.map((group) => group.querySelector('summary')?.textContent),
-    ).toStrictEqual([
-      "In the page's information: 1",
-      'Also read by this page: 3',
-    ]);
+    ).toStrictEqual(["In the page's information: 1"]);
     expect(groups.map((group) => group.hasAttribute('open'))).toStrictEqual([
-      false,
       false,
     ]);
     expect(keysIn(groups[0]?.querySelector('ul'))).toStrictEqual(['post/b']);
-    expect(keysIn(groups[1]?.querySelector('ul'))).toStrictEqual([
-      'post/c',
-      'post/d',
-      'post/e',
-    ]);
+    expect(root.querySelector('[data-key="post/c"]')).toBeNull();
+    expect(root.querySelector('[data-key="post/d"]')).toBeNull();
+    expect(root.querySelector('[data-key="post/e"]')).toBeNull();
   });
 
   it('lists every read document, with no group, when the probe is not complete', () => {
@@ -420,7 +414,7 @@ describe('SidePanel: the documents the page does not show', () => {
     expect(root.querySelectorAll('details')).toHaveLength(0);
   });
 
-  it('never collapses the open document or a document with a draft', () => {
+  it('never leaves out the open document or a document with a draft', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
@@ -439,10 +433,10 @@ describe('SidePanel: the documents the page does not show', () => {
       'post/e',
     ]);
     const groups = [...root.querySelectorAll('aside > details')];
-    expect(keysIn(groups[1]?.querySelector('ul'))).toStrictEqual(['post/c']);
+    expect(keysIn(groups[0]?.querySelector('ul'))).toStrictEqual(['post/b']);
   });
 
-  it('shows the no-documents line only when no document is listed or collapsed, and opens a collapsed one', () => {
+  it('shows the no-documents line only when no document is listed, and opens a document of a group', () => {
     const onOpen = vi.fn();
     const root = document.createElement('div');
     render(
@@ -456,10 +450,10 @@ describe('SidePanel: the documents the page does not show', () => {
     );
     expect(root.querySelector('aside > p')).toBeNull();
     const button = root.querySelector<HTMLButtonElement>(
-      'aside details li[data-key="post/c"] > button',
+      'aside details li[data-key="post/b"] > button',
     );
     button?.click();
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith('post/c');
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith('post/b');
     const none = document.createElement('div');
     render(<SidePanel documents={[]} strings={en} onOpen={vi.fn()} />, none);
     expect(none.querySelector('aside > p')?.textContent).toBe(en.noDocuments);
@@ -493,13 +487,10 @@ describe('SidePanel: the documents the page does not show', () => {
     expect(listedUnder(root, 'list-group-shared')).toStrictEqual([
       'data:src/x.json',
     ]);
-    expect(keysIn(root.querySelector('aside > details ul'))).toStrictEqual([
-      'post/a',
-      'post/d',
-    ]);
+    expect(root.querySelector('aside > details')).toBeNull();
   });
 
-  it('has no main list when every read document is collapsed, and still shows the groups', () => {
+  it('has no main list when every read document is left out, and shows the no-documents line', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
@@ -518,8 +509,8 @@ describe('SidePanel: the documents the page does not show', () => {
       root,
     );
     expect(root.querySelector('section.list-group')).toBeNull();
-    expect(root.querySelector('aside > p')).toBeNull();
-    expect(root.querySelectorAll('aside > details')).toHaveLength(1);
+    expect(root.querySelector('aside > details')).toBeNull();
+    expect(root.querySelector('aside > p')?.textContent).toBe(en.noDocuments);
   });
 });
 
@@ -984,7 +975,8 @@ describe('SidePanel with the names of the render', () => {
     expect(listedUnder(root, 'list-group-this-page')).toStrictEqual(['blog/a']);
   });
 
-  it('lists the entries read without a name in one closed group, a collection of more than 8 as one line without its name on the rows', () => {
+  it('shows each collection read without names as one line under This page, whatever its size, and opens All site content with it', () => {
+    const onCollection = vi.fn();
     const root = document.createElement('div');
     render(
       <SidePanel
@@ -992,28 +984,77 @@ describe('SidePanel with the names of the render', () => {
         evidence={undefined}
         own="homepage/index"
         named={['homepage/index']}
-        onCollection={vi.fn()}
+        onCollection={onCollection}
         strings={en}
         onOpen={vi.fn()}
       />,
       root,
     );
-    const groups = root.querySelectorAll('details');
-    expect(groups).toHaveLength(1);
-    const group = groups[0];
-    expect(group?.querySelector('summary')?.textContent).toBe(
-      en.alsoReadGroup(2 + products.length),
-    );
-    expect(group?.hasAttribute('open')).toBe(false);
-    expect(keysIn(group?.querySelector('ul'))).toStrictEqual([
-      'blog/a',
-      'blog/b',
+    expect(listedUnder(root, 'list-group-this-page')).toStrictEqual([
+      'homepage/index',
+      null,
       null,
     ]);
-    expect(
-      group?.querySelector('li.collection-line > button')?.textContent,
-    ).toBe(productsLine);
-    expect(group?.querySelectorAll('.row-collection')).toHaveLength(0);
+    expect(root.querySelector('details')).toBeNull();
+    const lines = [
+      ...root.querySelectorAll<HTMLButtonElement>(
+        'li.collection-line > button',
+      ),
+    ];
+    expect(lines.map((line) => line.textContent)).toStrictEqual([
+      en.collectionLine(collectionName('blog'), 2),
+      productsLine,
+    ]);
+    lines[0]?.click();
+    expect(onCollection).toHaveBeenCalledExactlyOnceWith('blog');
+  });
+
+  it('shows a line for the entries read without a name until a complete probe answers, and their rows once it does', () => {
+    const posts = Array.from({ length: 12 }, (_, at) => `blog/post-${at}`);
+    const root = document.createElement('div');
+    const panel = (evidence?: ShownFields) => (
+      <SidePanel
+        documents={['homepage/index', ...posts]}
+        evidence={evidence}
+        own="homepage/index"
+        named={['homepage/index']}
+        onCollection={vi.fn()}
+        strings={en}
+        onOpen={vi.fn()}
+      />
+    );
+    render(panel(), root);
+    expect(listedUnder(root, 'list-group-this-page')).toStrictEqual([
+      'homepage/index',
+      null,
+    ]);
+    expect(root.querySelector('li.collection-line > button')?.textContent).toBe(
+      en.collectionLine(collectionName('blog'), 12),
+    );
+
+    render(
+      panel(
+        shownFieldsOf(
+          '/',
+          Object.fromEntries(
+            posts.map((key, at) => [
+              key,
+              at < 2
+                ? { body: [['title']], head: [], allocated: [['title']] }
+                : { body: [], head: [], allocated: [['title']] },
+            ]),
+          ),
+          true,
+        ),
+      ),
+      root,
+    );
+    expect(listedUnder(root, 'list-group-this-page')).toStrictEqual([
+      'homepage/index',
+      'blog/post-0',
+      'blog/post-1',
+    ]);
+    expect(root.querySelector('li.collection-line')).toBeNull();
   });
 
   it('shows the names of the render without a line when a collection has 12 named entries or fewer', () => {
@@ -1126,9 +1167,7 @@ describe('SidePanel with the names of the render', () => {
     expect(listedUnder(root, 'list-group-this-page')).toStrictEqual([
       'blog/post',
     ]);
-    expect(root.querySelectorAll('aside > details')).toHaveLength(1);
-    expect(
-      root.querySelector('aside > details li')?.getAttribute('data-key'),
-    ).toBe('homepage/index');
+    expect(root.querySelector('aside details')).toBeNull();
+    expect(root.querySelector('[data-key="homepage/index"]')).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
-// Browser. The editor's side panel on a page of the sample site that reads more documents than it shows, and on a page
-// that reads a whole collection, through the real preview on preview.localhost. The texts are the English ones of
-// cms-editor/src/strings/en.ts; this test does not import cms-editor.
+// Browser. The editor's side panel on a page of the sample site that reads more documents than it shows, through the real
+// preview on preview.localhost. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import
+// cms-editor.
 import {
   type Browser,
   type BrowserContext,
@@ -15,12 +15,8 @@ const BUNDLE = inject('bundleDir');
 /** Reads every post of the blog collection and shows the titles of two of them (blog-1 and blog-2). */
 const PAGE = '/fixtures/post-list';
 const SHOWN = ['blog/blog-1', 'blog/blog-2'];
-/** The entries the page reads whole and does not name, and the probe does not show: under "Also read by this page". */
-const LOOKED = ['blog/blog-3', 'blog/blog-4', 'blog/blog-5'];
-/** The collection's index, the own document of another page of the site: also under "Also read by this page". */
-const NOT_SHOWN = ['blog/-index'];
-/** Every document of "Also read by this page", which is closed: its summary counts them all. */
-const ALSO_READ = [...NOT_SHOWN, ...LOOKED];
+/** The posts the page reads and does not show, and the collection's index: none of them is in the side panel. */
+const NOT_LISTED = ['blog/blog-3', 'blog/blog-4', 'blog/blog-5', 'blog/-index'];
 /** The configuration documents the layout reads: the page shows them, or the probe left some of their values alone, so they stay in the list. */
 const CONFIG = [
   'data:src/config/config.json',
@@ -115,36 +111,21 @@ function listedKeys(page: Page): Promise<string[]> {
     );
 }
 
-/** The collapsed group whose summary starts with `label`: its summary text, whether it is open, and its document keys. */
-async function groupOf(page: Page, label: string) {
-  const group = page
-    .locator('#list-panel-page > details')
-    .filter({ has: page.locator('summary', { hasText: label }) });
-  await group.waitFor();
-  return group.evaluate((element) => ({
-    summary: element.querySelector('summary')?.textContent ?? '',
-    open: (element as HTMLDetailsElement).open,
-    keys: [...element.querySelectorAll('li')].map(
-      (item) => item.getAttribute('data-key') ?? '',
-    ),
-  }));
-}
-
 describe('the side panel of a page that reads more documents than it shows', () => {
-  it('lists the documents the page shows, and one closed group with the rest, and no note above the list', async () => {
+  it('lists the documents the page shows and the configuration, with no group for the rest and no note above the list', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
         const page = await context.newPage();
         await openPage(page, cmsOrigin, previewOrigin, PAGE);
         await waitForProbe(page);
-        const group = await groupOf(page, 'Also read by this page');
         expect(await listedKeys(page)).toStrictEqual([...SHOWN, ...CONFIG]);
-        expect(group.summary).toBe(
-          `Also read by this page: ${ALSO_READ.length}`,
-        );
-        expect(group.open).toBe(false);
-        expect([...group.keys].sort()).toStrictEqual([...ALSO_READ].sort());
+        expect(await page.locator('#list-panel-page details').count()).toBe(0);
+        for (const key of NOT_LISTED) {
+          expect(
+            await page.locator(`#list-panel-page [data-key="${key}"]`).count(),
+          ).toBe(0);
+        }
         expect(await page.locator('aside p.note').count()).toBe(0);
       } finally {
         await context.close();
@@ -152,14 +133,13 @@ describe('the side panel of a page that reads more documents than it shows', () 
     });
   }, 180_000);
 
-  it('keeps a shown document in the list while it is typed in, and lists a document of the closed group once it is open', async () => {
+  it('keeps a shown document in the list while it is typed in, and after the form is left', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
         const page = await context.newPage();
         const frame = await openPage(page, cmsOrigin, previewOrigin, PAGE);
         await waitForProbe(page);
-        await groupOf(page, 'Also read by this page');
         await page
           .locator(`${LIST_ROW}[data-key="${SHOWN[0]}"] > button`)
           .click();
@@ -171,28 +151,6 @@ describe('the side panel of a page that reads more documents than it shows', () 
         expect(await listedKeys(page)).toStrictEqual([...SHOWN, ...CONFIG]);
         // Back shows the list again, with the typed title kept as a draft.
         await page.locator('.panel-back').click();
-        expect(
-          [...(await groupOf(page, 'Also read by this page')).keys].sort(),
-        ).toStrictEqual([...ALSO_READ].sort());
-        // The group is closed: its summary opens it, and the document's row opens the form.
-        await page
-          .locator('#list-panel-page > details > summary', {
-            hasText: 'Also read by this page',
-          })
-          .click();
-        await page
-          .locator(
-            `#list-panel-page > details li[data-key="${NOT_SHOWN[0]}"] > button`,
-          )
-          .click();
-        await page
-          .locator(`section.form[data-document="${NOT_SHOWN[0]}"]`)
-          .waitFor();
-        // The open document hides the list, so its row is looked for in the page, not on screen. The row stays in the closed
-        // group, which is still open: the main list keeps only the shown documents and the configuration.
-        await page
-          .locator(`#list-panel-page > details li[data-key="${NOT_SHOWN[0]}"]`)
-          .waitFor({ state: 'attached' });
         expect(await listedKeys(page)).toStrictEqual([...SHOWN, ...CONFIG]);
       } finally {
         await context.close();

@@ -151,7 +151,6 @@ describe('en', () => {
     expect(en.previewTitle).toBe('Site preview');
     expect(en.documentsHeading).toBe('Documents on this page');
     expect(en.noDocuments).toBe('This page reads no documents.');
-    expect(en.alsoReadGroup(3)).toBe('Also read by this page: 3');
     expect(en.metadataGroup(1)).toBe("In the page's information: 1");
     expect(en.breadcrumbLabel).toBe('Breadcrumb');
     expect(en.breadcrumbPage).toBe('Page');

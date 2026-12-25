@@ -19,7 +19,6 @@ interface Probe<K extends FunctionKey> {
 /** A probe for every function member, with arguments of its real kinds. Each text and number is one no other probe uses, so
  *  a result that drops an argument, or shows another, is caught. TypeScript refuses a member without a probe. */
 const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
-  alsoReadGroup: { args: [37] },
   sharedGroup: { args: [39] },
   metadataGroup: { args: [38] },
   collectionLine: { args: ['col-line-probe', 41] },
@@ -264,7 +263,6 @@ describe('es', () => {
     expect(es.homeName).toBe('Inicio');
     expect(es.thisPage).toBe('Esta página');
     expect(es.sharedGroup(11)).toBe('Compartido en todo el sitio: 11');
-    expect(es.alsoReadGroup(3)).toBe('También los lee esta página: 3');
     expect(es.collectionLine('Productos', 108)).toBe('Productos (108)');
     expect(es.openCollection('Productos')).toBe(
       'Abrir Productos en Todo el contenido',

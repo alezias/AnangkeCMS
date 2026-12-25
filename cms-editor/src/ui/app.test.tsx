@@ -1036,7 +1036,12 @@ describe('App: the site schema in the side panel', () => {
         documents: ['authors/ana', 'blog/a'],
         pageNamed: ['authors/ana', 'blog/a'],
       },
-      props: { entries: entriesOf({ authors: { shared: true } }) },
+      props: {
+        entries: entriesOf({
+          authors: { shared: true },
+          blog: { shared: false },
+        }),
+      },
     });
     expect(rowKeysOf(root, '.list-group-shared')).toStrictEqual([
       'authors/ana',
@@ -1069,7 +1074,7 @@ describe('App: the site schema in the side panel', () => {
     ).toStrictEqual([text]);
   });
 
-  it("lists another fixed page's own document under the collapsed group when the page's probe shows it nowhere", () => {
+  it("does not list another fixed page's own document, which the page reads and does not show", () => {
     const { root } = attachedApp({
       view: {
         ...EMPTY,
@@ -1082,12 +1087,25 @@ describe('App: the site schema in the side panel', () => {
         permalinks: signal(new Map([['pages', '/{id}']])),
       },
     });
-    expect(rowKeysOf(root, '#list-view > details')).toStrictEqual([
-      'pages/about',
-    ]);
+    expect(root.querySelector('[data-key="pages/about"]')).toBeNull();
+    expect(root.querySelector('#list-view details')).toBeNull();
+  });
+
+  it('draws one line for the collection the page reads without names, until the probe answers', () => {
+    const keys = Array.from(
+      { length: 13 },
+      (_, index) => `journal/entry-${index}`,
+    );
+    const { root } = attachedApp({
+      view: { ...EMPTY, path: '/blog', documents: keys, pageNamed: [] },
+      props: { entries: entriesOf({ journal: { label: 'Articles' } }) },
+    });
+    expect(root.querySelectorAll('li[data-key]')).toHaveLength(0);
     expect(
-      rowKeysOf(root, 'section[aria-labelledby="list-group-this-page"]'),
-    ).toStrictEqual([]);
+      [...root.querySelectorAll('.collection-line button')].map(
+        (button) => button.textContent,
+      ),
+    ).toStrictEqual(['Articles (13)']);
   });
 
   it('opens All site content on the collection of a line, with the search of that tree cleared', async () => {
@@ -1131,6 +1149,18 @@ describe('App: the site schema in the side panel', () => {
     expect(
       root.querySelector('[data-tree-id="document:journal/entry-0"]'),
     ).not.toBeNull();
+
+    // A repeat click on the line reveals the collection again, with the search cleared again.
+    search.value = 'typed again';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    must(root.querySelector<HTMLButtonElement>('#list-tab-page')).click();
+    await settle();
+    must(
+      root.querySelector<HTMLButtonElement>('.collection-line button'),
+    ).click();
+    await settle();
+    expect(search.value).toBe('');
   });
 });
 

@@ -61,18 +61,6 @@ function listedDocuments(page: Page): Promise<string[]> {
     );
 }
 
-/** The documents of the closed "Also read by this page" group, in the order the page read them. Its rows are attached, not visible. */
-function alsoReadDocuments(page: Page): Promise<string[]> {
-  return page
-    .locator('#list-panel-page > details', {
-      has: page.locator('summary', { hasText: 'Also read by this page' }),
-    })
-    .locator('li[data-key]')
-    .evaluateAll((items) =>
-      items.map((item) => item.getAttribute('data-key') ?? ''),
-    );
-}
-
 describe('the shell at /editor/ on the CMS origin', () => {
   it('waits for the node, then lists the documents of two pages the frame navigates to', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
@@ -113,9 +101,9 @@ describe('the shell at /editor/ on the CMS origin', () => {
           state: 'attached',
         });
         // The blog page shows four posts of five (pagination 4, newest first). The page reads the whole collection, so blog-1,
-        // on its second page and not shown, is under "Also read by this page", which stays closed. The main list keeps the order the page read in.
+        // on its second page and not shown, is not in the list. The rows come with the probe's answer: the test waits for one.
         await page
-          .locator('#list-panel-page > details li[data-key="blog/blog-1"]')
+          .locator('#list-panel-page > section li[data-key="blog/blog-2"]')
           .waitFor({ state: 'attached' });
         expect(await listedDocuments(page)).toStrictEqual([
           'blog/-index',
@@ -132,7 +120,11 @@ describe('the shell at /editor/ on the CMS origin', () => {
           'data:src/config/social.json',
           'data:src/config/theme.json',
         ]);
-        expect(await alsoReadDocuments(page)).toStrictEqual(['blog/blog-1']);
+        expect(
+          await page
+            .locator('#list-panel-page [data-key="blog/blog-1"]')
+            .count(),
+        ).toBe(0);
       } finally {
         await context.close();
       }
