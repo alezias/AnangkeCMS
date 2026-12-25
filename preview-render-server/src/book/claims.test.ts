@@ -46,6 +46,34 @@ describe('byRoute', () => {
       }),
     ).toStrictEqual([{ path: '/a', render: false, route: '/[slug]' }]);
   });
+
+  it('finds the addresses under a base with an accent, as a request writes them', () => {
+    const lists = new Map([
+      ['/[slug]', [{ path: '/caf%C3%A9/a', render: false }]],
+    ]);
+    expect(
+      byRoute(lists, [route('/[slug]')], {
+        base: '/café',
+        trailingSlash: 'ignore',
+      }),
+    ).toStrictEqual([
+      { path: '/caf%C3%A9/a', render: false, route: '/[slug]' },
+    ]);
+  });
+
+  it('does not throw on a malformed escape in an address', () => {
+    const lists = new Map([
+      ['/[slug]', [{ path: '/caf%C3%A9/%E0%A4%A', render: false }]],
+    ]);
+    expect(
+      byRoute(lists, [route('/[slug]')], {
+        base: '/café',
+        trailingSlash: 'ignore',
+      }),
+    ).toStrictEqual([
+      { path: '/caf%C3%A9/%E0%A4%A', render: false, route: '/[slug]' },
+    ]);
+  });
 });
 
 describe('dropParamClaims', () => {

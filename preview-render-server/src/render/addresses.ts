@@ -64,9 +64,8 @@ async function addressesOf(
   );
   const built = deps.builtDocuments();
   const pages = deps.declaredPages();
-  // The base is written as the path is, so one that a request escapes is still found in it.
   const addressOf = (path: string): string[] =>
-    pathSegments(path, encodePath(rules.base)) ?? [];
+    pathSegments(path, rules.base) ?? [];
   if (paths === undefined) {
     if (route.dynamic) return [];
     const path = encodePath(routeUrl(route.pattern, {}, rules));
