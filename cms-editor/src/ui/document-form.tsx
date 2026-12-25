@@ -96,8 +96,10 @@ export interface DocumentFormProps {
   readonly onRemove?: ((key: string) => void) | undefined;
   /** The fields the last refused draft names (the shell's `draftErrors`). */
   readonly errors: readonly FieldError[];
-  /** Shows the open document's page. Absent for a document with no page of its own. */
-  readonly onOpenPage?: (() => void) | undefined;
+  /** The open document has a page of its own, so its switch speaks of the page. */
+  readonly hasPage?: boolean;
+  /** Shows that page in the preview. Absent while there is nothing to show: see the heading. */
+  readonly onShowPage?: (() => void) | undefined;
   /** For a text field's value: what opens the page the value names, or undefined when it names none. Without it the form
    *  offers no Go to this page button. */
   readonly goToPage?: ((text: string) => (() => void) | undefined) | undefined;
@@ -152,7 +154,8 @@ export function DocumentForm({
   onScrollTo,
   otherTab,
   nameOf,
-  onOpenPage,
+  hasPage = false,
+  onShowPage,
   goToPage,
 }: DocumentFormProps) {
   const open = session.current.value;
@@ -358,6 +361,15 @@ export function DocumentForm({
   const bodyFields = tree.fields.filter(
     (node) => !node.hidden && node !== lifted,
   );
+  // The star's meaning ends the first field's label line. A group's line is its frame's, so there it has a line of its own.
+  const first = bodyFields[0]?.kind;
+  const legendClass =
+    first === undefined ||
+    first === 'group' ||
+    first === 'list' ||
+    first === 'union'
+      ? 'required-legend'
+      : 'required-legend is-inline';
   // The 422 message above the form: the document's own, and any that no top-level field takes.
   const topMessage = whole
     ? undefined
@@ -377,7 +389,7 @@ export function DocumentForm({
         documentKey={open.key}
         nameOf={nameOf}
         fields={openedData.current?.data}
-        onOpenPage={onOpenPage}
+        onShowPage={onShowPage}
         strings={strings}
       >
         {visibility !== undefined && (
@@ -387,6 +399,7 @@ export function DocumentForm({
             path={fieldPathOf(markdown, visibility.field)}
             source={fieldMap}
             shown={!isHidden(visibility, dataOf(markdown, value))}
+            hasPage={hasPage}
             always={visibility.always}
             disabled={disabled}
             description={lifted?.description}
@@ -419,7 +432,6 @@ export function DocumentForm({
         <p role="alert">{strings.documentUnreadable(open.unreadable)}</p>
       )}
       {readOnly !== undefined && <p role="note">{readOnly}</p>}
-      {open.fixed === true && <p role="note">{strings.fixedDocumentNote}</p>}
       {buildNote !== undefined && <p role="note">{buildNote}</p>}
       {rootNote !== undefined && <p role="note">{rootNote}</p>}
       {topMessage !== undefined && <p role="alert">{topMessage}</p>}
@@ -435,7 +447,7 @@ export function DocumentForm({
       >
         <FieldDescription id={ROOT_DESCRIPTION_ID} text={tree.description} />
         {hasRequiredField({ ...tree, fields: bodyFields }) && (
-          <p class="required-legend">{strings.requiredLegend}</p>
+          <p class={legendClass}>{strings.requiredLegend}</p>
         )}
         {bodyFields.map((node) => (
           <FieldView
@@ -531,6 +543,8 @@ export function DocumentForm({
           </fieldset>
         )}
       </div>
+      {/* At the end, where Delete is for the other documents. */}
+      {open.fixed === true && <p role="note">{strings.fixedDocumentNote}</p>}
       {open.removable === true && onRemove !== undefined && (
         <DocumentDelete
           key={open.key}

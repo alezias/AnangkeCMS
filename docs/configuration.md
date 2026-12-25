@@ -42,6 +42,9 @@ An install sets these in its environment. Setting either public URL turns on hos
 | `SITE_ID` | `site` | the file's | The same rule as `site`. A changed `SITE_ID` leaves the old clone and the browser drafts behind. |
 | `DATA_DIR` | | `/data` | An absolute path to a folder that exists and that the server can write into. The server never creates it. The state goes to `<DATA_DIR>/.cms/<site>/`. Paths in the config file stay relative to the file. |
 | `PORT` | | `4400` | The public port, 1 to 65535. Not 4401, where the preview node listens. |
+| `GIT_SSH_KEY` | | | The private key for an SSH remote, or the absolute path of a file that holds it ([Git access](#2-git-access)). |
+| `GIT_TOKEN` | | | A token for an `https` remote, or the absolute path of a file that holds it. |
+| `GIT_KNOWN_HOSTS` | | GitHub's keys | With `GIT_SSH_KEY`: `known_hosts` lines, or the absolute path of a file that holds them. |
 
 Rules for the two URLs:
 
@@ -64,14 +67,26 @@ Health checks, in both modes, on the CMS host and on `localhost`, `127.0.0.1` or
 
 A start with a problem in the variables or in the config stops and lists every problem it found.
 
-Outside hosted mode, `SITE_REPO`, `SITE_BRANCH`, `SITE_ID`, `DATA_DIR` and `PORT` are ignored, and one start line names the ones that are set. `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` work the same in both modes (section 4). No start message and no doctor line prints a secret or the value of `SITE_REPO`.
+Outside hosted mode, `SITE_REPO`, `SITE_BRANCH`, `SITE_ID`, `DATA_DIR`, `PORT`, `GIT_SSH_KEY`, `GIT_TOKEN` and `GIT_KNOWN_HOSTS` are ignored, and one start line names the ones that are set. `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` work the same in both modes (section 4). No start message and no doctor line prints a secret or the value of `SITE_REPO`.
 
 ## 2. Git access
 
-The server runs git without prompts (`GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, an empty `GIT_ASKPASS`). Sign-in must already work on the machine:
+The server runs git without prompts (`GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, an empty `GIT_ASKPASS`). Unless one of the two variables below is set, sign-in must already work on the machine:
 
 - **HTTPS:** the credential helper (for example Git Credential Manager) must already hold a token for the remote. Check first with `git ls-remote` on that remote. If it asks for a password, fix the helper before you start.
 - **SSH:** the key must be loaded in the SSH agent with no passphrase prompt. The server uses `ssh -o BatchMode=yes`, unless `GIT_SSH_COMMAND` is set in the environment. Check with `ssh -T git@github.com` (or your host).
+
+### A credential from the environment (hosted mode)
+
+Set one of `GIT_SSH_KEY` or `GIT_TOKEN`; both is an error. The clone, the fetch and the push use it, and `npm run doctor` then also checks that it can push, with `git push --dry-run` to a branch name that nothing is written to. A dry run does not ask branch protection rules or server hooks.
+
+- **`GIT_SSH_KEY`** (for example a deploy key with write access): for a remote such as `git@github.com:owner/repo.git` or `ssh://…`. A value that starts with `-----BEGIN` is the key itself; any other value is the absolute path of a file. The key must have no passphrase. The server copies it to a file only its user can read, in the temp folder, and removes it when it stops. SSH uses this key only: no agent, no SSH config, and `GIT_SSH_COMMAND` is ignored.
+- **Host keys:** the server always checks the host key of the remote. It ships the keys GitHub publishes, for `github.com` and `ssh.github.com:443`. For any other host, set `GIT_KNOWN_HOSTS` to its `known_hosts` lines, which then replace the shipped ones; for a port other than 22 the host is written `[host]:port`. Take the keys from the host's own documentation: `ssh-keyscan` prints whatever answers.
+- **`GIT_TOKEN`** (for example a fine-grained token with "contents: write" on one repository): for an `https://` remote with no password in it (`http://` only on a loopback address). A value that is an absolute path is read as a file. It is sent with the user name `x-access-token`, or with the remote's own user name when it has one (`https://oauth2@gitlab.example/owner/repo.git`), and only to the remote's host. Credential helpers of the machine are not used.
+
+Neither value is put on a command line, in the clone's config, in a log or in the problem report, and git and ssh do not inherit the variables.
+
+**The site's build code can read the credential.** It runs as the server's user, so it can read the key file and the server's environment. Give the credential access to this one repository only, and run only a site whose code you trust.
 
 The account must be able to push to the branch. For a GitHub remote, a failed sign-in is reported as: `Git could not sign in to <remote>. Check the machine's git credential helper or SSH key.`
 

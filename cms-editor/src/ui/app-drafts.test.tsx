@@ -68,6 +68,7 @@ function shellOf(view: ShellView) {
     frameLoaded: vi.fn(),
     reload: vi.fn(),
     openPage: vi.fn(),
+    showPage: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     uploadImage: vi.fn(),
@@ -258,6 +259,58 @@ async function discardFromDrawer(
       drawer().querySelector<HTMLButtonElement>('.btn-danger-filled'),
     ).click();
   });
+}
+/** Presses a row's Undo in the drawer of saved changes, and confirms. */
+async function undoFromDrawer(root: HTMLElement, key: string): Promise<void> {
+  const drawer = () => must(root.querySelector('.drawer-saved'));
+  if (drawer().querySelector(`li[data-key="${key}"]`) === null)
+    await act(() => {
+      must(drawer().querySelector<HTMLButtonElement>('.drawer-toggle')).click();
+    });
+  await act(() => {
+    must(
+      drawer().querySelector<HTMLButtonElement>(
+        `li[data-key="${key}"] .drawer-link`,
+      ),
+    ).click();
+  });
+  await act(async () => {
+    must(
+      root.querySelector<HTMLButtonElement>('.drawer-ask .btn-danger-filled'),
+    ).click();
+  });
+}
+/** A server whose saved changes are a new document, blog/b, until an undo of it is answered: the undo is then done, or
+ *  refused with a conflict. Other requests get an empty answer, as the default server gives. */
+function undoServer(options: { readonly refused?: boolean } = {}): FetchLike {
+  let listed = true;
+  return async (input) => {
+    const url = String(input);
+    if (url.startsWith('/api/changes/undo')) {
+      if (options.refused === true)
+        return Response.json(
+          { error: 'conflict', documents: [{ key: 'blog/b', revision: 'r9' }] },
+          { status: 409 },
+        );
+      listed = false;
+      return Response.json({ rebuild: false });
+    }
+    if (!url.startsWith('/api/changes')) return Response.json({});
+    return Response.json({
+      documents: listed
+        ? [
+            {
+              key: 'blog/b',
+              status: 'created',
+              baseRevision: null,
+              revision: 'r3',
+            },
+          ]
+        : [],
+      createdRecords: [],
+      fileErrors: [],
+    });
+  };
 }
 const lineOf = (root: HTMLElement) =>
   root.querySelector<HTMLElement>('[aria-live]');
@@ -564,6 +617,45 @@ describe('the discard of a removed page’s cover', () => {
     expect(root.querySelector('.drawers [role="status"]')?.textContent).toBe(
       'Changes discarded.',
     );
+  });
+
+  it('ends an Undo still offered for a discard when a drawer undoes a saved change', async () => {
+    const store = storeOf();
+    const { root, undo, workflow } = await mount(store, {
+      open: 'blog/a',
+      view: removed('blog/a'),
+      fetchImpl: undoServer(),
+    });
+    await act(() => workflow.refreshChanges());
+    await edit(store, 'blog/a', 'A!');
+    await act(() => {
+      must(discardOf(root)).click();
+    });
+    expect(undo.offered.value?.documentKey).toBe('blog/a');
+    await undoFromDrawer(root, 'blog/b');
+    await vi.waitFor(() =>
+      expect(root.querySelector('.drawers [role="status"]')?.textContent).toBe(
+        'Saved changes undone.',
+      ),
+    );
+    expect(undo.offered.value).toBeUndefined();
+  });
+
+  it('keeps the Undo still offered for a discard when the drawer undo is refused', async () => {
+    const store = storeOf();
+    const { root, undo, workflow } = await mount(store, {
+      open: 'blog/a',
+      view: removed('blog/a'),
+      fetchImpl: undoServer({ refused: true }),
+    });
+    await act(() => workflow.refreshChanges());
+    await edit(store, 'blog/a', 'A!');
+    await act(() => {
+      must(discardOf(root)).click();
+    });
+    await undoFromDrawer(root, 'blog/b');
+    await vi.waitFor(() => expect(errorsOf(root)).toEqual([en.undoStale]));
+    expect(undo.offered.value?.documentKey).toBe('blog/a');
   });
 
   it('discards every unsaved document from a drawer, telling the preview and the form of each', async () => {

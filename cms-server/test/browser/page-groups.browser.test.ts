@@ -113,16 +113,14 @@ describe('the side panel groups the documents of the page, and the breadcrumb na
         await page
           .locator(`section.form[data-document="${CONTACT}"]`)
           .waitFor();
-        const nav = page.getByRole('navigation', { name: 'Breadcrumb' });
-        await browserExpect(nav.locator('.crumb-root')).toHaveText(
-          'Contact Us',
-        );
+        const back = page.locator('.panel-back');
+        await browserExpect(back).toHaveText('Contact Us');
         await browserExpect(page.locator('.page-button')).toHaveText(
           'Contact Us',
         );
 
-        // The root of the breadcrumb goes back to the list of the page.
-        await nav.locator('.crumb-root').click();
+        // The back link goes to the list of the page.
+        await back.click();
         await browserExpect(page.locator('section.form')).toHaveCount(0);
         await browserExpect(page.locator('#list-view')).toBeVisible();
         await browserExpect(page.locator('#list-tab-page')).toHaveAttribute(

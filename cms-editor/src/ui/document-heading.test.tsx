@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { en } from '../strings/en.ts';
 import { DocumentHeading } from './document-heading.tsx';
@@ -39,7 +40,7 @@ describe('DocumentHeading', () => {
 
   it('shows the readable name with the key under it', () => {
     expect(shown(() => 'First post')).toStrictEqual({
-      heading: 'Editing First post',
+      heading: 'First post',
       id: 'blog/a',
     });
   });
@@ -77,20 +78,18 @@ describe('DocumentHeading', () => {
 
   it('names the document from its own fields while the names are not known', () => {
     expect(shown(() => undefined, { title: 'Own title' }).heading).toBe(
-      'Editing Own title',
+      'Own title',
     );
-    expect(shown(undefined, { title: 'Own title' }).heading).toBe(
-      'Editing Own title',
-    );
+    expect(shown(undefined, { title: 'Own title' }).heading).toBe('Own title');
   });
 
   it('names the document by its id made readable when it has no fields to name it', () => {
-    expect(shown(() => undefined, { count: 3 }).heading).toBe('Editing A');
+    expect(shown(() => undefined, { count: 3 }).heading).toBe('A');
     expect(shown(undefined, undefined, 'blog/first-post').heading).toBe(
-      'Editing First post',
+      'First post',
     );
     expect(shown(undefined, undefined, 'homepage/-index').heading).toBe(
-      'Editing Homepage',
+      'Homepage',
     );
   });
 
@@ -102,7 +101,7 @@ describe('DocumentHeading', () => {
         'homepage/-index',
       ),
     ).toStrictEqual({
-      heading: 'Editing Marketing homepage',
+      heading: 'Marketing homepage',
       id: 'homepage/-index',
     });
   });
@@ -121,12 +120,12 @@ describe('DocumentHeading', () => {
     draw(() => undefined);
     const heading = root.querySelector('h2');
     const id = root.querySelector('p.doc-id');
-    expect(heading?.textContent).toBe('Editing Homepage');
+    expect(heading?.textContent).toBe('Homepage');
     draw(() => 'Marketing homepage');
     expect(root.querySelector('h2')).toBe(heading);
     expect(root.querySelector('p.doc-id')).toBe(id);
     expect(root.querySelectorAll('h2, p').length).toBe(2);
-    expect(heading?.textContent).toBe('Editing Marketing homepage');
+    expect(heading?.textContent).toBe('Marketing homepage');
     expect(id?.textContent).toBe('homepage/-index');
   });
 
@@ -141,21 +140,55 @@ describe('DocumentHeading', () => {
   });
 });
 
-describe("DocumentHeading's button to the page", () => {
-  it('opens the page, and is not drawn for a document with none', () => {
-    const onOpenPage = vi.fn();
-    const root = document.createElement('div');
-    const heading = (open?: () => void) =>
-      render(
-        <DocumentHeading documentKey="blog/a" onOpenPage={open} strings={en} />,
-        root,
+describe("DocumentHeading's link to the page", () => {
+  const drawn = () => {
+    const root = document.createElement('section');
+    document.body.append(root);
+    const heading = (show?: () => void) =>
+      void act(() =>
+        render(
+          <DocumentHeading
+            documentKey="blog/a"
+            onShowPage={show}
+            strings={en}
+          />,
+          root,
+        ),
       );
-    heading(onOpenPage);
-    const button = root.querySelector('button');
-    expect(button?.textContent).toBe(en.openItsPage);
-    button?.click();
-    expect(onOpenPage).toHaveBeenCalledOnce();
-    heading(undefined);
+    return { root, heading };
+  };
+
+  it("shows the page from the end of the key's line, and is not drawn with nothing to show", () => {
+    const onShowPage = vi.fn();
+    const { root, heading } = drawn();
+    void heading(onShowPage);
+    const link = root.querySelector<HTMLButtonElement>('.doc-key > button');
+    expect(link?.textContent).toBe(en.showInPreview);
+    expect(link?.type).toBe('button');
+    link?.click();
+    expect(onShowPage).toHaveBeenCalledOnce();
+    void heading(undefined);
     expect(root.querySelector('button')).toBeNull();
+    root.remove();
+  });
+
+  it('gives its focus to the name when it goes away', () => {
+    const { root, heading } = drawn();
+    void heading(vi.fn());
+    root.querySelector('button')?.focus();
+    void heading(undefined);
+    expect(document.activeElement).toBe(root.querySelector('h2'));
+    root.remove();
+  });
+
+  it('leaves the focus where it is when it goes away without it', () => {
+    const { root, heading } = drawn();
+    void heading(vi.fn());
+    const elsewhere = document.createElement('input');
+    root.append(elsewhere);
+    elsewhere.focus();
+    void heading(undefined);
+    expect(document.activeElement).toBe(elsewhere);
+    root.remove();
   });
 });

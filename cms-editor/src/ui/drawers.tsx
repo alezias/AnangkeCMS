@@ -1,13 +1,14 @@
 // The two drawers at the foot of the panel: every document with unsaved changes, and every saved change that waits for a
-// publish, from any page. Which drawers are open is kept while the editor is open. A discard is asked about first, in the
-// place of the drawer's rows: there is one question at a time, and it offers no undo.
+// publish, from any page. Which drawers are open is kept while the editor is open. A discard or an undo is asked about
+// first, in the place of its drawer's rows: there is one question at a time.
 
 import { effect, type ReadonlySignal } from '@preact/signals';
 import type { ChangedDocument } from 'cms-contract';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ChangesState } from '../model/save-workflow.ts';
 import type { Strings } from '../strings/strings.ts';
-import { Drawer } from './drawer.tsx';
+import { Drawer, type DrawerId, type DrawerQuestion } from './drawer.tsx';
+import { undoAllQuestionOf, undoQuestionOf } from './undo-question.ts';
 
 export interface DrawersProps {
   /** The documents with a dirty draft. */
@@ -30,15 +31,27 @@ export interface DrawersProps {
   readonly onOpen: (key: string) => void;
   /** Discards the drafts of these documents. True when each is gone. */
   readonly onDiscard: (keys: readonly string[]) => Promise<boolean>;
+  /** Undoes the saved changes of these documents, or of all of them. True when they are undone. */
+  readonly onUndo: (scope: readonly string[] | 'all') => Promise<boolean>;
 }
 
-/** What is asked: about one document, or about all. */
+/** What is asked, in which drawer: about one document, or about all. */
 interface Asking {
+  readonly drawer: DrawerId;
   readonly key: string | undefined;
   readonly height: number;
 }
 
-const DRAWER = '.drawer-unsaved';
+/** What the live line under the drawers says: a count of each announcement, so the same line twice is read out again. */
+interface Announcement {
+  readonly text: string;
+  readonly id: number;
+}
+
+const linkOf = (drawer: DrawerId, key: string | undefined): string =>
+  key === undefined
+    ? `.drawer-${drawer} .drawer-all`
+    : `.drawer-${drawer} li[data-key="${CSS.escape(key)}"] .drawer-link`;
 
 export function Drawers({
   unsaved,
@@ -54,12 +67,15 @@ export function Drawers({
   strings,
   onOpen,
   onDiscard,
+  onUndo,
 }: DrawersProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState({ unsaved: false, saved: false });
   const [asking, setAsking] = useState<Asking | undefined>(undefined);
-  /** How many discards were confirmed: each is announced. */
-  const [discards, setDiscards] = useState(0);
+  /** The last discard or undo that was confirmed: its line is read out. */
+  const [announced, setAnnounced] = useState<Announcement | undefined>(
+    undefined,
+  );
   /** Where the focus goes after a draw: the first of these that exists. */
   const [focus, setFocus] = useState<readonly string[] | undefined>(undefined);
   const blocked = busy.value || restoring;
@@ -97,11 +113,15 @@ export function Drawers({
       setOpen((current) => ({ ...current, saved: false }));
   }, [unsaved.length, saved.length, savedState]);
 
-  // The question goes away when its document is no longer unsaved.
+  const noteOf = (drawer: DrawerId): string | undefined =>
+    drawer === 'unsaved' ? unsavedNote : savedNote;
+  const keysOf = (drawer: DrawerId): readonly string[] =>
+    drawer === 'unsaved' ? unsaved : saved.map((change) => change.key);
+  // The question goes away when its document is no longer in its drawer's list.
   const asked =
     asking !== undefined &&
-    unsavedNote === undefined &&
-    (asking.key === undefined || unsaved.includes(asking.key))
+    noteOf(asking.drawer) === undefined &&
+    (asking.key === undefined || keysOf(asking.drawer).includes(asking.key))
       ? asking
       : undefined;
   useEffect(() => {
@@ -120,38 +140,90 @@ export function Drawers({
     }
   }, [focus]);
 
-  const linkOf = (key: string | undefined): string =>
-    key === undefined
-      ? `${DRAWER} .drawer-all`
-      : `${DRAWER} li[data-key="${CSS.escape(key)}"] .drawer-link`;
-
-  const ask = (key: string | undefined): void => {
+  const ask = (drawer: DrawerId, key: string | undefined): void => {
     if (blocked) return;
     const body = wrap.current?.querySelector<HTMLElement>(
-      `${DRAWER} .drawer-body`,
+      `.drawer-${drawer} .drawer-body`,
     );
-    setAsking({ key, height: body?.offsetHeight ?? 0 });
+    setAsking({ drawer, key, height: body?.offsetHeight ?? 0 });
   };
   const cancel = (): void => {
     if (asked === undefined) return;
     setAsking(undefined);
-    setFocus([linkOf(asked.key)]);
+    setFocus([linkOf(asked.drawer, asked.key)]);
   };
   const confirm = async (): Promise<void> => {
     if (asked === undefined || blocked) return;
-    const keys = asked.key === undefined ? unsaved : [asked.key];
-    const at = asked.key === undefined ? -1 : unsaved.indexOf(asked.key);
-    const near = at === -1 ? [] : [unsaved[at + 1], unsaved[at - 1]];
+    const { drawer, key } = asked;
+    const list = keysOf(drawer);
+    const at = key === undefined ? -1 : list.indexOf(key);
+    const near = at === -1 ? [] : [list[at + 1], list[at - 1]];
     setAsking(undefined);
-    if (await onDiscard(keys)) setDiscards((count) => count + 1);
-    // A discard that failed keeps its row, and the focus goes back to its link; else to the next row's, the previous one's,
-    // and at last to the line.
+    if (drawer === 'unsaved') {
+      if (await onDiscard(key === undefined ? list : [key]))
+        setAnnounced((last) => ({
+          text: strings.discardedLine,
+          id: (last?.id ?? 0) + 1,
+        }));
+    } else if (await onUndo(key === undefined ? 'all' : [key])) {
+      setAnnounced((last) => ({
+        text: strings.undoneLine,
+        id: (last?.id ?? 0) + 1,
+      }));
+    }
+    // A discard or an undo that failed keeps its row, and the focus goes back to its link; else to the next row's, the
+    // previous one's, and at last to the drawer's line.
     setFocus([
-      linkOf(asked.key),
-      ...near.filter((key) => key !== undefined).map(linkOf),
-      `${DRAWER} .drawer-toggle`,
-      `${DRAWER} .drawer-note`,
+      linkOf(drawer, key),
+      ...near
+        .filter((next) => next !== undefined)
+        .map((next) => linkOf(drawer, next)),
+      `.drawer-${drawer} .drawer-toggle`,
+      `.drawer-${drawer} .drawer-note`,
     ]);
+  };
+  /** The question of a drawer, when one is asked of it: the drawer's own words and button. */
+  const questionOf = (drawer: DrawerId): DrawerQuestion | undefined => {
+    if (asked === undefined || asked.drawer !== drawer) return undefined;
+    const { key, height } = asked;
+    const confirmAsked = () => void confirm();
+    if (drawer === 'unsaved')
+      return {
+        text:
+          key === undefined
+            ? strings.askDiscardAll(unsaved.length)
+            : strings.askDiscardOne(nameOf?.(key) ?? key),
+        confirmLabel:
+          key === undefined ? strings.discardAll : strings.discardDraft,
+        cancelLabel: strings.cancel,
+        widestLink: strings.discardAll,
+        height,
+        confirm: confirmAsked,
+        cancel,
+      };
+    const unsavedSaved = saved.filter((change) =>
+      unsaved.includes(change.key),
+    ).length;
+    const change =
+      key === undefined ? undefined : saved.find((item) => item.key === key);
+    if (key !== undefined && change === undefined) return undefined;
+    return {
+      text:
+        change === undefined
+          ? undoAllQuestionOf(saved.length, unsavedSaved, strings)
+          : undoQuestionOf(
+              change,
+              nameOf?.(change.key) ?? change.key,
+              unsaved.includes(change.key),
+              strings,
+            ),
+      confirmLabel: key === undefined ? strings.undoAll : strings.undoDiscard,
+      cancelLabel: strings.cancel,
+      widestLink: strings.undoAll,
+      height,
+      confirm: confirmAsked,
+      cancel,
+    };
   };
 
   // Escape cancels from anywhere in the editor. It moves the focus only from the drawers, or from nowhere: someone who
@@ -171,8 +243,8 @@ export function Drawers({
     return () => document.removeEventListener('keydown', cancelOnEscape);
   }, [asked]);
 
-  const toggle = (id: 'unsaved' | 'saved'): void => {
-    if (id === 'unsaved' && open.unsaved) setAsking(undefined);
+  const toggle = (id: DrawerId): void => {
+    if (open[id] && asking?.drawer === id) setAsking(undefined);
     setOpen((current) => ({ ...current, [id]: !current[id] }));
   };
 
@@ -201,29 +273,14 @@ export function Drawers({
         action={{
           label: strings.discardDraft,
           nameFor: strings.discardNamed,
-          press: ask,
+          press: (key) => ask('unsaved', key),
         }}
-        all={{ label: strings.discardAll, press: () => ask(undefined) }}
+        all={{
+          label: strings.discardAll,
+          press: () => ask('unsaved', undefined),
+        }}
         blocked={blocked}
-        question={
-          asked === undefined
-            ? undefined
-            : {
-                text:
-                  asked.key === undefined
-                    ? strings.askDiscardAll(unsaved.length)
-                    : strings.askDiscardOne(nameOf?.(asked.key) ?? asked.key),
-                confirmLabel:
-                  asked.key === undefined
-                    ? strings.discardAll
-                    : strings.discardDraft,
-                cancelLabel: strings.cancel,
-                widestLink: strings.discardAll,
-                height: asked.height,
-                confirm: () => void confirm(),
-                cancel,
-              }
-        }
+        question={questionOf('unsaved')}
       />
       <Drawer
         id="saved"
@@ -250,9 +307,17 @@ export function Drawers({
         openDocument={openDocument}
         nameOf={nameOf}
         onOpen={onOpen}
+        action={{
+          label: strings.undoDiscard,
+          nameFor: strings.undoNamed,
+          press: (key) => ask('saved', key),
+        }}
+        all={{ label: strings.undoAll, press: () => ask('saved', undefined) }}
+        blocked={blocked}
+        question={questionOf('saved')}
       />
       <p role="status" class="visually-hidden">
-        {discards > 0 && <span key={discards}>{strings.discardedLine}</span>}
+        {announced && <span key={announced.id}>{announced.text}</span>}
       </p>
     </div>
   );

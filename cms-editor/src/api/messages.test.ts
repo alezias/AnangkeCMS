@@ -5,6 +5,7 @@ import {
   type FetchLike,
   publishChanges,
   saveChanges,
+  undoChanges,
 } from './api.ts';
 import {
   deletedMessage,
@@ -17,6 +18,7 @@ import {
   renderFailedMessage,
   saveFailureMessages,
   saveMessages,
+  undoFailureMessages,
 } from './messages.ts';
 
 const CHANGES = {
@@ -757,5 +759,211 @@ describe('the texts of a new document and of a delete', () => {
     expect(deleteFailureMessages(failure)).toStrictEqual(
       failureMessages(failure),
     );
+  });
+});
+
+describe('undoFailureMessages', () => {
+  /** The failure of an undo whose request is answered by `answer`, as the API reads it. */
+  const undoFailure = async (answer: () => Promise<Response>) => {
+    const result = await undoChanges(vi.fn<FetchLike>(answer), {
+      documents: [{ document: 'blog/a', revision: 'r2' }],
+    });
+    if (result.ok) throw new Error('the answer was not a failure');
+    return result.failure;
+  };
+
+  it('says the undo cannot be confirmed when no answer came', async () => {
+    const failure = await undoFailure(async () => {
+      throw new TypeError('offline');
+    });
+    expect(undoFailureMessages(failure)).toStrictEqual([
+      { level: 'error', text: en.undoUnconfirmed },
+    ]);
+  });
+
+  it('says the undo cannot be confirmed when the answer is not in the contract shape', async () => {
+    const failure = await undoFailure(async () =>
+      Response.json({ nope: true }),
+    );
+    expect(undoFailureMessages(failure)).toStrictEqual([
+      { level: 'error', text: en.undoUnconfirmed },
+    ]);
+  });
+
+  it('says nothing was undone when the server refuses the request before it writes', async () => {
+    const failure = await undoFailure(async () =>
+      Response.json(
+        { error: 'save-failed', message: 'write' },
+        { status: 500 },
+      ),
+    );
+    expect(undoFailureMessages(failure)).toStrictEqual([
+      { level: 'error', text: en.undoNotDone },
+    ]);
+  });
+
+  it('says the saved changes changed, when the answer is a conflict', async () => {
+    const failure = await undoFailure(async () =>
+      Response.json(
+        { error: 'conflict', documents: [{ key: 'blog/a', revision: 'r9' }] },
+        { status: 409 },
+      ),
+    );
+    expect(undoFailureMessages(failure)).toStrictEqual([
+      { level: 'error', text: en.undoStale },
+    ]);
+  });
+
+  it('says a publish is running, when the answer says so', async () => {
+    const failure = await undoFailure(async () =>
+      Response.json(
+        { error: 'publish-in-progress', message: 'publishing' },
+        { status: 409 },
+      ),
+    );
+    expect(undoFailureMessages(failure)).toStrictEqual([
+      { level: 'error', text: en.undoDuringPublish },
+    ]);
+  });
+
+  it('names the document that other documents use, and says to undo again', async () => {
+    const failure = await undoFailure(async () =>
+      Response.json(
+        {
+          error: 'referenced-by',
+          document: 'authors/ana',
+          referrers: ['blog/a', 'blog/b'],
+        },
+        { status: 409 },
+      ),
+    );
+    expect(undoFailureMessages(failure)).toStrictEqual([
+      {
+        level: 'error',
+        text: 'authors/ana is used by blog/a, blog/b. Remove those references, then undo again.',
+      },
+    ]);
+  });
+
+  it('says the referrer uses a deleted document, and to undo that deletion first', async () => {
+    const failure = await undoFailure(async () =>
+      Response.json(
+        {
+          error: 'referenced-by',
+          document: 'authors/ana',
+          referrers: ['blog/a'],
+        },
+        { status: 409 },
+      ),
+    );
+    expect(undoFailureMessages(failure, en, ['authors/ana'])).toStrictEqual([
+      {
+        level: 'error',
+        text: en.referencedByDeletedUndo('blog/a', 'authors/ana'),
+      },
+    ]);
+  });
+
+  it('keeps the remove-references text when the blocking document is not deleted', async () => {
+    const failure = await undoFailure(async () =>
+      Response.json(
+        {
+          error: 'referenced-by',
+          document: 'authors/ana',
+          referrers: ['blog/a'],
+        },
+        { status: 409 },
+      ),
+    );
+    expect(undoFailureMessages(failure, en, ['blog/c'])).toStrictEqual([
+      {
+        level: 'error',
+        text: en.referencedByUndo('authors/ana', ['blog/a']),
+      },
+    ]);
+  });
+
+  it('shows the names of the documents in the text, with no field', async () => {
+    const failure = await undoFailure(async () =>
+      Response.json(
+        {
+          error: 'referenced-by',
+          document: 'authors/ana',
+          referrers: ['blog/a'],
+        },
+        { status: 409 },
+      ),
+    );
+    const names: Record<string, string> = {
+      'authors/ana': 'Ana',
+      'blog/a': 'First post',
+    };
+    const nameOf = (key: string): string => names[key] ?? key;
+    expect(
+      undoFailureMessages(failure, en, ['authors/ana'], nameOf),
+    ).toStrictEqual([
+      {
+        level: 'error',
+        text: en.referencedByDeletedUndo('First post', 'Ana'),
+      },
+    ]);
+    expect(undoFailureMessages(failure, en, [], nameOf)).toStrictEqual([
+      {
+        level: 'error',
+        text: en.referencedByUndo('Ana', ['First post']),
+      },
+    ]);
+  });
+
+  it('says a developer has to change the users of a document first', async () => {
+    const failure = await undoFailure(async () =>
+      Response.json(
+        {
+          error: 'referenced-by',
+          document: 'authors/ana',
+          referrers: ['blog/a'],
+          needsDeveloper: true,
+        },
+        { status: 409 },
+      ),
+    );
+    expect(undoFailureMessages(failure)).toStrictEqual([
+      {
+        level: 'error',
+        text: 'authors/ana is used by blog/a. A developer has to change those first.',
+      },
+    ]);
+  });
+
+  it('names the document of a shared file that cannot be read, and says to undo all', async () => {
+    const failure = await undoFailure(async () =>
+      Response.json(
+        {
+          error: 'unreadable',
+          key: 'blog/a',
+          message: 'the file holds an unreadable entry',
+          file: 'src/content/shared.md',
+        },
+        { status: 422 },
+      ),
+    );
+    expect(undoFailureMessages(failure)).toStrictEqual([
+      {
+        level: 'error',
+        text: 'blog/a cannot be undone on its own. Use "Undo all".',
+      },
+    ]);
+  });
+
+  it('gives any other refused undo the text that says nothing was undone', async () => {
+    const failure = await undoFailure(async () =>
+      Response.json(
+        { error: 'save-failed', message: 'write' },
+        { status: 500 },
+      ),
+    );
+    expect(undoFailureMessages(failure)).toStrictEqual([
+      { level: 'error', text: en.undoNotDone },
+    ]);
   });
 });

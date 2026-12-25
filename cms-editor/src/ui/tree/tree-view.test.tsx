@@ -850,26 +850,3 @@ describe('TreeView: events without a listener, and the toggle classes', () => {
     expect(toggle('a')).toBe('tree-toggle is-open');
   });
 });
-
-describe('TreeView actions', () => {
-  it('draws the action of a row after its label, outside the label, and nothing for a row whose action is null', () => {
-    render(
-      <TreeView
-        aria-label="Tree"
-        items={sampleTree()}
-        renderAction={(item) =>
-          item.id === 'b' ? <button type="button">Go {item.id}</button> : null
-        }
-      />,
-      host,
-    );
-    const row = must(itemById('b').querySelector('.tree-row'));
-    expect([...row.children].map((child) => child.className)).toEqual([
-      'tree-toggle is-leaf',
-      'tree-label',
-      '',
-    ]);
-    expect(row.lastElementChild?.textContent).toBe('Go b');
-    expect(host.querySelectorAll('button')).toHaveLength(1);
-  });
-});

@@ -1,4 +1,4 @@
-// Browser. The "Show on the site" switch on the sample site: a new post starts shown and is saved, and a post switched off is
+// Browser. The switch that shows a document on the site, on the sample site: a new post starts shown and is saved, and a post switched off is
 // saved and leaves the blog list of the preview. The texts are the English ones of cms-editor/src/strings/en.ts; this test
 // does not import cms-editor.
 import { type Browser, chromium, type Page } from 'playwright';
@@ -99,16 +99,24 @@ describe('The switch that shows a document on the site', () => {
           .locator('[data-tree-id="collection:blog"] > .tree-row')
           .click();
         await page.locator('[data-tree-id="document:blog/blog-5"]').click();
-        const control = page.getByRole('switch', { name: 'Show on the site' });
+        // The post opens on its own page; the list is what this test reads.
+        await frame.locator('body').waitFor();
+        await page
+          .locator('footer p[data-level="ok"]')
+          .filter({ hasText: /^Page \/blog\/blog-5 rendered in / })
+          .waitFor({ state: 'attached' });
+        await show('/blog');
+        await browserExpect(link('blog-5')).toBeAttached();
+        const control = page.getByRole('switch', {
+          name: 'Show this page on the site',
+        });
         await control.press('Space');
         await browserExpect(control).not.toBeChecked();
         await browserExpect(
           page.locator('nav [aria-current="location"]'),
-        ).toHaveText('Show on the site');
+        ).toHaveText('Show this page on the site');
         await browserExpect(
-          page.getByText(
-            "Visitors won't see this document after you publish. It stays here, and you can show it again at any time.",
-          ),
+          page.getByText("Visitors won't see it once you publish."),
         ).toBeVisible();
         expect(await save(page)).toBe(200);
 

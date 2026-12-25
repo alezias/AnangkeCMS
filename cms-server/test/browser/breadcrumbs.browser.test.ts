@@ -1,7 +1,7 @@
-// Browser. Chromium opens the shell at /editor/ on cms.localhost and the product landing page. The breadcrumb line
-// above the form names the page and the document, follows a page change, and adds the path of the field that has the focus.
-// Its step for a nested group reveals it again after the user closed it. The texts are the English ones of
-// cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).
+// Browser. Chromium opens the shell at /editor/ on cms.localhost and the product landing page. The trail on the form's top
+// line shows the steps of the field that has the focus, and its step for a nested group reveals it again after the user
+// closed it. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor (a
+// cms-server test never does).
 import {
   type Browser,
   type BrowserContext,
@@ -17,8 +17,6 @@ const PAGE = 'landing/product';
 /** The name the list gives the document: its title. */
 const NAME = 'Product launch';
 const PATH = '/landing/product';
-const LONG_LABEL =
-  'Marketing homepage of the Bigspring site for the spring campaign of this year';
 
 let browser: Browser | undefined;
 
@@ -104,7 +102,7 @@ async function steadyTrail(page: Page): Promise<void> {
 }
 
 describe('the breadcrumb line at /editor/ on the CMS origin', () => {
-  it('follows a page change, and a step reveals a nested group the user closed', async () => {
+  it('shows the steps of the focused field, and a step reveals a nested group the user closed', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -127,22 +125,16 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
 
         // The heading names the document by its title, with its key under it in muted type.
         await browserExpect(
-          page.getByRole('heading', { name: `Editing ${NAME}`, level: 2 }),
+          page.getByRole('heading', { name: NAME, level: 2 }),
         ).toBeVisible();
-        await browserExpect(page.locator('section.form > .doc-id')).toHaveText(
+        await browserExpect(page.locator('section.form .doc-id')).toHaveText(
           PAGE,
         );
 
-        // The page by its name, a button to the page's list, and the document by its name, the current step, as plain text.
+        // Until a field has the focus the trail is empty: the back link names the page, and the heading the document.
         const nav = page.getByRole('navigation', { name: 'Breadcrumb' });
         const steps = nav.getByRole('listitem');
-        await browserExpect(steps).toHaveText([NAME, NAME]);
-        await browserExpect(nav.getByRole('button')).toHaveCount(1);
-        await browserExpect(steps.first().getByRole('button')).toHaveText(NAME);
-        await browserExpect(steps.last()).toHaveAttribute(
-          'aria-current',
-          'location',
-        );
+        await browserExpect(steps).toHaveCount(0);
 
         // The focus gives the field path: the label of the button of the first block (a banner).
         const form = page.locator('section.form');
@@ -159,26 +151,24 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         // The path is long for the line, which is squeezed further: the middle steps fold into one button. Tab reaches it and Enter shows them in place, with the
         // focus on the first of them.
         await nav.evaluate((el) => {
-          el.style.width = '250px';
+          el.style.flex = '0 0 150px';
         });
-        await browserExpect(steps).toHaveText([NAME, NAME, '…', 'label']);
+        await browserExpect(steps).toHaveText(['blocks', '…', 'label']);
         await steadyTrail(page);
-        await steps.nth(1).getByRole('button').focus();
+        await steps.first().getByRole('button').focus();
         await page.keyboard.press('Tab');
         await browserExpect(
           nav.getByRole('button', { name: 'Show the steps in between' }),
         ).toBeFocused();
         await page.keyboard.press('Enter');
         await browserExpect(steps).toHaveText([
-          NAME,
-          NAME,
           'blocks',
           'Item 1',
           'button',
           'label',
         ]);
         await browserExpect(
-          nav.getByRole('button', { name: 'blocks' }),
+          nav.getByRole('button', { name: 'Item 1' }),
         ).toBeFocused();
 
         // The group is closed under the focus (the field keeps its place in the line); its step opens it again and puts the focus on
@@ -204,21 +194,6 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         await browserExpect(body).toBeVisible();
         await browserExpect(body.locator(':focus')).toHaveCount(1);
 
-        // The page changes: the line shows the new page, or the document has closed with it.
-        await goTo(page, previewOrigin, '/');
-        await frameOf(page, previewOrigin).waitForURL('**/');
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
-          state: 'attached',
-        });
-        // The line is gone when the document has closed with the page change; while the document stays open, its first step names the home page.
-        await browserExpect
-          .poll(async () => {
-            const first = steps.first();
-            return (await first.count()) === 0
-              ? 'closed'
-              : await first.textContent();
-          })
-          .toMatch(/^(closed|Home)$/);
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();
@@ -252,10 +227,11 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         await page
           .locator('section.form[data-document="blog/blog-1"]')
           .waitFor();
-        const nav = page.getByRole('navigation', { name: 'Breadcrumb' });
-        await browserExpect(nav).toContainText(
+        await browserExpect(page.locator('.panel-back')).toContainText(
           'What you need to know about Photography',
         );
+        await page.locator('section.form input[type="text"]').first().focus();
+        await browserExpect(page.locator('nav.breadcrumbs li')).toHaveCount(1);
         // A wider font than this machine's, as on another system: the line must not be what widens the page.
         await page.evaluate(() => {
           document.documentElement.style.fontSize = '18px';
@@ -280,95 +256,83 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
     });
   }, 180_000);
 
-  it('shrinks a long document name with an ellipsis, so the fold button and the current step stay in the line, at 1440, 640 and 320 px', async () => {
-    const LONG = LONG_LABEL;
-    await withRig(
-      inject('bundleDir'),
-      async ({ cmsOrigin }) => {
-        for (const width of [1440, 640, 320]) {
-          const context: BrowserContext = await browserOf().newContext({
-            viewport: { width, height: 900 },
+  it('keeps the fold button and the whole current step in a squeezed trail, at 1440, 640 and 320 px', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin }) => {
+      for (const width of [1440, 640, 320]) {
+        const context: BrowserContext = await browserOf().newContext({
+          viewport: { width, height: 900 },
+        });
+        try {
+          const page = await context.newPage();
+          await page.goto(`${cmsOrigin}/editor/`);
+          await statusLine(page, /^Page \/ rendered in /).waitFor({
+            state: 'attached',
           });
-          try {
-            const page = await context.newPage();
-            await page.goto(`${cmsOrigin}/editor/`);
-            await statusLine(page, /^Page \/ rendered in /).waitFor({
-              state: 'attached',
-            });
-            await page
-              .locator('aside li[data-key="homepage/-index"] > button')
-              .click();
-            await page
-              .locator('section.form[data-document="homepage/-index"]')
-              .waitFor();
-            // The index document of a collection takes the collection's label as its name.
-            const nav = page.getByRole('navigation', { name: 'Breadcrumb' });
-            await browserExpect(nav).toContainText(LONG.slice(0, 20));
-            // The first feature is a closed row: its toggle opens it.
-            await page
-              .locator(
-                `.list-row[data-path='["data","feature","features",0]'] > .row-head > .row-toggle`,
-              )
-              .click();
-            await page.locator('#field-feature-features-0-name').focus();
-            await browserExpect(
-              nav.getByRole('button', { name: 'Show the steps in between' }),
-            ).toBeVisible();
-            const shape = await page.evaluate(() => {
-              const line = document.querySelector('nav.breadcrumbs ol');
-              if (line === null) return undefined;
-              const box = line.getBoundingClientRect();
-              const inside = (element: Element | null | undefined) => {
-                if (element === null || element === undefined) return false;
-                const rect = element.getBoundingClientRect();
+          await page
+            .locator('aside li[data-key="homepage/-index"] > button')
+            .click();
+          await page
+            .locator('section.form[data-document="homepage/-index"]')
+            .waitFor();
+          const nav = page.getByRole('navigation', { name: 'Breadcrumb' });
+          // The first feature is a closed row: its toggle opens it.
+          await page
+            .locator(
+              `.list-row[data-path='["data","feature","features",0]'] > .row-head > .row-toggle`,
+            )
+            .click();
+          await page.locator('#field-feature-features-0-name').focus();
+          await nav.evaluate((el) => {
+            el.style.flex = '0 0 150px';
+          });
+          await browserExpect(
+            nav.getByRole('button', { name: 'Show the steps in between' }),
+          ).toBeVisible();
+          const shape = await page.evaluate(() => {
+            const line = document.querySelector('nav.breadcrumbs ol');
+            if (line === null) return undefined;
+            const box = line.getBoundingClientRect();
+            const inside = (element: Element | null | undefined) => {
+              if (element === null || element === undefined) return false;
+              const rect = element.getBoundingClientRect();
+              return (
+                rect.left >= box.left - 0.5 && rect.right <= box.right + 0.5
+              );
+            };
+            const items = [...line.querySelectorAll('li')];
+            return {
+              overflow: line.scrollWidth - line.clientWidth,
+              texts: items.map((item) => item.textContent),
+              fold: inside(line.querySelector('button[aria-label]')),
+              current: inside(items.at(-1)),
+              currentWhole: (() => {
+                const item = items.at(-1);
+                const text = item?.lastChild;
+                if (item === undefined || text === null || text === undefined)
+                  return false;
+                const range = document.createRange();
+                range.selectNodeContents(text);
                 return (
-                  rect.left >= box.left - 0.5 && rect.right <= box.right + 0.5
+                  range.getBoundingClientRect().right <=
+                  item.getBoundingClientRect().right + 0.01
                 );
-              };
-              const items = [...line.querySelectorAll('li')];
-              // The page's own step comes first; the document is the step after it.
-              const documentStep = line.querySelectorAll(
-                'li button:not([aria-label])',
-              )[1];
-              return {
-                overflow: line.scrollWidth - line.clientWidth,
-                texts: items.map((item) => item.textContent),
-                fold: inside(line.querySelector('button[aria-label]')),
-                current: inside(items.at(-1)),
-                currentWhole: (() => {
-                  const item = items.at(-1);
-                  const text = item?.lastChild;
-                  if (item === undefined || text === null || text === undefined)
-                    return false;
-                  const range = document.createRange();
-                  range.selectNodeContents(text);
-                  return (
-                    range.getBoundingClientRect().right <=
-                    item.getBoundingClientRect().right + 0.01
-                  );
-                })(),
-                documentTitle: documentStep?.getAttribute('title'),
-                documentFits: inside(documentStep),
-                page:
-                  document.documentElement.scrollWidth <=
-                  document.documentElement.clientWidth,
-              };
-            });
-            expect(shape?.overflow).toBeLessThanOrEqual(0);
-            expect(shape?.texts.at(-1)).toBe('name');
-            expect(shape?.fold).toBe(true);
-            // The current step is not clipped, not even by a fraction of a pixel (which would show as an ellipsis).
-            expect(shape?.currentWhole).toBe(true);
-            expect(shape?.current).toBe(true);
-            expect(shape?.documentFits).toBe(true);
-            expect(shape?.documentTitle).toBe(LONG);
-            expect(shape?.page).toBe(true);
-          } finally {
-            await context.close();
-          }
+              })(),
+              page:
+                document.documentElement.scrollWidth <=
+                document.documentElement.clientWidth,
+            };
+          });
+          expect(shape?.overflow).toBeLessThanOrEqual(0);
+          expect(shape?.texts.at(-1)).toBe('name');
+          expect(shape?.fold).toBe(true);
+          // The current step is not clipped, not even by a fraction of a pixel (which would show as an ellipsis).
+          expect(shape?.currentWhole).toBe(true);
+          expect(shape?.current).toBe(true);
+          expect(shape?.page).toBe(true);
+        } finally {
+          await context.close();
         }
-      },
-      { labels: { homepage: LONG_LABEL } },
-    );
+      }
+    });
   }, 240_000);
 });

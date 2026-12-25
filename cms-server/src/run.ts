@@ -24,6 +24,13 @@ import { loadConfig } from './config/load.ts';
 import { type CmsConfig, originsShareHost } from './config/schema.ts';
 import { type Env, loadSecrets, type Secrets } from './config/secrets.ts';
 import { type EditorDist, openEditorDist } from './editor/dist.ts';
+import {
+  type GitCredential,
+  openGitCredential,
+  readGitCredential,
+  withCredential,
+} from './git/credential.ts';
+import { realExec } from './git/exec.ts';
 import { openRepo, type Repo } from './git/ops.ts';
 import {
   type EnsureRepoOptions,
@@ -187,12 +194,15 @@ interface Hosted {
   readonly port: number;
   /** The folder that holds `.cms/`. */
   readonly dataDir: string;
+  /** The git credential of the variables. Undefined when none is set. */
+  readonly credential: GitCredential | undefined;
 }
 
-/** The config with the variables over it. Rejects with every problem of the variables and of the merged config. */
+/** The config with the variables over it, and the git credential. Rejects with every problem of the variables and of the merged config. */
 async function loadHosted(
   deployment: HostedDeployment,
   configPath: string,
+  env: Env,
   deps: RunDeps,
 ): Promise<Hosted> {
   const lines = deployment.problems.map((problem) => problem.message);
@@ -203,6 +213,12 @@ async function loadHosted(
     const rest = unreportedError(error, deployment.problems);
     if (rest !== undefined) lines.push(describeError(rest));
   }
+  // A refused SITE_REPO leaves the file's remote in the config, which is not the one to check against.
+  const refused = deployment.problems.some(
+    ({ variable }) => variable === 'SITE_REPO',
+  );
+  const git = readGitCredential(env, refused ? undefined : config?.remote);
+  lines.push(...git.problems.map((problem) => problem.message));
   const { port, dataDir } = deployment;
   if (
     lines.length > 0 ||
@@ -212,7 +228,8 @@ async function loadHosted(
   )
     throw new Error(lines.join('\n'));
   // Resolved, so it has one spelling: a trailing separator would keep the problem report from finding it.
-  return { config, port, dataDir: resolve(dataDir) };
+  const credential = git.spec && openGitCredential(git.spec);
+  return { config, port, dataDir: resolve(dataDir), credential };
 }
 
 /**
@@ -232,7 +249,7 @@ export async function run(
   const deployment = readDeployment(env, deps.checkDataDir);
   let hosted: Hosted | undefined;
   if (deployment.hosted) {
-    hosted = await loadHosted(deployment, args.configPath, deps);
+    hosted = await loadHosted(deployment, args.configPath, env, deps);
     deps.logger.warn(NO_SIGN_IN);
   } else if (deployment.ignored.length > 0)
     deps.logger.warn(
@@ -258,9 +275,17 @@ export async function run(
   const cmsDir = join(hosted?.dataDir ?? configDir, '.cms');
   const siteDir = join(cmsDir, config.site);
   const secrets = await deps.loadSecrets(siteDir, env);
-  const repo = await deps.ensureRepo({ config, cmsDir, log: deps.logger });
+  // With a credential, the clone, every fetch and every push go through it.
+  const credential = hosted?.credential;
+  const git = credential && { exec: withCredential(realExec, credential) };
+  const repo = await deps.ensureRepo({
+    config,
+    cmsDir,
+    log: deps.logger,
+    ...git,
+  });
   // One set of repo operations per start, so the lock covers every save of this start.
-  const openedRepo = openRepo({ config, cmsDir, state: repo });
+  const openedRepo = openRepo({ config, cmsDir, state: repo, ...git });
   const reloadPaths = await deps.readReloadPages(
     resolve(configDir, config.previewSiteConfig),
   );
@@ -511,7 +536,11 @@ export async function run(
       remote: config.remote,
       siteFolder: configDir,
       dataDir: hosted?.dataDir,
-      secrets: [secrets.previewTokenSecret, secrets.previewInternalSecret],
+      secrets: [
+        secrets.previewTokenSecret,
+        secrets.previewInternalSecret,
+        ...(credential?.secrets ?? []),
+      ],
       bundle: source,
       status,
     },
@@ -555,7 +584,7 @@ export async function run(
     cmsPort,
     hosted && { origin: config.origins.preview, nodePort: previewPort },
   );
-  const stop = stopOnce(server, poll, supervisor, lifecycle);
+  const stop = stopOnce(server, poll, supervisor, lifecycle, credential);
   // A server that closes on its own also stops the node. The stop started by stop() is the same one, so it runs once.
   server.once('close', () => {
     void stop();
@@ -677,13 +706,15 @@ function stopOnce(
   poll: PollLoop,
   supervisor: Supervisor,
   lifecycle: BundleLifecycle | undefined,
+  credential: GitCredential | undefined,
 ): () => Promise<void> {
   let stopping: Promise<void> | undefined;
   return () => {
     stopping ??= closeServer(server)
       .then(() => poll.stop())
       .then(() => lifecycle?.stop())
-      .then(() => supervisor.stop());
+      .then(() => supervisor.stop())
+      .then(() => credential?.close());
     return stopping;
   };
 }

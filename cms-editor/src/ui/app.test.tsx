@@ -85,6 +85,7 @@ function shellWith(view: ShellView, evidence?: ShownFields) {
     frameLoaded: vi.fn(),
     reload: vi.fn(),
     openPage: vi.fn(),
+    showPage: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     uploadImage: vi.fn(),
@@ -360,32 +361,6 @@ describe('App with the content tree', () => {
     await settle();
     expect(session.open).toHaveBeenCalledWith('blog/a', { pinned: true });
     expect(shell.noteOpened).not.toHaveBeenCalled();
-  });
-
-  it('closes the open document and shows the page tab when the first breadcrumb is chosen, with All site content chosen', async () => {
-    const session = createDocumentSession({
-      fetchImpl: formFetch,
-      store: createDraftStore(),
-      changed: vi.fn(),
-    });
-    const { root } = mountedWithTree(EMPTY, undefined, false, session);
-    await openBlogInTree(root);
-    must(
-      root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
-    ).click();
-    await settle();
-    expect(root.querySelector('section.form')).not.toBeNull();
-    must(
-      root.querySelector<HTMLButtonElement>(
-        'nav.breadcrumbs li:first-child button',
-      ),
-    ).click();
-    await settle();
-    expect(session.current.value).toBeUndefined();
-    expect(root.querySelector('section.form')).toBeNull();
-    expect(
-      must(root.querySelector('#list-tab-page')).getAttribute('aria-selected'),
-    ).toBe('true');
   });
 
   it('waits for the draft restoration before a tree row opens its document', async () => {
@@ -1308,7 +1283,12 @@ describe('App', () => {
         { level: 'ok' as const, text: 'Saved.' },
       ]),
       changes: signal([
-        { key: 'blog/a', status: 'created' as const, baseRevision: null },
+        {
+          key: 'blog/a',
+          status: 'created' as const,
+          baseRevision: null,
+          revision: 'rev',
+        },
       ]),
       changesState: signal('known' as const),
     };
@@ -1339,7 +1319,8 @@ describe('App', () => {
       root.querySelector('.bar-messages [role="status"]')?.textContent,
     ).toBe('Saved.');
     const drawer = await openDrawer(root, 'saved');
-    expect(drawer.querySelector('li')?.textContent).toBe('blog/auno');
+    expect(drawer.querySelector('li .drawer-open')?.textContent).toBe('blog/a');
+    expect(drawer.querySelector('li .drawer-tag')?.textContent).toBe('uno');
     persister.dispose();
   });
 
@@ -1541,7 +1522,12 @@ describe('App', () => {
       ...base,
       messages: signal([{ level: 'error' as const, text: 'Not saved' }]),
       changes: signal<readonly ChangedDocument[]>([
-        { key: 'blog/a', status: 'modified', baseRevision: 'r' },
+        {
+          key: 'blog/a',
+          status: 'modified',
+          baseRevision: 'r',
+          revision: 'rev',
+        },
       ]),
       changesState: signal('known' as const),
       conflicts: signal([{ key: 'blog/a', revision: 'r', value: {} }]),
@@ -2237,9 +2223,9 @@ function mountedApp(
 
 /** The heading that names the open document, or undefined when no form is open. */
 function editingOf(root: HTMLElement): string | undefined {
-  return [...root.querySelectorAll('h2')]
-    .map((heading) => heading.textContent ?? '')
-    .find((text) => text.startsWith('Editing '));
+  return (
+    root.querySelector('[data-document-heading]')?.textContent ?? undefined
+  );
 }
 
 /** The inputs of the open form. */
@@ -2301,12 +2287,12 @@ describe('the new-document paths through the real session and workflow', () => {
     const app = mountedApp(serverOf(serverDocs(), () => savedAnswer()));
     await openBlogInTree(app.root);
     await createFromTree(app.root, 'New post');
-    expect(editingOf(app.root)).toBe('Editing New post');
+    expect(editingOf(app.root)).toBe('New post');
     must(
       app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
     ).click();
     await settle();
-    expect(editingOf(app.root)).toBe('Editing Hello');
+    expect(editingOf(app.root)).toBe('Hello');
     const drawer = await openDrawer(app.root, 'unsaved');
     must(
       drawer.querySelector<HTMLButtonElement>(
@@ -2314,7 +2300,7 @@ describe('the new-document paths through the real session and workflow', () => {
       ),
     ).click();
     await settle();
-    expect(editingOf(app.root)).toBe('Editing New post');
+    expect(editingOf(app.root)).toBe('New post');
     expect(formInputs(app.root).map((input) => input.value)).toContain(
       'New post',
     );
@@ -2391,7 +2377,7 @@ describe('the new-document paths through the real session and workflow', () => {
       ),
     ).click();
     await settle();
-    expect(editingOf(after.root)).toBe('Editing Edited');
+    expect(editingOf(after.root)).toBe('Edited');
     expect(formInputs(after.root).map((input) => input.value)).toContain(
       'Edited',
     );
@@ -2493,10 +2479,10 @@ describe('a new document superseded by another open, through the App', () => {
       app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
     ).click();
     await settle();
-    expect(editingOf(app.root)).toBe('Editing Hello');
+    expect(editingOf(app.root)).toBe('Hello');
     server.held.resolve(Response.json({ documents: [] }));
     await settle();
-    expect(editingOf(app.root)).toBe('Editing Hello');
+    expect(editingOf(app.root)).toBe('Hello');
     expect(app.session.current.value?.key).toBe('blog/a');
   });
 
@@ -2514,10 +2500,10 @@ describe('a new document superseded by another open, through the App', () => {
       app.root.querySelector<HTMLButtonElement>('[data-key="blog/a"] button'),
     ).click();
     await settle();
-    expect(editingOf(app.root)).toBe('Editing Hello');
+    expect(editingOf(app.root)).toBe('Hello');
     server.held.resolve(Response.json({ documents: [] }));
     await settle();
-    expect(editingOf(app.root)).toBe('Editing Hello');
+    expect(editingOf(app.root)).toBe('Hello');
     expect(app.session.current.value?.key).toBe('blog/a');
   });
 });
@@ -2543,7 +2529,7 @@ describe('the App without a save workflow, and without a restoration', () => {
       app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
     ).click();
     await settle();
-    expect(editingOf(app.root)).toBe('Editing Hello');
+    expect(editingOf(app.root)).toBe('Hello');
     expect(app.root.querySelector('.form-delete')).toBeNull();
   });
 
@@ -2835,14 +2821,31 @@ describe('App with readable names', () => {
       namesOf({ 'blog/a': 'First post' }),
       EMPTY,
       signal<readonly ChangedDocument[]>([
-        { key: 'blog/a', status: 'modified', baseRevision: 'r' },
-        { key: 'blog/b', status: 'created', baseRevision: null },
+        {
+          key: 'blog/a',
+          status: 'modified',
+          baseRevision: 'r',
+          revision: 'rev',
+        },
+        {
+          key: 'blog/b',
+          status: 'created',
+          baseRevision: null,
+          revision: 'rev',
+        },
       ]),
     );
     const drawer = await openDrawer(root, 'saved');
     expect(
-      [...drawer.querySelectorAll('li')].map((item) => item.textContent),
-    ).toStrictEqual(['First post blog/a', `blog/b${en.changeStates.created}`]);
+      [...drawer.querySelectorAll('li .drawer-open')].map(
+        (item) => item.textContent,
+      ),
+    ).toStrictEqual(['First post blog/a', 'blog/b']);
+    expect(
+      [...drawer.querySelectorAll('li .drawer-tag')].map(
+        (item) => item.textContent,
+      ),
+    ).toStrictEqual([en.changeStates.created]);
   });
 
   it('asks for the names of the page, the saved changes, and nothing twice', async () => {
@@ -2851,7 +2854,12 @@ describe('App with readable names', () => {
       names,
       { ...EMPTY, documents: ['blog/a'] },
       signal<readonly ChangedDocument[]>([
-        { key: 'faq/q', status: 'created', baseRevision: null },
+        {
+          key: 'faq/q',
+          status: 'created',
+          baseRevision: null,
+          revision: 'rev',
+        },
       ]),
     );
     await settle();
@@ -2868,7 +2876,12 @@ describe('App with readable names', () => {
     expect(names.refresh).not.toHaveBeenCalled();
     await act(() => {
       changes.value = [
-        { key: 'blog/a', status: 'modified', baseRevision: 'r' },
+        {
+          key: 'blog/a',
+          status: 'modified',
+          baseRevision: 'r',
+          revision: 'rev',
+        },
       ];
     });
     expect(names.refresh).toHaveBeenCalledTimes(1);
@@ -2898,6 +2911,7 @@ describe('App: Save and Publish over the two drawers', () => {
           key: `blog/s${index}`,
           status: 'modified' as const,
           baseRevision: 'r',
+          revision: 'rev',
         })),
       ),
       changesState: signal(state),
@@ -2999,20 +3013,22 @@ describe('the pages of a site with a base', () => {
   );
 });
 
-describe("a document's Open its page", () => {
+describe("a document's page", () => {
   afterEach(() => document.body.replaceChildren());
 
-  it('is offered for a new document only once it is saved, and adds the base', async () => {
-    const drafts = createDraftStore();
-    drafts.open('blog/new', { revision: null, value: {} });
-    const { shell } = shellWith(EMPTY);
+  const PERMALINKS = signal(new Map([['blog', '/blog/{id}']]));
+  const BASE = signal<string | undefined>('/docs');
+
+  /** The App on a site with a base, with `key` open and the preview as `view` says. */
+  function opened(key: string, view: Partial<ShellView>, drafts = stored(key)) {
+    const { shell, state } = shellWith({ ...EMPTY, ...view });
     const root = document.createElement('div');
     document.body.append(root);
     render(
       <App
         shell={shell}
         session={sessionStub({
-          key: 'blog/new',
+          key,
           generation: 1,
           format: 'json',
           tree: { fields: [] },
@@ -3021,19 +3037,93 @@ describe("a document's Open its page", () => {
         strings={en}
         siteName={signal('Acme')}
         drafts={drafts}
-        permalinks={signal(new Map([['blog', '/blog/{id}']]))}
-        base={signal<string | undefined>('/docs')}
+        permalinks={PERMALINKS}
+        base={BASE}
       />,
       root,
     );
+    const link = () =>
+      root.querySelector<HTMLButtonElement>('.doc-key > button');
+    return { root, shell, state, link };
+  }
+
+  function stored(key: string, revision: string | null = 'r') {
+    const drafts = createDraftStore();
+    drafts.open(key, { revision, value: {} });
+    return drafts;
+  }
+
+  it('is offered while the preview is on another page, and adds the base', async () => {
+    const { shell, link } = opened('blog/a', { path: '/docs/' });
     await settle();
-    expect(root.querySelector('.doc-open-page')).toBeNull();
+    expect(link()?.textContent).toBe(en.showInPreview);
+    link()?.click();
+    expect(shell.openPage).toHaveBeenCalledExactlyOnceWith('/docs/blog/a');
+  });
+
+  it.each([
+    ['is on that page', 'blog/a', { path: '/docs/blog/a/' }],
+    ['has announced no page', 'blog/a', {}],
+    [
+      'cannot be asked for one',
+      'blog/a',
+      { path: '/docs/', frameText: 'Waiting' },
+    ],
+    ['shows any page, for a document with none', 'faq/a', { path: '/docs/' }],
+  ])('is not offered when the preview %s', async (_name, key, view) => {
+    const { link } = opened(key, view);
+    await settle();
+    expect(link()).toBeNull();
+  });
+
+  it('is offered for a new document only once it is saved', async () => {
+    const drafts = stored('blog/new', null);
+    const { link } = opened('blog/new', { path: '/docs/' }, drafts);
+    await settle();
+    expect(link()).toBeNull();
     await act(async () => {
       drafts.saved('blog/new', 'r1', {});
       await settle();
     });
-    root.querySelector<HTMLButtonElement>('.doc-open-page')?.click();
-    expect(shell.openPage).toHaveBeenCalledExactlyOnceWith('/docs/blog/new');
+    expect(link()).not.toBeNull();
+  });
+
+  it.each([
+    ['asks the preview for the page of a document', '{id}', ['/docs/blog/a']],
+    ['asks for nothing for a document with no page', undefined, []],
+  ])('opened from the tree, %s', async (_name, permalink, asked) => {
+    const { shell } = shellWith(EMPTY);
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        services={servicesStub()}
+        strings={en}
+        siteName={signal('Acme')}
+        permalinks={signal(
+          new Map(
+            permalink === undefined ? [] : [['blog', `/blog/${permalink}`]],
+          ),
+        )}
+        base={BASE}
+        contentTree={{
+          readSchema: async () => ({
+            ok: true,
+            body: { collections: [{ name: 'blog' }] },
+          }),
+          listCollection: async () => listOf('blog/a'),
+        }}
+      />,
+      root,
+    );
+    await openBlogInTree(root);
+    must(
+      root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
+    ).click();
+    await settle();
+    expect(vi.mocked(shell.showPage).mock.calls.flat()).toStrictEqual(asked);
+    expect(shell.openPage).not.toHaveBeenCalled();
   });
 });
 

@@ -36,6 +36,21 @@ export const en: Strings = {
     `Discard the unsaved changes in ${name}? This cannot be undone.`,
   askDiscardAll: (count) =>
     `Discard the unsaved changes in ${numberOf(count, LOCALE)} ${new Intl.PluralRules(LOCALE).select(count) === 'one' ? 'document' : 'documents'}? This cannot be undone.`,
+  undoNamed: (name) => `Undo ${name}`,
+  undoAll: 'Undo all',
+  askUndoChanged: (name) =>
+    `Undo the saved changes in ${name}? The published version will come back. This cannot be undone.`,
+  askUndoNew: (name) =>
+    `Undo the new document ${name}? It will be removed. This cannot be undone.`,
+  askUndoDeleted: (name) =>
+    `Undo the deletion of ${name}? The published version will come back.`,
+  askUndoAll: (count) =>
+    new Intl.PluralRules(LOCALE).select(count) === 'one'
+      ? `Undo the saved changes in ${numberOf(count, LOCALE)} document? Its published version will come back. This cannot be undone.`
+      : `Undo the saved changes in ${numberOf(count, LOCALE)} documents? Their published versions will come back. This cannot be undone.`,
+  undoUnsavedLostOne: 'Its unsaved changes will be lost too.',
+  undoUnsavedLostMany: 'Their unsaved changes will be lost too.',
+  undoneLine: 'Saved changes undone.',
   publishWithCount: (count) => `Publish (${numberOf(count, LOCALE)})`,
   sharedDocumentNote: 'Changes here show on other pages too.',
   contentHeading: 'All site content',
@@ -184,6 +199,16 @@ export const en: Strings = {
   saveNotDone: 'The save did not happen. Try again.',
   saveNoBundle: 'The site is not built yet, so the save did not happen.',
   saveDuringPublish: 'A publish is running. Save again when it ends.',
+  undoNotDone: 'Nothing was undone. Try again.',
+  undoUnconfirmed: 'We could not confirm the undo. Check the list.',
+  undoStale: 'The list was out of date. Check it and try again.',
+  undoDuringPublish: 'A publish is running. Undo again when it ends.',
+  undoUnreadable: (name) =>
+    `${name} cannot be undone on its own. Use "Undo all".`,
+  referencedByUndo: (document, referrers) =>
+    `${document} is used by ${referrers.join(', ')}. Remove those references, then undo again.`,
+  referencedByDeletedUndo: (post, author) =>
+    `${post} uses ${author}, which was deleted. Undo that deletion first.`,
   publishNetworkFailed: (text) =>
     `Could not reach the server (${text}). Reload before you publish again.`,
   publishShapeFailed:
@@ -226,7 +251,6 @@ export const en: Strings = {
     shared: 'shared',
     'auto (checking)': 'auto, checking',
   },
-  editingDocument: (key) => `Editing ${key}`,
   notOnThisPage: 'Not on this page',
   closeDocument: 'Close',
   documentFailed: (text) => `Could not open the document: ${text}`,
@@ -332,15 +356,13 @@ export const en: Strings = {
   productVersion: (version) => `AnangkeCMS ${version}`,
   reportProblemHint:
     'Downloads the setup of this CMS and the first line of each error. Read the file before you attach it to an issue: issues in this repo are public.',
-  openItsPage: 'Open its page',
-  openItsPageOf: (key) => `Open its page: ${key}`,
   languageLabel: 'Language',
   languageLoadFailed: 'Could not load that language.',
   showOnSite: 'Show on the site',
-  shownOnSite: 'Visitors will see this document once it is published.',
-  hiddenOnSite:
-    "Visitors won't see this document after you publish. It stays here, and you can show it again at any time.",
-  alwaysShown: 'This page is always shown. The site has no way to hide it.',
+  showPageOnSite: 'Show this page on the site',
+  shownOnSite: (_page) => 'Visitors will see it once you publish.',
+  hiddenOnSite: (_page) => "Visitors won't see it once you publish.",
+  alwaysShown: 'The site always shows this page.',
   pageHidden: 'This page is now hidden on the site.',
   showAgain: 'Show it again',
   pageMissing: 'This page does not exist with your changes.',

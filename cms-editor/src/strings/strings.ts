@@ -42,6 +42,18 @@ export interface Strings {
   /** The questions before a discard: for one document, by its name, and for all, by their count. */
   readonly askDiscardOne: (name: string) => string;
   readonly askDiscardAll: (count: number) => string;
+  /** The row action that undoes a saved change, with the document's name, and the line's action for all of them. */
+  readonly undoNamed: (name: string) => string;
+  readonly undoAll: string;
+  /** The questions before an undo, each with its red button: by kind for one document, and by count for all of them. */
+  readonly askUndoChanged: (name: string) => string;
+  readonly askUndoNew: (name: string) => string;
+  readonly askUndoDeleted: (name: string) => string;
+  readonly askUndoAll: (count: number) => string;
+  /** The sentence added to an undo question when its documents also have unsaved changes, which go too: one document, or more. */
+  readonly undoUnsavedLostOne: string;
+  readonly undoUnsavedLostMany: string;
+  readonly undoneLine: string;
   /** Publish with the number of saved documents: "Publish (3)". */
   readonly publishWithCount: (count: number) => string;
   /** The note under a shared document's title: its changes show on other pages too. */
@@ -213,6 +225,19 @@ export interface Strings {
   readonly saveNotDone: string;
   readonly saveNoBundle: string;
   readonly saveDuringPublish: string;
+  /** The messages of an undo that did not happen: the list is read again on a stale one; a publish, a document other documents
+   *  use, and a shared file that cannot be read each have their own text. */
+  readonly undoNotDone: string;
+  readonly undoStale: string;
+  readonly undoDuringPublish: string;
+  readonly undoUnreadable: (key: string) => string;
+  readonly referencedByUndo: (
+    document: string,
+    referrers: readonly string[],
+  ) => string;
+  /** A referrer that the undo would put back needs a deleted document, which the same undo leaves deleted. */
+  readonly referencedByDeletedUndo: (post: string, author: string) => string;
+  readonly undoUnconfirmed: string;
   /** A failed publish with no code, as for a save. */
   readonly publishNetworkFailed: (text: string) => string;
   readonly publishShapeFailed: string;
@@ -246,7 +271,6 @@ export interface Strings {
   readonly isolation: (mode: string) => string;
   readonly isolationModes: Readonly<Record<IsolationLabel, string>>;
   /** The heading of the open document's form. */
-  readonly editingDocument: (key: string) => string;
   readonly notOnThisPage: string;
   readonly closeDocument: string;
   readonly documentFailed: (text: string) => string;
@@ -384,17 +408,16 @@ export interface Strings {
   readonly contentSearchPlaceholder: string;
   /** The panel's footer: the product and its version (the argument). */
   readonly productVersion: (version: string) => string;
-  /** A document row's button that loads the document's page in the preview, and its accessible name (the row's key is the argument). */
-  readonly openItsPage: string;
-  readonly openItsPageOf: (key: string) => string;
   /** The label of the status bar's language select. The languages themselves are named in their own language (locales.ts). */
   readonly languageLabel: string;
   /** The status bar's message when the texts of a chosen language did not load: the editor stays in the language shown. */
   readonly languageLoadFailed: string;
   /** The switch that shows a document on the site, and the line under it: on, off, and for a page that cannot be hidden. */
   readonly showOnSite: string;
-  readonly shownOnSite: string;
-  readonly hiddenOnSite: string;
+  /** The same switch for a document with a page of its own, and below, what each state means: `page` says it has one. */
+  readonly showPageOnSite: string;
+  readonly shownOnSite: (page: boolean) => string;
+  readonly hiddenOnSite: (page: boolean) => string;
   readonly alwaysShown: string;
   /** The cover of a page that is missing because its own document is switched off, and its button. */
   readonly pageHidden: string;

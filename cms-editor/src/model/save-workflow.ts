@@ -12,6 +12,7 @@ import {
   getDocument,
   publishChanges,
   saveChanges,
+  undoChanges,
 } from '../api/api.ts';
 import {
   deletedMessage,
@@ -25,6 +26,7 @@ import {
   requiredUncheckedMessage,
   saveFailureMessages,
   saveMessages,
+  undoFailureMessages,
 } from '../api/messages.ts';
 import { en } from '../strings/en.ts';
 import type { Strings } from '../strings/strings.ts';
@@ -72,6 +74,10 @@ export interface SaveWorkflow {
   changesetCounted(size: number | null): void;
   addConflict(conflict: ConflictingDocument): void;
   resolve(key: string, choice: 'keep' | 'discard'): Promise<void>;
+  /** Takes saved changes back to the published version: the named documents, or every saved change with `'all'`. Their
+   *  unsaved changes go too. True when the undo happened; a refusal says why in the messages, and a list out of date is read
+   *  again. Not while a save or a publish runs. */
+  undo(scope: readonly string[] | 'all'): Promise<boolean>;
   save(): Promise<void>;
   /** Deletes a document: the server removes its file at once (it is not part of a Save), and its draft is dropped. A
    *  document another one refers to is not deleted; the messages name the referrers. */
@@ -124,6 +130,11 @@ export function createSaveWorkflow(deps: {
   readonly discarded?: (key: string) => void;
   /** A document was deleted: called when the delete commits, so its form closes. */
   readonly removed?: (key: string) => void;
+  /** A saved change was undone and the document's unsaved changes were dropped with it: called after the draft is back to
+   *  the published value, so the shell and the form are told as for a discard. */
+  readonly reverted?: (key: string) => void;
+  /** The name of a document, which the messages of an undo show. Without it the key is shown. */
+  readonly nameOf?: (key: string) => string | undefined;
   /** A save was accepted and asked for a build. */
   readonly onRebuildAsked?: () => void;
   /** Runs `run` after `ms` and returns a function that cancels it. The default is `setTimeout`. */
@@ -147,6 +158,8 @@ export function createSaveWorkflow(deps: {
   let counted: number | undefined;
   /** The count changed while a request ran: the list is read when it ends. */
   let readOwed = false;
+  /** A read the user asked for is still owed its failure alert: a background read that supersedes it must not hide it. */
+  let alertOwed = false;
   const conflicts = signal<readonly ConflictingDocument[]>([]);
   /** The key whose delete is in flight, or undefined: its open form takes no edit until the answer. */
   const removingKey = signal<string | undefined>(undefined);
@@ -156,13 +169,17 @@ export function createSaveWorkflow(deps: {
       conflict,
     ];
   };
-  /** A read the user did not ask for leaves the message of their last action when it fails. */
+  /** A read the user did not ask for leaves the message of their last action when it fails, unless a read the user asked for
+   *  is owed its alert: that one is shown when the newest read fails. */
   async function readChanges(background: boolean) {
     const read = ++newestRead;
+    if (!background) alertOwed = true;
     // A read after a failed one is looking again, and says so.
     if (changesState.peek() === 'failed') changesState.value = 'unknown';
     const answer = await getChanges(deps.fetchImpl);
     if (read !== newestRead) return;
+    const alert = alertOwed;
+    alertOwed = false;
     if (answer.ok) {
       const { documents, fileErrors } = answer.body;
       changes.value = documents;
@@ -171,7 +188,7 @@ export function createSaveWorkflow(deps: {
         documents.length === 0 && fileErrors.length > 0 ? 'failed' : 'known';
     } else {
       changesState.value = 'failed';
-      if (!background)
+      if (!background || alert)
         messages.value = failureMessages(answer.failure, strings());
     }
   }
@@ -191,6 +208,38 @@ export function createSaveWorkflow(deps: {
     if (!news) return;
     if (busy.peek()) readOwed = true;
     else void readChanges(true);
+  }
+  /** This tab removed files from the changeset (a publish, a delete or an undo): the next count is compared with nothing, so a
+   *  save of another tab that happens before the next status poll is read, not taken for the count this tab already saw. */
+  function forgetCount() {
+    counted = undefined;
+  }
+  /** Drops the error messages next to one document: a discard or an undo supersedes the save error it had. */
+  function dropErrorsOf(key: string) {
+    messages.value = messages
+      .peek()
+      .filter((message) => message.level !== 'error' || message.field !== key);
+  }
+  /** A draft an undo left with no published value to go back to: it is forgotten, its save is persisted as gone, and its form
+   *  closes, as for a removed document. */
+  function forgetDraft(key: string) {
+    deps.store.forget(key);
+    deps.persist(key);
+    deps.removed?.(key);
+  }
+  /** The save conflicts of undone documents go: their drafts are gone or back to the published value, so a conflict left
+   *  would keep Save and Publish off, and a keep or discard would write to a draft that no longer exists. */
+  function dropConflictsOf(keys: ReadonlySet<string>) {
+    const dropped = conflicts.peek().filter((item) => keys.has(item.key));
+    if (dropped.length === 0) return;
+    conflicts.value = conflicts.peek().filter((item) => !keys.has(item.key));
+    for (const { key } of dropped) deps.resolved?.(key);
+  }
+  /** The keys of the documents that a saved change deleted: an undo that another deletion blocks names them. */
+  function deletedKeysOf(list: readonly ChangedDocument[]): string[] {
+    return list
+      .filter((change) => change.status === 'deleted')
+      .map((change) => change.key);
   }
   /** A request of this tab ended: the read the status asked for meanwhile starts. */
   function settled() {
@@ -263,13 +312,7 @@ export function createSaveWorkflow(deps: {
     conflicts,
     removing: removingKey,
     changed,
-    clearErrors(key) {
-      messages.value = messages
-        .peek()
-        .filter(
-          (message) => message.level !== 'error' || message.field !== key,
-        );
-    },
+    clearErrors: dropErrorsOf,
     addConflict,
     refreshChanges,
     changesetCounted,
@@ -305,6 +348,88 @@ export function createSaveWorkflow(deps: {
         deps.resolved?.(key);
         changed();
         await deps.refresh();
+      } finally {
+        settled();
+      }
+    },
+    async undo(scope) {
+      if (busy.peek() || !(deps.restored?.peek() ?? true)) return false;
+      if (scope !== 'all' && scope.length === 0) return false;
+      const listed = changes.peek();
+      const undone =
+        scope === 'all'
+          ? listed
+          : listed.filter((change) => scope.includes(change.key));
+      // A document the list does not hold is named with no revision: the answer is then a conflict, and the list is read again.
+      const named = (
+        scope === 'all'
+          ? listed
+          : scope.map((key) => ({
+              key,
+              revision:
+                listed.find((change) => change.key === key)?.revision ?? null,
+            }))
+      ).map(({ key, revision }) => ({ document: key, revision }));
+      busy.value = true;
+      try {
+        const answer = await undoChanges(
+          deps.fetchImpl,
+          scope === 'all'
+            ? { all: true, documents: named }
+            : { documents: named },
+        );
+        if (!answer.ok) {
+          // A list out of date is read again, and so is one whose answer may have been committed (no code): the request is
+          // not sent again with the revisions it named.
+          if (
+            answer.failure.code === undefined ||
+            answer.failure.code === 'conflict'
+          )
+            await refreshChanges();
+          messages.value = undoFailureMessages(
+            answer.failure,
+            strings(),
+            deletedKeysOf(changes.peek()),
+            (key) => deps.nameOf?.(key) ?? key,
+          );
+          return false;
+        }
+        // The undo happened, so a document whose published value cannot be read is not left on its old base: its draft is
+        // forgotten, its unsaved changes go as the question said, and its form closes, so its next open reads the server.
+        messages.value = [];
+        const unread: Message[] = [];
+        for (const change of undone) {
+          if (change.status === 'created') {
+            forgetDraft(change.key);
+            continue;
+          }
+          if (deps.store.entry(change.key) === undefined) continue;
+          // The published value is read back: the draft is then back to it, as a discard makes it.
+          const published = await getDocument(deps.fetchImpl, change.key);
+          if (!published.ok) {
+            unread.push(...failureMessages(published.failure, strings()));
+            forgetDraft(change.key);
+            continue;
+          }
+          deps.store.saved(
+            change.key,
+            published.body.revision,
+            published.body.value,
+          );
+          deps.store.discard(change.key);
+          deps.persist(change.key);
+          dropErrorsOf(change.key);
+          deps.reverted?.(change.key);
+        }
+        messages.value = unread;
+        dropConflictsOf(new Set(undone.map((change) => change.key)));
+        forgetCount();
+        changesOutdated();
+        changed();
+        if (answer.body.rebuild) deps.onRebuildAsked?.();
+        await deps.refresh();
+        await refreshChanges();
+        return true;
       } finally {
         settled();
       }
@@ -451,6 +576,7 @@ export function createSaveWorkflow(deps: {
         deps.persist(key);
         deps.removed?.(key);
         messages.value = [deletedMessage(key, strings())];
+        forgetCount();
         changesOutdated();
         changed();
         // A delete can start a build, as a save does. The page is told before the status is read again, so a read that
@@ -474,6 +600,7 @@ export function createSaveWorkflow(deps: {
           ? publishMessages(answer.body, strings())
           : publishFailureMessages(answer.failure, strings());
         if (answer.ok) {
+          forgetCount();
           // A publish with nothing to publish keeps its message, and nothing was published, so there is no confirmation.
           if (answer.body.commit === null) publishState.value = 'idle';
           else if (!disposed) publishConfirmation.show();

@@ -163,7 +163,7 @@ describe('the form polish at /editor/ on the CMS origin', () => {
     });
   }, 180_000);
 
-  it('moves nothing in the breadcrumb line or the fields when the focus moves between two fields', async () => {
+  it('moves nothing in the top line or the fields when a field takes the focus', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext();
       try {
@@ -175,16 +175,21 @@ describe('the form polish at /editor/ on the CMS origin', () => {
             const form = document.querySelector('section.form');
             const top = form === null ? 0 : form.getBoundingClientRect().top;
             return [
-              ...document.querySelectorAll('.breadcrumbs, section.form .field'),
+              ...document.querySelectorAll('.form-top, section.form .field'),
             ].map((node) => {
               const box = node.getBoundingClientRect();
               return [Math.round(box.top - top), Math.round(box.height)];
             });
           });
-        // The form's heading shows the key alone until the collection's names arrive, and then adds the name's key line under
-        // it, which moves every field below by that line. A layout measured before that is not the layout the focus acts on, so
-        // wait for the key line, then for two equal reads one frame apart.
-        await page.locator('section.form .doc-id').waitFor();
+        // The field rows get their Show in preview buttons when the page's probe answers, which can be after the form is
+        // drawn and changes their height. A layout measured before that is not the layout the focus acts on, so wait for a
+        // button, then for two equal reads one frame apart.
+        await page
+          .locator('section.form .field', {
+            has: page.locator('.label', { hasText: /^Title/ }),
+          })
+          .getByRole('button', { name: 'Show in preview' })
+          .waitFor();
         let steady = await boxes();
         for (let tries = 0; tries < 50; tries++) {
           await page.evaluate(
@@ -198,7 +203,7 @@ describe('the form polish at /editor/ on the CMS origin', () => {
         const first = await boxes();
         await fieldOf(page, /^Description/).focus();
         const second = await boxes();
-        // Name the box that moved: its index in the list (the breadcrumb, then each field), and its box before and after.
+        // Name the box that moved: its index in the list (the top line, then each field), and its box before and after.
         const moved = second.flatMap((box, index) =>
           JSON.stringify(box) === JSON.stringify(first[index])
             ? []
