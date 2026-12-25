@@ -41,6 +41,7 @@ import {
 import { checkAstroResolves } from '../cms-server/src/preview/dependencies.ts';
 import { decodeState } from '../cms-server/src/preview/state.ts';
 import { packageVersionWarnings } from '../preview-render-server/src/package-versions.ts';
+import { installedVersionOf } from './site-deps.ts';
 import { mainCheckout } from './worktree.ts';
 
 /** The result of a check: `ok`, or the text that says how to fix it. */
@@ -374,7 +375,7 @@ export function checkSitePackages(
   return missing.length === 0
     ? OK
     : fail(
-        `The site's clone cannot resolve ${missing.length} package(s) the site names: ${missing.join(', ')}. Install them in one command: npm install --no-save <all packages>.`,
+        `The site's clone cannot resolve ${missing.length} package(s) the site names: ${missing.join(', ')}. Install them with npm run site:deps -- <site folder>.`,
       );
 }
 
@@ -645,6 +646,26 @@ export function resolvesFrom(folder: string, name: string): boolean {
   return false;
 }
 
+/**
+ * True when `name` is installed in `folder`'s node_modules or in a folder above it, where Node looks too. It reads the
+ * folders (site-deps' `installedVersionOf`), so a package whose exports have only an `import` condition counts, where
+ * `resolvesFrom` does not find it.
+ */
+function installedAbove(folder: string, name: string): boolean {
+  let dir = folder;
+  while (installedVersionOf(dir, name) === undefined) {
+    const parent = dirname(dir);
+    if (parent === dir) return false;
+    dir = parent;
+  }
+  return true;
+}
+
+/** True when the site clone resolves `name`: Node finds it from the clone, or it is installed in the clone or a folder above. */
+export function resolvesInSite(clone: string, name: string): boolean {
+  return resolvesFrom(clone, name) || installedAbove(clone, name);
+}
+
 export const runCommand: RunCommand = (command, args, timeoutMs, env) => {
   const result = spawnSync(command, args, {
     encoding: 'utf8',
@@ -886,7 +907,7 @@ export async function main(
       existsSync(sitePackage)
         ? checkSitePackages(
             JSON.parse(readFileSync(sitePackage, 'utf8')),
-            (name) => resolvesFrom(clone, name),
+            (name) => resolvesInSite(clone, name),
           )
         : skip('no clone yet: it is made on the first start'),
     ]);
