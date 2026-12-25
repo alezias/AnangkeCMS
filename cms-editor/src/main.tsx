@@ -36,6 +36,7 @@ import {
 import { createDraftRestoration } from './model/restore-drafts.ts';
 import { createSaveWorkflow } from './model/save-workflow.ts';
 import { createSiteSchema, loadWhenReady } from './model/site-schema.ts';
+import { createThemeSwitch } from './model/theme.ts';
 import { createShell, scheduleTimeout } from './shell/shell.ts';
 import type { Locale } from './strings/locales.ts';
 import { App } from './ui/app.tsx';
@@ -47,6 +48,11 @@ if (root) {
   const drafts = createDraftStore();
   const site = root.dataset.site ?? '';
   const storage = browserStorage();
+  const theme = createThemeSwitch({
+    storage,
+    system: window.matchMedia('(prefers-color-scheme: dark)'),
+    root: document.documentElement,
+  });
   const persister = createDraftPersister(site, { storage });
   // Another tab's write to a draft this tab holds dirty flags that document's form. The page has no teardown, so the
   // listener stays for the life of the page, as the persister's own listeners do.
@@ -230,6 +236,7 @@ if (root) {
         language={{ current: locale, choose }}
         siteName={siteName}
         version={__PRODUCT_VERSION__}
+        theme={theme}
         panelHidden={panelHidden}
         onPanelHidden={(hidden) => writePanelHidden(storage, hidden)}
         panelWidth={panelWidth}

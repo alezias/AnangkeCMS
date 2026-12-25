@@ -281,6 +281,7 @@ describe('en', () => {
     expect(en.panelSeparator).toBe('Resize panel');
     expect(en.contentSearchPlaceholder).toBe('Search pages and entries');
     expect(en.productVersion('0.1.0')).toBe('AnangkeCMS 0.1.0');
+    expect([en.darkMode, en.lightMode]).toEqual(['Dark mode', 'Light mode']);
   });
 
   it('has the texts of the two drawers, exactly', () => {
