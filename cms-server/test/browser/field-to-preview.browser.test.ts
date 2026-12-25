@@ -524,6 +524,15 @@ describe('click-to-field and show in preview in the editor', () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
+        // The texts of data files get no position, so that a click on one is answered by its text.
+        await context.route('**/__preview/render*', (route) => {
+          const body = route.request().postDataJSON();
+          return body?.probe === undefined
+            ? route.continue()
+            : route.continue({
+                postData: JSON.stringify({ ...body, probe: { json: false } }),
+              });
+        });
         const page = await context.newPage();
         const frame = await openPage(
           page,
@@ -534,7 +543,7 @@ describe('click-to-field and show in preview in the editor', () => {
         await openDocument(page, POST);
         await waitForShowInPreview(page, /^Title/);
         await waitForChoice(page, 'Edit');
-        // The texts of data files have no position on this page, and two items of the menu have this one.
+        // Two items of the menu have this text.
         await clickInFrame(
           page,
           frame.locator('footer a[href="/pricing"]').first(),

@@ -103,6 +103,26 @@ function nodeOf(kind: FieldNode['kind']): FieldNode {
   }
 }
 
+describe('a probe that gave no answer', () => {
+  const found = { 'blog/a': { body: [['title']], head: [] } };
+
+  it('is failed, and stays so without its negative claims', () => {
+    const shown = shownFieldsOf('/blog', {}, false);
+    expect(shown.failed).toBe(true);
+    expect(withoutNegativeClaims(shown).failed).toBe(true);
+  });
+
+  it.each([
+    ['complete with no fields', {}, true],
+    ['capped', found, false],
+    ['complete', found, true],
+  ])('is not one that is %s', (_name, documents, complete) => {
+    const shown = shownFieldsOf('/blog', documents, complete);
+    expect(shown.failed).toBeUndefined();
+    expect(withoutNegativeClaims(shown).failed).toBeUndefined();
+  });
+});
+
 describe('the shown field map', () => {
   it('copies the paths of a shown message and keeps hostile document keys as keys', () => {
     const message: ShownMessage = {

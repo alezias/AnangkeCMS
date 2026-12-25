@@ -5,6 +5,7 @@
 
 import type {
   Limit,
+  ProbeToken,
   RenderResponse,
   ValidationResponse,
 } from 'preview-protocol';
@@ -20,9 +21,16 @@ import { discoveredDocuments } from './discover.ts';
 import type { Envelope } from './envelope.ts';
 import { parseEnvelope } from './envelope.ts';
 import { extractHead, stripSourceScripts } from './head.ts';
+import { fieldNamedBy, keptMarkers } from './marker-error.ts';
 import { ownDocumentOf } from './own-document.ts';
 import type { RenderedPage } from './render-page.ts';
 import { NotFoundError } from './render-page.ts';
+
+/** How often a failed marker render is run again, each time without the marker of one more field. */
+const MAX_MARKER_RETRIES = 5;
+/** No marker render is run again once this long has passed since the first one began. The page asks for a marker render
+ *  with a time limit of its own, and may still ask once more without the markers of data files. */
+const MARKER_RETRY_WINDOW_MS = 2000;
 
 export interface HandlerDeps {
   /** Renders the page for a URL (render-page.ts bound to the site). */
@@ -34,7 +42,7 @@ export interface HandlerDeps {
   /** The settings file's `pages` (own-document.ts, declaredPagesOf). */
   declaredPages(): ReadonlyMap<string, string>;
   /** What the build knows about the site's JSON data files, for a probe render. */
-  probeSetup(): Omit<ProbeSetup, 'json' | 'exclude'>;
+  probeSetup(): Omit<ProbeSetup, 'json' | 'exclude' | 'after'>;
 }
 
 export const json = (
@@ -156,47 +164,87 @@ export async function handleRender(
   }
   const pageUrl = new URL(requested, request.url);
 
-  // A render shows a placeholder for an empty or unresolved image; the validate route does not.
-  const context = createOverlayContext({
-    documents: envelope.documents,
-    media: envelope.media,
-    ...(envelope.probe === undefined
-      ? {}
+  // What a marker render is set up with; undefined for a normal render.
+  const marking =
+    envelope.probe === undefined
+      ? undefined
       : {
-          probeState: createProbe({
-            ...deps.probeSetup(),
-            json: envelope.probe === true || envelope.probe.json !== false,
-            ...(envelope.probe === true || envelope.probe.exclude === undefined
-              ? {}
-              : { exclude: envelope.probe.exclude }),
-          }),
-        }),
-    imagePlaceholders: true,
-  });
+          ...deps.probeSetup(),
+          json: envelope.probe === true || envelope.probe.json !== false,
+        };
+  // Document key to the fields that get no marker: the request's, and the ones found to break the page.
+  const unmarked = new Map(
+    Object.entries(
+      (envelope.probe === true ? undefined : envelope.probe?.exclude) ?? {},
+    ),
+  );
   const started = performance.now();
+  // Each attempt numbers its markers after the ones of the attempt before.
+  let after = 0;
+  // The markers of the attempts that failed: a site may keep a value from one of them and show it.
+  const earlier = new Map<string, ProbeToken>();
+  let context: OverlayContext;
   let page: RenderedPage;
-  try {
-    page = await runWithOverlay(context, () => deps.renderPage(pageUrl));
-  } catch (error) {
-    if (error instanceof NotFoundError)
-      return new Response(error.message, { status: 404 });
-    const draft = findDraftError(error);
-    if (draft) {
-      // Give the editor every failing field, not only the first one reached.
-      const all = await runWithOverlay(context, () =>
-        deps.validate(context),
-      ).catch(() => []);
-      return validationFailure(
-        all.length > 0
-          ? all
-          : draft.issues.map((issue) => ({ key: draft.key, ...issue })),
-      );
-    }
-    console.error(`[preview] render of "${requested}" failed:`, error);
-    const message = error instanceof Error ? error.message : String(error);
-    return new Response(`Page render failed: ${safeErrorLine(message)}`, {
-      status: 500,
+  for (let again = 0; ; again++) {
+    // A render shows a placeholder for an empty or unresolved image; the validate route does not.
+    context = createOverlayContext({
+      documents: envelope.documents,
+      media: envelope.media,
+      ...(marking === undefined
+        ? {}
+        : {
+            probeState: createProbe({
+              ...marking,
+              exclude: Object.fromEntries(unmarked),
+              after,
+            }),
+          }),
+      imagePlaceholders: true,
     });
+    try {
+      page = await runWithOverlay(context, () => deps.renderPage(pageUrl));
+      break;
+    } catch (error) {
+      if (error instanceof NotFoundError)
+        return new Response(error.message, { status: 404 });
+      const draft = findDraftError(error);
+      if (draft) {
+        // Give the editor every failing field, not only the first one reached.
+        const all = await runWithOverlay(context, () =>
+          deps.validate(context),
+        ).catch(() => []);
+        return validationFailure(
+          all.length > 0
+            ? all
+            : draft.issues.map((issue) => ({ key: draft.key, ...issue })),
+        );
+      }
+      const kind = marking === undefined ? 'render' : 'marker render';
+      const probe = context.probeState;
+      const field =
+        probe === undefined ||
+        again === MAX_MARKER_RETRIES ||
+        performance.now() - started >= MARKER_RETRY_WINDOW_MS
+          ? undefined
+          : fieldNamedBy(error, probe);
+      if (probe !== undefined && field !== undefined) {
+        after = probe.next - 1;
+        for (const [marker, entry] of probe.entries) earlier.set(marker, entry);
+        console.warn(
+          `[preview] marker render of "${requested}" failed on a field's marker; rendering again without it: ${field.document} ${JSON.stringify(field.path)}`,
+        );
+        unmarked.set(field.document, [
+          ...(unmarked.get(field.document) ?? []),
+          field.path,
+        ]);
+        continue;
+      }
+      console.error(`[preview] ${kind} of "${requested}" failed:`, error);
+      const message = error instanceof Error ? error.message : String(error);
+      return new Response(`Page render failed: ${safeErrorLine(message)}`, {
+        status: 500,
+      });
+    }
   }
 
   const html = stripSourceScripts(page.html);
@@ -209,6 +257,10 @@ export async function handleRender(
     built: builtDocuments,
     overlay: envelope.documents,
   });
+  const probed =
+    context.probeState === undefined
+      ? undefined
+      : probeResult(context.probeState);
   const body: RenderResponse = {
     html,
     head: extractHead(html),
@@ -224,9 +276,14 @@ export async function handleRender(
     named: [...context.named].sort(),
     limits: [...context.limits].sort() as Limit[],
     placeholders: context.placeholders.map(({ src }) => ({ src })),
-    ...(context.probeState === undefined
+    ...(probed === undefined
       ? {}
-      : { probe: probeResult(context.probeState) }),
+      : {
+          probe: {
+            ...probed,
+            tokens: { ...probed.tokens, ...keptMarkers(earlier, html) },
+          },
+        }),
     renderMs,
   };
   return json(body, 200, {

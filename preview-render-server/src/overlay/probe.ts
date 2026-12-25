@@ -55,6 +55,9 @@ export interface ProbeSetup {
   /** Keys of the data files a client script imports: it writes the built values, so a field that is not found may still
    *  be on the page. */
   clientRead?: readonly string[];
+  /** The last marker number an earlier render of the same request gave. A value the site kept from that render still
+   *  holds its marker, which must not name another field now. */
+  after?: number;
 }
 
 /** The state of one probe render: the tokens it allocated and the cap flag. */
@@ -72,6 +75,8 @@ export interface ProbeState {
   /** How many of the tokens stand for a field of a JSON data file. */
   dataTokens: number;
   capped: boolean;
+  /** The number before this probe's first marker: the caps count from there. */
+  readonly after: number;
   next: number;
 }
 
@@ -90,7 +95,8 @@ export function createProbe(setup: ProbeSetup = {}): ProbeState {
     buildTimeFields: new Map(Object.entries(setup.buildTimeFields ?? {})),
     dataTokens: 0,
     capped: false,
-    next: 1,
+    after: setup.after ?? 0,
+    next: (setup.after ?? 0) + 1,
   };
 }
 
@@ -179,7 +185,7 @@ function isImageMetadata(value: unknown): value is ImageMetadata {
 function nextToken(
   probe: ProbeState,
 ): { id: number; token: string } | undefined {
-  if (probe.next - probe.dataTokens > PROBE_TOKEN_CAP) {
+  if (probe.next - probe.after - probe.dataTokens > PROBE_TOKEN_CAP) {
     probe.capped = true;
     return undefined;
   }
