@@ -562,6 +562,16 @@ describe('a page that could not be rendered', () => {
     );
   });
 
+  it('has no empty line when the error is not known', async () => {
+    const root = await mount({
+      shell: shellOf({ ...EMPTY, renderFailure: '' }),
+    });
+    const note = root.querySelector('aside .render-warning');
+    expect([...(note?.children ?? [])].map((p) => p.textContent)).toEqual([
+      en.pageNotRendered,
+    ]);
+  });
+
   it('warns beside Save and Publish while it reads a change', async () => {
     const root = await warned(['blog/a'], ['blog/a']);
     expect(root.querySelector('.save-bar .render-warning')?.textContent).toBe(

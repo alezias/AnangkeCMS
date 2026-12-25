@@ -4848,6 +4848,43 @@ describe('the shell and a page that could not be rendered', () => {
     expect(h.shell.view.value.renderFailure).toBeUndefined();
   });
 
+  it('holds nothing of the page before one that threw while loading, until it renders', async () => {
+    const { h, send } = await started();
+    send(readyOf('/blog/a'));
+    send(renderedOf('/blog/a', ['blog/a'], ['tags']));
+    send({ type: 'preview:failed', path: '/broken', message: 'boom' });
+    const view = h.shell.view.value;
+    expect([view.path, view.noPage, view.renderFailure]).toStrictEqual([
+      '/broken',
+      false,
+      'boom',
+    ]);
+    expect([view.documents, view.pageReads, view.collections]).toStrictEqual([
+      [],
+      [],
+      [],
+    ]);
+    expect([view.message?.level, view.message?.text]).toStrictEqual([
+      'error',
+      'Could not render /broken: boom',
+    ]);
+    expect(failedOf(h)).toEqual([['/broken', []]]);
+    expect(h.shell.renderFailed.value).toStrictEqual([]);
+    send(readyOf('/broken'));
+    send(renderedOf('/broken', ['blog/a']));
+    expect(h.shell.view.value.renderFailure).toBeUndefined();
+    expect(failedOf(h)).toEqual([]);
+  });
+
+  it('says that the page does not work when the error is not known', async () => {
+    const { h, send } = await started();
+    send({ type: 'preview:failed', path: '/broken' });
+    expect(h.shell.view.value.renderFailure).toBe('');
+    expect(h.shell.view.value.message?.text).toBe(
+      '/broken is not working. Fix it before you publish.',
+    );
+  });
+
   it.each([
     ['the render answers 404', broken('/blog/a', 404)],
     ['the address shows no page', { type: 'preview:missing', path: '/blog/a' }],

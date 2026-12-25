@@ -65,6 +65,8 @@ describe('isPageMessage', () => {
   it.each([
     { type: 'preview:ready', path: '/blog' },
     { type: 'preview:missing', path: '/blgo' },
+    { type: 'preview:failed', path: '/blog' },
+    { type: 'preview:failed', path: '/blog', message: 'boom' },
     {
       type: 'preview:rendered',
       path: '/blog',
@@ -82,6 +84,15 @@ describe('isPageMessage', () => {
     },
   ])('accepts $type', (message) => {
     expect(isPageMessage(message)).toBe(true);
+  });
+
+  it.each([
+    { type: 'preview:failed' },
+    { type: 'preview:failed', path: 1 },
+    { type: 'preview:failed', path: '/blog', message: 1 },
+    { type: 'preview:failed', path: '/blog', message: null },
+  ])('rejects %j', (message) => {
+    expect(isPageMessage(message)).toBe(false);
   });
 
   it('accepts an answer that echoes its draft id, and one that does not', () => {
