@@ -670,3 +670,135 @@ describe('POST /__preview/addresses for drafts', () => {
     expect(response.status).toBe(400);
   });
 });
+
+describe('POST /__preview/addresses when something fails or is missing', () => {
+  const logs = () =>
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const failure = () => {
+    throw new Error('broken');
+  };
+
+  it('lists nothing for a route with no module, or one rendered on demand', async () => {
+    const site = siteOf({
+      content: {},
+      routes: { '/gone': {}, '/search/[term]': {} },
+    });
+    const { site: built } = site.deps;
+    site.deps.site = () => ({
+      ...built(),
+      loadPage: (record) =>
+        record.pattern === '/gone' ? undefined : built().loadPage(record),
+    });
+    for (const route of ['/gone', '/search/[term]'])
+      expect(await site.ask({}, route)).toStrictEqual({
+        status: 200,
+        body: { addresses: [] },
+      });
+  });
+
+  it('writes a rest parameter with no value as no segment', async () => {
+    const site = siteOf({
+      content: {},
+      routes: {
+        '/docs/[...rest]': {
+          paths: async () => [{ params: { rest: undefined } }],
+        },
+      },
+    });
+    expect((await site.ask({}, '/docs/[...rest]')).body).toStrictEqual({
+      addresses: [{ path: '/docs', render: false }],
+    });
+  });
+
+  it('lists a route of a build that wrote no list of documents', async () => {
+    const site = siteOf({ content: {}, routes: { '/about': {} } });
+    site.deps.builtDocuments = () => undefined;
+    expect((await site.ask({}, '/about')).body).toStrictEqual({
+      addresses: [{ path: '/about', render: false }],
+    });
+  });
+
+  it('renders no address for an entry that the drafts remove', async () => {
+    const site = siteOf({
+      content: { products: ['p'] },
+      routes: {
+        '/p/[slug]': { paths: async () => [{ params: { slug: 'p' } }] },
+      },
+    });
+    const render = vi.spyOn(site.deps, 'renderPage');
+    await site.ask({ 'products/p': null });
+    expect(render).not.toHaveBeenCalled();
+    await site.ask({ 'products/p': { title: 'P' } });
+    expect(render).toHaveBeenCalledOnce();
+  });
+
+  it('goes on past a route and a page that fail, and logs each', async () => {
+    const log = logs();
+    const site = siteOf({
+      content: { blog: ['a'], products: [] },
+      routes: {
+        '/bad/[slug]': { paths: failure as never },
+        '/broken/[slug]': { paths: idPaths('products'), render: failure },
+        '/blog/[slug]': { paths: postPaths('blog') },
+      },
+    });
+    const answer = await site.ask({
+      'blog/new': { title: 'New' },
+      'products/q': { title: 'Q' },
+    });
+    expect(answer.body).toStrictEqual({
+      addresses: [
+        { path: '/blog/new', own: { document: 'blog/new', rule: 'props' } },
+      ],
+    });
+    expect(log.mock.calls.map(([line]) => line)).toStrictEqual([
+      '[preview] addresses of "/bad/[slug]" failed:',
+      '[preview] render of "/broken/q" failed:',
+    ]);
+    log.mockClear();
+    await site.ask({}, '/bad/[slug]');
+    expect(log.mock.calls.map(([line]) => line)).toStrictEqual([
+      '[preview] addresses of "/bad/[slug]" failed:',
+    ]);
+  });
+
+  const refused = [
+    { key: 'blog/a', path: ['title'], message: 'Required', kind: 'invalid' },
+  ] as const;
+  const other = {
+    key: 'blog/b',
+    path: ['date'],
+    message: 'Required',
+    kind: 'invalid',
+  } as const;
+
+  it.each([
+    [
+      'every failing field of the check',
+      async () => [...refused, other],
+      [...refused, other],
+    ],
+    [
+      'the field it stopped at when the check fails',
+      () => Promise.reject(new Error('no check')),
+      refused,
+    ],
+  ])('answers a refused draft with %s', async (_name, validate, errors) => {
+    const site = siteOf({
+      content: {},
+      routes: {
+        '/blog/[slug]': {
+          paths: async () => {
+            throw new DraftError('blog/a', [
+              { path: ['title'], message: 'Required', kind: 'invalid' },
+            ]);
+          },
+        },
+      },
+    });
+    site.deps.validate = validate as AddressDeps['validate'];
+    const answer = await site.ask({ 'blog/a': {} });
+    expect(answer.status).toBe(422);
+    expect(answer.body.errors).toStrictEqual(errors);
+  });
+});
