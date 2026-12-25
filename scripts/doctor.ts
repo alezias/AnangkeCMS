@@ -434,7 +434,10 @@ export function checkBodyKeys(
 }
 
 /** The manifest folder of the last bundle, or undefined when no bundle has been built yet. */
-function lastBundleManifest(cmsDir: string, site: string): string | undefined {
+export function lastBundleManifest(
+  cmsDir: string,
+  site: string,
+): string | undefined {
   const siteDir = join(cmsDir, site);
   const stateFile = join(siteDir, 'state.json');
   if (!existsSync(stateFile)) return undefined;

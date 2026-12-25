@@ -298,6 +298,7 @@ export const es: Strings = {
   alsoLabel: 'También:',
   addressName: 'Dirección',
   nothingToEdit: 'No editable',
+  pageNotSearched: 'No se encontró. Búscalo en la lista.',
   fieldPathLabel: (labels) => labels.join(' › '),
   valueMismatch:
     'Este valor no se ajusta al campo que describe su esquema, así que se edita como JSON.',

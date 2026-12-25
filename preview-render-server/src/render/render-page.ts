@@ -58,6 +58,15 @@ export interface RenderedPage {
 
 const same = (a: unknown, b: unknown) => String(a ?? '') === String(b ?? '');
 
+/** The params of a path of getStaticPaths as a URL writes them. */
+export const stringParams = (params: StaticPath['params']): Params =>
+  Object.fromEntries(
+    Object.entries(params).map(([name, value]) => [
+      name,
+      value === undefined ? undefined : String(value),
+    ]),
+  );
+
 /** Runs a page's getStaticPaths. Undefined for a page that has none. `pathCollections` takes the collections it reads
  *  whole. */
 export async function staticPathsOf(
@@ -73,9 +82,11 @@ export async function staticPathsOf(
   );
 }
 
+/** `kept` names the collections that stand for what getStaticPaths does not read on this render. */
 export async function renderPage(
   deps: RenderPageDeps,
   url: URL,
+  kept?: readonly string[],
 ): Promise<RenderedPage> {
   let pathsMs = 0;
   for (const { route, params } of matchRoutes(
@@ -118,6 +129,16 @@ export async function renderPage(
         params,
         props,
         pathCollections: [...pathCollections],
+        // A site that keeps a collection in a variable of a module reads it once, so a later getStaticPaths reads
+        // nothing.
+        ...(paths !== undefined && pathCollections.size === 0 && kept
+          ? {
+              kept: {
+                collections: [...kept],
+                routeParams: paths.map((path) => stringParams(path.params)),
+              },
+            }
+          : {}),
       },
       pathsMs,
       renderMs: performance.now() - started,

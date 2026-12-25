@@ -1,0 +1,14 @@
+---
+// The component of the test-only page component-failure. It renders its text, or, when it is given an error text, throws
+// that error: at once, or after an await when `mode` is "later".
+interface Props {
+  mode: "now" | "later";
+  line: string | null;
+}
+
+const { mode, line } = Astro.props;
+if (line !== null && mode === "later") await new Promise((done) => setTimeout(done, 20));
+if (line !== null) throw new Error(line);
+---
+
+<p>The component rendered</p>

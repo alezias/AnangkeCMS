@@ -24,7 +24,7 @@ import {
   ownDocumentOf,
   paramsShow,
 } from './own-document.ts';
-import { type PageModule, staticPathsOf } from './render-page.ts';
+import { type PageModule, staticPathsOf, stringParams } from './render-page.ts';
 
 export interface AddressDeps extends HandlerDeps {
   /** The build's routes, its URL rules and its page modules. */
@@ -47,18 +47,20 @@ const contextOf = (envelope: Envelope) =>
   });
 
 /** The addresses of one route with the overlay in place. `forms` are the ids an address has to show for a render of it
- *  to be worth it. A dynamic route with no getStaticPaths has none: its pages are rendered on demand. */
+ *  to be worth it. A dynamic route with no getStaticPaths has none: its pages are rendered on demand. `pathCollections`
+ *  takes the collections that getStaticPaths reads whole. */
 async function addressesOf(
   route: RouteRecord,
   deps: AddressDeps,
   envelope: Envelope,
   forms: ReadonlySet<string>,
+  pathCollections = new Set<string>(),
 ): Promise<ListedAddress[]> {
   const { rules, loadPage } = deps.site();
   const page = await loadPage(route);
   if (!page) return [];
   const paths = await runWithOverlay(contextOf(envelope), () =>
-    staticPathsOf(page, route, rules, new Set()),
+    staticPathsOf(page, route, rules, pathCollections),
   );
   const built = deps.builtDocuments();
   const pages = deps.declaredPages();
@@ -84,12 +86,7 @@ async function addressesOf(
     return [{ path, ...(own === undefined ? {} : { own }), render: false }];
   }
   return paths.map(({ params: raw, props = {} }) => {
-    const params = Object.fromEntries(
-      Object.entries(raw).map(([name, value]) => [
-        name,
-        value === undefined ? undefined : String(value),
-      ]),
-    );
+    const params = stringParams(raw);
     const path = encodePath(routeUrl(route.pattern, params, rules));
     // The settings file and the props: the two other rules need a render of the address.
     const own = ownDocumentOf({
@@ -135,12 +132,13 @@ async function listRoute(
     ...(deps.builtDocuments() ?? []).map((document) => document.key),
     ...Object.keys(envelope.documents),
   ];
+  // The book sends these with its renders: a site may not read them again (see own-document.ts).
+  const read = new Set<string>();
   try {
-    return json({
-      addresses: route
-        ? await addressesOf(route, deps, envelope, idForms(keys))
-        : [],
-    });
+    const addresses = route
+      ? await addressesOf(route, deps, envelope, idForms(keys), read)
+      : [];
+    return json({ addresses, collections: [...read] });
   } catch (error) {
     console.error(`[preview] addresses of "${pattern}" failed:`, error);
     return new Response(

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { post, readJson, render } from './client.ts';
 
 const MENU = 'data:src/config/menu.json';
+const SOCIAL = 'data:src/config/social.json';
 const PAGES = ['/', '/blog/blog-1', '/pricing', '/faq', '/contact'];
 /** A page that fails on a value of a data file it does not know. */
 const LOOKUP = '/fixtures/json-lookup';
@@ -78,9 +79,21 @@ describe('the probe render of the sample site', () => {
 });
 
 describe('a page that fails on the token of a data file', () => {
-  it('fails under a probe, and gives the positions of its collection without those tokens', async () => {
+  it('answers a probe without the token of that one field, and with every other one', async () => {
     expect((await render(LOOKUP)).status).toBe(200);
-    expect((await probe(LOOKUP)).status).toBe(500);
+    const { status, json } = await probe(LOOKUP);
+    expect(status).toBe(200);
+    expect(json.probe.skipped?.[SOCIAL]).toContainEqual(['main', 0, 'icon']);
+    const social = Object.values(json.probe.tokens)
+      .filter((entry) => entry.document === SOCIAL)
+      .map((entry) => entry.path);
+    expect(social).toContainEqual(['main', 0, 'name']);
+    expect(social).not.toContainEqual(['main', 0, 'icon']);
+    expect(located(json, MENU)).toHaveLength(31);
+    expect(located(json, 'blog/blog-1')).toContainEqual(['data', 'title']);
+  });
+
+  it('gives the positions of its collection to a probe that asks for no tokens in data files', async () => {
     const { status, json } = await probe(LOOKUP, { json: false });
     expect(status).toBe(200);
     expect(located(json, 'blog/blog-1')).toContainEqual(['data', 'title']);

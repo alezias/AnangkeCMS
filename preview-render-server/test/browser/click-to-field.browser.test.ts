@@ -230,20 +230,25 @@ describe('click-to-field', () => {
     expect(click.path?.slice(0, 2)).toEqual(['main', 2]);
   });
 
-  it('keeps the positions of the collections on a page that fails on a token of a data file', async () => {
+  it('keeps every other position on a page that fails on the token of one field of a data file', async () => {
     preview = await openPreview('/fixtures/json-lookup');
     preview.editClicks(true);
     preview.post({});
     const shown = await firstShown(preview);
 
     expect(shown.complete).toBe(true);
-    expect(shown.options).toEqual({ json: false });
+    // The route left the one field out by itself, so the data files keep their tokens.
+    expect(shown.options?.json).toBeUndefined();
     expect(bodyPaths(shown, 'blog/blog-1')).toEqual(
       expect.arrayContaining([['data', 'title']]),
     );
-    // Whether the page shows the menu's fields is unknown: nothing says that it does not.
-    expect(shown.documents[MENU]).toMatchObject({ body: [], allocated: [] });
-    expect(shown.documents[MENU]?.skipped).toHaveLength(31);
+    expect(bodyPaths(shown, MENU)).toHaveLength(31);
+    // The field left out has no position of its own, so the located ones beside it stand for it.
+    expect(shown.documents[SOCIAL]?.relative).toContainEqual([
+      'main',
+      0,
+      'icon',
+    ]);
     expect(
       await preview.eval<string>(
         `document.querySelector('#lookup-name').textContent`,

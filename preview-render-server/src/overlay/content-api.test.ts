@@ -9,11 +9,20 @@ import {
   reference,
 } from '../schema/stubs-flavor2.ts';
 import { createContentApi, DRAFT } from './content-api.ts';
-import { createOverlayContext, runWithOverlay } from './context.ts';
+import {
+  createOverlayContext,
+  runStaticPaths,
+  runWithOverlay,
+} from './context.ts';
 import { DraftError } from './errors.ts';
 import { isMediaMetadata } from './media.ts';
 import { placeholderOf } from './placeholder.ts';
-import { createProbe, probeResult } from './probe.ts';
+import {
+  createProbe,
+  PROBE_OWN_TOKEN_CAP,
+  PROBE_TOKEN_CAP,
+  probeResult,
+} from './probe.ts';
 
 // -- A fake `astro:content` over in-memory built data ------------------------
 const built = {
@@ -1495,6 +1504,50 @@ describe('a probe render', () => {
         (token) => token.path[0] === 'body',
       ),
     ).toBe(false);
+  });
+
+  /** The documents that have a token. */
+  const marked = (probe: ReturnType<typeof createProbe>) => [
+    ...new Set(
+      Object.values(probeResult(probe).tokens).map((token) => token.document),
+    ),
+  ];
+
+  it('marks an entry again that a collection read left past the cap, when the page asks for it by name', async () => {
+    const probe = createProbe();
+    probe.next = PROBE_TOKEN_CAP + 1;
+    const context = createOverlayContext({ probeState: probe });
+    await runWithOverlay(context, async () => {
+      const [listed] = await probeApi.getCollection('blog');
+      expect(marked(probe)).toStrictEqual([]);
+      const entry = await probeApi.getEntry('blog', listed!.id);
+      expect(entry.data.title).toMatch(/ xcms\w+x$/);
+      // The marked entry is the one every later read gets, and it is not marked a second time.
+      const tokens = probe.next;
+      expect((await probeApi.getCollection('blog'))[0]).toBe(entry);
+      expect(await probeApi.getEntry('blog', listed!.id)).toBe(entry);
+      expect(probe.next).toBe(tokens);
+    });
+    expect(marked(probe)).toStrictEqual(['blog/hello']);
+  });
+
+  it.each([
+    ['getStaticPaths asks for it', 0],
+    ['the limit of its own is used up', PROBE_OWN_TOKEN_CAP],
+  ])('leaves such an entry as it was when %s', async (_, ownTokens) => {
+    const probe = createProbe();
+    probe.next = PROBE_TOKEN_CAP + 1 + ownTokens;
+    probe.ownTokens = ownTokens;
+    const context = createOverlayContext({ probeState: probe });
+    await runWithOverlay(context, async () => {
+      const [listed] = await probeApi.getCollection('blog');
+      const ask = () => probeApi.getEntry('blog', listed!.id);
+      const entry = await (ownTokens === 0
+        ? runStaticPaths(new Set(), ask)
+        : ask());
+      expect(entry).toBe(listed);
+    });
+    expect(marked(probe)).toStrictEqual([]);
   });
 
   it('passes a key the collection lacks through as undefined, as a normal render does', async () => {

@@ -18,6 +18,7 @@ const AGENT_VARS = [
 ];
 const FIXTURE_ROUTES = [
   '/fixtures/[slug]',
+  '/fixtures/component-failure',
   '/fixtures/cross-doc',
   '/fixtures/empty-string',
   '/fixtures/json-lookup',

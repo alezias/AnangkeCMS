@@ -351,7 +351,12 @@ export function App({
       const [first] = targets;
       if (first === undefined) {
         noteCount.current += 1;
-        setNote({ x: click.x, y: click.y, id: noteCount.current });
+        setNote({
+          x: click.x,
+          y: click.y,
+          id: noteCount.current,
+          unsearched: shell.shown.peek()?.failed,
+        });
         return;
       }
       const { path } = click;

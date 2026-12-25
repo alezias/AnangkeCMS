@@ -151,3 +151,111 @@ describe('a page that throws while it is loaded', () => {
     });
   }, 240_000);
 });
+
+describe('a component of such a page that throws while the page renders', () => {
+  const COMPONENT = '/fixtures/component-failure';
+  const COMPONENT_LINE = 'The component could not load its data';
+  const COMPONENT_NOTE = `${COMPONENT} is not working. Fix it before you publish.`;
+
+  it.each([
+    ['at once, with no content before it', { 'x-fixture-child': 'now' }],
+    [
+      'at once, after content',
+      { 'x-fixture-child': 'now', 'x-fixture-before': '1' },
+    ],
+    [
+      'after an await, with no content before it',
+      { 'x-fixture-child': 'later' },
+    ],
+    [
+      'after an await, after content',
+      { 'x-fixture-child': 'later', 'x-fixture-before': '1' },
+    ],
+  ])(
+    'is said in the editor, which drops the list of the page before, when it throws %s',
+    async (_, headers) => {
+      await withRig(
+        inject('bundleDir'),
+        async ({ cmsOrigin, previewOrigin }) => {
+          if (browser === undefined) throw new Error('Chromium did not start');
+          const context = await browser.newContext();
+          try {
+            const page = await context.newPage();
+            const frame = await openEditor(page, cmsOrigin, previewOrigin);
+            await frame.evaluate(() => {
+              location.assign('/blog/blog-1');
+            });
+            await rendered(page, '/blog/blog-1');
+            await page
+              .locator('aside li', { hasText: POST })
+              .getByRole('button', { name: POST })
+              .click();
+            await page.locator('#field-title').fill('Changed title');
+            await page
+              .getByRole('button', { name: /^Save( \(\d+\))?$/ })
+              .click();
+            await page.getByText('Saved.', { exact: true }).waitFor();
+            await page.locator('.panel-back').click();
+            await browserExpect(
+              page.locator('aside .list-group'),
+            ).not.toHaveCount(0);
+            // The component's page renders fail while the navigation does: the node renders it with the same error, which
+            // the navigation's header cannot reach (a render forwards only the host, the content type and the fetch site).
+            // Only that page's renders are answered so: a render of the page before, which the editor may still send after
+            // the save, must not fail, or the editor names that page instead.
+            let failing = true;
+            await context.route(
+              (url) =>
+                url.origin === previewOrigin &&
+                url.pathname === '/__preview/render' &&
+                url.searchParams.get('path') === COMPONENT,
+              (route) =>
+                failing
+                  ? route.fulfill({
+                      status: 500,
+                      contentType: 'text/plain',
+                      body: `Page render failed: ${COMPONENT_LINE}`,
+                    })
+                  : route.continue(),
+            );
+            const target = `${previewOrigin}${COMPONENT}**`;
+            await context.route(target, (route) =>
+              route.continue({
+                headers: {
+                  ...route.request().headers(),
+                  'x-fixture-fail': COMPONENT_LINE,
+                  ...headers,
+                },
+              }),
+            );
+            await frame.evaluate((next) => {
+              location.assign(next);
+            }, COMPONENT);
+
+            await browserExpect(
+              page.locator('aside .render-warning p'),
+            ).toHaveText([NOTE, COMPONENT_LINE]);
+            await browserExpect(
+              page.locator('footer p[data-level="error"]'),
+            ).toHaveText(`Could not render ${COMPONENT}: ${COMPONENT_LINE}`);
+            await browserExpect(
+              page.locator('.save-bar .render-warning'),
+            ).toHaveText(COMPONENT_NOTE);
+            await browserExpect(page.locator('aside .list-group')).toHaveCount(
+              0,
+            );
+
+            failing = false;
+            await context.unroute(target);
+            await page.getByRole('button', { name: 'Reload preview' }).click();
+            await rendered(page, COMPONENT);
+            await browserExpect(page.locator('.render-warning')).toHaveCount(0);
+          } finally {
+            await context.close();
+          }
+        },
+      );
+    },
+    240_000,
+  );
+});

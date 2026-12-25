@@ -51,6 +51,8 @@ export interface ClickPoint {
   readonly x: number;
   readonly y: number;
   readonly id: number;
+  /** True when the page's fields were never searched, so nothing is known about the clicked place. */
+  readonly unsearched?: boolean | undefined;
 }
 
 /** The width of the frame's border, which its page starts after. */
@@ -315,7 +317,11 @@ export function Frame({
                   y: (FRAME_BORDER + note.y) * box.scale,
                 }}
                 box={{ width: box.boxWidth, height: box.boxHeight }}
-                text={strings.nothingToEdit}
+                text={
+                  note.unsearched
+                    ? strings.pageNotSearched
+                    : strings.nothingToEdit
+                }
               />
             )}
           </div>

@@ -93,8 +93,8 @@ async function respond(
     const editorOrigins = options.editorOrigins ?? [];
     const locals: { [RENDER_ERROR]?: unknown } = {};
     if (isNavigation(req)) {
-      answerEmptyFailure(res, () =>
-        failedPageHtml(editorOrigins, lineOf(locals[RENDER_ERROR])),
+      answerEmptyFailure(res, (error) =>
+        failedPageHtml(editorOrigins, lineOf(error ?? locals[RENDER_ERROR])),
       );
     }
     await options.handler(

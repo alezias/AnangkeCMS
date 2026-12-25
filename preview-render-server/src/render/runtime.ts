@@ -64,7 +64,7 @@ const siteOfBuild: AddressDeps['site'] = () => ({
 
 export const deps: AddressDeps = {
   site: siteOfBuild,
-  renderPage: async (url) => {
+  renderPage: async (url, kept) => {
     const containerInstance = await getContainer();
     return renderPage(
       {
@@ -73,6 +73,7 @@ export const deps: AddressDeps = {
           containerInstance.renderToString(component as never, options),
       },
       url,
+      kept,
     );
   },
   validate,
