@@ -6,7 +6,7 @@
 // outlives the document view. The first tab starts with the caller's page picker. While the address shows no page, the
 // page's list gives way to a line that says so and a button to the home page.
 
-import { collectionName, collectionOfKey } from 'cms-contract';
+import { collectionName } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
 import { documentPathOf, namesakesOf } from '../model/document-path.ts';
 import { placesOf, type ShownFields } from '../model/field-map.ts';
@@ -43,7 +43,7 @@ export interface SidePanelProps {
   readonly renderFailure?: string | undefined;
   /** Shows the home page: the button of the line that says there is no page. */
   readonly onHomePage?: () => void;
-  /** The entries the page read by name while it rendered. Their rows under "This page" name their collection. */
+  /** The entries the page read by name while it rendered. */
   readonly named?: readonly string[] | undefined;
   /** The documents that are the own document of another page of the site: the page reads them, and they are not shown. */
   readonly elsewhere?: ReadonlySet<string> | undefined;
@@ -89,8 +89,6 @@ interface DocumentRowProps {
   readonly showPath?: boolean;
   /** The names of the places a one-line row shows, in order. Empty for none. */
   readonly places?: readonly string[];
-  /** The readable name of the row's collection, shown after its key on a row of "This page" that names it. */
-  readonly collection?: string | undefined;
 }
 
 /** One document of a list: its button opens it. */
@@ -105,7 +103,6 @@ function DocumentRow({
   oneLine = false,
   showPath = false,
   places = [],
-  collection,
 }: DocumentRowProps) {
   const mark = dirty ? <DraftDot strings={strings} /> : undefined;
   const tag = hidden ? badge('hidden', strings.badgeHidden) : undefined;
@@ -144,16 +141,7 @@ function DocumentRow({
             documentKey={documentKey}
             name={name}
             mark={mark}
-            tag={
-              collection === undefined ? (
-                tag
-              ) : (
-                <>
-                  {tag}
-                  <span class="row-collection">{collection}</span>
-                </>
-              )
-            }
+            tag={tag}
           />
         )}
       </button>
@@ -196,22 +184,15 @@ export function SidePanel({
     elsewhere,
     sharedCollections,
   });
-  const namedSet = new Set(named ?? []);
-  /** The readable name of the collection a document belongs to. */
-  const collectionOf = (key: string): string | undefined => {
-    const collection = collectionOfKey(key);
-    return collection === undefined ? undefined : collectionName(collection);
-  };
   const namesakes = namesakesOf(groups.shared, (key) => nameOf?.(key));
   /** A shared row with an unsaved draft or the open document opens the group, so the row and its mark are seen. */
   const sharedHasWork = groups.shared.some(
     (key) => dirty.has(key) || key === openDocument,
   );
-  /** A row opens its document. A draft's row shows the mark. A named row of "This page" shows its collection. */
-  const item = (key: string, shared = false, collection?: string) => (
+  /** A row opens its document. A draft's row shows the mark. */
+  const item = (key: string, shared = false) => (
     <DocumentRow
       key={key}
-      collection={collection}
       oneLine={shared}
       showPath={shared && namesakes.has(key)}
       places={
@@ -271,15 +252,7 @@ export function SidePanel({
         <section class="list-group" aria-labelledby="list-group-this-page">
           <h3 id="list-group-this-page">{strings.thisPage}</h3>
           <ul>
-            {groups.thisPage.map((key) =>
-              item(
-                key,
-                false,
-                key !== own && namedSet.has(key)
-                  ? collectionOf(key)
-                  : undefined,
-              ),
-            )}
+            {groups.thisPage.map((key) => item(key))}
             {groups.thisPageLines.map(lineOf)}
           </ul>
         </section>

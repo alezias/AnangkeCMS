@@ -449,8 +449,9 @@ route lists two addresses or more, every one of them matches an entry of that
 collection, and no other such collection does. The `documents` list of a render answer still misses the
 collection.
 
-Both fields are optional: a bundle built before them sends neither. The preview
-protocol is unchanged, and the bridge does not forward them.
+Both fields are optional: a bundle built before them sends neither. The bridge
+sends both to the editor in `preview:rendered`, with the rest of the render
+answer.
 
 ### The address book (`src/book/`)
 

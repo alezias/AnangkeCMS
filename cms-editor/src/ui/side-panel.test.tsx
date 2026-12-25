@@ -1076,26 +1076,6 @@ describe('SidePanel with the names of the render', () => {
     expect(root.querySelectorAll('li.collection-line')).toHaveLength(0);
   });
 
-  it('names the collection of a named row of "This page", but not the own entry', () => {
-    const root = document.createElement('div');
-    render(
-      <SidePanel
-        documents={['blog/a', 'blog/b']}
-        evidence={undefined}
-        own="blog/a"
-        named={['blog/a', 'blog/b']}
-        onCollection={vi.fn()}
-        strings={en}
-        onOpen={vi.fn()}
-      />,
-      root,
-    );
-    const names = [...root.querySelectorAll('.row-collection')].map(
-      (node) => node.textContent,
-    );
-    expect(names).toStrictEqual([collectionName('blog')]);
-  });
-
   it('opens the shared group with five rows or fewer, starts it closed above five, and counts its rows in the heading', () => {
     const data = (count: number) =>
       Array.from({ length: count }, (_, at) => `data:src/d${at}.json`);

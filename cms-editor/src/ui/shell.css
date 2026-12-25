@@ -2728,14 +2728,6 @@ dialog.picker p {
   color: var(--ink-muted);
 }
 
-.row-collection {
-  color: var(--ink-muted);
-}
-
-.row-collection::before {
-  content: "\b7\a0";
-}
-
 @media (hover: none) {
   .list-group-shared .row-place {
     opacity: 1;

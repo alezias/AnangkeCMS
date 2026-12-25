@@ -1077,6 +1077,45 @@ describe('App: the site schema in the side panel', () => {
     ).toStrictEqual(['blog/a']);
   });
 
+  it('gives an address the settings file names no guess from the names: its document is a row of this page', () => {
+    const { root } = attachedApp({
+      view: {
+        ...EMPTY,
+        path: '/blog',
+        documents: ['pages/about', 'pages/legal'],
+        pageNamed: ['pages/about', 'pages/legal'],
+      },
+      props: {
+        fixedPages: signal(['/blog', '/about']),
+        permalinks: signal(new Map([['pages', '/{id}']])),
+        pageDocuments: signal(new Map([['/about', 'pages/legal']])),
+      },
+    });
+    expect(
+      rowKeysOf(root, 'section[aria-labelledby="list-group-this-page"]'),
+    ).toStrictEqual(['pages/about']);
+    expect(root.querySelector('[data-key="pages/legal"]')).toBeNull();
+  });
+
+  it('lists a guessed document of a collection the site shares as shared, when the probe has not answered', () => {
+    const { root } = attachedApp({
+      view: {
+        ...EMPTY,
+        path: '/blog',
+        documents: ['settings/contact', 'blog/a'],
+        pageNamed: ['settings/contact', 'blog/a'],
+      },
+      props: {
+        entries: entriesOf({ settings: { shared: true } }),
+        fixedPages: signal(['/blog', '/contact']),
+        permalinks: signal(new Map([['settings', '/{id}']])),
+      },
+    });
+    expect(rowKeysOf(root, '.list-group-shared')).toStrictEqual([
+      'settings/contact',
+    ]);
+  });
+
   it.each([
     [
       'the label the schema gives it',

@@ -111,7 +111,8 @@ export function pageGroupsOf(input: PageGroupsInput): PageGroups {
     const found = complete?.documents.get(key);
     if (pinned.has(key) || (found?.body.length ?? 0) > 0) {
       const places = found?.places ?? [];
-      if (places.length === 0) return pinned.has(key) ? 'thisPage' : undefined;
+      // Body text in no landmark element (a site without a main or a footer element) is the page's own text.
+      if (places.length === 0) return 'thisPage';
       return places.every(isChrome) ? 'shared' : 'thisPage';
     }
     return (found?.head.length ?? 0) > 0 ? 'metadata' : undefined;
@@ -119,7 +120,9 @@ export function pageGroupsOf(input: PageGroupsInput): PageGroups {
   const groupOf = (key: string): Group | undefined => {
     if (roles.get(key) === 'elsewhere') return elsewhereGroupOf(key);
     if (!probedSet.has(key)) return pinned.has(key) ? 'thisPage' : undefined;
-    if (listed.has(key)) return isShared(key) ? 'shared' : 'thisPage';
+    // The page's own document is its first entry under "This page", even when its collection is shared or it is a data file.
+    if (listed.has(key))
+      return isShared(key) && key !== input.own ? 'shared' : 'thisPage';
     return metadata.has(key) ? 'metadata' : undefined;
   };
   const groupOfKey = new Map<string, Group>();

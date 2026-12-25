@@ -2,7 +2,13 @@
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
 import { effect, type ReadonlySignal } from '@preact/signals';
-import { documentName, underBase, withBase, withoutBase } from 'cms-contract';
+import {
+  collectionOfKey,
+  documentName,
+  underBase,
+  withBase,
+  withoutBase,
+} from 'cms-contract';
 import type { ComponentChildren } from 'preact';
 import {
   useEffect,
@@ -484,20 +490,6 @@ export function App({
   const fixedList = fixedPages?.value;
   const namedPages = pageDocuments?.value ?? NO_PAGE_DOCUMENTS;
   const permalinkMap = permalinks?.value ?? NO_PERMALINKS;
-  /** The own documents of the other pages: the fixed pages' (a page may read a footer's home document), and the documents the settings file's pages name for the other addresses. A page may read them, but they are not its own. */
-  const elsewhere = useMemo(() => {
-    const fixed = (fixedList ?? [])
-      .filter((path) => path !== sitePath)
-      .map((path) => ownDocumentOf(path, view.documents, permalinkMap));
-    const named = [...namedPages]
-      .filter(([path]) => sitePath === undefined || !samePage(path, sitePath))
-      .map(([, key]) => key);
-    return new Set(
-      [...fixed, ...named].filter(
-        (key): key is string => key !== undefined && key !== pageKey,
-      ),
-    );
-  }, [fixedList, namedPages, sitePath, view.documents, permalinkMap, pageKey]);
   const schemaEntries = entries?.value;
   /** The collections the settings file marks as shared across the site. */
   const sharedCollections = useMemo(
@@ -509,6 +501,39 @@ export function App({
       ),
     [schemaEntries],
   );
+  /** The own documents of the other pages: the fixed pages' (a page may read a footer's home document), and the documents the settings file's pages name for the other addresses. A page may read them, but they are not its own. */
+  const elsewhere = useMemo(() => {
+    const named = [...namedPages]
+      .filter(([path]) => sitePath === undefined || !samePage(path, sitePath))
+      .map(([, key]) => key);
+    // What the settings file says wins over a guess from the names: a fixed page the file names gets no guess, and a guess of
+    // a collection the site shares stays out, so the collection lists the document as shared.
+    const guessed = (fixedList ?? [])
+      .filter(
+        (path) =>
+          path !== sitePath &&
+          ![...namedPages.keys()].some((address) => samePage(address, path)),
+      )
+      .map((path) => ownDocumentOf(path, view.documents, permalinkMap))
+      .filter(
+        (key): key is string =>
+          key !== undefined &&
+          !sharedCollections.has(collectionOfKey(key) ?? ''),
+      );
+    return new Set(
+      [...guessed, ...named].filter(
+        (key): key is string => key !== undefined && key !== pageKey,
+      ),
+    );
+  }, [
+    fixedList,
+    namedPages,
+    sharedCollections,
+    sitePath,
+    view.documents,
+    permalinkMap,
+    pageKey,
+  ]);
   /** The label the site gives a collection, so a line names it as the collection's own name does. */
   const collectionLabelOf = (collection: string): string | undefined =>
     schemaEntries?.get(collection)?.label;

@@ -317,6 +317,48 @@ describe('pageGroupsOf with the names of the render', () => {
     expect(groups.thisPageLines).toStrictEqual([]);
   });
 
+  it("lists another page's document whose text shows in no landmark element as this page", () => {
+    const evidence = evidenceOf({
+      'homepage/index': { body: [['text']], head: [], allocated: [['text']] },
+    });
+    const groups = pageGroupsOf({
+      documents: ['blog/post', 'homepage/index'],
+      dirtyDocuments: [],
+      evidence,
+      openDocument: undefined,
+      own: 'blog/post',
+      named: ['blog/post', 'homepage/index'],
+      elsewhere: new Set(['homepage/index']),
+    });
+    expect(groups.shared).toStrictEqual([]);
+    expect(groups.thisPage).toStrictEqual(['blog/post', 'homepage/index']);
+  });
+
+  it("puts the page's own document first under This page, even in a collection the site shares", () => {
+    const groups = pageGroupsOf({
+      documents: ['settings/site', 'settings/theme', 'blog/a'],
+      dirtyDocuments: [],
+      evidence: undefined,
+      openDocument: undefined,
+      own: 'settings/site',
+      sharedCollections: new Set(['settings']),
+    });
+    expect(groups.thisPage).toStrictEqual(['settings/site', 'blog/a']);
+    expect(groups.shared).toStrictEqual(['settings/theme']);
+  });
+
+  it("puts the page's own data file under This page, and another data file under shared", () => {
+    const groups = pageGroupsOf({
+      documents: ['data:src/menu.json', 'data:src/theme.json'],
+      dirtyDocuments: [],
+      evidence: undefined,
+      openDocument: undefined,
+      own: 'data:src/menu.json',
+    });
+    expect(groups.thisPage).toStrictEqual(['data:src/menu.json']);
+    expect(groups.shared).toStrictEqual(['data:src/theme.json']);
+  });
+
   it('lists the documents of a collection the site shares under shared, named by this page or not', () => {
     const groups = pageGroupsOf({
       documents: ['blog/a', 'settings/site', 'settings/theme'],
