@@ -53,7 +53,11 @@ const getContainer = () =>
     ...containerSiteOptions(readManifest<unknown>('bundle.json')),
   }));
 
+// For the life of the process, as what the site's modules keep is.
+const readByPaths = new Set<string>();
+
 const siteOfBuild: AddressDeps['site'] = () => ({
+  readByPaths,
   routes: readManifest<RouteRecord[]>('routes.json') ?? [],
   rules: urlRules,
   loadPage: (route) =>

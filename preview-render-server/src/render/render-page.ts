@@ -26,6 +26,8 @@ export interface PageModule {
 export interface RenderPageDeps {
   routes: RouteRecord[];
   rules: UrlRules;
+  /** Every collection that a getStaticPaths of the site has read whole in this process. */
+  readByPaths?: Set<string>;
   /** The page's module, or undefined if the build has none for this route. */
   loadPage(route: RouteRecord): Promise<PageModule> | undefined;
   renderToString(
@@ -59,18 +61,21 @@ export interface RenderedPage {
 const same = (a: unknown, b: unknown) => String(a ?? '') === String(b ?? '');
 
 /** Runs a page's getStaticPaths. Undefined for a page that has none. `pathCollections` takes the collections it reads
- *  whole. */
+ *  whole, and `readByPaths` adds them to those of the calls before. */
 export async function staticPathsOf(
   page: PageModule,
   route: RouteRecord,
   rules: UrlRules,
   pathCollections: Set<string>,
+  readByPaths?: Set<string>,
 ): Promise<StaticPath[] | undefined> {
   const { getStaticPaths } = page;
   if (typeof getStaticPaths !== 'function') return undefined;
-  return runStaticPaths(pathCollections, async () =>
+  const paths = await runStaticPaths(pathCollections, async () =>
     getStaticPaths({ paginate: createPaginate(route, rules) }),
   );
+  for (const collection of pathCollections) readByPaths?.add(collection);
+  return paths;
 }
 
 export async function renderPage(
@@ -89,7 +94,13 @@ export async function renderPage(
     let props: Record<string, unknown> = {};
     const pathCollections = new Set<string>();
     const pathsStarted = performance.now();
-    const paths = await staticPathsOf(page, route, deps.rules, pathCollections);
+    const paths = await staticPathsOf(
+      page,
+      route,
+      deps.rules,
+      pathCollections,
+      deps.readByPaths,
+    );
     if (paths !== undefined) {
       pathsMs += performance.now() - pathsStarted;
       // A rename or a new draft shows up here: the overlay is already active.
@@ -117,7 +128,13 @@ export async function renderPage(
         address: pathSegments(url.pathname, deps.rules.base) as string[],
         params,
         props,
-        pathCollections: [...pathCollections],
+        // A site that keeps a collection in a variable of a module reads it once, so a later getStaticPaths reads
+        // nothing: what the earlier ones read stands for it.
+        pathCollections: [
+          ...(paths !== undefined && pathCollections.size === 0
+            ? (deps.readByPaths ?? pathCollections)
+            : pathCollections),
+        ],
       },
       pathsMs,
       renderMs: performance.now() - started,

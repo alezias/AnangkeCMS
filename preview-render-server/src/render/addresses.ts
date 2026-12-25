@@ -31,6 +31,8 @@ export interface AddressDeps extends HandlerDeps {
   site(): {
     routes: RouteRecord[];
     rules: UrlRules;
+    /** As in RenderPageDeps. */
+    readByPaths?: Set<string>;
     loadPage(route: RouteRecord): Promise<PageModule> | undefined;
   };
 }
@@ -54,11 +56,11 @@ async function addressesOf(
   envelope: Envelope,
   forms: ReadonlySet<string>,
 ): Promise<ListedAddress[]> {
-  const { rules, loadPage } = deps.site();
+  const { rules, loadPage, readByPaths } = deps.site();
   const page = await loadPage(route);
   if (!page) return [];
   const paths = await runWithOverlay(contextOf(envelope), () =>
-    staticPathsOf(page, route, rules, new Set()),
+    staticPathsOf(page, route, rules, new Set(), readByPaths),
   );
   const built = deps.builtDocuments();
   const pages = deps.declaredPages();

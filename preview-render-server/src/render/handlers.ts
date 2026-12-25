@@ -21,7 +21,7 @@ import type { Envelope } from './envelope.ts';
 import { parseEnvelope } from './envelope.ts';
 import { extractHead, stripSourceScripts } from './head.ts';
 import { fieldNamedBy } from './marker-error.ts';
-import { ownDocumentOf } from './own-document.ts';
+import { ownDocumentOf, shownBy } from './own-document.ts';
 import type { RenderedPage } from './render-page.ts';
 import { NotFoundError } from './render-page.ts';
 
@@ -41,7 +41,7 @@ export interface HandlerDeps {
   /** The settings file's `pages` (own-document.ts, declaredPagesOf). */
   declaredPages(): ReadonlyMap<string, string>;
   /** What the build knows about the site's JSON data files, for a probe render. */
-  probeSetup(): Omit<ProbeSetup, 'json' | 'exclude' | 'after'>;
+  probeSetup(): Omit<ProbeSetup, 'json' | 'exclude' | 'after' | 'shown'>;
 }
 
 export const json = (
@@ -194,6 +194,7 @@ export async function handleRender(
               ...marking,
               exclude: Object.fromEntries(unmarked),
               after,
+              shown: shownBy(pageUrl.pathname),
             }),
           }),
       imagePlaceholders: true,

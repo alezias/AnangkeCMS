@@ -4,6 +4,7 @@ import { proxyData } from '../overlay/data-proxy.ts';
 import {
   declaredPagesOf,
   ownDocumentOf,
+  shownBy,
   type PageEvidence,
 } from './own-document.ts';
 
@@ -451,5 +452,22 @@ describe('the pages of the settings file', () => {
     expect(
       declaredPagesOf({ settings: { version: 1 }, warnings: [] }),
     ).toStrictEqual(new Map());
+  });
+});
+
+describe('shownBy', () => {
+  it.each([
+    ['its last part', '/blog/post-1', 'blog/post-1', true],
+    ['a part in the middle', '/blog/post-1/comments/', 'blog/post-1', true],
+    ['the rest of the path', '/docs/guides/setup', 'docs/guides/setup', true],
+    ['the id without its language folder', '/about', 'pages/en/about', true],
+    ['the last part of the id', '/b/setup', 'docs/guides/setup', true],
+    ['a letter written as an escape', '/blog/caf%C3%A9', 'blog/café', true],
+    ['only the start of a part', '/blog/post-12', 'blog/post-1', false],
+    ['the name of the collection', '/blog', 'blog/post-1', false],
+    ['nothing of it', '/', 'blog/post-1', false],
+    ['a data file', '/site', 'data:src/data/site.json', false],
+  ])('finds an id in %s: %s shows %s', (_, pathname, key, shown) => {
+    expect(shownBy(pathname)(key)).toBe(shown);
   });
 });

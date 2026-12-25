@@ -76,6 +76,17 @@ export function idForms(keys: Iterable<string>): Set<string> {
   return forms;
 }
 
+/** Whether a URL path shows the id of an entry: in one of its parts, or in what is left from one of them on. */
+export function shownBy(pathname: string): (key: string) => boolean {
+  // Every path is under the root.
+  const segments = pathSegments(pathname, '/') as string[];
+  const values = new Set([
+    ...segments,
+    ...segments.map((_, index) => segments.slice(index).join('/')),
+  ]);
+  return (key) => [...idForms([key])].some((form) => values.has(form));
+}
+
 /** Whether a route parameter shows one of these id forms. Without one, no render of the address can find its own
  *  document by a name or a parameter. */
 export function paramsShow(

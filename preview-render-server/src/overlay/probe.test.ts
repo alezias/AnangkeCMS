@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createProbe,
   isProbeMetadata,
+  PROBE_OWN_TOKEN_CAP,
   PROBE_TOKEN_CAP,
   probeResult,
   replaceData,
@@ -1019,6 +1020,81 @@ describe('the token cap', () => {
       expect(probeResult(probe).capped).toBe(true);
     },
   );
+
+  /** A probe whose cap is already full. */
+  const full = (shown?: (document: string) => boolean) => {
+    const probe = createProbe(shown ? { shown } : {});
+    probe.next = PROBE_TOKEN_CAP + 1;
+    return probe;
+  };
+  const read = (
+    probe: ReturnType<typeof createProbe>,
+    document: string,
+    named?: boolean,
+    fields = 1,
+  ) => {
+    const keys = Array.from({ length: fields }, (_, i) => `f${i}`);
+    return replaceEntry(probe, {
+      data: Object.fromEntries(keys.map((key) => [key, 'Text'])),
+      body: undefined,
+      entry: {
+        schema: {
+          type: 'object',
+          properties: Object.fromEntries(
+            keys.map((key) => [key, { type: 'string' }]),
+          ),
+        },
+      },
+      format: 'json',
+      document,
+      ...(named === undefined ? {} : { named }),
+    });
+  };
+  const marked = (probe: ReturnType<typeof createProbe>) =>
+    Object.values(probeResult(probe).tokens).map((token) => token.document);
+
+  it('marks, past the cap, the entry the address shows and the ones read by name, and no other', () => {
+    const probe = full((document) => document === 'blog/shown');
+    read(probe, 'blog/other');
+    read(probe, 'blog/shown');
+    read(probe, 'blog/named', true);
+    read(probe, 'blog/unnamed', false);
+    expect(marked(probe)).toStrictEqual(['blog/shown', 'blog/named']);
+    expect(probeResult(probe).capped).toBe(true);
+    expect([...probe.short]).toStrictEqual(['blog/other', 'blog/unnamed']);
+  });
+
+  it('marks the body of such an entry past the cap too', () => {
+    const probe = full();
+    const result = replaceEntry(probe, {
+      data: {},
+      body: 'Text',
+      entry: undefined,
+      format: 'md',
+      document: 'blog/a',
+      named: true,
+    });
+    expect(result.body).toBe(`xcms${(PROBE_TOKEN_CAP + 1).toString(36)}x Text`);
+    expect(probeResult(probe).capped).toBe(false);
+  });
+
+  it('has a limit of its own for them', () => {
+    const probe = full();
+    read(probe, 'blog/a', true, PROBE_OWN_TOKEN_CAP);
+    expect(probeResult(probe).capped).toBe(false);
+    read(probe, 'blog/b', true);
+    expect(probeResult(probe).capped).toBe(true);
+    expect(marked(probe)).toHaveLength(PROBE_OWN_TOKEN_CAP);
+    expect([...probe.short]).toStrictEqual(['blog/b']);
+  });
+
+  it('counts none of the limit of its own before the cap', () => {
+    const probe = createProbe();
+    probe.next = PROBE_TOKEN_CAP;
+    read(probe, 'blog/a', true, 3);
+    expect(marked(probe)).toHaveLength(3);
+    expect(probe.ownTokens).toBe(2);
+  });
 
   it('does not count the tokens of data files', () => {
     const probe = createProbe();

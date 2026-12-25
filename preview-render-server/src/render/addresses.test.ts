@@ -5,6 +5,7 @@ import { createAddressBook } from '../book/address-book.ts';
 import type { RouteRecord } from '../manifest/types.ts';
 import { createContentApi } from '../overlay/content-api.ts';
 import { DraftError } from '../overlay/errors.ts';
+import { PROBE_TOKEN_CAP } from '../overlay/probe.ts';
 import { type AddressDeps, handleAddresses } from './addresses.ts';
 import { handleRender } from './handlers.ts';
 import { declaredPagesOf } from './own-document.ts';
@@ -28,6 +29,8 @@ interface Site {
   /** Pattern to page. */
   routes: Record<string, Route>;
   base?: string;
+  /** Each entry is a Markdown file with a body. */
+  bodies?: boolean;
   /** The settings file's `pages`. */
   pages?: Record<string, string>;
 }
@@ -36,11 +39,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function siteOf({ content, routes, base = '/', pages = {} }: Site) {
+function siteOf({
+  content,
+  routes,
+  base = '/',
+  bodies = false,
+  pages = {},
+}: Site) {
   const rules = { base, trailingSlash: 'ignore' as const };
   const entriesOf = (collection: string) =>
     (Object.hasOwn(content, collection) ? content[collection]! : []).map(
-      (id) => ({ collection, id, data: { title: id } }),
+      (id) => ({
+        collection,
+        id,
+        data: { title: id },
+        ...(bodies ? { body: 'Text', filePath: `${id}.md` } : {}),
+      }),
     );
   const api = createContentApi({
     real: {
@@ -91,13 +105,15 @@ function siteOf({ content, routes, base = '/', pages = {} }: Site) {
       revision: 'r',
     })),
   );
+  const readByPaths = new Set<string>();
   const deps: AddressDeps = {
-    site: () => ({ routes: records, rules, loadPage }),
+    site: () => ({ routes: records, rules, loadPage, readByPaths }),
     renderPage: (url) =>
       renderPage(
         {
           routes: records,
           rules,
+          readByPaths,
           loadPage,
           renderToString: async (pattern, options) => {
             await routes[pattern as string]!.render?.(
@@ -126,6 +142,17 @@ function siteOf({ content, routes, base = '/', pages = {} }: Site) {
   return {
     deps,
     records,
+    /** POST /__preview/render of a path, with these probe options. */
+    async render(path: string, probe?: true) {
+      const response = await handleRender(
+        post(
+          `/__preview/render?path=${encodeURIComponent(path)}`,
+          JSON.stringify({ documents: {}, ...(probe ? { probe } : {}) }),
+        ),
+        deps,
+      );
+      return (await response.json()) as Loose;
+    },
     /** POST /__preview/addresses with these drafts, or for one route. */
     async ask(documents: Record<string, unknown> = {}, route?: string) {
       const query =
@@ -247,6 +274,78 @@ describe('the address book of the shapes of a site', () => {
         })),
       },
     ]);
+  });
+
+  /** A site that keeps its posts in a variable of a module, and passes no entry in the props. */
+  const cachedPosts = (): Site['routes'] => {
+    let posts: Promise<{ id: string }[]> | undefined;
+    const load = (api: Api) => {
+      posts ??= api.getCollection('post');
+      return posts;
+    };
+    return {
+      '/[slug]': {
+        paths: async (api) =>
+          (await load(api)).map(({ id }) => ({ params: { slug: id } })),
+      },
+    };
+  };
+
+  it('finds the posts of a site that reads them once, with what an earlier getStaticPaths read', async () => {
+    const site = siteOf({
+      content: { post: ['a', 'b'] },
+      routes: cachedPosts(),
+    });
+    const book = await site.book();
+    expect(book.addresses.map(({ own }) => own)).toStrictEqual(
+      ['a', 'b'].map((id) => ({ document: `post/${id}`, rule: 'param' })),
+    );
+  });
+
+  it.each([
+    ['reads nothing', [], { document: 'post/a', rule: 'param' }],
+    ['reads a collection of its own', ['tag'], undefined],
+    ['is missing', undefined, undefined],
+  ])(
+    'uses what was read before only for a page whose getStaticPaths reads nothing: it %s',
+    async (_, reads, own) => {
+      const site = siteOf({
+        content: { post: ['a'], tag: ['x'] },
+        routes: {
+          '/posts/[slug]': { paths: idPaths('post') },
+          '/[slug]': reads
+            ? {
+                paths: async (api) => {
+                  for (const name of reads) await api.getCollection(name);
+                  return [{ params: { slug: 'a' } }];
+                },
+              }
+            : {},
+        },
+      });
+      await site.render('/posts/a');
+      expect((await site.render('/a')).own).toStrictEqual(own);
+    },
+  );
+
+  it('marks the entry a page is about when its collection is past the cap of markers', async () => {
+    const ids = Array.from(
+      { length: PROBE_TOKEN_CAP + 2 },
+      (_, i) => `post-${i}`,
+    );
+    const late = ids.at(-1)!;
+    const site = siteOf({
+      content: { blog: ids },
+      routes: { '/blog/[slug]': { paths: postPaths('blog') } },
+      bodies: true,
+    });
+    const { probe } = await site.render(`/blog/${late}`, true);
+    const marked = new Set(
+      Object.values<Loose>(probe.tokens).map((token) => token.document),
+    );
+    expect(probe.capped).toBe(true);
+    expect(marked.has(`blog/${late}`)).toBe(true);
+    expect(marked.has(`blog/post-${PROBE_TOKEN_CAP}`)).toBe(false);
   });
 
   it('keeps out of named every entry that getStaticPaths asked for by name', async () => {
