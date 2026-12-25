@@ -19,8 +19,8 @@ const PATH = '/blog/blog-1';
 const POST = 'blog/blog-1';
 const LINE = "Cannot read properties of undefined (reading 'title')";
 const NOTE =
-  "This page could not be rendered. Check your last change, or ask the site's developer.";
-const WARNING = `${PATH} could not be rendered. Open it and fix it before you publish.`;
+  "This page is not working. Check your last change, or ask the site's developer.";
+const WARNING = `${PATH} is not working. Fix it before you publish.`;
 
 let browser: Browser | undefined;
 
