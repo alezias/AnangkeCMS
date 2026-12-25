@@ -497,6 +497,28 @@ describe('the title of a row', () => {
   });
 });
 
+describe('the button that moved a row', () => {
+  it('keeps the focus, and gives it to the other one at an end of the list', async () => {
+    const { root } = await formOf();
+    const list = listOf(root, 'Cards');
+    document.body.append(root);
+    const button = (name: string): HTMLButtonElement =>
+      list.querySelector(`button[aria-label="${name}"]`) as HTMLButtonElement;
+    try {
+      await act(() => {
+        button('Move item 1 down').click();
+      });
+      expect(document.activeElement).toBe(button('Move item 2 down'));
+      await act(() => {
+        button('Move item 2 down').click();
+      });
+      expect(document.activeElement).toBe(button('Move item 3 up'));
+    } finally {
+      root.remove();
+    }
+  });
+});
+
 describe('the dot on a row', () => {
   it('shows on a closed row with a change inside it, and on no other', async () => {
     const { root } = await formOf();

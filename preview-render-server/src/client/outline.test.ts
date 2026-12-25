@@ -239,3 +239,132 @@ describe('createOutline', () => {
     expect(geometry()).toStrictEqual(['block', '14px', '24px', '72px', '32px']);
   });
 });
+
+describe('the item of a list and its tint', () => {
+  const frames: FrameRequestCallback[] = [];
+
+  afterEach(() => {
+    frames.length = 0;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+    document.querySelector('avc-moved')?.remove();
+  });
+
+  function made(reduced = false) {
+    vi.useFakeTimers();
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) =>
+      frames.push(frame),
+    );
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: reduced && query === '(prefers-reduced-motion: reduce)',
+        }) as MediaQueryList,
+    );
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(800);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(600);
+    const animate = vi.fn();
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: Element) {
+        const top = Number(this.getAttribute('data-top') ?? 0);
+        const bottom = Number(this.getAttribute('data-bottom') ?? top + 50);
+        return { left: 20, top, right: 220, bottom } as DOMRect;
+      },
+    );
+    Element.prototype.animate = animate;
+    document.body.innerHTML =
+      '<ul><li data-top="10">One</li><li data-top="100">Two</li></ul>';
+    const outline = createOutline(window as Window & typeof globalThis);
+    const layers = (): HTMLElement[] => [
+      ...document.querySelectorAll<HTMLElement>('avc-moved'),
+    ];
+    const arrow = (): string =>
+      (layers()[0]!.firstElementChild as SVGElement).style.transform;
+    return { outline, layers, arrow, animate };
+  }
+
+  it.each([
+    ['where the two items part', [[0, 1, 0]], [[0, 0, 0]], [0, 1]],
+    [
+      'the holder of every field of the item',
+      [
+        [0, 1, 0, 0],
+        [0, 1, 1],
+      ],
+      [[0, 0, 0]],
+      [0, 1],
+    ],
+    ['the field itself, with no other item', [[0, 1]], [], [0, 1]],
+    ['nothing for an item with no place', [], [[0, 0]], undefined],
+    ['nothing when one item holds the other', [[0, 1]], [[0, 1, 0]], undefined],
+    ['nothing for the whole body', [[0], [1]], [], undefined],
+  ])('is %s', (_name, own, other, place) => {
+    expect(made().outline.itemOf(own, other)).toStrictEqual(place);
+  });
+
+  it('tints the element at a place, with an arrow as the move went, and removes the tint', () => {
+    const { outline, layers, arrow, animate } = made();
+    const items = document.querySelectorAll('li');
+    expect(outline.tint([0, 1], false)).toBe(items[1]);
+    const [layer] = layers();
+    expect(layer?.parentElement).toBe(document.documentElement);
+    expect(layer?.style.pointerEvents).toBe('none');
+    expect([layer?.style.display, layer?.style.top]).toStrictEqual([
+      'grid',
+      '100px',
+    ]);
+    expect(arrow()).toBe('rotate(180deg)');
+    expect(animate.mock.calls[0]?.[1]).toStrictEqual({
+      duration: 1500,
+      easing: 'ease-out',
+      fill: 'forwards',
+    });
+    outline.tint([0, 0], true);
+    expect(layers()).toHaveLength(1);
+    expect(arrow()).not.toBe('rotate(180deg)');
+    vi.advanceTimersByTime(1500);
+    expect(layers()).toStrictEqual([]);
+  });
+
+  it('keeps inside the view on a block taller than it', () => {
+    const { outline, layers } = made();
+    const item = document.querySelectorAll('li')[0] as Element;
+    item.setAttribute('data-top', '-100');
+    item.setAttribute('data-bottom', '900');
+    outline.tint([0, 0], true);
+    expect([layers()[0]?.style.top, layers()[0]?.style.height]).toStrictEqual([
+      '0px',
+      '600px',
+    ]);
+  });
+
+  it('stays with the place when the site moves the elements, and moves a running tint without restarting it', () => {
+    const { outline, layers, animate } = made();
+    const list = document.querySelector('ul') as Element;
+    const [one, two] = [...list.children] as [Element, Element];
+    outline.tint([0, 1], false);
+    list.prepend(two);
+    frames.at(-1)?.(0);
+    expect(layers()[0]?.style.top).toBe('10px');
+    expect(outline.tint([0, 0])).toBe(two);
+    expect(animate).toHaveBeenCalledTimes(1);
+    list.append(one);
+    expect(outline.tint([0, 1])).toBe(one);
+  });
+
+  it('starts no tint to move once the last one is gone', () => {
+    const { outline, layers } = made();
+    expect(outline.tint([0, 1])).toBeUndefined();
+    expect(layers()).toStrictEqual([]);
+  });
+
+  it('keeps the tint as it is, then drops it, for a visitor who prefers reduced motion', () => {
+    const { outline, animate } = made(true);
+    outline.tint([0, 1], false);
+    expect(animate.mock.calls[0]?.[1]).toMatchObject({
+      easing: 'steps(1,end)',
+    });
+  });
+});

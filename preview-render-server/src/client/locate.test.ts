@@ -935,3 +935,11 @@ describe('excludeUnlocated', () => {
     ).toBe(fits);
   });
 });
+
+describe('isHidden on an element with no box of its own', () => {
+  it('does not hide what such an element holds', () => {
+    document.body.innerHTML =
+      '<div style="display:contents"><span id="held">x</span></div>';
+    expect(isHidden(document.getElementById('held')!)).toBe(false);
+  });
+});
