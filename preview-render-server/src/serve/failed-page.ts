@@ -26,24 +26,30 @@ const BODY_HEADER =
 type Call = (...args: unknown[]) => unknown;
 
 /**
- * Answers a 500 that ends with no body with `page` instead. Astro answers a page that throws this way when the site has
- * no 500 page. Every other answer goes out as it is written: a 500 with a body is the site's own.
+ * Answers a failed page with `page` instead of Astro's answer, which is one of two. A page that throws before its body
+ * starts is a 500 with no body when the site has no 500 page. A page that throws while its body streams is written up to
+ * the error, then Astro writes its text and destroys the answer with the error; that answer is ended with `page` while its
+ * socket is open. Every other answer goes out as it is written: a 500 with a body is the site's own.
  */
 export function answerEmptyFailure(
   res: ServerResponse,
-  page: () => string,
+  page: (error?: Error) => string,
 ): void {
-  const { writeHead, write, end } = res;
+  const { writeHead, write, end, destroy } = res;
   const send = (method: unknown, args: unknown[]) =>
     (method as Call).apply(res, args);
   /** The status line of a 500, held until its body shows whether there is one. */
   let held: unknown[] | undefined;
+  /** The Content-Type the answer starts with, read when its head is given: Node keeps a head's headers only when they
+   *  were set before it. */
+  let contentType: unknown;
   const release = (): void => {
     res.writeHead = writeHead;
     res.write = write;
     res.end = end;
   };
   res.writeHead = ((...args: unknown[]) => {
+    contentType = contentTypeOf(res, args);
     if (args[0] === 500) {
       held = args;
       return res;
@@ -90,4 +96,41 @@ export function answerEmptyFailure(
       ...args.filter((arg) => typeof arg === 'function'),
     ]);
   }) as ServerResponse['end'];
+  // Astro destroys a streamed answer that broke off with the error, from the callback of its last write. The answer is
+  // ended with the page while the socket is open; any other destroy, such as the client going away, is the original's.
+  res.destroy = ((...args: unknown[]) => {
+    const [error] = args;
+    if (
+      error instanceof Error &&
+      isOpenHtml(res, contentType ?? res.getHeader('content-type'))
+    ) {
+      res.end(page(error));
+      return res;
+    }
+    return send(destroy, args);
+  }) as ServerResponse['destroy'];
+}
+
+/** The Content-Type a head sends: the one given to `writeHead`, else the one set on the answer. */
+function contentTypeOf(res: ServerResponse, head: unknown[]): unknown {
+  const given = head.at(-1);
+  const named =
+    typeof given === 'object' && given !== null
+      ? Object.entries(given).find(
+          ([name]) => name.toLowerCase() === 'content-type',
+        )
+      : undefined;
+  return named?.[1] ?? res.getHeader('content-type');
+}
+
+/** Whether the answer has an HTML head and can still be ended, with its socket open. */
+function isOpenHtml(res: ServerResponse, type: unknown): boolean {
+  return (
+    res.headersSent &&
+    /^text\/html\b/i.test(String(type ?? '')) &&
+    !res.writableEnded &&
+    !res.destroyed &&
+    res.socket !== null &&
+    !res.socket.destroyed
+  );
 }
