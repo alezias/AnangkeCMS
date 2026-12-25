@@ -7,6 +7,7 @@
 // 3 skip an entry, other than an index entry, whose permalink gives another path. A rule with two matches decides nothing.
 // Pure: it reads only the path, the keys and the permalinks.
 import { collectionOfKey } from 'cms-contract';
+import type { OwnDocument } from 'preview-protocol';
 import { pagePathOfKey } from './permalink.ts';
 
 /** The collections whose index entry is the home page. */
@@ -66,6 +67,19 @@ export function ownDocumentOf(
     if (unique.length === 1) return unique[0];
   }
   return undefined;
+}
+
+/**
+ * The document the page at `path` shows: the one its render named, when it named one, else what `ownDocumentOf` finds from
+ * the names. An answer from a bundle without the field gets the names' answer, as it always did.
+ */
+export function pageOwnOf(
+  rendered: OwnDocument | undefined,
+  path: string,
+  documents: readonly string[],
+  permalinks: ReadonlyMap<string, string>,
+): string | undefined {
+  return rendered?.document ?? ownDocumentOf(path, documents, permalinks);
 }
 
 /**

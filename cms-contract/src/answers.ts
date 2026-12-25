@@ -42,6 +42,8 @@ export const schemaAnswerSchema = z.object({
         permalink: z.string().optional(),
         // The name the site config gives the collection; additive, so an answer of an older server still parses.
         label: z.string().optional(),
+        // The settings file says the whole site uses the collection's documents; additive, so an answer of an older server still parses.
+        shared: z.boolean().optional(),
       }),
     )
     .readonly(),
@@ -52,6 +54,9 @@ export const schemaAnswerSchema = z.object({
   // The site's fixed pages, as their route patterns without base (for example `/contact`), with `/` first and the error pages left
   // out. Optional, so an answer of an older server still parses.
   fixedPages: z.array(z.string()).readonly().optional(),
+  // The settings file's `pages`: each address, without the site's base, to the key of the document it shows. Optional, so an
+  // answer of an older server still parses.
+  pages: z.record(z.string(), z.string()).optional(),
   /** The address the live site is served at, only when the site names one. */
   siteUrl: z.string().optional(),
   /** The site's `base`, only for a site that is not at the root. The preview's addresses carry it. */

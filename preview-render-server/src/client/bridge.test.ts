@@ -381,22 +381,66 @@ describe('startBridge', () => {
     });
   });
 
-  it.each<[string, Partial<RenderResponse>]>([
-    ['an older bundle, without `own` and `named`', {}],
+  it.each<[string, Partial<RenderResponse>, Partial<PageMessage>]>([
+    ['an older bundle, without `own` and `named`', {}, {}],
     [
       'a bundle with them',
-      { own: { document: 'blog/blog-1', rule: 'props' }, named: [] },
+      {
+        own: { document: 'blog/blog-1', rule: 'props' },
+        named: ['products/x'],
+      },
+      {
+        own: { document: 'blog/blog-1', rule: 'props' },
+        named: ['products/x'],
+      },
     ],
-  ])('reports the same render for the answer of %s', async (_, extra) => {
-    bridge = await setup(PAGE, []);
-    bridge.fetch.mockResolvedValue(rendered(blocks('<p>x</p>'), extra));
+  ])(
+    'reports the same render for the answer of %s',
+    async (_, extra, added) => {
+      bridge = await setup(PAGE, []);
+      bridge.fetch.mockResolvedValue(rendered(blocks('<p>x</p>'), extra));
 
-    bridge.post(draft());
+      bridge.post(draft());
+
+      await vi.waitFor(() =>
+        expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
+      );
+      expect(bridge.sent().at(-1)).toStrictEqual({
+        type: 'preview:rendered',
+        path: '/blog/blog-1',
+        documents: ['blog/blog-1'],
+        collections: [],
+        limits: [],
+        placeholders: [],
+        renderMs: 4.2,
+        ...added,
+      });
+    },
+  );
+
+  it('sends the answer without its markup, head, mode or probe, and the draft id last', async () => {
+    bridge = await setup(PAGE, []);
+    // The answer also carries a `type` and a `path` of its own: the message keeps its own.
+    const answer = {
+      mode: 'same',
+      probe: { tokens: {} },
+      type: 'preview:error',
+      path: '/elsewhere',
+    };
+    bridge.fetch.mockResolvedValue(
+      rendered(
+        blocks('<p>x</p>'),
+        answer as unknown as Partial<RenderResponse>,
+      ),
+    );
+
+    bridge.post({ ...draft({ 'blog/blog-1': {} }), draftId: 3 });
 
     await vi.waitFor(() =>
       expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
     );
-    expect(bridge.sent().at(-1)).toStrictEqual({
+    const sent = bridge.sent().at(-1) as Record<string, unknown>;
+    expect(sent).toStrictEqual({
       type: 'preview:rendered',
       path: '/blog/blog-1',
       documents: ['blog/blog-1'],
@@ -404,7 +448,28 @@ describe('startBridge', () => {
       limits: [],
       placeholders: [],
       renderMs: 4.2,
+      draftId: 3,
     });
+    expect(sent).not.toHaveProperty('html');
+    expect(sent).not.toHaveProperty('head');
+    expect(sent).not.toHaveProperty('mode');
+    expect(sent).not.toHaveProperty('probe');
+  });
+
+  it('sends no draft id for a draft without one, even when the answer carries a draft id', async () => {
+    bridge = await setup(PAGE, []);
+    bridge.fetch.mockResolvedValue(
+      rendered(blocks('<p>x</p>'), {
+        draftId: 9,
+      } as unknown as Partial<RenderResponse>),
+    );
+
+    bridge.post(draft({ 'blog/blog-1': {} }));
+
+    await vi.waitFor(() =>
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
+    );
+    expect(bridge.sent().at(-1)).not.toHaveProperty('draftId');
   });
 
   it('answers the newest of two quick drafts with its id, and drops the answer to the older one', async () => {

@@ -10,14 +10,12 @@ export const es: Strings = {
   previewTitle: 'Vista previa del sitio',
   documentsHeading: 'Documentos de esta página',
   noDocuments: 'Esta página no lee ningún documento.',
-  readsWholeCollection: (collection) =>
-    `Esta página lee todos los documentos de la colección: ${collection}.`,
-  readNotShownGroup: (count) =>
-    `También los lee esta página (no se muestran): ${count}`,
   metadataGroup: (count) => `En la información de la página: ${count}`,
   thisPage: 'Esta página',
-  sharedGroup: 'Compartido en todo el sitio',
+  sharedGroup: (count) => `Compartido en todo el sitio: ${count}`,
   sharedAlsoUsed: 'También se usan en otras páginas.',
+  collectionLine: (collection, count) => `${collection} (${count})`,
+  openCollection: (collection) => `Abrir ${collection} en Todo el contenido`,
   placeNames: {
     header: 'encabezado',
     nav: 'navegación',

@@ -1,6 +1,6 @@
-// Browser. The editor's side panel on a page of the sample site that reads more documents than it shows, and on a page
-// that reads a whole collection, through the real preview on preview.localhost. The texts are the English ones of
-// cms-editor/src/strings/en.ts; this test does not import cms-editor.
+// Browser. The editor's side panel on a page of the sample site that reads more documents than it shows, through the real
+// preview on preview.localhost. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import
+// cms-editor.
 import {
   type Browser,
   type BrowserContext,
@@ -15,8 +15,8 @@ const BUNDLE = inject('bundleDir');
 /** Reads every post of the blog collection and shows the titles of two of them (blog-1 and blog-2). */
 const PAGE = '/fixtures/post-list';
 const SHOWN = ['blog/blog-1', 'blog/blog-2'];
-/** The rest of the collection, read and not shown, in the order the page read them. */
-const NOT_SHOWN = ['blog/-index', 'blog/blog-3', 'blog/blog-4', 'blog/blog-5'];
+/** The posts the page reads and does not show, and the collection's index: none of them is in the side panel. */
+const NOT_LISTED = ['blog/blog-3', 'blog/blog-4', 'blog/blog-5', 'blog/-index'];
 /** The configuration documents the layout reads: the page shows them, or the probe left some of their values alone, so they stay in the list. */
 const CONFIG = [
   'data:src/config/config.json',
@@ -91,7 +91,16 @@ async function openPage(
 }
 
 /** A row of the side panel's main list: the page's group or the shared one. */
-const LIST_ROW = '#list-panel-page > section > ul > li';
+const LIST_ROW = '#list-panel-page > section :is(ul, details > ul) > li';
+
+/** Waits for the probe's answer, which moves the entries the page shows into "This page". */
+function waitForProbe(page: Page) {
+  return page
+    .locator(
+      `section[aria-labelledby="list-group-this-page"] li[data-key="${SHOWN[0]}"]`,
+    )
+    .waitFor();
+}
 
 /** The keys of the documents in the side panel's main list, in order. */
 function listedKeys(page: Page): Promise<string[]> {
@@ -102,66 +111,39 @@ function listedKeys(page: Page): Promise<string[]> {
     );
 }
 
-/** The collapsed group whose summary starts with `label`: its summary text, whether it is open, and its document keys. */
-async function groupOf(page: Page, label: string) {
-  const group = page
-    .locator('#list-panel-page > details')
-    .filter({ has: page.locator('summary', { hasText: label }) });
-  await group.waitFor();
-  return group.evaluate((element) => ({
-    summary: element.querySelector('summary')?.textContent ?? '',
-    open: (element as HTMLDetailsElement).open,
-    keys: [...element.querySelectorAll('li')].map(
-      (item) => item.getAttribute('data-key') ?? '',
-    ),
-  }));
-}
-
 describe('the side panel of a page that reads more documents than it shows', () => {
-  it('lists the documents the page shows, and a closed group with the rest', async () => {
+  it('lists the documents the page shows and the configuration, with no group for the rest and no note above the list', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
         const page = await context.newPage();
         await openPage(page, cmsOrigin, previewOrigin, PAGE);
-        const group = await groupOf(page, 'Also read by this page (not shown)');
+        await waitForProbe(page);
         expect(await listedKeys(page)).toStrictEqual([...SHOWN, ...CONFIG]);
-        expect(group).toStrictEqual({
-          summary: `Also read by this page (not shown): ${NOT_SHOWN.length}`,
-          open: false,
-          keys: NOT_SHOWN,
-        });
-      } finally {
-        await context.close();
-      }
-    });
-  }, 180_000);
-
-  it('shows the note of the collection the page reads whole', async () => {
-    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
-      const context: BrowserContext = await browserOf().newContext();
-      try {
-        const page = await context.newPage();
-        await openPage(page, cmsOrigin, previewOrigin, PAGE);
-        await page
-          .locator('aside p.note', { hasText: 'This page reads every blog.' })
-          .waitFor();
         expect(
-          await page.locator('aside p.note').allTextContents(),
-        ).toStrictEqual(['This page reads every blog.']);
+          await page
+            .locator('#list-panel-page section:not(.list-group-shared) details')
+            .count(),
+        ).toBe(0);
+        for (const key of NOT_LISTED) {
+          expect(
+            await page.locator(`#list-panel-page [data-key="${key}"]`).count(),
+          ).toBe(0);
+        }
+        expect(await page.locator('aside p.note').count()).toBe(0);
       } finally {
         await context.close();
       }
     });
   }, 180_000);
 
-  it('keeps a shown document in the list while it is typed in, and lists a collapsed one once it is open', async () => {
+  it('keeps a shown document in the list while it is typed in, and after the form is left', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
         const page = await context.newPage();
         const frame = await openPage(page, cmsOrigin, previewOrigin, PAGE);
-        await groupOf(page, 'Also read by this page (not shown)');
+        await waitForProbe(page);
         await page
           .locator(`${LIST_ROW}[data-key="${SHOWN[0]}"] > button`)
           .click();
@@ -173,31 +155,7 @@ describe('the side panel of a page that reads more documents than it shows', () 
         expect(await listedKeys(page)).toStrictEqual([...SHOWN, ...CONFIG]);
         // Back shows the list again, with the typed title kept as a draft.
         await page.locator('.panel-back').click();
-        expect(
-          (await groupOf(page, 'Also read by this page (not shown)')).keys,
-        ).toStrictEqual(NOT_SHOWN);
-        // A collapsed document, once it is open, is listed with the others: the form's document is never collapsed.
-        await page
-          .locator('#list-panel-page > details > summary', {
-            hasText: 'Also read by this page (not shown)',
-          })
-          .click();
-        await page
-          .locator(`aside details li[data-key="${NOT_SHOWN[1]}"] > button`)
-          .click();
-        await page
-          .locator(`section.form[data-document="${NOT_SHOWN[1]}"]`)
-          .waitFor();
-        // The open document hides the list, so its row is looked for in the page, not on screen.
-        await page
-          .locator(`${LIST_ROW}[data-key="${NOT_SHOWN[1]}"]`)
-          .waitFor({ state: 'attached' });
-        expect(await listedKeys(page)).toStrictEqual([
-          SHOWN[0],
-          SHOWN[1],
-          NOT_SHOWN[1],
-          ...CONFIG,
-        ]);
+        expect(await listedKeys(page)).toStrictEqual([...SHOWN, ...CONFIG]);
       } finally {
         await context.close();
       }
