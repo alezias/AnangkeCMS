@@ -286,9 +286,10 @@ preloaded, and the first render of such a body loads the config.
 
 A page that cannot be rendered answers `500`, `503` or `504` with the first line of
 the error, which the editor shows. The line passes `safeErrorLine` (`error-line.ts`)
-where it leaves the node: values of environment variables that look like secrets are
-replaced, a sign-in is cut from an address, folders of the server are cut from paths,
-and the line is capped at 300 characters. Known limit: an unquoted path with a space,
+where it leaves the node: values of environment variables that look like secrets,
+secret query values and what follows `Bearer` are replaced, the sign-in part of an
+address is left out, folders of the server are cut from paths, and the line is capped
+at 300 characters. Known limit: an unquoted path with a space,
 outside the site, temporary and home folders, keeps what follows the space. The log
 keeps the whole error.
 

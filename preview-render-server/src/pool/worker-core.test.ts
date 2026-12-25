@@ -158,6 +158,24 @@ describe('startServer', () => {
     });
   });
 
+  it('keeps a secret and a sign-in out of the answer when the handler throws', async () => {
+    process.env.WORKER_TEST_TOKEN = 'first-half\nsecond-half';
+    try {
+      const port = await startServer(
+        writeBuild(
+          "async () => { throw new Error('bad first-half\\nsecond-half at https://u@host/x'); }",
+        ),
+        'k',
+      );
+      const answer = await call(port, { [WORKER_KEY_HEADER]: 'k' });
+      expect(answer.text).toBe(
+        'Worker request failed: bad *** at https://***@host/x',
+      );
+    } finally {
+      delete process.env.WORKER_TEST_TOKEN;
+    }
+  });
+
   it('keeps the status of a response the handler already started when it then throws', async () => {
     const port = await startServer(
       writeBuild(

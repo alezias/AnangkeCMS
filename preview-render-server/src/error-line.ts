@@ -3,8 +3,15 @@
 import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 
-/** Names of environment variables whose value is a secret. */
-const SECRET_NAME = /TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL/i;
+/** Names of environment variables whose value is a secret. The short words count only as a whole part of a name, so
+ *  `PATH`, `AUTHOR` and the shell's `PWD` are not secrets. */
+const SECRET_NAME =
+  /TOKEN|SECRET|KEY|PASSWORD|PASSWD|CREDENTIAL|DATABASE_URL|CONNECTION_STRING|(^|_)(PAT|AUTH)$|_(PWD|DSN)$/i;
+/** The value of a query parameter whose name says it signs in. */
+const SECRET_QUERY =
+  /([?&][^=&\s'"?#]*(?:token|secret|key|password|passwd|credential|signature|sig|auth)=)[^&\s'"#]+/gi;
+/** Eight characters or more, so that the word after `Bearer` in a sentence stays. */
+const BEARER = /\b(Bearer\s+)[\w.~+/=-]{8,}/gi;
 /** A shorter value is no secret, and replacing it would mangle the text. */
 const MIN_SECRET = 4;
 const MAX_LENGTH = 300;
@@ -47,7 +54,10 @@ export function safeErrorLine(
       .map((part) => part.trim())
       .find((part) => part !== '') ?? '';
   shown = shown
-    .replace(/\/\/[^/\s@'"]+:[^/\s@'"]*@/g, '//***@')
+    // Up to the last `@` of the host part: a password may hold one, and a token may stand alone before it.
+    .replace(/\/\/[^/\s'"]+@/g, '//***@')
+    .replace(SECRET_QUERY, '$1***')
+    .replace(BEARER, '$1***')
     .replace(/file:\/\/(?:\/(?=[A-Za-z]:))?/g, '');
   for (const [folder, name] of folders) {
     // An empty folder or a root would rewrite every path.

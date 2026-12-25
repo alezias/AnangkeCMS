@@ -14,6 +14,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { safeErrorLine } from '../error-line.ts';
+import { errorMessage } from '../error-message.ts';
 import { timingEnabled, timingFigure } from '../timing.ts';
 import { firstLine } from './errors.ts';
 import {
@@ -73,7 +74,8 @@ export async function startServer(
       handler(req, res, () => res.writeHead(404).end('Not Found')),
     ).catch((error: unknown) => {
       if (!res.headersSent) res.writeHead(500);
-      res.end(`Worker request failed: ${firstLine(error)}`);
+      // The whole message, not its first line: a secret with a line break is found only whole.
+      res.end(`Worker request failed: ${safeErrorLine(errorMessage(error))}`);
     });
   });
   // Nothing keeps the process alive but its IPC channel, and the process's end closes the server.
@@ -144,7 +146,7 @@ function failedReply(id: number, error: unknown): Reply {
     status: 500,
     headers: { 'content-type': 'text/plain; charset=utf-8' },
     body: new TextEncoder().encode(
-      `Page render failed: ${safeErrorLine(firstLine(error))}`,
+      `Page render failed: ${safeErrorLine(errorMessage(error))}`,
     ),
   };
 }

@@ -1,7 +1,11 @@
 // POST /api/publish. The body says which pages failed to render, if any (publishRequestSchema). The route has the
 // guards of PUT /api/changes (a JSON content type, no `Sec-Fetch-Site: cross-site`), so a page of another site cannot
 // start one. The answer is the publish's: 200, 409, 422, 500, 502 or 503 (`busy`, `build-in-progress`, `upstream-changed`).
-import { type PublishAnswer, publishRequestSchema } from 'cms-contract';
+import {
+  type PublishAnswer,
+  type PublishRequest,
+  publishRequestSchema,
+} from 'cms-contract';
 import type { Hono } from 'hono';
 import type { Identity } from '../git/repo.ts';
 import { BodyTooLargeError, readBody } from './body.ts';
@@ -22,7 +26,7 @@ export interface PublishRouteDeps {
 // publish checks the build rather than skip it. An empty body, and one without the field, say that none did.
 async function failedRendersOf(
   request: Request,
-): Promise<readonly string[] | undefined> {
+): Promise<PublishRequest['renderFailed']> {
   try {
     const text = new TextDecoder().decode(
       await readBody(request, MAX_PUBLISH_BYTES),
