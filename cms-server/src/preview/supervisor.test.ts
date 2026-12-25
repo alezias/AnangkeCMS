@@ -24,6 +24,7 @@ const INTERNAL = 'bb'.repeat(32);
 const SECRETS = { previewTokenSecret: TOKEN, previewInternalSecret: INTERNAL };
 const SITE_CONFIG = '/work/sites/sample-site.config.ts';
 const START = '/repo/preview-render-server/src/start.ts';
+const SITE_FOLDER = '/repo/.cms/sample-site/repo';
 const CONFIG_URL = `http://127.0.0.1:${PORT}/__preview/config`;
 const A: BundleRef = { bundleId: 'a', dir: '/bundles/a' };
 const B: BundleRef = { bundleId: 'b', dir: '/bundles/b' };
@@ -178,6 +179,7 @@ const BASE = {
   editorOrigin: ORIGIN,
   secrets: SECRETS,
   siteConfig: SITE_CONFIG,
+  siteFolder: SITE_FOLDER,
   startScript: START,
 };
 
@@ -410,7 +412,7 @@ describe('createSupervisor start', () => {
     const child = childAt(fake.world, 0);
     expect(child.command).toBe(process.execPath);
     expect(child.args).toEqual([START, SITE_CONFIG, '--out', '/bundles/a']);
-    expect(child.cwd).toBe(path.resolve(path.dirname(START), '..'));
+    expect(child.cwd).toBe(SITE_FOLDER);
     expect(
       pick(child.env, [
         'PREVIEW_EDITOR_ORIGINS',
@@ -785,6 +787,7 @@ describe('createSupervisor with the real defaults', () => {
     const supervisor = createSupervisor({
       ...BASE,
       port,
+      siteFolder: root,
       startScript: writeFakeStart(root),
     });
     try {
@@ -818,6 +821,7 @@ describe('createSupervisor with the real defaults', () => {
     const supervisor = createSupervisor({
       ...BASE,
       port,
+      siteFolder: root,
       startScript: writeFakeStart(root),
     });
     try {
@@ -850,8 +854,9 @@ describe('createSupervisor with the real defaults', () => {
     const supervisor = createSupervisor({
       ...BASE,
       port,
-      // The node runs in the parent of the script's folder: `root/missing`, which is absent.
-      startScript: path.join(root, 'missing', 'app', 'start.mjs'),
+      // The node runs in the site folder, which is absent.
+      siteFolder: path.join(root, 'missing'),
+      startScript: writeFakeStart(root),
     });
     try {
       const starting = supervisor.start(A);
@@ -1231,6 +1236,7 @@ describe('createSupervisor with the real defaults: output of the node', () => {
     const supervisor = createSupervisor({
       ...BASE,
       port,
+      siteFolder: root,
       startScript: writeFakeStart(root),
     });
     try {
@@ -1252,6 +1258,7 @@ describe('createSupervisor with the real defaults: output of the node', () => {
     const supervisor = createSupervisor({
       ...BASE,
       port,
+      siteFolder: root,
       startScript: writeFakeStart(root),
     });
     try {
@@ -1435,6 +1442,7 @@ describe('createSupervisor with the real defaults: the stderr of the node', () =
     const supervisor = createSupervisor({
       ...BASE,
       port,
+      siteFolder: root,
       startScript: writeFakeStart(root),
       log,
     });

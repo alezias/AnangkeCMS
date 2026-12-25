@@ -54,6 +54,11 @@ export interface SupervisorOptions {
   readonly siteConfig: string;
   /** The pages that reload instead of patch, from the site config (PREVIEW_RELOAD_PATHS). Default: none. */
   readonly reloadPaths?: readonly string[];
+  /**
+   * The site folder of the working copy. The node and its render workers run in it, as the build does, so a path that
+   * the site reads relative to the current folder names the same file. The other paths given here are absolute.
+   */
+  readonly siteFolder: string;
   /** Path of preview-render-server's start.ts. Default: the sibling workspace folder. */
   readonly startScript?: string;
   readonly spawn?: (
@@ -177,7 +182,7 @@ export function childEnvironment(
 }
 
 export function createSupervisor(options: SupervisorOptions): Supervisor {
-  const { port, site, editorOrigin, secrets, siteConfig } = options;
+  const { port, site, editorOrigin, secrets, siteConfig, siteFolder } = options;
   const fixedPort = options.fixedPort ?? false;
   // One leaked value would open both the cookie and the internal bearer.
   if (secrets.previewTokenSecret === secrets.previewInternalSecret) {
@@ -186,7 +191,6 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     );
   }
   const startScript = options.startScript ?? DEFAULT_START_SCRIPT;
-  const cwd = path.resolve(path.dirname(startScript), '..');
   const spawnNode = options.spawn ?? defaultSpawn;
   const fetchConfig =
     options.fetch ?? ((url: string, init: RequestInit) => fetch(url, init));
@@ -244,7 +248,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       process.execPath,
       [startScript, siteConfig, '--out', bundle.dir],
       {
-        cwd,
+        cwd: siteFolder,
         env: {
           ...childEnvironment(parentEnv, {
             port,
