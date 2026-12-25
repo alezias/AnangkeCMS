@@ -267,6 +267,43 @@ Where the preview site config or `cms.config.ts` has the same setting, **that on
 
 **What only warns**, in the build log and in `npm run doctor`: an unknown key or a name that matches nothing in the site (with the nearest name), a `version` newer than this CMS knows (the keys it knows still work), and a setting that is also set elsewhere.
 
+## The site report: `npm run site:report`
+
+The report says how well the editor fits your site, and what is missing. It reads a built bundle: by default the last one the CMS built from `cms.config.ts`, so start the CMS once before you run it.
+
+```bash
+npm run site:report                          # the last bundle of cms.config.ts
+npm run site:report -- other.config.ts       # the last bundle of another config
+npm run site:report -- --bundle <folder>     # a bundle folder
+npm run site:report -- --draft "../my-site"  # also draft anangke.json
+npm run site:report -- --strict              # fail on a name that matches nothing
+```
+
+It renders up to three pages of each route, and more where only a render can tell which document a page is about. It does this in a process of its own, so it does not slow a running editor.
+
+Each collection gets a level:
+
+| Level | When |
+| --- | --- |
+| tier 3, as it comes | no `anangke.json`, or no label for the collection in it, or a name in the file that matches nothing of it |
+| tier 2, described | the file has a label for the collection, and names nothing of it that is missing |
+| tier 1, built for it | tier 2, and every field has a title, and no text field looks like a link written without `reference()` |
+
+The report does not check that every text on a page can be found or is marked, so click through your pages too. A field looks like a link when it is named as another collection is (`author` and `authors`).
+
+It also lists:
+
+- names in `anangke.json` that match nothing, among them a `pages` entry that names a missing document;
+- which entries have a page of their own, and what is not known: a route that could not be listed, a page that did not render, and routes rendered on demand;
+- pages that read no document, and fixed pages with no document of their own;
+- the collections a sampled page reads whole, since the page's list does not show their entries;
+- sets that look like lists: an object with three or more objects in it that share a text field. It is a note, never a failure;
+- guesses, for you to decide.
+
+**`--draft <folder>`** takes the folder of your site's `package.json` in your own checkout, never the CMS's clone. It writes `anangke.json` with a label for each collection, the permalinks that every entry of a collection shows (two entries or more), and the fixed pages whose document the site's code names. Guesses are not written. When the file exists, it is not changed, and the report prints what the draft would add.
+
+**`--strict`** ends with an error when a name in the file matches nothing, so your site's CI can run it after a build. An unknown key stays a warning.
+
 ## Labels and help text for your fields
 
 The editor takes the words of a form from your schema, so an editor sees your names and your help, not the CMS's.
