@@ -46,14 +46,14 @@ docker run -d \
 
 ## Packages of a site
 
-The image has the packages of `sample-site`. A site's image adds the others with `npm run site:deps`, which reads the `dependencies` and `devDependencies` of the site's `package.json`. No package is installed on a running server: **a new package needs a new image and a deploy.** A build that fails for that reason logs the names of the missing packages.
+The image has the packages of `sample-site`. A site's image adds the others with `npm run site:deps`, which reads the `dependencies` of the site's `package.json`; with `--dev` it reads the `devDependencies` too. No package is installed on a running server: **a new package needs a new image and a deploy.** A build that fails for that reason logs the names of the missing packages.
 
 Known limits:
 
 - The versions come from the ranges in `package.json`, not from the site's lockfile.
 - A package the image already has keeps the image's version, whatever range the site names.
 - A package at a local path (`file:`, `link:`, `workspace:`, a folder) is refused.
-- Call `site:deps` once in the site's Dockerfile: a later `npm install --no-save` removes what an earlier one added.
+- Call `site:deps` in the site's Dockerfile, with `--dev` when the build needs a devDependency. A later `npm install --no-save` in the same image that does not name a package an earlier one added removes it.
 
 ## The smoke test
 
