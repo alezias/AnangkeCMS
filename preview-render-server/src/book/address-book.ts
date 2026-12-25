@@ -4,7 +4,7 @@
 import { isObject, type OwnDocument } from 'preview-protocol';
 import type { RouteRecord } from '../manifest/types.ts';
 import type { BackgroundWork, RenderJob } from '../pool/pool.ts';
-import { byRoute, pageRoutes } from './claims.ts';
+import { byRoute, dropParamClaims, pageRoutes } from './claims.ts';
 import type { AddressBook, ListedAddress, RouteSample } from './types.ts';
 
 const RULES = new Set<OwnDocument['rule']>(['props', 'read', 'param']);
@@ -142,7 +142,9 @@ export function createAddressBook(
       const complete = listed === listing.length && toRender.length === 0;
       return {
         state: unavailable ? 'unavailable' : complete ? 'complete' : 'building',
-        addresses: entries.map(({ render: _, ...address }) => address),
+        addresses: dropParamClaims(entries).map(
+          ({ render: _, ...address }) => address,
+        ),
         routes: [...samples.values()],
       };
     },

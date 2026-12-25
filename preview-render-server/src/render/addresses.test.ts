@@ -364,6 +364,32 @@ describe('the address book of the shapes of a site', () => {
     ]);
   });
 
+  it.each([
+    ['props', { paths: postPaths('tags') }],
+    ['read', { paths: idPaths('tags'), render: readsBySlug('tags') }],
+  ] as const)(
+    'drops the param claim of a tag list when %s gives the tag another page',
+    async (rule, topic) => {
+      const site = siteOf({
+        content: { tags: ['css'] },
+        routes: {
+          '/tags/[slug]': { paths: idPaths('tags') },
+          '/topics/[slug]': topic,
+        },
+      });
+      const book = await site.book();
+      expect(book.addresses.map(({ path, own }) => [path, own])).toStrictEqual([
+        ['/tags/css', undefined],
+        ['/topics/css', { document: 'tags/css', rule }],
+      ]);
+      expect((await site.ask({ 'tags/new': {} })).body).toStrictEqual({
+        addresses: [
+          { path: '/topics/new', own: { document: 'tags/new', rule } },
+        ],
+      });
+    },
+  );
+
   it('takes the entry of the address among several in the props, also rows of one file', async () => {
     const site = siteOf({
       content: { issues: ['1', '2', '3'], team: ['jane'] },

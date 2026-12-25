@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RouteRecord } from '../manifest/types.ts';
-import { byRoute, pageRoutes } from './claims.ts';
+import { byRoute, dropParamClaims, pageRoutes } from './claims.ts';
 
 const route = (
   pattern: string,
@@ -45,5 +45,31 @@ describe('byRoute', () => {
         trailingSlash: 'ignore',
       }),
     ).toStrictEqual([{ path: '/a', render: false, route: '/[slug]' }]);
+  });
+});
+
+describe('dropParamClaims', () => {
+  const at = (path: string, rule: 'props' | 'read' | 'param', id = 'a') => ({
+    path,
+    own: { document: `tags/${id}`, rule },
+  });
+
+  it.each(['props', 'read'] as const)(
+    'drops a param claim of a document that %s finds at another address',
+    (rule) => {
+      expect(
+        dropParamClaims([at('/tags/a', 'param'), at('/topics/a', rule)]),
+      ).toStrictEqual([{ path: '/tags/a' }, at('/topics/a', rule)]);
+    },
+  );
+
+  it('keeps param claims when nothing stronger names the same document', () => {
+    const addresses = [
+      at('/tags/a', 'param'),
+      at('/en/tags/a', 'param'),
+      at('/topics/b', 'props', 'b'),
+      { path: '/about' },
+    ];
+    expect(dropParamClaims(addresses)).toStrictEqual(addresses);
   });
 });

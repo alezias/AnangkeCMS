@@ -1,7 +1,7 @@
 // The logic of POST /__preview/addresses: the addresses the site's own getStaticPaths lists, with the document that
 // the props of each one name. With `?route=` it lists one route, for the address book. Without it, it answers where the
 // overlay's documents are shown, so a new or renamed one gets its address from the site's code.
-import { byRoute, pageRoutes } from '../book/claims.ts';
+import { byRoute, dropParamClaims, pageRoutes } from '../book/claims.ts';
 import type { Address, ListedAddress } from '../book/types.ts';
 import { safeErrorLine } from '../error-line.ts';
 import { errorMessage } from '../error-message.ts';
@@ -179,7 +179,7 @@ async function shownAt(
     }
   }
   return json({
-    addresses: found.filter(
+    addresses: dropParamClaims(found).filter(
       ({ own }) => own !== undefined && wanted.has(own.document),
     ),
   });

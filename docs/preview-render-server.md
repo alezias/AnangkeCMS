@@ -437,6 +437,10 @@ A paginated page (its props hold the `page` of `paginate()`) has no `own`.
 Fixed pages that pass and name no entry have none either; nor does a page whose
 props are only the entry's data, unless a parameter matches.
 
+A site that keeps the result of `getCollection` in a variable of a module is
+seen reading it on the first render only, so `param` finds nothing on later
+ones. The `documents` list of a render answer has the same gap.
+
 Both fields are optional: a bundle built before them sends neither. The preview
 protocol is unchanged, and the bridge does not forward them.
 
@@ -457,7 +461,9 @@ The addresses come from `getStaticPaths`, with the `props` rule. A page is
 rendered only when its props do not decide and a route parameter shows a
 document id, and for the samples: up to three pages of each route (the first,
 the middle and the last). Pages rendered on demand, `/404`, `/500` and fallback
-routes are not listed.
+routes are not listed. A document that the `param` rule finds at one address
+and `props` or `read` find at another is dropped from the first: the page of a
+tag is not every page with its id in the URL.
 
 The book never delays a render or a start. Its jobs run in a worker of their
 own, at the lowest process priority, during an editing session, once no render
