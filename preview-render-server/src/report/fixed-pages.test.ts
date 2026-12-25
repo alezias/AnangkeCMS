@@ -16,7 +16,11 @@ const facts = (
     settings: collections && { settings: { collections }, warnings: [] },
   }) as unknown as BundleFacts;
 
-const render = (documents: string[]) => ({ documents, collections: [] });
+const render = (documents: string[]) => ({
+  documents,
+  collections: [],
+  marks: [],
+});
 
 const observed = (): Observed => ({
   book: {

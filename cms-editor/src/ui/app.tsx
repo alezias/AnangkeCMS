@@ -5,6 +5,7 @@ import { effect, type ReadonlySignal } from '@preact/signals';
 import {
   collectionOfKey,
   documentName,
+  MARK_NONE,
   underBase,
   withBase,
   withoutBase,
@@ -28,7 +29,11 @@ import {
   besideTargetsOf,
   entryOf,
 } from '../model/click-also.ts';
-import { type ClickTarget, targetsOfClick } from '../model/click-to-edit.ts';
+import {
+  type ClickTarget,
+  targetOfMark,
+  targetsOfClick,
+} from '../model/click-to-edit.ts';
 import { cmsAddressOf } from '../model/cms-address.ts';
 import { documentIdOf } from '../model/content-tree.ts';
 import type { DiscardUndo } from '../model/discard-undo.ts';
@@ -335,6 +340,22 @@ export function App({
     if (body) session.expand.revealBody(origin);
     else session.expand.reveal([...path], origin);
   }
+  /** Opens a document from a click on a mark that names no field of it, at its top. */
+  async function openAtTop(documentKey: string, seq: number): Promise<void> {
+    if (!canOpen() || clickSeq.current !== seq) return;
+    if (openedFrom.current !== documentKey) openedFrom.current = undefined;
+    shell.noteOpened(documentKey);
+    await session.open(documentKey);
+    if (clickSeq.current !== seq) return;
+    if (paneScroll.current !== null) paneScroll.current.scrollTop = 0;
+  }
+  const showNote = (
+    { x, y }: { readonly x: number; readonly y: number },
+    why: Pick<ClickPoint, 'unsearched' | 'calculated'>,
+  ): void => {
+    noteCount.current += 1;
+    setNote({ x, y, id: noteCount.current, ...why });
+  };
   const alsoLabels = {
     item: strings.breadcrumbItem,
     address: strings.addressName,
@@ -347,29 +368,40 @@ export function App({
     forgetClick();
     void (async () => {
       if (!canOpen()) return;
-      const targets = await targetsOfClick(click, {
-        documents: view.documents,
-        read: (key) => session.searchable(key),
-        openKey: session.current.peek()?.key,
-        ownKey: pageKey,
-      });
+      // The site's mark comes before everything else the click says.
+      if (click.mark === MARK_NONE) {
+        showNote(click, { calculated: true });
+        return;
+      }
+      const marked =
+        click.mark === undefined
+          ? undefined
+          : await targetOfMark(click.mark, (key) => session.searchable(key));
+      if (clickSeq.current !== seq) return;
+      if (marked !== undefined && marked.path.length === 0) {
+        await openAtTop(marked.document, seq);
+        return;
+      }
+      const targets = marked
+        ? [marked]
+        : await targetsOfClick(click, {
+            documents: view.documents,
+            read: (key) => session.searchable(key),
+            openKey: session.current.peek()?.key,
+            ownKey: pageKey,
+          });
       if (clickSeq.current !== seq) return;
       const [first] = targets;
       if (first === undefined) {
-        noteCount.current += 1;
-        setNote({
-          x: click.x,
-          y: click.y,
-          id: noteCount.current,
-          unsearched: shell.shown.peek()?.failed,
-        });
+        showNote(click, { unsearched: shell.shown.peek()?.failed });
         return;
       }
       const { path } = click;
       if (
-        path !== undefined &&
-        click.document === first.document &&
-        sameFieldPath(first.path, path)
+        marked !== undefined ||
+        (path !== undefined &&
+          click.document === first.document &&
+          sameFieldPath(first.path, path))
       ) {
         // The page named the field: the ones beside it are read from the document as it opens.
         await openAndReveal(first, seq, 'page', (open) => {

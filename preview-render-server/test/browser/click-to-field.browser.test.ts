@@ -147,6 +147,97 @@ describe('click-to-field', () => {
     },
   );
 
+  /** Puts `html` at the start of the page and clicks, as a person would, on whatever the browser finds at a point: the
+   *  middle of the element, or `inset` px in from its top left corner. */
+  const clicksOn = async (html: string) => {
+    preview = await openPreview('/contact');
+    preview.editClicks(true);
+    preview.post({});
+    await firstShown(preview);
+    await preview.eval(
+      `document.body.insertAdjacentHTML('afterbegin', ${JSON.stringify(html)})`,
+    );
+    return async (selector: string, inset?: number): Promise<ClickMessage> => {
+      const before = preview!.messages.length;
+      await preview!.eval(`(() => {
+        scrollTo(0, 0);
+        const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+        const x = box.left + (${inset} ?? box.width / 2), y = box.top + (${inset} ?? box.height / 2);
+        document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      })()`);
+      let found: ClickMessage | undefined;
+      await waitUntil(async () => {
+        found = preview!.messages
+          .slice(before)
+          .find((m): m is ClickMessage => m.type === 'preview:click');
+        return found !== undefined;
+      });
+      return found!;
+    };
+  };
+
+  /** A card with a link over all of it, and a button laid over a large picture. */
+  const LAID = `
+    <style>
+      .laid, .shot { position: relative; z-index: 9999; background: white; width: 300px; height: 200px; margin: 0; }
+      .laid img { display: block; width: 300px; height: 100px; }
+      .laid p, .laid h3 { margin: 0; height: 40px; }
+      .over, .fill { position: absolute; inset: 0; }
+      .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .shot img { display: block; width: 300px; height: 200px; }
+      .shot a { position: absolute; top: 20px; left: 20px; padding: 30px; }
+    </style>
+    <div class="laid"><img alt="Cover"><p>Excerpt</p><h3>Heading</h3>LINK</div>
+    <div class="shot"><img alt="Hero"><a href="/buy">LABEL</a></div>`;
+
+  it.each([
+    ['the link itself', '<a class="over" href="/post"></a>'],
+    [
+      'a child that holds only words for a screen reader',
+      '<a href="/post"><span class="fill"><span class="sr">Read more</span></span></a>',
+    ],
+  ])('aims a click at what %s covers on a card', async (_, link) => {
+    const click = await clicksOn(
+      LAID.replace('LINK', link).replace('LABEL', 'Buy'),
+    );
+    expect(await click('.laid img')).toMatchObject({
+      tag: 'IMG',
+      href: '/post',
+    });
+    expect(await click('.laid h3')).toMatchObject({
+      tag: 'H3',
+      text: 'Heading',
+      href: '/post',
+    });
+  });
+
+  it.each([
+    ['its own words', 'Buy'],
+    ['words in a child', '<span>Buy</span>'],
+  ])(
+    "keeps a button's padding over a large picture the button's, with %s",
+    async (_, label) => {
+      const click = await clicksOn(
+        LAID.replace('LINK', '').replace('LABEL', label),
+      );
+      expect(await click('.shot a', 5)).toMatchObject({
+        tag: 'A',
+        text: 'Buy',
+        href: '/buy',
+      });
+    },
+  );
+
+  it('sends the mark that the preview build wrote', async () => {
+    preview = await openPreview('/fixtures/empty-string');
+    preview.editClicks(true);
+    preview.post({});
+    await firstShown(preview);
+    expect(await clickMessage(preview, '#preview-mark')).toMatchObject({
+      mark: 'fixtures/define-vars#label',
+    });
+  });
+
   /** Opens the contact page and keeps what each probe of it asks for. With `options`, the page is told them first,
    *  as the editor does after a page load. */
   const probeContact = async (options?: ProbeOptions) => {

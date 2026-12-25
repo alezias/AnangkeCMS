@@ -53,6 +53,8 @@ export interface ClickPoint {
   readonly id: number;
   /** True when the page's fields were never searched, so nothing is known about the clicked place. */
   readonly unsearched?: boolean | undefined;
+  /** True when the site marks the place as worked out by itself. */
+  readonly calculated?: boolean | undefined;
 }
 
 /** The width of the frame's border, which its page starts after. */
@@ -318,9 +320,11 @@ export function Frame({
                 }}
                 box={{ width: box.boxWidth, height: box.boxHeight }}
                 text={
-                  note.unsearched
-                    ? strings.pageNotSearched
-                    : strings.nothingToEdit
+                  note.calculated
+                    ? strings.calculatedBySite
+                    : note.unsearched
+                      ? strings.pageNotSearched
+                      : strings.nothingToEdit
                 }
               />
             )}

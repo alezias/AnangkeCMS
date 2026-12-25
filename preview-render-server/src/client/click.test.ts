@@ -12,8 +12,15 @@ import {
 } from './click.ts';
 import type { LocatedField, Locator } from './locate.ts';
 
+const rangeRects = Object.getOwnPropertyDescriptor(
+  Range.prototype,
+  'getClientRects',
+);
+
 afterEach(() => {
   document.body.innerHTML = '';
+  if (rangeRects)
+    Object.defineProperty(Range.prototype, 'getClientRects', rangeRects);
 });
 
 describe('the blocks of a body', () => {
@@ -444,6 +451,13 @@ describe('the element a click is aimed at', () => {
     document.body.innerHTML =
       '<div id="card"><img id="img"><a id="a" href="/post"><span id="cover"></span><b id="word">Read</b><img id="badge"></a></div>';
     at('a').getClientRects = () => rects as unknown as DOMRectList;
+    at('a').getBoundingClientRect = () => box(0, 0, 10, 10);
+    at('cover').getBoundingClientRect = () => box(0, 0, 10, 10);
+    // The card's picture is larger than the link's own box.
+    at('img').getBoundingClientRect = () => box(0, 0, 100, 100);
+    // The word of the link is shown at the point the tests aim at.
+    Range.prototype.getClientRects = () =>
+      [box(40, 40, 60, 60)] as unknown as DOMRectList;
     document.elementsFromPoint = () => stack.map(at);
   };
   const aim = (id: string, x = 50, y = 50) => {
@@ -502,5 +516,99 @@ describe('the element a click is aimed at', () => {
   it('keeps an element outside any link, without an address', () => {
     card(['img']);
     expect(aimClick(at('card'), 1, 1)).toEqual({ element: at('card') });
+  });
+
+  describe('under a link laid over its card', () => {
+    const rect = box(0, 0, 100, 100);
+
+    /** A card with a link laid over all of it; every element has the card's box unless a test says so. */
+    const laid = (cover: string, stack: string[], text = box(1, 1, 2, 2)) => {
+      document.body.innerHTML = `<div id="card"><h2 id="title">Name</h2><img id="img"><a id="a" href="/post">${cover}</a></div>`;
+      for (const element of document.querySelectorAll('[id]'))
+        element.getBoundingClientRect = () => rect;
+      at('a').getClientRects = () => [rect] as unknown as DOMRectList;
+      Range.prototype.getClientRects = () => [text] as unknown as DOMRectList;
+      document.elementsFromPoint = () => stack.map(at);
+    };
+
+    it.each([
+      ['the link itself', '', 'a', ['a', 'title']],
+      [
+        'a stretched child with words for a screen reader',
+        '<span id="cover"><span>Read more</span></span>',
+        'cover',
+        ['cover', 'a', 'title'],
+      ],
+      ['a link that holds spaces', ' <i></i> ', 'a', ['a', 'title']],
+    ])('is what %s covers', (_, cover, hit, stack) => {
+      laid(cover, stack);
+      expect(aim(hit)).toEqual(['title', '/post']);
+    });
+
+    it('is the link on the words the hit element shows', () => {
+      laid('Buy', ['a', 'img'], box(40, 40, 60, 60));
+      expect(aim('a')).toEqual(['a', '/post']);
+    });
+
+    it('is the link off those words too, over a larger picture', () => {
+      laid('Buy', ['a', 'img']);
+      at('img').getBoundingClientRect = () => box(0, 0, 101, 100);
+      expect(aim('a')).toEqual(['a', '/post']);
+    });
+
+    it.each([
+      ['left', box(-1, 0, 100, 100)],
+      ['top', box(0, -1, 100, 100)],
+      ['right', box(0, 0, 101, 100)],
+      ['bottom', box(0, 0, 100, 101)],
+    ])('is the link when what is beneath passes its %s edge', (_, beneath) => {
+      laid('', ['a', 'img']);
+      at('img').getBoundingClientRect = () => beneath;
+      expect(aim('a')).toEqual(['a', '/post']);
+    });
+
+    it('is the link when only what holds it is beneath', () => {
+      laid('', ['a', 'card', 'img']);
+      expect(aim('a')).toEqual(['a', '/post']);
+    });
+
+    it('is the picture of the link that was hit', () => {
+      laid('<img id="own">', ['own', 'a', 'title']);
+      expect(aim('own')).toEqual(['own', '/post']);
+    });
+  });
+});
+
+describe('the mark at a click', () => {
+  const at = (id: string) => document.getElementById(id)!;
+
+  it('is that of the clicked element or of the nearest one around it', () => {
+    document.body.innerHTML =
+      '<div data-cms="a/b"><p id="p" data-cms="a/b#price"><b id="b">1</b></p><i id="i">x</i></div><u id="u">y</u>';
+    expect(aimClick(at('b'), 0, 0)).toEqual({
+      element: at('b'),
+      mark: 'a/b#price',
+    });
+    expect(aimClick(at('i'), 0, 0).mark).toBe('a/b');
+    expect(aimClick(at('u'), 0, 0)).toEqual({ element: at('u') });
+  });
+
+  it('is read at each click, and kept when it is empty', () => {
+    document.body.innerHTML = '<p id="p" data-cms="none">x</p>';
+    expect(aimClick(at('p'), 0, 0).mark).toBe('none');
+    at('p').setAttribute('data-cms', '');
+    expect(aimClick(at('p'), 0, 0).mark).toBe('');
+  });
+
+  it('is that of the element under a cover, with the address of the link', () => {
+    document.body.innerHTML =
+      '<div><b id="word" data-cms="a/b#price">1</b><a id="a" href="/post" data-cms="a/b"></a></div>';
+    at('a').getClientRects = () => [] as unknown as DOMRectList;
+    document.elementsFromPoint = () => [at('a'), at('word')];
+    expect(aimClick(at('a'), 0, 0)).toEqual({
+      element: at('word'),
+      href: '/post',
+      mark: 'a/b#price',
+    });
   });
 });

@@ -314,6 +314,7 @@ export interface Strings {
   readonly addressName: string;
   /** The note next to a click in the page that leads to no field. */
   readonly nothingToEdit: string;
+  readonly calculatedBySite: string;
   /** The same note when the page's fields could not be searched, so the click may well be on one. */
   readonly pageNotSearched: string;
   readonly fieldPathLabel: (labels: readonly string[]) => string;

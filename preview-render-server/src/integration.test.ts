@@ -2033,6 +2033,13 @@ describe('previewRenderServer survivors', () => {
     });
   });
 
+  it('tells the site that this is the preview build', async () => {
+    const { updateConfig } = await runSetup({ ...site, ...outputs() });
+    expect(updateConfig.mock.calls[0]![0].vite.define).toStrictEqual({
+      'import.meta.env.CMS_PREVIEW': 'true',
+    });
+  });
+
   it('serves the default URL rules until Astro has resolved its config', async () => {
     const { plugins } = await runSetup({ ...site, ...outputs() });
     const source = hook(plugins[0]!, 'load').call(

@@ -5,6 +5,7 @@ import { createAddressBook } from '../book/address-book.ts';
 import type { AddressBook } from '../book/types.ts';
 import type { RouteRecord } from '../manifest/types.ts';
 import type { RenderJob, WorkerHandle, WorkerReply } from '../pool/pool.ts';
+import { marksOf } from './marks.ts';
 
 /** What one rendered page read. */
 interface PageRender {
@@ -12,6 +13,8 @@ interface PageRender {
   documents: string[];
   /** The collections it read whole. */
   collections: string[];
+  /** The `data-cms` marks its HTML holds. */
+  marks: string[];
 }
 
 export interface Observed {
@@ -40,6 +43,7 @@ function renderOf(reply: WorkerReply): PageRender | undefined {
       ? {
           documents: stringsOf(value.documents),
           collections: stringsOf(value.collections),
+          marks: typeof value.html === 'string' ? marksOf(value.html) : [],
         }
       : undefined;
   } catch {

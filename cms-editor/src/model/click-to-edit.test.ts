@@ -6,6 +6,7 @@ import {
   type PageClick,
   readClickToEdit,
   type SettingStorage,
+  targetOfMark,
   targetsOfClick,
   writeClickToEdit,
 } from './click-to-edit.ts';
@@ -263,4 +264,29 @@ describe('a click on a field the page names', () => {
         targetsOfClick(named({ offset: 0 }), contextOf(documents)),
       ).resolves.toEqual([{ document: 'blog/a', path: ['body'] }]);
   });
+});
+
+describe('what a mark names', () => {
+  const documents = () => [
+    json('pages/one', { name: 'One', address: '/a' }),
+    markdown('blog/a', 'Text', { name: 'A' }),
+  ];
+  const targetOf = (mark: string) =>
+    targetOfMark(mark, contextOf(documents()).read);
+
+  it.each([
+    ['pages/one', { document: 'pages/one', path: [] }],
+    ['pages/one#name', { document: 'pages/one', path: ['name'] }],
+    ['blog/a#name', { document: 'blog/a', path: ['data', 'name'] }],
+    ['blog/a#body', { document: 'blog/a', path: ['body'] }],
+  ])('opens %s', async (mark, target) => {
+    await expect(targetOf(mark)).resolves.toStrictEqual(target);
+  });
+
+  it.each(['', 'none', 'pages/two', 'pages/one#price', 'blog/a#data.name'])(
+    'names nothing with %j',
+    async (mark) => {
+      await expect(targetOf(mark)).resolves.toBeUndefined();
+    },
+  );
 });

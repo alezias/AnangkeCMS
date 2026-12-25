@@ -7,6 +7,7 @@ export * from './build-time-paths.ts';
 export * from './display-name.ts';
 export * from './errors.ts';
 export * from './field-tree.ts';
+export * from './mark.ts';
 export * from './refused-keys.ts';
 export * from './requests.ts';
 export * from './shapes.ts';

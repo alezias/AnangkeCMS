@@ -83,36 +83,78 @@ const isPicture = (element: Element): boolean =>
   element.closest('img, picture, svg, video') !== null ||
   !fold(element.textContent);
 
-/** The element a click is aimed at, and the address of the link the click is on. A link can take the clicks of a whole
- *  card, with a pseudo-element or an empty child stretched over it: then the element under that cover is the one the
+/** Whether a point is on one of the boxes, edges included. */
+const holds = (boxes: ArrayLike<DOMRect>, x: number, y: number): boolean =>
+  Array.from(boxes).some(
+    (box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
+  );
+
+/** Whether a point is on the text that the element holds itself, not through an element inside it. */
+function onOwnText(element: Element, x: number, y: number): boolean {
+  const range = element.ownerDocument.createRange();
+  return Array.from(element.childNodes).some((node) => {
+    if (node.nodeType !== TEXT_NODE || !fold(node.nodeValue)) return false;
+    range.selectNodeContents(node);
+    return holds(range.getClientRects(), x, y);
+  });
+}
+
+/** Whether the first element lies wholly inside the box of the second. */
+function liesIn(element: Element, outer: Element): boolean {
+  const box = element.getBoundingClientRect();
+  const around = outer.getBoundingClientRect();
+  return (
+    box.left >= around.left &&
+    box.right <= around.right &&
+    box.top >= around.top &&
+    box.bottom <= around.bottom
+  );
+}
+
+/** The element a click on a link is aimed at. A link can take the clicks of a whole card: with a pseudo-element or an
+ *  empty child stretched past its box, or laid over the card itself. Then the element under that cover is the one the
  *  person clicked. */
+function aimInLink(
+  link: Element,
+  target: Element,
+  x: number,
+  y: number,
+): Element {
+  const picture = target.closest('img, picture, svg, video') !== null;
+  const boxes = link.getClientRects();
+  // Past the link's own box, where nothing of the link is shown.
+  const past =
+    boxes.length > 0 &&
+    !holds(boxes, x, y) &&
+    (target === link || (!picture && !fold(target.textContent)));
+  if (!past && (picture || onOwnText(target, x, y))) return target;
+  const stack = link.ownerDocument.elementsFromPoint?.(x, y) ?? [];
+  // A click made with the keyboard has a point that is not on the link: it stays the link's.
+  const beneath =
+    stack.some((item) => link.contains(item)) &&
+    stack.find((item) => !link.contains(item));
+  if (!beneath) return target;
+  // Over its own box, only what the cover hides whole is meant: a button's padding over a large picture is the button's.
+  return past || (!beneath.contains(link) && liesIn(beneath, target))
+    ? beneath
+    : target;
+}
+
+/** The element a click is aimed at, the address of the link the click is on, and what the site marks there. */
 export function aimClick(
   target: Element,
   x: number,
   y: number,
-): { element: Element; href?: string } {
+): { element: Element; href?: string; mark?: string } {
   const link = target.closest('a[href]');
-  if (!link) return { element: target };
-  const href = link.getAttribute('href') as string;
-  const boxes = Array.from(link.getClientRects());
-  if (
-    boxes.length &&
-    !boxes.some(
-      (box) =>
-        x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
-    ) &&
-    (target === link ||
-      (!fold(target.textContent) &&
-        !target.closest('img, picture, svg, video')))
-  ) {
-    const stack = link.ownerDocument.elementsFromPoint?.(x, y) ?? [];
-    // A click made with the keyboard has a point that is not on the link: it stays the link's.
-    const beneath =
-      stack.some((item) => link.contains(item)) &&
-      stack.find((item) => !link.contains(item));
-    if (beneath) return { element: beneath, href };
-  }
-  return { element: target, href };
+  const element = link ? aimInLink(link, target, x, y) : target;
+  // Read at each click, since a script may write it.
+  const mark = element.closest('[data-cms]')?.getAttribute('data-cms');
+  return {
+    element,
+    ...(link && { href: link.getAttribute('href') as string }),
+    ...(mark != null && { mark }),
+  };
 }
 
 const isBody = ({ kind, path }: ProbeToken): boolean =>

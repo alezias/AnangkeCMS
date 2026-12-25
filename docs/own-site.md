@@ -267,6 +267,30 @@ Where the preview site config or `cms.config.ts` has the same setting, **that on
 
 **What only warns**, in the build log and in `npm run doctor`: an unknown key or a name that matches nothing in the site (with the nearest name), a `version` newer than this CMS knows (the keys it knows still work), and a setting that is also set elsewhere.
 
+## Marks for what a click cannot find: `data-cms`
+
+A click in the preview opens the field behind what was clicked. It cannot do that for a text the site makes from a value (a formatted price or date), an icon, or a text that a script draws. Name the field on the element, or on one around it:
+
+| `data-cms` | A click opens |
+| --- | --- |
+| `products/creatine#price` | this field |
+| `products/creatine#variants[id=90].price` | the field of the list item with that `id`, for a list that skips blank items. `variants[2]` also works: the third item |
+| `products/creatine#variants` | the list, for a text such as "from 18.00" that belongs to no single field |
+| `products/creatine` | the document, at its top |
+| `none` | nothing: the click says **Calculated by the site** |
+
+The part before `#` is the document's key: its collection and its id. For a Markdown document, `#body` is the body and any other name is a field of the frontmatter.
+
+The mark of the nearest marked element comes before anything else the click would find. Under a link that covers a card, that is the element beneath, not the link. A mark that names nothing real is ignored, and the report lists it. A script may write or change a mark: it is read at each click.
+
+A preview build sets `import.meta.env.CMS_PREVIEW`. Write marks only when it is set, so your live pages do not show the names of your files:
+
+```astro
+<span data-cms={import.meta.env.CMS_PREVIEW ? `products/${id}#price` : undefined}>
+  {formatPrice(price)}
+</span>
+```
+
 ## The site report: `npm run site:report`
 
 The report says how well the editor fits your site, and what is missing. It reads a built bundle: by default the last one the CMS built from `cms.config.ts`, so start the CMS once before you run it.
@@ -298,6 +322,7 @@ It also lists:
 - pages that read no document and have none of their own, and fixed pages with no document of their own;
 - the collections a sampled page reads whole, since the page's list does not show their entries;
 - sets that look like lists: an object with three or more objects in it that share a text field. It is a note, never a failure;
+- [`data-cms`](#marks-for-what-a-click-cannot-find-data-cms) marks on the sampled pages that name no document or no field. A mark that a script writes is not seen, and since the bundle holds no values, a list item is taken as there when its list is;
 - guesses, for you to decide: among them the address form of entries that were found by a route parameter alone, which is never written to the file.
 
 **`--draft <folder>`** takes the folder of your site's `package.json` in your own checkout, never the CMS's clone. It writes `anangke.json` with a label for each collection, the permalinks that every entry of a collection shows (two entries or more), and a `pages` entry for each fixed page where the editor would pick a document as the page's own and the page asks for that document by name. Change the labels, which are made from the folder names, to the words your editors use. Guesses are not written. When the file exists, it is not changed, and the report prints what the draft would add.
