@@ -433,7 +433,7 @@ and what was read while the page rendered.
 | `pages` | the one that `pages` of the [settings file](own-site.md#settings-the-site-keeps-itself-anangkejson) names for the address, when it exists. Also on a paginated page |
 | `props` | the collection entry that `getStaticPaths` passes, as the props or a direct value of them. With several, the one whose id matches the address |
 | `read` | an entry in `named` whose id matches a route parameter |
-| `param` | an entry of a collection that `getStaticPaths` read with `getCollection`, whose id matches a route parameter. When the page's `getStaticPaths` reads none, the collections that earlier calls read in the same worker |
+| `param` | an entry of a collection that `getStaticPaths` read with `getCollection`, whose id matches a route parameter. When the page's `getStaticPaths` reads none, the collections that the address book's listing read |
 
 An id matches in three ways, tried in this order: the whole id, the id without
 its language folder (`en/`, `pt-BR/`), or its last part. A tie finds nothing.
@@ -442,11 +442,13 @@ Fixed pages that pass and name no entry have none either; nor does a page whose
 props are only the entry's data, unless a parameter matches.
 
 A site that keeps the result of `getCollection` in a variable of a module is
-seen reading it once only. For `param`, each worker remembers what every
-`getStaticPaths` it ran has read, and uses that for a page whose own
-`getStaticPaths` reads nothing. The address book lists every route before it
-renders, so its worker knows them all; a new render worker knows only what it
-has run. The `documents` list of a render answer still misses the collection.
+seen reading it once only. The address book lists every route before it renders
+in the same worker, and what `getStaticPaths` reads during that listing stands
+for a later `getStaticPaths` that reads nothing. No render adds to it, so the
+pages rendered before do not change the answer for a page. A worker that did not
+list, such as the editor's or one that replaces the book's, finds nothing by
+`param` after its first read. The `documents` list of a render answer still
+misses the collection.
 
 Both fields are optional: a bundle built before them sends neither. The preview
 protocol is unchanged, and the bridge does not forward them.

@@ -302,12 +302,29 @@ describe('the address book of the shapes of a site', () => {
     );
   });
 
+  it('gives a page the same document before and after another page was rendered, and after new drafts were placed', async () => {
+    const site = siteOf({
+      content: { post: ['en'] },
+      routes: {
+        '/blog/[slug]': { paths: idPaths('post') },
+        '/[lang]': { paths: async () => [{ params: { lang: 'en' } }] },
+      },
+    });
+    expect((await site.render('/en')).own).toBeUndefined();
+    expect((await site.render('/blog/en')).own).toStrictEqual({
+      document: 'post/en',
+      rule: 'param',
+    });
+    await site.ask({ 'post/en': { title: 'Draft' } });
+    expect((await site.render('/en')).own).toBeUndefined();
+  });
+
   it.each([
     ['reads nothing', [], { document: 'post/a', rule: 'param' }],
     ['reads a collection of its own', ['tag'], undefined],
     ['is missing', undefined, undefined],
   ])(
-    'uses what was read before only for a page whose getStaticPaths reads nothing: it %s',
+    'uses what the listing read only for a page whose getStaticPaths reads nothing: it %s',
     async (_, reads, own) => {
       const site = siteOf({
         content: { post: ['a'], tag: ['x'] },
@@ -323,7 +340,7 @@ describe('the address book of the shapes of a site', () => {
             : {},
         },
       });
-      await site.render('/posts/a');
+      await site.ask({}, '/posts/[slug]');
       expect((await site.render('/a')).own).toStrictEqual(own);
     },
   );

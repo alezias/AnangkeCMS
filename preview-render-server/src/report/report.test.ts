@@ -368,6 +368,35 @@ describe('siteReport: pages', () => {
     expect(made.fixedWithoutDocument).toStrictEqual(['/']);
   });
 
+  it('leaves a page with a document of its own out of those with nothing to edit', () => {
+    const nothing = { documents: [], collections: [] };
+    const made = report(
+      factsOf({ collections: { p: schemaOf({}) }, keys: ['p/a', 'p/b'] }),
+      observedOf(
+        {
+          addresses: [
+            {
+              path: '/docs/a',
+              route: '/[id]',
+              own: { document: 'p/a', rule: 'param' },
+            },
+            { path: '/docs/paired', route: '/paired' },
+            { path: '/docs/bare', route: '/bare' },
+          ],
+        },
+        {
+          renders: new Map([
+            ['/docs/a', nothing],
+            ['/docs/paired', nothing],
+            ['/docs/bare', nothing],
+          ]),
+        },
+      ),
+      new Map([['/docs/paired', { document: 'p/b', named: false }]]),
+    );
+    expect(made.nothingToEdit).toStrictEqual(['/bare']);
+  });
+
   it('counts the document of a paired page, and does not list the page as without one', () => {
     const made = report(
       factsOf({

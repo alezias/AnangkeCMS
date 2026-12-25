@@ -31,7 +31,7 @@ export interface AddressDeps extends HandlerDeps {
   site(): {
     routes: RouteRecord[];
     rules: UrlRules;
-    /** As in RenderPageDeps. */
+    /** RenderPageDeps reads it; the listing of a route fills it. */
     readByPaths?: Set<string>;
     loadPage(route: RouteRecord): Promise<PageModule> | undefined;
   };
@@ -49,18 +49,20 @@ const contextOf = (envelope: Envelope) =>
   });
 
 /** The addresses of one route with the overlay in place. `forms` are the ids an address has to show for a render of it
- *  to be worth it. A dynamic route with no getStaticPaths has none: its pages are rendered on demand. */
+ *  to be worth it. A dynamic route with no getStaticPaths has none: its pages are rendered on demand. `pathCollections`
+ *  takes the collections that getStaticPaths reads whole. */
 async function addressesOf(
   route: RouteRecord,
   deps: AddressDeps,
   envelope: Envelope,
   forms: ReadonlySet<string>,
+  pathCollections = new Set<string>(),
 ): Promise<ListedAddress[]> {
-  const { rules, loadPage, readByPaths } = deps.site();
+  const { rules, loadPage } = deps.site();
   const page = await loadPage(route);
   if (!page) return [];
   const paths = await runWithOverlay(contextOf(envelope), () =>
-    staticPathsOf(page, route, rules, new Set(), readByPaths),
+    staticPathsOf(page, route, rules, pathCollections),
   );
   const built = deps.builtDocuments();
   const pages = deps.declaredPages();
@@ -140,7 +142,14 @@ async function listRoute(
   try {
     return json({
       addresses: route
-        ? await addressesOf(route, deps, envelope, idForms(keys))
+        ? await addressesOf(
+            route,
+            deps,
+            envelope,
+            idForms(keys),
+            // The address book lists every route before it renders in the same worker.
+            deps.site().readByPaths,
+          )
         : [],
     });
   } catch (error) {

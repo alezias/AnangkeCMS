@@ -52,6 +52,8 @@ describe.skipIf(!NAMED)('site:report on AstroWind', () => {
       '  `post`: the permalink may be `/{id}` (7 of 7 entries found by a parameter alone).',
     );
     expect(lines).toContain('  38 addresses listed.');
+    // A post's page reads no document on a later render, but has one of its own, so it is not said to have nothing.
+    expect(lines).not.toContain('  /build-websites-with-ai');
     expect(run.stdout).not.toContain('Not known:');
 
     const drafted = parseSettings(

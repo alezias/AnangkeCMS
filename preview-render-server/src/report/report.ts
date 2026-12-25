@@ -41,7 +41,7 @@ export interface SiteReport {
   };
   /** Sampled pages that read whole collections. */
   readsWhole: { path: string; collections: string[] }[];
-  /** Rendered pages that read no document. */
+  /** Rendered pages that read no document and have none of their own. */
   nothingToEdit: string[];
   /** Listed fixed pages with no document of their own. */
   fixedWithoutDocument: string[];
@@ -159,6 +159,11 @@ export function siteReport(
       .map((route) => route.pattern),
   );
   const address = (path: string): string => siteAddress(facts.base, path);
+  // A page can have a document that its render did not read, as on a site that keeps a collection in a module.
+  const withDocument = new Set([
+    ...book.addresses.flatMap(({ path, own }) => (own ? [path] : [])),
+    ...pairs.keys(),
+  ]);
   const failed = new Set(book.failed);
   return {
     bundle: { id: facts.bundleId, commit: facts.siteCommit },
@@ -193,7 +198,10 @@ export function siteReport(
           : [{ path: address(path), collections }];
       }),
     nothingToEdit: [...renders]
-      .filter(([, render]) => render.documents.length === 0)
+      .filter(
+        ([path, render]) =>
+          render.documents.length === 0 && !withDocument.has(path),
+      )
       .map(([path]) => address(path)),
     fixedWithoutDocument: book.addresses
       .filter(
