@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The panel's two views through the App and a real session: the list view (two tabs, no form) when no document is open, and the
 // document view (a back button, the breadcrumbs, the form) when one is.
-import { type ReadonlySignal, signal } from '@preact/signals';
+import { type ReadonlySignal, type Signal, signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
@@ -13,6 +13,7 @@ import {
 } from '../model/document-names.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
+import { type ShownFields, shownFieldsOf } from '../model/field-map.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
@@ -161,6 +162,7 @@ function mount(
       siteName={signal('Site')}
       permalinks={permalinks}
       names={names}
+      drafts={store}
       contentTree={{
         readSchema: () => getSchema(fetcher),
         listCollection: (collection) => getCollection(fetcher, collection),
@@ -168,7 +170,7 @@ function mount(
     />,
     root,
   );
-  return { root, session, store, view, click };
+  return { root, session, store, view, click, shell };
 }
 
 /** Lets the effects run and their answers render: Preact runs an effect after a frame, so two frames pass first. */
@@ -588,7 +590,7 @@ describe('the click-to-edit matches', () => {
     x: 0,
     y: 0,
     target: 'text',
-    text: 'Repeated',
+    text: 'Repeat',
     tag: 'P',
   };
 
@@ -615,5 +617,98 @@ describe('the click-to-edit matches', () => {
     await clickAgain();
     await vi.waitFor(() => expect(links()).toHaveLength(1));
     expect(session.current.value?.key).toBe('pages/two');
+  });
+
+  /** The documents a click read, on a page whose render named the entries of `named`, with `change` made first. */
+  async function readsOfClick(
+    named: readonly string[],
+    change: (mounted: ReturnType<typeof mount>) => void = () => undefined,
+  ): Promise<readonly string[]> {
+    const read: string[] = [];
+    const mounted = mount();
+    const searchable = mounted.session.searchable.bind(mounted.session);
+    vi.spyOn(mounted.session, 'searchable').mockImplementation((key) => {
+      read.push(key);
+      return searchable(key);
+    });
+    await act(async () => {
+      mounted.view.value = { ...VIEW, pageNamed: named };
+      change(mounted);
+      await settle();
+    });
+    await act(async () => {
+      mounted.click.value = { ...REPEATED, text: 'Repeated' };
+      await settle();
+    });
+    await vi.waitFor(() => expect(mounted.session.current.value).toBeDefined());
+    return [...new Set(read)].sort();
+  }
+
+  it('reads the entries the panel lists, and the others only with no match', async () => {
+    await expect(readsOfClick(['pages/one'])).resolves.toStrictEqual([
+      'pages/one',
+    ]);
+    await expect(readsOfClick([])).resolves.toStrictEqual([
+      'pages/one',
+      'pages/two',
+    ]);
+  });
+
+  it('reads a document with a draft among the first', async () => {
+    await expect(
+      readsOfClick([], ({ store }) => {
+        store.open('pages/two', {
+          revision: 'r-pages/two',
+          value: DOCUMENTS['pages/two'],
+        } as Parameters<typeof store.open>[1]);
+        store.set('pages/two', ['shared'], 'Repeated');
+      }),
+    ).resolves.toStrictEqual(['pages/two']);
+  });
+
+  it('after a finished check of the page, reads only the documents it shows', async () => {
+    const shown = shownFieldsOf(
+      '/pages',
+      {
+        'pages/one': { body: [['shared']], head: [], allocated: [['shared']] },
+        'pages/two': { body: [], head: [], allocated: [['shared']] },
+      },
+      true,
+    );
+    await expect(
+      readsOfClick([], ({ shell }) => {
+        (shell.evidence as Signal<ShownFields | undefined>).value = shown;
+      }),
+    ).resolves.toStrictEqual(['pages/one']);
+  });
+
+  it('says to look in the list when documents were left unread, and Not editable after a finished check', async () => {
+    const keys = Array.from({ length: 101 }, (_, index) => `pages/${index}`);
+    const { root, view, click, shell } = mount(en, (url, init) =>
+      url.includes('key=pages')
+        ? fetchImpl('/api/document?key=pages%2Fone', init)
+        : fetchImpl(url, init),
+    );
+    const noteAfterClick = async (): Promise<string | null | undefined> => {
+      await act(async () => {
+        click.value = { ...REPEATED, text: 'Nowhere' };
+        await settle();
+      });
+      await vi.waitFor(() =>
+        expect(root.querySelector('.click-notes')?.textContent).not.toBe(''),
+      );
+      return root.querySelector('.click-notes')?.textContent;
+    };
+    await act(async () => {
+      view.value = { ...VIEW, documents: keys, pageNamed: [] };
+      await settle();
+    });
+    expect(await noteAfterClick()).toBe(en.pageNotSearched);
+    (shell.evidence as Signal<ShownFields | undefined>).value = shownFieldsOf(
+      '/pages',
+      {},
+      true,
+    );
+    expect(await noteAfterClick()).toBe(en.nothingToEdit);
   });
 });

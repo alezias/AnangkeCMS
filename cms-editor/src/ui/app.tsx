@@ -49,6 +49,7 @@ import { sameFieldPath } from '../model/field-map.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
+import { pageGroupsOf } from '../model/page-groups.ts';
 import {
   ownDocumentOf,
   pageOwnOf,
@@ -376,24 +377,55 @@ export function App({
       const marked =
         click.mark === undefined
           ? undefined
-          : await targetOfMark(click.mark, (key) => session.searchable(key));
+          : // The page wrote the key: only a document the page read, or one the CMS lists, is asked for.
+            await targetOfMark(click.mark, async (key) =>
+              view.documents.includes(key) || (await session.listed(key))
+                ? session.searchable(key)
+                : undefined,
+            );
       if (clickSeq.current !== seq) return;
       if (marked !== undefined && marked.path.length === 0) {
         await openAtTop(marked.document, seq);
         return;
       }
-      const targets = marked
-        ? [marked]
-        : await targetsOfClick(click, {
-            documents: view.documents,
-            read: (key) => session.searchable(key),
-            openKey: session.current.peek()?.key,
-            ownKey: pageKey,
-          });
+      let cut = false;
+      let targets: readonly ClickTarget[];
+      if (marked !== undefined) targets = [marked];
+      else {
+        const openKey = session.current.peek()?.key;
+        const evidence = shell.evidence.peek();
+        const listedRows = pageGroupsOf({
+          documents: view.documents,
+          dirtyDocuments: changedKeys,
+          evidence,
+          openDocument: openKey,
+          own: pageKey,
+          named: view.pageNamed,
+          elsewhere,
+          sharedCollections,
+        });
+        targets = await targetsOfClick(click, {
+          documents: view.documents,
+          read: (key) => session.searchable(key),
+          openKey,
+          ownKey: pageKey,
+          likely: new Set([
+            ...listedRows.thisPage,
+            ...listedRows.shared,
+            ...listedRows.metadata,
+            ...changedKeys,
+            ...(changes?.map((change) => change.key) ?? []),
+          ]),
+          shown: evidence ?? shell.shown.peek(),
+          leftOut: () => {
+            cut = true;
+          },
+        });
+      }
       if (clickSeq.current !== seq) return;
       const [first] = targets;
       if (first === undefined) {
-        showNote(click, { unsearched: shell.shown.peek()?.failed });
+        showNote(click, { unsearched: cut || shell.shown.peek()?.failed });
         return;
       }
       const { path } = click;

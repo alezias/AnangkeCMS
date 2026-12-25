@@ -827,6 +827,25 @@ describe('App click-to-field', () => {
       expect(root.querySelector('.also')).toBeNull();
     });
 
+    it.each(['../x#title', 'pages/nope#title'])(
+      'asks the server for no document that a mark such as %s makes up',
+      async (mark) => {
+        const server = serverFetch(pages);
+        const asked: string[] = [];
+        const { click } = mount(pages, ['pages/one'], (url, init) => {
+          asked.push(url);
+          return server(url, init);
+        });
+        await clickOn(click, marked(mark));
+        await vi.waitFor(() =>
+          expect(document.activeElement?.id).toBe('field-title'),
+        );
+        expect(
+          asked.filter((url) => /key=(\.\.|pages%2Fnope)/.test(url)),
+        ).toStrictEqual([]);
+      },
+    );
+
     it('says that the site works it out, and opens nothing', async () => {
       const { root, session, click } = mount(pages, ['pages/one']);
       await clickOn(click, marked('none'));
