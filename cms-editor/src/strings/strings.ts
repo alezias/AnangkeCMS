@@ -89,6 +89,7 @@ export interface Strings {
   readonly confirmDeleteAction: string;
   readonly badgeError: string;
   readonly badgeReadOnly: string;
+  readonly badgeHidden: string;
   readonly badgeBuildTime: string;
   /** The breadcrumb line above the form: its label, the page's word, and the name of a list item. */
   readonly breadcrumbLabel: string;

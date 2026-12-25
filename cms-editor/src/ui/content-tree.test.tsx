@@ -192,6 +192,60 @@ describe('ContentTree', () => {
     expect(bravo.querySelector('[data-badge="read-only"]')).toBeNull();
   });
 
+  it('shows the Hidden tag after the unsaved dot of a document the site hides, and on no other row', async () => {
+    const { root } = mount(
+      { dirty: ['blog/a'], hiddenOf: (key) => key === 'blog/a' },
+      {
+        blog: [
+          item('blog/a', 'Alpha'),
+          item('blog/b', 'Bravo'),
+          // The list item says hidden, but the tree's own answer (the draft's) wins.
+          item('blog/c', 'Charlie', { hidden: true }),
+        ],
+      },
+    );
+    showTree(root);
+    await flush();
+    must(rowOf(root, 'collection:blog')).click();
+    await flush();
+    const alpha = must(rowOf(root, 'document:blog/a'));
+    const tag = must(alpha.querySelector('[data-badge="hidden"]'));
+    expect(tag.textContent).toBe('Hidden');
+    expect(
+      must(alpha.querySelector('.draft-dot')).compareDocumentPosition(tag) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      rowOf(root, 'document:blog/b')?.querySelector('[data-badge="hidden"]'),
+    ).toBeNull();
+    expect(
+      rowOf(root, 'document:blog/c')?.querySelector('[data-badge="hidden"]'),
+    ).toBeNull();
+  });
+
+  it('reads the tag from the list item when no answer of the tree is given', async () => {
+    const { root } = mount(
+      {},
+      {
+        blog: [
+          item('blog/a', 'Alpha', { hidden: true }),
+          item('blog/b', 'Bravo'),
+        ],
+      },
+    );
+    showTree(root);
+    await flush();
+    must(rowOf(root, 'collection:blog')).click();
+    await flush();
+    expect(
+      rowOf(root, 'document:blog/a')?.querySelector('[data-badge="hidden"]')
+        ?.textContent,
+    ).toBe('Hidden');
+    expect(
+      rowOf(root, 'document:blog/b')?.querySelector('[data-badge="hidden"]'),
+    ).toBeNull();
+  });
+
   it('selects the open document, and opens a document from its row', async () => {
     const onOpen = vi.fn();
     const { root } = mount(

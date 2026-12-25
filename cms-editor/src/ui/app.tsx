@@ -104,6 +104,8 @@ export interface AppProps {
     ContentTreeProps,
     'readSchema' | 'listCollection' | 'reloadCollection'
   >;
+  /** Whether the site hides a document, with its unsaved draft taken into account: its row shows "Hidden". */
+  readonly hiddenOf?: (key: string) => boolean;
   /** The permalink of each collection, read once when the editor starts: the page's name and its own document come from it. */
   readonly permalinks?: ReadonlySignal<ReadonlyMap<string, string>>;
   /** The paths of the site's fixed pages, listed by the page picker. */
@@ -138,6 +140,7 @@ export function App({
   persistence,
   drafts,
   contentTree,
+  hiddenOf,
   permalinks,
   fixedPages,
   base,
@@ -745,12 +748,14 @@ export function App({
             wholeCollections={view.collections}
             strings={strings}
             nameOf={nameOf}
+            hiddenOf={hiddenOf}
             content={
               contentTree === undefined
                 ? undefined
                 : {
                     ...contentTree,
                     openKey: session.current.value?.key,
+                    hiddenOf,
                     errored: view.draftErrors.map((error) => error.key),
                     // A document opened from the tree is pinned: a page move does not close it.
                     onOpen: (key) => {

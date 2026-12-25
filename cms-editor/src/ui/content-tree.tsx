@@ -42,6 +42,8 @@ export interface ContentTreeProps {
   readonly openKey?: string | undefined;
   /** The keys with a dirty draft: each row shows the amber dot. */
   readonly dirty: readonly string[];
+  /** Whether the site hides a document: its row shows "Hidden". Without it, the list item's `hidden` decides. */
+  readonly hiddenOf?: ((key: string) => boolean) | undefined;
   /** The keys with a field error (a refused save, or a file that does not parse): each row shows "Error". */
   readonly errored: readonly string[];
   /** Opens a document from its row. */
@@ -92,7 +94,7 @@ function withList(
   return next;
 }
 
-function badge(kind: string, text: string): JSX.Element {
+export function badge(kind: string, text: string): JSX.Element {
   return (
     <span class={`tree-badge is-${kind}`} data-badge={kind}>
       {text}
@@ -107,6 +109,7 @@ export function ContentTree({
   listCollection,
   openKey,
   dirty,
+  hiddenOf,
   errored,
   onOpen,
   onCreate,
@@ -280,6 +283,8 @@ export function ContentTree({
     return (
       <>
         {dirtyKeys.has(key) && <DraftDot strings={strings} />}
+        {(hiddenOf?.(key) ?? item.hidden === true) &&
+          badge('hidden', strings.badgeHidden)}
         {node.label}
         <span class="tree-key">{key}</span>
         {(item.error === true || erroredKeys.has(key)) &&

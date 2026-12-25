@@ -600,6 +600,49 @@ describe('SidePanel names', () => {
   });
 });
 
+describe('SidePanel: the Hidden tag', () => {
+  function must<T>(value: T | null): T {
+    if (value === null) throw new Error('not found');
+    return value;
+  }
+
+  function rowsOf(hiddenOf?: (key: string) => boolean): HTMLElement {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={['blog/a', 'blog/b', 'blog/c']}
+        dirtyDocuments={['blog/a']}
+        strings={en}
+        onOpen={vi.fn()}
+        hiddenOf={hiddenOf}
+      />,
+      root,
+    );
+    return root;
+  }
+
+  it('shows the tag on each row the site hides, after the unsaved dot, and on no other row', () => {
+    const root = rowsOf((key) => key !== 'blog/b');
+    const row = (key: string) =>
+      must(root.querySelector<HTMLElement>(`li[data-key="${key}"]`));
+    const tag = must(row('blog/a').querySelector('[data-badge="hidden"]'));
+    expect(tag.textContent).toBe('Hidden');
+    expect(
+      must(row('blog/a').querySelector('.draft-dot')).compareDocumentPosition(
+        tag,
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(row('blog/b').querySelector('[data-badge="hidden"]')).toBeNull();
+    expect(row('blog/c').querySelector('[data-badge="hidden"]')).not.toBeNull();
+  });
+
+  it('shows no tag when it is given no answer of the site', () => {
+    const root = rowsOf();
+    expect(root.querySelector('[data-badge="hidden"]')).toBeNull();
+    expect(root.querySelectorAll('.draft-dot')).toHaveLength(1);
+  });
+});
+
 describe('SidePanel while the address shows no page', () => {
   it('says so in place of the list, and offers the home page', () => {
     const onHomePage = vi.fn();

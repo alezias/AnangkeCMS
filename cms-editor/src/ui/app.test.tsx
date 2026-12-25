@@ -2765,6 +2765,7 @@ describe('App with readable names', () => {
     return {
       nameOf: (key: string) =>
         Object.hasOwn(table, key) ? table[key] : undefined,
+      itemOf: () => undefined,
       ensure: vi.fn(),
       refresh: vi.fn(),
       list: vi.fn(),

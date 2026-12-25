@@ -7,6 +7,7 @@ import { signal } from '@preact/signals';
 import {
   collectionOfKey,
   type DocumentListBody,
+  type DocumentListItem,
   documentName,
 } from 'cms-contract';
 import type { ApiResult } from '../api/api.ts';
@@ -20,6 +21,9 @@ export interface DocumentNames {
   /** The readable name of a document, or undefined while it is not known: the view then shows the key. A data document
    *  (`data:`) is always known, because its name comes from its file name. Reading it inside a render subscribes the render. */
   nameOf(key: string): string | undefined;
+  /** The list item of a document, as its collection's list gave it (its title, its format, and whether the site hides it), or
+   *  undefined while no list has given it. Reading it inside a render subscribes the render. */
+  itemOf(key: string): DocumentListItem | undefined;
   /** Reads the list of the collection of each key that has not been read yet. A collection is asked once until `refresh`. */
   ensure(keys: readonly string[]): void;
   /** Reads again every collection read so far: a save, a delete or a publish may have changed a name. A collection whose read is
@@ -34,11 +38,20 @@ export interface DocumentNames {
   reload: CollectionReader;
 }
 
-/** The documents' names, by collection and then by key. */
-type NamesByCollection = ReadonlyMap<string, ReadonlyMap<string, string>>;
+/** The documents' list items, by collection and then by key. */
+type NamesByCollection = ReadonlyMap<
+  string,
+  ReadonlyMap<string, DocumentListItem>
+>;
 
 export function createDocumentNames(read: CollectionReader): DocumentNames {
   const names = signal<NamesByCollection>(new Map());
+  const itemOf = (key: string): DocumentListItem | undefined => {
+    const collection = collectionOfKey(key);
+    return collection === undefined
+      ? undefined
+      : names.value.get(collection)?.get(key);
+  };
   const asked = new Set<string>();
   const onItsWay = new Map<string, ReturnType<CollectionReader>>();
   /** The collections to read once more when the read on its way ends: a reload came while it was still waiting. Each holds the
@@ -54,7 +67,7 @@ export function createDocumentNames(read: CollectionReader): DocumentNames {
         if (answer.ok)
           names.value = new Map(names.peek()).set(
             collection,
-            new Map(answer.body.documents.map((doc) => [doc.key, doc.title])),
+            new Map(answer.body.documents.map((doc) => [doc.key, doc])),
           );
         return answer;
       })
@@ -82,14 +95,11 @@ export function createDocumentNames(read: CollectionReader): DocumentNames {
 
   return {
     nameOf: (key) => {
-      const collection = collectionOfKey(key);
-      const listed =
-        collection === undefined
-          ? undefined
-          : names.value.get(collection)?.get(key);
+      const listed = itemOf(key)?.title;
       if (listed !== undefined) return listed;
       return key.startsWith('data:') ? documentName(key, undefined) : undefined;
     },
+    itemOf,
     ensure: (keys) => {
       for (const key of keys) {
         const collection = collectionOfKey(key);

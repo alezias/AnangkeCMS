@@ -11,7 +11,7 @@ import { documentPathOf, namesakesOf } from '../model/document-path.ts';
 import { placesOf, type ShownFields } from '../model/field-map.ts';
 import { pageGroupsOf } from '../model/page-groups.ts';
 import type { Strings } from '../strings/strings.ts';
-import { ContentTree, type ContentTreeProps } from './content-tree.tsx';
+import { badge, ContentTree, type ContentTreeProps } from './content-tree.tsx';
 import { DocumentLabel } from './document-label.tsx';
 import { DraftDot } from './draft-mark.tsx';
 
@@ -44,6 +44,8 @@ export interface SidePanelProps {
   readonly onOpen: (key: string) => void;
   /** The readable name of a document, or undefined while it is not known: a row shows it with the key under it. */
   readonly nameOf?: ((key: string) => string | undefined) | undefined;
+  /** Whether the site hides a document: its row shows "Hidden". */
+  readonly hiddenOf?: ((key: string) => boolean) | undefined;
   /** The content tree under the page's documents ("All site content"). Without it the panel has the page's list only. */
   readonly content?:
     | Omit<ContentTreeProps, 'strings' | 'dirty' | 'active'>
@@ -61,6 +63,8 @@ interface DocumentRowProps {
   readonly current: boolean;
   /** A row of a document with a draft shows the mark. */
   readonly dirty: boolean;
+  /** A row of a document the site hides shows the "Hidden" tag, after the mark. */
+  readonly hidden: boolean;
   readonly name: string | undefined;
   readonly strings: Strings;
   readonly onOpen: (key: string) => void;
@@ -76,6 +80,7 @@ function DocumentRow({
   documentKey,
   current,
   dirty,
+  hidden,
   name,
   strings,
   onOpen,
@@ -83,7 +88,12 @@ function DocumentRow({
   showPath = false,
   places = [],
 }: DocumentRowProps) {
-  const mark = dirty ? <DraftDot strings={strings} /> : undefined;
+  const mark = (
+    <>
+      {dirty && <DraftDot strings={strings} />}
+      {hidden && badge('hidden', strings.badgeHidden)}
+    </>
+  );
   return (
     <li data-key={documentKey}>
       <button
@@ -134,6 +144,7 @@ export function SidePanel({
   strings,
   onOpen,
   nameOf,
+  hiddenOf,
   content,
   tab = 'page',
   onTab,
@@ -162,6 +173,7 @@ export function SidePanel({
       documentKey={key}
       current={key === openDocument}
       dirty={dirty.has(key)}
+      hidden={hiddenOf?.(key) === true}
       name={nameOf?.(key)}
       strings={strings}
       onOpen={onOpen}
