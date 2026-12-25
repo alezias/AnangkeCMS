@@ -102,12 +102,128 @@ function manifestPlugin(dir: string): Plugin {
   };
 }
 
-/** rolldown does not bundle CSS, so the stylesheet is copied into the output as a content-hashed file (manifest.css lists it). */
+/** No CSS grammar reads a space after these (NO_SPACE_AFTER) or before these (NO_SPACE_BEFORE), so `minifyStylesheet` drops it. */
+const NO_SPACE_AFTER = new Set(['{', '}', ';', ',', ':']);
+const NO_SPACE_BEFORE = new Set(['{', '}', ';', ',']);
+const HEX_DIGIT = /[0-9a-fA-F]/;
+const NAME_CHARACTER = /[\w\-\u0080-\uffff]/;
+
+function isSpace(character: string): boolean {
+  return (
+    character === ' ' ||
+    character === '\n' ||
+    character === '\r' ||
+    character === '\t' ||
+    character === '\f'
+  );
+}
+
+/**
+ * The length of the text at `at` that `minifyStylesheet` copies as it is: a string, an escape, or the contents of an
+ * unquoted url(). Zero for any other text. An unclosed string ends at its line, as a CSS parser ends it.
+ */
+function copiedLength(css: string, at: number): number {
+  const first = css.charAt(at);
+  if (first === '"' || first === "'") {
+    let i = at + 1;
+    while (i < css.length && css.charAt(i) !== first) {
+      const character = css.charAt(i);
+      if (character === '\n' || character === '\r' || character === '\f')
+        return i - at;
+      // An escape skips the next character, or both characters of an escaped CRLF line break.
+      if (character === '\\') i += css.slice(i + 1, i + 3) === '\r\n' ? 3 : 2;
+      else i += 1;
+    }
+    return Math.min(i + 1, css.length) - at;
+  }
+  if (first === '\\') {
+    let i = at + 1;
+    if (!HEX_DIGIT.test(css.charAt(i))) return Math.min(i + 1, css.length) - at;
+    while (i < at + 7 && HEX_DIGIT.test(css.charAt(i))) i += 1;
+    // A hex escape ends at one whitespace character, which is part of it.
+    if (css.slice(i, i + 2) === '\r\n') return i + 2 - at;
+    return isSpace(css.charAt(i)) ? i + 1 - at : i - at;
+  }
+  if (
+    css.slice(at, at + 4).toLowerCase() === 'url(' &&
+    !NAME_CHARACTER.test(css.charAt(at - 1))
+  ) {
+    let i = at + 4;
+    while (isSpace(css.charAt(i))) i += 1;
+    // A quoted url() is a function: its string is copied on its own.
+    if (css.charAt(i) === '"' || css.charAt(i) === "'") return 0;
+    while (i < css.length && css.charAt(i) !== ')')
+      i += css.charAt(i) === '\\' ? 2 : 1;
+    return Math.min(i + 1, css.length) - at;
+  }
+  return 0;
+}
+
+/**
+ * Whether a space is read between `before`, the last token written, and `after`, the first character of the next one.
+ * The sets hold single characters, so an escape such as `\:` is never one of them.
+ */
+function needsSpace(before: string, after: string): boolean {
+  return (
+    before !== '' && !NO_SPACE_AFTER.has(before) && !NO_SPACE_BEFORE.has(after)
+  );
+}
+
+/**
+ * The stylesheet without its comments and indentation. Nothing else changes: the rules keep their order, and a string,
+ * an escape or an unquoted url() is copied as it is. A run of whitespace becomes one space, and the space is dropped
+ * only where `needsSpace` says no grammar reads it. A comment with no space beside it, between two tokens that need a
+ * space, is kept as it is, since a space would change what it separates. A space between two words, the spaces around
+ * the operators of calc() and the combinators, and the space before a colon stay.
+ */
+export function minifyStylesheet(css: string): string {
+  let out = '';
+  let last = '';
+  let gap = false;
+  let at = 0;
+  while (at < css.length) {
+    if (isSpace(css.charAt(at))) {
+      gap = true;
+      at += 1;
+    } else if (css.startsWith('/*', at)) {
+      const end = css.indexOf('*/', at + 2);
+      if (end === -1)
+        throw new Error('The stylesheet has a comment that is not closed.');
+      const after = end + 2;
+      const comment = css.slice(at, after);
+      const joins =
+        !gap &&
+        after < css.length &&
+        !isSpace(css.charAt(after)) &&
+        needsSpace(last, css.charAt(after));
+      if (joins) {
+        out += comment;
+        last = comment;
+      } else {
+        gap = true;
+      }
+      at = after;
+    } else {
+      const token = css.slice(at, at + (copiedLength(css, at) || 1));
+      if (gap && needsSpace(last, token.charAt(0))) out += ' ';
+      out += token;
+      last = token;
+      gap = false;
+      at += token.length;
+    }
+  }
+  return out;
+}
+
+/**
+ * rolldown does not bundle CSS, so the stylesheet is copied into the output as a content-hashed file (manifest.css lists
+ * it). The copy is `minifyStylesheet` of the source, which keeps its comments; the hash is of the copy.
+ */
 function stylesheetPlugin(): Plugin {
   return {
     name: 'editor-stylesheet',
     async generateBundle() {
-      const source = await readFile(STYLESHEET, 'utf8');
+      const source = minifyStylesheet(await readFile(STYLESHEET, 'utf8'));
       const hash = createHash('sha256')
         .update(source)
         .digest('hex')

@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import postcss, { type ChildNode } from 'postcss';
 import type { OutputAsset, OutputChunk } from 'rolldown';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -10,6 +12,7 @@ import {
   type EditorManifest,
   findNodeImports,
   manifestFrom,
+  minifyStylesheet,
   productVersion,
   pruneStale,
 } from './build.ts';
@@ -114,6 +117,239 @@ describe('buildEditor', () => {
     const chunk = await readFile(path.join(dir, spanish[0] ?? ''), 'utf8');
     expect(chunk).toContain('Guardar y publicar');
     expect(chunk).not.toContain('Save and publish');
+  });
+
+  it('writes the stylesheet without comments, named by the hash of the text it writes', async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'cms-editor-build-'));
+    await buildEditor(dir);
+    const manifest = JSON.parse(
+      await readFile(path.join(dir, 'manifest.json'), 'utf8'),
+    ) as EditorManifest;
+    expect(manifest.css).toHaveLength(1);
+    const [name = ''] = manifest.css;
+    const written = await readFile(path.join(dir, name), 'utf8');
+    const source = await readFile(
+      new URL('../src/ui/shell.css', import.meta.url),
+      'utf8',
+    );
+    expect(written).toBe(minifyStylesheet(source));
+    expect(name).toBe(
+      `shell-${createHash('sha256').update(written).digest('hex').slice(0, 8)}.css`,
+    );
+  });
+});
+
+describe('minifyStylesheet', () => {
+  it.each([
+    [
+      'drops comments and indentation',
+      '/* head */\n.a {\n  color: red; /* note */\n  margin: 0 auto;\n}\n',
+      '.a{color:red;margin:0 auto;}',
+    ],
+    [
+      'keeps a comment-like text in a string',
+      '.a::before {\n  content: "/* x */  y";\n}',
+      '.a::before{content:"/* x */  y";}',
+    ],
+    [
+      'keeps an escaped quote and the text after it',
+      '.a { content: "say \\"/*\\" now"; }',
+      '.a{content:"say \\"/*\\" now";}',
+    ],
+    [
+      'keeps an escaped CRLF line break inside a string',
+      '.a { content: "x\\\r\n  y"; }',
+      '.a{content:"x\\\r\n  y";}',
+    ],
+    [
+      'keeps the other kind of quote, and its spaces',
+      ".a { font-family: 'a  b' , serif }",
+      ".a{font-family:'a  b',serif}",
+    ],
+    [
+      'keeps an unquoted url() as it is',
+      '.a { background: url( data:image/svg+xml;utf8,<svg/*x*/> ) ; }',
+      '.a{background:url( data:image/svg+xml;utf8,<svg/*x*/> );}',
+    ],
+    [
+      'keeps a quoted url() with a comment-like text',
+      '.a { background: url( "a /* b */.png" ) }',
+      '.a{background:url( "a /* b */.png" )}',
+    ],
+    [
+      'keeps the space of a descendant selector and of a pseudo-class',
+      '.a  .b :hover { }',
+      '.a .b :hover{}',
+    ],
+    [
+      'keeps the spaces around the operators of calc()',
+      '.a { width: calc(1px  +  2px); height: calc(2 * var(--x)) }',
+      '.a{width:calc(1px + 2px);height:calc(2 * var(--x))}',
+    ],
+    [
+      'keeps the space between the parts of a value, one space wide',
+      '.a { margin:  0   auto }',
+      '.a{margin:0 auto}',
+    ],
+    [
+      'keeps the spaces of a custom property value, one space wide',
+      '.a { --x:  1px   2px }',
+      '.a{--x:1px 2px}',
+    ],
+    [
+      'drops the space after the comma of a selector list',
+      '.a ,\n  .b { }',
+      '.a,.b{}',
+    ],
+    ['keeps the space that ends a hex escape', '.\\31 0 { }', '.\\31 0{}'],
+    ['keeps an escaped space', '.a\\ b { }', '.a\\ b{}'],
+    ['keeps the space after an escaped colon', '.a\\: .b { }', '.a\\: .b{}'],
+    ['keeps the space after an escaped comma', '.a\\, .b { }', '.a\\, .b{}'],
+    ['keeps the space after an escaped brace', '.a\\{ .b { }', '.a\\{ .b{}'],
+    [
+      'keeps the space after an escaped semicolon',
+      '.a\\; .b { }',
+      '.a\\; .b{}',
+    ],
+    [
+      'keeps a comment between two words when no space is around it',
+      '.a/* c */.b { }',
+      '.a/* c */.b{}',
+    ],
+    [
+      'keeps a comment before a pseudo-class when no space is around it',
+      '.a/**/:hover { }',
+      '.a/**/:hover{}',
+    ],
+    [
+      'keeps a comment between two numbers when no space is around it',
+      '.a { width: 1px/**/2px }',
+      '.a{width:1px/**/2px}',
+    ],
+    [
+      'keeps a comment between a keyword and a parenthesis',
+      '@media screen and/**/(min-width: 1px) { }',
+      '@media screen and/**/(min-width:1px){}',
+    ],
+    [
+      'keeps two comments with no space between them',
+      '.a/**//**/.b { }',
+      '.a/**//**/.b{}',
+    ],
+    [
+      'drops a comment that touches a block or a declaration',
+      '.a/**/{ color: red;/**/margin: 0 }',
+      '.a{color:red;margin:0}',
+    ],
+    [
+      'drops a comment that has a space beside it, and keeps the space',
+      '.a/* c */ .b { }',
+      '.a .b{}',
+    ],
+    [
+      'drops a comment that has a space before it, and keeps the space',
+      '.a /* c */.b { }',
+      '.a .b{}',
+    ],
+    [
+      'drops a comment at the start and at the end',
+      '/* a */.a { }/* b */',
+      '.a{}',
+    ],
+    [
+      'keeps the spaces of an at-rule query, and drops the space before its block',
+      '@media (min-width: 40rem) and (max-width: 50rem) {\n  .a { }\n}',
+      '@media (min-width:40rem) and (max-width:50rem){.a{}}',
+    ],
+  ])('%s', (_name, input, expected) => {
+    expect(minifyStylesheet(input)).toBe(expected);
+  });
+
+  it('throws when a comment is not closed', () => {
+    expect(() => minifyStylesheet('.a { }\n/* open')).toThrow(
+      new Error('The stylesheet has a comment that is not closed.'),
+    );
+  });
+});
+
+/** A parsed rule as plain data: its selector, at-rule prelude or declaration, and the rules in its block. */
+interface ParsedRule {
+  readonly head: string;
+  readonly body?: readonly ParsedRule[];
+}
+
+/**
+ * The text with its whitespace read as a CSS grammar reads it: a run of whitespace is one space, and the space beside
+ * , { } ; or after a colon goes. Strings, url() and escapes are left as they are, so an escaped `\:` is not a colon.
+ */
+function canonicalSpacing(text: string): string {
+  return text
+    .split(
+      /(url\([^)]*\)|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\\[0-9a-f]{1,6}(?:\r\n|[ \t\r\n\f])?|\\[\s\S])/i,
+    )
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : part
+            .replace(/\s+/g, ' ')
+            .replace(/ ?([,{};]) ?/g, '$1')
+            .replace(/: /g, ':'),
+    )
+    .join('')
+    .trim();
+}
+
+function parsedNodes(nodes: readonly ChildNode[]): ParsedRule[] {
+  const rules: ParsedRule[] = [];
+  for (const node of nodes) {
+    if (node.type === 'decl') {
+      const important = node.important ? ' !important' : '';
+      rules.push({
+        head: `${node.prop}:${canonicalSpacing(node.value)}${important}`,
+      });
+    } else if (node.type === 'rule') {
+      rules.push({
+        head: canonicalSpacing(node.selector),
+        body: parsedNodes(node.nodes),
+      });
+    } else if (node.type === 'atrule') {
+      rules.push({
+        head: `@${node.name} ${canonicalSpacing(node.params)}`,
+        body: parsedNodes(node.nodes ?? []),
+      });
+    }
+  }
+  return rules;
+}
+
+/** The rules of a stylesheet as a parser reads them, in order. Comments are not rules. */
+function parsedRules(css: string): ParsedRule[] {
+  return parsedNodes(postcss.parse(css).nodes);
+}
+
+describe('the parsed rules of the editor stylesheet', () => {
+  it('are the same after minifying, and the minified text has no comment', async () => {
+    const source = await readFile(
+      new URL('../src/ui/shell.css', import.meta.url),
+      'utf8',
+    );
+    const minified = minifyStylesheet(source);
+    expect(source).toContain('/*');
+    expect(minified).not.toContain('/*');
+    expect(parsedRules(source).length).toBeGreaterThan(0);
+    expect(parsedRules(minified)).toEqual(parsedRules(source));
+  });
+
+  it('tell a removed space that matters, a changed string and a dropped comma space apart', () => {
+    expect(parsedRules('.a { width: calc(1px+2px) }')).not.toEqual(
+      parsedRules('.a { width: calc(1px + 2px) }'),
+    );
+    expect(parsedRules('.a b { }')).not.toEqual(parsedRules('.ab { }'));
+    expect(parsedRules('.a { content: "/* x */" }')).not.toEqual(
+      parsedRules('.a { content: "" }'),
+    );
+    expect(parsedRules('.a , .b { }')).toEqual(parsedRules('.a,.b{}'));
+    expect(parsedRules('.a\\: .b { }')).not.toEqual(parsedRules('.a\\:.b { }'));
   });
 });
 
