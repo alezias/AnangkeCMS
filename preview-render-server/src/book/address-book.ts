@@ -58,6 +58,8 @@ function sampleOf<T>(pages: readonly T[]): T[] {
 export function createAddressBook(
   routes: readonly RouteRecord[],
   base = '/',
+  /** False when the node has no memory for the book's worker. */
+  room = true,
 ): AddressBookBuilder {
   const listing = pageRoutes(routes);
   const lists = new Map<string, ListedAddress[]>();
@@ -66,7 +68,8 @@ export function createAddressBook(
   let entries: (ListedAddress & { route: string })[] = [];
   let toRender: typeof entries = [];
   let listed = 0;
-  let unavailable = false;
+  let unavailable = !room;
+  const failed: string[] = [];
 
   /** Once every route is listed: which address is whose, what to render, and which pages to sample. */
   function plan(): void {
@@ -120,7 +123,7 @@ export function createAddressBook(
             route.pattern,
             addresses.flatMap((value) => listedOf(value) ?? []),
           );
-        }
+        } else failed.push(route.pattern);
         listed += 1;
         if (listed === listing.length) plan();
         return;
@@ -146,6 +149,7 @@ export function createAddressBook(
           ({ render: _, ...address }) => address,
         ),
         routes: [...samples.values()],
+        failed: [...failed],
       };
     },
   };

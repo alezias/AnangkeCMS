@@ -12,7 +12,12 @@ import {
 import { createAddressBook } from './book/address-book.ts';
 import { choosePort, parseCliOptions } from './cli-options.ts';
 import { createRenderPool } from './pool/pool.ts';
-import { FOOTPRINT, readMemoryCap, sizeSpares } from './pool/sizing.ts';
+import {
+  FOOTPRINT,
+  fitsExtraWorker,
+  readMemoryCap,
+  sizeSpares,
+} from './pool/sizing.ts';
 import { childFactory } from './pool/worker-host.ts';
 import { builtBase } from './preview-config.ts';
 import { createBuiltPages, readBuiltRoutes } from './reload/built.ts';
@@ -116,7 +121,12 @@ if (sizing.reason !== null) {
   );
 }
 // Every address with its own document, and samples of the pages: built while the editing session is quiet.
-const addressBook = createAddressBook(routes, base);
+// The address book is built in a worker beside the others, so only a machine with memory for it builds one.
+const addressBook = createAddressBook(
+  routes,
+  base,
+  fitsExtraWorker(sizing.spares, cap.bytes, FOOTPRINT),
+);
 const pool = createRenderPool({
   background: addressBook,
   mode: isolation.mode,

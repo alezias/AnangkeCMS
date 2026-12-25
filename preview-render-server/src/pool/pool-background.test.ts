@@ -99,12 +99,12 @@ describe('createRenderPool: background work', () => {
   });
 
   it.each([0, 1] as const)(
-    'runs none with %i spares: there is no room for another worker',
+    'runs its jobs with %i spares too: the caller gives work only when there is room',
     async (spares) => {
-      const { pool, background } = setup({}, { spares });
+      const { pool, done } = setup({}, { spares });
       await pool.render(jobFor('/'));
-      await pass(QUIET * 3);
-      expect(background).toHaveLength(0);
+      await pass(QUIET);
+      expect(done).toHaveLength(2);
     },
   );
 
@@ -182,6 +182,58 @@ describe('createRenderPool: background work', () => {
     expect(background[0]!.terminations).toStrictEqual([true]);
     expect(logs).toStrictEqual([
       '[preview] a background job of /book-1 did not answer: gone',
+    ]);
+  });
+
+  it('stops after three jobs in a row with no answer, until the next session', async () => {
+    const { pool, background, done, logs } = setup(
+      {
+        render: (_worker, job) =>
+          ['/book-1', '/book-2', '/book-3'].includes(job.page)
+            ? Promise.reject(new Error('gone'))
+            : undefined,
+      },
+      { idleMs: QUIET * 20 },
+      4,
+    );
+    await pool.render(jobFor('/'));
+    await pass(QUIET * 5);
+    expect(done).toStrictEqual([undefined, undefined, undefined]);
+    expect(background).toHaveLength(3);
+    expect(logs.at(-1)).toBe(
+      '[preview] 3 background jobs in a row did not answer: no more run in this editing session',
+    );
+    await pool.render(jobFor('/'));
+    await pass(QUIET * 3);
+    expect(background).toHaveLength(3);
+
+    await pass(QUIET * 20);
+    await pool.render(jobFor('/'));
+    await pass(QUIET);
+    expect(done).toHaveLength(4);
+  });
+
+  it('counts only jobs in a row: an answer in between starts the count again', async () => {
+    const { pool, done } = setup(
+      {
+        render: (_worker, job) =>
+          job.page === '/book-3'
+            ? undefined
+            : job.page.startsWith('/book-')
+              ? Promise.reject(new Error('gone'))
+              : undefined,
+      },
+      {},
+      5,
+    );
+    await pool.render(jobFor('/'));
+    await pass(QUIET * 6);
+    expect(done).toStrictEqual([
+      undefined,
+      undefined,
+      replyWith(1),
+      undefined,
+      undefined,
     ]);
   });
 

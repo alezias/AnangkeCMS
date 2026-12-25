@@ -24,8 +24,11 @@ export interface RouteSample {
 
 /** The answer of GET /__preview/addresses. */
 export interface AddressBook {
-  /** `unavailable`: the bundle has no route that lists addresses, so it was built before the book. */
+  /** `unavailable`: no book is built. The machine has no memory for its worker, or the bundle has no route that lists
+   *  addresses, so it was built before the book. */
   state: 'building' | 'complete' | 'unavailable';
   addresses: (Address & { route: string })[];
   routes: RouteSample[];
+  /** The routes that could not be listed, by pattern: their addresses are missing. */
+  failed: string[];
 }

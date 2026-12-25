@@ -72,8 +72,8 @@ export interface PoolOptions {
   readonly mode: RenderIsolation;
   /** A worker; with `background`, one that runs at the lowest priority. */
   readonly createWorker: (background?: boolean) => WorkerHandle;
-  /** Runs in a worker of its own while the editing session is quiet. Not run with fewer than 2 spares: the memory cap
-   *  has no room for one more worker. */
+  /** Runs in a worker of its own while the editing session is quiet, beside the other workers: the caller gives work only
+   *  when the memory cap has room for one more. */
   readonly background?: BackgroundWork;
   /** How long with no render or warm call before background work starts or goes on. Default 5 s. */
   readonly quietMs?: number;
@@ -130,6 +130,8 @@ const DEFAULT_SPARES = 2;
 const CLOSED_MESSAGE = 'The preview node is shutting down';
 const DEFAULT_IDLE_MS = 15 * 60_000;
 const DEFAULT_QUIET_MS = 5_000;
+/** Background jobs in a row with no answer before no more are run in the session. */
+const UNANSWERED_IN_A_ROW = 3;
 /** Warm-ups of spares that time out in a row before the pool stops starting spares for a while. */
 const WARM_TIMEOUTS_IN_A_ROW = 3;
 const DEFAULT_WARM_BACKOFF_MS = 5 * 60_000;
@@ -238,9 +240,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   /** A fresh render confirms a lower count with the shared worker ended for it: no new one is started meanwhile. */
   let confirmingAlone = false;
   const waiting = new Map<string, Waiting>();
-  /** There is room for a background worker beside the others. */
-  const work =
-    spareTarget < SPARES_FOR_A_SECOND_WORKER ? undefined : options.background;
+  const work = options.background;
   const quietMs = options.quietMs ?? DEFAULT_QUIET_MS;
 
   // ---- failures ----------------------------------------------------------------------------
@@ -748,8 +748,10 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   let backgroundRunning = false;
   /** Render and warm calls so far. A background job starts only when none came for `quietMs`. */
   let calls = 0;
-  /** Its worker did not load: no other is tried until the next session. */
-  let backgroundFailed = false;
+  /** Its worker did not load, or too many jobs in a row got no answer: none runs until the next session. */
+  let backgroundStopped = false;
+  /** Jobs in a row that got no answer. Each costs up to the step limit and a new worker. */
+  let unanswered = 0;
   let quietTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Nothing of the editor's runs or waits, and no worker is being started. */
@@ -788,7 +790,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
 
   /** Runs background jobs while the pool is quiet. */
   async function runBackground(): Promise<void> {
-    if (work === undefined || closed || !started || backgroundFailed) return;
+    if (work === undefined || closed || !started || backgroundStopped) return;
     if (backgroundRunning || !quiet()) {
       awaitQuiet();
       return;
@@ -819,7 +821,10 @@ export function createRenderPool(options: PoolOptions): RenderPool {
         putOff = calls !== seen || !quiet();
         if (!putOff) {
           const reply = await renderIn(worker.handle, job, stepTimeoutMs);
-          if (background === worker) work.done(reply);
+          if (background === worker) {
+            unanswered = 0;
+            work.done(reply);
+          }
         }
       }
     } catch (error) {
@@ -829,8 +834,17 @@ export function createRenderPool(options: PoolOptions): RenderPool {
         log(
           `[preview] a background job of ${job.page} did not answer: ${firstLine(error)}`,
         );
-        if (worker.loaded) work.done(undefined);
-        else backgroundFailed = true;
+        if (!worker.loaded) backgroundStopped = true;
+        else {
+          work.done(undefined);
+          unanswered += 1;
+          if (unanswered === UNANSWERED_IN_A_ROW) {
+            backgroundStopped = true;
+            log(
+              `[preview] ${UNANSWERED_IN_A_ROW} background jobs in a row did not answer: no more run in this editing session`,
+            );
+          }
+        }
       }
     } finally {
       backgroundRunning = false;
@@ -869,7 +883,8 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     started = false;
     clearTimeout(quietTimer);
     dropBackground();
-    backgroundFailed = false;
+    backgroundStopped = false;
+    unanswered = 0;
     // The verdict of a failed check is for this session only: the next session runs the check again.
     if (checkFailed) {
       effective = null;

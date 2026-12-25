@@ -44,6 +44,7 @@ describe('createAddressBook', () => {
       state: 'building',
       addresses: [],
       routes: [],
+      failed: [],
     });
     book.done(reply({ addresses: [{ path: '/a', render: false }] }));
     expect(book.next()?.url).toBe('/__preview/render?path=%2Fa');
@@ -56,6 +57,7 @@ describe('createAddressBook', () => {
       routes: [
         { route: '/a', pages: 1, samples: [{ path: '/a', named: ['b/c'] }] },
       ],
+      failed: [],
     });
   });
 
@@ -67,6 +69,18 @@ describe('createAddressBook', () => {
       state: 'unavailable',
       addresses: [],
       routes: [],
+      failed: [],
+    });
+  });
+
+  it('is unavailable, with no job, on a node with no memory for its worker', () => {
+    const book = createAddressBook([route('/a')], '/', false);
+    expect(book.next()).toBeUndefined();
+    expect(book.read()).toStrictEqual({
+      state: 'unavailable',
+      addresses: [],
+      routes: [],
+      failed: [],
     });
   });
 
@@ -81,6 +95,7 @@ describe('createAddressBook', () => {
     expect(book.next()?.page).toBe('/b');
     book.done(reply({ addresses: [null, { path: 3 }, { path: '/b' }] }));
     expect(book.read().addresses).toStrictEqual([{ path: '/b', route: '/b' }]);
+    expect(book.read().failed).toStrictEqual(['/a']);
   });
 
   it.each([
@@ -113,6 +128,7 @@ describe('createAddressBook', () => {
       routes: [
         { route: '/[slug]', pages: 2, samples: [{ path: '/y', named: [] }] },
       ],
+      failed: [],
     });
   });
 

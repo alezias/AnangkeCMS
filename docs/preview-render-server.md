@@ -452,9 +452,10 @@ The node lists every address of the site with its own document, and samples what
 the pages read. It is built once, when the node has nothing else to do.
 
 - `GET /__preview/addresses` answers the book: `state` (`building`, `complete`,
-  or `unavailable` for a bundle built before it), `addresses`
-  (`{ path, route, own? }`) and `routes` (`{ route, pages, samples }`, where a
-  sample is `{ path, named }`).
+  or `unavailable` for a bundle built before it and for a node with no memory
+  for it), `addresses` (`{ path, route, own? }`), `routes`
+  (`{ route, pages, samples }`, where a sample is `{ path, named }`) and `failed`
+  (the routes that could not be listed, whose addresses are missing).
 - `POST /__preview/addresses` takes a render's body and answers
   `{ addresses }`: where the documents of its drafts are shown. A new or renamed
   entry gets its address from the site's own `getStaticPaths`.
@@ -462,16 +463,19 @@ the pages read. It is built once, when the node has nothing else to do.
 The addresses come from `getStaticPaths`, with the `props` rule. A page is
 rendered only when its props do not decide and a route parameter shows a
 document id, and for the samples: up to three pages of each route (the first,
-the middle and the last). Pages rendered on demand, `/404`, `/500` and fallback
-routes are not listed. A document that the `param` rule finds at one address
+the middle and the last). A dynamic route with no `getStaticPaths` (its pages
+are rendered on demand), `/404`, `/500` and fallback routes are not listed; a
+fixed address with `prerender = false`, such as `/contact`, is listed. A document that the `param` rule finds at one address
 and `props` or `read` find at another is dropped from the first: the page of a
 tag is not every page with its id in the URL.
 
 The book never delays a render or a start. Its jobs run in a worker of their
 own, at the lowest process priority, during an editing session, once no render
 or warm call has run for 5 seconds. A call ends that worker if it is still
-loading; a job that already renders finishes. With fewer than 2 spares there is
-no room for another worker, so no book is built.
+loading; a job that already renders finishes. A book is built only when the
+memory cap holds that worker besides the node, one live worker and the spares.
+After 3 jobs in a row with no answer, no more run until the next editing
+session.
 
 ### The front server (`src/serve/`)
 

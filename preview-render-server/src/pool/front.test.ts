@@ -740,6 +740,7 @@ describe('/__preview/addresses', () => {
     state: 'complete' as const,
     addresses: [{ path: '/a', route: '/a' }],
     routes: [],
+    failed: [],
   };
 
   async function serve(pool: RenderPool): Promise<string> {
