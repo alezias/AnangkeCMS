@@ -102,32 +102,35 @@ async function openOnPage(
   });
 }
 
-/** Shows the post's page in the preview and opens the post in the form, from its entry in the side panel. */
-async function openPost(page: Page, previewOrigin: string): Promise<void> {
-  await openOnPage(page, previewOrigin, POST.path);
-  await page
-    .locator('aside li', { hasText: POST.document })
-    .getByRole('button', { name: POST.document })
-    .click();
-  await page
-    .locator(`section.form[data-document="${POST.document}"]`)
-    .waitFor();
-}
-
-/** Opens a document of `collection` in the form from the All site content tree, going back to the list first when a document is open. */
-async function openFromTree(
-  page: Page,
-  collection: string,
-  key: string,
-): Promise<void> {
+/** Opens a document in the form from its entry in the side panel, going back to the list first when a document is open. It
+ *  leaves the preview where it is, which opening from All site content does not. */
+async function openFromList(page: Page, key: string): Promise<void> {
   const back = page.locator('.panel-back');
   if ((await back.count()) > 0) await back.click();
-  await page.getByRole('tab', { name: 'All site content' }).click();
   await page
-    .locator(`[data-tree-id="collection:${collection}"] > .tree-row`)
+    .locator('aside li', { hasText: key })
+    .getByRole('button', { name: key })
     .click();
+  await page.locator(`section.form[data-document="${key}"]`).waitFor();
+}
+
+/** Shows the post's page in the preview and opens the post in the form. */
+async function openPost(page: Page, previewOrigin: string): Promise<void> {
+  await openOnPage(page, previewOrigin, POST.path);
+  await openFromList(page, POST.document);
+}
+
+/** Opens a blog post from All site content, which also shows the post's page, and waits for that page: a later move of the
+ *  preview would otherwise be undone by it. */
+async function openPostFromTree(page: Page, key: string): Promise<void> {
+  await page.locator('.panel-back').click();
+  await page.getByRole('tab', { name: 'All site content' }).click();
+  await page.locator('[data-tree-id="collection:blog"] > .tree-row').click();
   await page.locator(`[data-tree-id="document:${key}"]`).click();
   await page.locator(`section.form[data-document="${key}"]`).waitFor();
+  await statusLine(page, new RegExp(`^Page /${key} rendered in `)).waitFor({
+    state: 'attached',
+  });
 }
 
 describe('A page the changes remove, on /editor/ on the CMS origin', () => {
@@ -252,7 +255,7 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
         await openOnPage(page, previewOrigin, LIST_PAGE);
-        await openFromTree(page, 'blog', POST.document);
+        await openFromList(page, POST.document);
 
         // With the post switched off the posts fit on one page, so the second one is gone.
         await page.locator('#field-draft').click();
@@ -307,7 +310,11 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         await browserExpect(cover.getByRole('status')).toHaveText(HIDDEN_TEXT);
 
         // Discarding the other post's change would lose it and leave the page hidden.
-        await openFromTree(page, 'blog', OTHER_POST);
+        await openPostFromTree(page, OTHER_POST);
+        await frameOf(page, previewOrigin).evaluate((next) => {
+          location.assign(next);
+        }, POST.path);
+        await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
         await page.locator('#field-title').fill('Another title');
         await browserExpect(cover.getByRole('status')).toHaveText(COVER_TEXT);
         await browserExpect(cover.getByText(UNDO_TEXT)).toBeVisible();

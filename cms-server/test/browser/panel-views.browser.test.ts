@@ -19,6 +19,7 @@ import { withRig } from './rig.ts';
 const BUNDLE = inject('bundleDir');
 const HOME = 'homepage/-index';
 const POST = 'blog/blog-1';
+const AUTHOR = 'authors/ana-torres';
 
 let browser: Browser | undefined;
 
@@ -219,21 +220,22 @@ describe('the panel views, on the sample site', () => {
         const page = await context.newPage();
         await openEditor(page, cmsOrigin);
         await page.getByRole('tab', { name: 'All site content' }).click();
+        // An author has no page of its own, so the preview, and with it the list by page, stays on Home.
         await page
-          .locator('[data-tree-id="collection:blog"] > .tree-row')
+          .locator('[data-tree-id="collection:authors"] > .tree-row')
           .click();
-        await page.locator(`[data-tree-id="document:${POST}"]`).click();
-        await formOf(page, POST).waitFor();
+        await page.locator(`[data-tree-id="document:${AUTHOR}"]`).click();
+        await formOf(page, AUTHOR).waitFor();
         const back = page.locator('.panel-back');
         await browserExpect(back).toHaveText('All site content');
         await back.click();
-        await formOf(page, POST).waitFor({ state: 'detached' });
+        await formOf(page, AUTHOR).waitFor({ state: 'detached' });
         await browserExpect(
           page.getByRole('tab', { name: 'All site content' }),
         ).toHaveAttribute('aria-selected', 'true');
         // The focus lands in an effect after the view is drawn, so it is waited for, not read at once.
         await browserExpect(
-          page.locator(`[data-tree-id="document:${POST}"]`),
+          page.locator(`[data-tree-id="document:${AUTHOR}"]`),
         ).toBeFocused();
         // The tab chosen is kept: a document of the page list comes back to the tree's tab too.
         await page.getByRole('tab', { name: 'By page' }).click();
