@@ -29,6 +29,7 @@ import type { FileReads } from '../documents/read.ts';
 import { errorOf, revisionOfDocument } from '../documents/revision.ts';
 import { GitError } from '../git/exec.ts';
 import type { StatusSource } from '../preview/status.ts';
+import { collectionsWithSettings } from '../site/settings.ts';
 import { errorJson } from './errors.ts';
 
 /** Registers the bundle routes on `app`. All of them read the bundle through one store; the documents are read from `workingCopy`, the site folder of the working copy. `repo`, when given, lets `GET /api/documents` find the documents that a save created, and leaves out the ones a save deleted. `status`, when given, adds the preview status to GET /api/status. */
@@ -43,14 +44,15 @@ export function registerBundleRoutes(
   const store = createBundleStore(source);
 
   app.get('/api/schema', (c) =>
-    withBundle(c, store, (bundle) =>
-      c.json({
+    withBundle(c, store, (bundle) => {
+      const configured = collectionsWithSettings(collections, bundle);
+      return c.json({
         collections: [...bundle.collections].map(([name, entry]) => ({
           name,
           ...entry,
-          ...newEntryFormatOf(collections, name),
-          ...permalinkOf(collections, name),
-          ...labelOf(collections, name),
+          ...newEntryFormatOf(configured, name),
+          ...permalinkOf(configured, name),
+          ...labelOf(configured, name),
         })),
         dataCollections: dataCollectionsOf(bundle),
         fixedPages: fixedPagesOf(bundle.routes),
@@ -60,8 +62,8 @@ export function registerBundleRoutes(
         ...(bundle.identity.base === undefined
           ? {}
           : { base: bundle.identity.base }),
-      } satisfies SchemaBody),
-    ),
+      } satisfies SchemaBody);
+    }),
   );
 
   app.get('/api/documents', (c) =>
@@ -208,7 +210,7 @@ async function documentsAnswer(
         workingCopy,
         doc,
         reads,
-        labelOf(collections, collection).label,
+        labelOf(collectionsWithSettings(collections, bundle), collection).label,
         entry,
       ),
     ),

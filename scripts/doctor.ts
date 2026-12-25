@@ -16,7 +16,11 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { documentRecordSchema, schemaJsonSchema } from 'preview-contract';
+import {
+  documentRecordSchema,
+  schemaJsonSchema,
+  settingsManifestSchema,
+} from 'preview-contract';
 import { visibilityOf } from '../cms-contract/src/visibility.ts';
 import { readOptionalFile } from '../cms-server/src/bundle/read.ts';
 import { checkDataDir } from '../cms-server/src/config/data-dir.ts';
@@ -40,6 +44,10 @@ import {
 } from '../cms-server/src/git/credential.ts';
 import { checkAstroResolves } from '../cms-server/src/preview/dependencies.ts';
 import { decodeState } from '../cms-server/src/preview/state.ts';
+import {
+  collectionsWithSettings,
+  settingsOverridden,
+} from '../cms-server/src/site/settings.ts';
 import { packageVersionWarnings } from '../preview-render-server/src/package-versions.ts';
 import { installedVersionOf } from './site-deps.ts';
 import { mainCheckout } from './worktree.ts';
@@ -609,6 +617,12 @@ export async function checkSiteVisibility(
     );
   }
   if (schema === null) return skip('the last bundle has no schema.json');
+  // A permalink of the site's settings file gives a page too. A file that does not read is checkSiteSettings' to report.
+  const settings = await readSettings(manifest).catch(() => null);
+  const collections = collectionsWithSettings(
+    config.collections,
+    settings === null ? {} : { settings },
+  );
   const names = Object.entries(schema)
     .filter(
       ([name, entry]) =>
@@ -616,8 +630,8 @@ export async function checkSiteVisibility(
         entry.fixed !== true &&
         visibilityOf(entry) !== undefined &&
         !(
-          Object.hasOwn(config.collections, name) &&
-          config.collections[name]?.permalink !== undefined
+          Object.hasOwn(collections, name) &&
+          collections[name]?.permalink !== undefined
         ),
     )
     .map(([name]) => name);
@@ -625,6 +639,42 @@ export async function checkSiteVisibility(
   return warn(
     `The editor offers "Show on the site" for ${names.join(', ')}, by the draft field, and no permalink gives these documents a page of their own. Check that the site's pages leave out a document with draft: true; if they do not, set visibility to 'none' or 'always' for the collection in the site config.`,
   );
+}
+
+/**
+ * The site's settings file (anangke.json), as the last build read it: the build's warnings, then each setting that
+ * cms.config.ts has too. Warnings only: what stops a build is in that build's log.
+ */
+export async function checkSiteSettings(
+  configPath: string,
+  config: Pick<CmsConfig, 'site' | 'collections'>,
+  cmsDir: string = join(dirname(configPath), '.cms'),
+): Promise<CheckResult[]> {
+  const manifest = lastBundleManifest(cmsDir, config.site);
+  if (manifest === undefined) {
+    return [skip('no bundle yet: it is made on the first build')];
+  }
+  let file: Awaited<ReturnType<typeof readSettings>>;
+  try {
+    file = await readSettings(manifest);
+  } catch (error) {
+    return [
+      warn(
+        `The last bundle's settings.json could not be read: ${(error as Error).message}. Rebuild the preview.`,
+      ),
+    ];
+  }
+  if (file === null) return [OK];
+  const notes = [
+    ...file.warnings,
+    ...settingsOverridden(config.collections, file.settings),
+  ];
+  return notes.length === 0 ? [OK] : notes.map((note) => warn(note));
+}
+
+/** The last bundle's settings.json, or null when the site has no settings file. */
+function readSettings(manifest: string) {
+  return readOptionalFile(manifest, 'settings.json', settingsManifestSchema);
 }
 
 /** The last bundle's schema.json, or null when it has none. */
@@ -937,6 +987,9 @@ export async function main(
       'hidden switch',
       await checkSiteVisibility(configPath, config, cmsDir),
     ]);
+    for (const result of await checkSiteSettings(configPath, config, cmsDir)) {
+      results.push(['site settings', result]);
+    }
   } else {
     const reason =
       config === undefined ? 'no config to read' : 'DATA_DIR is not usable';
@@ -944,6 +997,7 @@ export async function main(
     results.push(['body hints', skip(reason)]);
     results.push(['fixed collections', skip(reason)]);
     results.push(['hidden switch', skip(reason)]);
+    results.push(['site settings', skip(reason)]);
   }
 
   const { lines, exitCode } = summarize(results);

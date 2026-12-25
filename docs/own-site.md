@@ -188,7 +188,7 @@ Both go in the preview site config from step 3. The preview reads that file when
 
 If a collection holds a fixed set of files, such as the `pages` and `settings` of a site whose build breaks when one is missing or stray, list it: `fixedCollections: ['pages', 'settings']`. Editors still edit those documents. The editor offers no way to create or delete one, and the server refuses it (`fixed-collection`, 422) in a save that tries, in a save that gives a document another id through its `slug`, and in a save that changes the discriminator of a collection whose schema is a discriminated union at its root (a page's `template`).
 
-For a collection the editor should show but never change, list it in `readOnlyCollections` instead: the editor marks its documents **Read-only**, and the server refuses a save that changes or deletes one of them, or creates one. A collection in both lists is read-only.
+For a collection the editor should show but never change, list it in `readOnlyCollections` instead: the editor marks its documents **Read-only**, and the server refuses a save that changes or deletes one of them, or creates one. A collection in both lists is read-only. A folder of data files is listed the same way, such as `'data:src/config'`; the list covers the files directly in it, not those of its subfolders.
 
 A name that is no collection is dropped with a warning: `fixedCollections lists "<name>", which is not a collection of the build`. `npm run doctor` fails on such a name, and warns about a name that `readOnlyCollections` lists too (read-only already covers it) and about a fixed collection with no documents.
 
@@ -218,6 +218,52 @@ visibility: {
 - Only a top-level field of a collection's documents counts: never a field of a block or a list item, or a shared data file, and not a `draft` that `uiHints` hides from the form, unless `visibility` names it.
 - A name that is no collection, or a field that is not a top-level boolean, is a warning in the build log, and the entry is not applied.
 - `npm run doctor` warns about a collection that gets the switch by the convention, is not fixed, and has no `permalink`, so nothing shows that its pages honor the field.
+
+## Settings the site keeps itself: `anangke.json`
+
+A site can carry some of its settings in its own repository, in `anangke.json` beside its `package.json` (the folder `siteDir` names). The file is optional. It is JSON data: the CMS parses it and never runs it, never writes it, and does not list it with the content. The preview build reads it, so its settings belong to the built commit: a change takes effect with the next build, which a change from the remote starts by itself.
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/alezias/AnangkeCMS/main/docs/anangke.schema.json",
+  "version": 1,
+  "collections": {
+    "pages": { "fixed": true, "body": "hidden" },
+    "post": { "label": "Articles", "permalink": "/blog/{id}" }
+  },
+  "reload": ["/landing"]
+}
+```
+
+`$schema` gives your code editor completion and checks ([anangke.schema.json](anangke.schema.json)).
+
+| Key | Value |
+| --- | --- |
+| `version` | Required. `1`. |
+| `collections.<name>.label` | A name, or `{ one, many, new }`. The editor uses the name, or `many`. |
+| `collections.<name>.permalink` | As `collections.permalink` of [`cms.config.ts`](configuration.md), or `false` for a collection whose documents have no page. |
+| `collections.<name>.readOnly`, `.fixed` | `true` adds the collection to `readOnlyCollections` or `fixedCollections`. `false` does not take it out of the site config's list. |
+| `collections.<name>.body`, `.visibility` | As `body` and `visibility` of the preview site config. |
+| `collections.<name>.newEntryFormat` | `json`, `md`, `mdx` or `yaml`. |
+| `collections.<name>.shared` | `true` or `false`. Checked and written to the bundle; nothing reads it yet. |
+| `pages` | An address to the key of the document it shows, such as `{ "/about": "pages/about" }`. Checked and written to the bundle; nothing reads it yet. |
+| `reload` | URL paths of pages that reload after an edit, without the site's `base`. |
+| `buildTimeFields` | Document key to a list of field paths that build code reads, as in the preview site config. The file can add fields, but never narrow a data file that the build already reads. A data file it adds must be JSON or YAML under `src/`. |
+| `uiHints` | `<collection>.<path>` to `{ label, widget, hidden }`. |
+| `extraLanguages` | Code languages to load besides those of the site. |
+
+A folder of data files (`data:src/config`, or `data:` for data files at the site root) can be named under `collections` too. **Only `readOnly` works there**; any other key of such an entry is a warning. To protect data files, use `readOnly`.
+
+Where the preview site config or `cms.config.ts` has the same setting, **that one wins**, and `npm run doctor` says so. The lists (`readOnly`, `fixed`, `reload`, `extraLanguages`) are added together.
+
+**What fails the build** (the message names the key, and the editor stays on the last good bundle):
+
+- the file is not valid JSON, or cannot be read;
+- `version` is missing;
+- a known key has a wrong value;
+- a key of `cms.config.ts` other than `collections` (`site`, `remote`, `branch`, `siteDir`, `previewSiteConfig`, `origins`, `publish`, `media`, `git`, `syncIntervalSeconds`). A site can never change where a publish goes or turn a check off.
+
+**What only warns**, in the build log and in `npm run doctor`: an unknown key or a name that matches nothing in the site (with the nearest name), a `version` newer than this CMS knows (the keys it knows still work), and a setting that is also set elsewhere.
 
 ## Labels and help text for your fields
 

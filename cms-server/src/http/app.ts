@@ -136,7 +136,7 @@ export function createApp(deps: AppDeps): Hono {
   if (deps.previewUrl !== undefined)
     registerPreviewUrlRoutes(app, deps.previewUrl);
   if (deps.publish !== undefined) registerPublishRoutes(app, deps.publish);
-  if (deps.site !== undefined) registerSiteRoutes(app, deps.site);
+  if (deps.site !== undefined) registerSiteRoutes(app, deps.site, deps.bundle);
   if (deps.diagnostics !== undefined)
     registerDiagnosticsRoutes(app, deps.diagnostics);
   app.notFound((c) => errorJson(c, apiError('not_found', {})));

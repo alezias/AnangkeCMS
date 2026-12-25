@@ -321,6 +321,47 @@ describe('saveChanges', () => {
     });
   });
 
+  it("plans with the collections of the bundle's settings file, where cms.config.ts says nothing", async () => {
+    let seen: unknown;
+    const input = inputOf([], async () => ({
+      ...bundleOf([]),
+      settings: {
+        settings: {
+          collections: {
+            blog: { newEntryFormat: 'mdx' as const },
+            notes: { newEntryFormat: 'mdx' as const },
+          },
+        },
+        warnings: [],
+      },
+    }));
+    await saveChanges(
+      {
+        ...input,
+        config: {
+          ...input.config,
+          collections: { notes: { newEntryFormat: 'md' } },
+        },
+      },
+      lockedRepo(fakeTx(), []),
+      {
+        stages: [
+          (ctx) => {
+            seen = ctx.config;
+            return Promise.resolve(undefined);
+          },
+        ],
+      },
+    );
+    expect(seen).toEqual({
+      collections: {
+        blog: { newEntryFormat: 'mdx' },
+        notes: { newEntryFormat: 'md' },
+      },
+      media: { folder: 'src/assets/uploads' },
+    });
+  });
+
   it('takes the changeset reader once, under the save lock, so the changeset reads one origin tip', async () => {
     const readers: string[] = [];
     await saveChanges(

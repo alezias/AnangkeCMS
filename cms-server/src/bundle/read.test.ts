@@ -208,3 +208,34 @@ describe('readBundle: build-time.json', () => {
     },
   );
 });
+
+describe('readBundle: settings.json', () => {
+  it("reads the site's settings when the bundle has the file", async () => {
+    const dir = await bundleFolder({
+      'settings.json':
+        '{"settings":{"reload":["/a"],"collections":{"post":{"permalink":false}}},"warnings":["w"]}',
+    });
+    const bundle = await readBundle(dir, identityOf());
+    expect(bundle.settings).toEqual({
+      settings: {
+        reload: ['/a'],
+        collections: { post: { permalink: false } },
+      },
+      warnings: ['w'],
+    });
+  });
+
+  it('has no settings for a site without the file', async () => {
+    const bundle = await readBundle(await bundleFolder(), identityOf());
+    expect(bundle).not.toHaveProperty('settings');
+  });
+
+  it('refuses a settings.json of a wrong shape, and names the field', async () => {
+    const dir = await bundleFolder({
+      'settings.json': '{"settings":{"reload":"/a"},"warnings":[]}',
+    });
+    await expect(readBundle(dir, identityOf())).rejects.toThrow(
+      'settings.json at settings.reload',
+    );
+  });
+});

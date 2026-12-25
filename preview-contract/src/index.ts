@@ -46,6 +46,22 @@ export {
   SCHEMA_VERSION,
   schemaJsonSchema,
 } from './schema.ts';
+export type { SettingsManifest, SiteSettings } from './settings.ts';
+export {
+  addressProblem,
+  CONFIG_ONLY_KEYS,
+  labelProblem,
+  nearestName,
+  parseSettings,
+  permalinkProblem,
+  SETTINGS_FILE,
+  SETTINGS_MANIFEST,
+  SETTINGS_SCHEMA_URL,
+  SettingsError,
+  settingsJsonSchema,
+  settingsManifestSchema,
+  settingsWarning,
+} from './settings.ts';
 export type {
   MintPreviewTokenOptions,
   PreviewTokenVerdict,

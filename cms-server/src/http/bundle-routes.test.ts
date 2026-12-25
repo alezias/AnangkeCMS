@@ -210,6 +210,62 @@ describe('GET /api/schema', () => {
     );
   });
 
+  it("adds what the bundle's settings file says, under what the site config says", async () => {
+    const dir = await bundleFolder({
+      'settings.json': JSON.stringify({
+        settings: {
+          collections: {
+            blog: {
+              label: 'From the file',
+              permalink: '/blog/{id}',
+              newEntryFormat: 'mdx',
+            },
+            authors: { label: { many: 'Writers' }, permalink: false },
+          },
+        },
+        warnings: [],
+      }),
+    });
+    const app = createTestApp({
+      ...fakeAppDeps(),
+      bundle: directoryBundleSource(dir),
+      workingCopy: sample,
+      collections: { blog: { label: 'Articles' } },
+    });
+    const body = (await (await app.request('/api/schema')).json()) as {
+      collections: Array<Record<string, unknown>>;
+    };
+    const named = (name: string) =>
+      body.collections.find((entry) => entry.name === name);
+    expect(named('blog')).toMatchObject({
+      label: 'Articles',
+      permalink: '/blog/{id}',
+      newEntryFormat: 'mdx',
+    });
+    expect(named('authors')).toMatchObject({ label: 'Writers' });
+    expect(named('authors')).not.toHaveProperty('permalink');
+  });
+
+  it("names a list's index document by the label of the settings file", async () => {
+    const dir = await bundleFolder({
+      'settings.json': JSON.stringify({
+        settings: { collections: { homepage: { label: 'Home page' } } },
+        warnings: [],
+      }),
+      'documents.json': JSON.stringify([
+        record({ key: 'homepage/-index', file: 'homepage.md', format: 'md' }),
+      ]),
+    });
+    const root = await tempWorkingCopy({ 'homepage.md': '# Hello\n' });
+    const response = await appOver(dir, root).request(
+      '/api/documents?collection=homepage',
+    );
+    const body = (await response.json()) as {
+      documents: Array<{ title: string }>;
+    };
+    expect(body.documents.map((entry) => entry.title)).toEqual(['Home page']);
+  });
+
   it('lists the collections of schema.json, in the file order', async () => {
     const response = await appOver(FIXTURE_BUNDLE).request('/api/schema');
     expect(response.status).toBe(200);

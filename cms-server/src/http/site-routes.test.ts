@@ -1,6 +1,11 @@
 import { siteAnswerSchema } from 'cms-contract';
 import { Hono } from 'hono';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  bundleFolder,
+  removeBundleFolders,
+} from '../../test/helpers/bundle.ts';
+import { type BundleSource, directoryBundleSource } from '../bundle/source.ts';
 import { registerSiteRoutes } from './site-routes.ts';
 
 const VERSIONS = {
@@ -11,9 +16,12 @@ const VERSIONS = {
 };
 
 /** An app with GET /api/site over the given deps. */
-function appWith(deps: Parameters<typeof registerSiteRoutes>[1]): Hono {
+function appWith(
+  deps: Parameters<typeof registerSiteRoutes>[1],
+  bundle?: BundleSource,
+): Hono {
   const app = new Hono();
-  registerSiteRoutes(app, deps);
+  registerSiteRoutes(app, deps, bundle);
   return app;
 }
 
@@ -77,5 +85,55 @@ describe('GET /api/site', () => {
     const first = await (await app.request('/api/site')).json();
     const second = await (await app.request('/api/site')).json();
     expect(second).toStrictEqual(first);
+  });
+});
+
+describe('GET /api/site with a bundle', () => {
+  afterEach(() => removeBundleFolders());
+
+  const deps = () => ({
+    site: 'demo',
+    previewOrigin: 'http://preview.localhost:4401',
+    renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 } as const,
+    versions: VERSIONS,
+    reloadPaths: ['/', '/landing'],
+  });
+
+  const pathsOver = async (changes: Record<string, string>) => {
+    const dir = await bundleFolder(changes);
+    const response = await appWith(deps(), directoryBundleSource(dir)).request(
+      '/api/site',
+    );
+    expect(response.status).toBe(200);
+    return ((await response.json()) as { reloadPaths: string[] }).reloadPaths;
+  };
+
+  it("adds the pages the bundle's settings file marks, each once", async () => {
+    const settings = JSON.stringify({
+      settings: { reload: ['/landing', '/sale'] },
+      warnings: [],
+    });
+    expect(await pathsOver({ 'settings.json': settings })).toEqual([
+      '/',
+      '/landing',
+      '/sale',
+    ]);
+  });
+
+  it('answers the configured pages for a bundle without settings, or with a broken file', async () => {
+    expect(await pathsOver({})).toEqual(['/', '/landing']);
+    expect(await pathsOver({ 'settings.json': '{' })).toEqual([
+      '/',
+      '/landing',
+    ]);
+  });
+
+  it('answers the configured pages before the first build', async () => {
+    const response = await appWith(deps(), {
+      current: async () => null,
+    }).request('/api/site');
+    expect(await response.json()).toMatchObject({
+      reloadPaths: ['/', '/landing'],
+    });
   });
 });

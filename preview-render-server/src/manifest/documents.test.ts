@@ -298,6 +298,59 @@ describe('shapeDocuments: data modules and build-time flags', () => {
   });
 });
 
+describe('shapeDocuments: a read-only folder of data files', () => {
+  it('marks its documents, and no others, as not editable', () => {
+    const shaped = shapeDocuments({
+      store: new Map(),
+      loaderKinds: {},
+      scan: {
+        buildTimeFiles: [],
+        dataModules: [
+          'theme.json',
+          'src/config/menu.json',
+          'src/config/deep/a.json',
+          'src/configx/a.json',
+        ],
+      },
+      buildTimeFields: { 'data:src\\config\\read.json': ['*'] },
+      readOnlyCollections: ['data:src/config', 'data:'],
+    });
+    expect(shaped.map((d) => [d.key, d.editable])).toEqual([
+      ['data:src/config/deep/a.json', undefined],
+      ['data:src/config/menu.json', false],
+      ['data:src/configx/a.json', undefined],
+      ['data:src\\config\\read.json', false],
+      ['data:theme.json', false],
+    ]);
+  });
+});
+
+describe('shapeDocuments: the settings file', () => {
+  it('is not a document, however the build comes by it', () => {
+    const shaped = shapeDocuments({
+      store: new Map([
+        [
+          'pages',
+          new Map([
+            ['settings', { id: 'settings', filePath: 'anangke.json' }],
+            ['other', { id: 'other', filePath: 'src/content/anangke.json' }],
+          ]),
+        ],
+      ]),
+      loaderKinds: {},
+      scan: {
+        buildTimeFiles: ['anangke.json'],
+        dataModules: ['anangke.json', 'src/anangke.json'],
+      },
+      buildTimeFields: { 'data:anangke.json': ['version'] },
+    });
+    expect(shaped.map((d) => d.key)).toEqual([
+      'pages/other',
+      'data:src/anangke.json',
+    ]);
+  });
+});
+
 describe('readDataStore', () => {
   it('is empty for a site without content collections', () => {
     expect(readDataStore(path.join(os.tmpdir(), 'no-such-site')).size).toBe(0);

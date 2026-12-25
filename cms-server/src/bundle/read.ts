@@ -12,7 +12,9 @@ import {
   imagesJsonSchema,
   type RouteRecord,
   routeRecordSchema,
+  type SettingsManifest,
   schemaJsonSchema,
+  settingsManifestSchema,
 } from 'preview-contract';
 import { z } from 'zod';
 
@@ -30,7 +32,8 @@ export type BundleFile =
   | 'schema.json'
   | 'routes.json'
   | 'images.json'
-  | 'build-time.json';
+  | 'build-time.json'
+  | 'settings.json';
 
 /** One bundle, all five files parsed. Documents are keyed by document key in a Map, since keys come from content. */
 export interface Bundle {
@@ -41,6 +44,8 @@ export interface Bundle {
   readonly images: readonly ImageRecord[];
   /** The site's configured build-time fields, when the bundle has build-time.json (a bundle built before it does not). */
   readonly buildTimeFields?: BuildTimeFields;
+  /** The settings of the site's anangke.json and the build's warnings about them, when the site has the file. */
+  readonly settings?: SettingsManifest;
 }
 
 /** A bundle file that is missing, unreadable or invalid. The message names the file and, when there is one, the field. */
@@ -75,7 +80,7 @@ async function readRequiredFile<T>(
   return parseText(file, schema, text);
 }
 
-/** Reads the four files that follow bundle.json, then build-time.json when there is one. Each file is parsed in turn, so the first failure names its file. */
+/** Reads the four files that follow bundle.json, then build-time.json and settings.json when there are such. Each file is parsed in turn, so the first failure names its file. */
 export async function readBundle(
   dir: string,
   identity: BundleJson,
@@ -108,6 +113,11 @@ export async function readBundle(
     'build-time.json',
     buildTimeFieldsSchema,
   );
+  const settings = await readOptionalFile(
+    dir,
+    'settings.json',
+    settingsManifestSchema,
+  );
   return {
     identity,
     documents: documentsByKey(documents),
@@ -115,6 +125,7 @@ export async function readBundle(
     routes,
     images,
     ...(buildTimeFields === null ? {} : { buildTimeFields }),
+    ...(settings === null ? {} : { settings }),
   };
 }
 

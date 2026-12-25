@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/alezias/AnangkeCMS/main/docs/anangke.schema.json",
+  "title": "AnangkeCMS site settings (anangke.json)",
+  "type": "object",
+  "required": [
+    "version"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "collections": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "one": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "many": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "new": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            ]
+          },
+          "permalink": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^/(?!/).*\\{id\\}"
+              },
+              {
+                "const": false
+              }
+            ]
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "enum": [
+                  "always",
+                  "none"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "field",
+                  "hiddenWhen"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "field": {
+                    "type": "string"
+                  },
+                  "hiddenWhen": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            ]
+          },
+          "body": {
+            "enum": [
+              "shown",
+              "hidden"
+            ]
+          },
+          "newEntryFormat": {
+            "enum": [
+              "json",
+              "md",
+              "mdx",
+              "yaml"
+            ]
+          }
+        }
+      }
+    },
+    "pages": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^/(?!/)"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "reload": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^/(?!/)"
+      }
+    },
+    "buildTimeFields": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1
+      }
+    },
+    "uiHints": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "widget": {
+            "enum": [
+              "text",
+              "textarea",
+              "markdown",
+              "public-image"
+            ]
+          },
+          "hidden": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "extraLanguages": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "site": false,
+    "remote": false,
+    "branch": false,
+    "siteDir": false,
+    "previewSiteConfig": false,
+    "origins": false,
+    "publish": false,
+    "media": false,
+    "git": false,
+    "syncIntervalSeconds": false
+  }
+}

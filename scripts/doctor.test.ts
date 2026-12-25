@@ -38,6 +38,7 @@ import {
   checkSiteBody,
   checkSiteFixedCollections,
   checkSitePackages,
+  checkSiteSettings,
   checkSiteVisibility,
   DEFAULT_PORTS,
   type DoctorEffects,
@@ -1516,6 +1517,99 @@ describe('a git credential', { timeout: 60_000 }, () => {
     for (const [, , , env] of reaching) {
       expect(env).toHaveProperty('GIT_TOKEN', undefined);
       expect(env).toHaveProperty('GIT_SSH_KEY', undefined);
+    }
+  });
+});
+
+describe('checkSiteSettings', () => {
+  async function check(
+    settings: string | undefined,
+    collections: Record<string, { label?: string; permalink?: string }> = {},
+    built = true,
+  ) {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-settings-'));
+    try {
+      if (built) {
+        writeBundle(root, 'demo', 'b1', '{}');
+        writeState(root, 'demo', 'b1');
+      }
+      if (settings !== undefined)
+        writeFileSync(
+          join(root, '.cms/demo/bundles/b1/manifest/settings.json'),
+          settings,
+        );
+      return await checkSiteSettings(join(root, 'cms.config.ts'), {
+        site: 'demo',
+        collections,
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  it('skips before the first build', async () => {
+    expect(await check(undefined, {}, false)).toEqual([
+      { level: 'skip', reason: 'no bundle yet: it is made on the first build' },
+    ]);
+  });
+
+  it('is ok for a site without the file, and for one with nothing to say', async () => {
+    expect(await check(undefined)).toEqual([{ level: 'ok' }]);
+    expect(await check('{"settings":{},"warnings":[]}')).toEqual([
+      { level: 'ok' },
+    ]);
+  });
+
+  it("warns for each of the build's warnings, then for each setting cms.config.ts wins", async () => {
+    const results = await check(
+      '{"settings":{"collections":{"post":{"label":"A"}}},"warnings":["anangke.json: one","anangke.json: two"]}',
+      { post: { label: 'Posts' } },
+    );
+    expect(results).toEqual([
+      { level: 'warn', fix: 'anangke.json: one' },
+      { level: 'warn', fix: 'anangke.json: two' },
+      {
+        level: 'warn',
+        fix: 'anangke.json: collections.post.label is also set in cms.config.ts, which wins',
+      },
+    ]);
+  });
+
+  it('warns, and does not fail, on a manifest file that cannot be read', async () => {
+    const results = await check('{');
+    expect(results).toEqual([
+      {
+        level: 'warn',
+        fix: "The last bundle's settings.json could not be read: settings.json: is not valid JSON. Rebuild the preview.",
+      },
+    ]);
+  });
+});
+
+describe('checkSiteVisibility with a settings file', () => {
+  it("counts a permalink the site's settings file gives", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-settings-'));
+    try {
+      writeBundle(
+        root,
+        'demo',
+        'b1',
+        '{"notes":{"loader":{"kind":"glob","pattern":"*.md"},"schema":{"type":"object","properties":{"draft":{"type":"boolean"}}}}}',
+      );
+      writeState(root, 'demo', 'b1');
+      const run = () =>
+        checkSiteVisibility(join(root, 'cms.config.ts'), {
+          site: 'demo',
+          collections: {},
+        });
+      expect(await run()).toMatchObject({ level: 'warn' });
+      writeFileSync(
+        join(root, '.cms/demo/bundles/b1/manifest/settings.json'),
+        '{"settings":{"collections":{"notes":{"permalink":"/n/{id}"}}},"warnings":[]}',
+      );
+      expect(await run()).toEqual({ level: 'ok' });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

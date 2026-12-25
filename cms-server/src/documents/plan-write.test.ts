@@ -1416,3 +1416,47 @@ describe('planWrite: fixed collections', () => {
     ).rejects.toMatchObject({ code: 'read-only' });
   });
 });
+
+describe('planWrite: the settings file of the site', () => {
+  const refusal = {
+    code: 'read-only',
+    file: 'anangke.json',
+    message:
+      '"anangke.json" is the site\'s settings file, which the CMS never writes',
+  };
+
+  it.each(['.', './'])(
+    'refuses a new document of a collection over the site folder, with the base %s',
+    async (base) => {
+      const ctx = ctxOf({}, [], { root: globLoader('*.json', base) });
+      await expect(
+        planWrite(
+          [{ op: 'create', collection: 'root', id: 'anangke', value: {} }],
+          ctx,
+        ),
+      ).rejects.toMatchObject({ ...refusal, key: 'root/anangke' });
+    },
+  );
+
+  it.each(['anangke.json', 'Anangke.json'])(
+    'refuses a new entry of a file() collection over %s',
+    async (file) => {
+      const ctx = ctxOf({ [file]: '{}\n' }, [], { root: fileLoader(file) });
+      await expect(
+        planWrite(
+          [{ op: 'create', collection: 'root', id: 'x', value: {} }],
+          ctx,
+        ),
+      ).rejects.toMatchObject(refusal);
+    },
+  );
+
+  it('writes a file of the same name in another folder', async () => {
+    const ctx = ctxOf({}, [], { data: globLoader('*.json', 'src/data') });
+    const ops = await planWrite(
+      [{ op: 'create', collection: 'data', id: 'anangke', value: {} }],
+      ctx,
+    );
+    expect(ops.map((op) => op.path)).toEqual(['src/data/anangke.json']);
+  });
+});

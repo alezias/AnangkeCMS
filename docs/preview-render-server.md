@@ -490,6 +490,7 @@ What a preview build writes, and what `cms-server` and the node read:
    ├─ client-data.json      the JSON data files that client scripts import;
    ├─ build-time.json       the fields that build code reads, per file (D1);
    │                          `cms-server`'s `auto` build check reads it
+   ├─ settings.json         the site's anangke.json as checked, and the warnings about it (only when the site has it)
    └─ code-languages.json   the code languages Shiki loads
 ```
 
@@ -620,7 +621,12 @@ as the server rendered it. The site marks such pages in its config, `reload: ['/
 paths, written without the site's `base`, which the node and the editor take off a page's address before they
 compare; the sample site marks `/landing/home-v2`). cms-server reads the list from the same file and passes it
 to the node as `PREVIEW_RELOAD_PATHS`; `GET /__preview/config` answers it as `reloadPaths`. A standalone start (`start:sample`)
-takes the config's list when `PREVIEW_RELOAD_PATHS` is absent; a variable that is set, even empty, wins.
+takes the config's list when `PREVIEW_RELOAD_PATHS` is absent; a variable that is set, even empty, wins. The node
+adds the `reload` paths of the bundle's `settings.json` to that list either way.
+
+The build reads the site's [`anangke.json`](own-site.md#settings-the-site-keeps-itself-anangkejson), if it has one, before
+Astro runs. A problem that stops the build prints `SettingsError: anangke.json: <key> <reason>`. Its settings are merged
+under the preview site config's (`src/site-settings.ts`).
 
 A marked page that has no built page to compose (no built page of its route, or a render with no body) is not reloaded:
 its render goes to the frame without a `mode`, and the frame patches it, as for an unmarked page. The reload guarantee

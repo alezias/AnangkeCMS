@@ -6,6 +6,7 @@ import {
   revisionOf,
   revisionOfEntry,
   revisionOfKeyedEntry,
+  SETTINGS_FILE,
 } from 'preview-contract';
 import { parseDocument } from 'yaml';
 import type { ProjectScan } from './import-scan.ts';
@@ -47,8 +48,16 @@ export function readDataStore(cacheDir: string): DataStore {
   );
 }
 
+/** The folder a data document is listed under as a collection, as cms-server names it: `data:src/config`, or `data:` for a
+ *  file at the site root. */
+export function dataFolderOf(key: string): string {
+  const file = toPosix(key.slice('data:'.length));
+  return `data:${file.slice(0, Math.max(file.lastIndexOf('/'), 0))}`;
+}
+
 /** Shapes documents.json: every content entry and every JSON data
- *  module, with the build-time flags. Pure: no file access. */
+ *  module, with the build-time flags, never the settings file (the CMS does
+ *  not write it). Pure: no file access. */
 export function shapeDocuments({
   store,
   loaderKinds,
@@ -108,15 +117,18 @@ export function shapeDocuments({
       key,
       file,
       format: formatOf(file),
+      ...(readOnly.has(dataFolderOf(key)) ? { editable: false as const } : {}),
       ...buildTime(key, scanned.has(key)),
     });
   }
   // Only these formats can be edited.
-  return documents.map((doc) =>
-    doc.format === 'toml' || doc.format === 'other'
-      ? { ...doc, editable: false }
-      : doc,
-  );
+  return documents
+    .filter((doc) => doc.file === undefined || !isSettingsFile(doc.file))
+    .map((doc) =>
+      doc.format === 'toml' || doc.format === 'other'
+        ? { ...doc, editable: false }
+        : doc,
+    );
 }
 
 /** Adds each document's `revision`. A document with
@@ -223,6 +235,11 @@ function formatOf(file: string | undefined): DocumentRecord['format'] {
     default:
       return 'other';
   }
+}
+
+/** A path naming the settings file at the site root. */
+function isSettingsFile(file: string): boolean {
+  return toPosix(file) === SETTINGS_FILE;
 }
 
 function toPosix(p: string): string {
