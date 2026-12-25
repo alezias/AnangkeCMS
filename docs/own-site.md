@@ -29,7 +29,7 @@ npm run site:deps -- "../my-site"
 
 `"../my-site"` and `my-site` are examples. Replace `my-site` with your site's name (steps 3 and 4 use it), and `"../my-site"` with the quoted path of the folder that holds your site's `package.json`. The path is relative to this repository's root or absolute. Keep that checkout on the same commit as the branch the CMS clones.
 
-`npm ci` installs the workspace from the lockfile. `npm run site:deps` reads your site's `package.json` and installs, in one `npm install --no-save` at the root, every package the site names and the workspace lacks. You do not install your site on its own: the build resolves the site's imports from this workspace.
+`npm ci` installs the workspace from the lockfile. `npm run site:deps` reads the `dependencies` of your site's `package.json` and installs, in one `npm install --no-save` at the root, the packages the workspace lacks. It names every package the workspace already has at its installed version, so a second run keeps them. When the build needs a package from `devDependencies`, add `--dev`: `npm run site:deps -- "../my-site" --dev`. You do not install your site on its own: the build resolves the site's imports from this workspace.
 
 - **Run `site:deps` again after every `npm ci`.** `npm ci` deletes `node_modules` and installs only the lockfile, so it removes what `site:deps` added.
 - **Run no other npm install before the build.** Any other `npm install` prunes the packages that `site:deps` added.
@@ -233,7 +233,7 @@ The editor takes the words of a form from your schema, so an editor sees your na
 
 - The status bar shows `Build failed: <first line>`. The console's `Build finished` line has `"ok":false` and the same `error`.
 - The full output is in `.cms/<site>/logs/<bundleId>.log`, one file per build. The `Build finished` line names the bundle; or open the newest file in that folder.
-- **A missing package:** the log names the import. If the site's `package.json` does not list it, add it there. Stop the CMS with Ctrl+C, run `npm run site:deps -- "../my-site"` again, then start the CMS again.
+- **A missing package:** the log names the import. If the site's `package.json` does not list it, add it there. Stop the CMS with Ctrl+C, run `npm run site:deps -- "../my-site"` again (with `--dev` when the package is in `devDependencies`), then start the CMS again.
 - **`documents.json not written: <cause>`:** a `buildTimeFields` entry names a file your site does not have. Remove the entry or fix its path.
 - **`ui hint "<key>" matches no field`:** a warning, not a failure.
 - **`body hint "<name>" matches no collection`:** a warning in the build log and a `FAIL` in `npm run doctor` once a bundle exists. Fix the name in `body`, or remove it.
@@ -261,11 +261,11 @@ The page's tab lists the documents that the previewed page reads. A document the
 AstroWind is an Astro template with a `post` collection loaded by a glob from `src/data/post`. The site sits at the root of its repository, so `siteDir` is not set.
 
 1. Clone the repository you will edit (`OWNER/REPO`, an AstroWind checkout) into a folder next to this repository, for example `../astrowind`.
-2. From the root of this repository, install the packages. The CMS reads the site's `package.json` from the folder you name; the site itself stays uninstalled.
+2. From the root of this repository, install the packages. The CMS reads the site's `package.json` from the folder you name; the site itself stays uninstalled. AstroWind's build uses its `devDependencies`, so pass `--dev`.
 
    ```sh
    npm ci
-   npm run site:deps -- "../astrowind"
+   npm run site:deps -- "../astrowind" --dev
    ```
 
 3. Create `preview-render-server/sites/astrowind.config.ts` with the file from step 3.

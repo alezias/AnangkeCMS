@@ -51,6 +51,7 @@ import {
   readSiteBody,
   readSiteNames,
   resolvesFrom,
+  resolvesInSite,
   runCommand,
   summarize,
 } from './doctor.ts';
@@ -407,10 +408,98 @@ describe('checkSitePackages', () => {
   it('passes when every package resolves', () => {
     expect(checkSitePackages(pkg, () => true)).toEqual({ level: 'ok' });
   });
-  it('fails naming the missing packages', () => {
-    const result = checkSitePackages(pkg, (name) => name !== 'b');
-    expect(result).toMatchObject({ level: 'fail' });
-    expect(JSON.stringify(result)).toContain('b');
+  it('fails naming a missing dependency, and says how to install it', () => {
+    expect(checkSitePackages(pkg, (name) => name !== 'a')).toEqual({
+      level: 'fail',
+      fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: a. Install them with npm run site:deps -- <site folder>.",
+    });
+  });
+  it('warns naming a missing devDependency, and says to add --dev when the build needs it', () => {
+    expect(checkSitePackages(pkg, (name) => name !== 'b')).toEqual({
+      level: 'warn',
+      fix: "The site's clone cannot resolve 1 devDependencies package(s): b. Add --dev to npm run site:deps -- <site folder> if the build needs them.",
+    });
+  });
+  it('fails on a missing dependency, and names the missing devDependencies too', () => {
+    expect(checkSitePackages(pkg, () => false)).toEqual({
+      level: 'fail',
+      fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: a. Install them with npm run site:deps -- <site folder>. The devDependencies b are missing too: add --dev to npm run site:deps -- <site folder> if the build needs them.",
+    });
+  });
+});
+
+/** Writes an installed package in `folder`'s node_modules: a package.json with `body`'s fields, and an entry file. */
+function writeInstalledPackage(
+  folder: string,
+  name: string,
+  body: Record<string, unknown>,
+): void {
+  const dir = join(folder, 'node_modules', name);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({ name, version: '1.2.0', ...body }),
+  );
+  writeFileSync(join(dir, 'index.js'), 'module.exports = {};\n');
+}
+
+describe('checkSitePackages on a site clone', () => {
+  it('passes when the clone has an import-only package in its node_modules', () => {
+    const clone = mkdtempSync(join(tmpdir(), 'doctor-'));
+    try {
+      writeInstalledPackage(clone, 'import-only', {
+        exports: { '.': { import: './index.js' } },
+      });
+      expect(
+        checkSitePackages({ dependencies: { 'import-only': '^1' } }, (name) =>
+          resolvesInSite(clone, name),
+        ),
+      ).toEqual({ level: 'ok' });
+    } finally {
+      rmSync(clone, { recursive: true, force: true });
+    }
+  });
+
+  it('still resolves a package that Node finds without a package.json', () => {
+    const clone = mkdtempSync(join(tmpdir(), 'doctor-'));
+    try {
+      const dir = join(clone, 'node_modules', 'no-manifest');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'index.js'), 'module.exports = {};\n');
+      expect(resolvesInSite(clone, 'no-manifest')).toBe(true);
+    } finally {
+      rmSync(clone, { recursive: true, force: true });
+    }
+  });
+
+  it('passes when a folder above the clone has the import-only package', () => {
+    const root = mkdtempSync(join(tmpdir(), 'doctor-'));
+    try {
+      writeInstalledPackage(root, 'above-only', {
+        exports: { '.': { import: './index.js' } },
+      });
+      const clone = join(root, 'site', 'repo');
+      mkdirSync(clone, { recursive: true });
+      expect(resolvesInSite(clone, 'above-only')).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('fails, naming the package and the site:deps command, when no folder has it', () => {
+    const clone = mkdtempSync(join(tmpdir(), 'doctor-'));
+    try {
+      expect(
+        checkSitePackages({ dependencies: { absent: '^1' } }, (name) =>
+          resolvesInSite(clone, name),
+        ),
+      ).toEqual({
+        level: 'fail',
+        fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: absent. Install them with npm run site:deps -- <site folder>.",
+      });
+    } finally {
+      rmSync(clone, { recursive: true, force: true });
+    }
   });
 });
 
