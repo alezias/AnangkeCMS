@@ -9,6 +9,7 @@ import {
   readSite,
   reportArguments,
   spawnWorkerIn,
+  workersForBundle,
 } from './site-report.ts';
 
 let dir: string;
@@ -130,6 +131,43 @@ describe('spawnWorkerIn', () => {
   });
 });
 
+describe('workersForBundle', () => {
+  it('runs the workers in the working copy when the config and the folder are there', async () => {
+    config();
+    mkdirSync(path.join(dir, '.cms', 'demo', 'repo'), { recursive: true });
+    await expect(workersForBundle(config(), {}, dir)).resolves.toStrictEqual({
+      folder: path.join(dir, '.cms', 'demo', 'repo'),
+    });
+  });
+
+  it('runs them in the folder the command is run from when there is no config', async () => {
+    await expect(
+      workersForBundle(path.join(dir, 'cms.config.ts'), {}, dir),
+    ).resolves.toStrictEqual({
+      folder: dir,
+      note: `No config file at ${path.join(dir, 'cms.config.ts')}: the render workers run in ${dir}, not in the site's working copy.`,
+    });
+  });
+
+  it('runs them in the folder the command is run from when the working copy is not there', async () => {
+    await expect(workersForBundle(config(), {}, dir)).resolves.toStrictEqual({
+      folder: dir,
+      note: `The site's working copy ${path.join(dir, '.cms', 'demo', 'repo')} is not there: the render workers run in ${dir}.`,
+    });
+  });
+
+  it('stops on a config that exists and cannot be read', async () => {
+    const file = path.join(dir, 'cms.config.ts');
+    writeFileSync(
+      file,
+      "export default {};\nthrow new Error('the config is broken');\n",
+    );
+    await expect(workersForBundle(file, {}, dir)).rejects.toThrow(
+      new Error('the config is broken'),
+    );
+  });
+});
+
 describe('main', () => {
   it('prints why it cannot report and answers 1', async () => {
     config();
@@ -138,9 +176,25 @@ describe('main', () => {
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
     await expect(main(['--bundle', 'none'], dir)).resolves.toBe(1);
+    expect(error).toHaveBeenCalledTimes(1);
     expect(error).toHaveBeenCalledWith(
       `${path.join(dir, 'none')} is not a built preview bundle: bundle.json, documents.json and routes.json are needed. Build the preview first.`,
     );
+  });
+
+  it('says in one line on stderr where the workers run when there is no config, then why it cannot report', async () => {
+    const error = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    await expect(main(['--bundle', 'none'], dir)).resolves.toBe(1);
+    expect(error.mock.calls).toStrictEqual([
+      [
+        `No config file at ${path.join(dir, 'cms.config.ts')}: the render workers run in ${dir}, not in the site's working copy.`,
+      ],
+      [
+        `${path.join(dir, 'none')} is not a built preview bundle: bundle.json, documents.json and routes.json are needed. Build the preview first.`,
+      ],
+    ]);
   });
 
   it('says what to do when the site has no working copy yet', async () => {
@@ -148,7 +202,7 @@ describe('main', () => {
     const error = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    await expect(main(['--bundle', 'none'], dir)).resolves.toBe(1);
+    await expect(main([], dir)).resolves.toBe(1);
     expect(error).toHaveBeenCalledWith(
       `The site's folder ${path.join(dir, '.cms', 'demo', 'repo')} is not there. Start the CMS once (npm start): it makes the working copy the report runs in.`,
     );

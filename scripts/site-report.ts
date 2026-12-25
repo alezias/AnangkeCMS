@@ -1,8 +1,8 @@
 // `npm run site:report`: says how well the CMS fits a built site, and can draft its settings file.
 // Usage: npm run site:report [-- <cms.config.ts>] [--bundle <folder>] [--draft <site folder>] [--strict]
 // Without --bundle it reads the last bundle the CMS built from the config. The site's code runs in a child process with
-// the environment a preview node gets, in the site's working copy as the preview runs it, and what it prints goes to
-// stderr, so stdout holds only the report.
+// the environment a preview node gets, in the site's working copy as the preview runs it (with --bundle, in the folder
+// the command runs from when there is no such copy), and what it prints goes to stderr, so stdout holds only the report.
 import { fork } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -105,16 +105,61 @@ export function spawnWorkerIn(siteFolder: string): SpawnChild {
     });
 }
 
+/** Where the render workers run, and a line for stderr when that is not the site's working copy. */
+interface Workers {
+  folder: string;
+  note?: string;
+}
+
+/** Without --bundle: the last bundle the CMS built for the config, and the working copy the workers run in. */
+async function lastBuildOf(
+  configPath: string,
+  env: NodeJS.ProcessEnv,
+): Promise<{ bundleDir: string; workers: Workers }> {
+  const site = await readSite(configPath, env);
+  // The working copy is made when the CMS starts; without it the workers could not start in it.
+  if (!existsSync(site.siteFolder))
+    throw new Error(
+      `The site's folder ${site.siteFolder} is not there. Start the CMS once (npm start): it makes the working copy the report runs in.`,
+    );
+  return {
+    bundleDir: lastBundleOf(site),
+    workers: { folder: site.siteFolder },
+  };
+}
+
+/** With --bundle: the workers run in the site's working copy when the config is there and the folder too. Otherwise they
+ *  run in the folder the command is run from, and the note says so. A config that exists but cannot be read is an error. */
+export async function workersForBundle(
+  configPath: string,
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+): Promise<Workers> {
+  if (!existsSync(configPath))
+    return {
+      folder: cwd,
+      note: `No config file at ${configPath}: the render workers run in ${cwd}, not in the site's working copy.`,
+    };
+  const { siteFolder } = await readSite(configPath, env);
+  if (!existsSync(siteFolder))
+    return {
+      folder: cwd,
+      note: `The site's working copy ${siteFolder} is not there: the render workers run in ${cwd}.`,
+    };
+  return { folder: siteFolder };
+}
+
 export async function main(argv: string[], cwd: string): Promise<number> {
   try {
     const { config, bundle, draft, strict } = reportArguments(argv, cwd);
-    const site = await readSite(config, process.env);
-    // The working copy is made when the CMS starts; without it the workers could not start in it.
-    if (!existsSync(site.siteFolder))
-      throw new Error(
-        `The site's folder ${site.siteFolder} is not there. Start the CMS once (npm start): it makes the working copy the report runs in.`,
-      );
-    const bundleDir = bundle ?? lastBundleOf(site);
+    const { bundleDir, workers } =
+      bundle === undefined
+        ? await lastBuildOf(config, process.env)
+        : {
+            bundleDir: bundle,
+            workers: await workersForBundle(config, process.env, cwd),
+          };
+    if (workers.note !== undefined) console.error(workers.note);
     const { lines, exitCode } = await runReport({
       bundleDir,
       draftFolder: draft,
@@ -123,7 +168,7 @@ export async function main(argv: string[], cwd: string): Promise<number> {
       createWorker: () =>
         createChildHandle(
           bundleDir,
-          spawnWorkerIn(site.siteFolder),
+          spawnWorkerIn(workers.folder),
           undefined,
           true,
         ),
