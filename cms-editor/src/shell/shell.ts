@@ -33,6 +33,7 @@ import { createAnswerWatch } from '../preview/answer-watch.ts';
 import {
   createPreviewController,
   DRAFT_PAUSE_MS,
+  type PreviewController,
   type PreviewEvent,
   type ScrollOutcome,
 } from '../preview/controller.ts';
@@ -182,6 +183,8 @@ export interface Shell {
     document: string,
     path: readonly (string | number)[],
   ): Promise<ScrollOutcome>;
+  /** Outlines the field being edited in the page, or with no path clears the outline. */
+  highlight: PreviewController['highlight'];
   /** The save's 422 names fields: they are marked on the form, as a refused draft's are. */
   saveRefused(errors: readonly FieldError[]): void;
   /** A Save was accepted for these documents: their refusal, if any, is gone. */
@@ -967,6 +970,7 @@ export function createShell(deps: ShellDeps): Shell {
         pendingScrolls.set(requestId, resolve);
       });
     },
+    highlight: controller.highlight,
     noteOpened(key) {
       openedFromPage.add(key);
       const state = imageState.peek();

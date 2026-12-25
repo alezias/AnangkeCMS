@@ -383,7 +383,7 @@ export function isScrollToMessage(data: unknown): data is ScrollToMessage {
 }
 
 /** Runtime check for the mark the editor asks for. */
-function isHighlightMessage(data: unknown): data is HighlightMessage {
+export function isHighlightMessage(data: unknown): data is HighlightMessage {
   if (!isObject(data) || data.type !== 'preview:highlight') return false;
   if (data.kind === 'none') return true;
   return (

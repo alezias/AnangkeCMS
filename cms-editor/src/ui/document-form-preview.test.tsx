@@ -110,6 +110,7 @@ async function formOf(
       path: PreviewPath,
     ) => Promise<ScrollOutcome>;
     readonly goToPage?: DocumentFormProps['goToPage'];
+    readonly onHighlight?: DocumentFormProps['onHighlight'];
   } = {},
 ) {
   const session = createDocumentSession({
@@ -133,6 +134,7 @@ async function formOf(
       shown={options.shown}
       onScrollTo={onScrollTo}
       goToPage={options.goToPage}
+      {...(options.onHighlight && { onHighlight: options.onHighlight })}
     />,
     root,
   );
@@ -413,6 +415,25 @@ describe('the preview map in the field rows', () => {
     session.expand.reveal(['title'], 'navigation');
     await settled();
     expect(onScrollTo).not.toHaveBeenCalled();
+  });
+
+  it('asks for the outline of the field with the focus, also from a click on the page, and clears it on leaving', async () => {
+    const onHighlight = vi.fn();
+    const { root, session } = await formOf('pages/one', { onHighlight });
+    onHighlight.mockClear();
+    session.expand.reveal(['title'], 'page');
+    await settled();
+    expect(onHighlight).toHaveBeenLastCalledWith('pages/one', ['title']);
+    fieldRow(root, 'Description').querySelector('input')?.focus();
+    expect(onHighlight.mock.calls.slice(-2)).toStrictEqual([
+      ['pages/one'],
+      ['pages/one', ['description']],
+    ]);
+    (document.activeElement as HTMLElement).blur();
+    expect(onHighlight).toHaveBeenLastCalledWith('pages/one');
+    // The heading is no field.
+    root.querySelector<HTMLElement>('[data-document-heading]')?.focus();
+    expect(onHighlight).toHaveBeenLastCalledWith('pages/one', undefined);
   });
 
   it('uses the body preview path for the Markdown body row', async () => {

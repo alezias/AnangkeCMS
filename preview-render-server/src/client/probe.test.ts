@@ -38,6 +38,23 @@ vi.mock('./landing.ts', () => ({
   },
 }));
 
+// The box of a highlight is drawn by the outline module. The tests record what the probe asks it to show; how it is drawn
+// is tested in outline.test.ts.
+const outlined = vi.hoisted(() => ({
+  made: 0,
+  calls: [] as [Element | undefined, boolean | undefined][],
+}));
+vi.mock('./outline.ts', () => ({
+  createOutline: () => {
+    outlined.made += 1;
+    return {
+      show: (next: Element | undefined, fresh?: boolean) => {
+        outlined.calls.push([next, fresh]);
+      },
+    };
+  },
+}));
+
 function setup({
   noIdle = false,
   bundleId = () => null,
@@ -6654,5 +6671,141 @@ describe('startProbe: a scroll request after items changed places', () => {
       found: 'yes',
       via: 'self',
     });
+  });
+});
+
+describe('startProbe: the highlight', () => {
+  const tokens: Record<string, ProbeToken> = {
+    xcms1x: titleToken(['title']),
+    xcms2x: titleToken(['links', 0, 'name']),
+    xcms3x: titleToken(['links', 0, 'note']),
+  };
+  const BODY =
+    '<h1>Hello</h1><ul><li><b>One</b><i>First</i></li></ul><p>Other</p>';
+  const PROBED =
+    '<h1>xcms1x Hello</h1><ul><li><b>xcms2x One</b><i>xcms3x First</i></li></ul><p>Other</p>';
+
+  const select = (selector: string): Element => {
+    const element = document.querySelector(selector);
+    if (element === null) throw new Error(`no element ${selector}`);
+    return element;
+  };
+
+  // An element of happy-dom has no layout box, which the probe reads as hidden.
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
+      { width: 10, height: 10 },
+    ] as unknown as DOMRectList);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 10,
+      height: 10,
+    } as DOMRect);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** A page whose probe has answered. */
+  async function probed(): Promise<Harness> {
+    outlined.made = 0;
+    outlined.calls.length = 0;
+    const h = setup();
+    h.fetch.mockResolvedValue(answerWith(PROBED, tokens));
+    document.body.innerHTML = BODY;
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    return h;
+  }
+
+  /** Asks for a highlight and returns what the box was asked to show for it. */
+  async function highlight(h: Harness, message: object) {
+    const before = outlined.calls.length;
+    h.probe.handle({ type: 'preview:highlight', ...message });
+    await vi.waitFor(() =>
+      expect(outlined.calls.length).toBeGreaterThan(before),
+    );
+    return outlined.calls.at(-1);
+  }
+
+  const editing = (path: (string | number)[]) => ({
+    kind: 'editing',
+    document: 'blog/a',
+    path,
+  });
+
+  it('loads the outline on the first highlight only, and shows the element of the field', async () => {
+    const h = await probed();
+    expect(outlined.made).toBe(0);
+    expect(await highlight(h, editing(['title']))).toStrictEqual([
+      select('h1'),
+      true,
+    ]);
+    expect(await highlight(h, editing(['links', 0, 'name']))).toStrictEqual([
+      select('b'),
+      true,
+    ]);
+    expect(outlined.made).toBe(1);
+  });
+
+  it('shows the relative of a field that has no position of its own', async () => {
+    const h = await probed();
+    const [element] = (await highlight(h, editing(['links', 0, 'icon']))) ?? [];
+    expect(element).toBe(select('b'));
+  });
+
+  it('shows the smallest element that holds every field of a list item', async () => {
+    const h = await probed();
+    const [element] = (await highlight(h, editing(['links', 0]))) ?? [];
+    expect(element).toBe(select('li'));
+  });
+
+  it('shows the closest visible element for a hidden one', async () => {
+    const h = await probed();
+    select('b').setAttribute('hidden', '');
+    const [element] = (await highlight(h, editing(['links', 0, 'name']))) ?? [];
+    expect(element).toBe(select('li'));
+  });
+
+  it.each([
+    ['none', { kind: 'none' }],
+    ['a field of another document', { ...editing(['title']), document: 'x' }],
+    ['a field nothing stands for', editing(['nothing'])],
+  ])('shows nothing for %s', async (_name, message) => {
+    const h = await probed();
+    await highlight(h, editing(['title']));
+    expect(await highlight(h, message)).toStrictEqual([undefined, true]);
+  });
+
+  it('shows the field again after a render, as the same field', async () => {
+    const h = await probed();
+    await highlight(h, editing(['title']));
+    h.page(BODY);
+    expect(outlined.calls.at(-1)).toStrictEqual([select('h1'), undefined]);
+  });
+
+  it('shows a field that was asked for before the probe answered, once it does', async () => {
+    outlined.calls.length = 0;
+    const h = setup();
+    h.fetch.mockResolvedValue(answerWith(PROBED, tokens));
+    document.body.innerHTML = BODY;
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    expect(await highlight(h, editing(['title']))).toStrictEqual([
+      undefined,
+      true,
+    ]);
+    h.idle();
+    await vi.waitFor(() =>
+      expect(outlined.calls.at(-1)).toStrictEqual([select('h1'), undefined]),
+    );
+  });
+
+  it('clears the box when the page is replaced', async () => {
+    const h = await probed();
+    await highlight(h, editing(['title']));
+    h.probe.reset();
+    expect(outlined.calls.at(-1)).toStrictEqual([undefined, true]);
   });
 });
