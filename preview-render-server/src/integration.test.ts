@@ -30,6 +30,7 @@ import previewRenderServer, {
   wrapperSource,
   writeRegionWrappers,
 } from './integration.ts';
+import { OWN_ROUTES } from './pool/front.ts';
 import type { SiteAstro } from './site-astro.ts';
 import type { ResolvedSiteConfig } from './types.ts';
 
@@ -1452,6 +1453,14 @@ describe('previewRenderServer setup', () => {
       false,
       false,
     ]);
+  });
+
+  it('injects exactly the routes the front server passes on under __preview', async () => {
+    const { injectRoute } = await runSetup({ ...site, ...outputs() });
+    const patterns = injectRoute.mock.calls.map(
+      ([route]) => (route as { pattern: string }).pattern,
+    );
+    expect(new Set(patterns)).toStrictEqual(new Set(OWN_ROUTES));
   });
 
   it('adds the development routes only with PREVIEW_DEV=1', async () => {

@@ -1,5 +1,7 @@
 // The front server's part of the render pool: POST /__preview/render goes to the pool instead of the main
 // thread's adapter, and POST /__preview/warm is answered here (under `fresh` without warming the node's own renderer).
+// A path with a `__preview` segment goes on only when it is exactly one of the node's own routes; any other writing
+// of it is answered 404 here, since the adapter would run it in this process.
 // Every `/__preview/` answer carries `x-avc-render-mode` once the mode is known, so cms-server can show it.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isObject } from 'preview-protocol';
@@ -17,6 +19,37 @@ export const MODE_HEADER = 'x-avc-render-mode';
 const FRAME_HEADER = 'x-preview-frame';
 /** The warm spares the pool keeps, after the memory cap: it goes with the mode, once the mode is known. */
 export const SPARES_HEADER = 'x-avc-render-spares';
+
+/** The node's own routes under `__preview`: the ones integration.ts injects. */
+export const OWN_ROUTES: ReadonlySet<string> = new Set([
+  '/__preview/anchor',
+  '/__preview/render',
+  '/__preview/validate',
+  '/__preview/warm',
+  '/__preview/addresses',
+  '/__preview/config',
+]);
+/** How often a path is percent-decoded: one encoded deeper than this is no page of a site. */
+const MAX_DECODES = 8;
+
+/** Whether a path has a `__preview` segment, however it is written: percent-decoded until nothing changes, split at
+ *  `/` or `\`, in any letter case. A path encoded too deep to read counts as one. */
+function namesPreview(path: string): boolean {
+  let decoded = path;
+  for (let round = 0; round < MAX_DECODES; round += 1) {
+    const next = decoded.replace(/%([\da-f]{2})/gi, (_, hex: string) =>
+      String.fromCharCode(Number.parseInt(hex, 16)),
+    );
+    if (next === decoded) {
+      return decoded
+        .toLowerCase()
+        .split(/[/\\?#]/)
+        .includes('__preview');
+    }
+    decoded = next;
+  }
+  return true;
+}
 
 /** A request body as a worker may have it, and the JSON it holds. `booked` is this server's own word to its workers, so
  *  one the request sent is taken out. A body that is not JSON goes as it is: the worker answers it 400. */
@@ -260,8 +293,9 @@ async function serveWarm(
 }
 
 /**
- * Handles the requests the pool owns. Returns false for any other request, which goes on to the adapter (a GET of the render
- * route, for one, gets its 405 there). A `/__preview/` request that goes on carries the mode header when the mode is known.
+ * Handles the requests the pool owns, and answers 404 to a path under `__preview` that is not one of OWN_ROUTES as
+ * written. Returns false for any other request, which goes on to the adapter (a GET of the render route, for one, gets
+ * its 405 there). A `/__preview/` request that goes on carries the mode header when the mode is known.
  */
 export async function handlePoolRoute(
   pool: RenderPool,
@@ -270,8 +304,13 @@ export async function handlePoolRoute(
   reload?: ReloadMarks,
   addressBook?: () => AddressBook,
 ): Promise<boolean> {
-  const pathname = (req.url ?? '').split('?')[0];
-  if (!pathname?.startsWith('/__preview/')) return false;
+  const [pathname = ''] = (req.url ?? '').split('?', 1);
+  if (!namesPreview(pathname)) return false;
+  if (!OWN_ROUTES.has(pathname)) {
+    advertise(pool, res);
+    await writeResponse(res, new Response('Not Found', { status: 404 }));
+    return true;
+  }
   if (req.method === 'POST' && pathname === '/__preview/render') {
     await serveRender(pool, req, res, reload, addressBook);
     return true;
