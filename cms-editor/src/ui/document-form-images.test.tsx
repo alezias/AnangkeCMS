@@ -290,7 +290,7 @@ describe('DocumentForm: the address of an upload', () => {
   it('reads "not saved yet" before a save, and nothing after it, while the draft keeps the staging address', async () => {
     localStorage.clear();
     const { root, session, store } = await editorOf(FULL);
-    expect(shownOf(root, 'Cover')).toStrictEqual(['../a.png']);
+    expect(shownOf(root, 'Cover')).toStrictEqual(['a.png']);
     await upload(root, 'Cover');
     expect(shownOf(root, 'Cover')).toStrictEqual(['New image, not saved yet']);
     store.saved('blog/a', 'r2', session.value.value);
@@ -325,16 +325,17 @@ describe('DocumentForm: the address of an upload', () => {
     first.persister.flush();
     const reloaded = await editorOf(saved, 'r2');
     expect(reloaded.session.dirty.value).toBe(true);
-    // Every address the form shows, in order: the staged item of the list shows neither its address nor the text.
+    // Every value the form shows, in order (an image() field shows the file's name). The staged item of the list shows
+    // neither its address nor the text.
     expect(allShown(reloaded.root)).toStrictEqual([
-      '../a.png',
+      'a.png',
       '/images/a.png',
-      '../b.png',
+      'b.png',
       '/images/b.png',
-      '../c.png',
+      'c.png',
       '/images/c.png',
-      '../d.png',
-      '../e.png',
+      'd.png',
+      'e.png',
     ]);
   });
 });

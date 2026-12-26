@@ -1841,9 +1841,21 @@ footer select:hover {
   content: "✕ " / "";
 }
 
+.field .image-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.field .image-row > div {
+  display: grid;
+  flex: 1;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
 .field .thumbnail {
-  display: block;
-  margin-top: 0.25rem;
+  flex: none;
   object-fit: cover;
 }
 
@@ -1855,6 +1867,13 @@ footer select:hover {
   gap: 0.25rem 0.5rem;
   align-items: center;
   margin: 0;
+}
+
+.field .value[title] {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .field .value .path {

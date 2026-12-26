@@ -103,7 +103,7 @@ function isLocalPath(text: string): boolean {
 }
 
 /** The file that a relative path names from the holding file, or none when it names none inside the site folder. */
-function relativeFilesOf(text: string, holdingFile: string): string[] {
+export function relativeFilesOf(text: string, holdingFile: string): string[] {
   const path = cutQueryAndHash(text);
   if (!isLocalPath(path) || path.startsWith('/') || path.includes('\\'))
     return [];

@@ -60,78 +60,82 @@ export function PublicImageField(props: FieldProps) {
       error={refused ? strings.webAddressRefused : props.error}
       hint={thumbnailHint.missing ? strings.imageFileMissing : undefined}
     >
-      {thumbnail !== undefined && (
-        <img
-          class="thumbnail"
-          src={thumbnail}
-          alt={strings.thumbnailOf(text)}
-          width={64}
-          height={64}
-          onError={thumbnailHint.onError}
-        />
-      )}
-      {kind === 'external' && (
-        <p class="external">
-          <span class="badge">{strings.externalImage}</span>{' '}
-          <span class="host">{hostOf(text)}</span>{' '}
-          <a
-            href={text}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={strings.openExternalNamed(hostOf(text) ?? '')}
-          >
-            {strings.openExternal}
-          </a>
-        </p>
-      )}
-      {text !== '' && (
-        <p class="value">
-          <span class="path">{text}</span>
-          <button
-            type="button"
-            onClick={() => {
-              void copied(text).then((done) =>
-                setCopy(done ? 'done' : 'failed'),
-              );
-            }}
-          >
-            {strings.copyPath}
-          </button>
-        </p>
-      )}
-      {/* The group names the field, so the buttons need not repeat it. The label's `for` points at the first button; its own
-          name stays the plain action, which is what the user sees. */}
-      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would take the form's border and padding */}
-      <div class="actions" role="group" aria-label={props.label}>
-        <button
-          id={props.id}
-          type="button"
-          aria-label={strings.chooseImage}
-          aria-describedby={describedByOf(props)}
-          disabled={props.disabled}
-          aria-haspopup="dialog"
-          onClick={() => setPicking(true)}
-        >
-          {strings.chooseImage}
-        </button>
-        <button
-          type="button"
-          disabled={props.disabled}
-          aria-expanded={typing}
-          onClick={() => (typing ? closeAddress() : setTyping(true))}
-        >
-          {strings.useWebAddress}
-        </button>
-        <button
-          type="button"
-          disabled={props.disabled || !canClearImage(props.value, cleared)}
-          onClick={() => {
-            setCopy('idle');
-            props.onChange(cleared);
-          }}
-        >
-          {strings.clearImage}
-        </button>
+      <div class="image-row">
+        {thumbnail !== undefined && (
+          <img
+            class="thumbnail"
+            src={thumbnail}
+            alt={strings.thumbnailOf(text)}
+            width={64}
+            height={64}
+            onError={thumbnailHint.onError}
+          />
+        )}
+        <div>
+          {kind === 'external' && (
+            <p class="external">
+              <span class="badge">{strings.externalImage}</span>{' '}
+              <span class="host">{hostOf(text)}</span>{' '}
+              <a
+                href={text}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={strings.openExternalNamed(hostOf(text) ?? '')}
+              >
+                {strings.openExternal}
+              </a>
+            </p>
+          )}
+          {text !== '' && (
+            <p class="value">
+              <span class="path">{text}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  void copied(text).then((done) =>
+                    setCopy(done ? 'done' : 'failed'),
+                  );
+                }}
+              >
+                {strings.copyPath}
+              </button>
+            </p>
+          )}
+          {/* The group names the field, so the buttons need not repeat it. The label's `for` points at the first button; its own
+              name stays the plain action, which is what the user sees. */}
+          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would take the form's border and padding */}
+          <div class="actions" role="group" aria-label={props.label}>
+            <button
+              id={props.id}
+              type="button"
+              aria-label={strings.chooseImage}
+              aria-describedby={describedByOf(props)}
+              disabled={props.disabled}
+              aria-haspopup="dialog"
+              onClick={() => setPicking(true)}
+            >
+              {strings.chooseImage}
+            </button>
+            <button
+              type="button"
+              disabled={props.disabled}
+              aria-expanded={typing}
+              onClick={() => (typing ? closeAddress() : setTyping(true))}
+            >
+              {strings.useWebAddress}
+            </button>
+            <button
+              type="button"
+              disabled={props.disabled || !canClearImage(props.value, cleared)}
+              onClick={() => {
+                setCopy('idle');
+                props.onChange(cleared);
+              }}
+            >
+              {strings.clearImage}
+            </button>
+          </div>
+        </div>
       </div>
       {typing && (
         <div class="address">
