@@ -152,6 +152,9 @@ describe('FormBar', () => {
       at(part('.doc-title'), -200, 20);
       scroll();
       focus(control);
+      // While the bar stays, the focus stays where it is.
+      scroll();
+      expect(document.activeElement).toBe(part(control));
       at(part('.doc-title'), 30, 20);
       scroll();
       expect(bar().hidden).toBe(true);
@@ -227,6 +230,14 @@ describe('FormBar', () => {
       scroll();
       expect([top, height, bar().hidden]).toEqual([top, height, hidden]);
     }
+  });
+
+  it('shows in a form that has no page switch', async () => {
+    const { part, bar, scroll } = await mounted();
+    part('.see-on')?.remove();
+    at(part('.doc-title'), -200, 20);
+    scroll();
+    expect(bar().hidden).toBe(false);
   });
 
   it('takes the focused field only while some of it is between the cover and the bottom of the pane', async () => {
