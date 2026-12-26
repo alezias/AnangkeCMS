@@ -1788,7 +1788,9 @@ describe('App', () => {
     expect(scroll?.children[0]?.tagName).toBe('HEADER');
     expect(scroll?.children[1]?.className).toBe('conflict');
     expect(bar?.querySelector('.conflict')).toBeNull();
-    expect(scroll?.lastElementChild?.className).toBe('panel-version');
+    expect(root.querySelector('footer .product-line')?.textContent).toBe(
+      'AnangkeCMS 1.2.3',
+    );
   });
 
   it('shows two quiet lines and no messages in the bar while nothing is known to be saved and nothing is said', () => {

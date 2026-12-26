@@ -300,6 +300,7 @@ export const es: Strings = {
   nothingToEdit: 'No editable',
   calculatedBySite: 'Lo calcula el sitio',
   pageNotSearched: 'No se encontró. Búscalo en la lista.',
+  severalDocuments: 'Esto está en varios documentos. Elige uno en la lista.',
   fieldPathLabel: (labels) => labels.join(' › '),
   valueMismatch:
     'Este valor no se ajusta al campo que describe su esquema, así que se edita como JSON.',
@@ -307,6 +308,16 @@ export const es: Strings = {
   requiredLegend: '* Obligatorio',
   invalidJson: (text) => `JSON no válido: ${text}`,
   otherFields: 'Otros campos',
+  editContent: 'Editar su contenido',
+  changesEverywhere: 'Cambiará en todas partes donde aparece.',
+  changeWhichShown: 'Cambiar cuál se muestra',
+  changesHereOnly: 'Solo cambiará este lugar.',
+  changeThisList: 'Cambiar esta lista',
+  listActions: 'Reemplaza, agrega, quita o reordena.',
+  fixedListActions: 'Reemplaza o reordena.',
+  fixedOrder: 'Orden fijo',
+  fixedOrderHint:
+    'El sitio decide cuáles aparecen aquí y en qué orden. Para cambiarlo, avisa a quien desarrolla el sitio.',
   clearChoice: 'Ninguno',
   chooseOption: 'Elige una opción',
   addListItem: (label) => `Añadir a ${label}`,
@@ -379,6 +390,8 @@ export const es: Strings = {
   panelSeparator: 'Cambiar el ancho del panel',
   contentSearchPlaceholder: 'Buscar páginas e items',
   productVersion: (version) => `AnangkeCMS ${version}`,
+  darkMode: 'Modo oscuro',
+  lightMode: 'Modo claro',
   reportProblemHint:
     'Descarga la configuración de este CMS y la primera línea de cada error. Lee el archivo antes de adjuntarlo a una incidencia: las incidencias de este repositorio son públicas.',
   languageLabel: 'Idioma',

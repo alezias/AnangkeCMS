@@ -594,7 +594,7 @@ describe('the click-to-edit matches', () => {
     tag: 'P',
   };
 
-  it('opens the open document first, else the first, and offers the other under the field', async () => {
+  it('opens no document when two hold the text, else the open one, with the other under the field', async () => {
     const { root, session, click } = mount();
     await settle();
     const clickAgain = async (): Promise<void> => {
@@ -608,15 +608,19 @@ describe('the click-to-edit matches', () => {
         (button) => button.textContent,
       );
     await clickAgain();
-    await vi.waitFor(() => expect(links()).toHaveLength(1));
-    expect(session.current.value?.key).toBe('pages/one');
-    expect(listHidden(root)).toBe(true);
+    await vi.waitFor(() =>
+      expect(root.querySelector('.click-note')?.textContent).toBe(
+        en.severalDocuments,
+      ),
+    );
+    expect(session.current.value).toBeUndefined();
 
     await openFromList(root, 'pages/two');
     expect(links()).toStrictEqual([]);
     await clickAgain();
     await vi.waitFor(() => expect(links()).toHaveLength(1));
     expect(session.current.value?.key).toBe('pages/two');
+    expect(listHidden(root)).toBe(true);
   });
 
   /** The documents a click read, on a page whose render named the entries of `named`, with `change` made first. */

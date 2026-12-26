@@ -39,6 +39,12 @@ describe('manifestFrom', () => {
     });
   });
 
+  it('names the script of the page head', () => {
+    expect(
+      manifestFrom([chunk('main-a.js', true), asset('theme-boot-a.js')]).boot,
+    ).toBe('theme-boot-a.js');
+  });
+
   it('throws when no chunk is an entry', () => {
     expect(() => manifestFrom([chunk('a.js', false), asset('a.css')])).toThrow(
       'rolldown produced no entry chunk',
@@ -117,6 +123,23 @@ describe('buildEditor', () => {
     const chunk = await readFile(path.join(dir, spanish[0] ?? ''), 'utf8');
     expect(chunk).toContain('Guardar y publicar');
     expect(chunk).not.toContain('Save and publish');
+  });
+
+  it('copies the script of the page head, named by the hash of its text', async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'cms-editor-build-'));
+    await buildEditor(dir);
+    const manifest = JSON.parse(
+      await readFile(path.join(dir, 'manifest.json'), 'utf8'),
+    ) as EditorManifest;
+    const source = await readFile(
+      new URL('../src/theme-boot.js', import.meta.url),
+      'utf8',
+    );
+    const hash = createHash('sha256').update(source).digest('hex').slice(0, 8);
+    expect(manifest.boot).toBe(`theme-boot-${hash}.js`);
+    expect(await readFile(path.join(dir, manifest.boot ?? ''), 'utf8')).toBe(
+      source,
+    );
   });
 
   it('writes the stylesheet without comments, named by the hash of the text it writes', async () => {

@@ -48,6 +48,7 @@ import { failedPageOf } from '../model/failed-pages.ts';
 import { sameFieldPath } from '../model/field-map.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
+import { linkedDocumentOf } from '../model/linked-document.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { pageGroupsOf } from '../model/page-groups.ts';
 import {
@@ -68,6 +69,7 @@ import {
   saveShortcutLabel,
 } from '../model/shortcuts.ts';
 import type { SiteSchema } from '../model/site-schema.ts';
+import type { ThemeSwitch } from '../model/theme.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { AlsoContext, type AlsoLineValue } from './also-line.tsx';
@@ -113,8 +115,10 @@ export interface AppProps {
   /** The language shown and the action that changes it: the status bar's language select. Without it there is no select. */
   readonly language?: Omit<LanguageChoice, 'label'>;
   readonly siteName: ReadonlySignal<string>;
-  /** The product version the panel's footer shows. Without it there is no footer line. */
+  /** The product version the status bar shows. Without it the bar names no product. */
   readonly version?: string;
+  /** The theme shown and the action that changes it: the status bar's light or dark button. Without it there is none. */
+  readonly theme?: ThemeSwitch;
   /** Whether the panel starts hidden (the browser's remembered choice), and the action that keeps a new choice. */
   readonly panelHidden?: boolean;
   readonly onPanelHidden?: (hidden: boolean) => void;
@@ -163,6 +167,7 @@ export function App({
   language,
   siteName,
   version,
+  theme,
   panelHidden: initialPanelHidden = false,
   onPanelHidden,
   panelWidth = DEFAULT_PANEL_WIDTH,
@@ -352,7 +357,7 @@ export function App({
   }
   const showNote = (
     { x, y }: { readonly x: number; readonly y: number },
-    why: Pick<ClickPoint, 'unsearched' | 'calculated'>,
+    why: Pick<ClickPoint, 'unsearched' | 'calculated' | 'several'>,
   ): void => {
     noteCount.current += 1;
     setNote({ x, y, id: noteCount.current, ...why });
@@ -394,6 +399,7 @@ export function App({
         return;
       }
       let cut = false;
+      let several = false;
       let targets: readonly ClickTarget[];
       if (marked !== undefined) targets = [marked];
       else {
@@ -425,12 +431,27 @@ export function App({
           leftOut: () => {
             cut = true;
           },
+          linked: linkedDocumentOf(click.href, {
+            frameSrc: view.frameSrc,
+            path: view.path,
+            base: base?.value,
+            liveOrigin: liveOrigin?.value,
+            pages: namedPages,
+            documents: view.documents,
+            permalinks: permalinkMap,
+          }),
+          tied: () => {
+            several = true;
+          },
         });
       }
       if (clickSeq.current !== seq) return;
       const [first] = targets;
       if (first === undefined) {
-        showNote(click, { unsearched: cut || shell.shown.peek()?.failed });
+        showNote(click, {
+          unsearched: cut || shell.shown.peek()?.failed,
+          several,
+        });
         return;
       }
       const { path } = click;
@@ -1043,9 +1064,6 @@ export function App({
               </AlsoContext.Provider>
             </>
           )}
-          {version !== undefined && (
-            <p class="panel-version">{strings.productVersion(version)}</p>
-          )}
         </div>
         {workflow !== undefined && (
           <section aria-label={strings.savePublishLabel} class="save-bar">
@@ -1216,6 +1234,18 @@ export function App({
         reportProblemHint={strings.reportProblemHint}
         reportDisclosureLabel={strings.reportDisclosureLabel}
         detailsLabel={strings.detailsLabel}
+        product={
+          version === undefined ? undefined : strings.productVersion(version)
+        }
+        theme={
+          theme === undefined
+            ? undefined
+            : {
+                ...theme,
+                darkLabel: strings.darkMode,
+                lightLabel: strings.lightMode,
+              }
+        }
         {...(language === undefined
           ? {}
           : { language: { ...language, label: strings.languageLabel } })}

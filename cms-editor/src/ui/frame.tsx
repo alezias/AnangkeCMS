@@ -55,6 +55,8 @@ export interface ClickPoint {
   readonly unsearched?: boolean | undefined;
   /** True when the site marks the place as worked out by itself. */
   readonly calculated?: boolean | undefined;
+  /** True when several documents hold what was clicked, and none is opened. */
+  readonly several?: boolean | undefined;
 }
 
 /** The width of the frame's border, which its page starts after. */
@@ -322,9 +324,11 @@ export function Frame({
                 text={
                   note.calculated
                     ? strings.calculatedBySite
-                    : note.unsearched
-                      ? strings.pageNotSearched
-                      : strings.nothingToEdit
+                    : note.several
+                      ? strings.severalDocuments
+                      : note.unsearched
+                        ? strings.pageNotSearched
+                        : strings.nothingToEdit
                 }
               />
             )}

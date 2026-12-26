@@ -584,6 +584,7 @@ describe('createPreviewController', () => {
         target: 'text',
         offset: 2,
         mark: 'blog/a#title',
+        href: '../about',
       }),
     ).toStrictEqual({
       kind: 'click',
@@ -596,6 +597,7 @@ describe('createPreviewController', () => {
       target: 'text',
       offset: 2,
       mark: 'blog/a#title',
+      href: '../about',
     });
     const unlocated = {
       text: 'Read More',

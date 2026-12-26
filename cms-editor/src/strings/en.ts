@@ -289,6 +289,7 @@ export const en: Strings = {
   nothingToEdit: 'Not editable',
   calculatedBySite: 'Calculated by the site',
   pageNotSearched: 'Could not find this. Look for it in the list.',
+  severalDocuments: 'This is in several documents. Choose one in the list.',
   fieldPathLabel: (labels) => labels.join(' › '),
   valueMismatch:
     'This value does not fit the field its schema describes, so it is edited as JSON.',
@@ -296,6 +297,16 @@ export const en: Strings = {
   requiredLegend: '* Required',
   invalidJson: (text) => `Not valid JSON: ${text}`,
   otherFields: 'Other fields',
+  editContent: 'Edit its content',
+  changesEverywhere: 'It will change everywhere it appears.',
+  changeWhichShown: 'Change which one is shown',
+  changesHereOnly: 'Only this place will change.',
+  changeThisList: 'Change this list',
+  listActions: 'Swap, add, remove or reorder.',
+  fixedListActions: 'Swap or reorder.',
+  fixedOrder: 'Fixed order',
+  fixedOrderHint:
+    "The site decides which ones appear here and in what order. To change that, ask the site's developer.",
   clearChoice: 'None',
   chooseOption: 'Choose an option',
   addListItem: (label) => `Add to ${label}`,
@@ -366,6 +377,8 @@ export const en: Strings = {
   panelSeparator: 'Resize panel',
   contentSearchPlaceholder: 'Search pages and entries',
   productVersion: (version) => `AnangkeCMS ${version}`,
+  darkMode: 'Dark mode',
+  lightMode: 'Light mode',
   reportProblemHint:
     'Downloads the setup of this CMS and the first line of each error. Read the file before you attach it to an issue: issues in this repo are public.',
   languageLabel: 'Language',

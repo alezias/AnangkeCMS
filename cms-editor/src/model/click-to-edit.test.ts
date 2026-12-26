@@ -708,3 +708,174 @@ describe('a text with capitals beside a number', () => {
     expect(places(await click(text, price))).toEqual(['shop/own price']);
   });
 });
+
+describe('documents that are equally good', () => {
+  const titled = (key: string, title = 'Sale') => entry(key, { title });
+
+  async function clicked(
+    documents: readonly SearchableDocument[],
+    extra: Partial<ClickContext> = {},
+    click: PageClick = textClick('Sale'),
+  ) {
+    const tied = vi.fn();
+    const targets = await targetsOfClick(
+      click,
+      contextOf(documents, { tied, ...extra }),
+    );
+    return { found: places(targets), tied: tied.mock.calls.length };
+  }
+
+  it.each([
+    ['entries', 'blog/a', 'blog/b'],
+    ['shared data files', 'data:footer', 'data:header'],
+  ])('gives no field for two %s, and says so once', async (_, one, two) => {
+    await expect(clicked([titled(one), titled(two)])).resolves.toEqual({
+      found: [],
+      tied: 1,
+    });
+  });
+
+  it('is not told anything for a text no document holds', async () => {
+    await expect(clicked([titled('blog/a', 'x')])).resolves.toEqual({
+      found: [],
+      tied: 0,
+    });
+  });
+
+  it.each([
+    ['the open document', { openKey: 'blog/b' }],
+    ['the page', { ownKey: 'blog/b' }],
+    ['the one the link points to', { linked: 'blog/b' }],
+  ])('opens %s of two', async (_, extra) => {
+    await expect(
+      clicked([titled('blog/a'), titled('blog/b')], extra),
+    ).resolves.toEqual({ found: ['blog/b title', 'blog/a title'], tied: 0 });
+  });
+
+  it('puts the linked document before the open one and the page', async () => {
+    await expect(
+      clicked([titled('blog/a'), titled('blog/b'), titled('blog/c')], {
+        openKey: 'blog/a',
+        ownKey: 'blog/b',
+        linked: 'blog/c',
+      }),
+    ).resolves.toEqual({
+      found: ['blog/c title', 'blog/a title', 'blog/b title'],
+      tied: 0,
+    });
+  });
+
+  it('keeps the tie when the link points to a document without the text', async () => {
+    await expect(
+      clicked([titled('blog/a'), titled('blog/b'), titled('blog/c', 'x')], {
+        linked: 'blog/c',
+      }),
+    ).resolves.toEqual({ found: [], tied: 1 });
+  });
+
+  it('puts a closer match and a shown one before the linked document', async () => {
+    await expect(
+      clicked([titled('blog/exact'), titled('blog/linked', 'Big sale')], {
+        linked: 'blog/linked',
+      }),
+    ).resolves.toMatchObject({
+      found: ['blog/exact title', expect.anything()],
+    });
+    await expect(
+      clicked([titled('blog/seen'), titled('blog/linked')], {
+        linked: 'blog/linked',
+        shown: probe({ 'blog/seen': { body: ['title'] } }, false),
+      }),
+    ).resolves.toMatchObject({ found: ['blog/seen title', expect.anything()] });
+  });
+
+  it('puts the field kind before the linked document, and the content before shared data', async () => {
+    const menu = json('data:menu', { address: '/sale' });
+    const page = json('pages/a', { name: 'Big sale' });
+    await expect(
+      clicked([menu, page], { linked: 'data:menu' }),
+    ).resolves.toEqual({
+      found: ['pages/a name', 'data:menu address'],
+      tied: 0,
+    });
+    await expect(
+      clicked([titled('data:x'), titled('blog/a')]),
+    ).resolves.toEqual({ found: ['blog/a title', 'data:x title'], tied: 0 });
+  });
+
+  it('opens the best of several fields of one document', async () => {
+    await expect(
+      clicked([entry('blog/a', { title: 'Sale', label: 'Sale' })]),
+    ).resolves.toEqual({ found: ['blog/a title', 'blog/a label'], tied: 0 });
+  });
+
+  it('ties two documents for a clicked image too', async () => {
+    const picture = { text: '/a.png', target: 'image' } as const;
+    const documents = [
+      entry('blog/a', { label: '/a.png' }),
+      entry('blog/b', { label: '/a.png' }),
+    ];
+    await expect(clicked(documents, {}, picture)).resolves.toEqual({
+      found: [],
+      tied: 1,
+    });
+    await expect(
+      clicked(documents, { linked: 'blog/b' }, picture),
+    ).resolves.toMatchObject({ tied: 0 });
+  });
+
+  it('gives no field, and not the body, when a text the named body does not hold is tied', async () => {
+    await expect(
+      clicked(
+        [markdown('blog/post', 'Text.'), titled('blog/a'), titled('blog/b')],
+        {},
+        {
+          document: 'blog/post',
+          path: ['body'],
+          text: 'Sale',
+          target: 'text',
+          offset: 0,
+        },
+      ),
+    ).resolves.toEqual({ found: [], tied: 1 });
+  });
+
+  it('reads the linked document with the likely ones, so it is opened', async () => {
+    const documents = [titled('blog/likely'), titled('blog/linked')];
+    const read = reading(documents);
+    await expect(
+      clicked(documents, {
+        read,
+        likely: new Set(['blog/likely']),
+        linked: 'blog/linked',
+      }),
+    ).resolves.toEqual({
+      found: ['blog/linked title', 'blog/likely title'],
+      tied: 0,
+    });
+    expect(read.mock.calls.map(([key]) => key)).toEqual([
+      'blog/likely',
+      'blog/linked',
+    ]);
+  });
+
+  it('reads the linked document once, past the limit of the others', async () => {
+    const documents = [
+      ...Array.from({ length: 100 }, (_, index) =>
+        titled(`blog/other-${index}`, 'x'),
+      ),
+      titled('blog/linked'),
+    ];
+    const read = reading(documents);
+    await expect(
+      clicked(documents, { read, likely: new Set(), linked: 'blog/linked' }),
+    ).resolves.toEqual({ found: ['blog/linked title'], tied: 0 });
+    expect(read).toHaveBeenCalledTimes(101);
+  });
+
+  it('does not read a linked document the page does not read', async () => {
+    const read = reading([titled('blog/a')]);
+    await clicked([titled('blog/a')], { read, linked: 'blog/elsewhere' });
+    expect(read.mock.calls.map(([key]) => key)).toEqual(['blog/a']);
+  });
+});

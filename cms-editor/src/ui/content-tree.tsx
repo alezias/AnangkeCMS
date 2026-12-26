@@ -296,7 +296,14 @@ export function ContentTree({
   else if (searching) live = strings.contentMatches(model.documents);
 
   function renderLabel(node: ContentNode): JSX.Element | string {
-    if (node.kind !== 'document') return node.label;
+    if (node.kind !== 'document')
+      return node.note === undefined ? (
+        node.label
+      ) : (
+        <>
+          {node.label} <span class="tree-key">{node.note}</span>
+        </>
+      );
     const { key, item } = node;
     // A row is a few elements, not more: a folder of a thousand documents is drawn in one step.
     return (

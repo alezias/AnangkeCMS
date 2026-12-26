@@ -489,13 +489,28 @@ describe('the panel', () => {
     );
   });
 
-  it('shows the product and its version at the end of the panel, and nothing without a version', async () => {
+  it('shows the product and its version in the status bar, and nothing without a version', async () => {
     const root = await mount({ version: '1.2.3' });
-    const pane = root.querySelector('.pane-scroll');
-    expect(pane?.lastElementChild?.className).toBe('panel-version');
-    expect(pane?.lastElementChild?.textContent).toBe('AnangkeCMS 1.2.3');
+    expect(root.querySelector('footer .product-line')?.textContent).toBe(
+      'AnangkeCMS 1.2.3',
+    );
+    expect(root.querySelector('.pane-scroll')?.textContent).not.toContain(
+      'AnangkeCMS',
+    );
     const bare = await mount();
-    expect(bare.querySelector('.panel-version')).toBeNull();
+    expect(bare.querySelector('.product-line')).toBeNull();
+    expect(bare.querySelector('.theme-toggle')).toBeNull();
+  });
+
+  it('gives the status bar the theme button with the names of the language', async () => {
+    const toggle = vi.fn();
+    const root = await mount({
+      theme: { current: signal<'light' | 'dark'>('light'), toggle },
+    });
+    const button = root.querySelector<HTMLButtonElement>('.theme-toggle');
+    expect(button?.getAttribute('aria-label')).toBe(en.darkMode);
+    await act(() => button?.click());
+    expect(toggle).toHaveBeenCalledTimes(1);
   });
 });
 
