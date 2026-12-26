@@ -123,7 +123,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 120093 B, budget 120393 B), because the browser downloads the
+    budget (measured 120717 B, budget 121017 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -181,10 +181,19 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     styles of the button and of the visibility switch's bubble, the bubble's
     focus and hold, and the four words: 675 B on top of the 119221 B of
     origin/main then.
-    It was raised to 120393 B, the measured size plus 300 B, for the picture of an
+    It was raised to 120562 B, the measured size plus 300 B, for what a schema
+    with rules asks of an added element: the limits of a value in the field tree,
+    a new item that holds its required fields and the minimum of its lists, and
+    the messages of Save that go when a document is edited: 366 B on top of the
+    119896 B of origin/main then.
+    It was raised to 120826 B, the measured size plus 300 B, for the preview
+    that follows the edited field: asking it to come back on a press or a change,
+    and showing a list item or group as it opens: 264 B on top of the 120262 B
+    of origin/main then.
+    It was raised to 121017 B, the measured size plus 300 B, for the picture of an
     `image()` field that holds a path: its address, the lazy loading, the file's
     name, and the layout that puts an image field's name and buttons beside its
-    picture: 197 B on top of the 119896 B of origin/main then.
+    picture: 191 B on top of the 120526 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
@@ -403,14 +412,15 @@ that behaviour down).
   a new package needs a project entry there as well as `mutate` globs.
   `vitest.related: true` is set so a single-file run (`--mutate <file>`) runs only
   the tests that import that file.
-- **Test left out of the Stryker run:** `cms-editor/src/main.test.tsx`. `main.tsx` is not
-  mutated, and this test re-imports the entry graph (`vi.resetModules()` and `import('./main.tsx')`)
+- **Tests left out of the Stryker run:** `cms-editor/src/model/added-elements.test.ts`, which builds the
+  sample site's schemas while the sandbox leaves `sample-site` out (`ignorePatterns`), and
+  `cms-editor/src/main.test.tsx`. `main.tsx` is not mutated, and that test re-imports the entry graph (`vi.resetModules()` and `import('./main.tsx')`)
   inside each test. Under `perTest` coverage that would count every module the entry imports at load
-  time (for example `strings/en.ts`) as covered by a test that asserts none of it. The file is
+  time (for example `strings/en.ts`) as covered by a test that asserts none of it. Both files are
   left out of the two Stryker Vitest configs only: `tooling/vitest/vitest.mutation.config.ts` (the
   whole-repo run) and `tooling/vitest/vitest.mutation.cms-editor-app.config.ts` (the `cms-editor-app`
   group). `stryker.config.json` cannot hold it: the runner takes only `configFile`, `dir`, `related`
-  and `pool`. The normal unit run (`vitest.projects.ts`) still runs the file.
+  and `pool`. The normal unit run (`vitest.projects.ts`) still runs both.
 - **Where it runs (renderer):** on `preview-render-server/src`, excluding test files, type
   files and the entry scripts and routes that unit tests cannot reach (the
   exclusions mirror the coverage exclusions in `vitest.config.ts`). Tests run

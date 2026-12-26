@@ -200,11 +200,14 @@ export interface ScrollToMessage {
   /** Whether the page may show a relative of a field that has no position of
    *  its own. */
   relative: boolean;
+  /** Move only when no part of what the page outlines for the path is in view. */
+  ifAway?: boolean;
 }
 
 /** editor -> page: marks a field in the page, or clears the mark (`none`). A
- *  field with no position of its own follows the same relative rule as
- *  `preview:scroll-to`. A path that names a list item or an object means the
+ *  field with no position of its own, found through a relative, means the
+ *  smallest element that holds all the located fields of the list item or
+ *  object both are in. A path that names a list item or an object means the
  *  smallest element that holds all its located fields. */
 export type HighlightMessage = { type: 'preview:highlight' } & (
   | { kind: 'none' }
@@ -454,7 +457,8 @@ export function isScrollToMessage(data: unknown): data is ScrollToMessage {
     typeof data.requestId === 'number' &&
     typeof data.document === 'string' &&
     isFieldPath(data.path) &&
-    typeof data.relative === 'boolean'
+    typeof data.relative === 'boolean' &&
+    (data.ifAway === undefined || typeof data.ifAway === 'boolean')
   );
 }
 

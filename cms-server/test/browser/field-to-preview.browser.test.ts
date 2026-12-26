@@ -288,7 +288,7 @@ describe('click-to-field and show in preview in the editor', () => {
     });
   }, 180_000);
 
-  it('does not scroll the preview while typing in a focused field', async () => {
+  it('does not move the preview while typing in a focused field that is in view', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -318,7 +318,8 @@ describe('click-to-field and show in preview in the editor', () => {
           { timeout: 30_000 },
         );
         expect(await frame.evaluate(() => window.scrollY)).toBe(before);
-        expect(await scrollRequestCount(frame)).toBe(0);
+        // The first change asks the page to come back: it shows the field, so it stays.
+        expect(await scrollRequestCount(frame)).toBe(1);
       } finally {
         await context.close();
       }

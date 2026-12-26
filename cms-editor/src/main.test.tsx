@@ -246,5 +246,8 @@ describe('the entry point: Save after a JSON box commit that repairs a container
     await until(() => alertsOf(root).includes(shown));
     expect(alertsOf(root).filter((text) => text === shown)).toHaveLength(1);
     expect(saves).toEqual([]);
+    // The edit that fills the field ends the message, with no other Save.
+    typeInto(controlOf(root, 'Label'), 'Ok');
+    await until(() => !alertsOf(root).includes(shown));
   });
 });
