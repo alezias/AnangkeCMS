@@ -43,6 +43,7 @@ import { failedPageOf } from '../model/failed-pages.ts';
 import { sameFieldPath } from '../model/field-map.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
+import { linkedDocumentOf } from '../model/linked-document.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { pageGroupsOf } from '../model/page-groups.ts';
 import {
@@ -365,6 +366,7 @@ export function App({
         sharedCollections,
       });
       let cut = false;
+      let several = false;
       const targets = await targetsOfClick(click, {
         documents: view.documents,
         read: (key) => session.searchable(key),
@@ -381,6 +383,18 @@ export function App({
         leftOut: () => {
           cut = true;
         },
+        linked: linkedDocumentOf(click.href, {
+          frameSrc: view.frameSrc,
+          path: view.path,
+          base: base?.value,
+          liveOrigin: liveOrigin?.value,
+          pages: namedPages,
+          documents: view.documents,
+          permalinks: permalinkMap,
+        }),
+        tied: () => {
+          several = true;
+        },
       });
       if (clickSeq.current !== seq) return;
       const [first] = targets;
@@ -391,6 +405,7 @@ export function App({
           y: click.y,
           id: noteCount.current,
           unsearched: cut || shell.shown.peek()?.failed,
+          several,
         });
         return;
       }

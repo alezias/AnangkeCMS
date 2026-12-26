@@ -316,6 +316,8 @@ export interface Strings {
   readonly nothingToEdit: string;
   /** The same note when the page's fields could not be searched, so the click may well be on one. */
   readonly pageNotSearched: string;
+  /** The note of a click on something that several documents hold. */
+  readonly severalDocuments: string;
   readonly fieldPathLabel: (labels: readonly string[]) => string;
   /** The note of a field whose value does not fit its kind. */
   readonly valueMismatch: string;

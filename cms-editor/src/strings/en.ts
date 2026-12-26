@@ -288,6 +288,7 @@ export const en: Strings = {
   addressName: 'Address',
   nothingToEdit: 'Not editable',
   pageNotSearched: 'Could not find this. Look for it in the list.',
+  severalDocuments: 'This is in several documents. Choose one in the list.',
   fieldPathLabel: (labels) => labels.join(' › '),
   valueMismatch:
     'This value does not fit the field its schema describes, so it is edited as JSON.',
