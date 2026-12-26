@@ -28,6 +28,8 @@ const SHAPES = {
     <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
   ),
   plus: () => <path d="M12 5v14M5 12h14" />,
+  pencil: () => <path d="M4 20h4L19 9l-4-4L4 16z" />,
+  swap: () => <path d="M4 8h15l-4-4M20 16H5l4 4" />,
   lock: () => <path d="M5 11h14v9H5zM8 11V7a4 4 0 0 1 8 0v4" />,
   undo: () => <path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />,
   redo: () => <path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" />,

@@ -275,6 +275,30 @@ describe('GET /api/schema', () => {
     expect(schemaAnswerSchema.safeParse(body).success).toBe(true);
   });
 
+  it('names one document of a collection as the settings file does', async () => {
+    const dir = await bundleFolder({
+      'settings.json': JSON.stringify({
+        settings: {
+          collections: { blog: { label: { one: 'Post', many: 'Posts' } } },
+        },
+        warnings: [],
+      }),
+    });
+    const app = createTestApp({
+      ...fakeAppDeps(),
+      bundle: createBundleStore(directoryBundleSource(dir)),
+      workingCopy: sample,
+    });
+    const body = schemaAnswerSchema.parse(
+      await (await app.request('/api/schema')).json(),
+    );
+    const singulars = new Map(
+      body.collections.map((entry) => [entry.name, entry.singular]),
+    );
+    expect(singulars.get('blog')).toBe('Post');
+    expect(singulars.get('authors')).toBeUndefined();
+  });
+
   it('answers the pages of the settings file, and none when it names no pages', async () => {
     const dir = await bundleFolder({
       'settings.json': JSON.stringify({
@@ -334,6 +358,7 @@ describe('GET /api/schema', () => {
       'fixtures',
       'fixtures-union',
       'fixtures-help',
+      'fixtures-strict',
       'homepage',
       'authors',
       'testimonials',
@@ -346,11 +371,11 @@ describe('GET /api/schema', () => {
       'pricing',
       'faq',
     ]);
-    expect(body.collections[5]).toMatchObject({
+    expect(body.collections[6]).toMatchObject({
       name: 'testimonials',
       loader: { kind: 'file' },
     });
-    expect(body.collections[5]?.schema).toBeDefined();
+    expect(body.collections[6]?.schema).toBeDefined();
   });
 
   it('carries a collection error as it is in schema.json', async () => {

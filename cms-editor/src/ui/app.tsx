@@ -3,6 +3,7 @@
 // It holds no text of its own: each text is a key of `strings`.
 import { effect, type ReadonlySignal } from '@preact/signals';
 import {
+  collectionName,
   collectionOfKey,
   documentName,
   MARK_NONE,
@@ -46,6 +47,8 @@ import type { DraftStore } from '../model/draft-store.ts';
 import { pathKeyOf } from '../model/expand-state.ts';
 import { failedPageOf } from '../model/failed-pages.ts';
 import { sameFieldPath } from '../model/field-map.ts';
+import { dataOf, isMarkdown } from '../model/field-values.ts';
+import { itemChoicesOf } from '../model/item-choices.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
 import { linkedDocumentOf } from '../model/linked-document.ts';
@@ -80,6 +83,7 @@ import { DocumentForm } from './document-form.tsx';
 import { Drawers } from './drawers.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 import { type ClickPoint, Frame, type PreviewControl } from './frame.tsx';
+import type { ItemQuestion } from './item-bubble.tsx';
 import { PagePicker } from './page-picker.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
@@ -302,6 +306,10 @@ export function App({
   const [also, setAlso] = useState<AlsoState | undefined>(undefined);
   /** The place of the last click that led to no field, while its note shows. */
   const [note, setNote] = useState<ClickPoint | undefined>(undefined);
+  /** The bubble of a click on a chosen item, while it asks. */
+  const [question, setQuestion] = useState<
+    Omit<ItemQuestion, 'close'> | undefined
+  >(undefined);
   const noteCount = useRef(0);
   const clickSeq = useRef(0);
   /** The preview path the render last saw: a new page invalidates a held click search. */
@@ -310,9 +318,10 @@ export function App({
     seenPath.current = view.path;
     clickSeq.current += 1;
   }
-  /** Takes away what the last click left: its note and its "Also" line. */
+  /** Takes away what the last click left: its note, its bubble and its "Also" line. */
   const forgetClick = (): void => {
     setNote(undefined);
+    setQuestion(undefined);
     setAlso(undefined);
   };
   const invalidateSearch = (): void => {
@@ -355,6 +364,59 @@ export function App({
     if (clickSeq.current !== seq) return;
     if (paneScroll.current !== null) paneScroll.current.scrollTop = 0;
   }
+  /** Asks what a click on a chosen item is for. False when nobody chose the item for that place: it then opens at once. */
+  async function ask(
+    point: { readonly x: number; readonly y: number },
+    item: string,
+    listed: readonly string[],
+    seq: number,
+    open: (seq: number) => Promise<void>,
+  ): Promise<boolean> {
+    // The page's own document opens at once, and a document does not hold itself: with no other one, nothing is read.
+    const others = listed.filter((key) => key !== item);
+    if (item === pageKey || others.length === 0) return false;
+    const documents = await Promise.all(
+      others.map((key) => session.searchable(key)),
+    );
+    if (clickSeq.current !== seq) return true;
+    const choices = itemChoicesOf({
+      item,
+      own: pageKey,
+      documents: documents.filter((document) => document !== undefined),
+      strings,
+    });
+    if (choices.kind === 'open') return false;
+    const clickedItem = await session.searchable(item);
+    if (clickSeq.current !== seq) return true;
+    if (clickedItem === undefined) return false;
+    const choose = (run: (seq: number) => Promise<void>) => (): void => {
+      setQuestion(undefined);
+      void run(++clickSeq.current);
+    };
+    const collection = collectionOfKey(item) ?? '';
+    const entry = schemaEntries?.get(collection);
+    noteCount.current += 1;
+    setQuestion({
+      x: point.x,
+      y: point.y,
+      id: noteCount.current,
+      title:
+        nameOf?.(item) ??
+        documentName(
+          item,
+          dataOf(isMarkdown(clickedItem.format), clickedItem.value),
+        ),
+      kind: entry?.singular ?? collectionName(collection, entry?.label),
+      edit: { ...choices.edit, run: choose(open) },
+      change: {
+        ...choices.change,
+        run: choose((at) =>
+          openAndReveal(choices.holder, at, 'page', () => []),
+        ),
+      },
+    });
+    return true;
+  }
   const showNote = (
     { x, y }: { readonly x: number; readonly y: number },
     why: Pick<ClickPoint, 'unsearched' | 'calculated' | 'several'>,
@@ -394,36 +456,48 @@ export function App({
         named?.path.length === 0 && click.path !== undefined
           ? undefined
           : named;
-      if (marked !== undefined && marked.path.length === 0) {
-        await openAtTop(marked.document, seq);
-        return;
-      }
       let cut = false;
       let several = false;
       let targets: readonly ClickTarget[];
+      const openKey = session.current.peek()?.key;
+      const evidence = shell.evidence.peek();
+      const listedRows = pageGroupsOf({
+        documents: view.documents,
+        dirtyDocuments: changedKeys,
+        evidence,
+        openDocument: openKey,
+        own: pageKey,
+        named: view.pageNamed,
+        elsewhere,
+        sharedCollections,
+      });
+      /** The documents the panel lists for the page, in its order. */
+      const listed = [
+        ...listedRows.thisPage,
+        ...listedRows.shared,
+        ...listedRows.metadata,
+      ];
+      // A mark says what was clicked, not why the item is there, so a marked click asks too. The open document never does.
+      if (marked !== undefined && marked.path.length === 0) {
+        const openTop = (at: number): Promise<void> =>
+          openAtTop(marked.document, at);
+        if (
+          marked.document !== openKey &&
+          (await ask(click, marked.document, listed, seq, openTop))
+        )
+          return;
+        await openTop(seq);
+        return;
+      }
       if (marked !== undefined) targets = [marked];
       else {
-        const openKey = session.current.peek()?.key;
-        const evidence = shell.evidence.peek();
-        const listedRows = pageGroupsOf({
-          documents: view.documents,
-          dirtyDocuments: changedKeys,
-          evidence,
-          openDocument: openKey,
-          own: pageKey,
-          named: view.pageNamed,
-          elsewhere,
-          sharedCollections,
-        });
         targets = await targetsOfClick(click, {
           documents: view.documents,
           read: (key) => session.searchable(key),
           openKey,
           ownKey: pageKey,
           likely: new Set([
-            ...listedRows.thisPage,
-            ...listedRows.shared,
-            ...listedRows.metadata,
+            ...listed,
             ...changedKeys,
             ...(changes?.map((change) => change.key) ?? []),
           ]),
@@ -455,6 +529,7 @@ export function App({
         return;
       }
       const { path } = click;
+      let entriesOf: (open: OpenDocument) => readonly AlsoEntry[];
       if (
         marked !== undefined ||
         (path !== undefined &&
@@ -462,7 +537,7 @@ export function App({
           sameFieldPath(first.path, path))
       ) {
         // The page named the field: the ones beside it are read from the document as it opens.
-        await openAndReveal(first, seq, 'page', (open) => {
+        entriesOf = (open) => {
           const document: AlsoDocument = {
             ...open,
             value: session.value.peek(),
@@ -471,20 +546,29 @@ export function App({
             first,
             ...besideTargetsOf(document, first.path, alsoLabels),
           ].map((target) => entryOf(document, target.path, alsoLabels));
-        });
-        return;
+        };
+      } else {
+        const matched = await Promise.all(
+          targets.map(async (target) => {
+            const document = await session.searchable(target.document);
+            return document === undefined
+              ? undefined
+              : entryOf(document, target.path, alsoLabels);
+          }),
+        );
+        if (clickSeq.current !== seq) return;
+        const entries = matched.filter((entry) => entry !== undefined);
+        entriesOf = () => entries;
       }
-      const matched = await Promise.all(
-        targets.map(async (target) => {
-          const document = await session.searchable(target.document);
-          return document === undefined
-            ? undefined
-            : entryOf(document, target.path, alsoLabels);
-        }),
-      );
-      if (clickSeq.current !== seq) return;
-      const entries = matched.filter((entry) => entry !== undefined);
-      await openAndReveal(first, seq, 'page', () => entries);
+      const openClicked = (at: number): Promise<void> =>
+        openAndReveal(first, at, 'page', entriesOf);
+      // Clicks on the open document's card go straight to the field.
+      if (
+        first.document !== openKey &&
+        (await ask(click, first.document, listed, seq, openClicked))
+      )
+        return;
+      await openClicked(seq);
     })();
   }, [click]);
   useEffect(forgetClick, [view.path]);
@@ -1214,6 +1298,11 @@ export function App({
         }}
         {...(preview === undefined ? {} : { preview })}
         note={note}
+        question={
+          question === undefined
+            ? undefined
+            : { ...question, close: () => setQuestion(undefined) }
+        }
         openDocument={{
           offersDiscard: coverOffersDiscard,
           showAgain,

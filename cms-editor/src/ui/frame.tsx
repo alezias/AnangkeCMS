@@ -4,7 +4,6 @@
 // A change of width or of the pane only changes the iframe's style: it is the same element, so it never reloads.
 import type { ComponentChildren, RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { notePlaceOf } from '../model/note-place.ts';
 import { type PaneSize, previewBoxOf } from '../model/preview-fit.ts';
 import {
   DEFAULT_PREVIEW_SETTINGS,
@@ -21,6 +20,7 @@ import {
 import type { Shell, ShellView } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { Icon } from './icons.tsx';
+import { ItemBubble, type ItemQuestion, usePlacedAt } from './item-bubble.tsx';
 
 /** The preview's width and Fit settings as the browser kept them, and the action that keeps a new choice. */
 export interface PreviewControl {
@@ -42,6 +42,8 @@ export interface FrameProps {
   readonly preview?: PreviewControl;
   /** Where the last click that led to no field was: the note is drawn there. */
   readonly note?: ClickPoint | undefined;
+  /** The bubble of a click on a chosen item, while it asks. */
+  readonly question?: ItemQuestion | undefined;
   /** The open document, for the cover of a page the changes remove: its Discard changes drops the document's changes. */
   readonly openDocument?: OpenDocumentControl;
 }
@@ -73,19 +75,7 @@ function ClickNote({
   readonly text: string;
 }) {
   const element = useRef<HTMLParagraphElement>(null);
-  // Placed once the note has its size.
-  useLayoutEffect(() => {
-    const note = element.current;
-    if (note === null) return;
-    const place = notePlaceOf(point, box, {
-      width: note.offsetWidth,
-      height: note.offsetHeight,
-    });
-    note.style.left = `${place.left}px`;
-    note.style.top = `${place.top}px`;
-    note.style.setProperty('--arrow', `${place.arrow}px`);
-    note.dataset.side = place.side;
-  });
+  usePlacedAt(element, point, box);
   return (
     <p class="click-note" ref={element}>
       {text}
@@ -137,6 +127,7 @@ export function Frame({
   preview = NO_PREVIEW_CONTROL,
   openDocument = NO_OPEN_DOCUMENT,
   note,
+  question,
 }: FrameProps) {
   const [settings, setSettings] = useState(preview.initial);
   // A cover button that leaves the page takes the focus with it. The focus then goes to the cover's remaining button while the
@@ -188,6 +179,12 @@ export function Frame({
   }, []);
   const box = previewBoxOf(PREVIEW_PIXELS[settings.size], settings.fit, pane);
   const names = widthNames(strings);
+  /** A place of the page, in the pixels of the frame's box. */
+  const inBox = (point: { readonly x: number; readonly y: number }) => ({
+    x: (FRAME_BORDER + point.x) * box.scale,
+    y: (FRAME_BORDER + point.y) * box.scale,
+  });
+  const boxSize = { width: box.boxWidth, height: box.boxHeight };
   const panelName = panel.hidden ? strings.showPanel : strings.hidePanel;
   const messages =
     view.frameText !== undefined || view.unanswered || view.lastValid;
@@ -316,11 +313,8 @@ export function Frame({
             {note !== undefined && !view.pageMissing && (
               <ClickNote
                 key={note.id}
-                point={{
-                  x: (FRAME_BORDER + note.x) * box.scale,
-                  y: (FRAME_BORDER + note.y) * box.scale,
-                }}
-                box={{ width: box.boxWidth, height: box.boxHeight }}
+                point={inBox(note)}
+                box={boxSize}
                 text={
                   note.calculated
                     ? strings.calculatedBySite
@@ -333,6 +327,14 @@ export function Frame({
               />
             )}
           </div>
+          {question !== undefined && !view.pageMissing && (
+            <ItemBubble
+              key={question.id}
+              question={question}
+              point={inBox(question)}
+              box={boxSize}
+            />
+          )}
           {view.pageMissing && (
             <PreviewCover>
               <p role="status">

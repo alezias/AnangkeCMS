@@ -1,0 +1,29 @@
+title: Strict sample
+tags:
+  - rules
+cards:
+  - name: Basic
+    badge: New
+    price: 10
+    link: https://example.com
+sections:
+  - type: steps
+    title: How to order
+    steps:
+      - name: Choose
+        notes:
+          - Pick a size.
+          - Pick a colour.
+      - name: Pay
+        notes:
+          - By card.
+          - By transfer.
+      - name: Collect
+        notes:
+          - At the shop.
+          - By post.
+  - type: picture
+    image: ../../../assets/authors/ana-torres.png
+    author: ana-torres
+    layout: left
+    published: 2026-01-15
