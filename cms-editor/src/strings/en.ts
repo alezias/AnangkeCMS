@@ -302,6 +302,8 @@ export const en: Strings = {
   changeWhichShown: 'Change which one is shown',
   changesHereOnly: 'Only this place will change.',
   changeThisList: 'Change this list',
+  fromAnotherPage: 'From another page.',
+  showItsPage: 'Show its page',
   listActions: 'Swap, add, remove or reorder.',
   fixedListActions: 'Swap or reorder.',
   fixedOrder: 'Fixed order',

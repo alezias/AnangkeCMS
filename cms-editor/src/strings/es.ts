@@ -313,6 +313,8 @@ export const es: Strings = {
   changeWhichShown: 'Cambiar cuál se muestra',
   changesHereOnly: 'Solo cambiará este lugar.',
   changeThisList: 'Cambiar esta lista',
+  fromAnotherPage: 'De otra página.',
+  showItsPage: 'Mostrar su página',
   listActions: 'Reemplaza, agrega, quita o reordena.',
   fixedListActions: 'Reemplaza o reordena.',
   fixedOrder: 'Orden fijo',

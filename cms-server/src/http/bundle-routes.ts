@@ -28,7 +28,7 @@ import type { FileReads } from '../documents/read.ts';
 import { errorOf, revisionOfDocument } from '../documents/revision.ts';
 import { GitError } from '../git/exec.ts';
 import type { StatusSource } from '../preview/status.ts';
-import { collectionsWithSettings } from '../site/settings.ts';
+import { collectionsWithSettings, singularOf } from '../site/settings.ts';
 import { errorJson } from './errors.ts';
 
 /** Registers the bundle routes on `app`. All of them read the bundle through one store; the documents are read from `workingCopy`, the site folder of the working copy. `repo`, when given, lets `GET /api/documents` find the documents that a save created, and leaves out the ones a save deleted. `status`, when given, adds the preview status to GET /api/status. */
@@ -50,6 +50,7 @@ export function registerBundleRoutes(
           ...newEntryFormatOf(configured, name),
           ...permalinkOf(configured, name),
           ...labelOf(configured, name),
+          ...singularOf(collections, bundle, name),
           ...sharedOf(bundle, name),
         })),
         dataCollections: dataCollectionsOf(bundle),

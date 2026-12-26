@@ -16,6 +16,8 @@ const DRAWN: Record<IconName, { rects: number; paths: number; start: string }> =
     down: { rects: 0, paths: 1, start: 'M12 5' },
     trash: { rects: 0, paths: 1, start: 'M4 7' },
     plus: { rects: 0, paths: 1, start: 'M12 5' },
+    pencil: { rects: 0, paths: 1, start: 'M4 20' },
+    swap: { rects: 0, paths: 1, start: 'M4 8' },
     undo: { rects: 0, paths: 1, start: 'M9 14' },
     redo: { rects: 0, paths: 1, start: 'M15 14' },
     lock: { rects: 0, paths: 1, start: 'M5 11' },

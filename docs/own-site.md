@@ -242,7 +242,7 @@ A site can carry some of its settings in its own repository, in `anangke.json` b
 | Key | Value |
 | --- | --- |
 | `version` | Required. `1`. |
-| `collections.<name>.label` | A name, or `{ one, many, new }`. The editor uses the name, or `many`. |
+| `collections.<name>.label` | A name, or `{ one, many, new }`. The editor uses the name, or `many`; `one` names one item in the bubble of a click on it. |
 | `collections.<name>.permalink` | As `collections.permalink` of [`cms.config.ts`](configuration.md), or `false` for a collection whose documents have no page. |
 | `collections.<name>.readOnly`, `.fixed` | `true` adds the collection to `readOnlyCollections` or `fixedCollections`. `false` does not take it out of the site config's list. |
 | `collections.<name>.body`, `.visibility` | As `body` and `visibility` of the preview site config. |
