@@ -201,7 +201,8 @@ export interface HoverNameMessage {
 }
 
 /** page -> editor: a mouse pointer rests on a field whose position is known, with edit-clicks on. Sent for the outline
- *  and the name only: the editor changes nothing for it. */
+ *  and the name only: the editor changes nothing for it. It carries the payload of `preview:click`; the editor reads the
+ *  fields named here and ignores the others. */
 export interface HoverMessage {
   type: 'preview:hover';
   document: string;

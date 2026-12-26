@@ -1208,29 +1208,51 @@ describe('App click-to-field', () => {
 });
 
 describe('App: the name for a resting pointer', () => {
-  it('is the field label, from what the editor has read, and opens and asks nothing more', async () => {
-    const documents = {
-      'pages/one': {
-        format: 'json' as const,
-        value: { title: 'Hello', shared: 'Same' },
+  const documents = {
+    'docs/a': {
+      format: 'md' as const,
+      value: {
+        data: { box: { hero: { type: 'plain', title: 'Big' } } },
+        body: '',
       },
-    };
+    },
+    'posts/a': {
+      format: 'md' as const,
+      value: { data: { title: 'Hello' }, body: 'First line.' },
+    },
+    'posts/b': {
+      format: 'md' as const,
+      value: { data: { title: 'Other' }, body: '' },
+    },
+  };
+
+  it('is the field label, after one read of the document for a block and a body, and opens nothing', async () => {
     const fetchImpl = vi.fn(serverFetch(documents));
     const { session, hovers, root } = mount(
       documents,
-      ['pages/one'],
+      ['docs/a', 'posts/a'],
       fetchImpl,
     );
-    const hover = () =>
-      hovers.at(-1)?.({ document: 'pages/one', path: ['title'] });
-    await session.searchable('pages/one');
     await vi.waitFor(() => expect(hovers).not.toHaveLength(0));
-    const calls = fetchImpl.mock.calls.length;
+    const gets = (key: string) =>
+      fetchImpl.mock.calls.filter(
+        ([url]) => url === `/api/documents?key=${encodeURIComponent(key)}`,
+      ).length;
+    const hover = (document: string, path: string[]) =>
+      hovers.at(-1)?.({ document, path, text: 'First line.' });
     const before = root.innerHTML;
-    expect(hover()).toBe('Title');
-    expect(
-      hovers.at(-1)?.({ document: 'pages/one', path: ['missing'] }),
-    ).toBeUndefined();
+    expect(gets('docs/a') + gets('posts/a')).toBe(0);
+    expect(await hover('docs/a', ['data', 'box', 'hero', 'title'])).toBe(
+      'Title',
+    );
+    expect(await hover('posts/a', ['body'])).toBe('Body');
+    expect([gets('docs/a'), gets('posts/a')]).toEqual([1, 1]);
+
+    const calls = fetchImpl.mock.calls.length;
+    expect(await hover('posts/a', ['data', 'title'])).toBe('Title');
+    expect(await hover('posts/a', ['body'])).toBe('Body');
+    // Not a document of the page.
+    expect(await hover('posts/b', ['data', 'title'])).toBeUndefined();
     expect(fetchImpl.mock.calls).toHaveLength(calls);
     expect(session.current.value).toBeUndefined();
     expect(root.innerHTML).toBe(before);

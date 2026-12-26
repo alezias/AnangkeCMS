@@ -3563,7 +3563,9 @@ describe('the shell and the frame', () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
-    const name = vi.fn<(hover: unknown) => string | undefined>(() => 'Title');
+    const name = vi.fn<(hover: unknown) => Promise<string | undefined>>(
+      async () => 'Title',
+    );
     const stop = h.shell.onHover(name);
     const deliver = (data: unknown) =>
       h.deliver({ source: h.frame, origin: ORIGIN, data });
@@ -3575,7 +3577,12 @@ describe('the shell and the frame', () => {
       );
     const view = h.shell.view.value;
     const before = h.frame.postMessage.mock.calls.length;
-    deliver(hover);
+    /** Delivers the question and lets its answer come. */
+    const rest = async () => {
+      deliver(hover);
+      await new Promise((done) => setTimeout(done));
+    };
+    await rest();
     expect(names()).toEqual([
       [
         {
@@ -3591,19 +3598,26 @@ describe('the shell and the frame', () => {
     expect(h.shell.view.value).toBe(view);
     expect(h.shell.click.value).toBeUndefined();
 
-    name.mockReturnValueOnce(undefined);
-    deliver(hover);
+    name.mockResolvedValueOnce(undefined);
+    await rest();
     expect(names()).toHaveLength(1);
+
+    // An answer that comes after Edit ended is not sent.
+    deliver(hover);
+    h.shell.setClickToField(false);
+    await new Promise((done) => setTimeout(done));
+    expect(names()).toHaveLength(1);
+    h.shell.setClickToField(true);
 
     h.shell.setClickToField(false);
     name.mockClear();
-    deliver(hover);
+    await rest();
     expect(name).not.toHaveBeenCalled();
     expect(names()).toHaveLength(1);
 
     h.shell.setClickToField(true);
     stop();
-    deliver(hover);
+    await rest();
     expect(names()).toHaveLength(1);
   });
 

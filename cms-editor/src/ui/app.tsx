@@ -304,9 +304,9 @@ export function App({
     };
   }, [shell]);
   const click = shell.click.value;
-  /** Names the field under the page's resting pointer, with what the editor holds now. */
-  const hoverName = useRef<(hover: PageHover) => string | undefined>(
-    () => undefined,
+  /** Names the field under the page's resting pointer. */
+  const hoverName = useRef<(hover: PageHover) => Promise<string | undefined>>(
+    async () => undefined,
   );
   useEffect(() => shell.onHover((hover) => hoverName.current(hover)), [shell]);
   const [also, setAlso] = useState<AlsoState | undefined>(undefined);
@@ -434,11 +434,11 @@ export function App({
     item: strings.breadcrumbItem,
     address: strings.addressName,
   };
-  hoverName.current = (hover) =>
+  hoverName.current = async (hover) =>
     canOpen()
       ? hoverNameOf(hover, {
-          loaded: (key) => session.loaded?.(key),
-          entries: entries?.value,
+          reads: view.documents,
+          read: (key) => session.searchable(key),
           labels: alsoLabels,
         })
       : undefined;

@@ -79,14 +79,17 @@ const loadedPost = (): SearchableDocument => {
 };
 
 const context = (over: Partial<HoverContext> = {}): HoverContext => ({
-  loaded: () => undefined,
-  entries: new Map([['posts', POSTS()]]),
+  reads: ['posts/a'],
+  read: async () => loadedPost(),
   labels,
   ...over,
 });
 
-const read = (over: Partial<HoverContext> = {}): HoverContext =>
-  context({ loaded: () => loadedPost(), ...over });
+/** A page that reads `document`, which is read as `found`. */
+const reading = (
+  document: SearchableDocument | undefined,
+  key = 'posts/a',
+): HoverContext => context({ reads: [key], read: async () => document });
 
 const post = (path: PageHover['path'], more: Partial<PageHover> = {}) => ({
   document: 'posts/a',
@@ -94,20 +97,42 @@ const post = (path: PageHover['path'], more: Partial<PageHover> = {}) => ({
   ...more,
 });
 
-describe('the name of the field under the pointer, in a document that is read', () => {
+describe('the name of the field under the pointer', () => {
   it.each([
     [['data', 'title'], 'Headline'],
     [['data', 'cta', 'label'], 'Button text'],
     [['data', 'links', 0, 'name'], 'Link name'],
     [['data', 'blocks', 0, 'text'], 'Code text'],
-  ])('is the form label of %j', (path, name) => {
-    expect(hoverNameOf(post(path), read())).toBe(name);
+  ])('is the form label of %j', async (path, name) => {
+    expect(await hoverNameOf(post(path), context())).toBe(name);
   });
 
-  it('asks for the document the page names, and no other', () => {
-    const loaded = vi.fn(() => loadedPost());
-    hoverNameOf(post(['data', 'title']), context({ loaded }));
-    expect(loaded.mock.calls).toEqual([['posts/a']]);
+  it('reads the document the page names, and no other', async () => {
+    const read = vi.fn(async () => loadedPost());
+    await hoverNameOf(
+      post(['data', 'title']),
+      context({ reads: ['posts/a', 'posts/b'], read }),
+    );
+    expect(read.mock.calls).toEqual([['posts/a']]);
+  });
+
+  it.each([
+    ['a document the page does not read', post(['data', 'title']), ['posts/b']],
+    [
+      'a place marked none',
+      post(['data', 'title'], { mark: 'none' }),
+      ['posts/a'],
+    ],
+  ])('is none, and reads nothing, for %s', async (_name, hover, reads) => {
+    const read = vi.fn(async () => loadedPost());
+    expect(await hoverNameOf(hover, context({ reads, read }))).toBeUndefined();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('is none for a document that cannot be read', async () => {
+    expect(
+      await hoverNameOf(post(['data', 'title']), reading(undefined)),
+    ).toBeUndefined();
   });
 
   it.each([
@@ -115,32 +140,35 @@ describe('the name of the field under the pointer, in a document that is read', 
     [['data', 'title', 'deeper']],
     [['__proto__']],
     [['constructor']],
-  ])('is none for a path with no field: %j', (path) => {
-    expect(hoverNameOf(post(path), read())).toBeUndefined();
+  ])('is none for a path with no field: %j', async (path) => {
+    expect(await hoverNameOf(post(path), context())).toBeUndefined();
   });
 
-  it('names a body for a text it holds', () => {
-    expect(hoverNameOf(post(['body'], { text: 'Second line.' }), read())).toBe(
-      'Body',
-    );
-  });
-
-  it('is none for a body and a text it does not hold, which a click would search for', () => {
+  it('names a body for a text it holds', async () => {
     expect(
-      hoverNameOf(post(['body'], { text: 'Posted today' }), read()),
+      await hoverNameOf(post(['body'], { text: 'Second line.' }), context()),
+    ).toBe('Body');
+  });
+
+  it('is none for a body and a text it does not hold, which a click would search for', async () => {
+    expect(
+      await hoverNameOf(post(['body'], { text: 'Posted today' }), context()),
     ).toBeUndefined();
   });
 
   it.each([[undefined], [''], ['—']])(
     'names a body for a place with no words: %j',
-    (text) => {
+    async (text) => {
       expect(
-        hoverNameOf(post(['body'], text === undefined ? {} : { text }), read()),
+        await hoverNameOf(
+          post(['body'], text === undefined ? {} : { text }),
+          context(),
+        ),
       ).toBe('Body');
     },
   );
 
-  it('takes a field named body of a data file for a field like any other', () => {
+  it('takes a field named body of a data file for a field like any other', async () => {
     const value = { body: 'Text' };
     const data: SearchableDocument = {
       key: 'data:a.json',
@@ -153,80 +181,20 @@ describe('the name of the field under the pointer, in a document that is read', 
       }),
     };
     expect(
-      hoverNameOf(
+      await hoverNameOf(
         { document: 'data:a.json', path: ['body'], text: 'Other words' },
-        context({ loaded: () => data }),
+        reading(data, 'data:a.json'),
       ),
     ).toBe('Body');
   });
 });
 
-describe('the name of a field in a document that is not read', () => {
-  it.each([
-    [['data', 'title'], 'Headline'],
-    [['data', 'cta', 'label'], 'Button text'],
-    [['data', 'links', 2, 'name'], 'Link name'],
-  ])('is the label the schema gives %j', (path, name) => {
-    expect(hoverNameOf(post(path), context())).toBe(name);
-  });
-
-  it.each([
-    [
-      'a block of a union, whose type is in the value',
-      ['data', 'blocks', 0, 'text'],
-    ],
-    ['a body, which may not hold the text', ['body']],
-    ['no field of the schema', ['data', 'missing']],
-  ])('is none for %s', (_name, path) => {
-    expect(hoverNameOf(post(path), context())).toBeUndefined();
-  });
-
-  it('reads the path of a JSON collection as it is', () => {
-    const entries = new Map([
-      [
-        'pages',
-        entry(
-          'pages',
-          { data: { type: 'string', title: 'Raw data' } },
-          '**/*.json',
-        ),
-      ],
-    ]);
-    expect(
-      hoverNameOf(
-        { document: 'pages/a', path: ['data'] },
-        context({ entries }),
-      ),
-    ).toBe('Raw data');
-  });
-
-  it.each([
-    [['menu', 'main', 1, 'name'], 'Name'],
-    [['site_title'], 'Site title'],
-    [['footer', 'url'], 'Address'],
-    [['tags', 1], 'Item 2'],
-  ])('names a field of a data file by its keys: %j', (path, name) => {
-    expect(
-      hoverNameOf({ document: 'data:src/menu.json', path }, context()),
-    ).toBe(name);
-  });
-
-  it('is none before the schema is read, and for a key of no collection', () => {
-    expect(
-      hoverNameOf(post(['data', 'title']), context({ entries: undefined })),
-    ).toBeUndefined();
-    expect(
-      hoverNameOf({ document: 'other/a', path: ['title'] }, context()),
-    ).toBeUndefined();
-  });
-});
-
 describe('the name on a marked place', () => {
-  it.each([['none'], ['posts/a#title'], ['posts/b#title']])(
+  it.each([['posts/a#title'], ['posts/b#title']])(
     'is none for the mark %s, which a click would follow elsewhere',
-    (mark) => {
+    async (mark) => {
       expect(
-        hoverNameOf(post(['data', 'cta', 'label'], { mark }), read()),
+        await hoverNameOf(post(['data', 'cta', 'label'], { mark }), context()),
       ).toBeUndefined();
     },
   );
@@ -236,17 +204,14 @@ describe('the name on a marked place', () => {
     ['is of the whole document', 'posts/a'],
     ['names nothing', '#'],
     ['names no field of the document', 'posts/a#missing'],
-  ])('keeps to the field the page found when the mark %s', (_name, mark) => {
-    const name = hoverNameOf(post(['data', 'title'], { mark }), read());
-    expect(name).toBe(mark === 'posts/a#missing' ? undefined : 'Headline');
-  });
-
-  it('is none for a mark that names a field of a document that is not read', () => {
-    expect(
-      hoverNameOf(
-        post(['data', 'title'], { mark: 'posts/a#title' }),
+  ])(
+    'keeps to the field the page found when the mark %s',
+    async (_name, mark) => {
+      const name = await hoverNameOf(
+        post(['data', 'title'], { mark }),
         context(),
-      ),
-    ).toBeUndefined();
-  });
+      );
+      expect(name).toBe(mark === 'posts/a#missing' ? undefined : 'Headline');
+    },
+  );
 });

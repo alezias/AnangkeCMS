@@ -1,16 +1,13 @@
-// The name the preview shows for the field under a resting pointer (`preview:hover`). It is a lookup and nothing more: no
-// document is read, opened or searched. Undefined where a click would not open that field, or where saying so would take
-// more than the editor holds. Pure.
+// The name the preview shows for the field under a resting pointer (`preview:hover`). It is a lookup and nothing more: it
+// reads the one document the page names, as a click does, and opens and searches none. Undefined where a click would not
+// open that field.
 import {
   type FieldSegment,
-  fieldTree,
   MARK_NONE,
   markPathOf,
   parseMark,
-  type SchemaBody,
 } from 'cms-contract';
 import { type AlsoLabels, fieldLabelOf } from './click-also.ts';
-import { createFormatOf } from './document-actions.ts';
 import { sameFieldPath } from './field-map.ts';
 import {
   bodyHolds,
@@ -19,8 +16,6 @@ import {
 } from './field-text-match.ts';
 import { dataOf, isMarkdown } from './field-values.ts';
 import { getPath } from './paths.ts';
-
-type SchemaEntry = SchemaBody['collections'][number];
 
 /** What the page says of the place under the pointer. */
 export interface PageHover {
@@ -33,10 +28,10 @@ export interface PageHover {
 }
 
 export interface HoverContext {
-  /** A document the editor has read already. */
-  readonly loaded: (key: string) => SearchableDocument | undefined;
-  /** The schema entries by collection, once read: they name the fields of a document that is not. */
-  readonly entries: ReadonlyMap<string, SchemaEntry> | undefined;
+  /** The documents the page reads. */
+  readonly reads: readonly string[];
+  /** Reads a document once and keeps it; undefined when it cannot be read. It opens nothing. */
+  readonly read: (key: string) => Promise<SearchableDocument | undefined>;
   readonly labels: AlsoLabels;
 }
 
@@ -44,13 +39,12 @@ export interface HoverContext {
 function markAllows(
   mark: string,
   { document, path }: PageHover,
-  read: SearchableDocument | undefined,
+  read: SearchableDocument,
 ): boolean {
-  if (mark === MARK_NONE) return false;
   const named = parseMark(mark);
   // A click ignores a mark that names nothing, and a mark of a whole document gives way to a field the page found.
   if (named === undefined || named.steps.length === 0) return true;
-  if (named.document !== document || read === undefined) return false;
+  if (named.document !== document) return false;
   const marked = markPathOf(
     named.steps,
     read.tree,
@@ -59,51 +53,21 @@ function markAllows(
   return marked !== undefined && sameFieldPath(marked, path);
 }
 
-/** A value with nothing but the shape of a path: what a data file with no schema gets its labels from, which are made of
- *  its keys alone. */
-const shapeOf = (path: readonly FieldSegment[]): unknown =>
-  path.reduceRight<unknown>(
-    (inner, segment) =>
-      typeof segment === 'number'
-        ? [inner]
-        : Object.fromEntries([[segment, inner]]),
-    '',
-  );
-
-/** A document that is not read yet, as far as its labels go: a collection's from the schema, a data file's from the path.
- *  A block of a union has no label here, since its type is in the value. */
-function unread(
-  key: string,
-  path: readonly FieldSegment[],
-  entries: HoverContext['entries'],
-): SearchableDocument | undefined {
-  if (entries === undefined) return undefined;
-  const entry = entries.get(key.split('/')[0] ?? '');
-  const data = key.startsWith('data:');
-  if (entry === undefined && !data) return undefined;
-  const format = (entry && createFormatOf(entry)) ?? 'json';
-  const value = entry === undefined ? shapeOf(path) : undefined;
-  return {
-    key,
-    format,
-    value,
-    tree: fieldTree({ document: { format }, entry, value }),
-  };
-}
-
-export function hoverNameOf(
+export async function hoverNameOf(
   hover: PageHover,
-  { loaded, entries, labels }: HoverContext,
-): string | undefined {
+  { reads, read, labels }: HoverContext,
+): Promise<string | undefined> {
   const { document, path, text, mark } = hover;
-  const read = loaded(document);
-  if (mark !== undefined && !markAllows(mark, hover, read)) return undefined;
+  // Only a document of the page is read, and none for a place where a click opens no field.
+  if (mark === MARK_NONE || !reads.includes(document)) return undefined;
+  const known = await read(document);
+  if (known === undefined) return undefined;
+  if (mark !== undefined && !markAllows(mark, hover, known)) return undefined;
   // The page names a body for what follows it too: a click on text the body does not hold searches for it.
   if (path.length === 1 && path[0] === 'body') {
-    if (read === undefined) return undefined;
-    const body = getPath(read.value, ['body']);
+    const body = getPath(known.value, ['body']);
     if (
-      read.tree.body !== undefined &&
+      known.tree.body !== undefined &&
       typeof body === 'string' &&
       text !== undefined &&
       hasWords(text) &&
@@ -111,6 +75,5 @@ export function hoverNameOf(
     )
       return undefined;
   }
-  const known = read ?? unread(document, path, entries);
-  return known && fieldLabelOf(known, path, labels);
+  return fieldLabelOf(known, path, labels);
 }
