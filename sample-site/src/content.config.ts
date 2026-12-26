@@ -8,65 +8,65 @@ const homepageCollection = defineCollection({
   schema: z.object({
     banner: z
       .object({
-        title: z.string().optional(),
-        content: z.string().optional(),
-        image: z.string().optional(),
+        title: z.string().optional().meta({ title: "Title" }),
+        content: z.string().optional().meta({ title: "Content" }),
+        image: z.string().optional().meta({ title: "Image" }),
         button: z
           .object({
-            label: z.string(),
-            link: z.string().default("/contact"),
-            enable: z.boolean().default(true),
+            label: z.string().meta({ title: "Label" }),
+            link: z.string().default("/contact").meta({ title: "Link" }),
+            enable: z.boolean().default(true).meta({ title: "Enable" }),
           })
-          .optional(),
+          .optional().meta({ title: "Button" }),
       })
-      .optional(),
+      .optional().meta({ title: "Banner" }),
     feature: z.object({
-      title: z.string(),
+      title: z.string().meta({ title: "Title" }),
       features: z.array(
         z.object({
-          name: z.string(),
-          icon: z.string().optional(),
-          content: z.string().optional(),
+          name: z.string().meta({ title: "Name" }),
+          icon: z.string().optional().meta({ title: "Icon" }),
+          content: z.string().optional().meta({ title: "Content" }),
         }),
-      ),
-    }),
+      ).meta({ title: "Features" }),
+    }).meta({ title: "Feature" }),
     services: z
       .array(
         z.object({
-          title: z.string().optional(),
-          content: z.string().optional(),
-          images: z.array(z.string()).optional(),
+          title: z.string().optional().meta({ title: "Title" }),
+          content: z.string().optional().meta({ title: "Content" }),
+          images: z.array(z.string()).optional().meta({ title: "Images" }),
           button: z
             .object({
-              label: z.string(),
-              link: z.string().default("/contact"),
-              enable: z.boolean().default(true),
+              label: z.string().meta({ title: "Label" }),
+              link: z.string().default("/contact").meta({ title: "Link" }),
+              enable: z.boolean().default(true).meta({ title: "Enable" }),
             })
-            .optional(),
+            .optional().meta({ title: "Button" }),
         }),
       )
-      .optional(),
+      .optional().meta({ title: "Services" }),
     workflow: z
       .object({
-        title: z.string().optional(),
-        description: z.string().optional(),
-        image: z.string(),
+        title: z.string().optional().meta({ title: "Title" }),
+        description: z.string().optional().meta({ title: "Description" }),
+        image: z.string().meta({ title: "Image" }),
       })
-      .optional(),
+      .optional().meta({ title: "Workflow" }),
     call_to_action: z
       .object({
-        title: z.string().optional(),
-        content: z.string().optional(),
-        image: z.string(),
+        title: z.string().optional().meta({ title: "Title" }),
+        content: z.string().optional().meta({ title: "Content" }),
+        image: z.string().meta({ title: "Image" }),
         button: z
           .object({
-            label: z.string(),
-            link: z.string().default("/contact"),
-            enable: z.boolean().default(true),
+            label: z.string().meta({ title: "Label" }),
+            link: z.string().default("/contact").meta({ title: "Link" }),
+            enable: z.boolean().default(true).meta({ title: "Enable" }),
           })
-          .optional(),
+          .optional().meta({ title: "Button" }),
       })
-      .optional(),
+      .optional().meta({ title: "Call to action" }),
   }),
 });
 
@@ -74,15 +74,15 @@ const homepageCollection = defineCollection({
 const contactCollection = defineCollection({
   loader: glob({ pattern: "**/-*.{md,mdx}", base: "src/content/contact" }),
   schema: z.object({
-    title: z.string(),
-    description: z.string(),
+    title: z.string().meta({ title: "Title" }),
+    description: z.string().meta({ title: "Description" }),
     // This site builds the page whatever `draft` says.
-    draft: z.boolean(),
+    draft: z.boolean().meta({ title: "Draft" }),
     info: z.object({
-      title: z.string(),
-      description: z.string(),
-      contacts: z.array(z.string()),
-    }),
+      title: z.string().meta({ title: "Title" }),
+      description: z.string().meta({ title: "Description" }),
+      contacts: z.array(z.string()).meta({ title: "Contacts" }),
+    }).meta({ title: "Info" }),
   }),
 });
 
@@ -90,42 +90,42 @@ const contactCollection = defineCollection({
 const pricingCollection = defineCollection({
   loader: glob({ pattern: "**/-*.{md,mdx}", base: "src/content/pricing" }),
   schema: z.object({
-    title: z.string(),
-    description: z.string().optional(),
+    title: z.string().meta({ title: "Title" }),
+    description: z.string().optional().meta({ title: "Description" }),
     // This site builds the page whatever `draft` says.
-    draft: z.boolean(),
+    draft: z.boolean().meta({ title: "Draft" }),
     plans: z
       .array(
         z.object({
-          title: z.string(),
-          subtitle: z.string().optional(),
-          price: z.number(),
-          price_yearly: z.number().optional(),
-          type: z.string(),
-          recommended: z.boolean().optional(),
-          features: z.array(z.string()),
+          title: z.string().meta({ title: "Title" }),
+          subtitle: z.string().optional().meta({ title: "Subtitle" }),
+          price: z.number().meta({ title: "Price" }),
+          price_yearly: z.number().optional().meta({ title: "Price yearly" }),
+          type: z.string().meta({ title: "Type" }),
+          recommended: z.boolean().optional().meta({ title: "Recommended" }),
+          features: z.array(z.string()).meta({ title: "Features" }),
           button: z.object({
-            label: z.string(),
-            link: z.string().default("/contact"),
-          }),
+            label: z.string().meta({ title: "Label" }),
+            link: z.string().default("/contact").meta({ title: "Link" }),
+          }).meta({ title: "Button" }),
         }),
       )
-      .optional(),
+      .optional().meta({ title: "Plans" }),
 
     call_to_action: z
       .object({
-        title: z.string(),
-        content: z.string(),
-        image: z.string(),
+        title: z.string().meta({ title: "Title" }),
+        content: z.string().meta({ title: "Content" }),
+        image: z.string().meta({ title: "Image" }),
         button: z
           .object({
-            enable: z.boolean().default(true),
-            label: z.string(),
-            link: z.string().default("/contact"),
+            enable: z.boolean().default(true).meta({ title: "Enable" }),
+            label: z.string().meta({ title: "Label" }),
+            link: z.string().default("/contact").meta({ title: "Link" }),
           })
-          .optional(),
+          .optional().meta({ title: "Button" }),
       })
-      .optional(),
+      .optional().meta({ title: "Call to action" }),
   }),
 });
 
@@ -133,16 +133,16 @@ const pricingCollection = defineCollection({
 const faqCollection = defineCollection({
   loader: glob({ pattern: "**/-*.{md,mdx}", base: "src/content/faq" }),
   schema: z.object({
-    title: z.string(),
-    description: z.string(),
+    title: z.string().meta({ title: "Title" }),
+    description: z.string().meta({ title: "Description" }),
     // This site builds the page whatever `draft` says.
-    draft: z.boolean(),
+    draft: z.boolean().meta({ title: "Draft" }),
     faqs: z.array(
       z.object({
-        title: z.string(),
-        answer: z.string(),
+        title: z.string().meta({ title: "Title" }),
+        answer: z.string().meta({ title: "Answer" }),
       }),
-    ),
+    ).meta({ title: "Faqs" }),
   }),
 });
 
@@ -151,10 +151,10 @@ const authorsCollection = defineCollection({
   loader: glob({ pattern: "**/*.{json,yaml}", base: "src/content/authors" }),
   schema: ({ image }) =>
     z.object({
-      name: z.string(),
-      role: z.string(),
-      bio: z.string(),
-      avatar: image(),
+      name: z.string().meta({ title: "Name" }),
+      role: z.string().meta({ title: "Role" }),
+      bio: z.string().meta({ title: "Bio" }),
+      avatar: image().meta({ title: "Avatar" }),
     }),
 });
 
@@ -164,10 +164,10 @@ const testimonialsCollection = defineCollection({
   loader: file("src/content/testimonials.json"),
   schema: ({ image }) =>
     z.object({
-      name: z.string(),
-      role: z.string(),
-      quote: z.string(),
-      avatar: image().optional(),
+      name: z.string().meta({ title: "Name" }),
+      role: z.string().meta({ title: "Role" }),
+      quote: z.string().meta({ title: "Quote" }),
+      avatar: image().optional().meta({ title: "Avatar" }),
     }),
 });
 
@@ -176,11 +176,11 @@ const partnersCollection = defineCollection({
   loader: glob({ pattern: "**/*.yaml", base: "src/content/partners" }),
   schema: ({ image }) =>
     z.object({
-      name: z.string(),
-      logo: image(),
-      url: z.string().url(),
-      order: z.number(),
-      since: z.coerce.date(),
+      name: z.string().meta({ title: "Name" }),
+      logo: image().meta({ title: "Logo" }),
+      url: z.string().url().meta({ title: "Url" }),
+      order: z.number().meta({ title: "Order" }),
+      since: z.coerce.date().meta({ title: "Since" }),
     }),
 });
 
@@ -189,113 +189,113 @@ const partnersCollection = defineCollection({
 const statsCollection = defineCollection({
   loader: file("src/content/stats.yaml"),
   schema: z.object({
-    label: z.string(),
-    value: z.string(),
-    updated: z.date(),
+    label: z.string().meta({ title: "Label" }),
+    value: z.string().meta({ title: "Value" }),
+    updated: z.date().meta({ title: "Updated" }),
   }),
 });
 
 // Landing pages: a page builder. `blocks` is a discriminated union on `type`;
 // each type has a component in src/layouts/blocks/.
 const button = z.object({
-  label: z.string(),
-  link: z.string().default("/contact"),
-  enable: z.boolean().default(true),
+  label: z.string().meta({ title: "Label" }),
+  link: z.string().default("/contact").meta({ title: "Link" }),
+  enable: z.boolean().default(true).meta({ title: "Enable" }),
 });
 
 const landingBlock = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("banner"),
-    title: z.string(),
-    content: z.string().optional(),
-    image: z.string().optional(),
-    button: button.optional(),
+    title: z.string().meta({ title: "Title" }),
+    content: z.string().optional().meta({ title: "Content" }),
+    image: z.string().optional().meta({ title: "Image" }),
+    button: button.optional().meta({ title: "Button" }),
   }),
   z.object({
     type: z.literal("features"),
-    title: z.string(),
+    title: z.string().meta({ title: "Title" }),
     items: z.array(
       z.object({
-        name: z.string(),
-        icon: z.string().optional(),
-        content: z.string().optional(),
+        name: z.string().meta({ title: "Name" }),
+        icon: z.string().optional().meta({ title: "Icon" }),
+        content: z.string().optional().meta({ title: "Content" }),
       }),
-    ),
+    ).meta({ title: "Items" }),
   }),
   z.object({
     type: z.literal("services"),
     items: z.array(
       z.object({
-        title: z.string(),
-        content: z.string(),
-        images: z.array(z.string()),
-        button: button.optional(),
+        title: z.string().meta({ title: "Title" }),
+        content: z.string().meta({ title: "Content" }),
+        images: z.array(z.string()).meta({ title: "Images" }),
+        button: button.optional().meta({ title: "Button" }),
       }),
-    ),
+    ).meta({ title: "Items" }),
   }),
   z.object({
     type: z.literal("workflow"),
-    title: z.string(),
-    description: z.string().optional(),
-    image: z.string(),
+    title: z.string().meta({ title: "Title" }),
+    description: z.string().optional().meta({ title: "Description" }),
+    image: z.string().meta({ title: "Image" }),
   }),
   z.object({
     type: z.literal("cta"),
-    title: z.string(),
-    content: z.string(),
-    image: z.string(),
-    button: button.optional(),
+    title: z.string().meta({ title: "Title" }),
+    content: z.string().meta({ title: "Content" }),
+    image: z.string().meta({ title: "Image" }),
+    button: button.optional().meta({ title: "Button" }),
   }),
   z.object({
     type: z.literal("pricing"),
-    title: z.string(),
+    title: z.string().meta({ title: "Title" }),
     plans: z.array(
       z.object({
-        title: z.string(),
-        subtitle: z.string().optional(),
-        price: z.number(),
-        price_yearly: z.number().optional(),
-        type: z.string(),
-        recommended: z.boolean().optional(),
-        features: z.array(z.string()),
+        title: z.string().meta({ title: "Title" }),
+        subtitle: z.string().optional().meta({ title: "Subtitle" }),
+        price: z.number().meta({ title: "Price" }),
+        price_yearly: z.number().optional().meta({ title: "Price yearly" }),
+        type: z.string().meta({ title: "Type" }),
+        recommended: z.boolean().optional().meta({ title: "Recommended" }),
+        features: z.array(z.string()).meta({ title: "Features" }),
         button: z.object({
-          label: z.string(),
-          link: z.string().default("/contact"),
-        }),
+          label: z.string().meta({ title: "Label" }),
+          link: z.string().default("/contact").meta({ title: "Link" }),
+        }).meta({ title: "Button" }),
       }),
-    ),
+    ).meta({ title: "Plans" }),
   }),
   z.object({
     type: z.literal("faq"),
-    title: z.string(),
-    items: z.array(z.object({ question: z.string(), answer: z.string() })),
+    title: z.string().meta({ title: "Title" }),
+    items: z.array(z.object({ question: z.string().meta({ title: "Question" }), answer: z.string().meta({ title: "Answer" }) })).meta({ title: "Items" }),
   }),
   z.object({
     type: z.literal("highlight"),
-    title: z.string(),
-    body: z.string(),
+    title: z.string().meta({ title: "Title" }),
+    body: z.string().meta({ title: "Body" }),
   }),
   z.object({
     type: z.literal("partners"),
-    title: z.string(),
+    title: z.string().meta({ title: "Title" }),
   }),
   z.object({
     type: z.literal("stats"),
-    title: z.string(),
+    title: z.string().meta({ title: "Title" }),
   }),
   z.object({
     type: z.literal("testimonials"),
-    title: z.string(),
-    items: z.array(reference("testimonials")),
+    title: z.string().meta({ title: "Title" }),
+    items: z.array(reference("testimonials")).meta({ title: "Items" }),
   }),
 ]);
 
 const landingCollection = defineCollection({
   loader: glob({ pattern: "**/*.json", base: "src/content/landing" }),
   schema: z.object({
-    title: z.string(),
-    description: z.string().optional(),
-    blocks: z.array(landingBlock),
+    title: z.string().meta({ title: "Title" }),
+    description: z.string().optional().meta({ title: "Description" }),
+    blocks: z.array(landingBlock).meta({ title: "Blocks" }),
   }),
 });
 
@@ -304,25 +304,27 @@ const blogCollection = defineCollection({
   loader: glob({ pattern: "**/*.{md,mdx}", base: "src/content/blog" }),
   schema: ({ image }) =>
     z.object({
-    title: z.string(),
-    meta_title: z.string().optional(),
-    description: z.string().optional(),
-    date: z.coerce.date().optional(),
+    title: z.string().meta({ title: "Title" }),
+    meta_title: z.string().optional().meta({ title: "Meta title" }),
+    description: z.string().optional().meta({ title: "Description" }),
+    date: z.coerce.date().optional().meta({ title: "Date" }),
     image: z
       .string()
       .optional()
-      .meta({ description: "Used when there is no Cover." }),
+      .meta({ title: "Image",
+        description: "Used when there is no Cover." }),
     cover: image()
       .optional()
       .meta({
+        title: "Cover",
         description:
           "Upload a picture for this post. It is shown instead of Image.",
       }),
-    author: reference("authors").optional(),
-    authors: z.array(z.string()).default(() => ["admin"]),
-    categories: z.array(z.string()).default(() => ["others"]),
-    tags: z.array(z.string()).default(() => ["others"]),
-    draft: z.boolean().optional(),
+    author: reference("authors").optional().meta({ title: "Author" }),
+    authors: z.array(z.string()).default(() => ["admin"]).meta({ title: "Authors" }),
+    categories: z.array(z.string()).default(() => ["others"]).meta({ title: "Categories" }),
+    tags: z.array(z.string()).default(() => ["others"]).meta({ title: "Tags" }),
+    draft: z.boolean().optional().meta({ title: "Draft" }),
   }),
 });
 
@@ -330,11 +332,11 @@ const blogCollection = defineCollection({
 const pagesCollection = defineCollection({
   loader: glob({ pattern: "**/*.{md,mdx}", base: "src/content/pages" }),
   schema: z.object({
-    title: z.string(),
-    meta_title: z.string().optional(),
-    description: z.string().optional(),
-    image: z.string().optional(),
-    draft: z.boolean().optional(),
+    title: z.string().meta({ title: "Title" }),
+    meta_title: z.string().optional().meta({ title: "Meta title" }),
+    description: z.string().optional().meta({ title: "Description" }),
+    image: z.string().optional().meta({ title: "Image" }),
+    draft: z.boolean().optional().meta({ title: "Draft" }),
   }),
 });
 
