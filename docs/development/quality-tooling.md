@@ -209,7 +209,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     It is lowered to 121050 B, the measured size plus 300 B, when the publish texts leave the
     status bar for the buttons: the publishing line shows beside them, and "Published." is a message
     of the save bar with the commit as its tooltip. The bar's publish line, its tooltip and its styles
-    go with them: 120750 B, 349 B below the 121093 B of the bar before the Details disclosure went.
+    go with them: 120750 B, 343 B below the 121093 B of the bar before the Details disclosure went.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
