@@ -508,6 +508,16 @@ const fixturesSectionsCollection = defineCollection({
   }),
 });
 
+// Test-only (browser suite): a meta title that the page shows only in its head, and a switch that it never shows. Neither
+// field has a place on the page, so the tag of either one stands alone on the corner of the preview.
+const fixturesMetaCollection = defineCollection({
+  loader: glob({ pattern: "**/*.json", base: "src/content/fixtures-meta" }),
+  schema: z.object({
+    metaTitle: z.string().meta({ title: "Meta título" }),
+    published: z.boolean().meta({ title: "Publicada" }),
+  }),
+});
+
 // The test-only collections exist only in a build with SAMPLE_SITE_FIXTURES=1, as their pages do.
 const fixtureCollections =
   process.env.SAMPLE_SITE_FIXTURES === "1"
@@ -517,6 +527,7 @@ const fixtureCollections =
         "fixtures-help": fixturesHelpCollection,
         "fixtures-strict": fixturesStrictCollection,
         "fixtures-sections": fixturesSectionsCollection,
+        "fixtures-meta": fixturesMetaCollection,
       }
     : {};
 

@@ -23,6 +23,7 @@ const FIXTURE_ROUTES = [
   '/fixtures/empty-string',
   '/fixtures/json-lookup',
   '/fixtures/load-failure',
+  '/fixtures/meta',
   '/fixtures/post-list',
   '/fixtures/price',
   '/fixtures/sections',
@@ -30,6 +31,7 @@ const FIXTURE_ROUTES = [
 ];
 const FIXTURE_DOCUMENTS = [
   'fixtures-help/welcome',
+  'fixtures-meta/guide',
   'fixtures-sections/sections',
   'fixtures-strict/valid',
   'fixtures-union/count-tally',
@@ -129,6 +131,7 @@ describe('the sample build with and without the flag, one after the other', () =
     expect(collectionsOf(flagged)).toStrictEqual([
       'fixtures',
       'fixtures-help',
+      'fixtures-meta',
       'fixtures-sections',
       'fixtures-strict',
       'fixtures-union',
@@ -149,6 +152,7 @@ describe('the sample build with and without the flag, one after the other', () =
     expect(collectionsOf(flagged)).toStrictEqual([
       'fixtures',
       'fixtures-help',
+      'fixtures-meta',
       'fixtures-sections',
       'fixtures-strict',
       'fixtures-union',
