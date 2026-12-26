@@ -28,8 +28,11 @@ import {
 /** The pause after the last change, before the overlay is sent. */
 export const DRAFT_PAUSE_MS = 120;
 
-/** What a scroll request asks besides the field: no relative, or a move only for an element out of view. */
-export type ScrollAsk = Partial<Pick<ScrollToMessage, 'relative' | 'ifAway'>>;
+/** What a scroll request asks besides the field: no relative, a move only for an element out of view, or the document
+ *  that the field names. */
+export type ScrollAsk = Partial<
+  Pick<ScrollToMessage, 'relative' | 'ifAway' | 'chosen'>
+>;
 
 /** What the page answered to a `preview:scroll-to`. */
 export type ScrollOutcome = ScrollResultMessage['found'];
@@ -147,11 +150,12 @@ export interface PreviewController {
     ask?: ScrollAsk,
   ): number | undefined;
   /** Marks the field in the page, or with no path clears the mark. `tag` is the text of the mark's tag, for a field with no
-   *  position in the body. A page that loads again is told once it is ready. */
+   *  position in the body; `chosen` the document that the field names. A page that loads again is told once it is ready. */
   highlight(
     document: string,
     path?: readonly (string | number)[],
     tag?: string,
+    chosen?: string,
   ): void;
   /** Tells the page, with the next draft, that the list item at `from` is at `path` now. */
   moved(
@@ -328,13 +332,14 @@ export function createPreviewController(
       });
       return requestId;
     },
-    highlight(document, path, tag) {
+    highlight(document, path, tag, chosen) {
       marked = path && {
         type: 'preview:highlight',
         kind: 'editing',
         document,
         path: [...path],
         ...(tag === undefined ? {} : { tag }),
+        ...(chosen && { chosen }),
       };
       if (announced && !mismatched)
         post(marked ?? { type: 'preview:highlight', kind: 'none' });
