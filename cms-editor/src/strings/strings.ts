@@ -422,6 +422,10 @@ export interface Strings {
   readonly imageFileMissing: string;
   /** Shown under an image field whose upload failed; the failure's text is the argument. */
   readonly imageUploadFailed: (text: string) => string;
+  /** Shown under an image field whose upload the server refused, by the reason of its code: the type, the size, or a file that is not an image. */
+  readonly imageTypeRefused: string;
+  readonly imageSizeRefused: string;
+  readonly imageUnreadable: string;
   /** Shown under a reference field whose choices could not be read; the failure's text is the argument. */
   readonly choicesFailed: (text: string) => string;
   /** The status bar's link that downloads GET /api/diagnostics, and the line under it. */

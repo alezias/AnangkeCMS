@@ -1,12 +1,14 @@
 // The image widget: a thumbnail of the value, an upload through `POST /api/media`, and clear. The browser's file box is
 // hidden: the Upload button opens it.
 // The upload's URL is written to the field; the save moves the staged file into the site (cms-server save/images.ts).
-import { useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { ApiFailure } from '../../api/api.ts';
 import {
   canClearImage,
   clearedImageValueOf,
 } from '../../model/field-values.ts';
 import { isStagedUpload, SITE_IMAGE } from '../../model/thumbnail.ts';
+import type { Strings } from '../../strings/strings.ts';
 import { describedByOf, FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 import { useThumbnailHint } from './thumbnail-hint.ts';
@@ -14,9 +16,26 @@ import { useThumbnailHint } from './thumbnail-hint.ts';
 /** The types an upload may have: the ones `POST /api/media` accepts (cms-server http/media.ts). */
 const ACCEPT = 'image/png,image/jpeg,image/webp,image/avif,image/gif';
 
+/** The words under the field for a failed upload: the reason of a refusal, by its code; any other failure, the text the server sent. */
+function failureTextOf(failure: ApiFailure, strings: Strings): string {
+  switch (failure.code) {
+    case 'media-type':
+      return strings.imageTypeRefused;
+    case 'media-size':
+      return strings.imageSizeRefused;
+    case 'media-unreadable':
+      return strings.imageUnreadable;
+    default:
+      return strings.imageUploadFailed(failure.text);
+  }
+}
+
 export function ImageField(props: FieldProps) {
   const [uploading, setUploading] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
+  // A new value, by Clear, Undo or a save, ends a refusal: its message goes with the change, and does not come back. Layout
+  // effect, so the message is gone before the change is drawn.
+  useLayoutEffect(() => setFailure(undefined), [props.value]);
   const text = typeof props.value === 'string' ? props.value : '';
   const cleared = clearedImageValueOf(props);
   const picker = useRef<HTMLInputElement>(null);
@@ -34,7 +53,7 @@ export function ImageField(props: FieldProps) {
     const answer = await props.services.uploadImage(file);
     setUploading(false);
     if (answer.ok) props.onChange(answer.body.url);
-    else setFailure(props.strings.imageUploadFailed(answer.failure.text));
+    else setFailure(failureTextOf(answer.failure, props.strings));
   };
   return (
     <FieldFrame

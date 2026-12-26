@@ -707,7 +707,9 @@ describe('App: the workflow, the actions and the discard', () => {
     const { root } = attachedApp({
       workflow: workflowWith({ publish: 'running' }),
     });
-    expect(root.querySelector('.action-line')?.textContent).toBe('Publishing…');
+    expect(root.querySelector('.action-line')?.textContent).toBe(
+      'Publishing. This can take a few minutes…',
+    );
   });
 
   it('notes a document opened from the page list', () => {

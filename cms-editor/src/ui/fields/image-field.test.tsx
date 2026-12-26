@@ -252,29 +252,114 @@ describe('ImageField: the image widget', () => {
     expect(button(root, 'Clear').disabled).toBe(false);
   });
 
-  it('shows the reason an upload failed, and writes nothing', async () => {
-    const onChange = vi.fn();
+  it.each([
+    {
+      failure: {
+        kind: 'http',
+        status: 415,
+        text: 'Supported types: image/png',
+        code: 'media-type',
+        body: { error: 'media-type', message: 'Supported types: image/png' },
+      },
+      words: 'Use a PNG, JPEG, WebP, AVIF or GIF image.',
+    },
+    {
+      failure: {
+        kind: 'http',
+        status: 413,
+        text: 'Image must be between 1 byte and 10 MB',
+        code: 'media-size',
+        body: {
+          error: 'media-size',
+          message: 'Image must be between 1 byte and 10 MB',
+        },
+      },
+      words: 'The image is over 10 MB. Use a smaller one.',
+    },
+    {
+      failure: {
+        kind: 'http',
+        status: 415,
+        text: 'Not a readable image',
+        code: 'media-unreadable',
+        body: { error: 'media-unreadable', message: 'Not a readable image' },
+      },
+      words: 'The file is not an image that can be read.',
+    },
+  ] as const)(
+    'shows the words of the refusal $failure.code, and writes nothing',
+    async ({ failure, words }) => {
+      const onChange = vi.fn();
+      const root = mount(
+        propsOf({
+          onChange,
+          services: servicesWith(() =>
+            Promise.resolve<ApiResult<MediaBody>>({ ok: false, failure }),
+          ),
+        }),
+      );
+      choose(root, new File(['png'], 'a.png', { type: 'image/png' }));
+      await settled();
+      expect(onChange).not.toHaveBeenCalled();
+      expect(root.querySelector('p.error')?.textContent).toBe(words);
+    },
+  );
+
+  it('shows the server text of a failure with no code, after the upload words', async () => {
     const root = mount(
       propsOf({
-        onChange,
         services: servicesWith(() =>
           Promise.resolve<ApiResult<MediaBody>>({
             ok: false,
-            failure: {
-              kind: 'http',
-              status: 413,
-              text: 'Image must be between 1 byte and 10 MB',
-            },
+            failure: { kind: 'network', status: 0, text: 'offline' },
           }),
         ),
       }),
     );
     choose(root, new File(['png'], 'a.png', { type: 'image/png' }));
     await settled();
-    expect(onChange).not.toHaveBeenCalled();
     expect(root.querySelector('p.error')?.textContent).toBe(
-      'The image was not uploaded: Image must be between 1 byte and 10 MB',
+      'The image was not uploaded: offline',
     );
+  });
+
+  it('drops a refusal when the value changes, and does not bring it back', async () => {
+    const services = servicesWith(() =>
+      Promise.resolve<ApiResult<MediaBody>>({
+        ok: false,
+        failure: { kind: 'network', status: 0, text: 'offline' },
+      }),
+    );
+    const root = mount(propsOf({ value: '/images/a.png', services }));
+    choose(root, new File(['png'], 'a.png', { type: 'image/png' }));
+    await settled();
+    expect(root.querySelector('p.error')?.textContent).toBe(
+      'The image was not uploaded: offline',
+    );
+
+    // The same value again keeps the message: nothing changed.
+    render(
+      <ImageField {...propsOf({ value: '/images/a.png', services })} />,
+      root,
+    );
+    await settled();
+    expect(root.querySelector('p.error')?.textContent).toBe(
+      'The image was not uploaded: offline',
+    );
+
+    // A changed value (a Clear, or an Undo that moves it) ends the message, and an Undo back to the value does not bring it back.
+    render(
+      <ImageField {...propsOf({ value: '/images/b.png', services })} />,
+      root,
+    );
+    await settled();
+    expect(root.querySelector('p.error')).toBeNull();
+    render(
+      <ImageField {...propsOf({ value: '/images/a.png', services })} />,
+      root,
+    );
+    await settled();
+    expect(root.querySelector('p.error')).toBeNull();
   });
 
   it('writes null when it clears a nullable image, and an empty text when it does not', () => {
