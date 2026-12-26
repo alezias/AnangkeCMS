@@ -818,3 +818,28 @@ describe('shortcutOf', () => {
     },
   );
 });
+
+describe('the chosen document of a request', () => {
+  const scroll = {
+    type: 'preview:scroll-to',
+    requestId: 1,
+    document: 'page/home',
+    path: ['product'],
+    relative: true,
+  };
+  const highlight = {
+    type: 'preview:highlight',
+    kind: 'editing',
+    document: 'page/home',
+    path: ['product'],
+  };
+
+  it.each([
+    ['scroll-to', scroll],
+    ['highlight', highlight],
+  ])('is an optional text on %s', (_name, message) => {
+    expect(isEditorMessage(message)).toBe(true);
+    expect(isEditorMessage({ ...message, chosen: 'products/a' })).toBe(true);
+    expect(isEditorMessage({ ...message, chosen: 1 })).toBe(false);
+  });
+});

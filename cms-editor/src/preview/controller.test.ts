@@ -1011,6 +1011,25 @@ describe('createPreviewController: highlight', () => {
     });
   });
 
+  it('sends the chosen document with the mark and with a scroll request', () => {
+    const { post, controller } = setup();
+    controller.handle(ready);
+    post.mockClear();
+    controller.highlight('blog/x', ['title'], 'Author: Ann', 'authors/ann');
+    controller.scrollTo('blog/x', ['title'], { chosen: 'authors/ann' });
+    expect(post.mock.calls.map(([message]) => message)).toStrictEqual([
+      { ...editing, tag: 'Author: Ann', chosen: 'authors/ann' },
+      {
+        type: 'preview:scroll-to',
+        requestId: 1,
+        document: 'blog/x',
+        path: ['title'],
+        relative: true,
+        chosen: 'authors/ann',
+      },
+    ]);
+  });
+
   it('sends a field with no tag without the tag key', () => {
     const { post, controller } = setup();
     controller.handle(ready);

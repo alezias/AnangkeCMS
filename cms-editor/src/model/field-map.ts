@@ -123,6 +123,25 @@ export function hasBodyLocator(
   );
 }
 
+/** Whether the page can scroll to what a field stands for. For a field that names the document `chosen`: the page has a
+ *  field of that document, or a text of the list item or group the field is in; `root` is the length of the path that every
+ *  field of the open document starts with. Any other field is `hasBodyLocator`'s. */
+export function canShow(
+  shown: ShownFields | undefined,
+  document: string,
+  path: PreviewPath,
+  chosen: string | undefined,
+  root: number,
+): boolean {
+  return chosen
+    ? !!shown?.documents.get(chosen)?.body.length ||
+        !!shown?.documents.get(document)?.body.some((other) => {
+          const depth = path.findIndex((part, index) => part !== other[index]);
+          return depth > root && typeof path[depth] === 'string';
+        })
+    : hasBodyLocator(shown, document, path);
+}
+
 /** Whether a nearby located field stands for this field of this document. */
 function hasRelative(
   shown: ShownFields | undefined,

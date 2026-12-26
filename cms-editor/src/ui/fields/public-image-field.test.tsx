@@ -84,9 +84,13 @@ async function type(input: HTMLInputElement, text: string): Promise<void> {
 
 /** Chooses the first image of the open picker, and confirms. */
 async function chooseFirst(root: HTMLElement): Promise<void> {
-  root
-    .querySelector<HTMLInputElement>('input[type="radio"]')
-    ?.dispatchEvent(new Event('change', { bubbles: true }));
+  // The list arrives after the dialog opens, and on a busy machine later than a fixed wait.
+  const first = await vi.waitFor(() => {
+    const radio = root.querySelector<HTMLInputElement>('input[type="radio"]');
+    if (radio === null) throw new Error('no image to choose');
+    return radio;
+  });
+  first.dispatchEvent(new Event('change', { bubbles: true }));
   await settled();
   button(root, 'Use this image').click();
   await settled();
@@ -450,8 +454,9 @@ describe('PublicImageField: Choose image', () => {
     const root = mount(propsOf({ onChange }));
     expect(root.querySelector('dialog')).toBeNull();
     button(root, 'Choose image').click();
-    await settled();
-    expect(root.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+    await vi.waitFor(() =>
+      expect(root.querySelector('dialog')?.hasAttribute('open')).toBe(true),
+    );
     await chooseFirst(root);
     expect(onChange).toHaveBeenCalledExactlyOnceWith('/images/a.png');
     expect(root.querySelector('dialog')).toBeNull();
