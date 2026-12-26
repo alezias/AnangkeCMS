@@ -99,7 +99,7 @@ describe('deleting a document that a field names, on the sample site', () => {
         await openFromTree(page, 'authors/ana-torres');
         await pressDelete(page);
 
-        await browserExpect(deleteArea(page).locator('p')).toHaveText(
+        await browserExpect(deleteArea(page).getByRole('alert')).toHaveText(
           'In use. Before you delete, remove it here and save:',
         );
         await browserExpect(placeButtons(page)).toHaveText([
@@ -193,7 +193,7 @@ describe('deleting a document that a field names, on the sample site', () => {
         await openFromTree(page, 'authors/marco-rossi');
         await pressDelete(page);
 
-        await browserExpect(deleteArea(page).locator('p')).toHaveText(
+        await browserExpect(deleteArea(page).getByRole('alert')).toHaveText(
           'In use. Before you delete, remove it here and save:',
         );
         await browserExpect(placeButtons(page)).toHaveText([
@@ -217,7 +217,7 @@ describe('deleting a document that a field names, on the sample site', () => {
         await openFromTree(page, 'authors/kofi-mensah');
         await pressDelete(page);
 
-        await browserExpect(deleteArea(page).locator('p')).toHaveText(
+        await browserExpect(deleteArea(page).getByRole('alert')).toHaveText(
           'Delete Kofi Mensah? Its file is removed from the site.',
         );
         await browserExpect(deleteArea(page).locator('button')).toHaveText([
