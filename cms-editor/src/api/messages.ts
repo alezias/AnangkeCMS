@@ -16,6 +16,8 @@ export interface Message {
   readonly field?: string;
   /** The field of that document a refusal is about, by its path in the value. */
   readonly path?: readonly (string | number)[];
+  /** The words of that field's name, which `text` starts with: the link to it. */
+  readonly name?: string;
   /** The tooltip of the message: the full text of a short one (the commit of a publish). */
   readonly title?: string;
 }

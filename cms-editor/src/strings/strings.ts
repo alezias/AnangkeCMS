@@ -394,6 +394,8 @@ export interface Strings {
   readonly listFull: (max: number) => string;
   /** Said before a refusal when other documents were saved: their names. */
   readonly savedToo: (names: readonly string[]) => string;
+  /** The heading of what Save refused of the documents' fields. */
+  readonly notSavedCheck: string;
   /** Shown on a field whose key the editor cannot write: the field is read-only. */
   readonly refusedKey: string;
   /** The two values of a nullable boolean's select. */

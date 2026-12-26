@@ -2925,6 +2925,13 @@ describe('save workflow: the lines of a refused Save', () => {
   const textsOf = (workflow: ReturnType<typeof refusing>['workflow']) =>
     workflow.messages.value.map((message) => message.text);
 
+  it('holds in its list the refusals of a value, and no other message', async () => {
+    const { workflow } = refusing({ title: '', price: 1 });
+    await workflow.save();
+    expect(workflow.messages.value.map(workflow.refuses)).toStrictEqual([true]);
+    expect(workflow.refuses({ level: 'error', text: 'In use' })).toBe(false);
+  });
+
   it('names each empty field, and drops a line only once its field is filled', async () => {
     const { store, workflow } = refusing({ title: '', price: '' });
     await workflow.save();
@@ -2951,6 +2958,7 @@ describe('save workflow: the lines of a refused Save', () => {
         level: 'error',
         field: 'a',
         path: ['data', 'price'],
+        name: 'Price',
         text: `Price: ${en.moreThan(0)}`,
       },
     ]);
@@ -2964,6 +2972,7 @@ describe('save workflow: the lines of a refused Save', () => {
         level: 'error',
         field: 'a',
         path: ['price'],
+        name: 'Price',
         text: `Price: ${en.moreThan(0)}`,
       },
     ]);

@@ -83,7 +83,7 @@ export function refusalLine(
   path: FieldPath,
   message: string | undefined,
   strings: Strings,
-): string {
+): { readonly name: string; readonly text: string } {
   const { tree, format } = described;
   const { crumbs } = conflictFieldOf(tree, format, value, path);
   const hidden = hiddenDepthOf(format, path);
@@ -119,5 +119,5 @@ export function refusalLine(
         : rowNameOf(item, getPath(value, row), step + 1, strings.itemTitle);
     }),
   );
-  return name === '' ? words : `${name}: ${words}`;
+  return { name, text: name === '' ? words : `${name}: ${words}` };
 }

@@ -337,6 +337,7 @@ export const en: Strings = {
   notAccepted: 'the site does not accept this value',
   listFull: (max) => `At most ${max}. Remove one to add another.`,
   savedToo: (names) => `Saved: ${names.join(', ')}.`,
+  notSavedCheck: 'Not saved. Check:',
   refusedKey: 'The editor cannot write this key, so this field is read-only.',
   yes: 'Yes',
   no: 'No',

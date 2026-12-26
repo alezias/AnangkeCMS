@@ -98,6 +98,8 @@ export interface SaveWorkflow {
   clearErrors(key: string): void;
   /** A document was edited: the error messages Save made of its value are worked out again. */
   edited(key: string): Promise<void>;
+  /** Whether a message is Save's refusal of a document's value, which the list of what to check holds. */
+  refuses(message: Message): boolean;
   refreshChanges(): Promise<void>;
   /** The count of changed files of a status answer. A new one reads the saved changes again, since another tab or a sync
    *  can change them. */
@@ -452,7 +454,7 @@ export function createSaveWorkflow(deps: {
         level: 'error' as const,
         field: key,
         path,
-        text: refusalLine(described, value, path, message, strings()),
+        ...refusalLine(described, value, path, message, strings()),
       };
     });
   }
@@ -736,6 +738,7 @@ export function createSaveWorkflow(deps: {
     clearErrors: dropErrorsOf,
     published: publishedNote,
     edited,
+    refuses: (message) => ofValue.has(message) || ofRequired.has(message),
     addConflict,
     refreshChanges,
     changesetCounted,

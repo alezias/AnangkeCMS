@@ -160,7 +160,13 @@ describe('a save of a document changed elsewhere', () => {
     );
     await workflow.save();
     expect(workflow.messages.value).toStrictEqual([
-      { level: 'error', text: 'Title: Too long', field: 'a', path: ['title'] },
+      {
+        level: 'error',
+        text: 'Title: Too long',
+        field: 'a',
+        path: ['title'],
+        name: 'Title',
+      },
       { level: 'ok', text: en.joinedElsewhere },
     ]);
   });

@@ -82,17 +82,13 @@ describe('a line of a refused Save', () => {
     tree: treeOf(value),
     format: 'json',
   });
+  const textOf = (...line: Parameters<typeof refusalLine>) =>
+    refusalLine(...line).text;
 
   it('names a row by its own words, and by its position without them', () => {
     const value = { cards: [{ title: '', note: 'Monday' }, { title: '' }] };
     const line = (index: number) =>
-      refusalLine(
-        described(value),
-        value,
-        ['cards', index, 'title'],
-        undefined,
-        en,
-      );
+      textOf(described(value), value, ['cards', index, 'title'], undefined, en);
     expect(line(0)).toBe(
       `${en.fieldPathLabel(['Cards', 'Monday', 'Title'])}: ${en.emptyValue}`,
     );
@@ -103,16 +99,16 @@ describe('a line of a refused Save', () => {
 
   it('says empty, not the sentence under the field, and words an item of a list', () => {
     const value = { price: '', tags: ['a'] };
-    expect(refusalLine(described(value), value, ['price'], LIBRARY, es)).toBe(
+    expect(textOf(described(value), value, ['price'], LIBRARY, es)).toBe(
       `Price: ${es.emptyValue}`,
     );
-    expect(
-      refusalLine(described(value), value, ['tags', 0], LIBRARY, es),
-    ).toContain(es.characters(es.atLeast(2)));
+    expect(textOf(described(value), value, ['tags', 0], LIBRARY, es)).toContain(
+      es.characters(es.atLeast(2)),
+    );
   });
 
   it('gives the words alone for a path into no field', () => {
-    expect(refusalLine(described({}), {}, [], 'Too many pages', en)).toBe(
+    expect(textOf(described({}), {}, [], 'Too many pages', en)).toBe(
       'Too many pages',
     );
   });
