@@ -80,7 +80,7 @@ async function visibilityOf(locator: Locator): Promise<string> {
 /** A row's own up or down arrow: in its header, or in its actions when it is an inline row. */
 function arrowOf(row: Locator, kind: 'up' | 'down'): Locator {
   return row.locator(
-    `:scope > .row-head > .row-actions > .row-${kind}, :scope > .row-actions > .row-${kind}`,
+    `:scope > .row-head > .row-actions > .row-${kind}, :scope > .row-field > .row-end > .row-actions > .row-${kind}`,
   );
 }
 
@@ -385,7 +385,7 @@ describe('the controls of the panel (Chromium)', () => {
           .locator(':scope > .list-row')
           .nth(1);
         const nestedTrash = nestedRow.locator(
-          ':scope > .row-actions > .row-remove',
+          ':scope > .row-actions > .row-remove, :scope > .row-field > .row-end > .row-actions > .row-remove',
         );
         // The rows get a Show in preview line when the preview answers, which moves the rows below: the pointer waits for it.
         await nestedRow

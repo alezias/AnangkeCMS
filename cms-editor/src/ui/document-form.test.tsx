@@ -633,8 +633,6 @@ describe('DocumentForm: the widgets of a document', () => {
       'Flag',
       'Kind',
       'Tags',
-      'Items',
-      'Items',
       'Name',
       'Nickname',
       'Mood',

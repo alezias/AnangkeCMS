@@ -13,7 +13,7 @@ import { es } from '../strings/es.ts';
 import type { Strings } from '../strings/strings.ts';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
-import { InlineRow, type ListRowProps } from './list-row.tsx';
+import { RowButtons } from './list-row.tsx';
 
 const SERVICES: FieldServices = {
   uploadImage: () => Promise.reject(new Error('not used')),
@@ -525,10 +525,8 @@ describe('a move that wrote nothing', () => {
     const root = document.createElement('div');
     document.body.append(root);
     const row = (index: number) => (
-      <InlineRow
-        {...({} as ListRowProps)}
+      <RowButtons
         strings={en}
-        path={['tags', 0]}
         index={index}
         count={4}
         disabled={false}
@@ -778,5 +776,21 @@ describe('reveal in a list of rows', () => {
     expect(field?.hasAttribute('data-arrival')).toBe(true);
     expect(root.querySelectorAll('[data-arrival]')).toHaveLength(1);
     expect(document.activeElement?.id).toBe('field-cards-0-title');
+  });
+});
+
+describe('a row of one value', () => {
+  it('draws no label, names its control with its position, and ends with the mark, Undo, the icon, the arrows and remove', async () => {
+    const { root } = await formOf();
+    const row = rowsOf(listOf(root, 'Tags'))[1] as HTMLElement;
+    expect(row.querySelector('.label-line, .label')).toBeNull();
+    const name = row.querySelector('.row-control > label');
+    expect(name?.textContent).toBe('Tags 2');
+    expect(name?.getAttribute('for')).toBe(row.querySelector('input')?.id);
+    expect(
+      [...(row.querySelector('.row-end')?.children ?? [])].map(
+        (child) => child.className,
+      ),
+    ).toStrictEqual(['row-mark', 'undo-slot', 'row-actions']);
   });
 });
