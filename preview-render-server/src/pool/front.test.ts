@@ -1,6 +1,7 @@
 import {
   createServer,
   type IncomingMessage,
+  request,
   type Server,
   type ServerResponse,
 } from 'node:http';
@@ -585,8 +586,7 @@ describe('handlePoolRoute: what it leaves to the adapter', () => {
     ['PUT', '/__preview/render?path=%2F'],
     ['POST', '/__preview/validate'],
     ['POST', '/__preview/config'],
-    ['POST', '/__preview/render/extra'],
-    ['POST', '/__preview/warmer'],
+    ['GET', '/__preview/anchor'],
   ])('passes %s %s on, with the mode header', async (method, target) => {
     const pool = fakePool();
     const base = await start(pool);
@@ -616,6 +616,9 @@ describe('handlePoolRoute: what it leaves to the adapter', () => {
     '/_image?href=x',
     '/preview/render',
     '/__previews/render',
+    '/blog/__preview-notes',
+    '/blog/a?next=/__preview/render',
+    '/__dev/memory',
   ])('passes %s on without the mode header', async (target) => {
     const pool = fakePool();
     const base = await start(pool);
@@ -623,6 +626,80 @@ describe('handlePoolRoute: what it leaves to the adapter', () => {
     expect(await response.text()).toBe('rest');
     expect(response.headers.has(MODE_HEADER)).toBe(false);
     expect(pool.jobs).toEqual([]);
+  });
+});
+
+describe('handlePoolRoute: the node’s own routes at their exact address only', () => {
+  /** Sends the target as written: fetch would rewrite dot segments and backslashes. */
+  const send = (
+    base: string,
+    method: string,
+    target: string,
+  ): Promise<{ status: number; mode: unknown; text: string }> =>
+    new Promise((resolve, reject) => {
+      const sent = request(
+        base,
+        { method, path: target, headers: JSON_HEADERS },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () =>
+            resolve({
+              status: res.statusCode ?? 0,
+              mode: res.headers[MODE_HEADER],
+              text: Buffer.concat(chunks).toString('utf8'),
+            }),
+          );
+        },
+      );
+      sent.on('error', reject);
+      sent.end(method === 'POST' ? '{}' : undefined);
+    });
+
+  it.each([
+    '/__preview/render/',
+    '/__preview/render/?path=%2F',
+    '/__preview//render',
+    '//__preview/render',
+    '/__preview/%72ender',
+    '/__preview/%2572ender',
+    '/%5F%5Fpreview/render',
+    '/__preview%2Frender',
+    '/__preview%252Frender',
+    '/__preview\\render',
+    '/__PREVIEW/render',
+    '/x/../__preview/render',
+    '/__preview/./render',
+    '/docs/__preview/render',
+    '/docs/__preview/render/',
+    '/docs/__preview/config',
+    '/__preview/render#a',
+    'http://localhost/__preview/render',
+    '/__preview',
+    '/__preview/',
+    '/__preview/render/extra',
+    '/__preview/warmer',
+    '/__preview/validate/',
+    '/__preview/warm/',
+    '/__preview/addresses/',
+    // Encoded deeper than the path is read.
+    `/%${'25'.repeat(9)}41`,
+  ])('answers 404 to %s without the pool or the adapter', async (target) => {
+    const pool = fakePool();
+    const rest = vi.fn((_req: IncomingMessage, res: ServerResponse) => {
+      res.end('rest');
+    });
+    const base = await start(pool, rest);
+    for (const method of ['GET', 'POST']) {
+      expect(await send(base, method, target)).toStrictEqual({
+        status: 404,
+        mode: 'fresh',
+        text: 'Not Found',
+      });
+    }
+    expect(rest).not.toHaveBeenCalled();
+    expect(pool.jobs).toStrictEqual([]);
+    expect(pool.warms).toStrictEqual([]);
   });
 });
 
