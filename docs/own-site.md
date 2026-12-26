@@ -356,12 +356,25 @@ The editor writes into its clone under `.cms/<site>/repo/`, never into your work
 
 The page's tab lists the documents that the previewed page reads. A document the page reads but does not show, such as a post that a listing page reads and leaves out, goes into a collapsed group under the list. To reach a post, follow the site's links in the preview to the page that lists it, for example the blog page.
 
+## Scripts that run again after an edit: `cms:updated`
+
+When the preview shows an edit, it patches the new markup into the live page, and the page's own scripts do not run again by themselves. A script that formats a price, for example, can listen for the `cms:updated` event on `document` and run again:
+
+```js
+document.addEventListener('cms:updated', formatPrices);
+```
+
+- The event is sent once for each patch that changed the page. It comes after the page has its new markup and the new scripts of the render, and before the preview's answer. It is not sent for an edit that leaves the page as it was, for a page the preview reloads, or for the page's first load.
+- The listener must be safe to run again, because it runs on a page it has already changed. Read the value it formats from an attribute of the element, not from text the listener wrote itself.
+- `astro:page-load` is not sent after a patch. A script that listens for it does not run after an edit; listen for `cms:updated` instead.
+- A listener that throws does not stop the edit. The error goes to the browser's console, and the page still shows the new markup.
+
 ## Limits today
 
 - **The workspace provides the packages.** Every package your site imports must resolve from this repository's `node_modules`; `site:deps` is how it gets there. A site that installs its own packages is not built, with one exception: Astro. The build uses the Astro your site's folder resolves (its own install, else the workspace's), which must be in `>=7.3.1 <8.0.0`. The build stops when it is not, and the log names the site's version and the range.
 - **Content collections must use `astro:content` with a glob or file loader.** Markdown and MDX documents both list.
 - **A template's `engines.node` must accept Node 26.**
-- **Component scripts do not run again on a swapped preview.** A component that hydrates keeps what it did on load. **Reload preview** forces a full reload.
+- **Component scripts do not run again on a swapped preview.** A component that hydrates keeps what it did on load. **Reload preview** forces a full reload. A script of your own can run again after an edit: see [`cms:updated`](#scripts-that-run-again-after-an-edit-cmsupdated).
 - **MDX bodies show the saved body in the preview** until publish; code fences in a language the site does not use render as plain text.
 - **Chrome, Edge and Brave show the preview.** Safari does not. Firefox works in a manual check on Windows (version 162), but the automated tests do not cover it.
 - **One user, no login.** The server listens on `127.0.0.1`; run it on a machine you trust.
