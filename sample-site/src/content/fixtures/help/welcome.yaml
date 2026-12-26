@@ -1,5 +1,6 @@
 greetingTemplate: "Hello {store}, you have {qty} items."
 headline: Welcome
+intro: Welcome to the shop, where every product comes with a short story about the people who made it.
 blocks:
   - type: hero
     buttonLabel: Shop now

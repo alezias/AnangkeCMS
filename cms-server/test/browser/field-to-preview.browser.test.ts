@@ -24,6 +24,7 @@ const POST = 'blog/blog-1';
 const SOCIAL = 'data:src/config/social.json';
 const AUTHOR = 'authors/ana-torres';
 const TITLE = 'What you need to know about Photography';
+const HELP = 'fixtures-help/welcome';
 
 let browser: Browser | undefined;
 
@@ -356,6 +357,39 @@ describe('click-to-field and show in preview in the editor', () => {
           () => document.activeElement?.id === 'field-title',
         );
         expect(await page.locator('#field-title').inputValue()).toBe(TITLE);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('lands on a field with a long help text when its text in the preview is clicked, and what is typed goes into it', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const frame = await openPage(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          '/fixtures/help',
+        );
+        await openDocument(page, HELP);
+        await waitForShowInPreview(page, /^Intro/);
+        const intro = fieldRowOf(page, /^Intro/)
+          .locator('input, textarea')
+          .first();
+        // The help text is three lines long, so it is folded behind its own button: a click must not land on that button.
+        await browserExpect(
+          fieldRowOf(page, /^Intro/).locator('.field-description.is-folded'),
+        ).toHaveCount(1);
+        const before = await intro.inputValue();
+        await waitForChoice(page, 'Edit');
+        await clickInFrame(page, frame.locator('#help-intro'));
+        await browserExpect(intro).toBeFocused();
+        await page.keyboard.press('End');
+        await page.keyboard.type('!');
+        await browserExpect(intro).toHaveValue(`${before}!`);
       } finally {
         await context.close();
       }

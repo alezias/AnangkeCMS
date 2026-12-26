@@ -293,6 +293,10 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     section in view, the switch between the page the person was on and the
     document's own page, the heading in two lines, and their styles: 1235 B on
     top of the 126121 B of origin/main then, agreed up to 1260 B.
+    It was raised to 127668 B, the measured size plus 300 B, for a field with a
+    long help text: a click in the preview lands on the field and not on the
+    button that opens its help text, and Undo gives the focus back to the field:
+    12 B on top of the 127356 B before it.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
