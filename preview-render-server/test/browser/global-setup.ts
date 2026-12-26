@@ -1,5 +1,6 @@
 // Builds the browser suite's site (site.config.ts) and starts its server; the
-// harness page and the iframe's preview both come from these.
+// harness page and the iframe's preview both come from these. A second server
+// runs the fixture served under a base, for the spec of the base.
 import type { TestProject } from 'vitest/node';
 import {
   type PreviewServer,
@@ -10,10 +11,12 @@ import { HARNESS_ORIGIN } from './origin.ts';
 declare module 'vitest' {
   export interface ProvidedContext {
     baseUrl: string;
+    baseSiteUrl: string;
   }
 }
 
 let preview: PreviewServer | undefined;
+let baseSite: PreviewServer | undefined;
 
 export async function setup(project: TestProject) {
   // The harness page is an editor for this node: its origin is the only one the bridge accepts.
@@ -29,8 +32,14 @@ export async function setup(project: TestProject) {
     { fixtures: true },
   );
   project.provide('baseUrl', preview.baseUrl);
+  baseSite = await startPreviewServer(
+    'test/fixtures/trailing-slash-base-site/site.config.ts',
+    { PREVIEW_EDITOR_ORIGINS: HARNESS_ORIGIN },
+  );
+  project.provide('baseSiteUrl', baseSite.baseUrl);
 }
 
 export async function teardown() {
   await preview?.stop();
+  await baseSite?.stop();
 }
