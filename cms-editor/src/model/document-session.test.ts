@@ -1752,6 +1752,17 @@ describe('createDocumentSession.create: a collection whose root is a union', () 
     });
   });
 
+  it('names the key of the type on the tree of a document whose root is a union', async () => {
+    const { session } = sessionWith(
+      vi.fn<FetchLike>(async () => Response.json(UNION_LOADERS)),
+    );
+    await session.create('pages/tally', 'Tally', 'count');
+    expect(
+      (await session.treeOf('pages/tally', { kind: 'count', total: 0 }))
+        ?.rootDiscriminator,
+    ).toBe('kind');
+  });
+
   it('opens nothing for a type the root union does not have', async () => {
     const fetchImpl = vi.fn<FetchLike>(async () =>
       Response.json(UNION_LOADERS),

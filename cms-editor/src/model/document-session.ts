@@ -11,6 +11,7 @@ import {
   type FieldTree,
   fieldTree,
   isHidden,
+  rootUnionOf,
   type SchemaBody,
   type VisibilityRule,
   visibilityOf,
@@ -71,6 +72,8 @@ interface CheckedTree {
   readonly tree: FieldTree;
   readonly format: DocumentBody['format'];
   readonly unreadable: boolean;
+  /** The key that names the type of a document whose root is a discriminated union: the tree holds that type's fields only. */
+  readonly rootDiscriminator?: string;
 }
 
 export interface DocumentSession {
@@ -320,10 +323,12 @@ export function createDocumentSession(
         doc = answer.body;
         records.set(key, doc);
       }
+      const root = rootUnionOf(schema.entries.get(doc.key.split('/')[0] ?? ''));
       return {
         tree: treeFrom(doc, schema.entries, draft),
         format: doc.format,
         unreadable: doc.error !== undefined,
+        ...(root && { rootDiscriminator: root.discriminator }),
       };
     },
 

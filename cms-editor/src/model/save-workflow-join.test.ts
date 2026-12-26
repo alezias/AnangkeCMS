@@ -45,10 +45,12 @@ function treeOfDraft() {
 function rigWith(
   treeOf: Parameters<typeof createSaveWorkflow>[0]['treeOf'],
   answers: (() => Response)[],
+  started: object = STARTED,
+  titlePath: readonly string[] = ['title'],
 ) {
   const store = createDraftStore();
-  store.open('a', { revision: 'r1', value: STARTED });
-  store.set('a', ['title'], 'Mine');
+  store.open('a', { revision: 'r1', value: started });
+  store.set('a', titlePath, 'Mine');
   const sent: unknown[] = [];
   const fetchImpl = vi.fn<FetchLike>(async (_url, init) => {
     if (init === undefined)
@@ -269,6 +271,49 @@ describe('a save of a document changed elsewhere', () => {
       { level: 'ok', text: en.joinedElsewhere },
     ]);
   });
+
+  it.each([
+    {
+      format: 'json',
+      titlePath: ['title'],
+      started: { title: 'T', kind: 'home' },
+      mine: { title: 'Mine', kind: 'home' },
+      changed: { title: 'T', kind: 'about' },
+    },
+    {
+      format: 'md',
+      titlePath: ['data', 'title'],
+      started: { data: { title: 'T', kind: 'home' }, body: '' },
+      mine: { data: { title: 'Mine', kind: 'home' }, body: '' },
+      changed: { data: { title: 'T', kind: 'about' }, body: '' },
+    },
+  ])(
+    'asks for the whole $format document when the other side changed its type, and keep takes nothing of that type',
+    async ({ format, titlePath, started, mine, changed }) => {
+      const { store, workflow, sent } = rigWith(
+        async () => ({
+          tree: treeOfDraft(),
+          format,
+          rootDiscriminator: 'kind',
+        }),
+        [() => conflict(theirs(changed))],
+        started,
+        titlePath,
+      );
+      await workflow.save();
+      expect(sent).toHaveLength(1);
+      expect(store.entry('a')?.value.value).toStrictEqual(mine);
+      expect(workflow.conflicts.value).toStrictEqual([
+        { key: 'a', revision: 'r2', value: changed },
+      ]);
+      await workflow.resolve('a', 'keep');
+      expect(store.entry('a')?.value).toStrictEqual({
+        baseRevision: 'r2',
+        value: mine,
+        dirty: true,
+      });
+    },
+  );
 
   it('leaves a document deleted elsewhere to the choice for the whole of it', async () => {
     const { workflow, sent } = rig(() =>

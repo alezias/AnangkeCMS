@@ -35,6 +35,7 @@ import {
 import { en } from '../strings/en.ts';
 import type { Strings } from '../strings/strings.ts';
 import type { ActionPhase } from './action-states.ts';
+import { hiddenDepthOf } from './breadcrumbs.ts';
 import { type ConflictField, conflictFieldOf } from './conflict-fields.ts';
 import { type DraftEntry, type DraftStore, sameValue } from './draft-store.ts';
 import { pathKeyOf } from './expand-state.ts';
@@ -155,7 +156,12 @@ export function createSaveWorkflow(deps: {
     key: string,
     value: unknown,
   ) => Promise<
-    { readonly tree: FieldTree; readonly format: string } | undefined
+    | {
+        readonly tree: FieldTree;
+        readonly format: string;
+        readonly rootDiscriminator?: string;
+      }
+    | undefined
   >;
   /** A change saved elsewhere was joined into a draft, which now stands on `saved`. */
   readonly joined?: (
@@ -239,7 +245,13 @@ export function createSaveWorkflow(deps: {
         deps.store.entry(key)?.peek().value,
         saved,
         prefer,
-        described && discriminatorsOf(described.tree),
+        described && [
+          ...discriminatorsOf(described.tree),
+          // Two types of document are one question, as two types of block are.
+          ...(described.rootDiscriminator === undefined
+            ? []
+            : [described.rootDiscriminator]),
+        ],
       ),
     };
   }
@@ -294,13 +306,14 @@ export function createSaveWorkflow(deps: {
     }: Pick<Awaited<ReturnType<typeof compare>>, 'described' | 'asked'>,
   ) {
     const { key, revision, value } = conflict;
-    const fields = described
-      ? asked
-          .filter((path) => path.length > 0)
-          .map((path) =>
+    // A path that names no field, such as the whole front matter, leaves only the choice for the whole document.
+    const fields =
+      described &&
+      asked.every((path) => path.length > hiddenDepthOf(described.format, path))
+        ? asked.map((path) =>
             conflictFieldOf(described.tree, described.format, value, path),
           )
-      : [];
+        : [];
     put({ key, revision, value, ...(fields.length > 0 && { fields }) });
   }
   /** A conflict found outside a Save, such as a restored draft of a document that changed. */
