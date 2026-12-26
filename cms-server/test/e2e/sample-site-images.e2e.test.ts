@@ -197,6 +197,7 @@ describe('the test-only fixtures of the sample site', () => {
       'fixtures-help',
       'fixtures-strict',
       'fixtures-sections',
+      'fixtures-meta',
     ]);
     expect(schema.fixtures).toMatchObject({ readOnly: true });
     expect(warnings).toStrictEqual([]);
@@ -208,6 +209,7 @@ describe('the test-only fixtures of the sample site', () => {
       '/fixtures/empty-string',
       '/fixtures/json-lookup',
       '/fixtures/load-failure',
+      '/fixtures/meta',
       '/fixtures/post-list',
       '/fixtures/price',
       '/fixtures/sections',

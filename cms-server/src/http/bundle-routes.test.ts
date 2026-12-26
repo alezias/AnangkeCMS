@@ -360,6 +360,7 @@ describe('GET /api/schema', () => {
       'fixtures-help',
       'fixtures-strict',
       'fixtures-sections',
+      'fixtures-meta',
       'homepage',
       'authors',
       'testimonials',
@@ -372,11 +373,11 @@ describe('GET /api/schema', () => {
       'pricing',
       'faq',
     ]);
-    expect(body.collections[7]).toMatchObject({
+    expect(body.collections[8]).toMatchObject({
       name: 'testimonials',
       loader: { kind: 'file' },
     });
-    expect(body.collections[7]?.schema).toBeDefined();
+    expect(body.collections[8]?.schema).toBeDefined();
   });
 
   it('carries a collection error as it is in schema.json', async () => {

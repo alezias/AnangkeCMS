@@ -118,12 +118,12 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     (measured 886 B).
   - *Outline chunk size* (`src/client/outline-size.test.ts`, a unit test): the
     chunk that draws the outline of the field being edited, loaded on the first
-    highlight, stays under 2500 B gzipped (measured 1934 B, with the field's tag).
+    highlight, stays under 2500 B gzipped (measured 2067 B, with the field's tag and the tag that stands alone on the corner of the view).
   - *Editor size* (`cms-editor/scripts/build-size.test.ts`, a unit test, so CI runs it in `fast`): the
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 125574 B, budget 125874 B), because the browser downloads the
+    budget (measured 125637 B, budget 125937 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -265,6 +265,17 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     It was raised to 125874 B, the measured size plus 300 B, for the reference
     field that sends the preview its chosen document: 189 B on top of the
     125385 B of origin/main then.
+    It was raised to 125911 B, the measured size plus 300 B, for the tag of a
+    field with no place and no section, which stands alone on the corner of the
+    view: the editor sends an image's or a body's tag only with a nearby field
+    that stands for it (`standsAloneOf` and `tagWith` in the form), and sends
+    the other fields' tags as before: 37 B on top of the 125574 B of
+    origin/main then.
+    It was raised to 125937 B, the measured size plus 300 B, for the Edit edge
+    drawn around the preview's frame rather than over the page: the room beside
+    the frame and the first measure of the stage that takes it out
+    (`STAGE_ROOM` in `frame.tsx`), and the toolbar 5 px higher: 26 B on top
+    of the 125611 B of origin/main then.
     It was raised to 127124 B, the measured size plus 300 B, for the top of the
     form: the slim bar that stays with the way back, the document's name and the
     section in view, the switch between the page the person was on and the

@@ -12,6 +12,9 @@ const BUNDLE = inject('bundleDir');
 const POST = 'blog/blog-1';
 const SOCIAL = 'data:src/config/social.json';
 const TITLE = 'What you need to know about Photography';
+const META = 'fixtures-meta/guide';
+const META_TAG = 'Meta título: Guía de fotografía para principiantes';
+const SECTIONS = 'fixtures-sections/sections';
 
 let browser: Browser | undefined;
 
@@ -49,8 +52,35 @@ async function opened(
   }, path);
   await frame.waitForURL(`**${path}`);
   await rendered(path);
-  await page.locator(`aside li[data-key="${key}"] > button`).first().click();
-  await page.locator(`section.form[data-document="${key}"]`).waitFor();
+  const row = page.locator(`aside li[data-key="${key}"] > button`).first();
+  await row.waitFor({ state: 'attached' });
+  // A document that only the page's head shows sits in a group that is closed at first. The list is redrawn when the page
+  // answers, which closes the group again, so the group is opened and the row clicked again until the form of the document shows.
+  const group = page
+    .locator('aside details')
+    .filter({ has: page.locator(`li[data-key="${key}"]`) });
+  const form = page.locator(`section.form[data-document="${key}"]`);
+  await expect
+    .poll(
+      async () => {
+        if (await form.isVisible()) return true;
+        if (!(await row.isVisible())) {
+          const open = await group
+            .evaluate((item) => (item as HTMLDetailsElement).open)
+            .catch(() => true);
+          if (!open)
+            await group
+              .locator('summary')
+              .click({ timeout: 1_000 })
+              .catch(() => undefined);
+          return false;
+        }
+        await row.click({ timeout: 5_000 }).catch(() => undefined);
+        return form.isVisible();
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   return frame;
 }
 
@@ -261,6 +291,193 @@ describe('the outline of the field being edited', () => {
           undefined,
           { timeout: 30_000 },
         );
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+});
+
+/** The tag the preview shows alone on the top left corner of the view, with its text and its place; undefined for none. */
+const cornerOf = (frame: Frame) =>
+  frame.evaluate(() => {
+    const shown = [...document.querySelectorAll<HTMLElement>('avc-tag')].find(
+      (tag) =>
+        tag.parentElement === document.documentElement &&
+        tag.style.display === 'block',
+    );
+    if (shown === undefined) return undefined;
+    const at = shown.getBoundingClientRect();
+    return {
+      text: shown.textContent,
+      left: at.left,
+      top: at.top,
+      hidden: shown.getAttribute('aria-hidden'),
+    };
+  });
+
+/** Waits until the corner shows `text` at the top left corner of the view, or, for undefined, shows nothing. */
+const cornerReads = (frame: Frame, text: string | undefined) =>
+  frame.waitForFunction(
+    (expected) => {
+      const shown = [...document.querySelectorAll<HTMLElement>('avc-tag')].find(
+        (tag) =>
+          tag.parentElement === document.documentElement &&
+          tag.style.display === 'block',
+      );
+      if (expected === undefined) return shown === undefined;
+      if (shown === undefined) return false;
+      const at = shown.getBoundingClientRect();
+      return (
+        shown.textContent === expected &&
+        Math.abs(at.left) < 1 &&
+        Math.abs(at.top) < 1
+      );
+    },
+    text,
+    { timeout: 30_000 },
+  );
+
+describe('the tag of a field with no place on the page', () => {
+  it('stands alone on the top left corner of the view while its field has the focus, stays there on a scroll, follows the typing and goes on leaving', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browser?.newContext();
+      if (context === undefined) throw new Error('Chromium did not start');
+      try {
+        const page = await context.newPage();
+        const frame = await opened(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          '/fixtures/meta',
+          META,
+        );
+        const meta = page.locator('#field-metaTitle');
+        await meta.focus();
+        await cornerReads(frame, META_TAG);
+        expect((await cornerOf(frame))?.hidden).toBe('true');
+        // Neither the field nor its tag is in the page: no box, and nothing moves.
+        expect(
+          await frame.evaluate(
+            () =>
+              document.querySelector<HTMLElement>('avc-outline')?.style
+                .display ?? '',
+          ),
+        ).not.toBe('block');
+
+        await frame.evaluate(() => window.scrollBy(0, 300));
+        expect(await frame.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+        await cornerReads(frame, META_TAG);
+
+        await meta.press('End');
+        await meta.press('!');
+        await cornerReads(frame, `${META_TAG}!`);
+
+        await meta.blur();
+        await cornerReads(frame, undefined);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('gives a switch with no place of its own the same corner tag', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browser?.newContext();
+      if (context === undefined) throw new Error('Chromium did not start');
+      try {
+        const page = await context.newPage();
+        const frame = await opened(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          '/fixtures/meta',
+          META,
+        );
+        await page.locator('#field-published').focus();
+        await cornerReads(frame, 'Publicada: no');
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('keeps the tag of a field in a section on its section, and shows no corner tag', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browser?.newContext();
+      if (context === undefined) throw new Error('Chromium did not start');
+      try {
+        const page = await context.newPage();
+        const frame = await opened(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          '/fixtures/sections',
+          SECTIONS,
+        );
+        await page.locator('section.form .row-toggle').first().click();
+        // The button says that the probe has answered.
+        await page
+          .getByRole('button', { name: 'Show in preview' })
+          .first()
+          .waitFor();
+        await page.locator('#field-sections-0-hidden').focus();
+        await surrounds(frame, 'section#seccion-1');
+        expect(
+          await frame.evaluate(
+            () => document.querySelector('avc-outline avc-tag')?.textContent,
+          ),
+        ).toBe('Oculta: no');
+        await cornerReads(frame, undefined);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('keeps its tag through a switch turned on and then off, takes the new text each time, and never hides in between', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browser?.newContext();
+      if (context === undefined) throw new Error('Chromium did not start');
+      try {
+        const page = await context.newPage();
+        const frame = await opened(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          '/fixtures/meta',
+          META,
+        );
+        const published = page.locator('#field-published');
+        await published.focus();
+        await cornerReads(frame, 'Publicada: no');
+        // Every change of the corner tag's display is recorded from here on, with the display it has then.
+        await frame.evaluate(() => {
+          const shown: string[] = [];
+          Object.assign(window, { cornerDisplay: shown });
+          new MutationObserver(() => {
+            shown.push(
+              document.documentElement.querySelector<HTMLElement>(
+                ':scope > avc-tag',
+              )?.style.display ?? 'none',
+            );
+          }).observe(document.documentElement, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            characterData: true,
+          });
+        });
+        await published.click();
+        await cornerReads(frame, 'Publicada: yes');
+        await published.click();
+        await cornerReads(frame, 'Publicada: no');
+        const shown = await frame.evaluate(
+          () =>
+            (window as unknown as { cornerDisplay: string[] }).cornerDisplay,
+        );
+        expect(shown.length).toBeGreaterThan(0);
+        expect(shown).not.toContain('none');
       } finally {
         await context.close();
       }

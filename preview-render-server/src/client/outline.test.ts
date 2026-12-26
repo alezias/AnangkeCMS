@@ -36,7 +36,7 @@ describe('outlineBox', () => {
     );
   });
 
-  it('keeps the white edge inside the sides of the view, and not inside its top and bottom', () => {
+  it('keeps the dark edge inside the sides of the view, and not inside its top and bottom', () => {
     expect(outlineBox(box(0, 0, 800, 40), [], 800)).toStrictEqual(
       box(3, -7, 797, 47),
     );
@@ -142,7 +142,7 @@ describe('createOutline', () => {
     expect(document.querySelectorAll('avc-outline')).toHaveLength(1);
   });
 
-  it('draws a 3 px line with a white edge of 3 px, and 4 px between the element and the line', () => {
+  it('draws a 3 px orange line with a dark edge of 3 px, and 4 px between the element and the line', () => {
     const { title, show, drawn } = made();
     show(title, 'field');
     expect(drawn()?.style.cssText).toContain('3px solid');
@@ -522,5 +522,74 @@ describe('the item of a list and its tint', () => {
     expect(animate.mock.calls[0]?.[1]).toMatchObject({
       easing: 'steps(1,end)',
     });
+  });
+});
+
+describe('the corner tag', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelectorAll('avc-tag, avc-outline').forEach((node) => {
+      node.remove();
+    });
+  });
+
+  /** The tags on the page with no box: the corner tags, which are appended to the document element. */
+  const corners = (): HTMLElement[] =>
+    Array.from(document.querySelectorAll<HTMLElement>('avc-tag')).filter(
+      (tag) => tag.parentElement === document.documentElement,
+    );
+
+  it('shows its text alone on the top left corner of the view, fixed, with no box, line or icon, hidden from assistive technology', () => {
+    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    outline.corner('Meta título: Guía', true);
+    const [tag] = corners();
+    expect(tag?.textContent).toBe('Meta título: Guía');
+    expect(tag?.style.position).toBe('fixed');
+    expect(tag?.style.left).toBe('0px');
+    expect(tag?.style.top).toBe('0px');
+    expect(tag?.style.display).toBe('block');
+    expect(tag?.style.pointerEvents).toBe('none');
+    expect(tag?.getAttribute('aria-hidden')).toBe('true');
+    expect(document.querySelectorAll('avc-outline, avc-moved')).toHaveLength(0);
+  });
+
+  it('takes each new text in the same tag, and hides it for undefined', () => {
+    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    outline.corner('Meta título: Gu', true);
+    outline.corner('Meta título: Guía', true);
+    expect(corners().map((tag) => tag.textContent)).toStrictEqual([
+      'Meta título: Guía',
+    ]);
+    outline.corner(undefined, true);
+    expect(corners().map((tag) => tag.style.display)).toStrictEqual(['none']);
+    expect(corners().map((tag) => tag.textContent)).toStrictEqual(['']);
+    outline.corner('Publicada: no', true);
+    expect(corners().map((tag) => tag.style.display)).toStrictEqual(['block']);
+  });
+
+  it('keeps a tag that shows through a change of its text while the positions are not known, with the new text', () => {
+    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    outline.corner('Publicada: no', true, 'positions');
+    outline.corner('Publicada: Sí', false);
+    expect(
+      corners().map((tag) => [tag.textContent, tag.style.display]),
+    ).toStrictEqual([['Publicada: Sí', 'block']]);
+  });
+
+  it('gives a new field no tag while its positions are not known, and shows it once they are', () => {
+    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    outline.corner('Publicada: no', true, 'positions');
+    outline.corner('Meta título: Guía', false, 'field');
+    expect(corners().map((tag) => tag.style.display)).toStrictEqual(['none']);
+    outline.corner('Meta título: Guía', true, 'positions');
+    expect(
+      corners().map((tag) => [tag.textContent, tag.style.display]),
+    ).toStrictEqual([['Meta título: Guía', 'block']]);
+  });
+
+  it('shows no tag, and appends none, for a text whose positions are not known and that is not shown yet', () => {
+    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    outline.corner('Meta título: Guía', false);
+    expect(corners().every((tag) => tag.style.display === 'none')).toBe(true);
   });
 });

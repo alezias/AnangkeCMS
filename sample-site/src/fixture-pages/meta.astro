@@ -1,0 +1,14 @@
+---
+// Test-only (browser suite): a meta title that the page shows only in its head, and a switch that it never shows. Neither
+// field has a place on the page, so the tag of either one stands alone on the corner of the preview.
+import Base from "@/layouts/Base.astro";
+import { getEntry } from "astro:content";
+
+const entry = await getEntry("fixtures-meta", "guide");
+---
+
+<Base title={entry?.data.metaTitle ?? "Meta fixture"}>
+  <section class="container" id="meta-body" style="min-height: 200vh">
+    <p>La página no muestra sus metadatos.</p>
+  </section>
+</Base>
