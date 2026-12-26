@@ -7,6 +7,7 @@ import {
   type TestProjectConfiguration,
   type TestProjectInlineConfiguration,
 } from 'vitest/config';
+import { availableParallelism } from 'node:os';
 import { UNIT_PROJECTS } from '../../vitest.projects.ts';
 
 const EDITOR_APP_PROJECT = 'cms-editor-app';
@@ -63,5 +64,7 @@ if (process.cwd().includes('.stryker-tmp')) {
 export default defineConfig({
   test: {
     projects,
+    // The same cap as the root unit run. The renderer project carries it too, and Vitest refuses projects that differ.
+    maxWorkers: Math.max(1, Math.min(5, availableParallelism() - 1)),
   },
 });
