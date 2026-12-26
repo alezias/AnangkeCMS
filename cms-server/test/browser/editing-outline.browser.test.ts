@@ -56,15 +56,33 @@ async function opened(
   await rendered(path);
   const row = page.locator(`aside li[data-key="${key}"] > button`).first();
   await row.waitFor({ state: 'attached' });
-  // A document that only the page's head shows sits in a group that is closed at first.
-  if (!(await row.isVisible()))
-    await page
-      .locator('aside details')
-      .filter({ has: page.locator(`li[data-key="${key}"]`) })
-      .locator('summary')
-      .click();
-  await row.click();
-  await page.locator(`section.form[data-document="${key}"]`).waitFor();
+  // A document that only the page's head shows sits in a group that is closed at first. The list is redrawn when the page
+  // answers, which closes the group again, so the group is opened and the row clicked again until the form of the document shows.
+  const group = page
+    .locator('aside details')
+    .filter({ has: page.locator(`li[data-key="${key}"]`) });
+  const form = page.locator(`section.form[data-document="${key}"]`);
+  await expect
+    .poll(
+      async () => {
+        if (await form.isVisible()) return true;
+        if (!(await row.isVisible())) {
+          const open = await group
+            .evaluate((item) => (item as HTMLDetailsElement).open)
+            .catch(() => true);
+          if (!open)
+            await group
+              .locator('summary')
+              .click({ timeout: 1_000 })
+              .catch(() => undefined);
+          return false;
+        }
+        await row.click({ timeout: 5_000 }).catch(() => undefined);
+        return form.isVisible();
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   return frame;
 }
 
