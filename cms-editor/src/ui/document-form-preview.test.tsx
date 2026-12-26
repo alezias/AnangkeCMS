@@ -559,6 +559,31 @@ describe('the preview map in the field rows', () => {
     );
   });
 
+  it('gives the outline the tag of the value that Undo puts back', async () => {
+    const onHighlight = vi.fn();
+    const { root } = await formOf('pages/one', { onHighlight });
+    const row = fieldRow(root, 'Description');
+    const description = row.querySelector('input');
+    if (description === null) throw new Error('no description input');
+    description.focus();
+    description.value = 'Changed';
+    description.dispatchEvent(new Event('input', { bubbles: true }));
+    await settled();
+    const undo = [...row.querySelectorAll('button')].find((button) =>
+      (button.getAttribute('aria-label') ?? button.textContent)?.includes(
+        'Undo',
+      ),
+    );
+    if (undo === undefined) throw new Error('no undo button');
+    undo.click();
+    await settled();
+    expect(onHighlight).toHaveBeenLastCalledWith(
+      'pages/one',
+      ['description'],
+      'Description: Description',
+    );
+  });
+
   it('tags a switch with yes or no in lower case, and a field with an empty value with its label alone', async () => {
     const onHighlight = vi.fn();
     const { root } = await formOf('pages/one', { onHighlight });

@@ -110,14 +110,17 @@ function tagOf(doc: Document): HTMLElement {
   return tag;
 }
 
-/** Puts a tag on the top left corner of the box at `at`: above the box, or inside its corner when no room is left above.
+/** Puts a tag on the top left corner of the box at `at`: above the box, or inside its corner when no room is left above,
+ *  where it stays in view while the top of the box is above the view, no lower than the box.
  *  Hides it for no box. The offsets are from the padding edge, 6 px inside the white edge: 3 px of border and 3 px of line. */
 function placeTag(tag: HTMLElement, at: Box | undefined): void {
   const inside = at !== undefined && at.top < TAG_ROOM;
   const { style } = tag;
   style.display = at === undefined ? 'none' : 'block';
   style.left = inside ? '0px' : '-6px';
-  style.top = inside ? '0px' : 'auto';
+  style.top = inside
+    ? `${Math.max(0, Math.min(-at.top, at.bottom - at.top - TAG_ROOM))}px`
+    : 'auto';
   style.bottom = inside ? 'auto' : 'calc(100% + 6px)';
 }
 

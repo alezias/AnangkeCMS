@@ -177,6 +177,19 @@ describe('createOutline', () => {
     expect(tag?.style.bottom).toBe('auto');
   });
 
+  it('keeps the tag in view while the top of the box is above the view, no lower than the box', () => {
+    const { title, rect, show, drawn } = made();
+    rect.top = -500;
+    rect.bottom = 400;
+    show(title, 'field', 'Ancla: por-que');
+    // The box starts 507 px above the top of the view.
+    expect(tagOf(drawn)?.style.top).toBe('507px');
+    rect.bottom = 5;
+    show(title, 'field', 'Ancla: por-que');
+    // The box ends 12 px into the view: the tag stops at its bottom.
+    expect(tagOf(drawn)?.style.top).toBe('493px');
+  });
+
   it('draws no tag for a box with no text, and hides the tag with its box', () => {
     const { title, show, drawn } = made();
     show(title, 'field');
