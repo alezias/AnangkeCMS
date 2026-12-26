@@ -1129,6 +1129,26 @@ describe('save workflow: required fields', () => {
   });
 });
 
+describe('save workflow: empty fields of a document that cannot be described', () => {
+  it('says once that fields are empty, however many are', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: 1 });
+    store.set('blog/a', [], 2);
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(),
+      requiredEmpty: async () => [['title'], ['price'], ['date']],
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(workflow.messages.value).toStrictEqual([
+      requiredEmptyMessage('blog/a'),
+    ]);
+  });
+});
+
 describe('save workflow: the check and the request see one value', () => {
   function checkedWorkflow(
     requiredEmpty: (

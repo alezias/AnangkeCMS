@@ -437,8 +437,9 @@ export function createSaveWorkflow(deps: {
   ): Promise<Message[]> {
     if (refused.length === 0) return [];
     const described = await deps.treeOf?.(key, value);
+    // With no field to name, the lines of several fields would read the same: one says it.
+    if (described === undefined) return [otherwise(refused[0]?.message)];
     return refused.map(({ path: given, message }) => {
-      if (described === undefined) return otherwise(message);
       // The site names a field of a Markdown document inside its front matter; the value holds it under `data`.
       const path =
         message !== undefined &&

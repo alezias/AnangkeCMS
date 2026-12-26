@@ -1428,7 +1428,6 @@ footer .language {
   white-space: nowrap;
 }
 
-/* The block's tag after the title: quiet, and it keeps its width while the title folds. */
 /* A row's count of fields to fill in, or its sign that a Save keeps it; and a list's limits beside its name. */
 .row-chip {
   flex: none;
@@ -1447,6 +1446,7 @@ footer .language {
   color: var(--ink-muted);
 }
 
+/* The block's tag after the title: quiet, and it keeps its width while the title folds. */
 .row-block {
   flex: none;
   padding: 0 0.5rem;
