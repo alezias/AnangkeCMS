@@ -5,6 +5,7 @@ import { type Browser, chromium, type Frame, type Page } from 'playwright';
 import { expect, inject, it } from 'vitest';
 import { chooseClicks } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const LANDING = '/landing/home-v2';
@@ -34,10 +35,7 @@ async function open(
 ): Promise<Opened> {
   const page = await browser.newPage();
   await page.goto(`${cmsOrigin}/editor/`);
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Page \/ rendered in / })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, '/').waitFor({ state: 'attached' });
   const frame = page
     .frames()
     .find((item) => item.url().startsWith(previewOrigin));
@@ -45,10 +43,7 @@ async function open(
   if (path !== '/') {
     await frame.evaluate((target) => location.assign(target), path);
     await frame.waitForURL(`**${path}`);
-    await page
-      .locator('footer p[data-level="ok"]')
-      .filter({ hasText: new RegExp(`^Page ${path} rendered in `) })
-      .waitFor({ state: 'attached' });
+    await renderedAt(page, path).waitFor({ state: 'attached' });
   }
   if (document !== undefined) {
     await page

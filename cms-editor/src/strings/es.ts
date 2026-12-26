@@ -118,6 +118,7 @@ export const es: Strings = {
   savedLine: 'Guardado.',
   savedUpdatingLine: 'Guardado. La vista previa se está actualizando.',
   publishingLine: 'Publicando. Puede tardar unos minutos…',
+  publishedAt: (iso) => `Publicado a las ${minuteOf(iso, LOCALE)}.`,
   waitingForPreview: 'Esperando a que la vista previa termine de actualizarse…',
   publishNeedsRestore: 'Espera mientras se restauran tus cambios sin guardar.',
   publishRetryDrafts: (button) =>
@@ -169,9 +170,6 @@ export const es: Strings = {
     'La vista previa está desactualizada. Tus cambios no se verán aquí hasta que se actualice.',
   previewMismatch:
     'El CMS se actualizó. Recarga esta página en el navegador; tus cambios sin guardar se conservarán.',
-  pageReady: (path) => `Página lista: ${path}`,
-  rendered: (path, ms) =>
-    `Página ${path} renderizada en ${numberOf(ms, LOCALE)} ms`,
   imagePlaceholder: 'falta una imagen, se muestra un marcador',
   markdownPlugins:
     'Markdown mostrado sin los plugins ni el resaltado del sitio',
@@ -273,12 +271,6 @@ export const es: Strings = {
   buildsOff: 'Compilaciones desactivadas',
   neverSynced: 'Todavía sin sincronizar',
   syncFailed: (line) => `Falló la sincronización: ${line}`,
-  isolation: (mode) => `Modo de vista previa: ${mode}`,
-  isolationModes: {
-    fresh: 'limpio',
-    shared: 'compartido',
-    'auto (checking)': 'automático, comprobando',
-  },
   notOnThisPage: 'No está en esta página',
   closeDocument: 'Cerrar',
   documentFailed: (text) => `No se pudo abrir el documento: ${text}`,
@@ -396,7 +388,6 @@ export const es: Strings = {
   choicesFailed: (text) => `No se pudieron cargar las opciones: ${text}`,
   reportProblem: 'Informar de un problema',
   reportDisclosureLabel: 'Ayuda e informe de un problema',
-  detailsLabel: 'Detalles',
   hidePanel: 'Ocultar panel',
   showPanel: 'Mostrar panel',
   panelSeparator: 'Cambiar el ancho del panel',

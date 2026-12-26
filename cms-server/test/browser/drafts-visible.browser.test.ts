@@ -11,6 +11,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -33,11 +34,6 @@ afterAll(async () => {
 function browserOf(): Browser {
   if (browser === undefined) throw new Error('Chromium did not start');
   return browser;
-}
-
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
 /** The frame on the preview origin, whatever its path is now. */
@@ -86,7 +82,7 @@ async function openFromTree(
   key: string,
 ): Promise<void> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   await page.getByRole('tab', { name: 'All site content' }).click();
@@ -106,13 +102,13 @@ describe('visible drafts, on the sample site', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await frameOf(page, previewOrigin).evaluate(() => {
           location.assign('/blog/blog-1');
         });
-        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+        await renderedAt(page, '/blog/blog-1').waitFor({
           state: 'attached',
         });
         // The page's own row is in This page; the changed document is counted on the unsaved drawer.

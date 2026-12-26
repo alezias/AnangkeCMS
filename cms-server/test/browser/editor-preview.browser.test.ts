@@ -13,6 +13,7 @@ import {
 } from 'playwright';
 import { bundleJsonSchema } from 'preview-contract';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -39,23 +40,18 @@ function browserOf(): Browser {
   return browser;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /**
  * Waits for the editor's first render, then moves the preview frame to PAGE, as a click inside the frame would: the frame
  * keeps its preview cookie. Resolves once the editor has rendered PAGE.
  */
 async function showPage(page: Page, previewOrigin: string): Promise<void> {
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   await previewFrameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
   }, PAGE);
-  await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+  await renderedAt(page, '/blog/blog-1').waitFor({
     state: 'attached',
   });
 }

@@ -1,6 +1,7 @@
 import { type Browser, chromium, type Page, type Route } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { git } from '../helpers/git.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const bundle = inject('bundleDir');
@@ -22,19 +23,13 @@ afterAll(async () => {
 
 async function openPost(page: Page, cmsOrigin: string, previewOrigin: string) {
   await page.goto(`${cmsOrigin}/editor/`);
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Page \/ rendered in / })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, '/').waitFor({ state: 'attached' });
   const frame = page
     .frames()
     .find((item) => item.url().startsWith(previewOrigin));
   if (!frame) throw new Error('preview frame missing');
   await frame.evaluate(() => location.assign('/blog/blog-1'));
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Page \/blog\/blog-1 rendered in / })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, '/blog/blog-1').waitFor({ state: 'attached' });
 }
 
 async function openDocument(page: Page, key: string) {

@@ -4,6 +4,7 @@
 // carousels are checked after reloads in reload-mode.browser.test.ts instead.
 import { chromium } from 'playwright';
 import { expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 interface CarouselState {
@@ -23,10 +24,7 @@ it('the carousels of an unmarked page stay initialised after edits, and keep the
     try {
       const page = await browser.newPage();
       await page.goto(`${cmsOrigin}/editor/`);
-      await page
-        .locator('footer p[data-level="ok"]')
-        .filter({ hasText: /^Page \/ rendered in / })
-        .waitFor({ state: 'attached' });
+      await renderedAt(page, '/').waitFor({ state: 'attached' });
       const frame = page
         .frames()
         .find((item) => item.url().startsWith(previewOrigin));

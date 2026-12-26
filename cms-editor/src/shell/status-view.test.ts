@@ -63,14 +63,12 @@ describe('statusViewOf', () => {
       build: { state: 'idle', error: null, failedCommit: null },
       lastSync: '2026-12-06T10:05:09Z',
       syncError: null,
-      renderMode: 'shared',
     };
     expect(statusViewOf(body, en, UTC)).toStrictEqual({
       build: undefined,
       sync: 'Synced 10:05',
       syncDetail: 'Synced 10:05:09',
       buildsOff: undefined,
-      isolation: 'Preview mode: shared',
       building: false,
     });
   });
@@ -125,7 +123,6 @@ describe('statusViewOf', () => {
       sync: 'Sync failed: git fetch failed',
       syncDetail: undefined,
       buildsOff: undefined,
-      isolation: undefined,
       building: false,
     });
   });
@@ -142,7 +139,6 @@ describe('statusViewOf', () => {
       sync: undefined,
       syncDetail: undefined,
       buildsOff: undefined,
-      isolation: undefined,
       building: false,
     });
     expect(statusViewOf({ changesetSize: 2 }, en, UTC)).toStrictEqual(
@@ -150,13 +146,7 @@ describe('statusViewOf', () => {
     );
   });
 
-  it('shows an auto mode that has not decided yet as checking', () => {
-    expect(
-      statusViewOf({ renderMode: 'auto (checking)' }, en, UTC).isolation,
-    ).toBe('Preview mode: auto, checking');
-  });
-
-  it('gives the full sync time, with seconds, to the tooltip and Details, and the builds turned off to Details', () => {
+  it('gives the full sync time, with seconds, to the tooltip, and the builds turned off to the bar', () => {
     expect(
       statusViewOf(
         {

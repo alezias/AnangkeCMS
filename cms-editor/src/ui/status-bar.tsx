@@ -1,12 +1,12 @@
-// The status bar, one line: the build with its first error line, the sync, and an error message.
-// Each part is a text from the status view, and a part the server did not report is left out. The render mode and the last
-// good message (the render line) sit in a "Details" disclosure, and the link that downloads the diagnostics sits in a "?"
-// disclosure, after the notice that says what the file holds, so the notice is read before the download. It also holds the
-// product and its version, the select of the editor's language and the button for light or dark.
+// The status bar, one line: the build with its first error line, the sync, "Builds are off" while the site has builds off,
+// the line of an address with no page, and an error message. Each part is a text from the status view or
+// the editor, and a part with no text is left out. The link that downloads the diagnostics sits in a "?" disclosure, after
+// the notice that says what the file holds, so the notice is read before the download. It also holds the product and its
+// version, the select of the editor's language and the button for light or dark.
 import type { ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import type { Theme } from '../model/theme.ts';
-import type { ShellMessage, ShellView } from '../shell/shell.ts';
+import type { ShellView } from '../shell/shell.ts';
 import {
   isLocale,
   LOCALES,
@@ -24,9 +24,10 @@ export interface StatusBarProps {
   /** The link's text and the notice before it (strings.reportProblem, strings.reportProblemHint). */
   readonly reportProblem: string;
   readonly reportProblemHint: string;
-  /** The accessible name of the "?" disclosure that holds them, and the text of the "Details" disclosure. */
+  /** The accessible name of the "?" disclosure that holds them. */
   readonly reportDisclosureLabel: string;
-  readonly detailsLabel: string;
+  /** The line for an address with no page (strings.noPageAt), given while the preview's address shows none. */
+  readonly noPageLine?: string | undefined;
   /** The product and its version (strings.productVersion). */
   readonly product?: string | undefined;
   /** The light or dark button. Without it the bar shows none. */
@@ -88,25 +89,6 @@ function LanguageSelect({ label, current, choose }: LanguageChoice) {
   );
 }
 
-/** The message's text, with the chip part (the page path) in its own span. A chip the text does not hold shows the text plain. */
-function shownMessage(message: ShellMessage) {
-  const { chip, text } = message;
-  const at = chip === undefined ? -1 : text.indexOf(chip);
-  return (
-    <p data-level={message.level}>
-      {chip === undefined || at < 0 ? (
-        text
-      ) : (
-        <>
-          {text.slice(0, at)}
-          <span class="crumb-page">{chip}</span>
-          {text.slice(at + chip.length)}
-        </>
-      )}
-    </p>
-  );
-}
-
 interface DisclosureProps {
   readonly className: string;
   readonly summary: string;
@@ -141,18 +123,12 @@ export function StatusBar({
   reportProblem,
   reportProblemHint,
   reportDisclosureLabel,
-  detailsLabel,
+  noPageLine,
   language,
   product,
   theme,
 }: StatusBarProps) {
   const { status, message } = view;
-  // The Details hold what the bar leaves out: the full sync time, the builds turned off, and the render mode.
-  const details = [
-    status?.syncDetail,
-    status?.buildsOff,
-    status?.isolation,
-  ].filter((text): text is string => text !== undefined);
   return (
     <footer>
       <ul>
@@ -160,21 +136,13 @@ export function StatusBar({
         {status?.sync !== undefined && (
           <li title={status.syncDetail}>{status.sync}</li>
         )}
+        {status?.buildsOff !== undefined && <li>{status.buildsOff}</li>}
+        {noPageLine !== undefined && <li>{noPageLine}</li>}
         {view.placeholder !== undefined && <li>{view.placeholder}</li>}
         {view.markdownPlugins !== undefined && <li>{view.markdownPlugins}</li>}
       </ul>
-      {message?.level === 'error' && shownMessage(message)}
-      {(details.length > 0 || message?.level === 'ok') && (
-        <Disclosure className="status-details" summary={detailsLabel}>
-          {details.length > 0 && (
-            <ul>
-              {details.map((text) => (
-                <li key={text}>{text}</li>
-              ))}
-            </ul>
-          )}
-          {message?.level === 'ok' && shownMessage(message)}
-        </Disclosure>
+      {message !== undefined && (
+        <p data-level={message.level}>{message.text}</p>
       )}
       {product !== undefined && (
         <span class="product-line">

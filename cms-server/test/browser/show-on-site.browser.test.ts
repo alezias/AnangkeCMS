@@ -4,6 +4,7 @@
 import { type Browser, chromium, type Page } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 let browser: Browser | undefined;
@@ -29,10 +30,7 @@ function browserOf(): Browser {
 /** Opens the editor and waits for the home page of the preview to render. */
 async function openEditor(page: Page, cmsOrigin: string): Promise<void> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Page \/ rendered in / })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, '/').waitFor({ state: 'attached' });
 }
 
 /** Presses Save, and gives the status the server answered with. */
@@ -101,10 +99,7 @@ describe('The switch that shows a document on the site', () => {
         await page.locator('[data-tree-id="document:blog/blog-5"]').click();
         // The post opens on its own page; the list is what this test reads.
         await frame.locator('body').waitFor();
-        await page
-          .locator('footer p[data-level="ok"]')
-          .filter({ hasText: /^Page \/blog\/blog-5 rendered in / })
-          .waitFor({ state: 'attached' });
+        await renderedAt(page, '/blog/blog-5').waitFor({ state: 'attached' });
         await show('/blog');
         await browserExpect(link('blog-5')).toBeAttached();
         const control = page.getByRole('switch', {
