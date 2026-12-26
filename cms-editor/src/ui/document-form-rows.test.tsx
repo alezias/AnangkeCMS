@@ -252,19 +252,27 @@ describe('a list of items with fields', () => {
     ]);
   });
 
-  it('draws a block with its type before its title', async () => {
+  it('draws the tag of a block after its title, and leaves the tag out where the title reads the same', async () => {
     const { root } = await formOf();
     const rows = rowsOf(listOf(root, 'Blocks'));
     expect(
       rows.map((row) => toggleOf(row).querySelector('.row-block')?.textContent),
-    ).toStrictEqual(['banner', 'banner', 'spacer']);
-    expect(rows.map(titleOf)).toStrictEqual(['Welcome', 'Second', 'Item 3']);
+    ).toStrictEqual(['Banner', 'Banner', undefined]);
+    // A block with no text takes its tag as its name, so the name is the tag's words and not its position.
+    expect(rows.map(titleOf)).toStrictEqual(['Welcome', 'Second', 'Spacer']);
     // A row of cards has no type to show.
     expect(
       rowsOf(listOf(root, 'Cards')).every(
         (row) => toggleOf(row).querySelector('.row-block') === null,
       ),
     ).toBe(true);
+  });
+
+  it('reads the name of a row before its tag, which is what the button of the row says aloud', async () => {
+    const { root } = await formOf();
+    const rows = rowsOf(listOf(root, 'Blocks'));
+    expect(toggleOf(rows[0] as HTMLElement).textContent).toBe('WelcomeBanner');
+    expect(toggleOf(rows[2] as HTMLElement).textContent).toBe('Spacer');
   });
 
   it('names the buttons of a row by its number, and keeps the Move up of the first row and the Move down of the last disabled', async () => {
