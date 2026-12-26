@@ -173,4 +173,49 @@ describe('what a click on the page leaves', () => {
       }
     });
   }, 240_000);
+
+  it('follows the mark that a script writes on a text, and says which place the site works out', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await (browser as Browser).newContext();
+      try {
+        const page = await context.newPage();
+        const frame = await openHome(page, cmsOrigin, previewOrigin);
+        // The top menu opens Pricing's name, so a mark on it has to win over the field the page knows.
+        const link = frame.locator('header a[href="/pricing"]').first();
+        const mark = (value: string) =>
+          link.evaluate(
+            (element, text) => element.setAttribute('data-cms', text),
+            value,
+          );
+
+        await mark('data:src/config/menu.json#main[2].url');
+        await clickInFrame(page, link);
+        await browserExpect(page.locator('#field-main-2-url')).toBeFocused();
+
+        // A mark that names nothing is as if it were not there.
+        await mark('data:src/config/menu.json#main[99].url');
+        await clickInFrame(page, link);
+        await browserExpect(page.locator('#field-main-2-name')).toBeFocused();
+
+        await mark(HOMEPAGE);
+        await clickInFrame(page, link);
+        await page
+          .locator(`section.form[data-document="${HOMEPAGE}"]`)
+          .waitFor();
+        await expect
+          .poll(() =>
+            page.locator('.pane-scroll').evaluate((pane) => pane.scrollTop),
+          )
+          .toBe(0);
+
+        await mark('none');
+        await clickInFrame(page, link);
+        await browserExpect(page.locator('.click-note')).toHaveText(
+          'Calculated by the site',
+        );
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
 });

@@ -208,6 +208,9 @@ export default function previewRenderServer(
             // Astro's own clean-up is switched off: clearBundle (build:start)
             // empties outDir instead, so one place owns the clean-up.
             build: { emptyOutDir: false },
+            // Set in a preview build only, so a site can write its `data-cms` marks there and keep them out of the live
+            // pages.
+            define: { 'import.meta.env.CMS_PREVIEW': 'true' },
             plugins: [
               siteModule(
                 site,

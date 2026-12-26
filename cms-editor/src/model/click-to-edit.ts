@@ -3,7 +3,7 @@
 // failure on write leaves the choice in memory for this page. Then, what a click on the page leads to: the field the page
 // named, or else the fields that hold the clicked text, the best one first, in as few documents as can answer. When two
 // documents are equally good, it is none: the user chooses.
-import type { FieldSegment } from 'cms-contract';
+import { type FieldSegment, markPathOf, parseMark } from 'cms-contract';
 import { splitDocuments } from './document-split.ts';
 import { locatorsOf, type ShownFields } from './field-map.ts';
 import {
@@ -16,6 +16,7 @@ import {
   type TextFieldMatch,
   textMatchesOf,
 } from './field-text-match.ts';
+import { dataOf, isMarkdown } from './field-values.ts';
 import { getPath } from './paths.ts';
 
 /** The localStorage key of the preview's Edit or Browse choice. The stored values are 'true' (Edit) and 'false' (Browse). */
@@ -55,6 +56,8 @@ export interface PageClick {
   readonly target: 'text' | 'image' | 'other';
   /** The click's place in `text`: there for a click in the text of a body's block. */
   readonly offset?: number;
+  /** The `data-cms` mark at the clicked place. */
+  readonly mark?: string;
 }
 
 /** A field a click leads to. */
@@ -218,6 +221,21 @@ async function searchedTargetsOf(
   const targets = await textTargetsOf(click, context, notBody);
   if (targets === undefined) context.tied?.();
   return targets;
+}
+
+/** What a mark names: a field of a document, or the document itself at the empty path. Undefined for a mark that names
+ *  nothing real, which is then ignored. */
+export async function targetOfMark(
+  mark: string,
+  read: ClickContext['read'],
+): Promise<ClickTarget | undefined> {
+  const named = parseMark(mark);
+  if (named === undefined) return undefined;
+  const document = await read(named.document);
+  if (document === undefined) return undefined;
+  const { format, value, tree } = document;
+  const path = markPathOf(named.steps, tree, dataOf(isMarkdown(format), value));
+  return path && { document: document.key, path };
 }
 
 /**

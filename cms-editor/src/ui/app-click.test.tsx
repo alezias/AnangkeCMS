@@ -784,6 +784,86 @@ describe('App click-to-field', () => {
     await vi.waitFor(() => expect(noteOf(root)).toBe(en.nothingToEdit));
   });
 
+  describe('a marked click', () => {
+    const pages = {
+      'pages/one': {
+        format: 'json' as const,
+        value: { title: 'One', shared: 'Same' },
+      },
+    };
+    const marked = (mark: string, text = 'Same'): ClickMessage => ({
+      ...textClick(text),
+      document: 'pages/one',
+      path: ['title'],
+      mark,
+    });
+
+    it('opens the field the mark names, over the one the page named', async () => {
+      const { click } = mount(pages, ['pages/one']);
+      await clickOn(click, marked('pages/one#shared'));
+      await vi.waitFor(() =>
+        expect(document.activeElement?.id).toBe('field-shared'),
+      );
+    });
+
+    it('takes no notice of a mark that names nothing', async () => {
+      const { click } = mount(pages, ['pages/one']);
+      await clickOn(click, marked('pages/one#price'));
+      await vi.waitFor(() =>
+        expect(document.activeElement?.id).toBe('field-title'),
+      );
+    });
+
+    it('gives way from a mark of a document to the field the page named', async () => {
+      const { click } = mount(pages, ['pages/one']);
+      await clickOn(click, marked('pages/one'));
+      await vi.waitFor(() =>
+        expect(document.activeElement?.id).toBe('field-title'),
+      );
+    });
+
+    it('opens a marked document at its top, with no field reached', async () => {
+      const { root, session, click, noteOpened } = mount(pages, ['pages/one']);
+      const pane = root.querySelector<HTMLElement>('.pane-scroll');
+      if (pane === null) throw new Error('no pane');
+      pane.scrollTop = 300;
+      // The page named no field below the marked element.
+      const { document: _, path: __, ...unnamed } = marked('pages/one');
+      await clickOn(click, unnamed);
+      await vi.waitFor(() => expect(pane.scrollTop).toBe(0));
+      expect(session.current.value?.key).toBe('pages/one');
+      expect(noteOpened).toHaveBeenCalledExactlyOnceWith('pages/one');
+      expect(document.activeElement?.id).not.toBe('field-title');
+      expect(root.querySelector('.also')).toBeNull();
+    });
+
+    it.each(['../x#title', 'pages/nope#title'])(
+      'asks the server for no document that a mark such as %s makes up',
+      async (mark) => {
+        const server = serverFetch(pages);
+        const asked: string[] = [];
+        const { click } = mount(pages, ['pages/one'], (url, init) => {
+          asked.push(url);
+          return server(url, init);
+        });
+        await clickOn(click, marked(mark));
+        await vi.waitFor(() =>
+          expect(document.activeElement?.id).toBe('field-title'),
+        );
+        expect(
+          asked.filter((url) => /key=(\.\.|pages%2Fnope)/.test(url)),
+        ).toStrictEqual([]);
+      },
+    );
+
+    it('says that the site works it out, and opens nothing', async () => {
+      const { root, session, click } = mount(pages, ['pages/one']);
+      await clickOn(click, marked('none'));
+      await vi.waitFor(() => expect(noteOf(root)).toBe(en.calculatedBySite));
+      expect(session.current.value).toBeUndefined();
+    });
+  });
+
   it('notes over the frame that there is nothing to edit, until the next click', async () => {
     const { root, session, click } = mount(
       {

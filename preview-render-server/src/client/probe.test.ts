@@ -217,6 +217,19 @@ describe('startProbe: edit-clicks and clicks', () => {
     expect(harness.sent).toEqual([expect.objectContaining({ target })]);
   });
 
+  it('carries the mark of the clicked place', async () => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    await Promise.resolve();
+    document.body.innerHTML = '<p data-cms="blog/a#price">9.00</p>';
+    document
+      .querySelector('p')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(harness.sent).toEqual([
+      expect.objectContaining({ mark: 'blog/a#price' }),
+    ]);
+  });
+
   it('a click while edit-clicks is off is ignored', () => {
     harness = setup();
     const button = document.createElement('button');

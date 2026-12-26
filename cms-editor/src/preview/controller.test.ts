@@ -583,6 +583,7 @@ describe('createPreviewController', () => {
         y: 5,
         target: 'text',
         offset: 2,
+        mark: 'blog/a#title',
         href: '../about',
       }),
     ).toStrictEqual({
@@ -595,6 +596,7 @@ describe('createPreviewController', () => {
       y: 5,
       target: 'text',
       offset: 2,
+      mark: 'blog/a#title',
       href: '../about',
     });
     const unlocated = {

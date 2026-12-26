@@ -673,6 +673,20 @@ describe('the text search of formatting marks', () => {
     expect(closenessOf('*week* ends', 'eek')).toBe(2);
   });
 
+  it('finds a filled template that the page shows with its marks, as written', () => {
+    const doc = titledDoc('Ships *fast* to {city}');
+    expect(filledMatchesOf([doc], 'Ships *fast* to Oslo')).toStrictEqual([
+      { document: 'pages/a', path: ['title'], body: false, address: false },
+    ]);
+  });
+
+  it('takes out a tag that shows only once the tag inside it is gone', () => {
+    const doc = titledDoc('Read the <<b>big</b>> news');
+    expect(textMatchesOf([doc], 'Read the news')).toStrictEqual([
+      { document: 'pages/a', path: ['title'], body: false, address: false },
+    ]);
+  });
+
   it('finds a filled template whose marks are taken out, as the page shows it', () => {
     const doc = titledDoc('Free shipping from *{amount}*');
     expect(filledMatchesOf([doc], 'Free shipping from $30')).toStrictEqual([

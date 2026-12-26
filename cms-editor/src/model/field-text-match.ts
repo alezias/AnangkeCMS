@@ -87,7 +87,13 @@ const MARKS = [
  *  An address is returned as it is, since its underscores and stars are part of it. */
 function unformatted(value: string): string {
   if (isAddress(value)) return value;
-  let plain = value.replace(LINK, '$1').replace(TAG, '');
+  let plain = value.replace(LINK, '$1');
+  // A tag can show only once the tag inside it is gone (`<<b>x</b>>`), so tags are taken out until none is left.
+  let before: string;
+  do {
+    before = plain;
+    plain = plain.replace(TAG, '');
+  } while (plain !== before);
   // A pair that holds another pair (bold italic) waits for the inner one, so the marks are taken out in two rounds.
   for (let round = 0; round < 2; round += 1)
     for (const mark of MARKS) plain = plain.replace(mark, '$1');
@@ -217,9 +223,17 @@ export function closenessOf(value: string, text: string): 0 | 1 | 2 {
 const PLACEHOLDER = /%[sd]|%?\{\{[^{}]*\}\}|%?\{[^{}]*\}/;
 const LETTER = /\p{L}/u;
 
-/** Whether a text is a template with each of its places filled: its fixed words in order, with something in each place. */
+/** Whether a text is a template with each of its places filled, as written or with its formatting taken out. */
 function fills(template: string, text: string): boolean {
-  const [first = '', ...rest] = fold(unformatted(template)).split(PLACEHOLDER);
+  return (
+    filledBy(fold(template), text) ||
+    filledBy(fold(unformatted(template)), text)
+  );
+}
+
+/** Whether a text fills a folded template: its fixed words in order, with something in each place. */
+function filledBy(template: string, text: string): boolean {
+  const [first = '', ...rest] = template.split(PLACEHOLDER);
   const last = rest.pop();
   if (last === undefined || !LETTER.test([first, ...rest, last].join('')))
     return false;

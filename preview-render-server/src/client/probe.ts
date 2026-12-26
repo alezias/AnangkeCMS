@@ -755,7 +755,7 @@ export function startProbe(deps: {
     const answer = (): void => {
       // Of the clicks that wait for a probe only the last counts.
       release('click', true);
-      const { element = target as Element, href } =
+      const { element = target as Element, ...aimed } =
         clicks?.aimClick(target as Element, x, y) ?? {};
       const text = fold(element.textContent).slice(0, 200);
       const click = {
@@ -769,7 +769,7 @@ export function startProbe(deps: {
           : text
             ? 'text'
             : 'other',
-        ...(href === undefined ? {} : { href }),
+        ...aimed,
       } satisfies PageMessage;
       const reply = (field?: ReturnType<typeof fieldAt>): void => {
         send({ ...click, ...field });
