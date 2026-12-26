@@ -1,8 +1,14 @@
 // The request body of the render and validate routes:
 // `{ documents, media }`. Checked before anything else; a
 // failure names the part that is wrong and becomes a 400.
-import { isProbeOptions, type ProbeOptions } from 'preview-protocol';
+import {
+  isOwnRule,
+  isProbeOptions,
+  type OwnRule,
+  type ProbeOptions,
+} from 'preview-protocol';
 import { z } from 'zod';
+import type { BookedOwn } from '../book/types.ts';
 import type { MediaEntry, MediaMap } from '../overlay/context.ts';
 
 // The formats of Astro's ImageMetadata.
@@ -27,6 +33,8 @@ export interface Envelope {
   base?: string;
   /** The address book's renders only: the collections that getStaticPaths read whole while it listed the routes. */
   kept?: string[];
+  /** Set by the node (pool/front.ts): the document its address book holds for the page. */
+  booked?: BookedOwn;
 }
 
 export type EnvelopeResult =
@@ -72,6 +80,16 @@ const probeSchema = z.union(
 
 const KEPT = '"kept" must be a list of strings';
 
+const BOOKED = '"booked" must be a route, a document and its rule';
+const bookedSchema = z.object(
+  {
+    route: z.string({ error: BOOKED }),
+    document: z.string({ error: BOOKED }),
+    rule: z.custom<OwnRule>(isOwnRule, { error: BOOKED }),
+  },
+  { error: BOOKED },
+);
+
 const envelopeSchema = z.object(
   {
     documents: objectOf('"documents" must be an object'),
@@ -79,6 +97,7 @@ const envelopeSchema = z.object(
     probe: probeSchema.optional(),
     base: z.string().optional(),
     kept: z.array(z.string({ error: KEPT }), { error: KEPT }).optional(),
+    booked: bookedSchema.optional(),
   },
   { error: 'Body must be a JSON object with "documents"' },
 );
@@ -116,5 +135,6 @@ export function parseEnvelope(body: unknown): EnvelopeResult {
     ...(parsed.data.probe === undefined ? {} : { probe: parsed.data.probe }),
     ...(parsed.data.base === undefined ? {} : { base: parsed.data.base }),
     ...(parsed.data.kept === undefined ? {} : { kept: parsed.data.kept }),
+    ...(parsed.data.booked === undefined ? {} : { booked: parsed.data.booked }),
   };
 }

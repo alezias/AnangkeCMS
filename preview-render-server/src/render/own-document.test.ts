@@ -549,3 +549,58 @@ describe('shownBy', () => {
     expect(shownBy(pathname)(key)).toBe(shown);
   });
 });
+
+describe('rule: what the address book holds', () => {
+  const booked = { document: 'blog/a', rule: 'param' as const };
+  const found = (
+    evidence: Partial<PageEvidence>,
+    overlay: Record<string, unknown> = {},
+    built = ['blog/a', 'blog/b'],
+  ) =>
+    ownDocumentOf({
+      pages: new Map(),
+      evidence: {
+        address: ['blog', 'a'],
+        params: {},
+        props: {},
+        pathCollections: [],
+        ...evidence,
+      },
+      named: [],
+      built: built.map((key) => ({
+        key,
+        format: 'md' as const,
+        buildTime: false,
+        revision: 'r',
+      })),
+      overlay,
+      booked,
+    });
+
+  it('is taken when no rule finds a document', () => {
+    expect(found({})).toStrictEqual(booked);
+  });
+
+  it('is taken for a document a draft added', () => {
+    expect(found({}, { 'blog/a': { data: {} } }, [])).toStrictEqual(booked);
+  });
+
+  it('gives way to a rule of the render', () => {
+    expect(found({ props: entry('blog', 'b') })).toStrictEqual({
+      document: 'blog/b',
+      rule: 'props',
+    });
+  });
+
+  it.each([
+    ['a draft deleted the document', { 'blog/a': null }, ['blog/a']],
+    ['the site no longer has it', {}, []],
+  ])('is not taken when %s', (_, overlay, built) => {
+    expect(found({}, overlay, built)).toBeUndefined();
+  });
+
+  it('is not taken on a paginated page', () => {
+    const page = { data: [], currentPage: 1, lastPage: 2 };
+    expect(found({ props: { page } })).toBeUndefined();
+  });
+});

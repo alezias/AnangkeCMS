@@ -1,0 +1,18 @@
+---
+import { allPosts } from '../../lib/posts.ts';
+
+export async function getStaticPaths() {
+  const posts = await allPosts();
+  return posts.map((post) => ({
+    params: { slug: post.id },
+    props: { title: post.data.title },
+  }));
+}
+const { title } = Astro.props;
+---
+<html lang="en">
+  <head><title>{title}</title></head>
+  <body>
+    <h1>{title}</h1>
+  </body>
+</html>
