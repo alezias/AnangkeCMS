@@ -165,6 +165,16 @@ describe('FormBar', () => {
     expect(steps()).toEqual(['Seo']);
   });
 
+  it('keeps the trail while the focus is on the bar itself, so a press finds its step', async () => {
+    const { part, scroll, focus, steps } = await mounted();
+    at(part('.doc-title'), -200, 20);
+    at(part('#title'), 100, 20);
+    focus('#title');
+    scroll();
+    focus('.bar-back');
+    expect(steps()).toEqual(['Title']);
+  });
+
   it('has no trail with nothing focused and nothing at the top', async () => {
     const { part, scroll, steps } = await mounted();
     at(part('.doc-title'), -200, 20);

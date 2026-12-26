@@ -1288,6 +1288,8 @@ footer .language {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  /* A long name is cut, never what widens the pane. */
+  min-width: 0;
 }
 
 .form h2 {
@@ -2986,12 +2988,9 @@ dialog.picker p {
 }
 
 /* What stays at the top is in view already: its own focus scrolls nothing. */
-.see-on button {
-  scroll-margin-top: calc(-48px - var(--see-on));
-}
-
+.see-on button,
 .form-bar button {
-  scroll-margin-top: -48px;
+  scroll-margin-top: -9rem;
 }
 
 @media (pointer: coarse) {

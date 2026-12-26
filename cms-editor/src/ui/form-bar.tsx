@@ -74,10 +74,14 @@ export function FormBar({ session, strings, name, back }: FormBarProps) {
   useEffect(() => {
     // Captured: a scroll of an element does not bubble, and the form scrolls in its pane or with the page.
     document.addEventListener('scroll', update, true);
-    document.addEventListener('focusin', update);
+    // A focus on the bar's own buttons changes nothing: a press would lose the step it is on.
+    const onFocusIn = (event: FocusEvent): void => {
+      if (!slot.current?.contains(event.target as Node)) update();
+    };
+    document.addEventListener('focusin', onFocusIn);
     return () => {
       document.removeEventListener('scroll', update, true);
-      document.removeEventListener('focusin', update);
+      document.removeEventListener('focusin', onFocusIn);
     };
   }, []);
   const at: readonly FieldSegment[] | undefined = shown

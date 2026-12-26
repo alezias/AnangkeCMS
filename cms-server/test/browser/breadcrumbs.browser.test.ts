@@ -277,9 +277,16 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
               `.list-row[data-path='["data","feature","features",0]'] > .row-head > .row-toggle`,
             )
             .click();
-          await page.locator('#field-feature-features-0-name').focus();
+          // The trail shows on the bar, once the heading has scrolled away.
+          await page
+            .locator('#field-feature-features-0-name')
+            .evaluate((el: HTMLElement) => {
+              el.focus();
+              el.scrollIntoView({ block: 'start' });
+            });
           await nav.evaluate((el) => {
             el.style.flex = '0 0 150px';
+            el.style.minWidth = '0';
           });
           await browserExpect(
             nav.getByRole('button', { name: 'Show the steps in between' }),
