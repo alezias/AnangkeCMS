@@ -1211,10 +1211,11 @@ footer .language {
 }
 
 /* The form of the open document: under the documents, in the editing pane. */
+/* A column, not a grid: what stays at the top while the form scrolls is held by the whole form, not by a row of its own. */
 .pane-scroll > .form {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 1rem;
-  align-content: start;
 }
 
 .form h2 {
@@ -2482,24 +2483,6 @@ dialog.picker p {
   margin-block: 0.75rem;
 }
 
-/* The form's top line: the back button, then the focused field's trail. The line keeps one height: the button does not wrap
-   and the trail does not until it is shown in full. */
-.form-top {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.form-top > .panel-back {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-/* With a trail beside it, a long list name leaves the trail its room. */
-.form-top:has(.breadcrumbs li) > .panel-back {
-  max-width: 50%;
-}
-
 .panel-back-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2784,47 +2767,228 @@ dialog.picker p {
   }
 }
 
-/* The key sits right under the name, and the switch close under the key. */
+/* The switch close under the name. */
 .form > .visibility {
   margin-top: -0.5rem;
 }
 
-.form > h2 + .doc-key {
-  margin-top: -0.875rem;
-}
-
-/* The key and, at the end of its line, the link to the document's page. The line is as high without the link as with it:
-   the link's pressable area reaches beyond the line, over margins it gives back. */
-.doc-key {
+/* The heading of the open document, one line: its name, and its key beside it. */
+.doc-title {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 1.25rem;
-}
-
-.doc-key > .doc-id {
+  align-items: baseline;
+  gap: 0.6rem;
   min-width: 0;
 }
 
-.doc-page-link {
-  --fill: transparent;
-  --layer: var(--accent);
-  flex: none;
-  min-height: 1.75rem;
-  margin-block: -0.25rem;
+.form .doc-title > h2,
+.doc-title > .doc-id {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* In the document view the site's name and the back button share one line, under the preview toolbar's middle. */
+.editor-header.is-document {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 1.375rem;
+}
+
+.editor-header.is-document > h1 {
+  flex: 0 1 auto;
+}
+
+.editor-header.is-document [data-testid="site-name"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-header.is-document > .panel-back {
+  flex: 0 100 auto;
+  min-width: 0;
   margin-inline-start: auto;
-  padding: 0;
-  border-radius: 4px;
-  line-height: 1.25rem;
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+}
+
+/* The bar lies over the form from a slot of no height at the pane's top edge (the pane's padding is 1rem). */
+.form-bar-slot {
+  position: sticky;
+  top: -1rem;
+  z-index: 3;
+  height: 0;
+  margin-bottom: -1rem;
+}
+
+.form-bar {
+  position: absolute;
+  top: 0;
+  inset-inline: -1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 1rem;
+  white-space: nowrap;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+}
+
+.form-bar[hidden] {
+  display: none;
+}
+
+/* The back text gives way first, then the middle of the trail, then the end of the name. */
+.form-bar > .bar-back {
+  flex: 0 1000 auto;
+  min-width: 1.75rem;
+  overflow: hidden;
+}
+
+.bar-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.form-bar:has(li) > .breadcrumbs {
+  min-width: 40%;
+}
+
+/* The page switch stays under the bar. */
+.see-on {
+  position: sticky;
+  top: calc(44px - 1rem);
+  z-index: 2;
+  box-sizing: border-box;
+  height: var(--see-on);
+  margin-inline: -1rem;
+  padding: 0.25rem 1rem 0.5rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+}
+
+.see-on > p {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--ink-muted);
+}
+
+.see-on > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 2rem;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+
+.see-on button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--field);
+}
+
+.see-on button[aria-current] {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.see-on button[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+/* Inside the clipped frame, so the ring goes inward. */
+.see-on button:focus-visible {
+  outline-offset: -4px;
+  outline-color: currentcolor;
+}
+
+.see-on button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.see-on button > svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* A field that is focused or revealed must not end under what stays at the top; a reveal reads the same number. */
+.editor-pane {
+  --see-on: 4rem;
+}
+
+.pane-scroll:has(.form-bar-slot) {
+  scroll-padding-top: 48px;
+}
+
+.pane-scroll:has(.see-on) {
+  scroll-padding-top: calc(48px + var(--see-on));
+}
+
+/* What stays at the top is in view already: its own focus scrolls nothing. */
+.see-on button {
+  scroll-margin-top: calc(-48px - var(--see-on));
+}
+
+.form-bar button {
+  scroll-margin-top: -48px;
 }
 
 @media (pointer: coarse) {
-  .doc-page-link {
-    min-height: 2.75rem;
-    margin-block: -0.75rem;
+  .editor-pane {
+    --see-on: 4.75rem;
+  }
+
+  .see-on > div {
+    height: 2.75rem;
+  }
+}
+
+/* One column: the page scrolls, with no padding of its own above. */
+@media (max-width: 60rem) {
+  .form-bar-slot {
+    top: 0;
+  }
+
+  .see-on {
+    top: 44px;
+  }
+
+  html:has(.form-bar-slot) {
+    scroll-padding-top: 48px;
+  }
+
+  html:has(.see-on) {
+    --see-on: 4rem;
+    scroll-padding-top: calc(48px + var(--see-on));
+  }
+}
+
+@media (forced-colors: active) {
+  .see-on button[aria-current] {
+    color: HighlightText;
+    background: Highlight;
+    forced-color-adjust: none;
   }
 }
 

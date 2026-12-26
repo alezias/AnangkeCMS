@@ -296,7 +296,7 @@ export const es: Strings = {
   addBodyText: 'Añadir texto al cuerpo',
   bodyNotShown: 'Esta página no muestra este texto',
   showInPreview: 'Mostrar en la vista previa',
-  viewThisPage: 'Ver esta página',
+  seeItOn: 'Verlo en',
   notShownOnPage: 'No se muestra en esta página',
   usedInMetadata: 'En la información de la página, no visible',
   goToPage: 'Ir a esta página',

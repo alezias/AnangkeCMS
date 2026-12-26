@@ -446,6 +446,22 @@ describe('landInBand', () => {
     expect(scroller.scrollTop).toBe(2500);
   });
 
+  it('takes what covers the top of the pane out of its band', () => {
+    const { scroller, input } = pane({ top: 100, height: 1000 }, 3000, 100);
+    scroller.style.scrollPaddingTop = '200px';
+    landInBand(input);
+    // The view is 300 to 1100, its band 420 to 900; the field of 100 is centered with its top at 610.
+    expect(scroller.scrollTop).toBe(2390);
+  });
+
+  it('moves a field that only the cover hides', () => {
+    const { scroller, input } = pane({ top: 100, height: 1000 }, 360, 40);
+    scroller.scrollTop = 500;
+    scroller.style.scrollPaddingTop = '300px';
+    landInBand(input);
+    expect(scroller.scrollTop).toBeLessThan(500);
+  });
+
   it('leaves a field that is inside the band where it is', () => {
     const { scroller, input } = pane({ top: 100, height: 1000 }, 400, 100);
     landInBand(input);

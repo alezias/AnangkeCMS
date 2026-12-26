@@ -7,6 +7,7 @@ import {
   branchOf,
   codeSourceOf,
   codeTextOf,
+  documentName,
   type FieldNode,
   type FieldSegment,
   type FieldTree,
@@ -103,8 +104,10 @@ import { WIDGETS, widgetOf } from './fields/registry.ts';
 import { hasRequiredField } from './fields/required-check.ts';
 import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
 import { firstEmptyRequiredOf } from './fields/union.ts';
+import { type BackLink, FormBar } from './form-bar.tsx';
 import { Icon } from './icons.tsx';
 import { InlineRow, ListRow, RowButtons, type RowSource } from './list-row.tsx';
+import { PageSwitch, type SwitchPage } from './page-switch.tsx';
 import {
   landedControlOf,
   landInBand,
@@ -124,8 +127,12 @@ export interface DocumentFormProps {
   readonly errors: readonly FieldError[];
   /** The open document has a page of its own, so its switch speaks of the page. */
   readonly hasPage?: boolean;
-  /** Shows that page in the preview. Absent while there is nothing to show: see the heading. */
-  readonly onShowPage?: (() => void) | undefined;
+  /** The way back to the list, on the bar that stays at the top. Without it there is no bar. */
+  readonly back?: BackLink | undefined;
+  /** The switch between the page the person was on and the document's own page. Without it there is none. */
+  readonly seeOn?:
+    | { readonly pages: readonly SwitchPage[]; readonly disabled: boolean }
+    | undefined;
   /** For a text field's value: what opens the page the value names, or undefined when it names none. Without it the form
    *  offers no Go to this page button. */
   readonly goToPage?: ((text: string) => (() => void) | undefined) | undefined;
@@ -201,7 +208,8 @@ export function DocumentForm({
   otherTab,
   nameOf,
   hasPage = false,
-  onShowPage,
+  back,
+  seeOn,
   goToPage,
   saving = false,
 }: DocumentFormProps) {
@@ -524,11 +532,31 @@ export function DocumentForm({
       {failure !== undefined && (
         <p role="alert">{strings.documentFailed(failure)}</p>
       )}
+      {back !== undefined && (
+        <FormBar
+          session={session}
+          strings={strings}
+          name={
+            nameOf?.(open.key) ??
+            documentName(open.key, openedData.current?.data)
+          }
+          back={back}
+          switched={seeOn !== undefined}
+        />
+      )}
       <DocumentHeading
         documentKey={open.key}
         nameOf={nameOf}
         fields={openedData.current?.data}
-        onShowPage={onShowPage}
+        pageSwitch={
+          seeOn !== undefined && (
+            <PageSwitch
+              label={strings.seeItOn}
+              pages={seeOn.pages}
+              disabled={seeOn.disabled}
+            />
+          )
+        }
         strings={strings}
       >
         {visibility !== undefined && (

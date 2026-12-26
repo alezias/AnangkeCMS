@@ -176,9 +176,13 @@ export function landInBand(
 ): void {
   const scroller = scrollerOf(control);
   const page = scroller === control.ownerDocument.documentElement;
-  const view: Extent = page
+  const full: Extent = page
     ? { top: 0, height: window.innerHeight }
     : scroller.getBoundingClientRect();
+  // What stays at the top of the scroller covers that much of it: the stylesheet says how much.
+  const cover =
+    Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
+  const view: Extent = { top: full.top + cover, height: full.height - cover };
   const whole =
     card?.contains(control) === true &&
     fitsBand(card.getBoundingClientRect(), view);
