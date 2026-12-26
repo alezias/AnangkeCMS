@@ -49,6 +49,7 @@ import {
   type PreviewPath,
   type ShownFields,
 } from '../model/field-map.ts';
+import { tagTextOf } from '../model/field-tag.ts';
 import {
   dataOf,
   fieldPathOf,
@@ -144,8 +145,13 @@ export interface DocumentFormProps {
     path: PreviewPath,
     ask?: ScrollAsk,
   ) => Promise<ScrollOutcome>;
-  /** Outlines the field with the focus in the page; with no path, clears the outline. */
-  readonly onHighlight?: (document: string, path?: PreviewPath) => void;
+  /** Outlines the field with the focus in the page; with no path, clears the outline. `tag` is the text of the outline's tag,
+   *  for a field with no position in the body. */
+  readonly onHighlight?: (
+    document: string,
+    path?: PreviewPath,
+    tag?: string,
+  ) => void;
   /** Tells the page that a list item of the document moved. */
   readonly onMoved?: (
     document: string,
@@ -171,8 +177,16 @@ interface FieldMapProps extends RowSource, UndoSource {
   readonly goToPage: DocumentFormProps['goToPage'];
   readonly resultOf: (previewPathKey: string) => ScrollOutcome | undefined;
   readonly onScroll: (path: PreviewPath) => void;
-  /** A field's control wrote a change. */
-  readonly edited: (path: PreviewPath, previewPathKey: string) => void;
+  /** A field's control, Undo or Redo wrote a change. `tag` is the field's outline tag with the new value, when the field
+   *  has one. With `still` the preview does not move. */
+  readonly edited: (
+    path: PreviewPath,
+    previewPathKey: string,
+    tag?: string | undefined,
+    still?: boolean,
+  ) => void;
+  /** The readable name of a document, for a reference's tag. */
+  readonly nameOf: DocumentFormProps['nameOf'];
   /** The list item at `from` is at `path` now. */
   readonly moved: (path: PreviewPath, from: PreviewPath) => void;
 }
@@ -417,14 +431,18 @@ export function DocumentForm({
     resultOf: (previewPathKey) => results.get(previewPathKey),
     onScroll: (previewPath) =>
       scrollPreview(open.key, previewPath, open.generation),
-    edited: (previewPath, previewPathKey) => {
+    edited: (previewPath, previewPathKey, tag, still) => {
       // An upload can end after the focus went elsewhere: the preview stays with the user.
       const row = document.activeElement?.closest('.field');
       if (row?.getAttribute('data-preview-path') !== previewPathKey) return;
+      // The tag of the field follows its value as it is typed.
+      if (tag !== undefined) highlightField(previewPath, tag);
+      if (still) return;
       const at = performance.now();
       if (at - changedAt.current >= 1500) comeBack(previewPath);
       changedAt.current = at;
     },
+    nameOf,
   };
   /** The field row a focus is in, by its preview path; undefined for anything else in the form. */
   const focusedPath = (target: EventTarget | null): PreviewPath | undefined => {
@@ -434,11 +452,21 @@ export function DocumentForm({
       ? previewPathOf(row.getAttribute('data-preview-path'))
       : undefined;
   };
+  /** The outline's tag that the field row a focus is in shows, when it has one. */
+  const tagOfFocus = (target: EventTarget | null): string | undefined => {
+    const row = target instanceof Element ? target.closest('.field') : null;
+    return row?.getAttribute('data-preview-tag') ?? undefined;
+  };
+  /** Outlines the field at `path` in the page, with the tag its row shows when it has one. */
+  const highlightField = (path: PreviewPath | undefined, tag?: string): void =>
+    tag === undefined
+      ? onHighlight?.(open.key, path)
+      : onHighlight?.(open.key, path, tag);
   /** A focus on a field outlines it in the page, wherever it came from. A focus on a field the body shows scrolls the preview to it; typing keeps the focus and never scrolls. A focus that a reveal
    *  from the page caused does not: the page is where the user acted, and stays as it is. */
   const onFocusIn = (event: FocusEvent): void => {
     const path = focusedPath(event.target);
-    onHighlight?.(open.key, path);
+    highlightField(path, tagOfFocus(event.target));
     changedAt.current = -Infinity;
     if (
       path === undefined ||
@@ -1395,11 +1423,26 @@ function FieldView({
   }
   const previewPath = path;
   const previewPathKey = pathKeyOf(previewPath);
+  const hasBody = hasBodyLocator(
+    fieldMap.shown,
+    fieldMap.documentKey,
+    previewPath,
+  );
+  /** The text of the field's outline tag for a value: none for a field with a position of its own in the body. A field
+   *  that a nearby field stands for still gets one: the page draws it only when it found the field through that relative. */
+  const ownBody = locatorsOf(
+    fieldMap.shown,
+    fieldMap.documentKey,
+    previewPath,
+  ).body;
+  const tagWith = (next: unknown): string | undefined =>
+    ownBody ? undefined : tagTextOf(node, next, strings, fieldMap.nameOf);
   const preview: FieldPreview = {
     mark: fieldMarkOf(fieldMap.shown, fieldMap.documentKey, previewPath, node),
-    hasBody: hasBodyLocator(fieldMap.shown, fieldMap.documentKey, previewPath),
+    hasBody,
     result: fieldMap.resultOf(previewPathKey),
     onShow: () => fieldMap.onScroll(previewPath),
+    tag: tagWith(value),
   };
   const widget = widgetOf(node);
   const Widget = WIDGETS[widget];
@@ -1415,10 +1458,14 @@ function FieldView({
             onJsonCommit();
           }
         : onChange;
-  writeValue.current = change;
+  // An Undo or a Redo changes the tag too, and moves nothing in the preview.
+  writeValue.current = (next) => {
+    change(next);
+    fieldMap.edited(previewPath, previewPathKey, tagWith(next), true);
+  };
   const edit = (next: unknown): void => {
     change(next);
-    fieldMap.edited(previewPath, previewPathKey);
+    fieldMap.edited(previewPath, previewPathKey, tagWith(next));
   };
   const props: FieldProps = {
     undo,

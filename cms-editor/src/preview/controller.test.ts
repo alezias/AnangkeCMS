@@ -995,6 +995,30 @@ describe('createPreviewController: highlight', () => {
     expect(posted(post)).toStrictEqual([]);
   });
 
+  it('sends the tag of the marked field, and a tag is sent with the mark when a page loads again', () => {
+    const { post, controller } = setup();
+    controller.handle(ready);
+    controller.highlight('blog/x', ['title'], 'Ancla: por-que');
+    controller.highlight('blog/x', ['title'], 'Ancla: por-qué');
+    expect(posted(post)).toStrictEqual([
+      { ...editing, tag: 'Ancla: por-que' },
+      { ...editing, tag: 'Ancla: por-qué' },
+    ]);
+    controller.handle({ ...ready, path: '/b' });
+    expect(posted(post).at(-1)).toStrictEqual({
+      ...editing,
+      tag: 'Ancla: por-qué',
+    });
+  });
+
+  it('sends a field with no tag without the tag key', () => {
+    const { post, controller } = setup();
+    controller.handle(ready);
+    controller.highlight('blog/x', ['title'], undefined);
+    expect(posted(post)).toStrictEqual([editing]);
+    expect(Object.hasOwn(posted(post)[0] ?? {}, 'tag')).toBe(false);
+  });
+
   it('sends nothing to a page of another protocol', () => {
     const { post, controller } = setup();
     controller.handle({ ...ready, protocol: PROTOCOL_VERSION + 1 });

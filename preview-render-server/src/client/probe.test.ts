@@ -56,6 +56,8 @@ vi.mock('./landing.ts', async (importOriginal) => ({
 const outlined = vi.hoisted(() => ({
   made: 0,
   calls: [] as [Element | undefined, 'field' | 'positions' | undefined][],
+  /** The tag each show was given, in the order of `calls`. */
+  texts: [] as (string | undefined)[],
   tints: [] as [string, boolean | undefined][],
   ended: 0,
 }));
@@ -65,8 +67,13 @@ vi.mock('./outline.ts', async (importOriginal) => {
     createOutline: (win: Window & typeof globalThis) => {
       outlined.made += 1;
       return {
-        show: (next: Element | undefined, why?: 'field' | 'positions') => {
+        show: (
+          next: Element | undefined,
+          why?: 'field' | 'positions',
+          text?: string,
+        ) => {
           outlined.calls.push([next, why]);
+          outlined.texts.push(text);
         },
         itemOf: actual.createOutline(win, (element) => element).itemOf,
         end: () => {
@@ -7096,6 +7103,47 @@ describe('startProbe: the highlight', () => {
       expect(element).toBe(select('li'));
     }
     expect(select('li')).not.toBe(select('b'));
+  });
+
+  it('gives the outline of a field found through a relative its tag, and of a field with its own element none', async () => {
+    const h = await probed();
+    const tag = 'Ancla: por-que';
+    await highlight(h, { ...editing(['links', 0, 'anchor']), tag });
+    expect(outlined.texts.at(-1)).toBe(tag);
+    await highlight(h, { ...editing(['title']), tag: 'Title: Hello' });
+    expect(outlined.texts.at(-1)).toBeUndefined();
+  });
+
+  it('gives no tag to the outline of a list item, which is no field', async () => {
+    const h = await probed();
+    await highlight(h, { ...editing(['links', 0]), tag: 'Links' });
+    expect(outlined.texts.at(-1)).toBeUndefined();
+  });
+
+  it('keeps the outline of a field as it is while its tag follows typing, and starts it over for another field', async () => {
+    const h = await probed();
+    const field = editing(['links', 0, 'anchor']);
+    expect(await highlight(h, { ...field, tag: 'Ancla: por' })).toStrictEqual([
+      select('li'),
+      'field',
+    ]);
+    expect(
+      await highlight(h, { ...field, tag: 'Ancla: por-que' }),
+    ).toStrictEqual([select('li'), undefined]);
+    expect(outlined.texts.at(-1)).toBe('Ancla: por-que');
+    expect(await highlight(h, editing(['title']))).toStrictEqual([
+      select('h1'),
+      'field',
+    ]);
+  });
+
+  it('starts the outline over for the same path in another document', async () => {
+    const h = await probed();
+    const field = editing(['links', 0, 'anchor']);
+    await highlight(h, { ...field, tag: 'Ancla' });
+    expect(
+      await highlight(h, { ...field, document: 'blog/b', tag: 'Ancla' }),
+    ).toStrictEqual([undefined, 'field']);
   });
 
   /** A page whose probe answered for these fields. `markup` has the text of each token's field where `{token}` is. */

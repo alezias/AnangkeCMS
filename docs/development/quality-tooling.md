@@ -118,12 +118,12 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     (measured 886 B).
   - *Outline chunk size* (`src/client/outline-size.test.ts`, a unit test): the
     chunk that draws the outline of the field being edited, loaded on the first
-    highlight, stays under 2500 B gzipped (measured 1009 B).
+    highlight, stays under 2500 B gzipped (measured 1934 B, with the field's tag).
   - *Editor size* (`cms-editor/scripts/build-size.test.ts`, a unit test, so CI runs it in `fast`): the
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 125074 B, budget 125374 B), because the browser downloads the
+    budget (measured 125385 B, budget 125685 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -257,6 +257,11 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     reduced-motion fades of a Save or a publish: 50 B below the 125124 B of origin/main then. What
     the dropped Details gave back paid for the publish line, the moving line and the fades, so the
     editor does not get smaller by it, as agreed.
+    It was raised to 125685 B, the measured size plus 300 B, for the tag on the
+    outline of a field with no position of its own: the text of the tag and its
+    cut of a value longer than 40 characters with an ellipsis, the editor's part
+    that sends the tag with the field's value as it is typed (`field-tag.ts` and
+    the form): 311 B on top of the 125074 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

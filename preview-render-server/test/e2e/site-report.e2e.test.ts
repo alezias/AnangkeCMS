@@ -54,6 +54,7 @@ describe('site:report on the sample site', () => {
       faq: 1,
       fixtures: 3,
       'fixtures-help': 3,
+      'fixtures-sections': 3,
       'fixtures-strict': 3,
       'fixtures-union': 3,
       homepage: 1,
