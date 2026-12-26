@@ -87,12 +87,16 @@ const VALUE = {
   tags: ['red', 'blue'],
 };
 
-function pagesFetch(readOnly = false): FetchLike {
+function pagesFetch(
+  readOnly = false,
+  schema: unknown = SCHEMA,
+  value: unknown = VALUE,
+): FetchLike {
   return async (url) => {
     if (url === '/api/schema')
       return Response.json({
         collections: [
-          { name: 'pages', schema: SCHEMA, ...(readOnly ? { readOnly } : {}) },
+          { name: 'pages', schema, ...(readOnly ? { readOnly } : {}) },
         ],
       });
     return Response.json({
@@ -102,7 +106,7 @@ function pagesFetch(readOnly = false): FetchLike {
       editable: true,
       buildTime: false,
       revision: 'r1',
-      value: structuredClone(VALUE),
+      value: structuredClone(value),
     });
   };
 }
@@ -125,10 +129,12 @@ async function formOf(
     readonly errors?: readonly FieldError[];
     readonly strings?: Strings;
     readonly readOnly?: boolean;
+    readonly schema?: unknown;
+    readonly value?: unknown;
   } = {},
 ) {
   const session = createDocumentSession({
-    fetchImpl: pagesFetch(options.readOnly),
+    fetchImpl: pagesFetch(options.readOnly, options.schema, options.value),
     store: createDraftStore(),
     changed: vi.fn(),
   });
@@ -252,19 +258,27 @@ describe('a list of items with fields', () => {
     ]);
   });
 
-  it('draws a block with its type before its title', async () => {
+  it('draws the tag of a block after its title, and leaves the tag out where the title reads the same', async () => {
     const { root } = await formOf();
     const rows = rowsOf(listOf(root, 'Blocks'));
     expect(
       rows.map((row) => toggleOf(row).querySelector('.row-block')?.textContent),
-    ).toStrictEqual(['banner', 'banner', 'spacer']);
-    expect(rows.map(titleOf)).toStrictEqual(['Welcome', 'Second', 'Item 3']);
+    ).toStrictEqual(['Banner', 'Banner', undefined]);
+    // A block with no text takes its tag as its name, so the name is the tag's words and not its position.
+    expect(rows.map(titleOf)).toStrictEqual(['Welcome', 'Second', 'Spacer']);
     // A row of cards has no type to show.
     expect(
       rowsOf(listOf(root, 'Cards')).every(
         (row) => toggleOf(row).querySelector('.row-block') === null,
       ),
     ).toBe(true);
+  });
+
+  it('reads the name of a row before its tag, which is what the button of the row says aloud', async () => {
+    const { root } = await formOf();
+    const rows = rowsOf(listOf(root, 'Blocks'));
+    expect(toggleOf(rows[0] as HTMLElement).textContent).toBe('WelcomeBanner');
+    expect(toggleOf(rows[2] as HTMLElement).textContent).toBe('Spacer');
   });
 
   it('names the buttons of a row by its number, and keeps the Move up of the first row and the Move down of the last disabled', async () => {
@@ -400,6 +414,51 @@ describe('the Add buttons of a list', () => {
     );
     expect(item?.querySelector('svg')?.innerHTML).toContain('M12 5v14M5 12h14');
     expect(item?.firstElementChild?.tagName).toBe('svg');
+  });
+});
+
+describe('the words of a block with no title of its own', () => {
+  it('are the same on its Add button, its tag and the label of its help text', async () => {
+    const block = {
+      oneOf: [
+        {
+          type: 'object',
+          required: ['type'],
+          description: 'Numbered steps.',
+          properties: {
+            type: { const: 'howToOrder' },
+            size: { type: 'number' },
+          },
+        },
+      ],
+      cmsDiscriminator: 'type',
+    };
+    const { root } = await formOf({
+      schema: {
+        type: 'object',
+        properties: {
+          blocks: { type: 'array', items: block },
+          hero: block,
+        },
+      },
+      value: { blocks: [], hero: { type: 'howToOrder' } },
+    });
+    const add = [...listOf(root, 'Blocks').querySelectorAll('button')].find(
+      (button) => button.textContent === en.addBlock('how to order'),
+    );
+    expect(add).toBeDefined();
+    await act(() => {
+      add?.click();
+    });
+    const row = rowsOf(listOf(root, 'Blocks')).at(-1) as HTMLElement;
+    expect(row.querySelector('.row-toggle')?.textContent).toContain(
+      'How to order',
+    );
+    // A block that is not a row of a list is headed by its words.
+    expect(
+      [...root.querySelectorAll('legend')].map((legend) => legend.textContent),
+    ).toContain(en.blockType('how to order'));
+    expect(root.textContent).not.toContain('howToOrder');
   });
 });
 
