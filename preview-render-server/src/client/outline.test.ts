@@ -567,6 +567,7 @@ describe('the corner tag', () => {
     ]);
     outline.corner(undefined, true);
     expect(corners().map((tag) => tag.style.display)).toStrictEqual(['none']);
+    expect(corners().map((tag) => tag.textContent)).toStrictEqual(['']);
     outline.corner('Publicada: no', true);
     expect(corners().map((tag) => tag.style.display)).toStrictEqual(['block']);
   });
@@ -669,6 +670,15 @@ describe('createOutline: the box under a resting pointer', () => {
     };
     return { outline, get, place, ask, move, answer, hover, shown, rest, draw };
   }
+
+  it('keeps no name in the tag of a box it took away', () => {
+    const { outline, hover, shown, draw } = made();
+    draw();
+    expect(hover()?.textContent).not.toBe('');
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(shown()).toBe(false);
+    expect(hover()?.textContent).toBe('');
+  });
 
   it('asks once, for the last place, when the pointer has rested 100 ms, and nothing while it moves', () => {
     const { ask, move, get } = made();

@@ -12,7 +12,9 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { BLOCK_WORDS, ROW_WORDS } from './block-words.ts';
 import { chooseButtonIn, chooseImage } from './public-image.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 /** A landing page: its key in the side panel, and its path on the preview. */
@@ -55,11 +57,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** The control of the field with this key, inside `scope` (one block of the form). */
 function fieldIn(scope: Locator, key: string): Locator {
   return scope.locator(`input[id$="-${key}"], textarea[id$="-${key}"]`).first();
@@ -76,17 +73,14 @@ async function openPage(
   previewOrigin: string,
   target: Target = PRODUCT,
 ): Promise<void> {
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   await frameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
   }, target.path);
   await frameOf(page, previewOrigin).waitForURL(`**${target.path}`);
-  await statusLine(
-    page,
-    new RegExp(`^Page ${target.path} rendered in `),
-  ).waitFor({ state: 'attached' });
+  await renderedAt(page, target.path).waitFor({ state: 'attached' });
   await page
     .locator('aside li', { hasText: target.page })
     .getByRole('button')
@@ -100,7 +94,7 @@ async function addBlock(
   type: 'cta' | 'workflow',
 ): Promise<Locator> {
   const blocks = page.getByRole('group', { name: /^Blocks/ });
-  const legends = blocks.locator('.row-block');
+  const legends = blocks.locator(BLOCK_WORDS);
   const before = await legends.count();
   await blocks
     .getByRole('button', { name: `Add ${type} block`, exact: true })
@@ -262,7 +256,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
             saves.push(request.url());
         });
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         // A draft of the product page with an empty required title, kept in the browser as an earlier session would have.
@@ -282,7 +276,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
           );
         }, PRODUCT.page);
         await page.reload();
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 
@@ -327,7 +321,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
           .getByRole('group', { name: /^Blocks/ })
           .locator('.list-row')
           .filter({
-            has: page.locator('.row-block', { hasText: /^services$/ }),
+            has: page.locator(ROW_WORDS, { hasText: /^Services$/ }),
           })
           .first();
         // The blocks of a document that was just opened are closed rows: the services block opens from its toggle.

@@ -23,6 +23,7 @@ const VIEW: ShellView = {
   frameLoads: 0,
   frameText: undefined,
   unanswered: false,
+  loading: false,
   path: '/blog',
   documents: [],
   pageReads: [],

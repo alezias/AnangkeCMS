@@ -9,6 +9,7 @@ const NONE: SaveNoticeInput = {
   busy: false,
   unsaved: false,
   restoring: false,
+  published: false,
 };
 
 describe('saveNoticeOf', () => {
@@ -35,6 +36,7 @@ describe('saveNoticeOf', () => {
       busy: false,
       unsaved: true,
       restoring: true,
+      published: true,
     };
     expect(saveNoticeOf(everything)).toBeUndefined();
     expect(
@@ -93,6 +95,37 @@ describe('saveNoticeOf', () => {
     expect(saveNoticeOf({ ...NONE, busy: true, feedback: true })).toBe(
       'feedback',
     );
+  });
+
+  it('draws what the last publish said alone, when no other notice applies', () => {
+    expect(saveNoticeOf({ ...NONE, published: true })).toBe('published');
+  });
+
+  it('lets every other notice take the place of what the last publish said', () => {
+    expect(saveNoticeOf({ ...NONE, published: true, undo: true })).toBe(
+      'feedback',
+    );
+    expect(saveNoticeOf({ ...NONE, published: true, feedback: true })).toBe(
+      'feedback',
+    );
+    expect(saveNoticeOf({ ...NONE, published: true, unsaved: true })).toBe(
+      'unsaved',
+    );
+    expect(saveNoticeOf({ ...NONE, published: true, restoring: true })).toBe(
+      'restoring',
+    );
+    expect(saveNoticeOf({ ...NONE, published: true, conflict: true })).toBe(
+      'conflict',
+    );
+  });
+
+  it('gives what the last publish said no place while an error or a busy request is there', () => {
+    expect(
+      saveNoticeOf({ ...NONE, published: true, error: true }),
+    ).toBeUndefined();
+    expect(
+      saveNoticeOf({ ...NONE, published: true, busy: true }),
+    ).toBeUndefined();
   });
 
   it('draws the restoring hint before the unsaved change, which waits for it', () => {

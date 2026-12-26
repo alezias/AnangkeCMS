@@ -10,6 +10,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -69,11 +70,6 @@ function browserOf(): Browser {
   return browser;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** The control of the field with this key in the open form. The form gives each control an id that ends with its key. */
 function fieldOf(page: Page, key: string) {
   return page
@@ -130,7 +126,7 @@ describe('a collection whose root is a discriminated union, at /editor/ on the C
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 
@@ -167,7 +163,7 @@ describe('a collection whose root is a discriminated union, at /editor/ on the C
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         const form = page.locator('form.content-create');

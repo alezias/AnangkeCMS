@@ -81,6 +81,9 @@ export const en: Strings = {
   deleteDocument: 'Delete',
   confirmDelete: (name) => `Delete ${name}? Its file is removed from the site.`,
   confirmDeleteAction: 'Delete it',
+  deleteInUse: (name) =>
+    `${name} is in use. Before you delete, remove its reference from here and save:`,
+  placesMore: (count) => `and ${count} more`,
   badgeError: 'Error',
   badgeReadOnly: 'Read-only',
   badgeHidden: 'Hidden',
@@ -113,6 +116,7 @@ export const en: Strings = {
   savedLine: 'Saved.',
   savedUpdatingLine: 'Saved. The preview is updating.',
   publishingLine: 'Publishing. This can take a few minutes…',
+  publishedAt: (iso) => `Published at ${minuteOf(iso, LOCALE)}.`,
   waitingForPreview: 'Waiting for the preview to finish updating…',
   publishNeedsRestore: 'Wait while your unsaved changes are restored.',
   publishRetryDrafts: (button) => `To continue, press "${button}" above.`,
@@ -120,6 +124,9 @@ export const en: Strings = {
   publishNeedsSave: 'Save your changes to publish them.',
   keepMine: 'Keep mine',
   discardMine: 'Discard mine',
+  useTheirs: 'Use the others',
+  otherVersion: (value) => `Other version: ${value}`,
+  emptyValue: 'empty',
   changeStates: {
     created: 'Created',
     modified: 'Modified',
@@ -156,8 +163,6 @@ export const en: Strings = {
     'The preview is out of date. Your changes will not show here until it is updated.',
   previewMismatch:
     'The CMS was updated. Reload this page in your browser; your unsaved changes will be kept.',
-  pageReady: (path) => `Page ready: ${path}`,
-  rendered: (path, ms) => `Page ${path} rendered in ${numberOf(ms, LOCALE)} ms`,
   imagePlaceholder: 'image missing, placeholder shown',
   markdownPlugins: "Markdown shown without the site's plugins and highlighting",
   renderFailed: (path, text) => `Could not render ${path}: ${text}`,
@@ -179,8 +184,10 @@ export const en: Strings = {
   saveRequiredEmpty: 'a required field is empty; fill it in before you save',
   saveRequiredUnchecked:
     'the required fields could not be checked; try Save again',
-  saveConflict:
-    'Changed since you opened it. Reload to take the saved version, or keep yours.',
+  deleteChanged: 'Not deleted: it changed elsewhere.',
+  saveChangedAgain: 'It changed again. Press Save.',
+  joinedElsewhere: 'Changes made elsewhere were joined.',
+  conflictFields: (name) => `Also changed elsewhere in “${name}”:`,
   fixedDocumentNote:
     "This document is part of the site's fixed set: it can be edited, not deleted.",
   saveFixedCollection: (key) =>
@@ -254,18 +261,11 @@ export const en: Strings = {
   buildsOff: 'Builds are off',
   neverSynced: 'Not synced yet',
   syncFailed: (line) => `Sync failed: ${line}`,
-  isolation: (mode) => `Preview mode: ${mode}`,
-  isolationModes: {
-    fresh: 'fresh',
-    shared: 'shared',
-    'auto (checking)': 'auto, checking',
-  },
   notOnThisPage: 'Not on this page',
   closeDocument: 'Close',
   documentFailed: (text) => `Could not open the document: ${text}`,
   draftChanged: 'This document changed since you started editing it.',
-  editedInAnotherTab:
-    'This document is being edited in another tab. The tab that saves last wins.',
+  editedInAnotherTab: 'This document is being edited in another tab.',
   readOnlyCollection:
     'This collection is read-only: its documents are shown, and cannot be changed here.',
   readOnlyFormat:
@@ -376,7 +376,6 @@ export const en: Strings = {
   choicesFailed: (text) => `The choices could not be loaded: ${text}`,
   reportProblem: 'Report a problem',
   reportDisclosureLabel: 'Help and report a problem',
-  detailsLabel: 'Details',
   hidePanel: 'Hide panel',
   showPanel: 'Show panel',
   panelSeparator: 'Resize panel',

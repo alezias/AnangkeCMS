@@ -5,6 +5,7 @@
 import { type Browser, chromium, type Frame, type Page } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -42,18 +43,12 @@ function frameOf(page: Page, previewOrigin: string): Frame {
 /** Shows the post in the frame and opens its form from the side panel. */
 async function openPost(page: Page, cmsOrigin: string, previewOrigin: string) {
   await page.goto(`${cmsOrigin}/editor/`);
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Page \/ rendered in / })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, '/').waitFor({ state: 'attached' });
   await frameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
   }, '/blog/blog-1');
   await frameOf(page, previewOrigin).waitForURL('**/blog/blog-1');
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Page \/blog\/blog-1 rendered in / })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, '/blog/blog-1').waitFor({ state: 'attached' });
   await page
     .locator('aside li', { hasText: POST })
     .getByRole('button')

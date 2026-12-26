@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 let browser: Browser | undefined;
@@ -32,11 +33,6 @@ afterAll(async () => {
 function browserOf(): Browser {
   if (browser === undefined) throw new Error('Chromium did not start');
   return browser;
-}
-
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
 /** Opens the content tree, unless it is open: its "New document" button is there once its schema is read. */
@@ -88,7 +84,7 @@ describe('the help text of the schema at /editor/ on the CMS origin', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 

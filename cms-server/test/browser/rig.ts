@@ -45,7 +45,11 @@ export interface Rig {
 export async function withRig(
   bundle: string,
   check: (rig: Rig) => Promise<void>,
-  options: { readonly labels?: Readonly<Record<string, string>> } = {},
+  options: {
+    readonly labels?: Readonly<Record<string, string>>;
+    /** Changes the copied site before the repo starts, so a spec has content the sample site does not. */
+    readonly edit?: ((siteFolder: string) => Promise<void>) | undefined;
+  } = {},
 ): Promise<void> {
   const root = await makeTestRoot();
   const configPath = path.join(root, 'cms.config.ts');
@@ -55,7 +59,7 @@ export async function withRig(
   while (previewPort === cmsPort) previewPort = await freePort();
   const cmsOrigin = `http://cms.localhost:${cmsPort}`;
   const previewOrigin = `http://preview.localhost:${previewPort}`;
-  const remote = await seedRemote(root);
+  const remote = await seedRemote(root, { edit: options.edit });
   const config: CmsConfig = parseConfig({
     site: 'sample-site',
     remote,

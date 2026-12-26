@@ -65,9 +65,12 @@ export interface Preview {
 const count = (messages: PageMessage[], type: PageMessage['type']) =>
   messages.filter((m) => m.type === type).length;
 
-/** Opens `path` of the preview in an iframe and resolves once the first load has announced itself (two `ready`s). */
-export async function openPreview(path: string): Promise<Preview> {
-  const base = inject('baseUrl');
+/** Opens `path` of the preview in an iframe and resolves once the first load has announced itself (two `ready`s).
+ *  `base` is the preview server's URL; the suite's own server unless a spec starts another. */
+export async function openPreview(
+  path: string,
+  base: string = inject('baseUrl'),
+): Promise<Preview> {
   const origin = new URL(base).origin;
   const iframe = document.createElement('iframe');
   iframe.name = 'preview';

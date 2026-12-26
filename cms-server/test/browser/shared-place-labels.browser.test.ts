@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -35,11 +36,6 @@ afterAll(async () => {
 function browserOf(): Browser {
   if (browser === undefined) throw new Error('Chromium did not start');
   return browser;
-}
-
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
 /** The button of a row of the shared group. */
@@ -96,7 +92,7 @@ describe('the shared group of the side panel names the places of its documents',
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await openShared(page);
@@ -139,7 +135,7 @@ describe('the shared group of the side panel names the places of its documents',
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await openShared(page);
@@ -185,7 +181,7 @@ describe('the shared group of the side panel names the places of its documents',
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         expect(
@@ -209,7 +205,7 @@ describe('the shared group of the side panel names the places of its documents',
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         const heading = page.locator('#list-group-shared');

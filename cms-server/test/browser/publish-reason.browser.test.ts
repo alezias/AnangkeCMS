@@ -3,6 +3,7 @@
 // test does not import cms-editor (a cms-server test never does).
 import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const bundle = inject('bundleDir');
@@ -25,23 +26,17 @@ async function openPost(
   page: Page,
   cmsOrigin: string,
   previewOrigin: string,
-  rendered: RegExp,
+  path: string,
   key: string,
 ) {
   await page.goto(`${cmsOrigin}/editor/`);
-  await page
-    .locator('footer p[data-level="ok"]')
-    .first()
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, '/').waitFor({ state: 'attached' });
   const frame = page
     .frames()
     .find((item) => item.url().startsWith(previewOrigin));
   if (!frame) throw new Error('preview frame missing');
   await frame.evaluate(() => location.assign('/blog/blog-1'));
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: rendered })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, path).waitFor({ state: 'attached' });
   await page
     .locator('aside li', { hasText: post })
     .getByRole('button', { name: post })
@@ -63,13 +58,7 @@ describe('the reason under a disabled Publish', () => {
       const context = await browser.newContext();
       try {
         const page = await context.newPage();
-        await openPost(
-          page,
-          cmsOrigin,
-          previewOrigin,
-          /^Page \/blog\/blog-1 rendered in /,
-          post,
-        );
+        await openPost(page, cmsOrigin, previewOrigin, '/blog/blog-1', post);
         const publish = page.getByRole('button', {
           name: /^Publish( \(\d+\))?$/,
         });
@@ -131,13 +120,7 @@ describe('the reason under a disabled Publish', () => {
       });
       try {
         const page = await context.newPage();
-        await openPost(
-          page,
-          cmsOrigin,
-          previewOrigin,
-          /^Página \/blog\/blog-1 renderizada en /,
-          post,
-        );
+        await openPost(page, cmsOrigin, previewOrigin, '/blog/blog-1', post);
         await title(page).fill('Un borrador');
         const reason = page.locator('#publish-reason');
         await reason.waitFor();

@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
+import { type FieldNode, fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
-import { fieldCrumbsOf, focusedPathOf, hiddenDepthOf } from './breadcrumbs.ts';
+import {
+  fieldCrumbsOf,
+  focusedPathOf,
+  hiddenDepthOf,
+  stepLabelsOf,
+} from './breadcrumbs.ts';
 
 const item = {
   item: (position: number) => `Item ${position}`,
@@ -141,5 +147,152 @@ describe('focusedPathOf', () => {
       ),
     ).toStrictEqual(['a']);
     expect(focusedPathOf(markup('<input id="target">'))).toStrictEqual([]);
+  });
+});
+
+describe('fieldCrumbsOf with the labels of the fields', () => {
+  it('shows the label of a step that has one, and keeps the position and the empty name as they are', () => {
+    expect(
+      fieldCrumbsOf(['a', 0, '', 'b'], item, 0, [
+        'Alpha',
+        undefined,
+        undefined,
+        'Beta',
+      ]),
+    ).toStrictEqual([
+      { label: 'Alpha', path: ['a'] },
+      { label: 'Item 1', path: ['a', 0] },
+      { label: '(empty name)', path: ['a', 0, ''] },
+      { label: 'Beta', path: ['a', 0, '', 'b'] },
+    ]);
+  });
+
+  it('shows the key of a step that has no label, and counts the hidden steps out of the labels', () => {
+    expect(
+      fieldCrumbsOf(['data', 'title', 'x'], item, 1, ['Title']),
+    ).toStrictEqual([
+      { label: 'Title', path: ['data', 'title'] },
+      { label: 'x', path: ['data', 'title', 'x'] },
+    ]);
+  });
+});
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    metadata: {
+      type: 'object',
+      properties: {
+        openGraph: {
+          type: 'object',
+          properties: { image: { type: 'string', title: 'Picture' } },
+        },
+      },
+    },
+    variants: {
+      type: 'array',
+      items: {
+        oneOf: [
+          {
+            type: 'object',
+            required: ['type'],
+            properties: {
+              type: { const: 'feature' },
+              price: {
+                type: 'object',
+                properties: { amount: { type: 'number' } },
+              },
+            },
+          },
+        ],
+        cmsDiscriminator: 'type',
+      },
+    },
+  },
+};
+
+/** The fields of the tree of a JSON document with `SCHEMA` and this value. */
+function fieldsOf(value: unknown): readonly FieldNode[] {
+  return fieldTree({
+    document: { format: 'json' },
+    entry: { schema: SCHEMA },
+    value,
+  }).fields;
+}
+
+const VALUE = {
+  title: 'T',
+  metadata: { openGraph: { image: 'i' } },
+  variants: [{ type: 'feature', price: { amount: 3 } }],
+};
+
+describe('stepLabelsOf', () => {
+  it('has no label for no path', () => {
+    expect(stepLabelsOf(fieldsOf(VALUE), [], VALUE)).toStrictEqual([]);
+  });
+
+  it('labels each key with its field label, a list position with none, and reads a block fields from its own branch', () => {
+    expect(
+      stepLabelsOf(fieldsOf(VALUE), ['metadata', 'openGraph', 'image'], VALUE),
+    ).toStrictEqual(['Metadata', 'Open graph', 'Picture']);
+    expect(
+      stepLabelsOf(fieldsOf(VALUE), ['variants', 0, 'price', 'amount'], VALUE),
+    ).toStrictEqual(['Variants', undefined, 'Price', 'Amount']);
+  });
+
+  it('gives no label to a key the tree does not hold, nor to any step after it', () => {
+    expect(
+      stepLabelsOf(fieldsOf(VALUE), ['missing', 'title'], VALUE),
+    ).toStrictEqual([undefined, undefined]);
+    expect(
+      stepLabelsOf(fieldsOf(VALUE), ['title', 'x', 'y'], VALUE),
+    ).toStrictEqual(['Title', undefined, undefined]);
+  });
+
+  it('gives no label to a position that the path does not name a list for', () => {
+    expect(stepLabelsOf(fieldsOf(VALUE), ['title', 0], VALUE)).toStrictEqual([
+      'Title',
+      undefined,
+    ]);
+  });
+
+  it('labels a key that two block types share with the label of the block at that position', () => {
+    const block = (type: string, title: string) => ({
+      type: 'object',
+      required: ['type'],
+      properties: {
+        type: { const: type },
+        title: { type: 'string', title },
+      },
+    });
+    const data = {
+      blocks: [{ type: 'faq' }, { type: 'hero' }, { type: 'gone' }],
+    };
+    const { fields } = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            blocks: {
+              type: 'array',
+              items: {
+                oneOf: [block('hero', 'Heading'), block('faq', 'Question')],
+                cmsDiscriminator: 'type',
+              },
+            },
+          },
+        },
+      },
+      value: data,
+    });
+    const labelAt = (position: number) =>
+      stepLabelsOf(fields, ['blocks', position, 'title'], data)[2];
+    expect([labelAt(0), labelAt(1), labelAt(2)]).toStrictEqual([
+      'Question',
+      'Heading',
+      undefined,
+    ]);
   });
 });

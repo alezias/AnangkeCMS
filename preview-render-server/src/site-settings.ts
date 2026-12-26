@@ -5,6 +5,7 @@
 // document need a build before a publish.
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { codeSourceOf, valueAtPath } from 'cms-contract';
 import {
   type BuildTimeFields,
   parseReloadPaths,
@@ -19,7 +20,7 @@ import {
   settingsManifestSchema,
   settingsWarning,
 } from 'preview-contract';
-import { dataFolderOf } from './manifest/documents.ts';
+import { type DataStore, dataFolderOf } from './manifest/documents.ts';
 import type { ProjectScan } from './manifest/import-scan.ts';
 import type { CollectionSchema } from './schema/json-schema.ts';
 import {
@@ -215,6 +216,37 @@ function isDataFile(root: string, file: string): boolean {
   }
 }
 
+/** Whether the build's copy of a document has the field `path` (a dotted path): an entry's data in the content store, or a
+ *  JSON data file under src/. Undefined when the build holds no copy to look in, or the file does not parse. */
+export function hasFieldIn(
+  store: DataStore,
+  root: string,
+  key: string,
+  path: string,
+): boolean | undefined {
+  const data = key.startsWith('data:')
+    ? jsonDataOf(root, key.slice('data:'.length))
+    : storeDataOf(store, key);
+  return data === undefined ? undefined : valueAtPath(data, path) !== undefined;
+}
+
+/** The data of a content entry in the store, by its `collection/id` key. */
+function storeDataOf(store: DataStore, key: string): unknown {
+  const [collection = '', ...id] = key.split('/');
+  return store.get(collection)?.get(id.join('/'))?.data;
+}
+
+/** The parsed JSON data file `file` (a path under src/), or undefined when it is not one or does not parse. */
+function jsonDataOf(root: string, file: string): unknown {
+  if (!file.endsWith('.json') || !isDataFile(root, file)) return undefined;
+  try {
+    return JSON.parse(readFileSync(path.join(root, file), 'utf8'));
+  } catch {
+    // The build reports a file it cannot read. This check only says it has no copy to look in.
+    return undefined;
+  }
+}
+
 /** The build-time fields of the site config with those the file adds. */
 export function buildTimeFieldsWith(
   configured: BuildTimeFields | undefined,
@@ -275,6 +307,8 @@ export function unmatchedNames(
     collections: readonly string[];
     documents: readonly string[];
     routes: readonly RouteRecord[];
+    /** Whether a document of the build has a field; undefined when the build cannot tell. */
+    hasField?: (key: string, field: string) => boolean | undefined;
   },
 ): string[] {
   const warnings: string[] = [];
@@ -339,5 +373,22 @@ export function unmatchedNames(
           documents,
         ),
       );
+  for (const [name, code] of Object.entries(settings.placeholders ?? {})) {
+    const source = codeSourceOf(code.from);
+    if (!documents.has(source.key))
+      warnings.push(
+        settingsWarning(
+          `placeholders[${JSON.stringify(name)}] names ${JSON.stringify(source.key)}, which is no document`,
+          source.key,
+          documents,
+        ),
+      );
+    else if (site.hasField?.(source.key, source.path) === false)
+      warnings.push(
+        settingsWarning(
+          `placeholders[${JSON.stringify(name)}] names ${JSON.stringify(code.from)}, which has no such field`,
+        ),
+      );
+  }
   return warnings;
 }

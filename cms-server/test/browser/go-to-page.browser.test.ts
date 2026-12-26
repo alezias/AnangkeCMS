@@ -11,6 +11,7 @@ import {
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { waitForChoice } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -45,11 +46,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Opens the editor and moves the preview frame to `path`, waiting for its render. */
 async function openPage(
   page: Page,
@@ -58,7 +54,7 @@ async function openPage(
   path: string,
 ): Promise<Frame> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   const frame = frameOf(page, previewOrigin);
@@ -66,7 +62,7 @@ async function openPage(
     location.assign(next);
   }, path);
   await frame.waitForURL(`**${path}`);
-  await statusLine(page, new RegExp(`^Page ${path} rendered in `)).waitFor({
+  await renderedAt(page, path).waitFor({
     state: 'attached',
   });
   return frame;
@@ -92,7 +88,7 @@ describe('Go to this page, on the sample site', () => {
         await address
           .getByRole('button', { name: 'Go to this page', exact: true })
           .click();
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         expect(frameOf(page, previewOrigin).url()).toBe(`${previewOrigin}/`);

@@ -12,6 +12,7 @@ import {
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { chooseClicks } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -47,11 +48,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** The documents of "This page" and "Shared across the site", in order: the shared group's rows are in its own list. */
 function listedDocuments(page: Page): Promise<string[]> {
   return page
@@ -68,17 +64,9 @@ describe('the shell at /editor/ on the CMS origin', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
-        // The render line sits in the Details disclosure: hidden while it is closed, visible once it is opened.
-        const line = statusLine(page, /^Page \/ rendered in /);
-        expect(await line.isVisible()).toBe(false);
-        await page.locator('footer .status-details > summary').click();
-        await line.waitFor({ state: 'visible' });
-        expect(await line.isVisible()).toBe(true);
-        expect(await line.locator('.crumb-page').textContent()).toBe('/');
-        await page.locator('footer .status-details > summary').click();
         const home = await listedDocuments(page);
         expect(home).toStrictEqual([
           'homepage/-index',
@@ -97,7 +85,7 @@ describe('the shell at /editor/ on the CMS origin', () => {
           page,
           frame.locator('a[href="/blog"]:visible').first(),
         );
-        await statusLine(page, /^Page \/blog rendered in /).waitFor({
+        await renderedAt(page, '/blog').waitFor({
           state: 'attached',
         });
         // The blog page shows four posts of five (pagination 4, newest first). The page reads the whole collection, so blog-1,
@@ -162,9 +150,9 @@ describe('the shell with the preview cookie blocked (9.4)', () => {
         // The check waits five seconds after the frame's load, and the load follows the refused answer.
         expect(shownAt - (refused?.at ?? shownAt)).toBeGreaterThanOrEqual(4500);
         await page.getByRole('button', { name: 'Reload preview' }).waitFor();
-        expect(await page.locator('footer').textContent()).not.toContain(
-          'Page ready',
-        );
+        expect(
+          await page.locator('iframe#preview[data-rendered]').count(),
+        ).toBe(0);
 
         // Reload preview asks for a new URL: the frame is refused again, and the message comes back after five seconds.
         const refusedAgain = page.waitForResponse(

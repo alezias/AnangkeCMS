@@ -148,6 +148,8 @@ interface Table {
   readonly kind: 'table';
   readonly value: Node;
   readonly key?: (name: string) => string | undefined;
+  /** The schema of the names, when `key` checks them. */
+  readonly propertyNames?: JsonSchema;
 }
 
 interface List {
@@ -216,6 +218,29 @@ const permalink = leaf(
   },
   {
     anyOf: [{ type: 'string', pattern: '^/(?!/).*\\{id\\}' }, { const: false }],
+  },
+);
+
+/** The name of a code in a help text, `{name}`: letters, digits, `_` or `-`. */
+const CODE_NAME = /^[\w-]+$/;
+/** The `from` of a code: a document key, a `#`, then the field's dotted path. */
+const CODE_FROM = /^[^#]+#[^#]+$/;
+
+/** A code of the help texts: the document and field its value is read from, and an optional label for the buttons that insert it. */
+const placeholder = leaf(
+  (value) => {
+    if (!isObject(value)) return 'must be an object with from';
+    if (typeof value.from !== 'string' || !CODE_FROM.test(value.from))
+      return 'from must be "collection/name#field"';
+    return value.label === undefined ? undefined : labelText.check(value.label);
+  },
+  {
+    type: 'object',
+    required: ['from'],
+    properties: {
+      from: { type: 'string', pattern: CODE_FROM.source },
+      label: labelText.json,
+    },
   },
 );
 
@@ -292,6 +317,7 @@ const FILE: Shape = {
       kind: 'table',
       value: text,
       key: (name) => address.check(name),
+      propertyNames: address.json,
     },
     reload: { kind: 'list', item: address },
     buildTimeFields: {
@@ -306,6 +332,15 @@ const FILE: Shape = {
       },
     },
     extraLanguages: { kind: 'list', item: text },
+    placeholders: {
+      kind: 'table',
+      value: placeholder,
+      key: (name) =>
+        CODE_NAME.test(name)
+          ? undefined
+          : 'must be letters, digits, "_" or "-"',
+      propertyNames: { pattern: CODE_NAME.source },
+    },
   },
 };
 
@@ -410,6 +445,12 @@ const siteSettingsSchema = z.object({
     )
     .optional(),
   extraLanguages: z.array(z.string()).optional(),
+  placeholders: z
+    .record(
+      z.string(),
+      z.object({ from: z.string(), label: z.string().optional() }),
+    )
+    .optional(),
 });
 
 export type SiteSettings = z.infer<typeof siteSettingsSchema>;
@@ -468,7 +509,9 @@ function jsonOf(node: Node): JsonSchema {
   if (node.kind === 'table')
     return {
       type: 'object',
-      ...(node.key === undefined ? {} : { propertyNames: address.json }),
+      ...(node.propertyNames === undefined
+        ? {}
+        : { propertyNames: node.propertyNames }),
       additionalProperties: jsonOf(node.value),
     };
   const object = {

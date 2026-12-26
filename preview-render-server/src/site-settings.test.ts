@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type RouteRecord, SettingsError } from 'preview-contract';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { DataStore } from './manifest/documents.ts';
 import {
   applySchemaSettings,
   buildTimeFieldsWith,
+  hasFieldIn,
   readSiteSettings,
   reloadEnvironmentWith,
   unmatchedNames,
@@ -428,5 +430,112 @@ describe('reloadEnvironmentWith', () => {
   it('fails on a settings.json that cannot be read', () => {
     mkdirSync(join(folder, 'settings.json'));
     expect(() => reloadEnvironmentWith('[]', folder)).toThrow(/EISDIR/);
+  });
+});
+
+describe('the codes of the settings file in unmatchedNames', () => {
+  const site = (
+    hasField: (key: string, field: string) => boolean | undefined = () =>
+      undefined,
+  ) => ({
+    collections: ['settings'],
+    documents: ['settings/shipping', 'data:src/config/site.json'],
+    routes: [],
+    hasField,
+  });
+
+  it('accepts a code whose document and field the build has, or cannot read', () => {
+    expect(
+      unmatchedNames(
+        {
+          placeholders: {
+            rate: { from: 'settings/shipping#rates.threshold', label: 'R' },
+            site: { from: 'data:src/config/site.json#title', label: 'S' },
+          },
+        },
+        site(() => undefined),
+      ),
+    ).toEqual([]);
+    expect(unmatchedNames({ placeholders: {} }, site())).toEqual([]);
+  });
+
+  it('warns for a code that names no document of the build, with the nearest one', () => {
+    expect(
+      unmatchedNames(
+        {
+          placeholders: {
+            rate: { from: 'settings/shipin#threshold', label: 'R' },
+            other: { from: 'settings/nope#x', label: 'O' },
+          },
+        },
+        site(),
+      ),
+    ).toEqual([
+      'anangke.json: placeholders["rate"] names "settings/shipin", which is no document; the nearest is "settings/shipping"',
+      'anangke.json: placeholders["other"] names "settings/nope", which is no document',
+    ]);
+  });
+
+  it('warns for a field that the build copy of its document lacks', () => {
+    expect(
+      unmatchedNames(
+        {
+          placeholders: {
+            rate: { from: 'settings/shipping#rates.threshold', label: 'R' },
+          },
+        },
+        site(() => false),
+      ),
+    ).toEqual([
+      'anangke.json: placeholders["rate"] names "settings/shipping#rates.threshold", which has no such field',
+    ]);
+  });
+});
+
+describe('hasFieldIn', () => {
+  const store = new Map([
+    [
+      'settings',
+      new Map([
+        ['shipping', { id: 'shipping', data: { rates: { threshold: 30 } } }],
+        ['empty', { id: 'empty' }],
+      ]),
+    ],
+  ]) as DataStore;
+
+  it('reads a content entry from the store, by its key', () => {
+    expect(
+      hasFieldIn(store, folder, 'settings/shipping', 'rates.threshold'),
+    ).toBe(true);
+    expect(hasFieldIn(store, folder, 'settings/shipping', 'rates.other')).toBe(
+      false,
+    );
+    expect(hasFieldIn(store, folder, 'settings/none', 'rates')).toBeUndefined();
+    expect(
+      hasFieldIn(store, folder, 'settings/empty', 'rates'),
+    ).toBeUndefined();
+  });
+
+  it('reads a JSON data file under src/, and no other file', () => {
+    put('src/config/site.json', '{"title":"Shop"}');
+    put('src/config/site.yaml', 'title: Shop\n');
+    put('src/config/broken.json', '{');
+    put('site.json', '{"title":"Root"}');
+    const empty = new Map() as DataStore;
+    expect(
+      hasFieldIn(empty, folder, 'data:src/config/site.json', 'title'),
+    ).toBe(true);
+    expect(hasFieldIn(empty, folder, 'data:src/config/site.json', 'name')).toBe(
+      false,
+    );
+    expect(
+      hasFieldIn(empty, folder, 'data:src/config/site.yaml', 'title'),
+    ).toBeUndefined();
+    expect(
+      hasFieldIn(empty, folder, 'data:src/config/broken.json', 'title'),
+    ).toBeUndefined();
+    expect(
+      hasFieldIn(empty, folder, 'data:site.json', 'title'),
+    ).toBeUndefined();
   });
 });

@@ -494,7 +494,7 @@ describe('the save bar, on the sample site', () => {
           conflict.getByRole('button', { name: 'Keep mine' }),
         ).toBeVisible();
         await browserExpect(
-          conflict.getByRole('button', { name: 'Discard mine' }),
+          conflict.getByRole('button', { name: 'Use the others' }),
         ).toBeVisible();
         expectBarInView(await barPlace(page));
         // Publish says why it waits, in the bar.

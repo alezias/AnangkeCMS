@@ -5,6 +5,7 @@ import { readBundle } from '../bundle/read.ts';
 import {
   type CollectionSchemaOf,
   createReferenceIndex,
+  pointingFieldsOf,
   targetsOf,
 } from './reference-index.ts';
 
@@ -311,5 +312,56 @@ describe('the reference index updates, removals and rebuilds', () => {
       { key: 'authors/marco-rossi', value: { avatar: 'ana-torres' } },
     ]);
     expect(index.referrersOf('authors/ana-torres')).toEqual([]);
+  });
+});
+
+describe('pointingFieldsOf', () => {
+  const schemas: Record<string, Record<string, unknown>> = {
+    blog: {
+      type: 'object',
+      properties: {
+        author: { type: 'string', cms: 'reference', collection: 'authors' },
+        related: {
+          type: 'array',
+          items: { type: 'string', cms: 'reference', collection: 'blog' },
+        },
+      },
+    },
+    loose: {
+      type: 'object',
+      properties: { author: { type: 'string', cms: 'reference' } },
+    },
+  };
+  const schemaOf: CollectionSchemaOf = (name) =>
+    Object.hasOwn(schemas, name) ? schemas[name] : undefined;
+
+  it('gives the target and the path of each field that points at a document, in the order of the value', () => {
+    expect(
+      pointingFieldsOf(
+        'blog/blog-1',
+        { author: 'ana', related: ['blog-2', { id: 'blog-3' }] },
+        schemaOf,
+      ),
+    ).toStrictEqual([
+      { target: 'authors/ana', path: ['author'] },
+      { target: 'blog/blog-2', path: ['related', 0] },
+      { target: 'blog/blog-3', path: ['related', 1] },
+    ]);
+  });
+
+  it('names nothing for a reference with no collection, a key with no schema, or no value', () => {
+    expect(
+      pointingFieldsOf('loose/a', { author: 'ana' }, schemaOf),
+    ).toStrictEqual([]);
+    expect(
+      pointingFieldsOf(
+        'data:src/config/menu.json',
+        { author: 'ana' },
+        schemaOf,
+      ),
+    ).toStrictEqual([]);
+    expect(pointingFieldsOf('blog/blog-1', undefined, schemaOf)).toStrictEqual(
+      [],
+    );
   });
 });

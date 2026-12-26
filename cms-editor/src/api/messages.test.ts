@@ -14,7 +14,7 @@ import {
   failureMessages,
   failureText,
   publishFailureMessages,
-  publishMessages,
+  publishWarnings,
   renderFailedMessage,
   saveFailureMessages,
   saveMessages,
@@ -141,7 +141,7 @@ describe('failureMessages', () => {
     ]);
   });
 
-  it('names each document of a 409 conflict, next to its form', async () => {
+  it('says nothing of a 409 conflict, which the page answers itself', async () => {
     const failure = await refusedWith(409, {
       error: 'conflict',
       documents: [
@@ -149,12 +149,8 @@ describe('failureMessages', () => {
         { key: 'blog/b', revision: null },
       ],
     });
-    const changed =
-      'Changed since you opened it. Reload to take the saved version, or keep yours.';
-    expect(failureMessages(failure)).toEqual([
-      { level: 'error', text: changed, field: 'blog/a' },
-      { level: 'error', text: changed, field: 'blog/b' },
-    ]);
+    // The page answers a conflict itself: it joins the two changes, or asks in its own notice.
+    expect(failureMessages(failure)).toEqual([]);
   });
 
   it('puts each 422 issue next to its document, with its path', async () => {
@@ -384,33 +380,24 @@ async function publishRefusedWith(
   return result.failure;
 }
 
-describe('publishMessages', () => {
-  it('says nothing was published when the commit is null', () => {
+describe('publishWarnings', () => {
+  it('has no message for the commit or for nothing to publish: the editor says those under the buttons', () => {
     expect(
-      publishMessages({ commit: null, overwritten: [], renamed: [] }),
-    ).toEqual([
-      {
-        level: 'ok',
-        text: 'Nothing to publish. Nothing differs from upstream.',
-      },
-    ]);
-  });
-
-  it('says the commit, with its short id', () => {
+      publishWarnings({ commit: null, overwritten: [], renamed: [] }),
+    ).toEqual([]);
     expect(
-      publishMessages({ commit: 'c0ffee1234', overwritten: [], renamed: [] }),
-    ).toEqual([{ level: 'ok', text: 'Published c0ffee1.' }]);
+      publishWarnings({ commit: 'c0ffee1234', overwritten: [], renamed: [] }),
+    ).toEqual([]);
   });
 
   it('warns about each renamed document, so it is checked before the next publish', () => {
     expect(
-      publishMessages({
+      publishWarnings({
         commit: 'c0ffee1234',
         overwritten: [],
         renamed: [{ key: 'blog/b', from: 'blog/b.md', to: 'blog/b-2.md' }],
       }),
     ).toEqual([
-      { level: 'ok', text: 'Published c0ffee1.' },
       {
         level: 'warning',
         text: 'blog/b was renamed from blog/b.md to blog/b-2.md. Check it before you publish again: a rename duplicate would be pushed.',
@@ -420,23 +407,22 @@ describe('publishMessages', () => {
 
   it('warns about a renamed document even when the commit is null', () => {
     expect(
-      publishMessages({
+      publishWarnings({
         commit: null,
         overwritten: [],
         renamed: [{ key: 'blog/b', from: 'blog/b.md', to: 'blog/b-2.md' }],
       }).map((message) => message.level),
-    ).toEqual(['ok', 'warning']);
+    ).toEqual(['warning']);
   });
 
   it('warns about each overwritten document, with the commit it replaced', () => {
     expect(
-      publishMessages({
+      publishWarnings({
         commit: 'c0ffee1234',
         overwritten: [{ key: 'blog/a', commit: 'abc123456' }],
         renamed: [],
       }),
     ).toEqual([
-      { level: 'ok', text: 'Published c0ffee1.' },
       {
         level: 'warning',
         text: 'Overwrote the upstream change to blog/a (from abc1234).',
@@ -446,14 +432,13 @@ describe('publishMessages', () => {
 
   it('warns when the build check was skipped because the upstream code does not build', () => {
     expect(
-      publishMessages({
+      publishWarnings({
         commit: 'c0ffee1234',
         overwritten: [],
         renamed: [],
         buildCheckSkipped: 'upstream-broken',
       }),
     ).toEqual([
-      { level: 'ok', text: 'Published c0ffee1.' },
       {
         level: 'warning',
         text: 'The upstream code does not build, so the build check was skipped.',
@@ -699,7 +684,7 @@ describe('the texts of a new document and of a delete', () => {
     ]);
   });
 
-  it('answers a conflict on a create with the exists text, and any other conflict with the usual one', async () => {
+  it('answers a conflict on a create with the exists text, and says nothing of any other conflict', async () => {
     const failure = await refusedWith(409, {
       error: 'conflict',
       documents: [
@@ -709,11 +694,6 @@ describe('the texts of a new document and of a delete', () => {
     });
     expect(saveFailureMessages(failure, new Set(['blog/new']))).toStrictEqual([
       { level: 'error', text: existsText('blog/new'), field: 'blog/new' },
-      {
-        level: 'error',
-        text: 'Changed since you opened it. Reload to take the saved version, or keep yours.',
-        field: 'blog/a',
-      },
     ]);
   });
 
@@ -759,6 +739,16 @@ describe('the texts of a new document and of a delete', () => {
     expect(deleteFailureMessages(failure)).toStrictEqual(
       failureMessages(failure),
     );
+  });
+
+  it('says of each document of a 409 conflict that it was not deleted', async () => {
+    const failure = await refusedWith(409, {
+      error: 'conflict',
+      documents: [{ key: 'blog/a', revision: 'r2' }],
+    });
+    expect(deleteFailureMessages(failure)).toStrictEqual([
+      { level: 'error', text: en.deleteChanged, field: 'blog/a' },
+    ]);
   });
 });
 
