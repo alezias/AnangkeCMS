@@ -20,6 +20,32 @@ const accepted = () =>
 /** A workflow over one document `a` whose draft changed its title, and a server that answers each save with the next
  *  answer. */
 function rig(...answers: (() => Response)[]) {
+  return rigWith(
+    async () => ({ tree: treeOfDraft(), format: 'json' }),
+    answers,
+  );
+}
+
+function treeOfDraft() {
+  return fieldTree({
+    document: { format: 'json' },
+    entry: {
+      schema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', title: 'Title' },
+          eyebrow: { type: 'string', title: 'Eyebrow' },
+        },
+      },
+    },
+    value: STARTED,
+  });
+}
+
+function rigWith(
+  treeOf: Parameters<typeof createSaveWorkflow>[0]['treeOf'],
+  answers: (() => Response)[],
+) {
   const store = createDraftStore();
   store.open('a', { revision: 'r1', value: STARTED });
   store.set('a', ['title'], 'Mine');
@@ -38,19 +64,6 @@ function rig(...answers: (() => Response)[]) {
   const persist = vi.fn();
   const resolved = vi.fn();
   const discarded = vi.fn();
-  const tree = fieldTree({
-    document: { format: 'json' },
-    entry: {
-      schema: {
-        type: 'object',
-        properties: {
-          title: { type: 'string', title: 'Title' },
-          eyebrow: { type: 'string', title: 'Eyebrow' },
-        },
-      },
-    },
-    value: STARTED,
-  });
   const workflow = createSaveWorkflow({
     store,
     fetchImpl,
@@ -60,7 +73,7 @@ function rig(...answers: (() => Response)[]) {
     resolved,
     discarded,
     joined,
-    treeOf: async () => ({ tree, format: 'json' }),
+    ...(treeOf && { treeOf }),
   });
   return { store, workflow, sent, joined, persist, resolved, discarded };
 }
@@ -182,6 +195,51 @@ describe('a save of a document changed elsewhere', () => {
       expect(discarded).toHaveBeenCalledTimes(choice === 'keep' ? 0 : 1);
     },
   );
+
+  it.each(['keep', 'discard'] as const)(
+    'at %s, lists a field edited under the notice that the other side changed too, and changes nothing',
+    async (choice) => {
+      const { store, workflow, joined, discarded } = rig(() =>
+        conflict(theirs({ title: 'Theirs', eyebrow: 'New' })),
+      );
+      await workflow.save();
+      store.set('a', ['eyebrow'], 'My eyebrow');
+      const before = store.entry('a')?.value;
+      await workflow.resolve('a', choice);
+      expect(store.entry('a')?.value).toBe(before);
+      expect(joined).not.toHaveBeenCalled();
+      expect(discarded).not.toHaveBeenCalled();
+      expect(workflow.busy.value).toBe(false);
+      expect(workflow.conflicts.value[0]?.fields).toStrictEqual([
+        { path: ['title'], crumbs: ['Title'], other: expect.any(Function) },
+        { path: ['eyebrow'], crumbs: ['Eyebrow'], other: expect.any(Function) },
+      ]);
+      await workflow.resolve('a', choice);
+      expect(workflow.conflicts.value).toStrictEqual([]);
+      expect(store.entry('a')?.value.value).toStrictEqual(
+        choice === 'keep'
+          ? { title: 'Mine', eyebrow: 'My eyebrow' }
+          : { title: 'Theirs', eyebrow: 'New' },
+      );
+    },
+  );
+
+  it('discards the whole draft when its fields cannot be named, as the button says', async () => {
+    const { store, workflow } = rigWith(
+      async () => undefined,
+      [() => conflict(theirs({ title: 'Theirs', eyebrow: 'E' }))],
+    );
+    // A field only this side changed: discarding drops it with the rest.
+    store.set('a', ['eyebrow'], 'My eyebrow');
+    await workflow.save();
+    expect(workflow.conflicts.value[0]).not.toHaveProperty('fields');
+    await workflow.resolve('a', 'discard');
+    expect(store.entry('a')?.value).toStrictEqual({
+      baseRevision: 'r2',
+      value: { title: 'Theirs', eyebrow: 'E' },
+      dirty: false,
+    });
+  });
 
   it('drops the whole draft when asked to, not only the fields it asked about', async () => {
     const { store, workflow } = rig(() =>

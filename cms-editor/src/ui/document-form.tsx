@@ -770,6 +770,8 @@ function FieldView({
 }: FieldViewProps) {
   // The keys of a list's rows, each kept by the array value it belongs to. Made when the list is first shown.
   const rowKeys = useRef<RowKeys | undefined>(undefined);
+  const savedDocument = useRef(fieldMap.saved);
+  savedDocument.current = fieldMap.saved;
   const places = useRef<ReturnType<typeof createPlaceCheck> | undefined>(
     undefined,
   );
@@ -827,7 +829,8 @@ function FieldView({
   // True while a list above, or this list, is rearranged. The list's own check runs only when the list changes.
   const below = useMemo(() => {
     if (node.kind !== 'list') return covered;
-    if (rowKeys.current === undefined) rowKeys.current = createRowKeys();
+    if (rowKeys.current === undefined)
+      rowKeys.current = createRowKeys(() => savedDocument.current.peek());
     places.current ??= createPlaceCheck(rowKeys.current);
     const check = places.current;
     const { item } = node;
@@ -1019,7 +1022,8 @@ function FieldView({
   }
   if (node.kind === 'list') {
     const items = arrayOf(value);
-    if (rowKeys.current === undefined) rowKeys.current = createRowKeys();
+    if (rowKeys.current === undefined)
+      rowKeys.current = createRowKeys(() => savedDocument.current.peek());
     const registry = rowKeys.current;
     // The keys of the rows the list shows now. They belong to this array: an array the form has not seen has new keys.
     const keys = registry.keysOf(items);
@@ -1356,7 +1360,11 @@ function FieldView({
     mark,
     value,
     required: node.required === true,
-    textShape: chosen.shape,
+    // A line break can only come from elsewhere here, and a one-line control would drop it at the next key.
+    textShape:
+      chosen.shape !== 'area' && typeof value === 'string' && /\n/.test(value)
+        ? 'area'
+        : chosen.shape,
     nullable: node.nullable === true,
     // An item of a list ends its path with its index: it is emptied, never taken away.
     removable: node.required !== true && typeof path.at(-1) === 'string',

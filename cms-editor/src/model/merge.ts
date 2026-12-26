@@ -1,7 +1,8 @@
 // Joins two changes of one document: a draft, and what was saved meanwhile. Both are measured against the value the draft
 // started from. A field one side changed takes that side; a field both changed in different ways is left to the user.
-// A list both changed is joined item by item while neither added, removed or moved an item, and else is one field, as is
-// a text, the body among them. Pure.
+// A list both changed is joined item by item while neither added, removed or moved an item, and an item both changed is
+// one field: its fields are not mixed, since two items in one place may be two different things. Else the list is one
+// field, as is a text, the body among them. Pure.
 
 import { sameValue } from './draft-store.ts';
 import type { FieldPath } from './paths.ts';
@@ -59,9 +60,11 @@ export function mergeValues(
     one: unknown,
     other: unknown,
     path: FieldPath,
+    whole = false,
   ): unknown => {
     if (sameValue(one, other) || sameValue(base, one)) return other;
     if (sameValue(base, other)) return one;
+    if (whole) return ask(path, one, other);
     if (
       isGroup(one) &&
       isGroup(other) &&
@@ -91,7 +94,7 @@ export function mergeValues(
       keptPlaces(base, other)
     )
       return one.map((item, at) =>
-        join(base[at], item, other[at], [...path, at]),
+        join(base[at], item, other[at], [...path, at], true),
       );
     return ask(path, one, other);
   };

@@ -186,4 +186,69 @@ describe('mergeValues', () => {
     );
     expect(JSON.stringify(joined)).toBe('{"__proto__":2,"constructor":3}');
   });
+
+  const block = (title: string, text: string) => ({
+    type: 'feature',
+    title,
+    text,
+  });
+
+  it.each([
+    [
+      'two fields of one item, one on each side',
+      [block('A', 'a')],
+      [block('mine', 'a')],
+      [block('A', 'theirs')],
+    ],
+    [
+      'an item replaced on one side and edited on the other',
+      [block('A', 'a')],
+      [block('New', 'new')],
+      [block('A', 'edited')],
+    ],
+  ])(
+    'asks for %s as one field, whole from either side',
+    (_, was, one, other) => {
+      const merge = (prefer: 'mine' | 'theirs') =>
+        mergeValues({ list: was }, { list: one }, { list: other }, prefer);
+      expect(merge('mine')).toStrictEqual({
+        value: { list: one },
+        asked: [['list', 0]],
+      });
+      expect(merge('theirs')).toStrictEqual({
+        value: { list: other },
+        asked: [['list', 0]],
+      });
+    },
+  );
+
+  it('asks for the outermost item both changed, of lists inside lists', () => {
+    const started = [{ name: 'n', links: ['a', 'b'] }];
+    const mine = [{ name: 'n', links: ['mine', 'b'] }];
+    const theirs = [{ name: 'n', links: ['a', 'theirs'] }];
+    expect(mergeValues(started, mine, theirs)).toStrictEqual({
+      value: mine,
+      asked: [[0]],
+    });
+  });
+
+  it('takes the whole list when one side swapped two blocks of a type and edited them', () => {
+    const [a, b] = [block('A', 'a'), block('B', 'b')];
+    const mine = { list: [block('A', 'mine'), b] };
+    const theirs = { list: [block('B2', 'b'), block('A2', 'a')] };
+    expect(mergeValues({ list: [a, b] }, mine, theirs)).toStrictEqual({
+      value: mine,
+      asked: [['list']],
+    });
+  });
+
+  it('never mixes the fields of two blocks, also when a swap rewrote them all', () => {
+    const [a, b] = [block('A', 'a'), block('B', 'b')];
+    const mine = { list: [block('A', 'mine'), b] };
+    const theirs = { list: [block('B2', 'b2'), block('A2', 'a2')] };
+    expect(mergeValues({ list: [a, b] }, mine, theirs)).toStrictEqual({
+      value: { list: [mine.list[0], theirs.list[1]] },
+      asked: [['list', 0]],
+    });
+  });
 });

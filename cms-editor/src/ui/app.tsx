@@ -928,7 +928,11 @@ export function App({
           {/* A conflict needs the room, so it sits at the top of the scroll area and not in the bar. */}
           {workflow?.conflicts.value.map((conflict) => (
             <div class="conflict" key={conflict.key}>
-              <p role="alert">
+              {/* Drawn again when the fields it asks about change, so that the alert is read again. */}
+              <p
+                role="alert"
+                key={conflict.fields?.map(({ path }) => pathKeyOf(path)).join()}
+              >
                 {conflict.fields
                   ? strings.conflictFields(
                       nameOf?.(conflict.key) ?? conflict.key,

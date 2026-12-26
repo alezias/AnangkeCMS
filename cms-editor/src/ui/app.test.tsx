@@ -3522,3 +3522,155 @@ describe('App: the cover of a page with its own document', () => {
     ]);
   });
 });
+
+/** A post with the kinds of control that could keep a text of their own. */
+const JOIN_SCHEMA = {
+  collections: [
+    {
+      name: 'blog',
+      loader: { kind: 'glob', pattern: '**/*.md' },
+      schema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          subtitle: { type: 'string' },
+          count: { type: 'number' },
+          day: { type: 'string', format: 'date' },
+          tags: { type: 'array', items: { type: 'string' } },
+          extra: {},
+        },
+      },
+    },
+  ],
+};
+
+const JOIN_STARTED = {
+  title: 'T',
+  subtitle: 'one line',
+  count: 1,
+  day: '2026-01-01',
+  tags: ['a', 'b'],
+  extra: { a: 1 },
+};
+
+/** The form of the post, and a Save that is answered with what `theirs` changed. */
+async function joinedPost(theirs: object) {
+  const docs = {
+    'blog/a': {
+      revision: 'r1',
+      value: { data: JOIN_STARTED, body: 'Text' },
+    },
+  };
+  let saves = 0;
+  const server = serverOf(docs, () => {
+    saves += 1;
+    return saves > 1
+      ? savedAnswer()
+      : Response.json(
+          {
+            error: 'conflict',
+            documents: [
+              {
+                key: 'blog/a',
+                revision: 'r2',
+                value: { data: { ...JOIN_STARTED, ...theirs }, body: 'Text' },
+              },
+            ],
+          },
+          { status: 409 },
+        );
+  });
+  const app = mountedApp(async (url, init) =>
+    url === '/api/schema' ? Response.json(JOIN_SCHEMA) : server(url, init),
+  );
+  await openBlogInTree(app.root);
+  must(
+    app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
+  ).click();
+  await settle();
+  const control = <T extends HTMLElement = HTMLInputElement>(path: string) =>
+    must(app.root.querySelector<T>(`[id="field-${path}"]`));
+  const type = async (
+    field: HTMLInputElement | HTMLTextAreaElement,
+    text: string,
+  ) => {
+    field.value = text;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+  };
+  const data = () =>
+    (app.session.value.peek() as { data: Record<string, unknown> }).data;
+  const save = async () => {
+    must(buttonWith(app.root, `${en.save} (1)`)).click();
+    await settle();
+    await settle();
+  };
+  return { app, control, type, data, save };
+}
+
+describe('a change from elsewhere in the open form', () => {
+  it('shows in every control after a join, with the focus where it was', async () => {
+    const theirs = {
+      subtitle: 'two\nlines',
+      count: 2,
+      day: '2026-02-02',
+      tags: ['theirs', 'b'],
+      extra: { a: 2 },
+    };
+    const { app, control, type, data, save } = await joinedPost(theirs);
+    await type(control('title'), 'Mine');
+    const tag = control('tags-0');
+    tag.focus();
+    await save();
+    expect(app.root.textContent).toContain(en.joinedElsewhere);
+    expect(control('tags-0')).toBe(tag);
+    expect(document.activeElement).toBe(tag);
+    expect(tag.value).toBe('theirs');
+    expect(control('count').value).toBe('2');
+    expect(control('day').value).toBe('2026-02-02');
+    expect(control('subtitle').value).toBe('two\nlines');
+    const json = control<HTMLTextAreaElement>('extra');
+    expect(JSON.parse(json.value)).toStrictEqual({ a: 2 });
+    await type(json, `${json.value} `);
+    await type(control('subtitle'), `${control('subtitle').value}!`);
+    expect(data()['extra']).toStrictEqual({ a: 2 });
+    expect(data()['subtitle']).toBe('two\nlines!');
+    render(null, app.root);
+  });
+
+  it('shows in a control that keeps its own text after Use the others', async () => {
+    const { app, control, type, data, save } = await joinedPost({
+      extra: { a: 2 },
+    });
+    await type(control<HTMLTextAreaElement>('extra'), '{"a":3}');
+    await save();
+    must(buttonWith(app.root, en.useTheirs)).click();
+    await settle();
+    await settle();
+    const json = control<HTMLTextAreaElement>('extra');
+    expect(JSON.parse(json.value)).toStrictEqual({ a: 2 });
+    await type(json, `${json.value} `);
+    expect(data()['extra']).toStrictEqual({ a: 2 });
+    render(null, app.root);
+  });
+
+  it('redraws the alert, and changes nothing, when a press finds one more field to choose', async () => {
+    const { app, control, type, data, save } = await joinedPost({
+      title: 'Theirs',
+      subtitle: 'their line',
+    });
+    await type(control('title'), 'Mine');
+    await save();
+    await type(control('subtitle'), 'my line');
+    const alert = () => must(app.root.querySelector('.conflict [role=alert]'));
+    const before = alert();
+    must(buttonWith(app.root, en.useTheirs)).click();
+    await settle();
+    await settle();
+    expect(app.root.querySelectorAll('.conflict li')).toHaveLength(2);
+    expect(alert()).not.toBe(before);
+    expect(data()['title']).toBe('Mine');
+    expect(data()['subtitle']).toBe('my line');
+    render(null, app.root);
+  });
+});

@@ -37,4 +37,17 @@ describe('createRowKeys: the keys of a list are kept by its array', () => {
     const keys = createRowKeys();
     expect(keys.keysOf([])).toStrictEqual([]);
   });
+
+  it('keeps the keys by place for a new array that comes with a new saved document, and not without one', () => {
+    let saved = {};
+    const keys = createRowKeys(() => saved);
+    const first = keys.keysOf(['a', 'b']);
+    expect(keys.keysOf(['x', 'y'])).not.toContain(first[0]);
+    const drawn = keys.keysOf(['a', 'b']);
+    saved = {};
+    const joined = keys.keysOf(['theirs', 'b', 'added']);
+    expect(joined.slice(0, 2)).toStrictEqual(drawn);
+    expect(drawn).not.toContain(joined[2]);
+    expect(new Set(joined).size).toBe(3);
+  });
 });

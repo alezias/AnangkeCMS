@@ -37,6 +37,7 @@ import type { Strings } from '../strings/strings.ts';
 import type { ActionPhase } from './action-states.ts';
 import { type ConflictField, conflictFieldOf } from './conflict-fields.ts';
 import { type DraftEntry, type DraftStore, sameValue } from './draft-store.ts';
+import { pathKeyOf } from './expand-state.ts';
 import { discriminatorsOf } from './layout-kept.ts';
 import { mergeValues } from './merge.ts';
 
@@ -281,20 +282,26 @@ export function createSaveWorkflow(deps: {
       changed();
       return true;
     }
+    ask({ key, revision, value: saved }, { described, asked });
+    return false;
+  }
+  /** Puts the notice of a conflict: the fields to choose between, or none when only the whole document can be chosen. */
+  function ask(
+    conflict: ConflictingDocument,
+    {
+      described,
+      asked,
+    }: Pick<Awaited<ReturnType<typeof compare>>, 'described' | 'asked'>,
+  ) {
+    const { key, revision, value } = conflict;
     const fields = described
       ? asked
           .filter((path) => path.length > 0)
           .map((path) =>
-            conflictFieldOf(described.tree, described.format, saved, path),
+            conflictFieldOf(described.tree, described.format, value, path),
           )
       : [];
-    put({
-      key,
-      revision,
-      value: saved,
-      ...(fields.length > 0 && { fields }),
-    });
-    return false;
+    put({ key, revision, value, ...(fields.length > 0 && { fields }) });
   }
   /** A conflict found outside a Save, such as a restored draft of a document that changed. */
   const addConflict = (conflict: ConflictingDocument) => {
@@ -630,8 +637,11 @@ export function createSaveWorkflow(deps: {
           return;
         }
         const { revision, value } = answer.body;
+        // Without fields the choice is for the whole document: discarding keeps nothing of the draft.
+        const whole = conflict.fields === undefined && choice === 'discard';
         if (
           choice === 'drop' ||
+          whole ||
           revision === null ||
           value === undefined ||
           deps.store.entry(key) === undefined
@@ -641,7 +651,20 @@ export function createSaveWorkflow(deps: {
           done(key);
         } else {
           const side = choice === 'keep' ? 'mine' : 'theirs';
-          take(key, revision, value, (await compare(key, value, side)).value);
+          const merged = await compare(key, value, side);
+          // The draft may have been edited under the notice. A field that is now to choose and is not named there would
+          // lose one side unseen: the notice names it first, and the choice waits for the next press.
+          const named = new Set(
+            conflict.fields?.map(({ path }) => pathKeyOf(path)),
+          );
+          if (
+            conflict.fields &&
+            merged.asked.some((path) => !named.has(pathKeyOf(path)))
+          ) {
+            ask({ key, revision, value }, merged);
+            return;
+          }
+          take(key, revision, value, merged.value);
         }
         if (choice !== 'keep') deps.discarded?.(key);
         changed();
