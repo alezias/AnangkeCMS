@@ -5,6 +5,7 @@
 // cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import { type Browser, chromium, type Frame, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -36,10 +37,7 @@ async function opened(
   key: string,
 ): Promise<Frame> {
   const rendered = (at: string) =>
-    page
-      .locator('footer p[data-level="ok"]')
-      .filter({ hasText: new RegExp(`^Page ${at} rendered in `) })
-      .waitFor({ state: 'attached' });
+    renderedAt(page, at).waitFor({ state: 'attached' });
   await page.goto(`${cmsOrigin}/editor/`);
   await rendered('/');
   const frame = page

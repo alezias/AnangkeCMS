@@ -65,7 +65,11 @@ import { pagePathOfKey } from '../model/permalink.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
 import { saveNoticeOf } from '../model/save-notice.ts';
-import type { PublishBlock, SaveWorkflow } from '../model/save-workflow.ts';
+import type {
+  PublishBlock,
+  PublishedNote,
+  SaveWorkflow,
+} from '../model/save-workflow.ts';
 import {
   isApplePlatform,
   keyshortcutsOf,
@@ -199,6 +203,8 @@ export function App({
   useEffect(() => () => undo?.dispose(), [undo]);
   const saveButton = useRef<HTMLButtonElement>(null);
   const paneScroll = useRef<HTMLDivElement>(null);
+  // The last publish's line that the screen reader has read: a line that comes back is not read a second time.
+  const heardNote = useRef<PublishedNote | undefined>(undefined);
   // The bar grows when a drawer gains a row or shows a question: the focused field stays in view.
   useEffect(() => {
     const pane = paneScroll.current;
@@ -803,8 +809,11 @@ export function App({
   // The line that tells what the preview is doing, or that a discard can be undone, is a candidate for the one notice under the
   // buttons. The others only read out: the button shows the same words.
   const offered = undo?.offered.value;
+  const published = workflow?.published.value;
   const feedback =
-    actions.line === 'savedUpdating' || actions.line === 'waiting';
+    actions.line === 'savedUpdating' ||
+    actions.line === 'waiting' ||
+    actions.line === 'publishing';
   const openKey = session.current.value?.key;
   /** The page the open document's permalink names, when its collection has one. */
   const namedPage =
@@ -850,7 +859,16 @@ export function App({
     busy: actions.save.busy || actions.publish.busy,
     unsaved: publishBlock === 'unsaved',
     restoring: publishBlock === 'restoring',
+    published: published !== undefined,
   });
+  // What the last publish said: the commit's time (or nothing to publish), with the commit as its tooltip.
+  const publishedText =
+    published?.commit === null
+      ? strings.publishNothing
+      : published && strings.publishedAt(published.at);
+  // The line is read out once, when it appears; a line that comes back, or a change of language, is not read again.
+  const announced = notice === 'published' && heardNote.current === published;
+  if (notice === 'published') heardNote.current = published;
   /** Discards a document's draft, from a drawer or from the cover, where it can be undone. True when the draft is gone. */
   const discardDraft = async (
     key: string,
@@ -859,7 +877,7 @@ export function App({
     if (workflow?.busy.peek()) return false;
     // A conflicted draft is discarded by the save workflow, which also clears its conflict.
     if (workflow?.conflicts.peek().some((item) => item.key === key)) {
-      await workflow.resolve(key, 'discard');
+      await workflow.resolve(key, 'drop');
       // The workflow drops the conflict only when the discard succeeds; its Save marks go only then.
       if (workflow.conflicts.peek().some((item) => item.key === key))
         return false;
@@ -928,9 +946,51 @@ export function App({
           {/* A conflict needs the room, so it sits at the top of the scroll area and not in the bar. */}
           {workflow?.conflicts.value.map((conflict) => (
             <div class="conflict" key={conflict.key}>
-              <p>
-                {conflict.key}: {strings.draftChanged}
+              {/* Drawn again when the fields it asks about change, so that the alert is read again. */}
+              <p
+                role="alert"
+                key={conflict.fields?.map(({ path }) => pathKeyOf(path)).join()}
+              >
+                {conflict.fields
+                  ? strings.conflictFields(
+                      nameOf?.(conflict.key) ?? conflict.key,
+                    )
+                  : `${(conflict.revision === null && nameOf?.(conflict.key)) || conflict.key}: ${strings.draftChanged}`}
               </p>
+              {conflict.fields && (
+                <ul>
+                  {conflict.fields.map(({ path, crumbs, other }) => {
+                    const line =
+                      other && strings.otherVersion(other(strings, names));
+                    return (
+                      <li key={pathKeyOf(path)}>
+                        <button
+                          type="button"
+                          class="btn-text"
+                          onClick={() => {
+                            invalidateSearch();
+                            void openAndReveal(
+                              { document: conflict.key, path },
+                              clickSeq.current,
+                              'form',
+                              () => [],
+                            );
+                          }}
+                        >
+                          {strings.fieldPathLabel(
+                            crumbs.map((step) =>
+                              typeof step === 'number'
+                                ? strings.breadcrumbItem(step + 1)
+                                : step,
+                            ),
+                          )}
+                        </button>
+                        {line !== undefined && <p title={line}>{line}</p>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
               <button
                 type="button"
                 disabled={workflow.busy.value}
@@ -944,7 +1004,7 @@ export function App({
                 disabled={workflow.busy.value}
                 onClick={() => void workflow.resolve(conflict.key, 'discard')}
               >
-                {strings.discardMine}
+                {conflict.fields ? strings.useTheirs : strings.discardMine}
               </button>
             </div>
           ))}
@@ -1111,6 +1171,15 @@ export function App({
                       ? undefined
                       : (key) => void workflow.remove(key)
                   }
+                  onOpenPlace={(target) => {
+                    // A place opens as a click in the preview does: the newest click wins, and the form is revealed. A
+                    // place with no path is a document that names this one no more in its draft: it opens at its top.
+                    const seq = clickSeq.current + 1;
+                    clickSeq.current = seq;
+                    if (target.path.length === 0)
+                      void openAtTop(target.document, seq);
+                    else void openAndReveal(target, seq, 'form', () => []);
+                  }}
                   errors={view.draftErrors}
                   saving={workflow?.saveState.value === 'running'}
                   hasPage={namedPage !== undefined}
@@ -1177,6 +1246,7 @@ export function App({
                   <p
                     key={`${index}:${message.text}`}
                     role={message.level === 'error' ? 'alert' : 'status'}
+                    title={message.title}
                   >
                     {message.field === undefined
                       ? message.text
@@ -1244,14 +1314,19 @@ export function App({
                   </p>
                 )}
                 <p
-                  aria-live="polite"
+                  aria-live={announced ? 'off' : 'polite'}
                   className={
-                    notice === 'feedback'
+                    notice === 'feedback' || notice === 'published'
                       ? 'action-line'
                       : 'action-line visually-hidden'
                   }
+                  title={
+                    notice === 'published' && published?.commit
+                      ? strings.publishDone(published.commit.slice(0, 7))
+                      : undefined
+                  }
                 >
-                  {lines[actions.line]}
+                  {notice === 'published' ? publishedText : lines[actions.line]}
                   {offered !== undefined && notice === 'feedback' && (
                     <>
                       {actions.line !== 'none' && ' '}
@@ -1320,7 +1395,7 @@ export function App({
         reportProblem={strings.reportProblem}
         reportProblemHint={strings.reportProblemHint}
         reportDisclosureLabel={strings.reportDisclosureLabel}
-        detailsLabel={strings.detailsLabel}
+        noPageLine={view.noPage === true ? strings.noPageAt : undefined}
         product={
           version === undefined ? undefined : strings.productVersion(version)
         }

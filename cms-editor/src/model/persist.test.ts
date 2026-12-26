@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { StoredDraft } from './draft-store.ts';
+import { createDraftStore, type StoredDraft } from './draft-store.ts';
 import {
   browserStorage,
   createDraftPersister,
@@ -411,7 +411,7 @@ describe('persistDraftOf', () => {
     const remove = vi.fn();
     const entry = entryOf(true);
     persistDraftOf(
-      { entry: () => entry as never },
+      { entry: () => entry as never, startedFrom: () => undefined },
       { schedule, remove },
       'blog/a',
     );
@@ -423,7 +423,7 @@ describe('persistDraftOf', () => {
     const schedule = vi.fn();
     const remove = vi.fn();
     persistDraftOf(
-      { entry: () => entryOf(false) as never },
+      { entry: () => entryOf(false) as never, startedFrom: () => undefined },
       { schedule, remove },
       'blog/a',
     );
@@ -434,8 +434,28 @@ describe('persistDraftOf', () => {
   it('removes the stored draft of a document the store does not hold', () => {
     const schedule = vi.fn();
     const remove = vi.fn();
-    persistDraftOf({ entry: () => undefined }, { schedule, remove }, 'blog/a');
+    persistDraftOf(
+      { entry: () => undefined, startedFrom: () => undefined },
+      { schedule, remove },
+      'blog/a',
+    );
     expect(remove).toHaveBeenCalledExactlyOnceWith('blog/a');
     expect(schedule).not.toHaveBeenCalled();
+  });
+});
+
+describe('the value a draft started from', () => {
+  it('is stored with the draft and read back', () => {
+    const { storage } = memoryStorage({});
+    const persister = createDraftPersister('acme', { storage });
+    const drafts = createDraftStore();
+    drafts.open('a', { revision: 'r1', value: 1 });
+    drafts.set('a', [], 2);
+    persistDraftOf(drafts, persister, 'a');
+    persister.flush();
+    expect(readStoredDrafts('acme', storage)).toStrictEqual([
+      { documentKey: 'a', baseRevision: 'r1', value: 2, base: 1 },
+    ]);
+    persister.dispose();
   });
 });

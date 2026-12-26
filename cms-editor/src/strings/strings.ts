@@ -4,9 +4,6 @@
 // text from below the editor (a build's error line) stays as the server wrote it.
 import type { Landmark } from 'preview-protocol';
 
-/** The render modes the status bar can show (`renderMode` of GET /api/status). */
-type IsolationLabel = 'fresh' | 'shared' | 'auto (checking)';
-
 export interface Strings {
   readonly previewTitle: string;
   readonly documentsHeading: string;
@@ -87,6 +84,9 @@ export interface Strings {
   readonly deleteDocument: string;
   readonly confirmDelete: (name: string) => string;
   readonly confirmDeleteAction: string;
+  /** Above the places that name the document, in place of Delete: the document cannot be deleted until they are removed. Its name is the argument. */
+  readonly deleteInUse: (name: string) => string;
+  readonly placesMore: (count: number) => string;
   readonly badgeError: string;
   readonly badgeReadOnly: string;
   readonly badgeHidden: string;
@@ -132,6 +132,9 @@ export interface Strings {
   readonly savedLine: string;
   readonly savedUpdatingLine: string;
   readonly publishingLine: string;
+  /** The line under the buttons after a publish that made a commit, with the time of its answer (hour and minute, as the sync
+   *  shows them). Its tooltip is the commit (publishDone). */
+  readonly publishedAt: (iso: string) => string;
   readonly waitingForPreview: string;
   /** The line under a disabled Publish: the one cause that applies. */
   readonly publishNeedsRestore: string;
@@ -141,6 +144,10 @@ export interface Strings {
   readonly publishNeedsSave: string;
   readonly keepMine: string;
   readonly discardMine: string;
+  /** The choice of the saved side, field by field. */
+  readonly useTheirs: string;
+  readonly otherVersion: (value: string) => string;
+  readonly emptyValue: string;
   readonly changeStates: Readonly<
     Record<'created' | 'modified' | 'deleted', string>
   >;
@@ -179,8 +186,6 @@ export interface Strings {
   readonly previewMismatch: string;
   /** The page speaks an earlier protocol than the editor, or none. */
   readonly previewOutdated: string;
-  readonly pageReady: (path: string) => string;
-  readonly rendered: (path: string, ms: number) => string;
   /** The status bar's part while a render showed a placeholder for an empty or unresolved image. */
   readonly imagePlaceholder: string;
   /** The status bar's part while a render showed a Markdown body without the site's plugins and highlighting. */
@@ -201,7 +206,14 @@ export interface Strings {
   readonly saveRenderRefused: string;
   readonly saveRequiredEmpty: string;
   readonly saveRequiredUnchecked: string;
-  readonly saveConflict: string;
+  /** A delete refused because the document changed elsewhere. */
+  readonly deleteChanged: string;
+  /** A second conflict of one Save, with nothing left to choose. */
+  readonly saveChangedAgain: string;
+  /** Changes saved elsewhere were joined into unsaved changes with nothing to choose. */
+  readonly joinedElsewhere: string;
+  /** Heads the fields that the unsaved changes and a change saved elsewhere both touched. */
+  readonly conflictFields: (name: string) => string;
   /** The note on a saved document of a fixed collection, which says why the form has no Delete. */
   readonly fixedDocumentNote: string;
   /** The server's `fixed-collection` refusal: the document sits in a collection whose set of documents is fixed. */
@@ -271,16 +283,14 @@ export interface Strings {
   /** The build line while a build runs. The bar shows no build line otherwise, except a failed build's (buildFailed). */
   readonly buildStates: Readonly<{ building: string }>;
   readonly buildFailed: (line: string) => string;
-  /** The Details line that says builds are off: the site turned them off, so the preview does not rebuild after a save. */
+  /** The status bar's line that says builds are off: the site turned them off, so the preview does not rebuild after a save. */
   readonly buildsOff: string;
-  /** The last sync: the ISO time from the server, and the time zone to show it in (undefined: the browser's). The bar shows its hour and minute (syncedMinutes); the full time, with seconds, is in its tooltip and Details. */
+  /** The last sync: the ISO time from the server, and the time zone to show it in (undefined: the browser's). The bar shows its hour and minute (syncedMinutes); the full time, with seconds, is in its tooltip. */
   readonly synced: (iso: string, timeZone?: string) => string;
   /** The last sync in hours and minutes, for the status bar: the same arguments as synced. */
   readonly syncedMinutes: (iso: string, timeZone?: string) => string;
   readonly neverSynced: string;
   readonly syncFailed: (line: string) => string;
-  readonly isolation: (mode: string) => string;
-  readonly isolationModes: Readonly<Record<IsolationLabel, string>>;
   readonly notOnThisPage: string;
   readonly closeDocument: string;
   readonly documentFailed: (text: string) => string;
@@ -431,9 +441,8 @@ export interface Strings {
   /** The status bar's link that downloads GET /api/diagnostics, and the line under it. */
   readonly reportProblem: string;
   readonly reportProblemHint: string;
-  /** The accessible name of the "?" that opens the report disclosure, and the name of the "Details" disclosure of the status bar. */
+  /** The accessible name of the "?" that opens the report disclosure. */
   readonly reportDisclosureLabel: string;
-  readonly detailsLabel: string;
   /** The panel's toggle: its name while the panel is shown (it hides it) and while it is hidden (it shows it). */
   readonly hidePanel: string;
   readonly showPanel: string;

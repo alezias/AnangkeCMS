@@ -11,6 +11,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -47,11 +48,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Moves the frame to a page of the site, as a click inside it would: the frame keeps its preview cookie. */
 async function goTo(
   page: Page,
@@ -81,14 +77,14 @@ describe('the form of the open document at /editor/ on the CMS origin', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 
         // The frame goes to the post, and the editor opens the post's form from the side panel.
         await goTo(page, previewOrigin, '/blog/blog-1');
         await frameOf(page, previewOrigin).waitForURL('**/blog/blog-1');
-        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+        await renderedAt(page, '/blog/blog-1').waitFor({
           state: 'attached',
         });
         await page
@@ -106,12 +102,12 @@ describe('the form of the open document at /editor/ on the CMS origin', () => {
 
         // The frame goes on to the blog and back to the post: the draft is still there, since each page gets the drafts.
         await goTo(page, previewOrigin, '/blog');
-        await statusLine(page, /^Page \/blog rendered in /).waitFor({
+        await renderedAt(page, '/blog').waitFor({
           state: 'attached',
         });
         await goTo(page, previewOrigin, '/blog/blog-1');
         await frameOf(page, previewOrigin).waitForURL('**/blog/blog-1');
-        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+        await renderedAt(page, '/blog/blog-1').waitFor({
           state: 'attached',
         });
         await frameOf(page, previewOrigin)

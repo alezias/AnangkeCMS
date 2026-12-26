@@ -10,6 +10,8 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, inject, it } from 'vitest';
+import { BLOCK_WORDS } from './block-words.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const PAGE = 'landing/product';
@@ -44,11 +46,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 describe('the focus of a new block at /editor/ on the CMS origin', () => {
   it('moves the focus to the title of a new cta block, the first empty required field', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
@@ -56,7 +53,7 @@ describe('the focus of a new block at /editor/ on the CMS origin', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 
@@ -65,9 +62,9 @@ describe('the focus of a new block at /editor/ on the CMS origin', () => {
           location.assign(next);
         }, PATH);
         await frameOf(page, previewOrigin).waitForURL(`**${PATH}`);
-        await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
-          { state: 'attached' },
-        );
+        await renderedAt(page, '/landing/product').waitFor({
+          state: 'attached',
+        });
         await page
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')
@@ -76,7 +73,7 @@ describe('the focus of a new block at /editor/ on the CMS origin', () => {
 
         // The new block is the last row of the blocks list, so its id is the list's id and its position.
         const blocks = page.getByRole('group', { name: /^Blocks/ });
-        const legends = blocks.locator('.row-block');
+        const legends = blocks.locator(BLOCK_WORDS);
         const existing = await legends.count();
         const add = blocks.getByRole('button', {
           name: 'Add cta block',

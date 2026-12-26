@@ -123,7 +123,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 121488 B, budget 121788 B), because the browser downloads the
+    budget (measured 125574 B, budget 125874 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -199,14 +199,72 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     in both languages, and the message that goes when the field's value changes)
     and the publishing line that says it can take a few minutes: 307 B on top of the
     120717 B of origin/main then.
-    It was raised to 121589 B, the measured size plus 300 B, for the tag on the
+    It was raised to 121585 B, the measured size plus 300 B, for the section
+    tags and the breadcrumb labels: a block's tag from the words of its add
+    button, the name that falls back to them, the field label of each breadcrumb
+    step, and no required mark in an optional group that holds nothing: 261 B on
+    top of the 121024 B of origin/main then, more than the 150 B the change was
+    planned for.
+    It was raised to 122041 B, the measured size plus 300 B, for the Show in preview
+    icon at the end of each field's label line, the list of simple values, whose
+    rows draw no label of their own, the list of lists whose row keeps its own
+    buttons, the changed word that the dot of a simple value adds to its name, and
+    the buttons that wrap to the right edge of their row: 456 B on top of the
+    121285 B of origin/main then, 6 B above the 450 B agreed for that change and
+    accepted.
+    It was raised to 122433 B, the measured size plus 300 B, for a code of a help
+    text that the settings file declares: the code drawn as a chip with its value
+    beside it, the folding component that draws it, the form's value of each code
+    (the one the editor holds for its document, saved or not) and the value that an open document's
+    answer gives, and the chip's styles: 392 B on top of the 121741 B of
+    origin/main then.
+    It was raised to 122304 B, the measured size plus 300 B, for the places a delete
+    names, each named as the form names its item, with the Cancel of the list and
+    the start-aligned text of its buttons: 719 B on top of the 121285 B of
+    the branch with the section names in the form then.
+    It was raised to 121618 B, the measured size plus 300 B, for the places that
+    name a document, asked before a delete: the question to the server and the
+    list of places it answers, each a button that opens its field, and the
+    words of the in-use line in both languages: 294 B on top of the 121024 B of
+    origin/main then.
+    It was raised to 122482 B, the measured size plus 300 B, for the places a delete
+    names past the first ten, read at once and counted in a line of their own, a place
+    whose reference the draft no longer holds named by its document alone, and the
+    Cancel on a line of its own: 897 B on top of the 121285 B of t3/form-names, within
+    the 900 B allowed for this change.
+    It was raised to 123345 B, the measured size plus 300 B, for the in-use line naming
+    the document, in both languages, and the places as links in a list, one to a line,
+    with the rest counted in its last line. With the rest of the change that names
+    where a document is used it is 912 B on top of the 122133 B of
+    origin/main then, agreed up to 950 B.
+    It was raised to 125351 B, the measured size plus 300 B, for two tabs on
+    one document: the module that joins an unsaved document with what was saved
+    meanwhile (about 290 B), the labels of the fields to choose between and the
+    line with the other version of each (about 420 B), the words in both
+    languages (about 180 B), what keeps the open form and the notice true after a
+    join (the rows and the controls that keep their text, the second comparing at
+    a press; about 250 B), and the comparing, the second Save, the notice, its
+    styles and the stored value an unsaved change started from (the rest):
+    2006 B on top of the 123045 B of origin/main then, more than the
+    900 B first estimated and accepted.
+    It was raised to 125424 B, the measured size plus 300 B, for the Reload
+    preview button's turn: the shell's loading state from the start of a load to
+    the page on screen or a message, the busy mark on the button, and its tint
+    and turn in the stylesheet: 73 B on top of the 125051 B of origin/main then.
+    It was set to 125374 B, the measured size plus 300 B, for the status bar without its Details
+    disclosure, preview mode and render line, the publish texts under the buttons ("Publishing",
+    "Published at 17:40." or "Nothing to publish"), and the moving line, the slower ring and the
+    reduced-motion fades of a Save or a publish: 50 B below the 125124 B of origin/main then. What
+    the dropped Details gave back paid for the publish line, the moving line and the fades, so the
+    editor does not get smaller by it, as agreed.
+    It was raised to 125685 B, the measured size plus 300 B, for the tag on the
     outline of a field with no position of its own: the text of the tag and its
     cut of a value longer than 40 characters with an ellipsis, the editor's part
     that sends the tag with the field's value as it is typed (`field-tag.ts` and
-    the form): 265 B on top of the 121024 B of origin/main then.
-    It was raised to 121788 B, the measured size plus 300 B, for the reference
-    field that sends the preview its chosen document: 199 B on top of the
-    121289 B of the branch with the outline's tag.
+    the form): 311 B on top of the 125074 B of origin/main then.
+    It was raised to 125874 B, the measured size plus 300 B, for the reference
+    field that sends the preview its chosen document: 189 B on top of the
+    125385 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
@@ -521,8 +579,10 @@ computed styles, and the editor-origin check.
   machine).
 - **How it works:** a harness page on port 5174 (`origin.ts`) plays the editor.
   `global-setup.ts` builds `site.config.ts` (the sample site) and starts it on a
-  free port with the harness origin in `PREVIEW_EDITOR_ORIGINS`. The harness loads
-  that preview in an iframe and sends it the real protocol messages.
+  free port with the harness origin in `PREVIEW_EDITOR_ORIGINS`. It also starts the
+  fixture `trailing-slash-base-site` under its base (`/docs`), for
+  `base-path.browser.test.ts`. The harness loads that preview in an iframe and sends
+  it the real protocol messages.
   `commands.ts` holds the custom commands (`previewEval`, `delayRenders`, and
   others) that run in Node with Playwright's API, because the iframe is
   cross-origin to the harness page.

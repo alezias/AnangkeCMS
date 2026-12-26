@@ -14,6 +14,8 @@ export interface Message {
   readonly text: string;
   /** The key of the document whose form the message belongs next to. */
   readonly field?: string;
+  /** The tooltip of the message: the full text of a short one (the commit of a publish). */
+  readonly title?: string;
 }
 
 function at(level: MessageLevel, text: string, field?: string): Message {
@@ -82,8 +84,8 @@ export function requiredUncheckedMessage(
 
 /**
  * The messages of a refused save. A conflict on a document the save sent as a new one (`created`, a create whose path the
- * server already holds) is the `exists` refusal: the server answers that create with a conflict. Any other conflict is the
- * usual one, which the page answers with its reload and keep buttons.
+ * server already holds) is the `exists` refusal: the server answers that create with a conflict. Any other conflict has no
+ * message here: the page joins the two changes, or asks in its own notice.
  */
 export function saveFailureMessages(
   failure: ApiFailure,
@@ -91,14 +93,12 @@ export function saveFailureMessages(
   strings: Strings = en,
 ): Message[] {
   if (failure.code !== 'conflict') return failureMessages(failure, strings);
-  return failure.body.documents.map((doc) =>
-    created.has(doc.key)
-      ? at('error', existsText(doc.key, strings), doc.key)
-      : at('error', strings.saveConflict, doc.key),
-  );
+  return failure.body.documents
+    .filter((doc) => created.has(doc.key))
+    .map((doc) => at('error', existsText(doc.key, strings), doc.key));
 }
 
-/** The messages of a failed request. A 409 `conflict` names each document, which the page answers with its reload and keep buttons. */
+/** The messages of a failed request. */
 export function failureMessages(
   failure: ApiFailure,
   strings: Strings = en,
@@ -121,10 +121,9 @@ function plainText(failure: ApiFailure, strings: Strings): string {
 
 function codedMessages(failure: CodedFailure, strings: Strings): Message[] {
   switch (failure.code) {
+    // The page answers a conflict itself: it joins the two changes, or asks in its own notice.
     case 'conflict':
-      return failure.body.documents.map((doc) =>
-        at('error', strings.saveConflict, doc.key),
-      );
+      return [];
     case 'invalid':
       if (failure.body.errors.length === 0)
         return [at('error', strings.saveInvalid)];
@@ -208,6 +207,10 @@ export function deleteFailureMessages(
         failure.body.document,
       ),
     ];
+  if (failure.code === 'conflict')
+    return failure.body.documents.map((doc) =>
+      at('error', strings.deleteChanged, doc.key),
+    );
   return failureMessages(failure, strings);
 }
 
@@ -271,15 +274,12 @@ function referrersText(
   }
 }
 
-/** The messages of a publish that answered 200: the commit (or "nothing to publish"), then each warning. */
-export function publishMessages(
+/** The messages of a publish that answered 200, for the strip above the buttons: each warning. The commit, or "nothing to
+ *  publish", is not one of them: the editor says it under the buttons (see the save workflow's published note). */
+export function publishWarnings(
   body: PublishBody,
   strings: Strings = en,
 ): Message[] {
-  const published =
-    body.commit === null
-      ? at('ok', strings.publishNothing)
-      : at('ok', strings.publishDone(body.commit.slice(0, 7)));
   const overwritten = body.overwritten.map((entry) =>
     at(
       'warning',
@@ -294,7 +294,7 @@ export function publishMessages(
     body.buildCheckSkipped === undefined
       ? []
       : [at('warning', strings.publishBuildCheckSkipped)];
-  return [published, ...overwritten, ...renamed, ...skipped];
+  return [...overwritten, ...renamed, ...skipped];
 }
 
 /** The messages of a failed publish. A code of the publish stage has its own text; an answer with no code gets its status and text. */

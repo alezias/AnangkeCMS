@@ -11,6 +11,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const PAGE = 'landing/product';
@@ -45,11 +46,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
     .find((item) => item.url().startsWith(previewOrigin));
   if (frame === undefined) throw new Error('no preview frame');
   return frame;
-}
-
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
 /** Moves the frame to a page of the site, as a click inside it would: the frame keeps its preview cookie. */
@@ -110,13 +106,13 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await goTo(page, previewOrigin, PATH);
-        await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
-          { state: 'attached' },
-        );
+        await renderedAt(page, '/landing/product').waitFor({
+          state: 'attached',
+        });
         await page
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')
@@ -153,7 +149,7 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         await nav.evaluate((el) => {
           el.style.flex = '0 0 150px';
         });
-        await browserExpect(steps).toHaveText(['blocks', '…', 'label']);
+        await browserExpect(steps).toHaveText(['Blocks', '…', 'Label']);
         await steadyTrail(page);
         await steps.first().getByRole('button').focus();
         await page.keyboard.press('Tab');
@@ -162,10 +158,10 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         ).toBeFocused();
         await page.keyboard.press('Enter');
         await browserExpect(steps).toHaveText([
-          'blocks',
+          'Blocks',
           'Item 1',
-          'button',
-          'label',
+          'Button',
+          'Label',
         ]);
         await browserExpect(
           nav.getByRole('button', { name: 'Item 1' }),
@@ -177,7 +173,7 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
           el.open = false;
         });
         await browserExpect(group).not.toHaveAttribute('open', '');
-        await nav.getByRole('button', { name: 'button', exact: true }).click();
+        await nav.getByRole('button', { name: 'Button', exact: true }).click();
         await browserExpect(group).toHaveAttribute('open', '');
         await browserExpect(label).toBeFocused();
 
@@ -209,14 +205,14 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await frameOf(page, previewOrigin).evaluate(() => {
           location.assign('/blog/blog-1');
         });
         await frameOf(page, previewOrigin).waitForURL('**/blog/blog-1');
-        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+        await renderedAt(page, '/blog/blog-1').waitFor({
           state: 'attached',
         });
         await page
@@ -265,7 +261,7 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         try {
           const page = await context.newPage();
           await page.goto(`${cmsOrigin}/editor/`);
-          await statusLine(page, /^Page \/ rendered in /).waitFor({
+          await renderedAt(page, '/').waitFor({
             state: 'attached',
           });
           await page
@@ -323,7 +319,7 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
             };
           });
           expect(shape?.overflow).toBeLessThanOrEqual(0);
-          expect(shape?.texts.at(-1)).toBe('name');
+          expect(shape?.texts.at(-1)).toBe('Name');
           expect(shape?.fold).toBe(true);
           // The current step is not clipped, not even by a fraction of a pixel (which would show as an ellipsis).
           expect(shape?.currentWhole).toBe(true);

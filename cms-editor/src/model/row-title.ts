@@ -1,7 +1,12 @@
 // The title of a list row: the first text its item holds, so a collapsed row says which item it is. Pure. The values come from
 // the site's content, so keys are looked up as own properties only.
 
-import { branchOf, type FieldNode } from 'cms-contract';
+import {
+  branchOf,
+  type FieldNode,
+  readableLabel,
+  type UnionBranch,
+} from 'cms-contract';
 
 /** The longest title: a longer text is cut, so a row never puts a whole paragraph in the page. The stylesheet folds the rest. */
 const TITLE_LENGTH = 120;
@@ -10,6 +15,35 @@ const TITLE_LENGTH = 120;
  *  edited in place. */
 export function hasRowBody(item: FieldNode): boolean {
   return item.kind === 'group' || item.kind === 'union';
+}
+
+/** Whether an item of one value is drawn by a field frame, which draws the buttons of its row at its end. Every scalar kind is;
+ *  a list is drawn by the form itself, with no frame, so its row draws the buttons beside it. */
+export function hasFieldFrame(item: FieldNode): boolean {
+  return !hasRowBody(item) && item.kind !== 'list';
+}
+
+/** The tag of a block: the words its add button shows, its title when it has one, else its type's name as words. Undefined
+ *  when there is no block, or no words for it. */
+export function blockTagOf(
+  branch: UnionBranch | undefined,
+): string | undefined {
+  if (branch === undefined) return undefined;
+  const title = branch.title?.trim() ?? '';
+  const words = title === '' ? readableLabel(branch.type) : title;
+  return words === '' ? undefined : words;
+}
+
+/** Whether two names read the same, ignoring case and accents. */
+export function sameNameOf(a: string, b: string): boolean {
+  return fold(a) === fold(b);
+}
+
+function fold(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase();
 }
 
 /** The last part of a path or an address: an image shows as its file name. */
@@ -59,4 +93,19 @@ export function rowTitleOf(item: FieldNode, value: unknown): string {
   if (item.kind !== 'union') return '';
   const branch = branchOf(item, value);
   return branch === undefined ? '' : firstTitleIn(branch.fields, value);
+}
+
+/** The name of the row that holds `value` at `position` (1-based) of a list: its title, else the words of its block, else
+ *  the position's name from `itemTitle`. The form draws the same name on the row. */
+export function rowNameOf(
+  item: FieldNode,
+  value: unknown,
+  position: number,
+  itemTitle: (position: number) => string,
+): string {
+  const title = rowTitleOf(item, value);
+  if (title !== '') return title;
+  const tag =
+    item.kind === 'union' ? blockTagOf(branchOf(item, value)) : undefined;
+  return tag ?? itemTitle(position);
 }

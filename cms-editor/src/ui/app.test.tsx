@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { signal } from '@preact/signals';
 import type { ChangedDocument, DocumentListBody } from 'cms-contract';
+import { fieldTree } from 'cms-contract';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
@@ -12,6 +13,7 @@ import {
   getSchema,
 } from '../api/api.ts';
 import type { ActionPhase } from '../model/action-states.ts';
+import { conflictFieldOf } from '../model/conflict-fields.ts';
 import {
   createDocumentSession,
   type DocumentSession,
@@ -33,6 +35,7 @@ import {
 import {
   createSaveWorkflow,
   type PublishBlock,
+  type PublishedNote,
 } from '../model/save-workflow.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
@@ -45,6 +48,7 @@ const EMPTY: ShellView = {
   frameLoads: 0,
   frameText: undefined,
   unanswered: false,
+  loading: false,
   path: undefined,
   documents: [],
   pageReads: [],
@@ -116,7 +120,6 @@ function actionsOf(
       sync: undefined,
       syncDetail: undefined,
       buildsOff: undefined,
-      isolation: undefined,
       building: build.building ?? false,
     },
   });
@@ -251,7 +254,9 @@ function sessionStub(open?: OpenDocument) {
     write: vi.fn(),
     treeOf: async () => undefined,
     searchable: async () => undefined,
+    heldValue: () => undefined,
     listed: async () => false,
+    usersOf: async () => undefined,
     savedAt: () => undefined,
     savedValue: () => signal<unknown>(undefined),
   };
@@ -712,6 +717,88 @@ describe('App: the workflow, the actions and the discard', () => {
     );
   });
 
+  it('keeps the publish texts beside the buttons, not in the status bar', () => {
+    const { root } = attachedApp({
+      workflow: workflowWith({ publish: 'running' }),
+    });
+    expect(root.querySelector('.action-line')?.textContent).toBe(
+      'Publishing. This can take a few minutes…',
+    );
+    expect(root.querySelectorAll('footer > ul > li')).toHaveLength(0);
+  });
+
+  it('shows the time of a publish under the buttons, with the commit as its tooltip, and nothing in the strip', () => {
+    const at = new Date(2026, 11, 6, 17, 40, 9).toISOString();
+    const { root } = attachedApp({
+      workflow: {
+        ...workflowWith({ publish: 'done' }),
+        published: signal<PublishedNote | undefined>({
+          commit: 'abcdef012345',
+          at,
+        }),
+      },
+    });
+    const line = root.querySelector('.action-line');
+    expect(line?.textContent).toBe('Published at 17:40.');
+    expect(line?.getAttribute('title')).toBe('Published abcdef0.');
+    expect(root.querySelector('.bar-messages p')).toBeNull();
+  });
+
+  it('says Nothing to publish in the same place, with no tooltip', () => {
+    const { root } = attachedApp({
+      workflow: {
+        ...workflowWith(),
+        published: signal<PublishedNote | undefined>({
+          commit: null,
+          at: new Date().toISOString(),
+        }),
+      },
+    });
+    const line = root.querySelector('.action-line');
+    expect(line?.textContent).toBe(en.publishNothing);
+    expect(line?.hasAttribute('title')).toBe(false);
+  });
+
+  it('keeps the line under the buttons once the button is Publish again, and reads it out once', async () => {
+    const published = signal<PublishedNote | undefined>({
+      commit: 'abcdef012345',
+      at: new Date(2026, 11, 6, 17, 40, 9).toISOString(),
+    });
+    const { root } = attachedApp({
+      workflow: { ...workflowWith({ publish: 'idle' }), published },
+    });
+    const line = () => must(root.querySelector<HTMLElement>('.action-line'));
+    expect(line().textContent).toBe('Published at 17:40.');
+    expect(line().getAttribute('aria-live')).toBe('polite');
+    const note = published.peek();
+    await act(() => {
+      published.value = undefined;
+    });
+    expect(line().className).toContain('visually-hidden');
+    await act(() => {
+      published.value = note;
+    });
+    expect(line().textContent).toBe('Published at 17:40.');
+    expect(line().getAttribute('aria-live')).toBe('off');
+  });
+
+  it('keeps a publish error in the strip, and the line under the buttons says nothing', () => {
+    const { root } = attachedApp({
+      workflow: {
+        ...workflowWith({ publish: 'error' }),
+        messages: signal([
+          { level: 'error' as const, text: 'The publish failed.' },
+        ]),
+      },
+    });
+    expect(
+      root.querySelector('.bar-messages [role="alert"]')?.textContent,
+    ).toBe('The publish failed.');
+    expect(root.querySelector('.action-line')?.className).toContain(
+      'visually-hidden',
+    );
+  });
+
   it('notes a document opened from the page list', () => {
     const { root, shell } = attachedApp({
       view: { ...EMPTY, documents: ['blog/a'] },
@@ -765,7 +852,7 @@ describe('App: the workflow, the actions and the discard', () => {
     });
     await discardFromDrawer(root, 'blog/a');
     await settle();
-    expect(resolved.resolve).toHaveBeenCalledWith('blog/a', 'discard');
+    expect(resolved.resolve).toHaveBeenCalledWith('blog/a', 'drop');
     expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
     expect(drafts.discard).not.toHaveBeenCalled();
   });
@@ -787,7 +874,7 @@ describe('App: the workflow, the actions and the discard', () => {
     });
     await discardFromDrawer(root, 'blog/a');
     await settle();
-    expect(kept.resolve).toHaveBeenCalledWith('blog/a', 'discard');
+    expect(kept.resolve).toHaveBeenCalledWith('blog/a', 'drop');
     expect(shell.draftDiscarded).not.toHaveBeenCalled();
   });
 
@@ -808,7 +895,7 @@ describe('App: the workflow, the actions and the discard', () => {
     // The conflict of blog/b stays, but the draft's own conflict is gone: the draft is reported discarded.
     expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
     await settle();
-    expect(both.resolve).toHaveBeenCalledWith('blog/a', 'discard');
+    expect(both.resolve).toHaveBeenCalledWith('blog/a', 'drop');
   });
 
   it('does not treat a draft as conflicted when a conflict names another document', async () => {
@@ -1594,6 +1681,72 @@ describe('App', () => {
       ['blog/a', 'discard'],
     ]);
   });
+  it('says what the other side holds under each field, and no line under a list', async () => {
+    const { shell } = shellWith(EMPTY);
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            a: { type: 'string' },
+            b: { type: 'string', cms: 'reference', collection: 'authors' },
+            c: { type: 'string', cms: 'reference', collection: 'authors' },
+            d: { type: 'array', items: { type: 'string' } },
+          },
+        },
+      },
+      value: {},
+    });
+    const saved = { a: '', b: 'ada', c: 'gone', d: [] };
+    const fields = ['a', 'b', 'c', 'd'].map((key) =>
+      conflictFieldOf(tree, 'json', saved, [key]),
+    );
+    const workflow = workflowWith();
+    // The second was deleted elsewhere: it is named too, while its name is still known.
+    workflow.conflicts.value = [
+      { key: 'blog/a', revision: 'r', value: {}, fields },
+      { key: 'authors/ada', revision: null },
+    ] as unknown as typeof workflow.conflicts.value;
+    const ensure = vi.fn();
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        services={servicesStub()}
+        workflow={workflow}
+        names={{
+          nameOf: (key) => (key === 'authors/ada' ? 'Ada Byron' : undefined),
+          itemOf: () => undefined,
+          ensure,
+          refresh: vi.fn(),
+          list: async () => listOf('blog/a'),
+          reload: async () => listOf('blog/a'),
+        }}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    await settle();
+    expect(
+      [...root.querySelectorAll('.conflict li')].map(
+        (item) => item.querySelector('p')?.textContent,
+      ),
+    ).toStrictEqual([
+      en.otherVersion(en.emptyValue),
+      en.otherVersion('Ada Byron'),
+      en.otherVersion('gone'),
+      undefined,
+    ]);
+    expect(
+      root.querySelectorAll('.conflict p[role="alert"]')[1]?.textContent,
+    ).toBe(`Ada Byron: ${en.draftChanged}`);
+    expect(ensure).toHaveBeenCalledWith(['authors/gone']);
+    render(null, root);
+  });
+
   it('disables save, publish and conflict choices when the workflow cannot run', () => {
     const { shell } = shellWith(EMPTY);
     const base = createSaveWorkflow({
@@ -1666,7 +1819,7 @@ describe('App', () => {
     ['running', 'idle', false, false, en.savingLine, false],
     ['done', 'idle', false, false, en.savedLine, false],
     ['done', 'idle', true, true, en.savedUpdatingLine, true],
-    ['idle', 'running', false, false, en.publishingLine, false],
+    ['idle', 'running', false, false, en.publishingLine, true],
     ['idle', 'running', false, true, en.waitingForPreview, true],
     ['idle', 'running', true, false, en.waitingForPreview, true],
   ])(
@@ -1876,7 +2029,6 @@ describe('App', () => {
         sync: 'Synced 10:05',
         syncDetail: undefined,
         buildsOff: undefined,
-        isolation: undefined,
         building: false,
       },
     });
@@ -2012,7 +2164,7 @@ describe('App', () => {
       root,
     );
     await discardFromDrawer(root, 'landing/product');
-    expect(resolve.mock.calls).toEqual([['landing/product', 'discard']]);
+    expect(resolve.mock.calls).toEqual([['landing/product', 'drop']]);
     expect(restoration.discard).not.toHaveBeenCalled();
     expect(shell.draftDiscarded).not.toHaveBeenCalled();
   });
@@ -2054,7 +2206,7 @@ describe('App', () => {
     );
     await discardFromDrawer(root, 'landing/product');
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(workflow.resolve).toHaveBeenCalledWith('landing/product', 'discard');
+    expect(workflow.resolve).toHaveBeenCalledWith('landing/product', 'drop');
     expect(shell.draftDiscarded).toHaveBeenCalledWith('landing/product');
   });
 
@@ -2404,6 +2556,8 @@ function mountedApp(
     resolved: (key) => session.resolved?.(key),
     discarded: (key) => session.discarded?.(key),
     removed: (key) => session.removed(key),
+    treeOf: (key, value) => session.treeOf(key, value),
+    joined: (key, revision, saved) => session.joined?.(key, revision, saved),
   });
   const session = createDocumentSession({
     fetchImpl,
@@ -2554,12 +2708,22 @@ describe('the new-document paths through the real session and workflow', () => {
       app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
     ).click();
     await settle();
+    // The draft holds another title than the one saved meanwhile, so there is one field to choose between.
+    app.session.write(['data', 'title'], 'Mine');
+    await settle();
     await deleteFromForm(app.root);
+    expect(app.root.querySelector('.conflict p')?.textContent).toBe(
+      en.conflictFields('blog/a'),
+    );
+    expect(app.root.querySelector('.conflict li button')).not.toBeNull();
+    const line = app.root.querySelector('.conflict li p');
+    expect(line?.textContent).toBe(en.otherVersion('Theirs'));
+    expect(line?.getAttribute('title')).toBe(en.otherVersion('Theirs'));
     expect(buttonWith(app.root, en.keepMine)).toBeDefined();
-    expect(buttonWith(app.root, en.discardMine)).toBeDefined();
-    // Keep mine is tonal (no kind class); Discard mine is a text button.
+    expect(buttonWith(app.root, en.discardMine)).toBeUndefined();
+    // Keep mine is tonal (no kind class); Use the others is a text button.
     expect(buttonWith(app.root, en.keepMine)?.className).toBe('');
-    expect(buttonWith(app.root, en.discardMine)?.className).toBe('btn-text');
+    expect(buttonWith(app.root, en.useTheirs)?.className).toBe('btn-text');
     must(buttonWith(app.root, en.keepMine)).click();
     await settle();
     await deleteFromForm(app.root);
@@ -3440,5 +3604,177 @@ describe('App: the cover of a page with its own document', () => {
       en.pageMissing,
       en.pageMissingUndo,
     ]);
+  });
+});
+
+/** A post with the kinds of control that could keep a text of their own. */
+const JOIN_SCHEMA = {
+  collections: [
+    {
+      name: 'blog',
+      loader: { kind: 'glob', pattern: '**/*.md' },
+      schema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          subtitle: { type: 'string' },
+          count: { type: 'number' },
+          day: { type: 'string', format: 'date' },
+          tags: { type: 'array', items: { type: 'string' } },
+          extra: {},
+        },
+      },
+    },
+  ],
+};
+
+const JOIN_STARTED = {
+  title: 'T',
+  subtitle: 'one line',
+  count: 1,
+  day: '2026-01-01',
+  tags: ['a', 'b'],
+  extra: { a: 1 },
+};
+
+/** The form of the post, and a Save that is answered with what `theirs` changed. */
+async function joinedPost(theirs: object) {
+  const docs = {
+    'blog/a': {
+      revision: 'r1',
+      value: { data: JOIN_STARTED, body: 'Text' },
+    },
+  };
+  let saves = 0;
+  const server = serverOf(docs, () => {
+    saves += 1;
+    return saves > 1
+      ? savedAnswer()
+      : Response.json(
+          {
+            error: 'conflict',
+            documents: [
+              {
+                key: 'blog/a',
+                revision: 'r2',
+                value: { data: { ...JOIN_STARTED, ...theirs }, body: 'Text' },
+              },
+            ],
+          },
+          { status: 409 },
+        );
+  });
+  const app = mountedApp(async (url, init) =>
+    url === '/api/schema' ? Response.json(JOIN_SCHEMA) : server(url, init),
+  );
+  await openBlogInTree(app.root);
+  must(
+    app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
+  ).click();
+  await settle();
+  const control = <T extends HTMLElement = HTMLInputElement>(path: string) =>
+    must(app.root.querySelector<T>(`[id="field-${path}"]`));
+  const type = async (
+    field: HTMLInputElement | HTMLTextAreaElement,
+    text: string,
+  ) => {
+    field.value = text;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+  };
+  const data = () =>
+    (app.session.value.peek() as { data: Record<string, unknown> }).data;
+  const save = async () => {
+    must(buttonWith(app.root, `${en.save} (1)`)).click();
+    await settle();
+    await settle();
+  };
+  return { app, control, type, data, save };
+}
+
+describe('a change from elsewhere in the open form', () => {
+  it('shows in every control after a join, with the focus where it was', async () => {
+    const theirs = {
+      subtitle: 'two\nlines',
+      count: 2,
+      day: '2026-02-02',
+      tags: ['theirs', 'b'],
+      extra: { a: 2 },
+    };
+    const { app, control, type, data, save } = await joinedPost(theirs);
+    await type(control('title'), 'Mine');
+    const tag = control('tags-0');
+    tag.focus();
+    await save();
+    expect(app.root.textContent).toContain(en.joinedElsewhere);
+    expect(control('tags-0')).toBe(tag);
+    expect(document.activeElement).toBe(tag);
+    expect(tag.value).toBe('theirs');
+    expect(control('count').value).toBe('2');
+    expect(control('day').value).toBe('2026-02-02');
+    expect(control('subtitle').value).toBe('two\nlines');
+    const json = control<HTMLTextAreaElement>('extra');
+    expect(JSON.parse(json.value)).toStrictEqual({ a: 2 });
+    await type(json, `${json.value} `);
+    await type(control('subtitle'), `${control('subtitle').value}!`);
+    expect(data()['extra']).toStrictEqual({ a: 2 });
+    expect(data()['subtitle']).toBe('two\nlines!');
+    render(null, app.root);
+  });
+
+  it('names an item of a list to choose by its position, and a press goes to its field', async () => {
+    const { app, control, type, save } = await joinedPost({
+      tags: ['theirs', 'b'],
+    });
+    await type(control('tags-0'), 'mine');
+    await save();
+    const field = must(
+      app.root.querySelector<HTMLButtonElement>('.conflict li button'),
+    );
+    expect(field.textContent).toBe(
+      en.fieldPathLabel(['Tags', en.breadcrumbItem(1)]),
+    );
+    control('title').focus();
+    field.click();
+    await settle();
+    await settle();
+    expect(document.activeElement).toBe(control('tags-0'));
+    render(null, app.root);
+  });
+
+  it('shows in a control that keeps its own text after Use the others', async () => {
+    const { app, control, type, data, save } = await joinedPost({
+      extra: { a: 2 },
+    });
+    await type(control<HTMLTextAreaElement>('extra'), '{"a":3}');
+    await save();
+    must(buttonWith(app.root, en.useTheirs)).click();
+    await settle();
+    await settle();
+    const json = control<HTMLTextAreaElement>('extra');
+    expect(JSON.parse(json.value)).toStrictEqual({ a: 2 });
+    await type(json, `${json.value} `);
+    expect(data()['extra']).toStrictEqual({ a: 2 });
+    render(null, app.root);
+  });
+
+  it('redraws the alert, and changes nothing, when a press finds one more field to choose', async () => {
+    const { app, control, type, data, save } = await joinedPost({
+      title: 'Theirs',
+      subtitle: 'their line',
+    });
+    await type(control('title'), 'Mine');
+    await save();
+    await type(control('subtitle'), 'my line');
+    const alert = () => must(app.root.querySelector('.conflict [role=alert]'));
+    const before = alert();
+    must(buttonWith(app.root, en.useTheirs)).click();
+    await settle();
+    await settle();
+    expect(app.root.querySelectorAll('.conflict li')).toHaveLength(2);
+    expect(alert()).not.toBe(before);
+    expect(data()['title']).toBe('Mine');
+    expect(data()['subtitle']).toBe('my line');
+    render(null, app.root);
   });
 });

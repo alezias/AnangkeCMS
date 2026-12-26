@@ -14,6 +14,7 @@ import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { waitForChoice } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const PAGE = 'landing/product';
@@ -49,11 +50,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Opens the editor on the product page, with its document open in the form. */
 async function openProduct(
   page: Page,
@@ -61,7 +57,7 @@ async function openProduct(
   previewOrigin: string,
 ): Promise<Frame> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   const frame = frameOf(page, previewOrigin);
@@ -69,7 +65,7 @@ async function openProduct(
     location.assign(next);
   }, PATH);
   await frame.waitForURL(`**${PATH}`);
-  await statusLine(page, /^Page \/landing\/product rendered in /).waitFor({
+  await renderedAt(page, '/landing/product').waitFor({
     state: 'attached',
   });
   await page.locator('aside li', { hasText: PAGE }).getByRole('button').click();

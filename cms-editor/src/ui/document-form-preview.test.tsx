@@ -67,11 +67,15 @@ const SHOP_SCHEMA = {
   properties: {
     heading: { type: 'string' },
     product: { type: 'string', cms: 'reference', collection: 'products' },
+    also: {
+      type: 'array',
+      items: { type: 'string', cms: 'reference', collection: 'products' },
+    },
   },
 };
 
 const VALUES: Record<string, unknown> = {
-  'shop/one': { heading: 'Shop', product: 'a' },
+  'shop/one': { heading: 'Shop', product: 'a', also: ['b'] },
   'tree/one': {
     variant: 'plain',
     hide: false,
@@ -207,7 +211,9 @@ describe('the preview map in the field rows', () => {
     );
     const { root } = await formOf('pages/one', { shown });
     const title = fieldRow(root, 'Title');
-    expect(title.querySelector('button')?.textContent).toBe(en.showInPreview);
+    expect(title.querySelector('button')?.getAttribute('aria-label')).toBe(
+      en.showInPreview,
+    );
     expect(title.querySelector('.field-mark')).toBeNull();
     expect(
       fieldRow(root, 'Meta').querySelector('.field-mark')?.textContent,
@@ -1047,8 +1053,24 @@ describe('a reference field and the preview', () => {
     await settled();
     const row = fieldRow(root, 'Product');
     const select = row.querySelector('select') as HTMLSelectElement;
-    return { row, select, onHighlight, onScrollTo };
+    return { root, row, select, onHighlight, onScrollTo };
   }
+
+  it('sends the chosen document of a row in a list of references', async () => {
+    const { root, onHighlight } = await shopForm({ 'products/b': [['name']] });
+    const select = root.querySelector<HTMLSelectElement>('.row-field select');
+    select?.focus();
+    await settled();
+    expect(select?.closest('.row-field')?.getAttribute('data-chosen')).toBe(
+      'products/b',
+    );
+    expect(onHighlight).toHaveBeenLastCalledWith(
+      'shop/one',
+      ['also', 0],
+      expect.any(String),
+      'products/b',
+    );
+  });
 
   it('sends the chosen document on a focus, on Show in preview and on a change', async () => {
     const { row, select, onHighlight, onScrollTo } = await shopForm({

@@ -13,7 +13,9 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { BLOCK_WORDS } from './block-words.ts';
 import { chooseButtonIn, chooseImage } from './public-image.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const PAGE = 'landing/product';
@@ -96,11 +98,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Moves the frame to a page of the site, as a click inside it would: the frame keeps its preview cookie. */
 async function goTo(
   page: Page,
@@ -122,6 +119,9 @@ function fieldIn(scope: Locator, key: string): Locator {
  * The Move or Remove button `label` of the block at `position` (1-based) of a block list. A block's own buttons are in the
  * header of its row; the buttons of the lists inside the block are in its body, so they are not matched.
  */
+const capitalized = (type: string): string =>
+  type.charAt(0).toUpperCase() + type.slice(1);
+
 function blockButton(
   blocks: Locator,
   position: number,
@@ -159,16 +159,16 @@ describe('the union widget at /editor/ on the CMS origin', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 
         // The frame goes to the page, and the editor opens its form from the side panel.
         await goTo(page, previewOrigin, PATH);
         await frameOf(page, previewOrigin).waitForURL(`**${PATH}`);
-        await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
-          { state: 'attached' },
-        );
+        await renderedAt(page, '/landing/product').waitFor({
+          state: 'attached',
+        });
         await page
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')
@@ -177,7 +177,7 @@ describe('the union widget at /editor/ on the CMS origin', () => {
 
         // The blocks: one list, whose rows are named by their block type (the type). A block that is added opens.
         const blocks = page.getByRole('group', { name: /^Blocks/ });
-        const legends = blocks.locator('.row-block');
+        const legends = blocks.locator(BLOCK_WORDS);
         const existing = await legends.count();
         const blockAt = (position: number) =>
           legends
@@ -199,7 +199,9 @@ describe('the union widget at /editor/ on the CMS origin', () => {
         const shown: string[] = [];
         const images: [position: number, path: string][] = [];
         for (const [index, type] of TYPES.entries()) {
-          await browserExpect(legends.nth(existing + index)).toHaveText(type);
+          await browserExpect(legends.nth(existing + index)).toHaveText(
+            capitalized(type),
+          );
           const block = blockAt(existing + index);
           if (type === 'services') {
             await fillServices(block);
@@ -233,9 +235,9 @@ describe('the union widget at /editor/ on the CMS origin', () => {
         for (const text of shown) {
           await frame.getByText(text).first().waitFor({ timeout: 30_000 });
         }
-        await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
-          { state: 'attached' },
-        );
+        await renderedAt(page, '/landing/product').waitFor({
+          state: 'attached',
+        });
         await browserExpect(legends).toHaveCount(existing + TYPES.length);
         expect(pageErrors).toEqual([]);
       } finally {
@@ -252,15 +254,15 @@ describe('the union widget at /editor/ on the CMS origin', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 
         await goTo(page, previewOrigin, PATH);
         await frameOf(page, previewOrigin).waitForURL(`**${PATH}`);
-        await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
-          { state: 'attached' },
-        );
+        await renderedAt(page, '/landing/product').waitFor({
+          state: 'attached',
+        });
         await page
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')
@@ -268,30 +270,30 @@ describe('the union widget at /editor/ on the CMS origin', () => {
         await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
         const blocks = page.getByRole('group', { name: /^Blocks/ });
-        const legends = blocks.locator('.row-block');
+        const legends = blocks.locator(BLOCK_WORDS);
         await browserExpect(legends).toHaveCount(6);
         expect(await legends.allTextContents()).toEqual([
-          'banner',
-          'highlight',
-          'pricing',
-          'testimonials',
-          'faq',
-          'cta',
+          'Banner',
+          'Highlight',
+          'Pricing',
+          'Testimonials',
+          'Faq',
+          'Cta',
         ]);
 
         // The pricing block moves up, above the highlight.
         await blockButton(blocks, 3, 'Move item 3 up').click();
-        await browserExpect(legends.nth(1)).toHaveText('pricing');
+        await browserExpect(legends.nth(1)).toHaveText('Pricing');
 
         // The testimonials block is now the fourth, and it is removed.
         await blockButton(blocks, 4, 'Remove item 4').click();
         await browserExpect(legends).toHaveCount(5);
         expect(await legends.allTextContents()).toEqual([
-          'banner',
-          'pricing',
-          'highlight',
-          'faq',
-          'cta',
+          'Banner',
+          'Pricing',
+          'Highlight',
+          'Faq',
+          'Cta',
         ]);
         expect(pageErrors).toEqual([]);
       } finally {

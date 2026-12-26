@@ -54,6 +54,7 @@ import { linkSiteAstro, type SiteAstro } from './site-astro.ts';
 import {
   applySchemaSettings,
   buildTimeFieldsWith,
+  hasFieldIn,
   readSiteSettings,
   unmatchedNames,
   withSiteLists,
@@ -416,6 +417,8 @@ export default function previewRenderServer(
                 collections: Object.keys(schemaManifest ?? {}),
                 documents: documents.map((document) => document.key),
                 routes: routesManifest ?? [],
+                hasField: (key, field) =>
+                  hasFieldIn(store, site.root, key, field),
               }),
             ];
             for (const warning of warnings) logger.warn(warning);
