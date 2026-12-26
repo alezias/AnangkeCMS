@@ -118,7 +118,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     (measured 886 B).
   - *Outline chunk size* (`src/client/outline-size.test.ts`, a unit test): the
     chunk that draws the outline of the field being edited, loaded on the first
-    highlight, stays under 2500 B gzipped (measured 2019 B, with the field's tag and the tag that stands alone on the corner of the view).
+    highlight, stays under 2500 B gzipped (measured 2048 B, with the field's tag and the tag that stands alone on the corner of the view).
   - *Editor size* (`cms-editor/scripts/build-size.test.ts`, a unit test, so CI runs it in `fast`): the
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files

@@ -58,8 +58,10 @@ const outlined = vi.hoisted(() => ({
   calls: [] as [Element | undefined, 'field' | 'positions' | undefined][],
   /** The tag each show was given, in the order of `calls`. */
   texts: [] as (string | undefined)[],
-  /** The text each corner tag was given: undefined for a hide. */
+  /** The text each corner tag shows after a call: undefined for a hide. */
   corners: [] as (string | undefined)[],
+  /** The text the corner tag shows now, which a call keeps through a change of text, as outline.ts does. */
+  cornerShown: undefined as string | undefined,
   tints: [] as [string, boolean | undefined][],
   ended: 0,
 }));
@@ -77,8 +79,15 @@ vi.mock('./outline.ts', async (importOriginal) => {
           outlined.calls.push([next, why]);
           outlined.texts.push(text);
         },
-        corner: (text: string | undefined) => {
-          outlined.corners.push(text);
+        corner: (
+          text: string | undefined,
+          known: boolean,
+          why?: 'field' | 'positions',
+        ) => {
+          const keeps = outlined.cornerShown !== undefined && why !== 'field';
+          outlined.cornerShown =
+            text !== undefined && (known || keeps) ? text : undefined;
+          outlined.corners.push(outlined.cornerShown);
         },
         itemOf: actual.createOutline(win, (element) => element).itemOf,
         end: () => {
@@ -7047,6 +7056,7 @@ describe('startProbe: the highlight', () => {
     outlined.made = 0;
     outlined.calls.length = 0;
     outlined.corners.length = 0;
+    outlined.cornerShown = undefined;
     const h = setup();
     h.fetch.mockResolvedValue(answer());
     document.body.innerHTML = BODY;
@@ -7225,7 +7235,34 @@ describe('startProbe: the highlight', () => {
       answerWith(PROBED, { ...tokens, xcms4x: titleToken(['meta']) }),
     );
     document.body.innerHTML = BODY;
-    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.probe.rendered('/blog/c', ['blog/a'], { documents: {}, media: {} });
+    await highlight(h, { ...editing(['meta']), tag: 'Meta título: Guía' });
+    expect(outlined.corners.at(-1)).toBeUndefined();
+    h.idle();
+    await vi.waitFor(() =>
+      expect(outlined.corners.at(-1)).toBe('Meta título: Guía'),
+    );
+  });
+
+  it('keeps the tag of a switch through a change of its value while a probe is due, and shows the new text at once', async () => {
+    const h = await probed();
+    await highlight(h, { ...editing(['published']), tag: 'Publicada: no' });
+    expect(outlined.corners.at(-1)).toBe('Publicada: no');
+    // The value changed: the page renders again, and its probe is due until it answers.
+    h.probe.rendered('/blog/c', ['blog/a'], { documents: {}, media: {} });
+    expect(outlined.corners.at(-1)).toBe('Publicada: no');
+    await highlight(h, { ...editing(['published']), tag: 'Publicada: Sí' });
+    expect(outlined.corners.at(-1)).toBe('Publicada: Sí');
+    expect(outlined.corners.every((text) => text !== undefined)).toBe(true);
+  });
+
+  it('gives a new field no corner tag while a probe is due, though the field before it had one, and shows it once the probe answers', async () => {
+    const h = await probed();
+    await highlight(h, { ...editing(['published']), tag: 'Publicada: no' });
+    expect(outlined.corners.at(-1)).toBe('Publicada: no');
+    // Each probe reads its own response: the body of one answer can be read once.
+    h.fetch.mockImplementation(async () => answerWith(PROBED, tokens));
+    h.probe.rendered('/blog/c', ['blog/a'], { documents: {}, media: {} });
     await highlight(h, { ...editing(['meta']), tag: 'Meta título: Guía' });
     expect(outlined.corners.at(-1)).toBeUndefined();
     h.idle();

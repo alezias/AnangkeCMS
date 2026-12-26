@@ -102,8 +102,14 @@ export interface Outline {
   /** Removes a tint that still runs: its place is one of the page that goes. */
   end(): void;
   /** Shows `text` alone on the top left corner of the view, where it stays while the page scrolls: for a field with no
-   *  place on the page. Undefined hides it. There is no box, line or icon, and nothing scrolls to it. */
-  corner(text: string | undefined): void;
+   *  place on the page. Undefined hides it. There is no box, line or icon, and nothing scrolls to it. It shows when `known`
+   *  says the positions of the last render are known. A tag that shows keeps its place, and takes a new text, unless
+   *  `why` is 'field': a new field waits for the positions before it shows. */
+  corner(
+    text: string | undefined,
+    known: boolean,
+    why?: 'field' | 'positions',
+  ): void;
 }
 
 /** The ancestors that cut off what overflows them. */
@@ -349,9 +355,13 @@ export function createOutline(
       return tint.block;
     },
     end: endTint,
-    corner(text) {
-      cornerEl.style.display = text === undefined ? 'none' : 'block';
-      if (text === undefined) return;
+    corner(text, known, why) {
+      const showing = cornerEl.style.display === 'block';
+      if (text === undefined || !(known || (showing && why !== 'field'))) {
+        cornerEl.style.display = 'none';
+        return;
+      }
+      cornerEl.style.display = 'block';
       cornerEl.textContent = text;
       if (!cornerEl.isConnected) doc.documentElement.append(cornerEl);
     },
