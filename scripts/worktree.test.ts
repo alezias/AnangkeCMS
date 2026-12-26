@@ -33,8 +33,8 @@ import {
 let root: string;
 let main: string;
 
-function git(cwd: string, args: string[]): string {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+function git(cwd: string, args: string[], input?: string): string {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8', input });
   if (result.status !== 0)
     throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
   return result.stdout.trim();
@@ -697,6 +697,23 @@ describe('removeWorktree refuses what git worktree remove refuses', () => {
     removeWorktree(main, dir, true);
     expect(existsSync(dir)).toBe(false);
     // Submodule commands are slow on Windows; the default 5 s timeout is too short for this test.
+  }, 30_000);
+
+  it('reads the file list of a worktree longer than 1 MB without a buffer error', () => {
+    const dir = create('2.9z');
+    const abs = realpathSync.native(dir);
+    write(join(dir, 'empty'), '');
+    const blob = git(dir, ['hash-object', '-w', 'empty']);
+    // Index entries only: the files are not on disk, so the worktree has changes and remove refuses it.
+    const index = Array.from(
+      { length: 20_000 },
+      (_, i) => `100644 ${blob} 0\tsrc/file-${String(i).padStart(5, '0')}.txt`,
+    );
+    git(dir, ['update-index', '--index-info'], `${index.join('\n')}\n`);
+    expect(() => removeWorktree(main, dir, false)).toThrow(
+      `${abs} has changes; commit or stash them, or pass --force`,
+    );
+    expect(existsSync(dir)).toBe(true);
   }, 30_000);
 
   it('refuses a worktree with a clean merge in progress unless --force', () => {

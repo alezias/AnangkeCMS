@@ -102,6 +102,8 @@ function gitLines(args: string[]): string[] {
   const result = spawnSync('git', args, {
     cwd: REPO_ROOT,
     encoding: 'utf8',
+    // ls-files lists every tracked file, so its output grows with the repository; Node's default limit is 1 MB.
+    maxBuffer: 64 * 1024 * 1024,
     windowsHide: true,
   });
   if (result.status !== 0)
