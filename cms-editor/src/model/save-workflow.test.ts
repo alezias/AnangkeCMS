@@ -957,12 +957,11 @@ describe('save workflow', () => {
     await workflow.save();
     expect(store.dirtyKeys()).toEqual(['a']);
     expect(workflow.messages.value[0]?.level).toBe('error');
-    const saveMessages = workflow.messages.value;
     store.discard('a');
     workflow.changed();
     await workflow.publish();
-    // The publish's line is the note; the save's error is not the publish's, so it stays in the strip.
-    expect(workflow.messages.value).toStrictEqual(saveMessages);
+    // The publish starts with an empty strip, so the save's error is gone; its line is the note.
+    expect(workflow.messages.value).toStrictEqual([]);
     expect(workflow.published.value).toEqual({
       commit: 'abcdef012345',
       at: expect.any(String),
@@ -1670,7 +1669,7 @@ describe('save and publish states', () => {
       expect(workflow.published.value).toBeUndefined();
     });
 
-    it('keeps the save message in the strip through a publish, and takes off only the publish messages', async () => {
+    it('starts a publish with an empty strip, so an old save error does not hide the publish line', async () => {
       const store = createDraftStore();
       store.open('a', { revision: 'r', value: 1 });
       store.set('a', [], 2);
@@ -1686,26 +1685,17 @@ describe('save and publish states', () => {
       const saving = workflow.save();
       answer(new Response('unavailable', { status: 503 }));
       await saving;
-      const saveMessages = workflow.messages.value;
-      expect(saveMessages[0]?.level).toBe('error');
+      expect(workflow.messages.value[0]?.level).toBe('error');
       store.discard('a');
       workflow.changed();
 
-      const failing = workflow.publish();
-      answer(new Response('offline', { status: 503 }));
-      await failing;
-      expect(workflow.messages.value).toHaveLength(saveMessages.length + 1);
-      expect(
-        workflow.messages.value.slice(0, saveMessages.length),
-      ).toStrictEqual(saveMessages);
-
       const publishing = workflow.publish();
-      expect(workflow.messages.value).toStrictEqual(saveMessages);
+      expect(workflow.messages.value).toStrictEqual([]);
       answer(
         Response.json({ commit: 'abcdef012345', overwritten: [], renamed: [] }),
       );
       await publishing;
-      expect(workflow.messages.value).toStrictEqual(saveMessages);
+      expect(workflow.messages.value).toStrictEqual([]);
       expect(workflow.published.value?.commit).toBe('abcdef012345');
     });
   });

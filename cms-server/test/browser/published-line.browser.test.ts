@@ -4,6 +4,7 @@
 import { type Browser, chromium, type Page, type Route } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -180,6 +181,68 @@ describe('the line under the buttons after a publish (Chromium)', () => {
           page.locator('.save-bar .bar-messages [role="alert"]'),
         ).toHaveCount(1);
         await browserExpect(actionLine(page)).not.toHaveText(/^Published /);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it('shows Publishing, then the publish line, after a delete the server refused for a document in use', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context = await browserOf().newContext({
+        locale: 'en-US',
+        viewport: { width: 1440, height: 900 },
+      });
+      try {
+        const page = await context.newPage();
+        await openEditor(page, cmsOrigin);
+        await editHome(page, 'Published line, after a refused delete');
+        await saveOnce(page);
+
+        // A post names this author, so the server refuses its delete: the refusal is an alert in the strip.
+        // The open home document hides the list: Back closes it first, and its saved change stays.
+        const back = page.locator('.panel-back');
+        if ((await back.count()) > 0) await back.click();
+        await renderedAt(page, '/').waitFor({ state: 'attached' });
+        await page.getByRole('tab', { name: 'All site content' }).click();
+        await page
+          .locator('[data-tree-id="collection:authors"] > .tree-row')
+          .click();
+        await page
+          .locator('[data-tree-id="document:authors/ana-torres"]')
+          .click();
+        await page
+          .locator('section.form[data-document="authors/ana-torres"]')
+          .waitFor();
+        await page
+          .locator('.form-delete')
+          .getByRole('button', { name: 'Delete', exact: true })
+          .click();
+        await page
+          .locator('.form-delete')
+          .getByRole('button', { name: 'Delete it' })
+          .click();
+        await browserExpect(
+          page.locator('.save-bar .bar-messages [role="alert"]').filter({
+            hasText: 'authors/ana-torres is used by',
+          }),
+        ).toHaveCount(1);
+
+        // Publish is held: its action line says it is publishing, and the old refusal is gone from the strip.
+        const release = await holdPublish(page);
+        await publishButton(page).click();
+        await browserExpect(actionLine(page)).toHaveText(/^Publishing\./);
+        await browserExpect(
+          page.locator('.save-bar .bar-messages [role="alert"]'),
+        ).toHaveCount(0);
+
+        release('ok');
+        await browserExpect(actionLine(page)).toHaveText(
+          /^Published at \d{2}:\d{2}\.$/,
+        );
+        await browserExpect(
+          page.locator('.save-bar .bar-messages [role="alert"]'),
+        ).toHaveCount(0);
       } finally {
         await context.close();
       }

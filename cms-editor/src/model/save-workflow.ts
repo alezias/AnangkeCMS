@@ -69,12 +69,12 @@ export interface SaveWorkflow {
   readonly messages: ReadonlySignal<readonly Message[]>;
   /** The last publish's line under the buttons, until an edit or another action ends it; undefined when none. */
   readonly published: ReadonlySignal<PublishedNote | undefined>;
-  /** Ends the publish line: a discard calls it, as the edits and the other actions do. */
   readonly changes: ReadonlySignal<readonly ChangedDocument[]>;
   readonly changesState: ReadonlySignal<ChangesState>;
   readonly conflicts: ReadonlySignal<readonly ConflictingDocument[]>;
   /** The key whose delete is waiting for its answer, or undefined. */
   readonly removing: ReadonlySignal<string | undefined>;
+  /** Ends the publish line: a discard calls it, as the edits and the other actions do. */
   changed(): void;
   /** Drops the error messages next to a document: a discard supersedes the save error it had. Other messages stay. */
   clearErrors(key: string): void;
@@ -233,8 +233,6 @@ export function createSaveWorkflow(deps: {
    *  empty required field, which can be looked at again here. A conflict is not one: no edit ends it. */
   const ofValue = new WeakSet<Message>();
   const ofRequired = new WeakSet<Message>();
-  /** The warnings and errors of a publish: the next publish drops them, and no other action does. */
-  const ofPublish = new WeakSet<Message>();
   function marked(set: WeakSet<Message>, message: Message): Message {
     set.add(message);
     return message;
@@ -659,10 +657,8 @@ export function createSaveWorkflow(deps: {
       busy.value = true;
       publishConfirmation.end();
       publishState.value = 'running';
-      // The warnings and errors of the last publish are old news. The messages of saves and deletes are not this action's.
-      messages.value = messages
-        .peek()
-        .filter((message) => !ofPublish.has(message));
+      // The strip starts empty: the messages of the last action are old news, and a publish's own answer replaces them.
+      messages.value = [];
       publishedNote.value = undefined;
       try {
         const answer = await publishChanges(
@@ -672,10 +668,7 @@ export function createSaveWorkflow(deps: {
         const own = answer.ok
           ? publishWarnings(answer.body, strings())
           : publishFailureMessages(answer.failure, strings());
-        messages.value = [
-          ...messages.peek(),
-          ...own.map((message) => marked(ofPublish, message)),
-        ];
+        messages.value = own;
         if (answer.ok) {
           // The commit, or nothing to publish, is said under the buttons, not in the strip.
           publishedNote.value = {
