@@ -3640,6 +3640,26 @@ describe('a change from elsewhere in the open form', () => {
     render(null, app.root);
   });
 
+  it('names an item of a list to choose by its position, and a press goes to its field', async () => {
+    const { app, control, type, save } = await joinedPost({
+      tags: ['theirs', 'b'],
+    });
+    await type(control('tags-0'), 'mine');
+    await save();
+    const field = must(
+      app.root.querySelector<HTMLButtonElement>('.conflict li button'),
+    );
+    expect(field.textContent).toBe(
+      en.fieldPathLabel(['Tags', en.breadcrumbItem(1)]),
+    );
+    control('title').focus();
+    field.click();
+    await settle();
+    await settle();
+    expect(document.activeElement).toBe(control('tags-0'));
+    render(null, app.root);
+  });
+
   it('shows in a control that keeps its own text after Use the others', async () => {
     const { app, control, type, data, save } = await joinedPost({
       extra: { a: 2 },
