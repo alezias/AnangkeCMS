@@ -2611,6 +2611,12 @@ dialog.picker p {
   white-space: nowrap;
 }
 
+/* With steps to fold away, the current one does not shrink first: the line overflows, and the middle folds. */
+.breadcrumbs ol.is-one-line li:nth-child(n + 3):last-child {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
 .breadcrumbs li[aria-current] {
   font-weight: 600;
   color: var(--ink);
