@@ -4,6 +4,7 @@ import {
   blockTagOf,
   hasFieldFrame,
   hasRowBody,
+  rowNameOf,
   rowTitleOf,
   sameNameOf,
 } from './row-title.ts';
@@ -279,5 +280,30 @@ describe('sameNameOf', () => {
     expect(sameNameOf('Precio', 'Precios')).toBe(false);
     expect(sameNameOf('How to order', 'How to ordr')).toBe(false);
     expect(sameNameOf('Item 2', 'Item 3')).toBe(false);
+  });
+});
+
+describe('rowNameOf', () => {
+  const itemTitle = (position: number) => `Item ${position}`;
+
+  it('names a row by its title', () => {
+    expect(
+      rowNameOf(
+        group([field('heading', 'string')]),
+        { heading: 'Hi' },
+        2,
+        itemTitle,
+      ),
+    ).toBe('Hi');
+  });
+
+  it('names a block row by the words of its block when its title is empty', () => {
+    expect(
+      rowNameOf(union(), { type: 'hero', heading: '' }, 1, itemTitle),
+    ).toBe('Hero');
+  });
+
+  it('names a row with no text and no block by its position', () => {
+    expect(rowNameOf(group([]), {}, 3, itemTitle)).toBe('Item 3');
   });
 });

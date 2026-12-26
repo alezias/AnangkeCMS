@@ -382,3 +382,17 @@ describe('en', () => {
     expect(en.undoDiscard).toBe('Undo');
   });
 });
+
+describe('the in-use text of a delete', () => {
+  it('names the document, says it is in use, and to save once its references are removed', () => {
+    expect(en.deleteInUse('A post')).toBe(
+      'A post is in use. Before you delete, remove its reference from here and save:',
+    );
+  });
+});
+
+describe('the line of the places that are not listed', () => {
+  it('counts the places after the shown ones, in English', () => {
+    expect(en.placesMore(90)).toBe('and 90 more');
+  });
+});

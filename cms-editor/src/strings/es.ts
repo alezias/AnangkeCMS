@@ -83,6 +83,9 @@ export const es: Strings = {
   deleteDocument: 'Borrar',
   confirmDelete: (name) => `¿Borrar ${name}? Su archivo se quitará del sitio.`,
   confirmDeleteAction: 'Sí, borrar',
+  deleteInUse: (name) =>
+    `${name} está en uso. Antes de borrar, quita su referencia de aquí y guarda:`,
+  placesMore: (count) => `y ${count} más`,
   badgeError: 'Error',
   badgeReadOnly: 'Solo lectura',
   badgeHidden: 'Oculto',

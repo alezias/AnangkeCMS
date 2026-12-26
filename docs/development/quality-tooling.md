@@ -123,7 +123,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 122133 B, budget 122433 B), because the browser downloads the
+    budget (measured 123045 B, budget 123345 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -218,6 +218,25 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     (the one the editor holds for its document, saved or not) and the value that an open document's
     answer gives, and the chip's styles: 392 B on top of the 121741 B of
     origin/main then.
+    It was raised to 122304 B, the measured size plus 300 B, for the places a delete
+    names, each named as the form names its item, with the Cancel of the list and
+    the start-aligned text of its buttons: 719 B on top of the 121285 B of
+    the branch with the section names in the form then.
+    It was raised to 121618 B, the measured size plus 300 B, for the places that
+    name a document, asked before a delete: the question to the server and the
+    list of places it answers, each a button that opens its field, and the
+    words of the in-use line in both languages: 294 B on top of the 121024 B of
+    origin/main then.
+    It was raised to 122482 B, the measured size plus 300 B, for the places a delete
+    names past the first ten, read at once and counted in a line of their own, a place
+    whose reference the draft no longer holds named by its document alone, and the
+    Cancel on a line of its own: 897 B on top of the 121285 B of t3/form-names, within
+    the 900 B allowed for this change.
+    It was raised to 123345 B, the measured size plus 300 B, for the in-use line naming
+    the document, in both languages, and the places as links in a list, one to a line,
+    with the rest counted in its last line. With the rest of the change that names
+    where a document is used it is 912 B on top of the 122133 B of
+    origin/main then, agreed up to 950 B.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

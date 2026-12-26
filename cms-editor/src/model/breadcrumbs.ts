@@ -37,7 +37,10 @@ export function fieldCrumbsOf(
 
 /** The fields a node holds: a group's own, and those of the branch a block's value names. A block with one branch holds
  *  that branch's fields, whatever its value names. */
-function fieldsOf(node: FieldNode, value: unknown): readonly FieldNode[] {
+export function fieldsOf(
+  node: FieldNode,
+  value: unknown,
+): readonly FieldNode[] {
   if (node.kind === 'group') return node.fields;
   if (node.kind !== 'union') return [];
   const only = node.branches.length === 1 ? node.branches[0] : undefined;

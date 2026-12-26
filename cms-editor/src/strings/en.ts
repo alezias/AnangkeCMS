@@ -81,6 +81,9 @@ export const en: Strings = {
   deleteDocument: 'Delete',
   confirmDelete: (name) => `Delete ${name}? Its file is removed from the site.`,
   confirmDeleteAction: 'Delete it',
+  deleteInUse: (name) =>
+    `${name} is in use. Before you delete, remove its reference from here and save:`,
+  placesMore: (count) => `and ${count} more`,
   badgeError: 'Error',
   badgeReadOnly: 'Read-only',
   badgeHidden: 'Hidden',
